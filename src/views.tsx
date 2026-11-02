@@ -66,6 +66,17 @@ const genres = [
   ["Latin", "#1e3264"],
 ] as const;
 
+// Each tile's picture, as on Spotify: the cover of the top trending song, the newest release, or a genre's
+// first hit. Kept for a week, so Search opens without asking again.
+const tileArt = async (names: string[]) => {
+  const kept = await idbGet<{ at: number; art: Record<string, string> }>("browse-art").catch(() => undefined);
+  if (kept && Date.now() - kept.at < 7 * 864e5) return kept.art;
+  const cover = (n: string) => (n === "Charts" ? charts().then((s) => s[0]?.tracks[0]?.thumb) : n === "New Releases" ? newReleases().then((a) => a[0]?.thumb) : searchKind(`${n} hits`, "song").then((t) => t[0]?.thumb));
+  const art = Object.fromEntries((await Promise.all(names.map(async (n) => [n, await cover(n).catch(() => undefined)] as const))).filter(([, t]) => t));
+  if (Object.keys(art).length) void idbPut("browse-art", { at: Date.now(), art });
+  return art as Record<string, string>;
+};
+
 const TABS = { all: "All", songs: "Songs", albums: "Albums", artists: "Artists", playlists: "Playlists" };
 const KINDS = { songs: "song", albums: "album", artists: "artist", playlists: "playlist" } as const;
 const rememberTrack = (t: Track) => addRecentSearch({ id: t.id, kind: "track", title: t.title, subtitle: t.artists.map((a) => a.name).join(", "), thumb: t.thumb, track: t });
@@ -111,6 +122,8 @@ export function Search() {
     if (view) useStore.setState({ query: "" }), open(view);
   }, [query]);
   const go = (q: string) => (useStore.setState({ query: q }), setTerm(q), setTyping(false), addRecentSearch({ id: q.toLowerCase(), kind: "query", title: q }));
+  const tiles = [["Charts", "#0d73ec", () => open({ name: "charts" })], ["New Releases", "#e8115b", () => open({ name: "releases" })], ...genres.map(([name, colour]) => [name, colour, () => go(`${name} hits`)] as const)] as const;
+  const tileImages = useAsync(() => (term ? undefined : tileArt(tiles.map(([n]) => n))), [!term]).data;
   const choose = (o: Hit | string) => (typeof o === "string" ? go(o) : (setTyping(false), openHit(o)));
   // A song picked from results plays alone, then its radio (Mixtape §9), not the rest of the results.
   const playFrom = (list: Track[]) => (i: number) => (rememberTrack(list[i]), startRadio(list[i]));
@@ -237,9 +250,10 @@ export function Search() {
           )}
           <Section title="Browse All">
             <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
-              {([["Charts", "#0d73ec", () => open({ name: "charts" })], ["New Releases", "#e8115b", () => open({ name: "releases" })], ...genres.map(([name, colour]) => [name, colour, () => go(`${name} hits`)] as const)] as const).map(([name, colour, run]) => (
-                <button key={name} onClick={run} style={{ background: colour }} className="press relative aspect-[16/10] overflow-hidden rounded-2xl p-4 text-left text-xl font-extrabold tracking-tight text-white hover:brightness-110">
-                  {name}
+              {tiles.map(([name, colour, run]) => (
+                <button key={name} onClick={run} style={{ background: colour }} className="press relative flex aspect-[16/10] items-start overflow-hidden rounded-2xl p-4 text-left text-xl font-extrabold tracking-tight text-white hover:brightness-110">
+                  <span className="relative z-10">{name}</span>
+                  {tileImages?.[name] && <img src={art(tileImages[name], 200)} alt="" className="absolute -right-[6%] -bottom-[6%] w-[44%] rotate-[25deg] rounded-md object-cover shadow-[0_4px_16px_rgba(0,0,0,0.35)] aspect-square" />}
                 </button>
               ))}
             </div>

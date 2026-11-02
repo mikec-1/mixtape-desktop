@@ -501,6 +501,15 @@ export function albumByName(name: string, artist = "") {
     })().catch((e) => (albums.delete(key), Promise.reject(e))));
   return albums.get(key)!;
 }
+// The album of the song itself: by that artist, the same title once "slowed", "hardstyle" and the like are taken
+// off, and within 3 s of its length. A file's album tag ("… (Ultra Slowed)") often names no album here, and
+// its artist may be the channel it came from ("prodArvee - Topic").
+const channel = (s: string) => s.replace(/\s*-\s*topic$|vevo$/i, "");
+export function albumOf(ys: Track[], title: string, artist: string, secs?: number) {
+  const same = (a: string, b: string) => stripVersion(channel(a)).toLocaleLowerCase() === stripVersion(channel(b)).toLocaleLowerCase(), near = (y: Track) => !secs || Math.abs((parseSecs(y.duration) ?? secs) - secs) <= 3;
+  return ys.find((y) => y.albumId && same(y.title, title) && y.artists.some((a) => same(a.name, artist)) && near(y))?.albumId;
+}
+export const albumBySong = (title: string, artist: string, secs?: number) => searchKind(`${stripVersion(channel(artist))} ${stripVersion(title)}`, "song").then((ys) => albumOf(ys, title, artist, secs));
 
 // The menu-bar bars (startup.ts): how loud the bass, low mids, high mids and treble are, 30 times a second through
 // a song, worked out once it's all here. WebKit hands streamed songs to Web Audio as silence, so it can't listen live.

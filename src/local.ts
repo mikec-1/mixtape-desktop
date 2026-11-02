@@ -6,7 +6,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { heard } from "./recognize";
 import { files, forget, idb, notify, plural, seeIt, useStore } from "./store";
-import { credits, searchKind, stripVersion, type Track } from "./yt";
+import { albumOf, credits, searchKind, stripVersion, type Track } from "./yt";
 
 // Your own music: folders on this computer, read by src-tauri/src/local.rs. What a scan found is kept,
 // so Local Files is there at once on launch; a scan in the background then picks up what changed.
@@ -15,7 +15,7 @@ export const canHaveFiles = "__TAURI_INTERNALS__" in window;
 type LocalFile = { path: string; mtime: number; title: string; artist: string; album: string; albumArtist: string; track: number; disc: number; duration: number; cover?: string };
 // What you typed over a song's own tags when it was dropped in (SongImport in views.tsx). cover: a picture URL;
 // isrc: the release's code when Shazam heard it, so it's found on YouTube exactly.
-export type SongEdit = { title: string; artist: string; feat: string; album: string; year?: string; genre?: string; cover?: string; isrc?: string };
+export type SongEdit = { title: string; artist: string; feat: string; album: string; year?: string; genre?: string; cover?: string; isrc?: string; albumId?: string };
 type Local = { folders: string[]; files: Record<string, LocalFile>; edits: Record<string, SongEdit>; skip: string[]; scanning: boolean };
 export const useLocal = create<Local>()(
   persist((): Local => ({ folders: [], files: {}, edits: {}, skip: [], scanning: false }), { name: "local", storage: createJSONStorage(() => idb), partialize: ({ folders, files, edits, skip }) => ({ folders, files, edits, skip }) }),
@@ -35,6 +35,7 @@ export const fileTrack = (f: LocalFile): Track => {
     thumb: e?.cover ?? (f.cover && convertFileSrc(f.cover)),
     duration: clock(f.duration),
     ...(e?.isrc && { isrc: e.isrc }),
+    ...(e?.albumId && { albumId: e.albumId }),
   };
 };
 
@@ -152,7 +153,9 @@ export async function lookUp(e: SongEdit, secs?: number): Promise<Found | undefi
   const flipped = !apple(e, songs) && e.artist ? await catalogue(flip) : [];
   songs.push(...flipped);
   const hit = apple(e, songs, secs) ?? (e.artist ? apple(flip, flipped, secs) : undefined) ?? youtube(e, ys) ?? (e.artist ? youtube(flip, ys) : undefined);
-  if (hit) return hit;
+  // Its album page is that of the same song on YouTube Music, whatever the album is called.
+  const albumId = hit && albumOf(ys, hit.edit.title, hit.edit.artist, secs);
+  if (hit) return albumId ? { ...hit, edit: { ...hit.edit, albumId } } : hit;
   // Found in neither (unreleased, say): the artists the searches did turn up still say which way round it is.
   const apples = new Set(songs.flatMap((x) => credits(x.artistName).map(key))), yts = new Set(ys.flatMap((y) => y.artists.map((n) => key(n.name))));
   const named = (s: string) => apples.has(key(s)) || yts.has(key(s));

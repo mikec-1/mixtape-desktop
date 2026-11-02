@@ -14,7 +14,7 @@ import {
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type TrackSort, type View,
 } from "./store";
 import { asText, estimateWords, forgetLyrics, groups, isRtl, lineNow, lookAgain, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
-import { albumByName, art, artist, artistByName, charts, collection as ytCollection, discography, newReleases, parseSecs, topSongs, home, lastHome, search, searchKind, suggestions, type Album, type Hit, type Artist, type SearchArtist, type Track } from "./yt";
+import { albumByName, albumBySong, art, artist, artistByName, charts, collection as ytCollection, discography, newReleases, parseSecs, topSongs, home, lastHome, search, searchKind, suggestions, type Album, type Hit, type Artist, type SearchArtist, type Track } from "./yt";
 import { album as deezerAlbum, covers as coversFor, findAgain, isDeezer, original, topSongs as dzTop, tryAnother, useOriginals, withGuests } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, useLocal, useLocalTracks, type SongEdit } from "./local";
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
@@ -2790,7 +2790,7 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
   const next = (save: boolean) => {
     // The ISRC is of the song as heard; retitled, it may be another.
     const from = found?.edit ?? saved, same = from && edit.title === from.title && edit.artist === from.artist;
-    if (save) useLocal.setState((s) => ({ edits: { ...s.edits, [path]: { ...edit, isrc: same ? edit.isrc : undefined } } }));
+    if (save) useLocal.setState((s) => ({ edits: { ...s.edits, [path]: { ...edit, ...(!same && { isrc: undefined, albumId: undefined }) } } }));
     // Now another song: its YouTube match (for radio) and lyrics are found again as that.
     if (save && saved && (edit.title !== saved.title || edit.artist !== saved.artist || edit.feat !== saved.feat)) findAgain([`file:${path}`]), lookAgain(fileTrack(file));
     if (at < d.paths.length - 1) return setAt(at + 1);
@@ -4530,10 +4530,19 @@ function goToAlbum(t: Track) {
   const here = useStore.getState().stack.at(-1);
   if (t.albumId) return here?.name === "collection" && here.id === t.albumId && !useStore.getState().sheet ? undefined : open({ name: "collection", id: t.albumId }); // already on it
   if (!t.album) return;
-  albumByName(t.album, t.artists[0]?.name).then(
-    (id) => (id ? (patch(t.id, { albumId: id }), open({ name: "collection", id })) : notify({ text: "No Page for This Album", detail: t.album })),
+  const artist = t.artists[0]?.name ?? "";
+  // Failing that, the album of the same song (a file's tag may name a slowed version's own "album").
+  albumByName(t.album, artist).then((id) => id ?? albumBySong(t.title, artist, parseSecs(t.duration))).then(
+    (id) => (id ? (keepAlbum(t, id), open({ name: "collection", id })) : notify({ text: "No Page for This Album", detail: t.album })),
     () => notify({ text: "Couldn’t Find This Album", detail: t.album }),
   );
+}
+
+// A file keeps the link in its edit, since its row is made afresh from that.
+function keepAlbum(t: Track, albumId: string) {
+  patch(t.id, { albumId });
+  const e = t.file && useLocal.getState().edits[t.file];
+  if (e) useLocal.setState((s) => ({ edits: { ...s.edits, [t.file!]: { ...e, albumId } } }));
 }
 
 // Mixtape's rule: inside your library (Liked Songs, your playlists, your files) a row has a heart; anywhere

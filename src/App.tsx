@@ -445,7 +445,7 @@ function UpdateNotice() {
   const update = useStore((s) => s.update);
   if (!update || update.done) return null;
   return (
-    <div role="status" className="relative flex w-max max-w-[min(460px,calc(100vw-32px))] animate-enter flex-col items-center gap-2.5 rounded-[10px] bg-white px-10 py-3 text-black shadow-xl shadow-black/25">
+    <div role="status" className="relative flex w-max max-w-[min(460px,calc(100vw-32px))] animate-enter flex-col items-center gap-2.5 rounded-[10px] bg-white scheme-light px-10 py-3 text-black shadow-xl shadow-black/25">
       <div className="max-w-full truncate text-[15px] font-semibold">{update.run ? `Mixtape ${update.version} is out` : `Updating to ${update.version}…`}</div>
       {update.run && <>
         <div className="flex gap-2 text-[14px] font-semibold">
@@ -486,7 +486,7 @@ function Toast() {
           onPointerLeave={() => setHold(false)}
           onFocus={() => setHold(true)}
           onBlur={() => setHold(false)}
-          className={`flex w-max max-w-[min(460px,calc(100vw-32px))] items-center gap-3 rounded-[10px] bg-white text-black shadow-[0_12px_32px_-8px_rgba(0,0,0,0.5)] py-2.5 pr-4 ${t.thumb || t.sticky || t.warn ? "pl-2.5" : "pl-4"} ${
+          className={`flex w-max max-w-[min(460px,calc(100vw-32px))] items-center gap-3 rounded-[10px] bg-white scheme-light text-black shadow-[0_12px_32px_-8px_rgba(0,0,0,0.5)] py-2.5 pr-4 ${t.thumb || t.sticky || t.warn ? "pl-2.5" : "pl-4"} ${
             toast
               ? "pointer-events-auto translate-y-0 scale-100 opacity-100 transition-[opacity,translate,scale] duration-400 ease-(--ease-out)"
               : "translate-y-2 scale-[0.97] opacity-0 transition-[opacity,translate,scale] duration-150 ease-(--ease-out)"

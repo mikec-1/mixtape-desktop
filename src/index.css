@@ -9,11 +9,12 @@
   --color-paper: light-dark(#fbf9f5, #141416);
   --color-ink: light-dark(#121212, #f5f5f7);
   --color-muted: light-dark(#6e6e73, #98989d);
-  /* Tint taken from the playing track's artwork (store.ts). Lightness is clamped so it stays vivid
-     but readable on paper (about 3:1, like the Mixtape app's orange); dark mode flips the range. With
-     no colour (nothing playing, or turned off in Settings) it's Mixtape's orange. */
+  /* Tint taken from the playing track's artwork (store.ts). Lightness is clamped so it reads as text
+     on paper (4.5:1 and up), however pale or dark the cover; dark mode flips the range. A surface that's
+     always white (toasts) sets scheme-light so it gets the light one. With no colour (nothing playing,
+     or turned off in Settings) it's Mixtape's orange. */
   --color-accent: light-dark(
-    oklch(from var(--accent-raw) clamp(0.22, l, 0.64) min(c, 0.22) h),
+    oklch(from var(--accent-raw) clamp(0.22, l, 0.55) min(c, 0.22) h),
     oklch(from var(--accent-raw) max(clamp(0.66, l, 0.82), 0.97 - c * 10) min(c, 0.2) h)
   );
   /* Always dark enough for white on it: the Now Playing sheet. */

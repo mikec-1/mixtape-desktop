@@ -3,7 +3,7 @@ import { fetch as appFetch, inApp } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { land, table, useAccount } from "./account";
-import { addPlays, follow, idb, likedAs, newPlaylist, notify, plural, useLibrary } from "./store";
+import { addPlays, follow, idb, likedAs, newPlaylist, notify, plural, seeIt, useLibrary } from "./store";
 import { bareTitle, importRows, pool, readLink } from "./import";
 import { length } from "./deezer";
 import { searchKind, type Album, type Track } from "./yt";
@@ -244,7 +244,7 @@ export async function importSpotify(pick: Pick): Promise<"done" | "cancelled" | 
       useLibrary.setState((s) => ({ saved: [...got.filter((a) => !s.saved.some((x) => x.id === a.id)), ...s.saved] }));
       brought.push(plural(got.length, "album"));
     }
-    notify({ text: stopped ? "Import Cancelled" : "Imported from Spotify", detail: brought.join(", ") || undefined, thumb: first });
+    notify({ text: stopped ? "Import Cancelled" : "Imported from Spotify", detail: brought.join(", ") || undefined, thumb: first, action: brought.length ? seeIt({ name: "library" }) : undefined });
     return stopped ? "cancelled" : "done";
   } catch (e) {
     notify({ text: "Couldn’t Import from Spotify", detail: String(e instanceof Error ? e.message : e) });

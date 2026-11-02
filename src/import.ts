@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as choose } from "@tauri-apps/plugin-dialog";
 import { fetch } from "./http";
 import { credits, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
-import { likeAll, newPlaylist, notify, open, plural, useLibrary, useStore, type View } from "./store";
+import { likeAll, newPlaylist, notify, open, plural, seeIt, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist } from "./deezer";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
@@ -333,7 +333,7 @@ export function importRows(name: string, rows: CsvTrack[], cover?: string, liked
   const tracks = rows.map(asIs);
   if (liked) likeAll(tracks, true);
   const id = liked ? undefined : newPlaylist(tracks, undefined, name, cover);
-  notify({ text: `Imported ${name}`, detail: plural(tracks.length, "song"), thumb: cover ?? tracks.find((t) => t.thumb)?.thumb, undo: id ? () => (useLibrary.setState((s) => ({ playlists: s.playlists.filter((p) => p.id !== id) })), useStore.setState({ toast: undefined })) : undefined });
+  notify({ text: `Imported ${name}`, detail: plural(tracks.length, "song"), thumb: cover ?? tracks.find((t) => t.thumb)?.thumb, action: seeIt({ name: "playlist", id: id ?? "liked" }), undo: id ? () => (useLibrary.setState((s) => ({ playlists: s.playlists.filter((p) => p.id !== id) })), useStore.setState({ toast: undefined })) : undefined });
   void covers(tracks);
   return id;
 }

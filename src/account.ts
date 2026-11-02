@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { GoTrueClient, User } from "@supabase/auth-js";
-import { artistKey, canAlign, clearHistory, deliberate, idbGet, idbPut, notify, open, plays, resetPlayer, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
+import { artistKey, canAlign, clearHistory, deliberate, idbGet, idbPut, notify, open, plays, resetPlayer, seeIt, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
 import { useMine, useTiming, type Mine } from "./lyrics";
 import { useLocal } from "./local";
 import { removeAllDownloads, useOffline } from "./offline";
@@ -491,7 +491,7 @@ export function syncNow(): Promise<void> {
         for (const c of changes(meta)) if (c.data === null && !meta.meant?.[c.key]) delete meta.base[c.key];
         meta.cursor = 0;
         saveMeta(), (again = true);
-        notify({ text: "Your Library Was Restored", detail: "Songs went missing on this computer, so they came back from your account" });
+        notify({ text: "Your Library Was Restored", detail: "Songs went missing on this computer, so they came back from your account", action: seeIt({ name: "library" }) });
       }
       else useAccount.setState({ state: "error", error: e instanceof Error ? e.message : String(e) });
     } finally {

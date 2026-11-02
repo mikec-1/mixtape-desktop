@@ -152,19 +152,26 @@ export const notify = (t: Omit<Toast, "id">) => {
   set({ toast: { ...t, id: same ? current.id : ++toasts, thumb: (same && current.thumb) || t.thumb } });
 };
 
+// A toast's View: opens what was just added or made, unless you're on its page already.
+export function seeIt(v: View) {
+  const here = get().stack.at(-1) as { name: string; id?: string } | undefined;
+  if (here?.name === v.name && here.id === ("id" in v ? v.id : undefined)) return;
+  return { label: "View", run: () => (set({ toast: undefined }), (ROOTS as string[]).includes(v.name) ? go(v.name as Root, true) : open(v)) };
+}
+
 // Every library change goes through here: apply it, say so, offer Undo. Undo puts back only the
 // lists this change touched. ponytail: an edit to the same list in between (a rename) is undone with it.
 // When you last changed your library on purpose (here, or by confirming a warning), so sync can tell what
 // you removed from what went missing (account.ts).
 export let deliberate = 0;
 export const meantIt = () => void (deliberate = Date.now());
-function change(text: string, about: { title?: string; thumb?: string } | undefined, fn: (s: Library) => Partial<Library>, undoable = true) {
+function change(text: string, about: { title?: string; thumb?: string } | undefined, fn: (s: Library) => Partial<Library>, undoable = true, see?: View) {
   meantIt();
   const before = useLibrary.getState();
   const patch = fn(before);
   lib(patch);
   const restore = Object.fromEntries(Object.keys(patch).map((k) => [k, before[k as keyof Library]]));
-  notify({ text, detail: about?.title, thumb: about?.thumb, undo: undoable ? () => (meantIt(), lib(restore), set({ toast: undefined })) : undefined });
+  notify({ text, detail: about?.title, thumb: about?.thumb, action: see && seeIt(see), undo: undoable ? () => (meantIt(), lib(restore), set({ toast: undefined })) : undefined });
 }
 
 const has = (list: { id: string }[], id: string) => list.some((x) => x.id === id);
@@ -188,7 +195,7 @@ export function likedAs(t: Track, liked = useLibrary.getState().liked) {
 export const toggleLike = (t: Track) => {
   const mine = likedAs(t);
   if (!mine) void original([t]);
-  change(mine ? "Removed from Liked Songs" : "Added to Liked Songs", t, (s) => ({ liked: mine ? s.liked.filter((x) => x !== mine) : [entry(t), ...s.liked] }));
+  change(mine ? "Removed from Liked Songs" : "Added to Liked Songs", t, (s) => ({ liked: mine ? s.liked.filter((x) => x !== mine) : [entry(t), ...s.liked] }), true, mine ? undefined : { name: "playlist", id: "liked" });
 };
 // Several picked in a list: all in, or all out, with one Undo.
 export const likeAll = (ts: Track[], on: boolean) => (
@@ -196,7 +203,7 @@ export const likeAll = (ts: Track[], on: boolean) => (
   change(on ? "Added to Liked Songs" : "Removed from Liked Songs", { title: plural(ts.length, "song"), thumb: ts[0]?.thumb }, (s) => {
     const mine = new Set(ts.map((t) => likedAs(t, s.liked)));
     return { liked: on ? [...ts.filter((t) => !likedAs(t, s.liked)).map(entry), ...s.liked] : s.liked.filter((x) => !mine.has(x)) };
-  }));
+  }, true, on ? { name: "playlist", id: "liked" } : undefined));
 // Once: a song liked twice under two ids or spellings, from before likes knew them as one, becomes one,
 // with the names you had first and the version you liked last. And songs titled in Cyrillic or Greek look
 // for their YouTube copy again, now that titles match across scripts (they often found the music video).
@@ -214,16 +221,16 @@ function tidy() {
 }
 if (useLibrary.persist.hasHydrated()) tidy();
 else useLibrary.persist.onFinishHydration(tidy);
-export const toggleSave = (a: Album) =>
-  change(has(useLibrary.getState().saved, a.id) ? "Removed from Library" : "Saved to Library", a, (s) => ({ saved: toggleIn(s.saved, a) }));
+export const toggleSave = (a: Album, on = !has(useLibrary.getState().saved, a.id)) =>
+  change(on ? "Saved to Library" : "Removed from Library", a, (s) => ({ saved: toggleIn(s.saved, a) }), true, on ? { name: "collection", id: a.id } : undefined);
 // Several at once, quietly (the artists picked when you first open Mixtape).
 export const follow = (artists: Followed[]) =>
   lib((s) => ({ followed: [...artists.filter((a) => !has(s.followed, a.id)).map((a) => ({ ...a, at: Date.now() })), ...s.followed] }));
-export const toggleFollow = (a: Followed) =>
-  change(has(useLibrary.getState().followed, a.id) ? "Unfollowed" : "Following", { title: a.name, thumb: a.thumb }, (s) => ({ followed: toggleIn(s.followed, a) }));
+export const toggleFollow = (a: Followed, on = !has(useLibrary.getState().followed, a.id)) =>
+  change(on ? "Following" : "Unfollowed", { title: a.name, thumb: a.thumb }, (s) => ({ followed: toggleIn(s.followed, a) }), true, on ? { name: "artist", id: a.id } : undefined);
 export const addToPlaylist = (id: string, tracks: Track[]) => (
   void original(tracks),
-  change(`Added to ${playlist(id)?.name}`, tracks[0], edit(id, (p) => ({ tracks: [...p.tracks, ...tracks.map(entry)] }))));
+  change(`Added to ${playlist(id)?.name}`, tracks[0], edit(id, (p) => ({ tracks: [...p.tracks, ...tracks.map(entry)] })), true, { name: "playlist", id }));
 export const removeFromPlaylist = (id: string, at: number[]) =>
   change(`Removed from ${playlist(id)?.name}`, at.length > 1 ? { title: plural(at.length, "song"), thumb: playlist(id)?.tracks[at[0]]?.thumb } : playlist(id)?.tracks[at[0]], edit(id, (p) => ({ tracks: p.tracks.filter((_, i) => !at.includes(i)) })));
 // Rows picked together move together, in their order, to either side of the one they're dropped on.
@@ -253,13 +260,13 @@ export function duplicatePlaylist(id: string) {
   change("Playlist Duplicated", { title: copy.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => {
     const at = s.playlists.findIndex((x) => x.id === id);
     return { playlists: [...s.playlists.slice(0, at + 1), copy, ...s.playlists.slice(at + 1)] };
-  });
+  }, true, { name: "playlist", id: copy.id });
   return copy.id;
 }
 // An empty one opens straight onto its page, which says enough; one made from a song gets a toast.
 export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string, cover?: string) {
   const p: Playlist = { id: crypto.randomUUID(), name: name || `Playlist ${useLibrary.getState().playlists.length + 1}`, tracks: tracks.map(entry), at: Date.now(), ...(folder && { folder }), ...(cover && { cover }) };
-  if (tracks.length) change(`Added to ${p.name}`, tracks[0], (s) => ({ playlists: [...s.playlists, p] }), false);
+  if (tracks.length) change(`Added to ${p.name}`, tracks[0], (s) => ({ playlists: [...s.playlists, p] }), false, { name: "playlist", id: p.id });
   else lib((s) => ({ playlists: [...s.playlists, p] }));
   return p.id;
 }
@@ -270,7 +277,7 @@ export const setPublic = (id: string, on: boolean) =>
 // Someone's shared playlist, as one of yours.
 export function copyPlaylist({ public: _, folder: __, ...p }: Playlist) {
   const copy = { ...p, id: crypto.randomUUID(), at: Date.now() };
-  change("Saved to Your Library", { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: [...s.playlists, copy] }));
+  change("Saved to Your Library", { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: [...s.playlists, copy] }), true, { name: "playlist", id: copy.id });
   return copy.id;
 }
 
@@ -316,7 +323,7 @@ export function skipped(t: Track) {
 
 // Replaces the whole library from an export file; Undo brings the old one back.
 export const restoreLibrary = (l: Partial<Library> & Pick<Library, "liked" | "saved" | "playlists">) =>
-  change("Library Restored", { title: `${plural(l.liked.length, "liked song")}, ${plural(l.playlists.length, "playlist")}, ${plural(l.saved.length, "album")}` }, () => ({ ...empty(), ...l }));
+  change("Library Restored", { title: `${plural(l.liked.length, "liked song")}, ${plural(l.playlists.length, "playlist")}, ${plural(l.saved.length, "album")}` }, () => ({ ...empty(), ...l }), true, { name: "library" });
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // Songs from some lists come without an album or a length (a music video has neither), and ones kept
@@ -897,7 +904,7 @@ export function enqueue(tracks: Track[], soon: boolean) {
   if (!queue[index]) return play(tracks, 0);
   const at = index + 1 + (soon ? 0 : added);
   set({ queue: [...queue.slice(0, at), ...tracks, ...queue.slice(at)], added: added + tracks.length });
-  notify({ text: soon ? "Playing Next" : "Added to Queue", detail: tracks.length > 1 ? plural(tracks.length, "song") : tracks[0]?.title, thumb: tracks[0]?.thumb });
+  notify({ text: soon ? "Playing Next" : "Added to Queue", detail: tracks.length > 1 ? plural(tracks.length, "song") : tracks[0]?.title, thumb: tracks[0]?.thumb, action: useSettings.getState().queue ? undefined : { label: "View", run: () => (set({ toast: undefined }), useSettings.setState({ queue: true })) } });
   prefetch();
 }
 // Indexes are into the whole queue; Up Next only offers ones after the current track.

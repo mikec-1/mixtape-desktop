@@ -5,7 +5,7 @@ import { fetch } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { heard } from "./recognize";
-import { files, forget, idb, notify, plural, useStore } from "./store";
+import { files, forget, idb, notify, plural, seeIt, useStore } from "./store";
 import { credits, searchKind, stripVersion, type Track } from "./yt";
 
 // Your own music: folders on this computer, read by src-tauri/src/local.rs. What a scan found is kept,
@@ -71,10 +71,10 @@ export async function addFolder() {
   const picked = await open({ directory: true, multiple: true, title: "Add Music Folder" }).catch(() => null);
   const chosen = [picked ?? []].flat(), add = chosen.filter((f) => !useLocal.getState().folders.includes(f));
   if (!chosen.length) return false;
-  if (!add.length) return notify({ text: "Already in Local Files", detail: `${plural(localTracks().length, "song")} there` }), true;
+  if (!add.length) return notify({ text: "Already in Local Files", detail: `${plural(localTracks().length, "song")} there`, action: seeIt({ name: "local" }) }), true;
   useLocal.setState((s) => ({ folders: [...s.folders, ...add] }));
   await rescan();
-  notify({ text: "Folder Added", detail: `${plural(localTracks().length, "song")} in your Local Files` });
+  notify({ text: "Folder Added", detail: `${plural(localTracks().length, "song")} in your Local Files`, action: seeIt({ name: "local" }) });
   return true;
 }
 // Songs dropped on the window: kept in Local Files like a folder of one.
@@ -83,7 +83,7 @@ export async function addFiles(paths: string[]) {
   await rescan();
   const songs = paths.filter((p) => useLocal.getState().files[p]);
   // A folder goes straight in; songs on their own get a look over first.
-  if (songs.length < paths.length) notify({ text: "Folder Added", detail: `${plural(localTracks().length, "song")} in your Local Files` });
+  if (songs.length < paths.length) notify({ text: "Folder Added", detail: `${plural(localTracks().length, "song")} in your Local Files`, action: seeIt({ name: "local" }) });
   // More dropped while still looking over the last ones: they join the end of that list.
   if (songs.length) useStore.setState(({ dialog: d }) => ({ dialog: { kind: "songs", paths: [...new Set([...(d?.kind === "songs" && !d.editing ? d.paths : []), ...songs])] } }));
 }
@@ -169,7 +169,7 @@ export async function identify(path: string, e: SongEdit) {
 }
 export const addedFiles = (paths: string[]) => {
   const t = fileTrack(useLocal.getState().files[paths[0]]);
-  notify({ text: paths.length > 1 ? `Added ${paths.length} Songs` : `Added ${t.title}`, detail: "In your Local Files", thumb: t.thumb });
+  notify({ text: paths.length > 1 ? `Added ${paths.length} Songs` : `Added ${t.title}`, detail: "In your Local Files", thumb: t.thumb, action: seeIt({ name: "local" }) });
 };
 // Takes songs out of Mixtape, not off the disk: songs dropped on their own go, ones in a folder are passed
 // over by later scans. Gone from your playlists and the queue too.

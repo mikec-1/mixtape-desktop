@@ -508,11 +508,9 @@ function Toast() {
               {Icon ? <Icon size={16} fill={i === all.length - 1 ? "currentColor" : "none"} /> : label}
             </button>
           ))}
-          {(t.action || t.undo) && (
-            <button onClick={t.action?.run ?? t.undo} className="press shrink-0 text-[15px] font-bold text-accent hover:underline">
-              {t.action?.label ?? "Undo"}
-            </button>
-          )}
+          {/* View leads; Undo beside it steps back to grey. */}
+          {t.action && <button onClick={t.action.run} className="press shrink-0 text-[15px] font-bold text-accent hover:underline">{t.action.label}</button>}
+          {t.undo && <button onClick={t.undo} className={`press shrink-0 text-[15px] font-bold hover:underline ${t.action ? "text-black/50 hover:text-black" : "text-accent"}`}>Undo</button>}
           {close}
         </div>
       )}

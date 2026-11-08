@@ -522,6 +522,19 @@ export const albumBySong = (title: string, artist: string, secs?: number) => sea
 export const beats = new WeakMap<HTMLAudioElement, { src: string; bands: Float32Array[]; from: number; to: number }>();
 // Where each recording's sound starts and stops, kept so it plays trimmed from the first second next time.
 export const edges: Record<string, { from: number; to: number }> = JSON.parse(localStorage.edges ?? "{}");
+// Where a song's sound starts, from the 1 MB after any ID3 tag (which holds the cover, so can be big): a tenth
+// of the time it takes to hear the whole song. 0 if it's all silence. Throws if that much of the file won't decode.
+export async function soundStart(data: ArrayBuffer) {
+  const b = new Uint8Array(data), tag = b[0] === 73 && b[1] === 68 && b[2] === 51 ? 10 + ((b[6] << 21) | (b[7] << 14) | (b[8] << 7) | b[9]) : 0;
+  const buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data.slice(tag, tag + (1 << 20)));
+  const x = buf.getChannelData(0), step = Math.round(buf.sampleRate / 30);
+  for (let f = 0; (f + 1) * step <= x.length; f++) {
+    let p = 0;
+    for (let i = f * step; i < (f + 1) * step; i++) p += x[i] * x[i];
+    if (Math.sqrt(p / step) > 0.003) return f / 30;
+  }
+  return 0;
+}
 export async function hear(audio: HTMLAudioElement, data: ArrayBuffer, key?: string) {
   const src = audio.src, buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data);
   const x = buf.getChannelData(0), rate = buf.sampleRate, step = Math.round(rate / 30), n = Math.ceil(x.length / step);

@@ -5,7 +5,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
-import { art, beats, details, edges, fetchAudio, hear, parseSecs, playAudio, radio, searchKind, credits, type Album, type Artist, type Quality, type Track } from "./yt";
+import { art, beats, details, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, radio, searchKind, credits, type Album, type Artist, type Quality, type Track } from "./yt";
 import { findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
@@ -597,8 +597,20 @@ async function playFile(el: HTMLAudioElement, path: string, start = 0, autoplay 
     el.addEventListener("loadedmetadata", done), el.addEventListener("error", done);
   });
   if (!loads) el.src = URL.createObjectURL(await (await fetch(convertFileSrc(path))).blob());
-  void fetch(el.src).then((r) => r.arrayBuffer()).then((b) => hear(el, b, key)).catch(() => {});
-  if (start) el.currentTime = start;
+  const src = el.src, bytes = fetch(src).then((r) => r.arrayBuffer());
+  // Never heard: hearing it all takes seconds, so its first moments say where to start it (before hear, which uses
+  // up the bytes). Capped, and if they can't say it steps past the silence once it's all heard (timeupdate).
+  // ponytail: always the case for m4a, which won't decode cut short; a Range read of its index if it's ever noticed.
+  const opening = !start && key && !(key in edges) ? bytes.then(soundStart).catch(() => 0) : undefined;
+  void bytes.then((b) => hear(el, b, key)).catch(() => {});
+  if (opening) {
+    start = await Promise.race([opening, new Promise<number>((ok) => setTimeout(ok, 1000, 0))]);
+    if (el.src !== src) return;
+    // The clock counts from here too, until hear has the real ends. (Saved with the rest, so no Infinity: JSON makes it null.)
+    if (start && key && !(key in edges)) edges[key] = { from: start, to: 1e9 };
+  }
+  // A preloaded song can already be playing by now: only ever forward.
+  if (start > el.currentTime) el.currentTime = start;
   if (autoplay) await el.play();
 }
 

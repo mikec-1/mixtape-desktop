@@ -6,7 +6,8 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { audio, idb, idbDelete, idbGet, idbKeys, idbPut, notify, setLyricLine, songBytes, subscribeAudio, useOnline, useSettings, useStore } from "./store";
 import { latin } from "./import";
 import { recording as heard } from "./deezer";
-import type { Track } from "./yt";
+import { edges, stripVersion, type Track } from "./yt";
+import { clock as mmss, useLocal } from "./local";
 import { version } from "../package.json";
 
 // A line starts at time (seconds) and, where the source says, ends at end. Text "" is a break (♪).
@@ -174,6 +175,13 @@ const shift = (l: Line, by: number): Line => ({
   end: l.end === undefined ? undefined : l.end + by,
   words: l.words?.map((w) => ({ ...w, time: w.time + by, end: w.end === undefined ? undefined : w.end + by })),
 });
+
+const stretched = (l: Lyrics, speed: number, lag: number): Lyrics => {
+  if (!l.synced) return l;
+  const at = (s: number) => lag + s / speed, word = (w: Word) => ({ ...w, time: at(w.time), end: w.end === undefined ? undefined : at(w.end) });
+  const line = (x: Line): Line => ({ ...x, ...word(x), words: x.words?.map(word), bgWords: x.bgWords?.map(word) });
+  return { ...l, lines: l.lines.map(line), alt: l.alt?.map(line) };
+};
 
 // LRCLIB's Lyricsfile: YAML with times in ms. Words carry their own trailing space. The parser loads
 // only for word-synced songs.
@@ -421,10 +429,15 @@ const SOURCES = { apple: "Apple Music", lrclib: "LRCLIB", netease: "NetEase Clou
 const off = (name: string) => useSettings.getState().lyricsOff.some((k) => SOURCES[k] === name);
 // A source that didn't answer (busy, slow, offline for a moment) is asked twice more before giving up, so
 // "no lyrics" means none were found, not that a source hiccuped.
+// A slowed or sped-up file (local.ts SongEdit) asks as the original, by its name and length, and stretches
+// what comes back to fit.
 async function find(t: Track): Promise<Lyrics | null> {
+  const e = t.file ? useLocal.getState().edits[t.file] : undefined, speed = e?.speed;
+  const as = speed ? { ...t, title: stripVersion(t.title), duration: mmss((seconds(t.duration) ?? 0) * speed) } : t;
   for (let i = 0; ; i++)
     try {
-      return await ask(t);
+      const l = await ask(as);
+      return l && speed ? stretched(l, speed, e.lag ?? edges[t.id]?.from ?? 0) : l;
     } catch (e) {
       if (i === 2) throw e;
       await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));

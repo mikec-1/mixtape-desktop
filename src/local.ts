@@ -6,7 +6,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { heard } from "./recognize";
 import { files, forget, idb, notify, plural, seeIt, useStore } from "./store";
-import { albumOf, credits, searchKind, stripVersion, type Track } from "./yt";
+import { albumOf, credits, learnAct, searchKind, stripVersion, type Track } from "./yt";
 
 // Your own music: folders on this computer, read by src-tauri/src/local.rs. What a scan found is kept,
 // so Local Files is there at once on launch; a scan in the background then picks up what changed.
@@ -14,14 +14,15 @@ import { albumOf, credits, searchKind, stripVersion, type Track } from "./yt";
 export const canHaveFiles = "__TAURI_INTERNALS__" in window;
 type LocalFile = { path: string; mtime: number; title: string; artist: string; album: string; albumArtist: string; track: number; disc: number; duration: number; cover?: string };
 // What you typed over a song's own tags when it was dropped in (SongImport in views.tsx). cover: a picture URL;
-// isrc: the release's code when Shazam heard it, so it's found on YouTube exactly.
-export type SongEdit = { title: string; artist: string; feat: string; album: string; year?: string; genre?: string; cover?: string; isrc?: string; albumId?: string };
+// isrc: the release's code when Shazam heard it, so it's found on YouTube exactly. speed: a slowed or sped-up
+// file's, against the original (0.95: 5% slower); lag: where the original's start falls in the file (s).
+export type SongEdit = { title: string; artist: string; feat: string; album: string; year?: string; genre?: string; cover?: string; isrc?: string; albumId?: string; speed?: number; lag?: number };
 type Local = { folders: string[]; files: Record<string, LocalFile>; edits: Record<string, SongEdit>; skip: string[]; scanning: boolean };
 export const useLocal = create<Local>()(
   persist((): Local => ({ folders: [], files: {}, edits: {}, skip: [], scanning: false }), { name: "local", storage: createJSONStorage(() => idb), partialize: ({ folders, files, edits, skip }) => ({ folders, files, edits, skip }) }),
 );
 
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 // "A; B" and "A / B" are two artists; "A, B" may be one band, so it stays one.
 const artists = (s: string) => (s ? s.split(/\s*;\s*|\s+\/\s+/).filter(Boolean).map((name) => ({ name })) : []);
 export const fileTrack = (f: LocalFile): Track => {
@@ -111,8 +112,11 @@ function apple(e: SongEdit, results: Apple[], secs?: number): Found | undefined 
   // gets heard too, which tells. ponytail: 4 s or 3%, a guess; widen it if radio edits get flagged.
   const off = secs && orig && Math.abs(secs - orig) > Math.max(4, orig * 0.03) ? secs - orig : 0;
   const [artist, ...feat] = credits(x.artistName);
+  // Shazam couldn't say (it's heard next if it can) and the title names the edit: the lengths give its speed.
+  // ponytail: rough, as a different cut throws it off; word alignment corrects any lag, not the speed.
+  const speed = off && /\b(?:slowed|sped)\b/i.test(e.title) ? orig / secs! : undefined;
   return {
-    edit: { ...e, artist, feat: e.feat || feat.join(", "), album: x.collectionName.replace(/\s*-\s*(Single|EP)$/i, ""), year: x.releaseDate?.slice(0, 4), genre: x.primaryGenreName, cover: x.artworkUrl100?.replace("100x100bb", "1000x1000bb") },
+    edit: { ...e, artist, feat: e.feat || feat.join(", "), album: x.collectionName.replace(/\s*-\s*(Single|EP)$/i, ""), year: x.releaseDate?.slice(0, 4), genre: x.primaryGenreName, cover: x.artworkUrl100?.replace("100x100bb", "1000x1000bb"), speed, lag: undefined },
     source: "Apple Music",
     // A title alone ("lmao") matches too many songs to be sure of.
     sure: best.score >= 0.6 && a.size > 0 && !off,
@@ -162,13 +166,26 @@ export async function lookUp(e: SongEdit, secs?: number): Promise<Found | undefi
   const way = named(e.artist) ? e : e.artist && named(e.title) ? flip : undefined;
   if (way) return { edit: way, source: apples.has(key(way.artist)) ? "Apple Music" : "YouTube Music", sure: false };
 }
+// Credits get split at & and the like, but some are one act ("ARTIK & ASTI"): two names side by side that Apple
+// lists as one artist stay one, here and in every credit from now on (yt.ts credits).
+// ponytail: pairs only; an act of three names has to be in yt.ts BANDS.
+const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+async function wholeActs(f?: Found) {
+  const names = f ? [f.edit.artist, ...credits(f.edit.feat)].filter(Boolean) : [];
+  if (names.length < 2) return f;
+  const pairs = await Promise.all(names.slice(1).map(async (n, i) => (await stores((country) => itunes("search", { term: `${names[i]} & ${n}`, entity: "musicArtist", limit: "5", country }))).find((x) => squash(x.artistName) === squash(names[i] + n))?.artistName));
+  if (!pairs.some(Boolean)) return f;
+  const out: string[] = [];
+  for (let i = 0; i < names.length; i++) out.push(pairs[i] ?? names[i]), pairs[i] && (learnAct(pairs[i]!), i++);
+  return { ...f!, edit: { ...f!.edit, artist: out[0], feat: out.slice(1).join(", ") } };
+}
 // The song a file is. One with no artist (just "lmao.mp3") is heard first, since its name could be any song;
 // one with an artist is looked up, and heard only if the lookup isn't sure.
 export async function identify(path: string, e: SongEdit) {
   const hear = () => heard(path, e).catch(() => undefined), secs = useLocal.getState().files[path]?.duration;
-  if (!e.artist) return (await hear()) ?? lookUp(e, secs).catch(() => undefined);
+  if (!e.artist) return wholeActs((await hear()) ?? (await lookUp(e, secs).catch(() => undefined)));
   const f = await lookUp(e, secs).catch(() => undefined);
-  return f?.sure ? f : ((await hear()) ?? f);
+  return wholeActs(f?.sure ? f : ((await hear()) ?? f));
 }
 export const addedFiles = (paths: string[]) => {
   const t = fileTrack(useLocal.getState().files[paths[0]]);

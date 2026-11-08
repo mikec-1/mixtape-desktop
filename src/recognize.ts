@@ -1,12 +1,14 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { fetch } from "./http";
 import type { Found, SongEdit } from "./local";
-import { stripVersion } from "./yt";
+import { credits, stripVersion } from "./yt";
 
 // A song's Shazam signature, to recognise it from its sound (for files whose tags say too little to look up):
 // the loudest peaks of its spectrum in 12 s from the middle, in Shazam's own format. Ported from SongRec and
 // ShazamIO (MIT). In: 16 kHz mono samples, scaled like 16-bit ones. Out: base64, and how long it heard (ms).
 const RATE = 16000, SIZE = 2048, BINS = 1025, HELD = 256;
+// A song over 36 s is heard from 6 s before its middle, past the intro (seconds in).
+const heardFrom = (samples: number) => (samples > RATE * 36 ? Math.floor(samples / RATE / 2) - 6 : 0);
 // A Hann window without its zero ends.
 const WINDOW = Float64Array.from({ length: SIZE }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 1)) / (SIZE + 1)));
 const REV = Uint16Array.from({ length: SIZE }, (_, i) => { let r = 0; for (let b = 1, x = i; b < SIZE; b <<= 1, x >>= 1) r = (r << 1) | (x & 1); return r; });
@@ -33,8 +35,7 @@ export function signature(pcm: Float32Array | Int16Array) {
   const at = (i: number) => ((i % HELD) + HELD) % HELD;
   const bands: [number, number, number][][] = [[], [], [], []]; // [pass, level, bin]
   let n = 0, heard = 0, peaks = 0;
-  // A song over 36 s is heard from 6 s before its middle, past the intro.
-  for (let p = pcm.length > RATE * 36 ? RATE * (Math.floor(pcm.length / RATE / 2) - 6) : 0; p + 128 <= pcm.length && (heard < RATE * 12 || peaks < 255); p += 128, heard += 128) {
+  for (let p = RATE * heardFrom(pcm.length); p + 128 <= pcm.length && (heard < RATE * 12 || peaks < 255); p += 128, heard += 128) {
     ring.set(pcm.subarray(p, p + 128), heard % SIZE);
     for (let i = 0, from = (heard + 128) % SIZE; i < SIZE; i++) x[i] = ring[(from + i) % SIZE] * WINDOW[i];
     const f = (ffts[at(n)] = power(x)), s = new Float64Array(f);
@@ -97,14 +98,17 @@ export async function heard(path: string, e: SongEdit): Promise<Found | undefine
   const t = r.track;
   if (!r.matches?.length || !t?.title) return;
   const meta = (name: string): string | undefined => t.sections?.[0]?.metadata?.find((m: { title: string }) => m.title === name)?.text;
-  const [artist, ...feat] = String(t.subtitle ?? "").split(/\s*(?:,|&|\bfeat\.?|\bft\.?)\s*/i).filter(Boolean);
+  const [artist, ...feat] = credits(String(t.subtitle ?? ""));
   // A sped-up or slowed copy still matches the original, off by its speed (5% faster: 0.05; the song itself:
   // ~0.0001). It keeps your title if that names the edit, else gets the original's with it named, and never
   // the original's ISRC, so it's found and lyric-timed as the edit it is.
   const skew = r.matches[0].timeskew ?? 0, edited = Math.abs(skew) > 0.02;
+  // How fast it runs, and where the original's start falls in the file: Shazam says how far into the original
+  // the part it heard is. Lyrics are stretched by these (lyrics.ts). Over 30 s out, it took one chorus for another.
+  const speed = edited ? 1 + skew : undefined, lag = speed && heardFrom(pcm.length) - (r.matches[0].offset ?? 0) / speed;
   const title = !edited ? t.title : stripVersion(e.title) !== e.title.replace(/\s+/g, " ").trim() ? e.title : `${t.title} (${skew > 0 ? "Sped Up" : "Slowed"})`;
   return {
-    edit: { ...e, title, artist: artist ?? e.artist, feat: feat.join(", "), album: meta("Album") ?? e.album, year: meta("Released"), genre: t.genres?.primary, cover: t.images?.coverarthq?.replace("400x400", "1000x1000"), isrc: edited ? undefined : t.isrc },
+    edit: { ...e, title, artist: artist ?? e.artist, feat: feat.join(", "), album: meta("Album") ?? e.album, year: meta("Released"), genre: t.genres?.primary, cover: t.images?.coverarthq?.replace("400x400", "1000x1000"), isrc: edited ? undefined : t.isrc, speed, lag: lag && Math.abs(lag) < 30 ? lag : undefined },
     source: "Shazam",
     sure: true,
   };

@@ -2792,9 +2792,10 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
     const from = found?.edit ?? saved, same = from && edit.title === from.title && edit.artist === from.artist;
     if (save) useLocal.setState((s) => ({ edits: { ...s.edits, [path]: { ...edit, ...(!same && { isrc: undefined, albumId: undefined }) } } }));
     // Now another song: its YouTube match (for radio) and lyrics are found again as that.
-    if (save && saved && (edit.title !== saved.title || edit.artist !== saved.artist || edit.feat !== saved.feat)) findAgain([`file:${path}`]), lookAgain(fileTrack(file));
+    if (save && saved && (edit.title !== saved.title || edit.artist !== saved.artist || edit.feat !== saved.feat || edit.speed !== saved.speed)) findAgain([`file:${path}`]), lookAgain(fileTrack(file));
     if (at < d.paths.length - 1) return setAt(at + 1);
     if (!d.editing) addedFiles(d.paths);
+    else notify({ text: "Changes Saved", detail: d.paths.length > 1 ? `${d.paths.length} songs` : edit.title });
     closeDialog();
   };
   const cover = edit.cover ?? (file.cover && convertFileSrc(file.cover));
@@ -2885,7 +2886,7 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
   const found = useLyrics(d.text ? undefined : d.track);
   useEffect(() => void (found.value && setText((was) => was || asText(lyricsNow(d.track!, true)!))), [found.value]);
   const playing = useStore((s) => !!d.track && !!s.queue[s.index] && sameSong(s.queue[s.index], d.track));
-  const save = () => (saveMine(d.key, d, text), closeDialog());
+  const save = () => (saveMine(d.key, d, text), closeDialog(), notify({ text: "Lyrics Saved" }));
   const stampLine = () => {
     const el = area.current!;
     const start = text.lastIndexOf("\n", el.selectionStart - 1) + 1;

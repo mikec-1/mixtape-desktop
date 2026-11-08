@@ -55,7 +55,12 @@ export const art = (url: string | undefined, w: number, h = w) => url && (covers
 // opened (artistByName). A linked name is never split ("Mumford & Sons").
 export const SEP = /\s*(?:,|&|\+|\s+x\s+|\bfeat\.?(?=\s)|\bft\.?(?=\s)|\bfeaturing\b|\bwith\b|\bvs\.?(?=\s))\s*/i;
 // Bands with a , & + or "and" in their name, kept whole wherever a credit is split.
-const ACTS = /earth, wind & fire|tyler, the creator|crosby, stills(?:, nash)? & (?:nash|young)|emerson, lake & palmer|blood, sweat & tears|peter, paul and mary|florence \+ the machine|simon & garfunkel|hall & oates|kool & the gang|sam & dave|mumford & sons|echo & the bunnymen|chase & status|above & beyond|years & years/gi;
+const BANDS = "earth, wind & fire|tyler, the creator|crosby, stills(?:, nash)? & (?:nash|young)|emerson, lake & palmer|blood, sweat & tears|peter, paul and mary|florence \\+ the machine|simon & garfunkel|hall & oates|kool & the gang|sam & dave|mumford & sons|echo & the bunnymen|chase & status|above & beyond|years & years";
+// Plus the ones found since (local.ts wholeActs), kept.
+const learnt: string[] = JSON.parse(localStorage.acts ?? "[]");
+const actsRe = () => new RegExp(`(?<![\\p{L}\\p{N}])(?:${[BANDS, ...learnt.map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))].join("|")})(?![\\p{L}\\p{N}])`, "giu");
+let ACTS = actsRe();
+export const learnAct = (name: string) => void (learnt.includes(name) || (learnt.push(name), (localStorage.acts = JSON.stringify(learnt)), (ACTS = actsRe())));
 // A credit's artists in order: "Drake, 21 Savage & Future" is three, "Tyler, The Creator" one.
 export function credits(text: string) {
   const acts: string[] = [];

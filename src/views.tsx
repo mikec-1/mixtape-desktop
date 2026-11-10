@@ -3175,7 +3175,7 @@ export function Settings() {
     <span aria-hidden className="grid size-[22px] shrink-0 place-items-center rounded-[6px]" style={{ background: `color-mix(in oklab, ${p.tint} 22%, transparent)`, color: p.tint }}><p.icon size={13} strokeWidth={2.25} /></span>
   );
   return (
-    <div className="absolute inset-0 flex animate-enter font-geist">
+    <div className="absolute inset-0 flex animate-enter">
       <nav aria-label="Settings" className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-ink/[0.06] bg-ink/[0.025] px-3 pt-16 pb-6 @max-2xl:w-48">
         <h1 className="px-2 text-[22px] font-bold tracking-tight">Settings</h1>
         <label className="mt-3 mb-4 flex h-8 shrink-0 items-center gap-2 rounded-lg bg-ink/[0.07] px-2.5 text-muted transition-colors focus-within:bg-ink/[0.1]">
@@ -4263,7 +4263,7 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
   // list of thousands scrolls smoothly; the rest is empty space as tall as they'd be. rowH: a row's height,
   // measured. Songs on screen without a cover get theirs first.
   const [[start, stop], setShown] = useState([0, 60]);
-  const rowH = useRef(56);
+  const rowH = useRef(48);
   const now = useRef(tracks);
   now.current = tracks;
   useLayoutEffect(() => {
@@ -4419,20 +4419,20 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
               onContextMenu={(e) => (e.preventDefault(), menu(i))}
               aria-selected={sel.has(i)}
               style={grid}
-              className={`group relative grid items-center gap-4 rounded-xl px-3 py-1.5 transition-colors ${sel.has(i) ? "bg-accent/20" : "hover:bg-ink/[0.04]"} ${drag === i ? "opacity-40" : ""} ${
+              className={`group relative grid min-h-12 items-center gap-4 rounded-lg px-3 py-1 transition-colors ${sel.has(i) ? "bg-ink/[0.07]" : "hover:bg-ink/[0.06]"} ${drag === i ? "opacity-40" : ""} ${
                 over === i && drag !== undefined && drag !== i ? (drag > i ? "shadow-[inset_0_2px_var(--color-accent)]" : "shadow-[inset_0_-2px_var(--color-accent)]") : ""
               }`}
             >
               <button onClick={(e) => e.detail === 0 && onPlay(i)} onDoubleClick={() => onPlay(i)} aria-label={`Play ${t.title}`} className="hit" />
-              {num && <span className="text-center text-lg font-bold text-muted tabular-nums">{i + 1}</span>}
+              {num && <span className="text-right text-sm text-muted tabular-nums">{i + 1}</span>}
               <div className="flex min-w-0 items-center gap-3">
-                {!plain && <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className={`size-12 shrink-0 rounded-lg bg-disc object-cover ${dim ? "opacity-40" : ""}`} />}
+                {!plain && <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className={`size-10 shrink-0 rounded bg-disc object-cover ${dim ? "opacity-40" : ""}`} />}
                 <div className={`min-w-0 ${dim ? "opacity-45" : ""}`}>
                   <div className={`truncate font-semibold ${on(t) ? "text-accent" : ""}`}>
                     {off && <EyeOff size={14} aria-label="Hidden" className="mr-1.5 inline -translate-y-px text-muted" />}
                     <SongName t={t} />
                   </div>
-                  <div className="truncate text-sm text-muted">
+                  <div className="truncate text-[13px] text-muted">
                     {saved[t.id] && <CircleArrowDown size={14} aria-label="Downloaded" className="mr-1 inline -translate-y-px fill-accent text-paper" />}
                     {t.rec && <Sparkle size={14} aria-label="Recommended" className="mr-1.5 inline -translate-y-px fill-accent text-accent drop-shadow-[0_0_4px_var(--color-accent)]" />}
                     {t.explicit && <Explicit />}
@@ -4442,13 +4442,13 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
                 {gone(t) && <Unavailable />}
               </div>
               {!plain && !noAlbum && (
-                <div className={`min-w-0 truncate text-sm text-muted ${dim ? "opacity-45" : ""}`}>
+                <div className={`min-w-0 truncate text-[13px] text-muted ${dim ? "opacity-45" : ""}`}>
                   {t.album && <button onClick={() => goToAlbum(t)} className="relative max-w-full truncate text-left hover:text-ink hover:underline">{t.album}</button>}
                 </div>
               )}
-              {added && <div className="min-w-0 truncate text-sm text-muted">{t.at && t.at > 1e11 ? ago(t.at) : ""}</div>}
+              {added && <div className="min-w-0 truncate text-[13px] text-muted">{t.at && t.at > 1e11 ? ago(t.at) : ""}</div>}
               <LikeButton track={t} mine={!!playlist || from === "liked" || from === "local"} />
-              <div className="flex justify-end text-sm text-muted tabular-nums">{on(t) ? <AudioLines size={16} className="text-accent" /> : times ? new Date(times[i]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.duration}</div>
+              <div className="flex justify-end text-[13px] text-muted tabular-nums">{on(t) ? <AudioLines size={16} className="text-accent" /> : times ? new Date(times[i]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.duration}</div>
             </li>
           );
         })}
@@ -4501,8 +4501,8 @@ function TrackHeader({ grid, num, flex, played }: { grid: CSSProperties; num: bo
     );
   };
   return (
-    <div ref={row} style={grid} className="mb-1 grid h-9 items-center gap-4 border-b border-ink/10 px-3 text-[13px] font-semibold text-muted select-none">
-      {num && <span className="text-center">#</span>}
+    <div ref={row} style={grid} className="mb-2 grid h-9 items-center gap-4 px-3 text-xs font-semibold text-muted select-none">
+      {num && <span className="text-right">#</span>}
       {flex.map((c, k) => (
         <div key={c} className="relative min-w-0">
           {k > 0 && divider(k)}

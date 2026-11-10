@@ -1,5 +1,6 @@
 @import "tailwindcss";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/archivo/standard.css";
+@import "@fontsource-variable/roboto-flex/wdth.css";
 
 @theme {
   /* Every colour is light-dark(): the root's color-scheme (system, or Settings' choice) picks one. */
@@ -9,6 +10,10 @@
   --color-paper: light-dark(#fbf9f5, #141416);
   --color-ink: light-dark(#121212, #f5f5f7);
   --color-muted: light-dark(#6e6e73, #98989d);
+  --color-raised: light-dark(#fff, #1e1e21); /* menus and cards that sit above the page */
+  --color-brand-ink: light-dark(#c24e00, #ff7a1a); /* orange dark enough to read as text */
+  --color-tomato: #ff4433; /* delete, and anything that can't be undone */
+  --color-tomato-ink: light-dark(#d12a1a, #ff6b5c);
   /* Tint taken from the playing track's artwork (store.ts). Lightness is clamped so it reads as text
      on paper (4.5:1 and up), however pale or dark the cover; dark mode flips the range. A surface that's
      always white (toasts) sets scheme-light so it gets the light one. With no colour (nothing playing,
@@ -22,16 +27,21 @@
   /* Full-screen lyrics: the artwork's colour at its brightest that still holds big white type (3:1
      and up). */
   --color-accent-vivid: oklch(from var(--accent-raw) clamp(0.5, l, 0.58) min(c, 0.16) h);
-  /* Mixtape’s font: the system’s own (SF Pro on a Mac, Segoe UI on Windows). Mono is only for keys. */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  /* Settings is set in Geist, like Mobbin. */
-  --font-geist: "Geist Variable", -apple-system, system-ui, sans-serif;
+  /* Mixtape's font is Archivo, bundled so it's the same on every platform. Roboto Flex fills in the letters
+     Archivo hasn't got (Cyrillic, Greek). Mono is only for keys. */
+  --font-sans: "Archivo Variable", "Roboto Flex Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* Three weights only: 400 text, 600 labels, 800 headings. Bold below heading size is a label (600);
+     the rule at the bottom turns it into a heading from 20 px up. */
+  --font-weight-medium: 400;
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 600;
+  --font-weight-black: 600;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   /* Sized to the page card (main is a container), not the window. */
   --text-display: clamp(44px, 8cqw, 104px);
   --text-display--line-height: 0.9;
-  --text-display--letter-spacing: -0.04em;
+  --text-display--letter-spacing: -0.03em;
   --text-display--font-weight: 800;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -582,3 +592,10 @@ img[src=""] {
 /* The welcome tick draws itself in after its chip pops. */
 .tick path { stroke-dasharray: 24; animation: draw 0.4s 0.4s var(--ease-out) both; }
 @keyframes draw { from { stroke-dashoffset: 24; } }
+
+/* Headings (bold at 20 px and up, and the big display line) are 800 at 87.5% width: the Design Language's
+   75% looked cramped in the app, full width a bit too wide (10 Nov). Smaller bold stays a full-width 600 label. */
+@layer utilities {
+  :is(.font-bold, .font-extrabold, .font-black):is(.text-xl, .text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .text-7xl, .text-8xl, [class*="text-[clamp"], [class*="text-[2"], [class*="text-[3"], [class*="text-[4"]),
+  .text-display { font-weight: 800; font-stretch: 87.5%; }
+}

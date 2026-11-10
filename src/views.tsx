@@ -886,7 +886,7 @@ function LikedHero({ liked }: { liked: Track[] }) {
 }
 
 // One thing in the library, as the Library page and a folder's page show it.
-type Item = { key: string; kind: LibraryKind; id: string; title: string; sub: string; at: number; creator: string; folder?: string };
+export type Item = { key: string; kind: LibraryKind; id: string; title: string; sub: string; at: number; creator: string; folder?: string };
 const isAlbum = (id: string) => id.startsWith("MPRE") || id.startsWith("dz:album:");
 
 // What the Library shows for a filter and search, pinned first (Liked Songs before all), then in order.
@@ -1019,7 +1019,7 @@ function FolderCover({ id }: { id: string }) {
 }
 
 // Right-click on a library item.
-function itemMenu(i: Item) {
+export function itemMenu(i: Item) {
   const l = useLibrary.getState();
   const pinned = l.pinned.includes(i.key);
   const folder = l.playlists.find((p) => p.id === i.id)?.folder;
@@ -1049,7 +1049,7 @@ function itemMenu(i: Item) {
   ]);
 }
 
-function PlaylistCover({ id, tracks, cover, small }: { id: string; tracks: Track[]; cover?: string; small?: boolean }) {
+export function PlaylistCover({ id, tracks, cover, small }: { id: string; tracks: Track[]; cover?: string; small?: boolean }) {
   if (id === "liked")
     return (
       <div className={`grid size-full place-items-center ${LIKED}`}>

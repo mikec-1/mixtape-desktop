@@ -1,15 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { ChevronLeft, House, Library as LibraryIcon, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Sparkle, SkipForward, TriangleAlert, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
-import { ROOTS, SPEEDS, audio, back, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, sleepIn, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useSettings, useStore } from "./store";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { ChevronDown, ChevronLeft, Clock, Compass, Disc3, Folder as FolderIcon, HardDrive, Heart, House, Pin, Plus, Library as LibraryIcon, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Sparkle, SkipForward, TriangleAlert, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { ROOTS, SPEEDS, audio, back, libraryKey, newFolder, newPlaylist, open as openView, type Folder, type Playlist, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, sleepIn, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { Artist, Artists, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, Library, LocalPage, NowPlaying, PlaylistPage, popup, ProfilePage, QueuePanel, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
+import { Artist, Artists, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, Library, LocalPage, NowPlaying, PlaylistCover, PlaylistPage, popup, ProfilePage, QueuePanel, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { addFiles, canHaveFiles } from "./local";
+import { addFiles, canHaveFiles, useLocal } from "./local";
 import { importCsvPaths, importLink, isLink } from "./import";
 import { art, type Track } from "./yt";
 
@@ -231,17 +231,121 @@ const toggleSidebar = (sidebar = !useSettings.getState().sidebar) => useSettings
 // Dragged narrower than 140 it snaps shut to the rail, like Spotify's.
 const resize = (w: number) => (w < 140 ? toggleSidebar(false) : useSettings.setState({ sidebar: true, sidebarWidth: Math.round(Math.min(360, Math.max(180, w))) }));
 
+// The logo's six bars: the wordmark's mark.
+const BARS = "M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z";
+const fold = (part: "library" | "playlists") => useSettings.setState((s) => ({ folded: s.folded?.includes(part) ? s.folded.filter((f) => f !== part) : [...(s.folded ?? []), part] }));
+const twist = (id: string) => useSettings.setState((s) => ({ openFolders: s.openFolders?.includes(id) ? s.openFolders.filter((f) => f !== id) : [...(s.openFolders ?? []), id] }));
+// A Library row: the Library page shown one way (filter and order), as Spotify's sidebar links do.
+const showLibrary = (libraryFilter?: "albums" | "artists", librarySort?: "added") => (useSettings.setState({ libraryFilter, ...(librarySort && { librarySort }) }), go("library", true));
+const make = [{ text: "New Playlist", icon: ListMusic, action: () => openView({ name: "playlist", id: newPlaylist() }) }, { text: "New Folder", icon: FolderIcon, action: () => openView({ name: "folder", id: newFolder() }) }];
+// Right-click on the sidebar's blank space, as in the simulator.
+const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([...make, { item: "Separator" as const }, { text: useSettings.getState().sidebar ? "Hide Sidebar" : "Show Sidebar", icon: PanelLeftClose, action: () => toggleSidebar() }]));
+const menuFor = (kind: "playlist" | "folder", id: string, title: string) => (e: { preventDefault(): void; stopPropagation(): void }) => (e.preventDefault(), e.stopPropagation(), itemMenu({ key: libraryKey(kind, id), kind, id, title, sub: "", at: 0, creator: "" }));
+
+// The sidebar, as the Mixtape simulator draws it: one scrolling list from Home down to the last playlist.
 function Sidebar({ root, open, width, inert }: { root: string; open: boolean; width: number; inert: boolean }) {
   const [dragging, setDragging] = useState(false);
   const drag = (on: boolean) => (setDragging(on), (document.documentElement.style.cursor = on ? "col-resize" : ""));
+  const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = useAudio().paused;
+  const { libraryFilter, librarySort, folded = [], openFolders = [] } = useSettings();
+  const l = useLibrary(), local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
+  const onLibrary = root === "library" && !top;
+  const at = (name: string, id?: string) => top?.name === name && (!id || ("id" in top && top.id === id));
+  const row = (icon: LucideIcon, label: string, active: boolean, onClick: () => void, count?: number) => <SideButton icon={icon} label={label} active={active} open={open} onClick={onClick} count={count} />;
+  // Folders and the playlists outside them, pinned first in pin order.
+  const pin = (key: string) => l.pinned.indexOf(key) + 1 || 1e9;
+  const list = [...l.playlists.filter((p) => !l.folders.some((f) => f.id === p.folder)).map((p) => ({ key: libraryKey("playlist", p.id), p })), ...l.folders.map((f) => ({ key: libraryKey("folder", f.id), f }))].sort((a, b) => pin(a.key) - pin(b.key));
+  const rowLook = (on: boolean) => `press flex h-11 w-full shrink-0 items-center gap-2.5 rounded-lg text-left text-[13px] font-semibold text-ink ${on ? "bg-ink/[0.07]" : "hover:bg-ink/[0.04]"}`;
+  const playlist = (p: Playlist, kid?: boolean) => {
+    const key = libraryKey("playlist", p.id);
+    return (
+      <button key={key} onClick={() => openView({ name: "playlist", id: p.id })} onContextMenu={menuFor("playlist", p.id, p.name)} aria-label={open ? undefined : p.name} title={open ? undefined : p.name} aria-current={at("playlist", p.id) ? "page" : undefined} className={`${rowLook(at("playlist", p.id))} ${open && kid ? "pl-5" : "pl-2.5"} ${open ? "pr-2" : ""}`}>
+        <span className="size-9 shrink-0 overflow-hidden rounded"><PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} small /></span>
+        {open && <span className="min-w-0 flex-1 truncate">{p.name}</span>}
+        {open && l.pinned.includes(key) && <Pin size={12} aria-label="Pinned" className="shrink-0 text-muted" />}
+        {open && source === key && <Eq paused={paused} />}
+      </button>
+    );
+  };
+  // A folder: its row opens its page, the arrow opens it here to show its playlists underneath.
+  const folder = (f: Folder) => {
+    const shown = openFolders.includes(f.id), kids = l.playlists.filter((p) => p.folder === f.id);
+    return (
+      <Fragment key={f.id}>
+        <div className="relative shrink-0">
+          <button onClick={() => openView({ name: "folder", id: f.id })} onContextMenu={menuFor("folder", f.id, f.name)} aria-label={open ? undefined : f.name} title={open ? undefined : f.name} aria-current={at("folder", f.id) ? "page" : undefined} className={`${rowLook(at("folder", f.id))} pl-2.5 ${open ? "pr-8" : ""}`}>
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-muted"><FolderIcon size={18} /></span>
+            {open && <span className="min-w-0 flex-1 truncate">{f.name}</span>}
+          </button>
+          {open && (
+            <button onClick={() => twist(f.id)} aria-label={shown ? "Close Folder" : "Open Folder"} title={shown ? "Close Folder" : "Open Folder"} aria-expanded={shown} className="press absolute top-1/2 right-2 grid size-[18px] -translate-y-1/2 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink">
+              <ChevronDown size={14} className={`transition-transform ${shown ? "rotate-180" : ""}`} />
+            </button>
+          )}
+        </div>
+        {shown && (kids.length ? kids.map((p) => playlist(p, true)) : open && <p className="py-1.5 pl-7 text-[12px] text-muted">No playlists in here yet.</p>)}
+      </Fragment>
+    );
+  };
+  const foldButton = (part: "library" | "playlists", label: string) => (
+    <button onClick={(e) => (e.stopPropagation(), fold(part))} aria-label={`Fold ${label}`} title={`Fold ${label}`} aria-expanded={!folded.includes(part)} className="press grid size-[18px] shrink-0 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink">
+      <ChevronDown size={16} className={`transition-transform ${folded.includes(part) ? "-rotate-90" : ""}`} />
+    </button>
+  );
   return (
-    <nav inert={inert} data-tauri-drag-region style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-1 rounded-2xl bg-paper px-4 pb-3 ${onWindows ? "pt-3" : "pt-12"} ${dragging ? "" : "transition-[width] duration-300 ease-drawer"}`}>
-      <SideButton icon={House} label="Home" active={root === "home"} open={open} onClick={() => go("home")} />
-      <SideButton icon={SearchIcon} label="Search" active={root === "search"} open={open} onClick={() => searchTab(root === "search")} />
-      <SideButton icon={LibraryIcon} label="Library" active={root === "library"} open={open} onClick={() => go("library")} />
-      <div className="mt-auto flex flex-col gap-1">
-        <SideButton icon={open ? PanelLeftClose : PanelLeftOpen} label={open ? "Hide Sidebar" : "Show Sidebar"} open={open} onClick={() => toggleSidebar()} />
-        <SideButton icon={SettingsIcon} label="Settings" active={root === "settings"} open={open} onClick={() => go("settings")} />
+    <nav inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-2xl bg-paper px-2.5 pt-3 pb-2.5 ${dragging ? "" : "transition-[width] duration-300 ease-drawer"}`}>
+      {/* The traffic lights' row (lib.rs puts them here); the wordmark sits at its end while the sidebar's open.
+          Every row keeps the closed rail's place when it opens, and only gains its name. */}
+      <div data-tauri-drag-region className={`flex h-7 shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>
+        {open && (
+          <span className="pointer-events-none flex items-center gap-1.5 text-[17px] font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">
+            <svg viewBox="18 18 64 64" aria-hidden className="size-5 fill-brand"><path d={BARS} /></svg>
+            Mixtape
+          </span>
+        )}
+      </div>
+      <button onClick={() => searchTab(root === "search")} aria-label="Search" title={open ? undefined : "Search"} className={`press mb-2 flex h-8 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] text-[13px] text-muted hover:bg-ink/[0.12] pl-5 ${open ? "pr-2.5" : ""}`}>
+        <SearchIcon size={16} className="shrink-0" />
+        {open && <span>Search</span>}
+        {open && <kbd className="ml-auto font-sans text-[11px] font-semibold">{onWindows ? "Ctrl K" : "⌘K"}</kbd>}
+      </button>
+      <div className="-mx-0.5 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-y-auto px-0.5 [scrollbar-width:none]">
+        {row(House, "Home", root === "home" && !top, () => go("home"))}
+        {/* Browse is the Search page's Browse All until Browse gets its own page (the Home and Browse slice). */}
+        {row(Compass, "Browse", root === "search" && !top, () => go("search"))}
+        {row(Clock, "History", at("history"), () => openView({ name: "history" }))}
+        {/* Library is a row of its own; in the closed sidebar a line sits above it. */}
+        <div className="relative mt-[25px] shrink-0 before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]">
+          {row(LibraryIcon, "Library", onLibrary && !libraryFilter && librarySort !== "added", () => showLibrary())}
+          {open && <span className="absolute top-1/2 right-2 -translate-y-1/2">{foldButton("library", "Library")}</span>}
+        </div>
+        {!folded.includes("library") && (
+          <>
+            {row(Heart, "Liked Songs", at("playlist", "liked"), () => openView({ name: "playlist", id: "liked" }), l.liked.length)}
+            {row(Plus, "Recently Added", onLibrary && !libraryFilter && librarySort === "added", () => showLibrary(undefined, "added"))}
+            {row(Disc3, "Albums", onLibrary && libraryFilter === "albums", () => showLibrary("albums"), l.saved.length)}
+            {row(MicVocal, "Artists", onLibrary && libraryFilter === "artists", () => showLibrary("artists"), l.followed.length)}
+            {local >= 0 && row(HardDrive, onWindows ? "On this PC" : "On this Mac", at("local"), () => openView({ name: "local" }), local)}
+          </>
+        )}
+        {/* The Playlists heading: its name folds them, + makes a playlist or folder. Closed, it's a line. */}
+        {open ? (
+          <div className="flex h-[25px] shrink-0 items-end gap-1 px-2 text-[11px] font-semibold text-muted">
+            <button onClick={() => fold("playlists")} className="flex-1 text-left hover:text-ink">Playlists</button>
+            <button onClick={() => popup(make)} aria-label="New" title="New" className="press grid size-[18px] place-items-center rounded-[5px] hover:bg-ink/[0.07] hover:text-ink"><Plus size={16} /></button>
+            {foldButton("playlists", "Playlists")}
+          </div>
+        ) : (
+          <div className="mx-2 my-1.5 h-[13px] shrink-0 border-b border-ink/[0.08]" />
+        )}
+        {!folded.includes("playlists") && (list.length ? list.map((x) => ("p" in x ? playlist(x.p) : folder(x.f))) : open && <p className="px-2 py-1.5 text-[12px] text-muted">No playlists yet.</p>)}
+      </div>
+      {/* Closed, the sidebar button sits above Settings, so Settings stays on the bottom row either way. */}
+      <div className={`flex shrink-0 gap-1 ${open ? "items-center" : "flex-col-reverse"}`}>
+        <div className="min-w-0 flex-1">{row(SettingsIcon, "Settings", root === "settings", () => go("settings"))}</div>
+        <button onClick={() => toggleSidebar()} aria-label={open ? "Hide Sidebar" : "Show Sidebar"} title={open ? "Hide Sidebar" : "Show Sidebar"} className={`press grid h-9 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.04] hover:text-ink ${open ? "w-9" : "w-full"}`}>
+          <PanelLeftClose size={18} className={open ? "" : "-scale-x-100"} />
+        </button>
       </div>
       {/* The resize handle fills the gap beside the sidebar. Keys follow the window-splitter pattern: arrows resize, Enter collapses. */}
       <div
@@ -269,13 +373,26 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   );
 }
 
-function SideButton({ icon: Icon, label, active, open, onClick }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void }) {
+// A sidebar row: an orange icon, its name, and a count when it has one; closed, just the icon.
+function SideButton({ icon: Icon, label, active, open, onClick, count }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number }) {
   return (
-    <button onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`press flex h-11 shrink-0 items-center gap-3.5 overflow-hidden rounded-xl px-[11px] text-[15px] font-bold whitespace-nowrap hover:text-ink ${active ? "bg-ink/[0.07] text-ink" : "text-muted"}`}>
-      <Icon size={22} strokeWidth={active ? 2.4 : 2} className="shrink-0" />
-      {open && label}
+    <button onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-[18px] text-[14px] font-semibold whitespace-nowrap ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"}`}>
+      <Icon size={20} className="shrink-0 text-brand-ink" />
+      {open && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
+      {open && !!count && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{count}</em>}
     </button>
   );
+}
+
+// The playing list's bars. Paused, they glide from wherever they were back into the still logo.
+function Eq({ paused }: { paused: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null), was = useRef<string[]>([]);
+  if (paused && ref.current && !ref.current.classList.contains("still")) was.current = [...ref.current.children].map((b) => getComputedStyle(b).transform);
+  useLayoutEffect(() => {
+    if (paused && was.current.length) [...ref.current!.children].forEach((b, i) => b.animate([{ transform: was.current[i] }, { transform: "none" }], { duration: 450, easing: "ease-out" }));
+    was.current = [];
+  }, [paused]);
+  return <span ref={ref} role="img" aria-label={paused ? "Paused" : "Playing"} className={`eq ${paused ? "still" : ""}`}>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>;
 }
 
 const fmt = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "–:––");

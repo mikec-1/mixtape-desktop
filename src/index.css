@@ -555,11 +555,18 @@ input[type="range"].knob::-webkit-slider-thumb {
     transform: translateX(var(--by));
   }
 }
-@keyframes eq {
-  from {
-    transform: scaleY(0.25);
-  }
-}
+/* The playing list's bars: the logo's six, each on its own beat (Reduce Motion keeps them, like the simulator). */
+.eq { display: flex; width: 1rem; height: 1rem; flex-shrink: 0; align-items: center; justify-content: space-between; }
+.eq > i { width: 10.6%; border-radius: 9999px; background: var(--color-brand); }
+.eq > i:nth-child(1) { height: 26.7%; animation: eqa 1.05s ease-in-out infinite; }
+.eq > i:nth-child(2) { height: 57.6%; animation: eqb 0.83s -0.2s ease-in-out infinite; }
+.eq > i:nth-child(3) { height: 100%; animation: eqa 1.27s -0.5s ease-in-out infinite; }
+.eq > i:nth-child(4) { height: 41.1%; animation: eqb 0.91s -0.35s ease-in-out infinite; }
+.eq > i:nth-child(5) { height: 74.8%; animation: eqa 1.13s -0.7s ease-in-out infinite; }
+.eq > i:nth-child(6) { height: 34%; animation: eqb 0.77s -0.1s ease-in-out infinite; }
+.eq.still > i { animation: none; }
+@keyframes eqa { 0%, 100% { transform: none; } 20% { transform: scaleY(0.42); } 45% { transform: scaleY(0.82); } 70% { transform: scaleY(0.3); } }
+@keyframes eqb { 0%, 100% { transform: none; } 25% { transform: scaleY(0.6); } 50% { transform: scaleY(0.34); } 75% { transform: scaleY(0.9); } }
 
 /* Artwork still loading, or none: a faint record on a see-through square, in the page's own shade. */
 .bg-disc,

@@ -10,8 +10,8 @@ import { findAgain, foundWhenPlayed, known, original, recording, releasedCut, yo
 import { sameSong, songOf } from "./import";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
 
-export type Root = "home" | "search" | "library" | "settings";
-export const ROOTS: Root[] = ["home", "search", "library", "settings"];
+export type Root = "home" | "browse" | "search" | "library" | "settings";
+export const ROOTS: Root[] = ["home", "browse", "search", "library", "settings"];
 // "playlist" is one of yours; id "liked" is Liked Songs. "collection" is an album or playlist on YouTube Music.
 // "shared" is someone's public playlist (id "<owner>/<playlist>"), "profile" someone's profile (account.ts).
 export type View =
@@ -89,6 +89,8 @@ export const go = (name: Root, top = false) => set((s) => {
   const now = s.stack[0].name as Root, was = now === name || top ? undefined : s.tabs[name];
   return { tabs: { ...s.tabs, [now]: { stack: s.stack, ahead: s.ahead }, [name]: undefined }, stack: was?.stack ?? [{ name }], ahead: was?.ahead ?? [], sheet: undefined };
 });
+// The Library at its start, filtered and ordered (the sidebar's Albums, Artists and Recently Added, and Home's doors).
+export const showLibrary = (libraryFilter?: "albums" | "artists", librarySort?: "added") => (useSettings.setState({ libraryFilter, ...(librarySort && { librarySort }) }), go("library", true));
 // Opens that sheet, or closes it if it's the one showing.
 export const toggleSheet = (sheet: State["sheet"]) => set((s) => ({ sheet: s.sheet === sheet ? undefined : sheet }));
 export const report = (e: unknown) => set({ error: e instanceof Error ? e.message : String(e), loading: false });
@@ -926,7 +928,7 @@ export const moveInQueue = (from: number, to: number) =>
     queue.splice(to, 0, ...queue.splice(from, 1));
     return { queue };
   });
-export const removeFromQueue = (i: number) => set((s) => ({ queue: s.queue.filter((_, j) => j !== i), added: i <= s.index + s.added ? Math.max(0, s.added - 1) : s.added }));
+export const removeFromQueue = (i: number) => set((s) => ({ queue: s.queue.filter((_, j) => j !== i), index: i < s.index ? s.index - 1 : s.index, added: i > s.index && i <= s.index + s.added ? Math.max(0, s.added - 1) : s.added })); // a played song taken out keeps the same one playing
 export function clearQueue() {
   const { queue, added, original } = get();
   set((s) => ({ queue: s.queue.slice(0, s.index + 1), added: 0, original: undefined }));

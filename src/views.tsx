@@ -10,11 +10,11 @@ import {
   EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
   likedAs, meantIt, shufflePlay, skipped, sortPlaylist, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
-  useRecentSearches, addRecentSearch, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
+  useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type TrackSort, type View,
 } from "./store";
 import { asText, estimateWords, forgetLyrics, groups, isRtl, lineNow, lookAgain, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
-import { albumByName, albumBySong, art, artist, artistByName, charts, collection as ytCollection, discography, newReleases, parseSecs, topSongs, home, lastHome, search, searchKind, suggestions, type Album, type Hit, type Artist, type SearchArtist, type Track } from "./yt";
+import { albumByName, albumBySong, art, artist, artistByName, charts, collection as ytCollection, discography, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, suggestions, type Album, type Hit, type Artist, type SearchArtist, type Track } from "./yt";
 import { album as deezerAlbum, covers as coversFor, findAgain, isDeezer, original, topSongs as dzTop, tryAnother, useOriginals, withGuests } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, useLocal, useLocalTracks, type SongEdit } from "./local";
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
@@ -600,16 +600,254 @@ const Skeleton = ({ className }: { className: string }) => (
   </div>
 );
 
-// YT Music's own start page, artwork first, with what you played lately under its big card.
+// The fun palette, for something with no colour of its own: picked from its id, so it keeps the same one.
+const FUN = ["tomato", "bubblegum", "butter", "lime", "sky", "cobalt", "lilac"];
+const funOf = (id: string) => `var(--color-${FUN[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % FUN.length]})`;
+const greeting = (h = new Date().getHours()) => (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
+// A shelf's heading; with run, it opens the whole list.
+const ShelfTitle = ({ title, run }: { title: string; run?: () => void }) =>
+  run ? <button onClick={run} className="press flex items-center gap-1 justify-self-start text-xl font-bold">{title}<ChevronRight size={20} className="text-muted" /></button> : <h2 className="text-xl font-bold">{title}</h2>;
+const SIX = "grid grid-cols-6 gap-4 @min-[1200px]:grid-cols-8 @max-[1199px]:[&>:nth-child(n+7)]:hidden @max-[760px]:grid-cols-4 @max-[760px]:[&>:nth-child(n+5)]:hidden";
+
+// Your way in, on one screen: a greeting, big doors to what you play from most, your lists as tiles by when you
+// last played them, and what you added lately. Read from this computer, so it's there at once and offline.
 export function Home() {
+  const l = useLibrary(), recents = useRecents();
+  const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
+  const resume = useStore((s) => !!s.queue[s.index]), recent = useHistory((s) => s.recent), online = useOnline();
+  const shelves = useAsync(home, [online]).data ?? lastHome; // YT Music's start page, under your own rows
+  const items = libraryItems(l, recents, "recents", undefined, "", local);
+  const quick = items.filter((i) => i.kind !== "liked" && i.kind !== "local").slice(0, 6);
+  const added = items.filter((i) => i.kind === "album" || i.kind === "playlist").sort((a, b) => b.at - a.at).slice(0, 8);
+  const doors: [string, LucideIcon, string, string, () => void][] = [
+    ["Liked Songs", Heart, "tomato", count(l.liked.length), () => open({ name: "playlist", id: "liked" })],
+    ["Albums", Disc3, "lilac", plural(l.saved.length, "album"), () => showLibrary("albums")],
+    local >= 0 ? ["On this Mac", HardDrive, "sky", count(local), () => open({ name: "local" })] : ["Artists", MicVocal, "lime", plural(l.followed.length, "artist"), () => showLibrary("artists")],
+    ["History", HistoryIcon, "butter", "Everything you’ve played", () => open({ name: "history" })],
+  ];
   return (
-    <div className="animate-enter px-8 pt-14">
-      <h1 className="text-display">Home</h1>
-      <NewComputer />
-      <Shelves>
-        <RecentlyPlayed />
+    <div className="animate-enter">
+      <div className="grid gap-8 p-8">
+        <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">{greeting()}</h1>
+        <NewComputer />
+        <div className={`grid gap-4 ${resume ? "grid-cols-[2fr_1fr_1fr_1fr] @max-4xl:grid-cols-3" : "grid-cols-4 @max-4xl:grid-cols-2"}`}>
+          {resume && <Resume items={items} />}
+          {doors.slice(0, resume ? 3 : 4).map(([name, Icon, colour, sub, run]) => (
+            <button key={name} onClick={run} style={{ background: `var(--color-${colour})` }} className="press grid h-48 content-between rounded-2xl p-5 text-left text-on-colour hover:brightness-[1.03]">
+              <Icon size={28} />
+              <span className="grid gap-1">
+                <span className="text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span>
+                <span className="text-[13px] font-semibold opacity-70">{sub}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+        {quick.length > 0 && (
+          <ul className="grid grid-cols-6 gap-x-4 gap-y-2 @max-4xl:grid-cols-3">
+            {quick.map((item) => (
+              <li
+                key={item.key}
+                onContextMenu={(e) => (e.preventDefault(), itemMenu(item))}
+                style={{ "--c": funOf(item.key) } as CSSProperties}
+                className="relative flex h-[54px] items-center gap-3 overflow-hidden rounded-lg bg-[color-mix(in_srgb,var(--c)_22%,var(--color-paper))] pr-3 text-[13px] font-semibold transition-colors hover:bg-[color-mix(in_srgb,var(--c)_34%,var(--color-paper))]"
+              >
+                <button onClick={() => open(itemView(item))} aria-label={`Open ${item.title}`} className="hit" />
+                <div className={`pointer-events-none size-[54px] shrink-0 overflow-hidden bg-disc ${item.kind === "artist" ? "rounded-full" : ""}`}><ItemCover item={item} /></div>
+                <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{item.title}</span>
+                {l.pinned.includes(item.key) && <Pin size={13} aria-label="Pinned" className="pointer-events-none shrink-0 fill-current text-muted" />}
+              </li>
+            ))}
+          </ul>
+        )}
+        {added.length > 0 && (
+          <section className="grid gap-3">
+            <ShelfTitle title="Recently Added" run={() => showLibrary(undefined, "added")} />
+            <LibraryItems items={added} view="grid" grid={SIX} />
+          </section>
+        )}
+        {recent.length > 0 && (
+          <section className="grid gap-3">
+            <ShelfTitle title="Recently Played" run={() => open({ name: "history" })} />
+            <TrackGrid tracks={recent.slice(0, 20)} />
+          </section>
+        )}
+        <ForYou />
         <OnThisDay />
-      </Shelves>
+        {shelves?.map((shelf, i) =>
+          shelf.tracks.length || shelf.albums.length ? (
+            <section key={i} className="grid gap-3">
+              <ShelfTitle title={shelf.title} />
+              {shelf.tracks.length > 0 && <TrackGrid tracks={shelf.tracks} numbered={/trend|chart/i.test(shelf.title)} />}
+              {shelf.albums.length > 0 && <Albums items={shelf.albums.slice(0, 8)} grid className={SIX} />}
+            </section>
+          ) : null,
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Old Mixtape's rows, from what you've played in the last 90 days: what's on repeat, songs like the one you
+// play most, and liked songs you haven't played in that time, a different few each day.
+function ForYou() {
+  const liked = useLibrary((s) => s.liked), online = useOnline();
+  const [heard, setHeard] = useState<{ repeat: Track[]; played: Set<string> }>();
+  useEffect(() => {
+    const since = Date.now() - 90 * 864e5, month = Date.now() - 30 * 864e5, n = new Map<string, [Track, number]>(), played = new Set<string>();
+    let live = true;
+    void plays((p) => p.at >= since && (played.add(p.t.id), p.at >= month && n.set(p.t.id, [p.t, (n.get(p.t.id)?.[1] ?? 0) + 1]), true)).finally(() => {
+      const repeat = [...n.values()].filter(([, c]) => c >= 3).sort((a, b) => b[1] - a[1]).map(([t]) => t).slice(0, 20);
+      if (live) setHeard({ repeat, played });
+    });
+    return () => void (live = false);
+  }, []); // ponytail: read once per visit; plays from this visit show next time
+  const seed = heard?.repeat[0];
+  const like = useAsync(() => (seed && online ? radio(seed.id) : undefined), [seed?.id, online]).data?.filter((t) => t.id !== seed?.id).slice(0, 20);
+  const day = new Date().toDateString(), mix = (id: string) => [...id + day].reduce((n, c) => (n * 31 + c.charCodeAt(0)) | 0, 0);
+  const forgotten = useMemo(() => heard && liked.filter((t) => !heard.played.has(t.id)).sort((a, b) => mix(a.id) - mix(b.id)).slice(0, 20), [heard, liked]);
+  return (
+    <>
+      {!!heard?.repeat.length && (
+        <section className="grid gap-3">
+          <ShelfTitle title="On Repeat" />
+          <TrackGrid tracks={heard.repeat} />
+        </section>
+      )}
+      {seed && !!like?.length && (
+        <section className="grid gap-3">
+          <ShelfTitle title={`Because you played ${seed.title}`} />
+          <TrackGrid tracks={like} />
+        </section>
+      )}
+      {!!forgotten?.length && (
+        <section className="grid gap-3">
+          <ShelfTitle title="Forgotten Favourites" run={() => open({ name: "playlist", id: "liked" })} />
+          <TrackGrid tracks={forgotten} />
+        </section>
+      )}
+    </>
+  );
+}
+
+// What the queue was started from, named as in Spotify's "Next from": a list in your library by its name, an album or artist that isn't by its songs'.
+const sourceName = (from: string | undefined, queue: Track[], l: LibraryData) => {
+  const id = from?.slice(from.indexOf(":") + 1);
+  return !from ? undefined : from === "liked" ? "Liked Songs" : from === "local" ? "Local Files" : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
+    : from.startsWith("folder:") ? l.folders.find((f) => f.id === id)?.name : from.startsWith("album:") ? l.saved.find((a) => a.id === id)?.title ?? queue[0]?.album
+    : from.startsWith("artist:") ? l.followed.find((a) => a.id === id)?.name ?? queue[0]?.artists[0]?.name : undefined;
+};
+
+// The queue you were playing, to pick up again: its list, how far in you are, and how long's left.
+function Resume({ items }: { items: Item[] }) {
+  const queue = useStore((s) => s.queue), index = useStore((s) => s.index), source = useStore((s) => s.source);
+  const { time, paused } = useAudio();
+  const t = queue[index], item = items.find((i) => i.key === source), name = item?.title ?? sourceName(source, queue, useLibrary.getState()) ?? t.title;
+  const left = Math.max(0, queue.slice(index).reduce((n, x) => n + secs(x.duration), 0) - time);
+  return (
+    <div onContextMenu={(e) => item && (e.preventDefault(), itemMenu(item))} className="relative flex h-48 items-center gap-5 rounded-2xl bg-[color-mix(in_srgb,var(--color-lilac)_26%,var(--color-paper))] p-5 @max-4xl:col-span-full">
+      <button onClick={() => useSettings.setState({ queue: true })} aria-label="Open Queue" className="hit" />
+      <div className="pointer-events-none size-38 shrink-0 @max-6xl:size-28 overflow-hidden rounded-lg bg-disc">{item ? <ItemCover item={item} /> : <img src={art(t.thumb, 400)} alt="" className="size-full object-cover" />}</div>
+      <div className="pointer-events-none grid h-full min-w-0 flex-1 content-between">
+        <div className="grid gap-1.5">
+          <span className="text-[11px] font-semibold text-muted">Pick up where you left off</span>
+          <span className="truncate text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span>
+          <span className="truncate text-[13px] text-muted">Song {index + 1} of {queue.length} · {t.title}</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <button onClick={toggle} aria-label={paused ? "Play" : "Pause"} className="press pointer-events-auto relative grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white">
+            {paused ? <Play size={18} className="ml-0.5 fill-current" /> : <Pause size={18} className="fill-current" />}
+          </button>
+          <span className="h-1 flex-1 overflow-hidden rounded-full bg-ink/[0.12]"><span className="block h-full rounded-full bg-ink" style={{ width: `${((index + 1) / queue.length) * 100}%` }} /></span>
+          <span className="shrink-0 text-[11px] font-semibold text-muted">{left >= 3600 ? `${Math.floor(left / 3600)}h ${Math.floor((left % 3600) / 60)}m left` : `${Math.ceil(left / 60)}m left`}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Each genre tile's colour, and its picture's backing three along.
+const GENRE_FUN = ["bubblegum", "tomato", "lilac", "sky", "cobalt", "butter", "lime", "tomato", "bubblegum", "sky", "lilac", "butter"];
+
+// A big coloured tile with its picture tipped into the corner: Charts, New Releases and each genre.
+function Tile({ name, colour, under, thumb, run, className = "aspect-[16/10]" }: { name: string; colour: string; under: string; thumb?: string; run: () => void; className?: string }) {
+  return (
+    <button onClick={run} style={{ background: `var(--color-${colour})` }} className={`press relative flex items-start overflow-hidden rounded-2xl p-4 text-left text-xl font-extrabold tracking-[-0.01em] text-on-colour hover:brightness-[1.03] ${className}`}>
+      <span className="relative z-10">{name}</span>
+      <span style={{ background: `var(--color-${under})` }} className="absolute -right-[6%] -bottom-[6%] aspect-square w-[44%] rotate-[25deg] overflow-hidden rounded-lg shadow-[0_8px_20px_-6px_rgb(0_0_0/0.4)]">
+        {thumb && <img src={art(thumb, 300)} alt="" className="size-full object-cover" />}
+      </span>
+    </button>
+  );
+}
+
+// What's out there: a new release (from an artist you follow, when there is one), the charts, what's trending,
+// albums YouTube Music picks for you, and the genres.
+export function Browse() {
+  const online = useOnline(), country = useSettings((s) => s.country), followed = useLibrary((s) => s.followed);
+  const current = useStore((s) => s.queue[s.index]);
+  const shelves = useAsync(home, [online]).data ?? lastHome;
+  const releases = useAsync(newReleases, [online]).data;
+  const trending = useAsync(() => charts(country), [country, online]).data?.[0]?.tracks.slice(0, 12);
+  const thumbs = useAsync(() => tileArt(["Charts", "New Releases", ...genres.map(([g]) => g)]), []).data ?? {};
+  const names = followed.map((a) => fold(a.name));
+  const mine = releases?.find((a) => fold(a.by).split(/, | & /).some((n) => names.includes(n)));
+  const hero = mine ?? releases?.[0];
+  const albums = shelves?.find((s) => s.albums.length)?.albums.slice(0, 8);
+  return (
+    <div className="animate-enter grid gap-8 p-8">
+      <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Browse</h1>
+      <div className="grid h-48 grid-cols-[2fr_1fr_1fr] gap-4">
+        {hero ? (
+          <div className="relative flex items-center gap-6 overflow-hidden rounded-2xl bg-butter p-6 text-on-colour">
+            <button onClick={() => open({ name: "collection", id: hero.id })} aria-label={`Open ${hero.title}`} className="hit" />
+            <div className="pointer-events-none grid min-w-0 flex-1 justify-items-start gap-1.5">
+              <span className="text-[13px] leading-tight font-semibold opacity-70">{mine ? "New from an artist you follow" : "New Release"}</span>
+              <h2 className={`${TITLE} line-clamp-1 text-[clamp(32px,4.5cqw,56px)]`}>{hero.title}</h2>
+              <span className="max-w-full truncate text-[13px] leading-tight font-semibold">{hero.by}</span>
+              <button onClick={() => void playCollection(hero.id)} aria-label={`Play ${hero.title}`} className="press pointer-events-auto relative mt-1 grid size-11 place-items-center rounded-full bg-on-colour text-white">
+                <Play size={18} className="ml-0.5 fill-current" />
+              </button>
+            </div>
+            <img src={art(hero.thumb, 400)} alt="" className="pointer-events-none size-36 shrink-0 rounded-lg object-cover shadow-[0_16px_32px_-12px_rgb(0_0_0/0.45)]" />
+          </div>
+        ) : (
+          <div className="animate-pulse rounded-2xl bg-butter/40" />
+        )}
+        <Tile name="Charts" colour="cobalt" under="lime" thumb={thumbs.Charts} run={() => open({ name: "charts" })} className="" />
+        <Tile name="New Releases" colour="bubblegum" under="butter" thumb={thumbs["New Releases"]} run={() => open({ name: "releases" })} className="" />
+      </div>
+      {trending?.length ? (
+        <section className="grid gap-3">
+          <ShelfTitle title="Trending" run={() => open({ name: "charts" })} />
+          <ol className="grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-4 gap-x-4">
+            {trending.map((t, i) => (
+              <li key={t.id + i} {...warmSong(t)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className="relative flex h-[68px] min-w-0 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-ink/[0.04]">
+                <button onClick={() => play(trending, i)} aria-label={`Play ${t.title}`} className="hit" />
+                <span className="pointer-events-none w-6 shrink-0 text-center text-xl font-extrabold text-muted tabular-nums">{i + 1}</span>
+                <img src={art(t.thumb, 120)} alt="" loading="lazy" className="pointer-events-none size-13 shrink-0 rounded-lg bg-disc object-cover" />
+                <div className="min-w-0">
+                  <div className={`truncate text-[15px] font-semibold ${current && sameSong(current, t) ? "text-accent" : ""}`}><SongName t={t} /></div>
+                  <div className="truncate text-[13px] text-muted">{t.explicit && <Explicit />}<Artists list={t.artists} /></div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+      {albums && (
+        <section className="grid gap-3">
+          <ShelfTitle title="Albums for You" />
+          <Albums items={albums} grid className={SIX} />
+        </section>
+      )}
+      <section className="grid gap-3">
+        <ShelfTitle title="Genres" />
+        <div className="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2">
+          {genres.map(([g], i) => (
+            <Tile key={g} name={g} colour={GENRE_FUN[i]} under={GENRE_FUN[(i + 3) % GENRE_FUN.length]} thumb={thumbs[g]} run={() => (useStore.setState({ query: `${g} hits` }), go("search"))} />
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
@@ -634,17 +872,6 @@ function NewComputer() {
   );
 }
 
-// Read from this Mac, so it's there at once, and offline.
-function RecentlyPlayed() {
-  const recent = useHistory((s) => s.recent);
-  if (!recent.length) return null;
-  return (
-    <Section title="Recently Played" action={<button onClick={() => open({ name: "history" })} className="press text-sm font-semibold text-muted hover:text-ink">History</button>}>
-      <TrackGrid tracks={recent.slice(0, 20)} />
-    </Section>
-  );
-}
-
 // What you played on this day a year ago, or that week if the day itself was quiet; five songs or more.
 function OnThisDay() {
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -661,74 +888,10 @@ function OnThisDay() {
   }, []); // a year ago doesn't change as you play
   if (!tracks.length) return null;
   return (
-    <Section title="On This Day">
+    <section className="grid gap-3">
+      <ShelfTitle title="On This Day" />
       <TrackGrid tracks={tracks} />
-    </Section>
-  );
-}
-
-// children go under the big card, or above the page while it loads or if it can't.
-function Shelves({ children }: { children?: ReactNode }) {
-  const online = useOnline();
-  const [tries, setTries] = useState(0);
-  const { data: fresh, error } = useAsync(home, [online, tries]);
-  const data = fresh ?? lastHome;
-  if (!data && error)
-    return (
-      <>
-        <div className="mt-6 flex items-center gap-4">
-          <p className="text-muted">Couldn’t load your start page. Search still works.</p>
-          <button onClick={() => setTries((n) => n + 1)} className="press h-9 rounded-full bg-ink/[0.07] px-4 text-sm font-semibold hover:bg-ink/[0.12]">
-            Try Again
-          </button>
-        </div>
-        {children}
-      </>
-    );
-  if (!data)
-    return (
-      <>
-        {children}
-        <div role="status" className="animate-pulse">
-          <span className="sr-only">Loading…</span>
-          <div className="mt-8 h-[clamp(260px,38vh,380px)] rounded-3xl bg-ink/[0.05]" />
-          <div className="mt-12 h-56 rounded-2xl bg-ink/[0.04]" />
-        </div>
-      </>
-    );
-
-  // The first album or playlist on the page gets the big card instead of a spot on its shelf.
-  const heroShelf = data.find((s) => s.albums.length);
-  const hero = heroShelf?.albums[0];
-  return (
-    <div className="animate-enter">
-      {hero && (
-        <div className="group relative isolate mt-8 flex h-[clamp(260px,38vh,380px)] items-center overflow-hidden rounded-3xl text-white">
-          <button onClick={() => open({ name: "collection", id: hero.id })} aria-label={`Open ${hero.title}`} className="hit" />
-          <img src={art(hero.thumb, 120)} alt="" className="absolute inset-0 -z-10 size-full scale-150 object-cover blur-3xl saturate-150" />
-          <div className="absolute inset-0 -z-10 bg-linear-to-r from-black/60 via-black/30 to-black/0" />
-          <div className="pointer-events-none min-w-0 flex-1 p-8 @4xl:p-10">
-            <h2 className={`${TITLE} ${hero.title.length <= 24 ? "text-[clamp(36px,6cqw,76px)]" : "text-[clamp(30px,4.2cqw,54px)]"}`}>{hero.title}</h2>
-            <div className="mt-3 truncate text-lg text-white/80">{hero.by}</div>
-            <button onClick={() => playCollection(hero.id)} className={`${pill} pointer-events-auto mt-6 inline-flex bg-white text-black hover:bg-white/85`}>
-              <Play size={16} className="fill-current" /> Play
-            </button>
-          </div>
-          <img src={art(hero.thumb, 900)} alt="" className="pointer-events-none mr-8 aspect-square h-[78%] shrink-0 rounded-2xl object-cover shadow-2xl shadow-black/40 @4xl:mr-10" />
-        </div>
-      )}
-      {children}
-      {data.map((shelf, i) => {
-        const albums = shelf === heroShelf ? shelf.albums.slice(1) : shelf.albums;
-        if (!shelf.tracks.length && !albums.length) return null;
-        return (
-          <Section key={i} title={shelf.title}>
-            {shelf.tracks.length > 0 && <TrackGrid tracks={shelf.tracks} numbered={/trend|chart/i.test(shelf.title)} />}
-            {albums.length > 0 && <Albums items={albums} />}
-          </Section>
-        );
-      })}
-    </div>
+    </section>
   );
 }
 
@@ -924,11 +1087,11 @@ function libraryItems(l: LibraryData, recents: Record<string, number>, sort: Lib
 }
 
 // Items as a grid of covers or a list of rows. Playlists drag onto folders.
-function LibraryItems({ items, view }: { items: Item[]; view: "grid" | "list" }) {
+function LibraryItems({ items, view, grid = "mt-4 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-6" }: { items: Item[]; view: "grid" | "list"; grid?: string }) {
   const pinned = useLibrary((s) => s.pinned);
   const [over, setOver] = useState<string>();
   return (
-    <ul className={view === "grid" ? "mt-4 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-6" : "mt-2"}>
+    <ul className={view === "grid" ? grid : "mt-2"}>
       {items.map((item) => {
         const drop = item.kind === "folder";
         return (
@@ -4117,11 +4280,7 @@ export function QueuePanel() {
   const [over, setOver] = useState<number>();
   const mine = queue.slice(index + 1, index + 1 + added);
   const rest = queue.slice(index + 1 + added);
-  // What the queue was started from, named as in Spotify's "Next from": a list in your library by its name, an album or artist that isn't by its songs'.
-  const from = useStore((s) => s.source), l = useLibrary(), id = from?.slice(from.indexOf(":") + 1);
-  const fromName = !from ? undefined : from === "liked" ? "Liked Songs" : from === "local" ? "Local Files" : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
-    : from.startsWith("folder:") ? l.folders.find((f) => f.id === id)?.name : from.startsWith("album:") ? l.saved.find((a) => a.id === id)?.title ?? queue[0]?.album
-    : from.startsWith("artist:") ? l.followed.find((a) => a.id === id)?.name ?? queue[0]?.artists[0]?.name : undefined;
+  const fromName = sourceName(useStore((s) => s.source), queue, useLibrary());
   const isRadio = useStore((s) => s.radio), title = isRadio ? `${fromName ?? queue[0]?.title} Radio` : fromName; // as Spotify says "Next from: … Radio"
   // Songs from a CSV come without covers; the next few are looked up like a list's on screen.
   useEffect(() => coversFor(queue.slice(index, index + 30), true), [queue, index]);
@@ -4205,7 +4364,14 @@ export function QueuePanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto rounded-b-2xl px-2 pb-4">
-        <h3 className={heading}>Now Playing</h3>
+        {/* The songs already played sit above, and the panel opens scrolled past them to Now Playing. */}
+        {index > 0 && (
+          <>
+            <h3 className={heading}>Played</h3>
+            <ol className="opacity-60 hover:opacity-100">{queue.slice(Math.max(0, index - 100), index).map((t, i) => row(t, Math.max(0, index - 100) + i))}</ol>
+          </>
+        )}
+        <h3 ref={(h) => void (h && !h.dataset.seen && ((h.dataset.seen = "1"), h.parentElement!.scrollTop = h.offsetTop - h.parentElement!.offsetTop - 8))} className={heading}>Now Playing</h3>
         {queue[index] ? <ol>{row(queue[index], index)}</ol> : <p className="px-3 text-sm text-muted">Nothing playing.</p>}
         {mine.length > 0 && (
           <>
@@ -4669,10 +4835,10 @@ function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved" }> })
 // from search adds it to Recent Searches.
 const ROW = "-mx-8 -mt-1 flex gap-5 overflow-x-auto px-8 pt-1 pb-2 [scrollbar-width:none]";
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-5 gap-y-6";
-function Albums({ items, grid, remember }: { items: Album[]; grid?: boolean; remember?: boolean }) {
+function Albums({ items, grid, remember, className }: { items: Album[]; grid?: boolean; remember?: boolean; className?: string }) {
   const pick = (a: Album) => remember && addRecentSearch({ id: a.id, kind: "album", title: a.title, subtitle: a.by, thumb: a.thumb });
   return (
-    <div className={grid ? GRID : ROW}>
+    <div className={className ?? (grid ? GRID : ROW)}>
       {items.map((a) => (
         <div key={a.id} onContextMenu={(e) => (e.preventDefault(), albumMenu(a))} className={`group relative ${grid ? "" : "w-44 shrink-0"}`}>
           <button onClick={() => (pick(a), open({ name: "collection", id: a.id }))} className="press block w-full rounded-xl text-left">

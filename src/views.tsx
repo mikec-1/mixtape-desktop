@@ -1,4 +1,4 @@
-import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { inApp } from "./http";
 import { createPortal, flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -515,62 +515,134 @@ const TITLE = "leading-[0.92] font-extrabold tracking-[-0.04em] text-balance bre
 const titleSize = (text = "") => (text.length <= 16 ? "text-[clamp(36px,6.5cqw,80px)]" : text.length <= 32 ? "text-[clamp(32px,5cqw,64px)]" : "text-[clamp(28px,3.6cqw,46px)]");
 const title = (text?: string) => `${TITLE} ${titleSize(text)}`;
 
-// The top of every album and playlist page: cover and title over the artwork's own blur.
-function Masthead({ cover, bg, fill = "bg-neutral-800", title, sub, meta, children }: { cover: ReactNode; bg?: string; fill?: string; title: ReactNode; sub?: ReactNode; meta: string; children: ReactNode }) {
+// Every album and playlist page (index.css .rec): the record on the left (cover, name, who, what, the controls),
+// the songs on the right, on a glow of the cover's own colours (glow: the cover; fill: a colour, for a made one).
+// Once the name scrolls away, a glass bar with Play and the name slides down. tools: search and order, over the songs.
+function Record({ cover, glow, fill, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; fill?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: string; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
+  const head = useRef<HTMLDivElement>(null);
+  const width = useSettings((s) => s.coverWidth);
+  const [sizing, setSizing] = useState(false);
+  const size = (w?: number) => useSettings.setState({ coverWidth: w && Math.round(Math.min(440, Math.max(200, w))) });
+  const drag = (on: boolean) => (setSizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""));
   return (
-    <header className="relative isolate overflow-hidden px-8 pt-20 pb-8 text-white [--color-ink:white]">
-      {bg ? <img src={art(bg, 120)} alt="" className="absolute inset-0 -z-10 size-full scale-150 object-cover blur-3xl saturate-150" /> : <div className={`absolute inset-0 -z-10 ${fill}`} />}
-      <div className="absolute inset-0 -z-10 bg-linear-to-r from-black/70 via-black/45 to-black/20" />
-      <div className="flex items-end gap-8">
-        <div className="size-[clamp(150px,20cqw,232px)] shrink-0 overflow-hidden rounded-2xl bg-white/10 shadow-2xl shadow-black/40">{cover}</div>
-        <div className="min-w-0 flex-1">
-          {title}
-          {sub && <div className="mt-3 truncate text-lg font-semibold">{sub}</div>}
-          <div className="mt-1 truncate text-white/80">{meta}</div>
-          <div className="mt-6 flex flex-wrap gap-2.5 *:shrink-0">{children}</div>
+    <div className="rec animate-enter" style={width ? ({ "--kw": `${width}px` } as CSSProperties) : undefined}>
+      <GlassBar watch={head} name={name} tracks={tracks} from={from} />
+      <div className="rec-glow">{glow ? <img src={art(glow, 120)} alt="" /> : <div className={fill} />}</div>
+      <div className="rec-grid">
+        <div className="rec-col">
+        <aside className="rec-side">
+          <div className="rec-cover">{cover}</div>
+          <div className="grid min-w-0 gap-2.5">
+            <div ref={head}>{title}</div>
+            {about}
+            {who && <div className="rec-who">{who}</div>}
+            <p className="text-[13px] text-muted tabular-nums">{meta}</p>
+          </div>
+          <div className="rec-act">
+            <PlayButton tracks={tracks} from={from} />
+            {actions}
+          </div>
+          {/* Drag beside the cover to resize it, on every page; double-click puts it back, arrows work too. */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Cover Size"
+            title="Drag to resize. Double-click to reset."
+            tabIndex={0}
+            data-on={sizing || undefined}
+            onPointerDown={(e) => e.button === 0 && (e.preventDefault(), e.currentTarget.setPointerCapture(e.pointerId), drag(true))}
+            onPointerMove={(e) => sizing && size(e.clientX - e.currentTarget.parentElement!.getBoundingClientRect().left)}
+            onLostPointerCapture={() => drag(false)}
+            onDoubleClick={() => size()}
+            onKeyDown={(e) => {
+              const by = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
+              if (by) size(e.currentTarget.parentElement!.offsetWidth + by), e.preventDefault();
+            }}
+            className="rec-grip"
+          />
+        </aside>
         </div>
+        <section className="rec-songs">
+          {tools && <div className="rec-tools">{tools}</div>}
+          {children}
+        </section>
       </div>
-    </header>
+    </div>
+  );
+}
+
+// The glass bar along the top of a record or artist: Play and the name, once the page's own name scrolls under it.
+function GlassBar({ watch, name, tracks, from }: { watch: RefObject<HTMLElement | null>; name: string; tracks: Track[]; from?: string }) {
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 80), { root: watch.current!.closest(".overflow-y-auto"), rootMargin: "-64px 0px 0px 0px" });
+    io.observe(watch.current!);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <div data-tauri-drag-region className={`rec-top ${stuck ? "on" : ""}`}>
+      <PlayButton tracks={tracks} from={from} small />
+      <b className="min-w-0 truncate text-[17px] font-bold tracking-[-0.015em]">{name}</b>
+    </div>
+  );
+}
+
+// A list's name you can change, as big as the title it is; it wraps like one (the hidden copy sets its height).
+function NameField({ value, onChange, onDone, label }: { value: string; onChange: (v: string) => void; onDone: (v: string) => void; label: string }) {
+  return (
+    <h1 className="rec-title grid">
+      <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre-wrap">{value} </span>
+      <textarea
+        value={value}
+        rows={1}
+        onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
+        onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), e.currentTarget.blur())}
+        onBlur={(e) => onDone(e.target.value)}
+        aria-label={label}
+        autoComplete="off"
+        spellCheck={false}
+        className="col-start-1 row-start-1 resize-none overflow-hidden bg-transparent [text-align:inherit] outline-none"
+      />
+    </h1>
   );
 }
 
 const pill = "press flex h-10 items-center gap-2 rounded-full px-5 font-semibold";
-// radio false: no Radio button (Local Files: radio comes from YouTube Music, which doesn't have them).
+// The record's quiet icon buttons beside Play (Play is the one filled control in the row).
+const ghost = "press grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:text-ink disabled:opacity-50";
+// Save and Download: a ring, then once done the app's orange disc with a white mark, the same size so nothing jumps.
+const Ring = ({ on, children }: { on: boolean; children: ReactNode }) => <span className={`grid size-[26px] place-items-center rounded-full ${on ? "bg-brand text-white" : "border-2 border-current"}`}>{children}</span>;
+const MoreButton = ({ menu }: { menu: () => void }) => <button onClick={menu} aria-label="More" title="More" aria-haspopup="menu" className={ghost}><Ellipsis size={24} /></button>;
+const radioItem = (tracks: Track[], from?: string) => ({ text: "Start Radio", icon: Radio, action: () => radioFrom(tracks, from) });
 // Play turns to Pause only on the list that started the queue, not on every list holding the song.
 // Shuffle is a switch, as in Spotify (Off, On, Smart), and each list has its own; with it on, Play starts on a random song.
 const playList = (tracks: Track[], from?: string) => ((from ? useStore.getState().shuffles[from] : useStore.getState().shuffle) ? shufflePlay(tracks, from) : play(tracks, firstPlayable(tracks), from));
-function PlayButtons({ tracks, from, radio = true }: { tracks: Track[]; from?: string; radio?: boolean }) {
+function PlayButton({ tracks, from, small }: { tracks: Track[]; from?: string; small?: boolean }) {
   const here = useStore((s) => !!from && s.source === from && !s.radio && s.index >= 0);
   const { paused } = useAudio();
   const pausing = here && !paused;
+  const Icon = pausing ? Pause : Play;
   return (
-    <>
-      <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!tracks.length} className={`${pill} bg-white text-black hover:bg-white/85 disabled:opacity-50`}>
-        {pausing ? <Pause size={16} className="fill-current" /> : <Play size={16} className="fill-current" />} {pausing ? "Pause" : "Play"}
-      </button>
-      <ShuffleButton from={from} className="bg-white/20 hover:bg-white/30 aria-pressed:bg-white aria-pressed:text-black" />
-      {radio && (
-        <button onClick={() => radioFrom(tracks, from)} disabled={!tracks.length} aria-label="Radio" title="Radio" className="press grid size-10 place-items-center rounded-full bg-white/20 hover:bg-white/30 disabled:opacity-50">
-          <Radio size={16} />
-        </button>
-      )}
-    </>
-  );
-}
-
-function ShuffleButton({ from, className }: { from?: string; className: string }) {
-  const shuffle = useStore((s) => (from ? s.shuffles[from] : s.shuffle));
-  const label = shuffle === "smart" ? "Smart Shuffle" : shuffle ? "Shuffle On" : "Shuffle";
-  return (
-    <button onClick={() => (from ? toggleListShuffle(from) : toggleShuffle())} aria-pressed={!!shuffle} aria-label={label} title={label} className={`press relative grid size-10 place-items-center rounded-full transition-colors ${className}`}>
-      <Shuffle size={17} />
-      {shuffle === "smart" && <Sparkle size={9} className="absolute top-1.5 right-1.5 fill-current" />}
+    <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!tracks.length} aria-label={pausing ? "Pause" : "Play"} title={pausing ? "Pause" : "Play"} className={`press grid shrink-0 place-items-center rounded-full bg-brand text-white disabled:opacity-50 ${small ? "size-9" : "rec-play mr-3 size-14"}`}>
+      <Icon size={small ? 16 : 24} className={`fill-current ${pausing ? "" : "ml-0.5"}`} />
     </button>
   );
 }
 
-// Download a list to play offline (offline.ts): an arrow; while it downloads, a ring filling up round a stop
-// square; once it's all here, a solid arrow. Pressing it again stops or removes the download, as in Spotify. about: what to keep with it, asked for on the press.
+function ShuffleButton({ from, className, icon = 17 }: { from?: string; className: string; icon?: number }) {
+  const shuffle = useStore((s) => (from ? s.shuffles[from] : s.shuffle));
+  const label = shuffle === "smart" ? "Smart Shuffle" : shuffle ? "Shuffle On" : "Shuffle";
+  return (
+    <button onClick={() => (from ? toggleListShuffle(from) : toggleShuffle())} aria-pressed={!!shuffle} aria-label={label} title={label} className={`press relative grid size-10 place-items-center rounded-full transition-colors ${className}`}>
+      <Shuffle size={icon} />
+      {shuffle === "smart" && <Sparkle size={9} className="absolute top-1.5 right-1.5 fill-current" />}
+    </button>
+  );
+}
+const shuffleGhost = "text-muted hover:text-ink aria-pressed:text-brand-ink";
+
+// Download a list to play offline (offline.ts): a ring with an arrow; while it downloads, the ring fills up round a
+// stop square; once it's all here, the orange disc. Pressing it again stops or removes the download, as in Spotify. about: what to keep with it, asked for on the press.
 function DownloadButton({ id, about }: { id: string; about: () => Parameters<typeof download>[1] }) {
   const state = useOffline();
   useLibrary((l) => l.playlists), useLibrary((l) => l.liked); // a playlist growing moves the ring back
@@ -578,17 +650,15 @@ function DownloadButton({ id, about }: { id: string; about: () => Parameters<typ
   const p = progress(id, state);
   const label = !p ? "Download" : p.done ? "Downloaded" : `Downloading, ${p.saved} of ${p.total}`;
   return (
-    <button onClick={() => (p ? removeDownload(id) : download(id, about()))} aria-label={p ? (p.done ? "Remove Download" : "Stop Download") : label} title={label} className="press grid size-10 place-items-center rounded-full bg-white/20 hover:bg-white/30">
-      {!p ? (
-        <ArrowDownToLine size={18} />
-      ) : p.done ? (
-        <CircleArrowDown size={24} strokeWidth={2.2} className="fill-white text-black/75" />
-      ) : (
-        <svg viewBox="0 0 20 20" aria-hidden className="size-5 -rotate-90">
-          <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2.5" />
-          <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${(p.total ? p.saved / p.total : 0) * 50.3} 50.3`} className="transition-[stroke-dasharray] duration-300" />
-          <rect x="7.25" y="7.25" width="5.5" height="5.5" rx="1" fill="currentColor" />
+    <button onClick={() => (p ? removeDownload(id) : download(id, about()))} aria-label={p ? (p.done ? "Remove Download" : "Stop Download") : label} title={label} className={ghost}>
+      {p && !p.done ? (
+        <svg viewBox="0 0 20 20" aria-hidden className="size-[26px] -rotate-90">
+          <circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1.6" />
+          <circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeDasharray={`${(p.total ? p.saved / p.total : 0) * 53.4} 53.4`} className="transition-[stroke-dasharray] duration-300" />
+          <rect x="7.5" y="7.5" width="5" height="5" rx="1" fill="currentColor" />
         </svg>
+      ) : (
+        <Ring on={!!p}><ArrowDown size={16} strokeWidth={2.6} /></Ring>
       )}
     </button>
   );
@@ -916,37 +986,34 @@ export function CollectionPage({ id }: { id: string }) {
   const q = query.trim();
   const shown = q ? data.tracks.filter((t) => matches(t, q)) : data.tracks;
 
+  const from = libraryKey("album", id);
+  const save = () => toggleSave({ id, title: data.title, by: data.by.map((a) => a.name).join(", "), thumb: data.thumb });
+
   return (
-    <div className="animate-enter">
-      <Masthead
-        cover={<img src={art(data.thumb, 600)} alt="" className="size-full object-cover" />}
-        bg={data.thumb}
-        title={<h1 className={title(data.title)}>{data.title}</h1>}
-        sub={data.by.length > 0 && <Artists list={data.by} />}
-        meta={[data.kind, ...data.meta].filter(Boolean).join(" · ")}
-      >
-        <PlayButtons tracks={shown} from={libraryKey("album", id)} />
-        <DownloadButton id={libraryKey("album", id)} about={() => (!saved && toggleSave({ id, title: data.title, by: data.by.map((a) => a.name).join(", "), thumb: data.thumb }), { title: data.title, thumb: data.thumb, collection: data })} />
-        <button onClick={() => toggleSave({ id, title: data.title, by: data.by.map((a) => a.name).join(", "), thumb: data.thumb })} aria-pressed={saved} className={`${pill} bg-white/20 px-4 hover:bg-white/30`}>
-          {saved ? <Check size={16} strokeWidth={2.6} /> : <Plus size={16} strokeWidth={2.6} />} {saved ? "Saved" : "Save"}
-        </button>
-      </Masthead>
-      <div className="px-8">
-        {data.about && <p className="mt-6 line-clamp-2 max-w-2xl text-[15px] leading-relaxed text-ink/65">{data.about}</p>}
-        {data.tracks.length > 5 && (
-          <div className="mt-4 flex items-center justify-end gap-2">
-            <PlaylistSearch value={query} onChange={setQuery} label={album ? "Search in Album" : "Search in Playlist"} />
-          </div>
-        )}
-        <div className="mt-2">
-          {shown.length ? (
-            <TrackList tracks={shown} numbered={album} plain={album} from={libraryKey("album", id)} />
-          ) : (
-            <p className="py-8 text-muted">No songs match “{q}”.</p>
-          )}
-        </div>
-      </div>
-    </div>
+    <Record
+      cover={<img src={art(data.thumb, 600)} alt="" className="size-full object-cover" />}
+      glow={data.thumb}
+      name={data.title}
+      title={<h1 className="rec-title">{data.title}</h1>}
+      who={data.by.length > 0 && <span className="min-w-0 truncate"><Artists list={data.by} /></span>}
+      about={!album && data.about && <p className="line-clamp-3 text-[13px] leading-[1.45] text-pretty text-muted">{data.about}</p>}
+      meta={[data.kind, ...data.meta].filter(Boolean).join(" · ")}
+      tracks={shown}
+      from={from}
+      actions={
+        <>
+          <ShuffleButton from={from} icon={24} className={shuffleGhost} />
+          <button onClick={save} aria-pressed={saved} aria-label={saved ? "Remove from Library" : "Save to Library"} title={saved ? "Remove from Library" : "Save to Library"} className={ghost}>
+            <Ring on={saved}>{saved ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
+          </button>
+          <DownloadButton id={from} about={() => (!saved && save(), { title: data.title, thumb: data.thumb, collection: data })} />
+          <MoreButton menu={() => popup([radioItem(shown, from), { text: "Play Next", icon: ListStart, action: () => enqueue(shown, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(shown, false) }])} />
+        </>
+      }
+      tools={data.tracks.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label={album ? "Search in Album" : "Search in Playlist"} />}
+    >
+      {shown.length ? <TrackList tracks={shown} numbered={album} plain={album} from={from} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p>}
+    </Record>
   );
 }
 
@@ -1319,7 +1386,9 @@ export function PlaylistPage({ id }: { id: string }) {
   const from = playlist ? libraryKey("playlist", id) : "liked";
   const shown = rows.map((r) => r.t);
   const more = () =>
-    popup(!playlist ? [{ text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: newPlaylist(sorted(tracks, sort).map((r) => r.t), undefined, "Liked Songs Copy") }) }] : [
+    popup(!playlist ? [radioItem(shown, from), { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: newPlaylist(sorted(tracks, sort).map((r) => r.t), undefined, "Liked Songs Copy") }) }] : [
+      radioItem(shown, from),
+      { item: "Separator" as const },
       { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) },
       { text: "Choose Cover Image…", icon: ImagePlus, action: chooseCover },
       ...(playlist?.cover ? [{ text: "Remove Cover Image", icon: ImageOff, action: () => warn("Remove the cover image?", "Remove", () => setCover(id)) }] : []),
@@ -1347,93 +1416,73 @@ export function PlaylistPage({ id }: { id: string }) {
     ]);
 
   return (
-    <div className="animate-enter">
-      <Masthead
-        cover={
-          playlist ? (
-            <button onClick={chooseCover} aria-label="Choose Cover Image" title="Choose Cover Image" className="group/cover relative block size-full">
-              <PlaylistCover id={id} tracks={tracks} cover={playlist.cover} />
-              <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100">
-                <ImagePlus size={36} strokeWidth={1.5} />
-              </span>
-            </button>
-          ) : (
-            <PlaylistCover id={id} tracks={tracks} />
-          )
-        }
-        bg={playlist && (playlist.cover ?? tracks[0]?.thumb)}
-        fill={playlist ? tint(id) : LIKED}
-        title={
-          playlist ? (
-            <h1>
-              <input
-                value={playlist.name}
-                onChange={(e) => renamePlaylist(id, e.target.value)}
-                onBlur={(e) => !e.target.value.trim() && renamePlaylist(id, "Untitled Playlist")}
-                aria-label="Playlist name"
-                name="playlist-name"
-                autoComplete="off"
-                spellCheck={false}
-                className={`${title(playlist.name)} room w-full bg-transparent caret-white outline-none`}
-              />
-            </h1>
-          ) : (
-            <h1 className={title("Liked Songs")}>Liked Songs</h1>
-          )
-        }
-        sub={
-          playlist && (
-            <input
-              value={playlist.about ?? ""}
-              onChange={(e) => describePlaylist(id, e.target.value)}
-              placeholder="Add a description"
-              aria-label="Description"
-              name="playlist-about"
-              autoComplete="off"
-              className="w-full bg-transparent text-base font-medium text-white/85 caret-white outline-none placeholder:text-white/50"
-            />
-          )
-        }
-        meta={[folder?.name ?? (playlist ? (playlist.public && signedIn ? "Public Playlist" : "Playlist") : "Library"), count(tracks.length)].join(" · ")}
-      >
-        <PlayButtons tracks={shown} from={from} />
-        <DownloadButton id={from} about={() => ({ title: playlist?.name ?? "Liked Songs", thumb: playlist?.cover ?? tracks[0]?.thumb })} />
-        <button onClick={more} aria-label="More" title="More" aria-haspopup="menu" className="press grid size-10 place-items-center rounded-full bg-white/20 hover:bg-white/30">
-          <Ellipsis size={20} />
-        </button>
-      </Masthead>
-      {playlist && <input ref={file} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0]).then((c) => setCover(id, c), report), (e.target.value = ""))} />}
-      <div className="mt-6 px-8">
-        {tracks.length > 0 && (
-          <div className="mb-2 flex items-center justify-end gap-2">
-            <PlaylistSearch value={query} onChange={setQuery} label={id === "liked" ? "Search in Liked Songs" : "Search in Playlist"} />
-            {tracks.length > 1 && (
-              <SortSelect
-                value={sort}
-                custom={playlist ? undefined : "Recently Added"}
-                onChange={(s) => (playlist ? sortPlaylist(id, s) : useSettings.setState({ likedSort: s }))}
-              />
-            )}
-          </div>
-        )}
-        {tracks.length ? (
-          shown.length ? (
-            <TrackList
-              tracks={shown}
-              playlist={playlist?.id}
-              origin={rows.map((r) => r.i)}
-              from={from}
-              added
-              onMove={playlist && sort === "custom" && !query.trim() ? (a, b) => movePlaylistTrack(id, a, b) : undefined}
-            />
-          ) : (
-            <p className="py-8 text-muted">No songs match “{query.trim()}”.</p>
-          )
+    <Record
+      cover={
+        playlist ? (
+          <button onClick={chooseCover} aria-label="Choose Cover Image" title="Choose Cover Image" className="group/cover relative block size-full">
+            <PlaylistCover id={id} tracks={tracks} cover={playlist.cover} />
+            <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100">
+              <ImagePlus size={36} strokeWidth={1.5} />
+            </span>
+          </button>
         ) : (
-          <p className="text-muted">{playlist ? "Right-click any song and choose Add to Playlist." : "Tap the heart on any song and it lands here."}</p>
-        )}
-      </div>
-    </div>
+          <PlaylistCover id={id} tracks={tracks} />
+        )
+      }
+      glow={playlist && (playlist.cover ?? tracks[0]?.thumb)}
+      fill={playlist ? tint(id) : LIKED}
+      name={playlist?.name ?? "Liked Songs"}
+      title={playlist ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title">Liked Songs</h1>}
+      about={
+        playlist && (
+          <input
+            value={playlist.about ?? ""}
+            onChange={(e) => describePlaylist(id, e.target.value)}
+            placeholder="Add a description"
+            aria-label="Description"
+            name="playlist-about"
+            autoComplete="off"
+            className="w-full bg-transparent text-[13px] text-muted [text-align:inherit] outline-none placeholder:text-muted/60"
+          />
+        )
+      }
+      meta={[folder?.name ?? (playlist ? (playlist.public && signedIn ? "Public Playlist" : "Playlist") : "Library"), count(tracks.length)].join(" · ")}
+      tracks={shown}
+      from={from}
+      actions={
+        <>
+          <ShuffleButton from={from} icon={24} className={shuffleGhost} />
+          <DownloadButton id={from} about={() => ({ title: playlist?.name ?? "Liked Songs", thumb: playlist?.cover ?? tracks[0]?.thumb })} />
+          <MoreButton menu={more} />
+          {playlist && <input ref={file} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0]).then((c) => setCover(id, c), report), (e.target.value = ""))} />}
+        </>
+      }
+      tools={
+        tracks.length > 0 && (
+          <>
+            <PlaylistSearch value={query} onChange={setQuery} label={id === "liked" ? "Search in Liked Songs" : "Search in Playlist"} />
+            {tracks.length > 1 && <SortSelect value={sort} custom={playlist ? undefined : "Recently Added"} onChange={(s) => (playlist ? sortPlaylist(id, s) : useSettings.setState({ likedSort: s }))} />}
+          </>
+        )
+      }
+    >
+      {tracks.length ? (
+        shown.length ? (
+          <TrackList
+            tracks={shown}
+            playlist={playlist?.id}
+            origin={rows.map((r) => r.i)}
+            from={from}
+            added
+            onMove={playlist && sort === "custom" && !query.trim() ? (a, b) => movePlaylistTrack(id, a, b) : undefined}
+          />
+        ) : (
+          <p className="px-3 py-8 text-muted">No songs match “{query.trim()}”.</p>
+        )
+      ) : (
+        <p className="px-3 text-muted">{playlist ? "Right-click any song and choose Add to Playlist." : "Tap the heart on any song and it lands here."}</p>
+      )}
+    </Record>
   );
 }
 
@@ -1468,45 +1517,31 @@ export function SharedPage({ id }: { id: string }) {
   const shown = q ? p.tracks.filter((t) => matches(t, q)) : p.tracks;
 
   return (
-    <div className="animate-enter">
-      <Masthead
-        cover={<PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />}
-        bg={p.cover ?? p.tracks[0]?.thumb}
-        fill={tint(p.id)}
-        title={<h1 className={title(p.name)}>{p.name}</h1>}
-        sub={
-          <button onClick={() => open({ name: "profile", id: owner })} className="flex items-center gap-2 hover:underline">
-            <Avatar profile={data.owner} className="size-7 text-sm" /> {data.owner.name || "Someone"}
-          </button>
-        }
-        meta={["Public Playlist", count(p.tracks.length)].join(" · ")}
-      >
-        <PlayButtons tracks={shown} />
-        <button onClick={() => copyPlaylist(p)} className={`${pill} bg-white/20 px-4 hover:bg-white/30`}>
-          <Plus size={16} strokeWidth={2.6} /> Save a Copy
+    <Record
+      cover={<PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />}
+      glow={p.cover ?? p.tracks[0]?.thumb}
+      fill={tint(p.id)}
+      name={p.name}
+      title={<h1 className="rec-title">{p.name}</h1>}
+      about={p.about && <p className="line-clamp-3 text-[13px] leading-[1.45] text-pretty text-muted">{p.about}</p>}
+      who={
+        <button onClick={() => open({ name: "profile", id: owner })} className="flex min-w-0 items-center gap-2 hover:underline">
+          <Avatar profile={data.owner} className="size-6 text-[11px]" /> <span className="truncate">{data.owner.name || "Someone"}</span>
         </button>
-        <button onClick={() => copyLink(sharedLink(id))} aria-label="Copy Link" title="Copy Link" className="press grid size-10 place-items-center rounded-full bg-white/20 hover:bg-white/30">
-          <Link size={17} />
-        </button>
-      </Masthead>
-      <div className="mt-6 px-8">
-        {p.about && <p className="mb-6 line-clamp-2 max-w-2xl text-[15px] leading-relaxed text-ink/65">{p.about}</p>}
-        {p.tracks.length > 0 && (
-          <div className="mb-2 flex items-center justify-end gap-2">
-            <PlaylistSearch value={query} onChange={setQuery} label="Search in Playlist" />
-          </div>
-        )}
-        {p.tracks.length ? (
-          shown.length ? (
-            <TrackList tracks={shown} />
-          ) : (
-            <p className="py-8 text-muted">No songs match “{q}”.</p>
-          )
-        ) : (
-          <p className="text-muted">No songs in it yet.</p>
-        )}
-      </div>
-    </div>
+      }
+      meta={["Public Playlist", count(p.tracks.length)].join(" · ")}
+      tracks={shown}
+      actions={
+        <>
+          <ShuffleButton icon={24} className={shuffleGhost} />
+          <button onClick={() => copyPlaylist(p)} aria-label="Save a Copy" title="Save a Copy" className={ghost}><Ring on={false}><Plus size={16} strokeWidth={2.6} /></Ring></button>
+          <MoreButton menu={() => popup([radioItem(shown), { text: "Copy Link", icon: Link, action: () => copyLink(sharedLink(id)) }])} />
+        </>
+      }
+      tools={p.tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Playlist" />}
+    >
+      {p.tracks.length ? shown.length ? <TrackList tracks={shown} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p> : <p className="px-3 text-muted">No songs in it yet.</p>}
+    </Record>
   );
 }
 
@@ -1572,32 +1607,23 @@ export function FolderPage({ id }: { id: string }) {
   const tracks = playlists.filter((p) => p.folder === id).flatMap((p) => p.tracks);
   const key = libraryKey("folder", id);
   return (
-    <div className="animate-enter">
-      <Masthead
-        cover={<FolderCover id={id} />}
-        fill={tint(id)}
-        title={
-          <h1>
-            <input value={folder.name} onChange={(e) => renameFolder(id, e.target.value)} onBlur={(e) => !e.target.value.trim() && renameFolder(id, "Untitled Folder")} aria-label="Folder name" name="folder-name" autoComplete="off" spellCheck={false} className={`${title(folder.name)} room w-full bg-transparent caret-white outline-none`} />
-          </h1>
-        }
-        meta={`Folder · ${plural(items.length, "playlist")}`}
-      >
-        <PlayButtons tracks={tracks} from={key} />
-        <button
-          onClick={() => popup([{ text: useLibrary.getState().pinned.includes(key) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(key) ? PinOff : Pin, action: () => togglePin(key) }, { text: "New Playlist in Folder", icon: Plus, action: () => open({ name: "playlist", id: newPlaylist([], id) }) }, { item: "Separator" }, { text: "Delete Folder", icon: Trash2, action: () => warn(`Delete “${folder.name}”?`, "Delete", () => (back(), deleteFolder(id)), "Its playlists stay in your library.") }])}
-          aria-label="More"
-          title="More"
-          aria-haspopup="menu"
-          className="press grid size-10 place-items-center rounded-full bg-white/20 hover:bg-white/30"
-        >
-          <Ellipsis size={20} />
-        </button>
-      </Masthead>
-      <div className="px-8">
-        {items.length ? <LibraryItems items={items} view={view} /> : <p className="mt-6 text-muted">Drag a playlist onto this folder in your Library, or right-click one and choose Move to Folder.</p>}
-      </div>
-    </div>
+    <Record
+      cover={<FolderCover id={id} />}
+      fill={tint(id)}
+      name={folder.name}
+      title={<NameField value={folder.name} onChange={(v) => renameFolder(id, v)} onDone={(v) => !v.trim() && renameFolder(id, "Untitled Folder")} label="Folder name" />}
+      meta={`Folder · ${plural(items.length, "playlist")}`}
+      tracks={tracks}
+      from={key}
+      actions={
+        <>
+          <ShuffleButton from={key} icon={24} className={shuffleGhost} />
+          <MoreButton menu={() => popup([radioItem(tracks, key), { item: "Separator" }, { text: useLibrary.getState().pinned.includes(key) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(key) ? PinOff : Pin, action: () => togglePin(key) }, { text: "New Playlist in Folder", icon: Plus, action: () => open({ name: "playlist", id: newPlaylist([], id) }) }, { item: "Separator" }, { text: "Delete Folder", icon: Trash2, action: () => warn(`Delete “${folder.name}”?`, "Delete", () => (back(), deleteFolder(id)), "Its playlists stay in your library.") }])} />
+        </>
+      }
+    >
+      {items.length ? <LibraryItems items={items} view={view} /> : <p className="px-3 text-muted">Drag a playlist onto this folder in your Library, or right-click one and choose Move to Folder.</p>}
+    </Record>
   );
 }
 
@@ -1611,33 +1637,40 @@ export function LocalPage() {
   const rows = useMemo(() => sorted(tracks, sort).filter((r) => !query.trim() || matches(r.t, query.trim())), [tracks, sort, query]);
   const shown = rows.map((r) => r.t);
   return (
-    <div className="animate-enter">
-      <Masthead cover={<LocalCover />} fill="bg-linear-135 from-[#5e5ce6] to-[#30d158]" title={<h1 className={title("Local Files")}>Local Files</h1>} meta={`On this Mac · ${count(tracks.length)} · ${plural(folders.length, "folder")}${scanning ? " · Looking for changes…" : ""}`}>
-        <PlayButtons tracks={shown} from="local" radio={false} />
-        <button onClick={() => popup([{ text: "Add Folder…", icon: FolderPlus, action: () => void addFolder() }, { text: "Look for New Songs", icon: RefreshCw, action: () => void rescan() }])} aria-label="More" title="More" aria-haspopup="menu" className="press grid size-10 place-items-center rounded-full bg-white/20 hover:bg-white/30">
-          <Ellipsis size={20} />
-        </button>
-      </Masthead>
-      <div className="mt-6 px-8">
-        {!folders.length ? (
-          <div className="flex items-center gap-4">
-            <p className="text-muted">{canHaveFiles ? "Add a folder of music on this Mac and it plays here, alongside everything else." : "Local files play in the Mixtape app."}</p>
-            {canHaveFiles && <button onClick={() => void addFolder()} className={solid}><Plus size={16} /> Add Folder…</button>}
-          </div>
-        ) : (
+    <Record
+      cover={<LocalCover />}
+      fill="bg-linear-135 from-[#5e5ce6] to-[#30d158]"
+      name="Local Files"
+      title={<h1 className="rec-title">Local Files</h1>}
+      meta={`On this Mac · ${count(tracks.length)} · ${plural(folders.length, "folder")}${scanning ? " · Looking for changes…" : ""}`}
+      tracks={shown}
+      from="local"
+      actions={
+        <>
+          <ShuffleButton from="local" icon={24} className={shuffleGhost} />
+          <MoreButton menu={() => popup([{ text: "Add Folder…", icon: FolderPlus, action: () => void addFolder() }, { text: "Look for New Songs", icon: RefreshCw, action: () => void rescan() }])} />
+        </>
+      }
+      tools={
+        folders.length > 0 && (
           <>
-            <div className="mb-2 flex items-center justify-end gap-2">
-              <label className="flex h-8 w-56 items-center gap-2 rounded-full bg-ink/[0.07] px-3 focus-within:bg-ink/[0.1]">
-                <SearchIcon size={15} className="shrink-0 text-muted" />
-                <input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} placeholder="Search in Local Files" aria-label="Search in Local Files" data-find autoComplete="off" spellCheck={false} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted" />
-              </label>
-              <SortSelect value={sort} custom="Artist & Album" onChange={(localSort) => useSettings.setState({ localSort })} />
-            </div>
-            {shown.length ? <TrackList tracks={shown} from="local" /> : <p className="text-muted">{query.trim() ? "No songs match." : scanning ? "Reading your music…" : "No songs in these folders yet."}</p>}
+            <PlaylistSearch value={query} onChange={setQuery} label="Search in Local Files" />
+            <SortSelect value={sort} custom="Artist & Album" onChange={(localSort) => useSettings.setState({ localSort })} />
           </>
-        )}
-      </div>
-    </div>
+        )
+      }
+    >
+      {!folders.length ? (
+        <div className="grid justify-items-start gap-4 px-3">
+          <p className="text-muted">{canHaveFiles ? "Add a folder of music on this Mac and it plays here, alongside everything else." : "Local files play in the Mixtape app."}</p>
+          {canHaveFiles && <button onClick={() => void addFolder()} className={solid}><Plus size={16} /> Add Folder…</button>}
+        </div>
+      ) : shown.length ? (
+        <TrackList tracks={shown} from="local" />
+      ) : (
+        <p className="px-3 text-muted">{query.trim() ? "No songs match." : scanning ? "Reading your music…" : "No songs in these folders yet."}</p>
+      )}
+    </Record>
   );
 }
 function LocalCover() {
@@ -1896,6 +1929,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const data = full ?? kept ?? page;
   const [all, setAll] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const head = useRef<HTMLHeadingElement>(null);
   // Followed or blocked under either id, or their name.
   const lower = (data?.name ?? by ?? "").toLowerCase();
   const followed = useLibrary((s) => s.followed.find((a) => a.id === id || a.id === linked || a.name.toLowerCase() === lower));
@@ -1909,60 +1943,56 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const me = { id: followed?.id ?? id, name: data.name };
   const from = libraryKey("artist", me.id);
 
+  const songs = !(full ?? kept) ? (
+    <div role="status" className="flex h-[300px] animate-pulse flex-col gap-3 px-3 pt-2"><span className="sr-only">Loading…</span>{[0, 1, 2, 3, 4].map((i) => <div key={i} className="flex items-center gap-3"><div className="size-11 rounded-md bg-disc" /><div className="flex flex-col gap-2"><div className="h-3 w-40 rounded-full bg-white/8" /><div className="h-3 w-24 rounded-full bg-white/5" /></div></div>)}</div>
+  ) : (
+    <div className={`art-songs ${all ? "open" : ""}`}>
+      <TrackList tracks={data.songs.slice(0, 10)} numbered header={false} noAlbum onPlay={(i) => play(data.songs, i, from)} />
+    </div>
+  );
+
   return (
-    <div className="animate-enter">
-      <header className={`relative flex items-end gap-8 px-8 ${data.banner ? "h-[min(60vh,540px)]" : "pt-24"}`}>
-        {data.banner && (
-          <img
-            src={art(data.banner, 2160, 900)}
-            alt=""
-            className="absolute inset-0 size-full object-cover object-[50%_25%] [mask-image:linear-gradient(to_bottom,black_45%,transparent)]"
-          />
-        )}
-        <div className="relative min-w-0 flex-1">
-          {data.verified && (
-            <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
-              <BadgeCheck size={20} aria-hidden className="fill-[#3d91ff] text-paper" /> Verified Artist
-            </div>
-          )}
-          <h1 className="text-display">{data.name}</h1>
-          {(data.listeners || data.subscribers) && (
-            <p className="mt-3 font-semibold text-ink/80">
-              {[data.listeners && `${data.listeners} monthly listeners`, data.subscribers && `${data.subscribers} subscribers`].filter(Boolean).join(" · ")}
-            </p>
-          )}
-          <div className="mt-6 flex gap-2.5">
-            <button onClick={() => playList(data.songs, from)} disabled={!data.songs.length} className={`${pill} bg-accent text-paper disabled:opacity-50`}>
-              <Play size={16} className="fill-current" /> Play
-            </button>
-            <button onClick={() => toggleFollow(followed ?? { ...me, thumb: data.banner })} aria-pressed={!!followed} className={`${pill} bg-ink/[0.08] px-4 hover:bg-ink/[0.14]`}>
-              {followed ? <UserCheck size={16} /> : <UserPlus size={16} />} {followed ? "Following" : "Follow"}
-            </button>
-            <ShuffleButton from={from} className="bg-ink/[0.08] hover:bg-ink/[0.14] aria-pressed:bg-ink aria-pressed:text-paper" />
-            <button onClick={() => radioFrom(data.songs, from)} disabled={!data.songs.length} aria-label="Artist radio" title="Artist radio" className="press grid size-10 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14] disabled:opacity-50">
-              <Radio size={17} />
-            </button>
-            <button
-              onClick={() => popup([...(followed ? [{ text: useLibrary.getState().pinned.includes(from) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(from) ? PinOff : Pin, action: () => togglePin(from) }] : []), { text: blocked ? "Allow This Artist" : "Don’t Play This Artist", icon: blocked ? CircleCheck : Ban, action: () => toggleBlock(blocked ?? me) }])}
-              aria-label="More"
-              title="More"
-              aria-haspopup="menu"
-              className="press grid size-10 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]"
-            >
-              <Ellipsis size={18} />
-            </button>
+    // As tall as the page, so the header can be too; the rest runs on below it.
+    <div className="relative h-full animate-enter">
+      <GlassBar watch={head} name={data.name} tracks={data.songs} from={from} />
+      {/* The banner fills the top; the name and buttons sit at its foot, Popular Songs on glass beside them (above them in a narrow window). */}
+      <header className="art">
+        {data.banner ? <img src={art(data.banner, 2160, 900)} alt="" className="art-banner absolute inset-0 size-full object-cover object-[50%_25%] [mask-image:linear-gradient(to_bottom,black_45%,transparent)]" /> : <div className="rec-glow">{data.songs[0]?.thumb ? <img src={art(data.songs[0].thumb, 120)} alt="" /> : <div className={LIKED} />}</div>}
+        <div className="art-l">
+          <div className="grid gap-3">
+            {data.verified && (
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold">
+                <BadgeCheck size={20} aria-hidden className="fill-[#3d91ff] text-paper" /> Verified Artist
+              </div>
+            )}
+            <h1 ref={head} className="art-name">{data.name}</h1>
+            {(data.listeners || data.subscribers) && <p className="text-[13px] font-semibold text-ink/80">{[data.listeners && `${data.listeners} monthly listeners`, data.subscribers && `${data.subscribers} subscribers`].filter(Boolean).join(" · ")}</p>}
           </div>
-          {blocked && <p className="mt-3 text-sm font-semibold text-muted">You won’t hear {data.name}: their songs are skipped and left out of radio.</p>}
+          <div className="flex items-center gap-1">
+            <PlayButton tracks={data.songs} from={from} />
+            <button onClick={() => toggleFollow(followed ?? { ...me, thumb: data.banner })} aria-pressed={!!followed} className="press flex h-10 items-center gap-2 px-2 text-[13px] font-semibold whitespace-nowrap text-ink/80 transition-colors hover:text-ink">
+              {followed ? <UserCheck size={24} /> : <UserPlus size={24} />} {followed ? "Following" : "Follow"}
+            </button>
+            <ShuffleButton from={from} icon={24} className={`shrink-0 ${shuffleGhost}`} />
+            <button onClick={() => radioFrom(data.songs, from)} disabled={!data.songs.length} aria-label="Artist Radio" title="Artist Radio" className={ghost}>
+              <Radio size={24} />
+            </button>
+            <MoreButton menu={() => popup([...(followed ? [{ text: useLibrary.getState().pinned.includes(from) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(from) ? PinOff : Pin, action: () => togglePin(from) }] : []), { text: blocked ? "Allow This Artist" : "Don’t Play This Artist", icon: blocked ? CircleCheck : Ban, action: () => toggleBlock(blocked ?? me) }])} />
+          </div>
+          {blocked && <p className="text-sm font-semibold text-muted">You won’t hear {data.name}: their songs are skipped and left out of radio.</p>}
         </div>
+        {((full ?? kept) ? data.songs.length > 0 : true) && (
+          <section className="art-gl">
+            <div className="flex items-baseline justify-between px-3 pt-1 pb-2">
+              <h2 className="text-xl font-bold">Popular Songs</h2>
+              {(full ?? kept) && data.songs.length > 5 && <button onClick={() => setAll(!all)} className="press text-[13px] text-muted transition-colors hover:text-ink">{all ? "Show Less" : "Show More"}</button>}
+            </div>
+            {songs}
+          </section>
+        )}
       </header>
 
-      <div className="px-8">
-        {/* Waits for the final top ten rather than showing YT Music's five and swapping them; the space stays so nothing jumps. */}
-        {!(full ?? kept) ? <Section title="Popular Songs"><div role="status" className="flex h-[355px] animate-pulse flex-col gap-3 px-2 pt-2"><span className="sr-only">Loading…</span>{[0, 1, 2, 3, 4].map((i) => <div key={i} className="flex items-center gap-3"><div className="size-14 rounded-lg bg-disc" /><div className="flex flex-col gap-2"><div className="h-3 w-48 rounded-full bg-white/8" /><div className="h-3 w-28 rounded-full bg-white/5" /></div></div>)}</div></Section> : data.songs.length > 0 && (
-          <Section title="Popular Songs" action={data.songs.length > 5 && <button onClick={() => setAll(!all)} className={LINK}>{all ? "Show Less" : "Show More"}</button>}>
-            <TrackList tracks={all ? data.songs : data.songs.slice(0, 5)} numbered header={false} onPlay={(i) => play(data.songs, i, from)} />
-          </Section>
-        )}
+      <div className="px-8 pb-10">
         {yours.length > 0 && (
           <Section title="In Your Files">
             <TrackList tracks={yours} header={false} from="local" />
@@ -4233,7 +4263,7 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
   return (
     <section className="mt-12">
       <div className="mb-4 flex items-baseline justify-between gap-4">
-        <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
+        <h2 className="text-xl font-bold">{title}</h2>
         {action}
       </div>
       {children}
@@ -4590,7 +4620,7 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
               }`}
             >
               <button onClick={(e) => e.detail === 0 && onPlay(i)} onDoubleClick={() => onPlay(i)} aria-label={`Play ${t.title}`} className="hit" />
-              {num && <span className="text-right text-sm text-muted tabular-nums">{i + 1}</span>}
+              {num && <span className="track-num">{i + 1}</span>}
               <div className="flex min-w-0 items-center gap-3">
                 {!plain && <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className={`size-10 shrink-0 rounded bg-disc object-cover ${dim ? "opacity-40" : ""}`} />}
                 <div className={`min-w-0 ${dim ? "opacity-45" : ""}`}>
@@ -4598,7 +4628,7 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
                     {off && <EyeOff size={14} aria-label="Hidden" className="mr-1.5 inline -translate-y-px text-muted" />}
                     <SongName t={t} />
                   </div>
-                  <div className="truncate text-[13px] text-muted">
+                  <div className="sys truncate text-[13px] font-medium text-ink/70">
                     {saved[t.id] && <CircleArrowDown size={14} aria-label="Downloaded" className="mr-1 inline -translate-y-px fill-accent text-paper" />}
                     {t.rec && <Sparkle size={14} aria-label="Recommended" className="mr-1.5 inline -translate-y-px fill-accent text-accent drop-shadow-[0_0_4px_var(--color-accent)]" />}
                     {t.explicit && <Explicit />}

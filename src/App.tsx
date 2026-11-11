@@ -146,7 +146,7 @@ export default function App() {
     <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-2 p-2 ${onWindows ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-2">
         <Sidebar root={root} open={open} width={width} inert={covered} />
-        <main inert={covered} className="@container relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-paper">
+        <main inert={covered} className="[container-type:size] relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-paper">
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position. */}
           {ROOTS.flatMap((tab) => (tab === root ? stack : (tabs[tab]?.stack ?? [])).map((view, i, list) => (

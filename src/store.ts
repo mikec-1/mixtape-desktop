@@ -980,7 +980,7 @@ function setAccent(src?: string) {
 export const EQ_BANDS = [60, 150, 400, 1000, 2400, 15000];
 
 // Small and read synchronously at startup, so the theme is right on the first frame: localStorage.
-// sidebarWidth is the expanded width; closed, the sidebar is the icon rail. queue is the Queue panel, queueWidth its width.
+// sidebarWidth is the expanded width; closed, the sidebar is the icon rail. queue is the Queue panel, queueWidth its width; coverWidth the cover on album and playlist pages (unset: it follows the window).
 // crossfade is in seconds (0 is gapless); eq is dB per EQ_BANDS band. lyricsPeek is the line on the player bar;
 // lyricsWords times the words of lyrics that only time lines (from the song, lyrics.ts align, or by estimate); translateTo is a language code, "" for
 // the system's (lyrics.ts translateTarget). lyricsStill keeps the lyrics from moving: they don't follow the
@@ -992,7 +992,7 @@ export type LibrarySort = "recents" | "added" | "name" | "creator";
 export const TRACK_COLS: [number, number, number] = [5, 3, 2];
 export type LibraryFilter = "playlists" | "albums" | "artists" | "songs" | "downloaded";
 type Settings = {
-  theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; queue: boolean; queueWidth: number;
+  theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; queue: boolean; queueWidth: number; coverWidth?: number;
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[];
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean;
   libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];

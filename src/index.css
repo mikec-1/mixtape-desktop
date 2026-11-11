@@ -618,3 +618,88 @@ img[src=""] {
   :is(.font-bold, .font-extrabold, .font-black):is(.text-xl, .text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .text-7xl, .text-8xl, [class*="text-[clamp"], [class*="text-[2"], [class*="text-[3"], [class*="text-[4"]),
   .text-display { font-weight: 800; font-stretch: 87.5%; }
 }
+
+/* Album and playlist pages (views.tsx Record): the record on the left (cover, name, who, the controls), the songs
+   on the right, on a glow of the cover's own colours. On a narrow page the record folds into a header above the songs. */
+.rec { position: relative; }
+.rec-grid { display: grid; grid-template-columns: var(--kw, clamp(240px, 26cqi, 320px)) minmax(0, 1fr); gap: clamp(40px, 5cqi, 80px); padding: 72px clamp(24px, 4cqi, 48px) 0; }
+/* The cover column is as tall as the songs or the visible page, whichever is shorter, with the cover centred
+   in it; it stays put while a long list scrolls, and leaves with the list's end. 100cqh is the content card. */
+.rec-col { position: sticky; top: 72px; z-index: 2; /* over the songs, whose rows reach under the grip */ align-self: start; display: grid; align-content: safe center; height: min(100%, calc(100cqh - 72px - 32px)); min-height: min-content; min-width: 0; }
+.rec-side { position: relative; display: grid; gap: 28px; text-align: center; }
+.rec-cover { aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: color-mix(in oklab, var(--color-ink) 6%, transparent); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.16), 0 12px 24px -8px rgb(0 0 0 / 0.3), 0 40px 80px -24px rgb(0 0 0 / 0.55); }
+.rec-title { font-size: clamp(34px, 3.6cqi, 52px); font-weight: 800; font-stretch: 88%; letter-spacing: -0.035em; line-height: 0.94; text-wrap: balance; overflow-wrap: anywhere; margin-bottom: 6px; }
+.rec-who { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; font-size: 15px; font-weight: 600; }
+.rec-who button { font-weight: 800; }
+.rec-act { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: -4px; }
+.rec-play { box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--color-brand) 70%, transparent); transition: transform 0.16s var(--ease-out); }
+.rec-play:hover { transform: scale(1.04); }
+.rec-play:active { transform: scale(0.94); transition-duration: 0.08s; }
+.rec-songs { position: relative; z-index: 1; align-self: start; min-width: 0; }
+.rec-tools { position: relative; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 4px; height: 44px; margin-top: -44px; }
+@container (max-width: 1000px) {
+  .rec-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 56px; }
+  .rec-col { position: static; display: block; height: auto; }
+  .rec-side { position: static; grid-template-columns: clamp(140px, 22cqi, 200px) minmax(0, 1fr); grid-template-rows: 1fr auto; column-gap: 28px; row-gap: 20px; align-items: end; text-align: left; }
+  .rec-cover { grid-row: span 2; }
+  .rec-grip { display: none; }
+  .rec-who, .rec-act { justify-content: flex-start; }
+  .rec-act { margin-top: 0; }
+  .rec-title { font-size: clamp(32px, 6cqi, 52px); }
+}
+/* The glow blooms in from the cover on opening; scrolling, it trails up slowly, swells and turns, so the cover's colours shift under the songs. */
+.rec-glow { position: absolute; inset: 0 0 auto; height: 720px; overflow: clip; pointer-events: none; mask: linear-gradient(to bottom, #000 35%, transparent); }
+.rec-glow > * { position: absolute; left: 50%; top: -34%; width: min(1180px, 96%); aspect-ratio: 1; translate: -50% 0; object-fit: cover; filter: blur(80px) saturate(1.6); opacity: 0.6; mask: radial-gradient(closest-side, #000 25%, transparent); animation: bloom 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@supports (animation-timeline: scroll()) {
+  .rec-glow { animation: drift linear both; animation-timeline: scroll(nearest); animation-range: 0 900px; }
+  .rec-glow > * { animation: swell linear both, bloom 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; animation-timeline: scroll(nearest), auto; animation-range: 0 900px, normal; }
+}
+@keyframes drift { to { transform: translateY(675px); opacity: 0.75; } }
+@keyframes swell { to { scale: 1.3; rotate: 40deg; } }
+@keyframes bloom { from { opacity: 0; transform: scale(0.8); } }
+@media (prefers-reduced-motion: reduce) { .rec-glow, .rec-glow > * { animation: none; } }
+:root[data-motion="reduce"] :is(.rec-glow, .rec-glow > *) { animation: none; }
+/* Once the big title scrolls away, a slim glass bar with Play and the name slides down at the top. */
+.rec-top { position: sticky; top: 0; z-index: 25; height: 64px; margin-bottom: -64px; display: flex; align-items: center; gap: 12px; padding: 0 24px 0 64px; background: color-mix(in oklab, var(--color-paper) 72%, transparent); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 1px 0 color-mix(in oklab, var(--color-ink) 10%, transparent); opacity: 0; visibility: hidden; translate: 0 -8px; transition: opacity 0.2s var(--ease-out), translate 0.2s var(--ease-out), visibility 0s 0.2s; }
+.rec-top.on { opacity: 1; visibility: visible; translate: 0 0; transition: opacity 0.2s var(--ease-out), translate 0.2s var(--ease-out), visibility 0s; }
+/* The handle beside the cover: a short pill, brighter on hover; drag it to resize every page's cover. */
+.rec-grip { position: absolute; top: 0; right: calc(clamp(40px, 5cqi, 80px) / -2 - 10px); width: 20px; height: var(--kw, clamp(240px, 26cqi, 320px)); cursor: col-resize; touch-action: none; outline: none; }
+.rec-grip::after { content: ""; position: absolute; top: 50%; left: 7px; width: 6px; height: 56px; border-radius: 99px; background: var(--color-muted); opacity: 0.45; transform: translateY(-50%); transition: opacity 0.15s, height 0.2s cubic-bezier(0.2, 0, 0, 1); }
+.rec-side:hover .rec-grip::after { opacity: 0.7; }
+.rec-grip:hover::after, .rec-grip:focus-visible::after, .rec-grip[data-on]::after { opacity: 1; height: 80px; background: var(--color-ink); }
+
+/* Artist: the banner fills the top, the name and buttons sit at its foot on the left and Popular Songs floats on glass at the right; a narrow window stacks them, the songs full width. */
+/* The page is the window less its 40px foot, so +40px fills the window; Show More grows the songs up into the banner rather than pushing the page down. */
+.art { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; min-height: max(560px, calc(100% + 40px)); padding: 96px 32px 32px; }
+.art-l { position: relative; z-index: 1; flex: 1; min-width: 0; display: grid; gap: 24px; }
+.art-name { font-size: 128px; font-weight: 800; font-stretch: 88%; letter-spacing: -0.03em; line-height: 0.92; overflow-wrap: anywhere; }
+.art-gl { position: relative; z-index: 1; width: 440px; flex-shrink: 0; border-radius: 16px; padding: 12px; background: color-mix(in oklab, var(--color-paper) 58%, transparent); backdrop-filter: blur(28px) saturate(1.5); -webkit-backdrop-filter: blur(28px) saturate(1.5); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 24px 48px -24px rgb(0 0 0 / 0.5); }
+@container (max-width: 1000px) {
+  .art { flex-direction: column; align-items: stretch; justify-content: flex-end; padding-top: 280px; }
+  .art-gl { width: auto; }
+  .art-name { font-size: clamp(64px, 11cqi, 112px); }
+}
+/* Show More: the panel eases open over 0.36s, and songs 6 to 10 fade and rise in one after another as it does; closing, they fade first and the panel folds after. Same with Reduce Motion on. */
+.art-songs { --open: cubic-bezier(0.32, 0.72, 0, 1); }
+.art-songs li[data-i]:nth-child(n + 6) { min-height: 0; height: 0; padding-block: 0; opacity: 0; translate: 0 12px; overflow: hidden; transition: height 0.45s var(--open) 0.08s, padding 0.45s var(--open) 0.08s, opacity 0.18s ease-out, translate 0.25s ease-in, background-color 0.15s; }
+.art-songs.open li[data-i]:nth-child(n + 6) { --d: 0s; height: 48px; padding-block: 4px; opacity: 1; translate: 0; transition: height 0.36s var(--open), padding 0.36s var(--open), opacity 0.3s ease-out calc(0.07s + var(--d)), translate 0.42s var(--open) calc(0.07s + var(--d)), background-color 0.15s; }
+.art-songs.open li[data-i]:nth-child(7) { --d: 0.03s; }
+.art-songs.open li[data-i]:nth-child(8) { --d: 0.06s; }
+.art-songs.open li[data-i]:nth-child(9) { --d: 0.09s; }
+.art-songs.open li[data-i]:nth-child(10) { --d: 0.12s; }
+/* Reduce Motion lets only colours and fades move (below), which snapped the list open; this one keeps its motion. */
+.art-songs li[data-i]:nth-child(n + 6) { transition-property: height, padding, opacity, translate, background-color !important; }
+/* The banner settles in from a touch larger, and drifts up slower than the page as it scrolls (where the engine can). */
+.art-banner { animation: settle 0.7s var(--ease-out) both; }
+@keyframes settle { from { opacity: 0; scale: 1.04; } }
+@supports (animation-timeline: scroll()) {
+  .art-banner { animation: settle 0.7s var(--ease-out) both, sink linear both; animation-timeline: auto, scroll(nearest); animation-range: normal, 0 900px; }
+  @keyframes sink { to { translate: 0 300px; } }
+}
+@media (prefers-reduced-motion: reduce) { .art-banner { animation: none; } }
+:root[data-motion="reduce"] .art-banner { animation: none; }
+
+/* The system font (SF on a Mac), for the artists under a song's name. */
+.sys { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+/* Song numbers: bold system figures, centred, as in the Design Language. */
+.track-num { display: flex; justify-content: center; font: 700 18px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--color-muted); }

@@ -2536,7 +2536,11 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
   const sz = SIZES[size];
   // Not while the song's own word timings are on their way: a guess runs ahead of a pause ("Uh, … Been
   // dreaming"), then jumps back when they land.
-  const estimate = useSettings((s) => s.lyricsWords) && !lyrics.timing;
+  // Turning it on mid-song shows the guess straight away, and the line being sung changes too, rather than waiting for the next song.
+  const wordsOn = useSettings((s) => s.lyricsWords);
+  const flip = useRef({ on: wordsOn, song: "" });
+  if (flip.current.on !== wordsOn) (flip.current = { on: wordsOn, song: wordsOn ? (track?.id ?? "") : "" }), (whole.current = -1);
+  const estimate = wordsOn && (!lyrics.timing || flip.current.song === track?.id);
 
   // The lines around the one being sung, as words: their own timings when they have them (and show their
   // own words, not a romanisation); otherwise, unless Settings says not to, spread by the words' lengths.

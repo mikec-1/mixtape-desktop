@@ -15,7 +15,7 @@ export const ROOTS: Root[] = ["home", "browse", "search", "library", "settings"]
 // "playlist" is one of yours; id "liked" is Liked Songs. "collection" is an album or playlist on YouTube Music.
 // "shared" is someone's public playlist (id "<owner>/<playlist>"), "profile" someone's profile (account.ts).
 export type View =
-  | { name: Root | "history" | "recent" | "local" | "charts" | "releases" | "wrapped" }
+  | { name: Root | "history" | "recent" | "added" | "local" | "charts" | "releases" | "wrapped" }
   | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
   | { name: "discography"; id: string; params?: string; artist?: string };
 
@@ -993,7 +993,7 @@ export type LibrarySort = "recents" | "added" | "name" | "creator";
 export const TRACK_COLS: [number, number, number] = [5, 3, 2];
 export type LibraryFilter = "playlists" | "albums" | "artists" | "songs" | "downloaded";
 type Settings = {
-  theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; queue: boolean; queueWidth: number; coverWidth?: number;
+  theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib", string[]>>; queue: boolean; queueWidth: number; coverWidth?: number;
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[];
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean;
   libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];

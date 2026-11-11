@@ -1,15 +1,16 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ChevronDown, ChevronLeft, Clock, Compass, Disc3, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Sparkle, SkipForward, TriangleAlert, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
-import { ROOTS, SPEEDS, audio, back, showLibrary, libraryKey, newFolder, newPlaylist, open as openView, type Folder, type Playlist, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, sleepIn, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useSettings, useStore } from "./store";
+import { ChevronDown, ChevronLeft, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, TriangleAlert, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { ROOTS, SPEEDS, audio, back, notify, showLibrary, libraryKey, newFolder, newPlaylist, open as openView, type Folder, type Playlist, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, sleepIn, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { Artist, Artists, BARS, Browse, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, Library, PinMark, LocalPage, NowPlaying, PlaylistCover, PlaylistPage, popup, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
+import { addedTracks, playList, AddedPage, Artist, Artists, BARS, Browse, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, Library, PinMark, LocalPage, NowPlaying, PlaylistCover, PlaylistPage, popup, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { addFiles, canHaveFiles, useLocal } from "./local";
+import { addFiles, canHaveFiles, localTracks, useLocal } from "./local";
+import { create } from "zustand";
 import { importCsvPaths, importLink, isLink } from "./import";
 import { art, beats, type Track } from "./yt";
 
@@ -153,7 +154,7 @@ export default function App() {
             <div key={tab + i + view.name + ("id" in view ? view.id : "")} hidden={tab !== root || i !== list.length - 1} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
               {"id" in view ? (
                 view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : <CollectionPage id={view.id} />
-              ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "recent" ? <RecentPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
+              ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "recent" ? <RecentPage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
             </div>
           )))}
           {stack.length > 1 && (
@@ -236,7 +237,15 @@ const twist = (id: string) => useSettings.setState((s) => ({ openFolders: s.open
 // A Library row: the Library page shown one way (filter and order), as Spotify's sidebar links do.
 const make = [{ text: "New Playlist", icon: ListMusic, action: () => openView({ name: "playlist", id: newPlaylist() }) }, { text: "New Folder", icon: FolderIcon, action: () => openView({ name: "folder", id: newFolder() }) }];
 // Right-click on the sidebar's blank space, as in the simulator.
-const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([...make, { item: "Separator" as const }, { text: useSettings.getState().sidebar ? "Hide Sidebar" : "Show Sidebar", icon: PanelLeftClose, action: () => toggleSidebar() }]));
+const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([...make, { item: "Separator" as const }, { text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }, { text: useSettings.getState().sidebar ? "Hide Sidebar" : "Show Sidebar", icon: PanelLeftClose, action: () => toggleSidebar() }]));
+// Edit Sidebar: tick the rows that show and drag them into order, each group on its own. It opens the sidebar and Library.
+const useEditing = create(() => ({ on: false }));
+const editSidebar = () => (useEditing.setState({ on: true }), useSettings.setState((s) => ({ sidebar: true, folded: s.folded?.filter((f) => f !== "library") })));
+const GROUPS = { top: ["home", "browse", "history"], lib: ["liked", "added", "albums", "artists", "local"] };
+const ordered = (g: "top" | "lib", saved = useSettings.getState().sidebarOrder?.[g] ?? []) => [...saved.filter((k) => GROUPS[g].includes(k)), ...GROUPS[g].filter((k) => !saved.includes(k))];
+const setHidden = (k: string, off: boolean) => useSettings.setState((s) => ({ sidebarHidden: off ? [...(s.sidebarHidden ?? []), k] : s.sidebarHidden?.filter((x) => x !== k) }));
+// Your own songs play from the row's menu, as from their page.
+const plays: Record<string, () => Track[]> = { liked: () => useLibrary.getState().liked, added: addedTracks, local: localTracks };
 const menuFor = (kind: "playlist" | "folder", id: string, title: string) => (e: { preventDefault(): void; stopPropagation(): void }) => (e.preventDefault(), e.stopPropagation(), itemMenu({ key: libraryKey(kind, id), kind, id, title, sub: "", at: 0, creator: "" }));
 
 // The sidebar, as the Mixtape simulator draws it: one scrolling list from Home down to the last playlist.
@@ -244,11 +253,44 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   const [dragging, setDragging] = useState(false);
   const drag = (on: boolean) => (setDragging(on), (document.documentElement.style.cursor = on ? "col-resize" : ""));
   const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = useAudio().paused;
-  const { libraryFilter, librarySort, folded = [], openFolders = [] } = useSettings();
+  const { libraryFilter, folded = [], openFolders = [] } = useSettings();
   const l = useLibrary(), local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const onLibrary = root === "library" && !top;
   const at = (name: string, id?: string) => top?.name === name && (!id || ("id" in top && top.id === id));
   const row = (icon: LucideIcon, label: string, active: boolean, onClick: () => void, count?: number) => <SideButton icon={icon} label={label} active={active} open={open} onClick={onClick} count={count} />;
+  const editing = useEditing((s) => s.on), hidden = useSettings((s) => s.sidebarHidden) ?? [], order = useSettings((s) => s.sidebarOrder);
+  const dragged = useRef<string>(undefined);
+  useEffect(() => { if (!editing) return; const esc = (e: KeyboardEvent) => e.key === "Escape" && useEditing.setState({ on: false }); addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, [editing]);
+  const rows: Record<string, [LucideIcon, string, boolean, () => void, number?]> = {
+    home: [House, "Home", root === "home" && !top, () => go("home")],
+    browse: [Compass, "Browse", root === "browse" && !top, () => go("browse")],
+    history: [Clock, "History", at("history"), () => openView({ name: "history" })],
+    liked: [Heart, "Liked Songs", at("playlist", "liked"), () => openView({ name: "playlist", id: "liked" }), l.liked.length],
+    added: [Plus, "Recently Added", at("added"), () => openView({ name: "added" })],
+    albums: [Disc3, "Albums", onLibrary && libraryFilter === "albums", () => showLibrary("albums"), l.saved.length],
+    artists: [MicVocal, "Artists", onLibrary && libraryFilter === "artists", () => showLibrary("artists"), l.followed.length],
+    local: [HardDrive, onWindows ? "On this PC" : "On this Mac", at("local"), () => openView({ name: "local" }), local],
+  };
+  // A row of the sidebar's own: right-click to open, play, hide it or edit the sidebar; editing, a click ticks it and a drag moves it.
+  const nav = (g: "top" | "lib") => ordered(g, order?.[g]).filter((k) => (k !== "local" || local >= 0) && (editing || !hidden.includes(k))).map((k) => {
+    const [icon, label, active, click, count] = rows[k], off = hidden.includes(k);
+    const hide = () => (setHidden(k, true), notify({ text: `${label} hidden from the sidebar`, undo: () => setHidden(k, false) }));
+    const menu = (e: React.MouseEvent) => (e.preventDefault(), e.stopPropagation(), popup([{ text: "Open", action: click }, ...(plays[k] ? [{ text: "Play", icon: Play, action: () => playList(plays[k](), k === "local" ? "local" : k) }] : []), { item: "Separator" as const }, { text: "Hide from Sidebar", icon: EyeOff, action: hide }, { text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }]));
+    const move = (e: React.DragEvent) => {
+      const from = dragged.current;
+      if (!from || !GROUPS[g].includes(from)) return;
+      e.preventDefault();
+      if (from === k) return;
+      const list = ordered(g, order?.[g]).filter((x) => x !== from);
+      list.splice(list.indexOf(k) + (ordered(g, order?.[g]).indexOf(from) < ordered(g, order?.[g]).indexOf(k) ? 1 : 0), 0, from);
+      useSettings.setState((s) => ({ sidebarOrder: { ...s.sidebarOrder, [g]: list } }));
+    };
+    return editing ? (
+      <SideButton key={k} icon={icon} label={label} open={open} onClick={() => setHidden(k, !off)} count={count} tick={!off} extra={{ draggable: true, onDragStart: (e) => ((e.dataTransfer.effectAllowed = "move"), (dragged.current = k)), onDragOver: move, onDrop: (e) => e.preventDefault(), onDragEnd: () => (dragged.current = undefined), onContextMenu: menu }} />
+    ) : (
+      <SideButton key={k} icon={icon} label={label} active={active} open={open} onClick={click} count={count} extra={{ onContextMenu: menu }} />
+    );
+  });
   // Folders and the playlists outside them, pinned first in pin order.
   const pin = (key: string) => l.pinned.indexOf(key) + 1 || 1e9;
   const list = [...l.playlists.filter((p) => !l.folders.some((f) => f.id === p.folder)).map((p) => ({ key: libraryKey("playlist", p.id), p })), ...l.folders.map((f) => ({ key: libraryKey("folder", f.id), f }))].sort((a, b) => pin(a.key) - pin(b.key));
@@ -302,27 +344,21 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
           </span>
         )}
       </div>
-      <button onClick={() => searchTab(root === "search")} aria-label="Search" title={open ? undefined : "Search"} className={`press mb-2 flex h-8 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] text-[13px] text-muted hover:bg-ink/[0.12] pl-5 ${open ? "pr-2.5" : ""}`}>
+      {editing ? <p className="mb-2 flex h-8 shrink-0 items-center px-2 text-[12px] text-muted">Tick what shows. Drag to reorder.</p> : <button onClick={() => searchTab(root === "search")} aria-label="Search" title={open ? undefined : "Search"} className={`press mb-2 flex h-8 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] text-[13px] text-muted hover:bg-ink/[0.12] pl-5 ${open ? "pr-2.5" : ""}`}>
         <SearchIcon size={16} className="shrink-0" />
         {open && <span>Search</span>}
         {open && <kbd className="ml-auto font-sans text-[11px] font-semibold">{onWindows ? "Ctrl K" : "⌘K"}</kbd>}
-      </button>
+      </button>}
       <div className="-mx-0.5 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-y-auto px-0.5 [scrollbar-width:none]">
-        {row(House, "Home", root === "home" && !top, () => go("home"))}
-        {row(Compass, "Browse", root === "browse" && !top, () => go("browse"))}
-        {row(Clock, "History", at("history"), () => openView({ name: "history" }))}
+        {nav("top")}
         {/* Library is a row of its own; in the closed sidebar a line sits above it. */}
         <div className="relative mt-[25px] shrink-0 before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]">
-          {row(LibraryIcon, "Library", onLibrary && !libraryFilter && librarySort !== "added", () => showLibrary())}
+          {row(LibraryIcon, "Library", onLibrary && !libraryFilter, () => showLibrary())}
           {open && <span className="absolute top-1/2 right-2 -translate-y-1/2">{foldButton("library", "Library")}</span>}
         </div>
         {!folded.includes("library") && (
           <>
-            {row(Heart, "Liked Songs", at("playlist", "liked"), () => openView({ name: "playlist", id: "liked" }), l.liked.length)}
-            {row(Plus, "Recently Added", onLibrary && !libraryFilter && librarySort === "added", () => showLibrary(undefined, "added"))}
-            {row(Disc3, "Albums", onLibrary && libraryFilter === "albums", () => showLibrary("albums"), l.saved.length)}
-            {row(MicVocal, "Artists", onLibrary && libraryFilter === "artists", () => showLibrary("artists"), l.followed.length)}
-            {local >= 0 && row(HardDrive, onWindows ? "On this PC" : "On this Mac", at("local"), () => openView({ name: "local" }), local)}
+            {nav("lib")}
           </>
         )}
         {/* The Playlists heading: its name folds them, + makes a playlist or folder. Closed, it's a line. */}
@@ -338,12 +374,12 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
         {!folded.includes("playlists") && (list.length ? list.map((x) => ("p" in x ? playlist(x.p) : folder(x.f))) : open && <p className="px-2 py-1.5 text-[12px] text-muted">No playlists yet.</p>)}
       </div>
       {/* Closed, the sidebar button sits above Settings, so Settings stays on the bottom row either way. */}
-      <div className={`flex shrink-0 gap-1 ${open ? "items-center" : "flex-col-reverse"}`}>
+      {editing ? <button onClick={() => useEditing.setState({ on: false })} className="press h-9 shrink-0 rounded-full bg-ink text-[14px] font-semibold text-paper">Done</button> : <div className={`flex shrink-0 gap-1 ${open ? "items-center" : "flex-col-reverse"}`}>
         <div className="min-w-0 flex-1">{row(SettingsIcon, "Settings", root === "settings", () => go("settings"))}</div>
         <button onClick={() => toggleSidebar()} aria-label={open ? "Hide Sidebar" : "Show Sidebar"} title={open ? "Hide Sidebar" : "Show Sidebar"} className={`press grid h-9 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.04] hover:text-ink ${open ? "w-9" : "w-full"}`}>
           <PanelLeftClose size={18} className={open ? "" : "-scale-x-100"} />
         </button>
-      </div>
+      </div>}
       {/* The resize handle fills the gap beside the sidebar. Keys follow the window-splitter pattern: arrows resize, Enter collapses. */}
       <div
         role="separator"
@@ -371,12 +407,14 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
 }
 
 // A sidebar row: an orange icon, its name, and a count when it has one; closed, just the icon.
-function SideButton({ icon: Icon, label, active, open, onClick, count }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number }) {
+// Editing, a tick box ends it, and a row that's off fades.
+function SideButton({ icon: Icon, label, active, open, onClick, count, tick, extra }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number; tick?: boolean; extra?: React.ButtonHTMLAttributes<HTMLButtonElement> }) {
   return (
-    <button onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-[18px] text-[14px] font-semibold whitespace-nowrap ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"}`}>
+    <button {...extra} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} aria-pressed={tick} className={`press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-[18px] text-[14px] font-semibold whitespace-nowrap ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
       <Icon size={20} className="shrink-0 text-brand-ink" />
       {open && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
       {open && !!count && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{count}</em>}
+      {open && tick !== undefined && <span className={`grid size-[18px] shrink-0 place-items-center rounded-[5px] ${tick ? "bg-ink text-paper" : "text-transparent ring-[1.5px] ring-muted ring-inset"}`}><Check size={12} strokeWidth={3} /></span>}
     </button>
   );
 }

@@ -635,7 +635,7 @@ const MoreButton = ({ menu }: { menu: () => void }) => <button onClick={menu} ar
 const radioItem = (tracks: Track[], from?: string) => ({ text: "Start Radio", icon: Radio, action: () => radioFrom(tracks, from) });
 // Play turns to Pause only on the list that started the queue, not on every list holding the song.
 // Shuffle is a switch, as in Spotify (Off, On, Smart), and each list has its own; with it on, Play starts on a random song.
-const playList = (tracks: Track[], from?: string) => ((from ? useStore.getState().shuffles[from] : useStore.getState().shuffle) ? shufflePlay(tracks, from) : play(tracks, firstPlayable(tracks), from));
+export const playList = (tracks: Track[], from?: string) => ((from ? useStore.getState().shuffles[from] : useStore.getState().shuffle) ? shufflePlay(tracks, from) : play(tracks, firstPlayable(tracks), from));
 function PlayButton({ tracks, from, small }: { tracks: Track[]; from?: string; small?: boolean }) {
   const here = useStore((s) => !!from && s.source === from && !s.radio && s.index >= 0);
   const { paused } = useAudio();
@@ -755,7 +755,7 @@ export function Home() {
         )}
         {added.length > 0 && (
           <section className="grid gap-3">
-            <ShelfTitle title="Recently Added" run={() => showLibrary(undefined, "added")} />
+            <ShelfTitle title="Recently Added" run={() => open({ name: "added" })} />
             <LibraryItems items={added} view="grid" grid={SIX} />
           </section>
         )}
@@ -826,7 +826,7 @@ function ForYou() {
 // What the queue was started from, named as in Spotify's "Next from": a list in your library by its name, an album or artist that isn't by its songs'.
 const sourceName = (from: string | undefined, queue: Track[], l: LibraryData) => {
   const id = from?.slice(from.indexOf(":") + 1);
-  return !from ? undefined : from === "liked" ? "Liked Songs" : from === "recent" ? "Recently Played" : from === "local" ? "Local Files" : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
+  return !from ? undefined : from === "liked" ? "Liked Songs" : from === "recent" ? "Recently Played" : from === "added" ? "Recently Added" : from === "local" ? "Local Files" : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
     : from.startsWith("folder:") ? l.folders.find((f) => f.id === id)?.name : from.startsWith("album:") ? l.saved.find((a) => a.id === id)?.title ?? queue[0]?.album
     : from.startsWith("artist:") ? l.followed.find((a) => a.id === id)?.name ?? queue[0]?.artists[0]?.name : undefined;
 };
@@ -1156,6 +1156,42 @@ function RecentCover() {
 
 // Mixtape's mark, by what it made for you: the logo's bars on an orange tile.
 const Mark = () => <span className="grid size-5 shrink-0 place-items-center rounded-[23%] bg-brand"><svg viewBox="18 18 64 64" aria-hidden className="size-full fill-on-colour"><path d={BARS} /></svg></span>;
+
+// Recently Added: every song you've added, liked, put in a playlist or brought from disk, newest first.
+export function addedTracks() {
+  const l = useLibrary.getState(), seen = new Set<string>();
+  const all = [...l.liked, ...l.playlists.flatMap((p) => p.tracks), ...Object.values(useLocal.getState().files).map((f) => ({ ...fileTrack(f), at: f.mtime }))].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  return all.filter((t) => !seen.has(t.id) && !!seen.add(t.id));
+}
+function useAddedTracks() {
+  const liked = useLibrary((s) => s.liked), playlists = useLibrary((s) => s.playlists), files = useLocal((s) => s.files), edits = useLocal((s) => s.edits);
+  return useMemo(addedTracks, [liked, playlists, files, edits]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+const AddedCover = () => <div className="grid size-full place-items-center bg-lime text-on-colour"><Plus className="size-[36%]" strokeWidth={2.5} /></div>;
+
+export function AddedPage() {
+  const tracks = useAddedTracks();
+  const name = useAccount((s) => s.profile?.name?.trim().split(/\s+/)[0]);
+  const [query, setQuery] = useState("");
+  const shown = useMemo(() => (query.trim() ? tracks.filter((t) => matches(t, query.trim())) : tracks), [tracks, query]);
+  return (
+    <Record
+      cover={<AddedCover />}
+      fill="bg-lime"
+      name="Recently Added"
+      title={<h1 className="rec-title">Recently Added</h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Everything you’ve added lately, newest first.</p>}
+      who={<><Mark /><span className="truncate">Mixtape · Made for {name || "you"}</span></>}
+      meta={count(tracks.length)}
+      tracks={shown}
+      from="added"
+      actions={<><ShuffleButton from="added" icon={24} className={shuffleGhost} /><MoreButton menu={() => popup([radioItem(shown, "added")])} /></>}
+      tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Recently Added" />}
+    >
+      {shown.length ? <TrackList tracks={shown} from="added" /> : <p className="px-3 text-muted">{query.trim() ? "No songs match." : "Songs you like, put in a playlist or add from disk show up here."}</p>}
+    </Record>
+  );
+}
 
 // Recently Played: the songs you played last, newest first, on the same page as a playlist.
 export function RecentPage() {

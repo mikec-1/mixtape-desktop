@@ -100,14 +100,17 @@ async function makeTray(player: boolean) {
   let state = now();
   // On a Mac, a black-and-white template icon, so it matches the other menu-bar icons in light and dark.
   const icon = isMac ? await Image.fromPath(await resolveResource("icons/tray.png")) : ((await defaultWindowIcon()) ?? undefined);
+  // A page reload (Show the Welcome Again, Try Again, or a dev reload) loses this code but not the icon, which then
+  // sits frozen and deaf to clicks; so the one left over is taken away first, and its player window reused.
+  await TrayIcon.removeById("mixtape").catch(() => {});
   let shown = await menu(state);
   // A left click opens the player (on a Mac as the button goes down, like the menu bar's own), a right click the
   // menu. With the player off, any click opens the menu.
   const made = await TrayIcon.new({
-    icon, iconAsTemplate: isMac, tooltip: "Mixtape", menu: shown, showMenuOnLeftClick: !player,
+    id: "mixtape", icon, iconAsTemplate: isMac, tooltip: "Mixtape", menu: shown, showMenuOnLeftClick: !player,
     action: (e) => player && e.type === "Click" && e.button === "Left" && e.buttonState === (isMac ? "Down" : "Up") && void pop(e.rect),
   });
-  if (player) bar = new WebviewWindow("bar", { title: "Mixtape", url: "/", visible: false, focus: false, width: 340, height: 548, resizable: false, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, shadow: true });
+  if (player) bar = (await WebviewWindow.getByLabel("bar")) ?? new WebviewWindow("bar", { title: "Mixtape", url: "/", visible: false, focus: false, width: 340, height: 548, resizable: false, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, shadow: true });
   const offBlur = bar?.onFocusChanged(({ payload }) => !payload && ((hid = Date.now()), void bar?.hide()));
   // Up to 30 a second, each frame drawn here and shown by lib.rs's dance (Tauri's set_icon stuttered and lost
   // clicks), and only when a bar moves a pixel, so the icon is left alone to take clicks as much as it can.

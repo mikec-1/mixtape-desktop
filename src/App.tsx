@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronDown, ChevronLeft, Clock, Compass, Disc3, Folder as FolderIcon, HardDrive, Heart, House, Pin, Plus, Library as LibraryIcon, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Sparkle, SkipForward, TriangleAlert, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { ROOTS, SPEEDS, audio, back, libraryKey, newFolder, newPlaylist, open as openView, type Folder, type Playlist, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, sleepIn, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
@@ -11,7 +11,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { addFiles, canHaveFiles, useLocal } from "./local";
 import { importCsvPaths, importLink, isLink } from "./import";
-import { art, type Track } from "./yt";
+import { art, beats, type Track } from "./yt";
 
 // A picture that can't load (offline, say) leaves its grey tile rather than WebKit's broken-image mark;
 // it shows again once its source loads.
@@ -454,7 +454,7 @@ function PlayerBar() {
           </div>
           <div className="flex w-full items-center gap-3 text-[11px] font-medium text-muted tabular-nums">
             <span className="w-9 text-right">{fmt(time)}</span>
-            <input type="range" aria-label="Seek" min={0} max={duration || 0} step={0.1} value={time} onChange={(e) => seekTo(+e.target.value)} style={fill(time, duration)} className="flex-1" />
+            <Wave time={time} duration={duration} />
             <span className="w-9">{fmt(duration)}</span>
             {speed !== 1 && <button onClick={speedMenu} aria-label="Playback Speed" title="Playback Speed" className="press -ml-1 rounded-full bg-ink/[0.07] px-1.5 py-px font-semibold text-ink hover:bg-ink/[0.12]">{speed}×</button>}
           </div>
@@ -483,6 +483,34 @@ function PlayerBar() {
         </div>
       </div>
     </div>
+  );
+}
+
+// The seek line is the song's waveform: 72 bars of how loud it is from where its sound starts to where it stops
+// (yt.ts hear, which every song goes through). Flat until it's been heard, then the bars rise. A see-through
+// slider on top does the seeking, dragging and arrow keys.
+function Wave({ time, duration }: { time: number; duration: number }) {
+  const b = beats.get(audio), heard = b?.src === audio.src ? b : undefined;
+  const bars = useMemo(() => {
+    if (!heard) return Array<number>(72).fill(0);
+    const [w, x, y, z] = heard.bands, from = Math.floor(heard.from * 30), step = (Math.min(w.length, Math.ceil(heard.to * 30)) - from) / 72;
+    const v = Array.from({ length: 72 }, (_, i) => {
+      let s = 0, n = 0;
+      for (let f = Math.floor(from + i * step); f < from + (i + 1) * step; f++, n++) s += w[f] + x[f] + y[f] + z[f];
+      return n ? s / n : 0;
+    });
+    const top = Math.max(...v) || 1;
+    return v.map((p) => p / top);
+  }, [heard]);
+  const at = duration ? (time / duration) * 72 : 0;
+  // Hovering shades the bars between the playhead and the pointer: darker grey ahead, faded colour behind.
+  const [hover, setHover] = useState<number>();
+  const shade = (i: number) => (hover === undefined ? "" : i < at ? (i >= hover ? "opacity-60" : "") : i < hover ? "!bg-ink/[0.4]" : "");
+  return (
+    <span onPointerMove={(e) => ((r) => setHover(((e.clientX - r.left) / r.width) * 72))(e.currentTarget.getBoundingClientRect())} onPointerLeave={() => setHover(undefined)} className="group relative flex h-5 min-w-0 flex-1 items-center gap-0.5 rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
+      {bars.map((p, i) => <i key={i} style={{ height: 3 + p * 15, transition: "height .3s ease-out, scale .12s ease-out" }} className={`min-w-px flex-1 rounded-[2px] group-hover:scale-y-112 ${i < at ? "bg-accent" : "bg-ink/[0.22]"} ${shade(i)}`} />)}
+      <input type="range" aria-label="Seek" min={0} max={duration || 0} step={0.1} value={time} onChange={(e) => seekTo(+e.target.value)} style={{ height: "100%" }} className="absolute inset-0 w-full opacity-0" />
+    </span>
   );
 }
 

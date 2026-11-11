@@ -157,7 +157,7 @@ export default function App() {
             </div>
           )))}
           {stack.length > 1 && (
-            <button onClick={back} className="press absolute top-4 left-4 z-30 flex h-9 items-center gap-1 rounded-full bg-black/60 pr-3.5 pl-2 text-sm font-semibold text-white backdrop-blur-md hover:bg-black/75">
+            <button data-back onClick={back} className="press absolute top-4 left-4 z-30 flex h-9 items-center gap-1 rounded-full bg-black/60 pr-3.5 pl-2 text-sm font-semibold text-white backdrop-blur-md hover:bg-black/75">
               <ChevronLeft size={18} strokeWidth={2.4} /> Back
             </button>
           )}

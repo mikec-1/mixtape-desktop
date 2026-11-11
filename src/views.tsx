@@ -1991,6 +1991,58 @@ const warmSong = (t: Track) => ({ onPointerEnter: () => (resting = setTimeout(()
 
 // The banner runs edge to edge and fades into the page; the about text floats on it.
 const LINK = "press text-sm font-semibold text-muted hover:text-ink";
+// Where the artist stands in their banner, 0 (left) to 1 (right). The app asks Apple's Vision for the faces (or people) in it;
+// the web, and a photo with nobody Vision can find, read it from a tiny copy instead: the middle of whatever differs most from the photo's side edges.
+const subjects = new Map<string, Promise<number | undefined>>();
+const subjectX = (src: string) => {
+  if (!subjects.has(src)) subjects.set(src, (canHaveFiles ? invoke<number | null>("subject_x", { url: art(src, 1080, 450) }).catch(() => null) : Promise.resolve(null)).then((x) => x ?? pixelX(art(src, 240, 100)!)));
+  return subjects.get(src)!;
+};
+const pixelX = (url: string) =>
+  new Promise<number | undefined>((ok) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous"; // googleusercontent allows it; a tainted canvas can't be read
+    img.onerror = () => ok(undefined);
+    img.onload = () => {
+      const W = 64, H = 27, ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+      ctx.canvas.width = W; ctx.canvas.height = H; ctx.drawImage(img, 0, 0, W, H);
+      const px = ctx.getImageData(0, 0, W, H).data, i = (x: number, y: number) => (y * W + x) * 4;
+      // Each row's background runs from its left edge to its right one, so a gradient backdrop (lighter on one side) doesn't read as the subject.
+      const cols = Array.from({ length: W }, (_, x) => { let d = 0; for (let y = 0; y < H; y++) { const j = i(x, y), l = i(0, y), r = i(W - 1, y), f = x / (W - 1); for (let c = 0; c < 3; c++) d += Math.abs(px[j + c] - (px[l + c] * (1 - f) + px[r + c] * f)); } return d; });
+      const low = Math.min(...cols), w = cols.map((d) => (d - low) ** 2), sum = w.reduce((a, b) => a + b, 0); // squared, so the person outweighs a soft haze
+      ok(sum ? w.reduce((a, d, x) => a + d * (x + 0.5), 0) / sum / W : undefined);
+    };
+    img.src = url;
+  });
+
+// The banner, slid sideways so the artist stands in the open space between where the name ends and Popular Songs (beside the name when the songs sit below it);
+// only as far as the photo allows, since it always fills the header.
+function Banner({ src }: { src: string }) {
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const img = ref.current!;
+    let s: number | undefined;
+    const fit = () => {
+      const { clientWidth: w, clientHeight: h, naturalWidth: nw, naturalHeight: nh } = img;
+      if (s === undefined || !nw || !w) return;
+      const shown = nw * Math.max(w / nw, h / nh); // the photo's width once it covers the header
+      if (shown - w < 1) return;
+      const box = img.parentElement!.getBoundingClientRect(), name = img.parentElement!.querySelector(".art-name"), songs = img.parentElement!.querySelector(".art-gl")?.getBoundingClientRect();
+      const range = document.createRange();
+      if (name) range.selectNodeContents(name);
+      const end = name ? range.getBoundingClientRect().right - box.left : 0, side = songs && songs.left - box.left > w / 2 ? songs.left - box.left : w;
+      const aim = Math.min((end + side) / 2, side - 0.15 * w); // never so near the songs that the artist slips under them
+      img.style.objectPosition = `${Math.min(1, Math.max(0, (aim - s * shown) / (w - shown))) * 100}% 25%`;
+    };
+    subjectX(src).then((x) => { s = x; fit(); });
+    img.addEventListener("load", fit);
+    const ro = new ResizeObserver(fit); // the name rewraps as the window changes, so the space moves too
+    ro.observe(img);
+    return () => { img.removeEventListener("load", fit); ro.disconnect(); };
+  }, [src]);
+  return <img ref={ref} src={art(src, 2160, 900)} alt="" className="art-banner absolute inset-0 size-full object-cover object-[50%_25%] [mask-image:linear-gradient(to_bottom,black_45%,transparent)]" />;
+}
+
 export function Artist({ id: linked, by }: { id: string; by?: string }) {
   // One YT Music didn't link (on your own files, or from Deezer) opens at once and is found by name meanwhile.
   const yt = isDeezer(linked) ? "" : linked;
@@ -2008,6 +2060,21 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const [all, setAll] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const head = useRef<HTMLHeadingElement>(null);
+  // A name whose longest word won't fit its column shrinks until it does, rather than breaking mid-word.
+  useEffect(() => {
+    const h = head.current, text = h?.firstChild;
+    if (!h || !text) return;
+    const fit = () => {
+      h.style.fontSize = "";
+      const r = document.createRange();
+      let widest = 0, at = 0;
+      for (const w of h.textContent!.split(" ")) (r.setStart(text, at), r.setEnd(text, at + w.length), (widest = Math.max(widest, r.getBoundingClientRect().width)), (at += w.length + 1));
+      if (widest > h.clientWidth) h.style.fontSize = `${(parseFloat(getComputedStyle(h).fontSize) * h.clientWidth) / widest}px`;
+    };
+    const ro = new ResizeObserver(fit);
+    ro.observe(h.parentElement!); // the column, not the name: the name's own size changes as it fits
+    return () => ro.disconnect();
+  }, [data?.name]);
   // Followed or blocked under either id, or their name.
   const lower = (data?.name ?? by ?? "").toLowerCase();
   const followed = useLibrary((s) => s.followed.find((a) => a.id === id || a.id === linked || a.name.toLowerCase() === lower));
@@ -2030,12 +2097,14 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   );
 
   return (
-    // As tall as the page, so the header can be too; the rest runs on below it.
+    // The bar sits outside the page-tall box, or it would stop sticking once that box scrolls away.
+    <>
+    <GlassBar watch={head} name={data.name} tracks={data.songs} from={from} />
+    {/* As tall as the page, so the header can be too; the rest runs on below it. */}
     <div className="relative h-full animate-enter">
-      <GlassBar watch={head} name={data.name} tracks={data.songs} from={from} />
       {/* The banner fills the top; the name and buttons sit at its foot, Popular Songs on glass beside them (above them in a narrow window). */}
       <header className="art">
-        {data.banner ? <img src={art(data.banner, 2160, 900)} alt="" className="art-banner absolute inset-0 size-full object-cover object-[50%_25%] [mask-image:linear-gradient(to_bottom,black_45%,transparent)]" /> : <div className="rec-glow">{data.songs[0]?.thumb ? <img src={art(data.songs[0].thumb, 120)} alt="" /> : <div className={LIKED} />}</div>}
+        {data.banner ? <Banner src={data.banner} /> : <div className="rec-glow">{data.songs[0]?.thumb ? <img src={art(data.songs[0].thumb, 120)} alt="" /> : <div className={LIKED} />}</div>}
         <div className="art-l">
           <div className="grid gap-3">
             {data.verified && (
@@ -2044,7 +2113,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
               </div>
             )}
             <h1 ref={head} className="art-name">{data.name}</h1>
-            {(data.listeners || data.subscribers) && <p className="text-[13px] font-semibold text-ink/80">{[data.listeners && `${data.listeners} monthly listeners`, data.subscribers && `${data.subscribers} subscribers`].filter(Boolean).join(" · ")}</p>}
+            {(data.listeners || data.subscribers) && <p className="sys text-[14px] font-medium tabular-nums text-ink/80">{[data.listeners && `${data.listeners} monthly listeners`, data.subscribers && `${data.subscribers} subscribers`].filter(Boolean).join(" · ")}</p>}
           </div>
           <div className="flex items-center gap-1">
             <PlayButton tracks={data.songs} from={from} />
@@ -2115,6 +2184,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
         </Modal>
       )}
     </div>
+    </>
   );
 }
 

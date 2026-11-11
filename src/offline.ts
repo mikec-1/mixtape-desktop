@@ -1,7 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { downloads, idb, idbGet, idbPut, libraryKey, notify, plural, useLibrary, useSettings } from "./store";
+import { downloads, idb, idbGet, idbPut, libraryKey, notify, plural, useHistory, useLibrary, useSettings } from "./store";
 import { keepLyrics } from "./lyrics";
 import { youtubeId } from "./deezer";
 import { artBase, covers, fetchAudio, sizedArt, type Collection, type Track } from "./yt";
@@ -28,6 +28,7 @@ const set = useOffline.setState, get = useOffline.getState;
 export function listTracks(key: string): Track[] {
   const l = useLibrary.getState();
   if (key === "liked") return l.liked;
+  if (key === "recent") return useHistory.getState().recent;
   if (key.startsWith("playlist:")) return l.playlists.find((p) => libraryKey("playlist", p.id) === key)?.tracks ?? [];
   return get().lists[key]?.collection?.tracks ?? [];
 }

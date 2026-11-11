@@ -15,7 +15,7 @@ export const ROOTS: Root[] = ["home", "browse", "search", "library", "settings"]
 // "playlist" is one of yours; id "liked" is Liked Songs. "collection" is an album or playlist on YouTube Music.
 // "shared" is someone's public playlist (id "<owner>/<playlist>"), "profile" someone's profile (account.ts).
 export type View =
-  | { name: Root | "history" | "local" | "charts" | "releases" | "wrapped" }
+  | { name: Root | "history" | "recent" | "local" | "charts" | "releases" | "wrapped" }
   | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
   | { name: "discography"; id: string; params?: string; artist?: string };
 
@@ -137,10 +137,11 @@ export type Followed = { id: string; name: string; thumb?: string; at?: number }
 // pinned holds library keys (libraryKey), newest pin first. hidden songs and blocked artists are
 // skipped wherever a queue moves on by itself, and left out of radio.
 export type Library = { liked: Track[]; saved: Album[]; playlists: Playlist[]; followed: Followed[]; folders: Folder[]; pinned: string[]; hidden: Track[]; blocked: (Artist & { at?: number })[] };
-const empty = (): Library => ({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: [], hidden: [], blocked: [] });
+const empty = (): Library => ({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: ["liked"], hidden: [], blocked: [] });
 // Spotify songs it had blanked (spotify.ts real) came over nameless before that was caught; they're dropped on load.
 const blank = (t: Track) => t.id.startsWith("sp:") && !t.title;
-export const useLibrary = create<Library>()(persist(empty, { name: "library", storage: createJSONStorage(() => idb), merge: (saved, now) => {
+// Version 1 pins Liked Songs for libraries made before it was pinned by default.
+export const useLibrary = create<Library>()(persist(empty, { name: "library", storage: createJSONStorage(() => idb), version: 1, migrate: (s) => ({ ...(s as Library), pinned: ["liked", ...((s as Library).pinned ?? []).filter((k) => k !== "liked")] }), merge: (saved, now) => {
   const s = { ...now, ...(saved as Partial<Library>) };
   return { ...s, liked: s.liked.filter((t) => !blank(t)), playlists: s.playlists.map((p) => (p.tracks.some(blank) ? { ...p, tracks: p.tracks.filter((t) => !blank(t)) } : p)) };
 } }));
@@ -995,7 +996,7 @@ type Settings = {
   theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; queue: boolean; queueWidth: number; coverWidth?: number;
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[];
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean;
-  libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
+  libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
   autoplay: boolean; reduceMotion: boolean; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
   keymap: Record<string, string>; loginHidden: boolean; closeToTray: boolean; country: string;
   menuBar: "off" | "icon" | "song" | "lyrics"; // the menu bar (tray) player, and what shows beside its icon (Mac only)

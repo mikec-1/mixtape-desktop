@@ -67,8 +67,9 @@ const genres = [
 ] as const;
 
 // Each tile's picture, as on Spotify: the cover of the top trending song, the newest release, or a genre's
-// first hit. Kept for a week, so Search opens without asking again.
-const tileArt = async (names: string[]) => {
+// first hit. Kept for a week, so Search and Browse open without asking again.
+const tileArt = async () => {
+  const names = ["Charts", "New Releases", ...genres.map(([g]) => g)];
   const kept = await idbGet<{ at: number; art: Record<string, string> }>("browse-art").catch(() => undefined);
   if (kept && Date.now() - kept.at < 7 * 864e5) return kept.art;
   const cover = (n: string) => (n === "Charts" ? charts().then((s) => s[0]?.tracks[0]?.thumb) : n === "New Releases" ? newReleases().then((a) => a[0]?.thumb) : searchKind(`${n} hits`, "song").then((t) => t[0]?.thumb));
@@ -122,12 +123,11 @@ export function Search() {
     if (view) useStore.setState({ query: "" }), open(view);
   }, [query]);
   const go = (q: string) => (useStore.setState({ query: q }), setTerm(q), setTyping(false), addRecentSearch({ id: q.toLowerCase(), kind: "query", title: q }));
-  const tiles = [["Charts", "#0d73ec", () => open({ name: "charts" })], ["New Releases", "#e8115b", () => open({ name: "releases" })], ...genres.map(([name, colour]) => [name, colour, () => go(`${name} hits`)] as const)] as const;
-  const tileImages = useAsync(() => (term ? undefined : tileArt(tiles.map(([n]) => n))), [!term]).data;
+  const tileImages = useAsync(() => (term ? undefined : tileArt()), [!term]).data;
   const choose = (o: Hit | string) => (typeof o === "string" ? go(o) : (setTyping(false), openHit(o)));
   // A song picked from results plays alone, then its radio (Mixtape §9), not the rest of the results.
   const playFrom = (list: Track[]) => (i: number) => (rememberTrack(list[i]), startRadio(list[i]));
-  const more = (t: keyof typeof TABS) => <button onClick={(e) => (e.currentTarget.closest("main > div")?.scrollTo({ top: 0 }), setTab(t))} className="press text-sm font-semibold text-muted hover:text-ink">Show all</button>;
+  const more = (t: keyof typeof TABS) => () => (document.querySelector("main > div")?.scrollTo({ top: 0 }), setTab(t));
   const top = all?.top;
   // The top 3 songs start fetching, one after another so the queue's own fetches still get through: almost every pick.
   const first = (all ? [top?.track, ...all.songs] : tab === "songs" ? (list as Track[] | undefined) ?? [] : []).filter((t): t is Track => !!t).slice(0, 3);
@@ -148,9 +148,15 @@ export function Search() {
   // A typed search that led to a card you opened (typed "drake", opened Drake) shows only as the card.
   const things = recents.filter((r) => r.kind !== "query"), queries = recents.filter((r) => r.kind === "query" && !things.some((x) => x.title.toLowerCase() === r.id));
   const forget = (id: string) => useRecentSearches.setState((s) => ({ items: s.items.filter((x) => x.id !== id) }));
+  // The albums of the songs you played last, one card each.
+  const played = useHistory((s) => s.recent);
+  const playedAlbums = useMemo(() => [...new Map(played.filter((t) => t.albumId).map((t) => [t.albumId!, { id: t.albumId!, title: t.album ?? t.title, by: t.artists.map((a) => a.name).join(", "), thumb: t.thumb }])).values()], [played]);
+  // Recently Played and Browse open in place to show the rest.
+  const [opened, setOpened] = useState<string[]>([]);
+  const flip = (k: string) => () => setOpened((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]));
 
   return (
-    <div className="animate-enter px-8 pt-14">
+    <div className="animate-enter p-8">
       <div className="relative" onBlur={() => setTyping(false)}>
         {/* The placeholder doubles as the page title. */}
         <input
@@ -168,7 +174,7 @@ export function Search() {
           name="q"
           autoComplete="off"
           spellCheck={false}
-          className="room w-full bg-transparent text-display outline-none placeholder:text-ink"
+          className="room w-full bg-transparent text-display text-[clamp(56px,8cqw,80px)]! caret-brand outline-none placeholder:text-muted"
         />
         {options.length > 0 && (
           <div role="listbox" className="absolute top-full left-0 z-50 mt-2 w-full max-w-xl overflow-hidden rounded-2xl bg-paper py-1.5 shadow-2xl ring-1 ring-ink/10">
@@ -199,9 +205,9 @@ export function Search() {
       </div>
 
       {query ? (
-        <div className="mt-4 flex gap-2 overflow-x-auto [scrollbar-width:none]">
+        <div role="tablist" className={`mt-6 ${TABS_TRACK}`}>
           {Object.entries(TABS).map(([id, label]) => (
-            <button key={id} onClick={() => setTab(id as keyof typeof TABS)} className={`press h-8 shrink-0 rounded-full px-4 text-sm font-semibold ${tab === id ? "bg-ink text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`}>
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id as keyof typeof TABS)} className={tabButton(tab === id)}>
               {label}
             </button>
           ))}
@@ -209,13 +215,13 @@ export function Search() {
       ) : (
         <>
           {recents.length > 0 && (
-            <Section title="Recent Searches" action={<button onClick={() => useRecentSearches.setState({ items: [] })} className="press text-sm font-semibold text-muted hover:text-ink">Clear</button>}>
+            <Section title="Recent Searches" action={<button onClick={() => useRecentSearches.setState({ items: [] })} className={soft}>Clear</button>}>
               {/* What you typed is a pill; what you opened from the results is a card. */}
               {queries.length > 0 && (
                 <div className={`flex flex-wrap gap-2 ${things.length ? "mb-6" : ""}`}>
                   {queries.map((r) => (
-                    <span key={r.id} className="flex h-9 items-center rounded-full bg-ink/[0.07] transition-colors hover:bg-ink/[0.12]">
-                      <button onClick={() => go(r.title)} className="press h-full max-w-64 truncate pr-1 pl-4 text-sm font-semibold">{r.title}</button>
+                    <span key={r.id} className="flex h-9 items-center rounded-full bg-ink/[0.09] transition-colors hover:bg-ink/[0.14]">
+                      <button onClick={() => go(r.title)} className="press h-full max-w-64 truncate pr-1 pl-3.5 text-[13px] font-semibold">{r.title}</button>
                       <button onClick={() => forget(r.id)} aria-label={`Remove ${r.title}`} className="press mr-1.5 grid size-6 place-items-center rounded-full text-muted hover:bg-ink/10 hover:text-ink"><X size={13} /></button>
                     </span>
                   ))}
@@ -229,11 +235,11 @@ export function Search() {
                         onClick={() => (r.kind === "artist" ? open({ name: "artist", id: r.id, by: r.title }) : r.kind === "album" ? open({ name: "collection", id: r.id }) : r.track && startRadio(r.track))}
                         className="press block w-full text-left"
                       >
-                        <div className={`grid aspect-square place-items-center overflow-hidden bg-ink/[0.06] text-muted ${r.kind === "artist" ? "rounded-full" : "rounded-xl"}`}>
+                        <div className={`grid aspect-square place-items-center overflow-hidden bg-disc text-muted ${r.kind === "artist" ? "rounded-full" : "rounded-lg"}`}>
                           {r.thumb && <img src={art(r.thumb, 300)} alt="" className="size-full object-cover" />}
                         </div>
-                        <div className="mt-2 truncate font-semibold">{r.title}</div>
-                        <div className="truncate text-sm text-muted">{r.subtitle ?? { query: "Search", artist: "Artist", album: "Album", track: "Song" }[r.kind]}</div>
+                        <div className="mt-2 truncate text-[15px] font-semibold">{r.title}</div>
+                        <div className="truncate text-[13px] text-muted">{r.subtitle ?? { query: "Search", artist: "Artist", album: "Album", track: "Song" }[r.kind]}</div>
                       </button>
                       <button
                         onClick={() => forget(r.id)}
@@ -248,16 +254,20 @@ export function Search() {
               )}
             </Section>
           )}
-          <Section title="Browse All">
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
-              {tiles.map(([name, colour, run]) => (
-                <button key={name} onClick={run} style={{ background: colour }} className="press relative flex aspect-[16/10] items-start overflow-hidden rounded-2xl p-4 text-left text-xl font-extrabold tracking-tight text-white hover:brightness-110">
-                  <span className="relative z-10">{name}</span>
-                  {tileImages?.[name] && <img src={art(tileImages[name], 200)} alt="" className="absolute -right-[6%] -bottom-[6%] w-[44%] rotate-[25deg] rounded-md object-cover shadow-[0_4px_16px_rgba(0,0,0,0.35)] aspect-square" />}
-                </button>
+          {playedAlbums.length > 0 && (
+            <section className="mt-12 grid gap-3">
+              <ShelfTitle title="Recently Played" open={opened.includes("played")} run={playedAlbums.length > 6 ? flip("played") : undefined} />
+              <Albums items={opened.includes("played") ? playedAlbums : playedAlbums.slice(0, 8)} grid className={opened.includes("played") ? ALL : SIX} />
+            </section>
+          )}
+          <section className="mt-12 grid gap-3">
+            <ShelfTitle title="Browse" open={opened.includes("browse")} run={flip("browse")} />
+            <div className={`grid grid-cols-4 gap-4 @max-[760px]:grid-cols-3 ${opened.includes("browse") ? "" : "@max-[760px]:[&>:nth-child(4)]:hidden"}`}>
+              {genres.slice(0, opened.includes("browse") ? undefined : 4).map(([g], i) => (
+                <Tile key={g} name={g} colour={GENRE_FUN[i]} under={GENRE_FUN[(i + 3) % GENRE_FUN.length]} thumb={tileImages?.[g]} run={() => go(`${g} hits`)} />
               ))}
             </div>
-          </Section>
+          </section>
         </>
       )}
       {error && <p title={error} className="mt-6 text-muted">Search didn’t go through. Check your connection and try again.</p>}
@@ -270,14 +280,14 @@ export function Search() {
               <div className={`grid gap-x-6 ${top ? "@3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : ""}`}>
                 {top && <Section title="Top Result"><TopResult hit={top} /></Section>}
                 {all.songs.length > 0 && (
-                  <Section title="Songs" action={more("songs")}>
+                  <Section title="Songs" run={more("songs")}>
                     <TrackList tracks={all.songs.slice(0, 4)} header={false} noAlbum={!!top} onPlay={playFrom(all.songs)} />
                   </Section>
                 )}
               </div>
-              {artists.length > 0 && <Section title="Artists" action={more("artists")}><ArtistCards items={artists} remember /></Section>}
-              {albums.length > 0 && <Section title="Albums" action={more("albums")}><Albums items={albums} remember /></Section>}
-              {all.playlists.length > 0 && <Section title="Playlists" action={more("playlists")}><Albums items={all.playlists} remember /></Section>}
+              {artists.length > 0 && <Section title="Artists" run={more("artists")}><ArtistCards items={artists} remember /></Section>}
+              {albums.length > 0 && <Section title="Albums" run={more("albums")}><Albums items={albums} remember /></Section>}
+              {all.playlists.length > 0 && <Section title="Playlists" run={more("playlists")}><Albums items={all.playlists} remember /></Section>}
             </>
           ) : !list?.length ? (
             <p className="mt-8 text-muted">No {TABS[tab].toLowerCase()} found for “{term}”.</p>
@@ -299,10 +309,10 @@ function TopResult({ hit }: { hit: Hit }) {
   return (
     <div className="group relative rounded-2xl bg-ink/[0.05] p-5 transition-colors duration-200 hover:bg-ink/[0.09]">
       <button onClick={() => openHit(hit)} {...(hit.track ? warmSong(hit.track) : artist ? warm({ id: hit.id, name: hit.title }) : {})} className="press block w-full text-left">
-        <img src={art(hit.thumb, 400)} alt="" className={`size-24 bg-ink/[0.06] object-cover shadow-lg shadow-black/20 ${artist ? "rounded-full" : "rounded-xl"}`} />
+        <img src={art(hit.thumb, 400)} alt="" className={`size-24 bg-disc object-cover shadow-lg shadow-black/20 ${artist ? "rounded-full" : "rounded-lg"}`} />
         <div className="mt-5 truncate text-[32px] leading-tight font-extrabold tracking-[-0.03em]">{hit.title}</div>
         <div className="mt-1.5 flex min-w-0 items-center gap-2 text-sm text-muted">
-          <span className="shrink-0 rounded-full bg-ink/10 px-2.5 py-0.5 text-xs font-semibold text-ink">{kind}</span>
+          <span className="shrink-0 rounded-full bg-ink/[0.09] px-2.5 py-0.5 text-[13px] font-semibold text-ink">{kind}</span>
           <span className="truncate">{rest.join(" • ")}</span>
         </div>
       </button>
@@ -310,7 +320,7 @@ function TopResult({ hit }: { hit: Hit }) {
         <button
           onClick={() => (hit.track ? openHit(hit) : playCollection(hit.id))}
           aria-label={`Play ${hit.title}`}
-          className="absolute right-5 bottom-5 grid size-12 translate-y-1 place-items-center rounded-full bg-white text-black opacity-0 shadow-lg shadow-black/25 transition-[opacity,translate,scale] duration-200 ease-(--ease-out) group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100 active:scale-95"
+          className="absolute right-5 bottom-5 grid size-12 translate-y-1 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_8px_16px_-6px_rgb(0_0_0/0.45)] transition-[opacity,translate,scale] duration-200 ease-(--ease-out) group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100 active:scale-95"
         >
           <Play size={20} className="ml-0.5 fill-current" />
         </button>
@@ -328,11 +338,17 @@ export const popup = (items: Entry[]) => canHaveFiles ? withIcons(items).then((i
 // Pickers (a sort order, a country) are Mixtape's own menu, opened under the button, so they look like the app.
 export const pick = (items: Entry[], from: HTMLElement) => { const r = from.getBoundingClientRect(); showMenu({ items, at: [r.left, r.bottom + 6, r.top - 6], from }); };
 type Shown = { items: Entry[]; at: number[]; from?: HTMLElement };
-let pointer = [0, 0], showMenu: (m: Shown | undefined) => void = () => {};
+// Sent as a window event, not through a module variable, so a hot reload of this file in dev can't leave menus opening nowhere.
+let pointer = [0, 0];
+const showMenu = (m: Shown) => dispatchEvent(new CustomEvent("menu", { detail: m }));
 addEventListener("pointerdown", (e) => (pointer = [e.clientX, e.clientY]), true);
 export function WebMenu() {
   const [menu, setMenu] = useState<Shown>();
-  useEffect(() => ((showMenu = setMenu), () => void (showMenu = () => {})), []);
+  useEffect(() => {
+    const show = (e: Event) => setMenu((e as CustomEvent<Shown>).detail);
+    addEventListener("menu", show);
+    return () => removeEventListener("menu", show);
+  }, []);
   const close = () => (setMenu(undefined), menu?.from?.focus({ preventScroll: true }));
   useEffect(() => {
     if (!menu) return;
@@ -534,9 +550,12 @@ function Record({ cover, glow, fill, name, title, who, about, meta, tracks, from
           <div className="rec-cover">{cover}</div>
           <div className="grid min-w-0 gap-2.5">
             <div ref={head}>{title}</div>
-            {about}
-            {who && <div className="rec-who">{who}</div>}
-            <p className="text-[13px] text-muted tabular-nums">{meta}</p>
+            {/* What's under the name is in the Mac's own type, as in the library's cards. */}
+            <div className="sys grid gap-2.5 [&_p]:text-[14px]">
+              {about}
+              {who && <div className="rec-who">{who}</div>}
+              <p className="text-muted tabular-nums">{meta}</p>
+            </div>
           </div>
           <div className="rec-act">
             <PlayButton tracks={tracks} from={from} />
@@ -674,9 +693,14 @@ const Skeleton = ({ className }: { className: string }) => (
 const FUN = ["tomato", "bubblegum", "butter", "lime", "sky", "cobalt", "lilac"];
 const funOf = (id: string) => `var(--color-${FUN[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % FUN.length]})`;
 const greeting = (h = new Date().getHours()) => (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
-// A shelf's heading; with run, it opens the whole list.
-const ShelfTitle = ({ title, run }: { title: string; run?: () => void }) =>
-  run ? <button onClick={run} className="press flex items-center gap-1 justify-self-start text-xl font-bold">{title}<ChevronRight size={20} className="text-muted" /></button> : <h2 className="text-xl font-bold">{title}</h2>;
+// A shelf's heading; with run, it opens the whole list (›), or with open, shows the rest in place (⌄, ⌃ once open).
+const ShelfTitle = ({ title, run, open }: { title: string; run?: () => void; open?: boolean }) =>
+  !run ? <h2 className="text-xl font-bold">{title}</h2>
+  : open === undefined ? <button onClick={run} className="press flex items-center gap-1 justify-self-start text-xl font-bold">{title}<ChevronRight size={20} className="text-muted" /></button>
+  : <button onClick={run} aria-expanded={open} title={open ? "Show Less" : "Show More"} className="press flex items-center gap-1 justify-self-start text-xl font-bold">{title}<ChevronDown size={20} className={`text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} /></button>;
+// The logo's six bars: the wordmark's mark.
+export const BARS = "M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z";
+const ALL = "grid grid-cols-6 gap-x-4 gap-y-6 @min-[1200px]:grid-cols-8 @max-[760px]:grid-cols-4"; // SIX, every card showing
 const SIX = "grid grid-cols-6 gap-4 @min-[1200px]:grid-cols-8 @max-[1199px]:[&>:nth-child(n+7)]:hidden @max-[760px]:grid-cols-4 @max-[760px]:[&>:nth-child(n+5)]:hidden";
 
 // Your way in, on one screen: a greeting, big doors to what you play from most, your lists as tiles by when you
@@ -724,7 +748,7 @@ export function Home() {
                 <button onClick={() => open(itemView(item))} aria-label={`Open ${item.title}`} className="hit" />
                 <div className={`pointer-events-none size-[54px] shrink-0 overflow-hidden bg-disc ${item.kind === "artist" ? "rounded-full" : ""}`}><ItemCover item={item} /></div>
                 <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{item.title}</span>
-                {l.pinned.includes(item.key) && <Pin size={13} aria-label="Pinned" className="pointer-events-none shrink-0 fill-current text-muted" />}
+                {l.pinned.includes(item.key) && <PinMark />}
               </li>
             ))}
           </ul>
@@ -737,7 +761,7 @@ export function Home() {
         )}
         {recent.length > 0 && (
           <section className="grid gap-3">
-            <ShelfTitle title="Recently Played" run={() => open({ name: "history" })} />
+            <ShelfTitle title="Recently Played" run={() => open({ name: "recent" })} />
             <TrackGrid tracks={recent.slice(0, 20)} />
           </section>
         )}
@@ -802,7 +826,7 @@ function ForYou() {
 // What the queue was started from, named as in Spotify's "Next from": a list in your library by its name, an album or artist that isn't by its songs'.
 const sourceName = (from: string | undefined, queue: Track[], l: LibraryData) => {
   const id = from?.slice(from.indexOf(":") + 1);
-  return !from ? undefined : from === "liked" ? "Liked Songs" : from === "local" ? "Local Files" : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
+  return !from ? undefined : from === "liked" ? "Liked Songs" : from === "recent" ? "Recently Played" : from === "local" ? "Local Files" : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
     : from.startsWith("folder:") ? l.folders.find((f) => f.id === id)?.name : from.startsWith("album:") ? l.saved.find((a) => a.id === id)?.title ?? queue[0]?.album
     : from.startsWith("artist:") ? l.followed.find((a) => a.id === id)?.name ?? queue[0]?.artists[0]?.name : undefined;
 };
@@ -858,7 +882,7 @@ export function Browse() {
   const shelves = useAsync(home, [online]).data ?? lastHome;
   const releases = useAsync(newReleases, [online]).data;
   const trending = useAsync(() => charts(country), [country, online]).data?.[0]?.tracks.slice(0, 12);
-  const thumbs = useAsync(() => tileArt(["Charts", "New Releases", ...genres.map(([g]) => g)]), []).data ?? {};
+  const thumbs = useAsync(tileArt, []).data ?? {};
   const names = followed.map((a) => fold(a.name));
   const mine = releases?.find((a) => fold(a.by).split(/, | & /).some((n) => names.includes(n)));
   const hero = mine ?? releases?.[0];
@@ -1019,107 +1043,156 @@ export function CollectionPage({ id }: { id: string }) {
 
 // Your library: Liked Songs, your playlists and folders, the albums and playlists you saved, the artists
 // you follow. Filter it by kind, search it, order it, see it as a grid or a list; pinned things stay on
-// top, and Liked Songs is always first (the big card, or the first item). Songs lists Liked Songs.
+// top, and Liked Songs is always first. Songs lists Liked Songs. Once you've played 10 songs, Recently
+// Played sits on top as a banner; close it and it's the first tile instead.
 export function Library() {
   const library = useLibrary();
   const recents = useRecents();
-  const { libraryView: view, librarySort: sort, libraryFilter: filter } = useSettings();
+  const { libraryView: view, librarySort: sort, libraryFilter: filter, hideRecent } = useSettings();
+  const played = useHistory((s) => s.recent);
   const [query, setQuery] = useState("");
   const q = query.trim().toLocaleLowerCase();
-  const hero = view === "grid" && !filter && !q;
+  const made = played.length >= 10, hero = made && !hideRecent && !filter && !q;
   const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const lists = useOffline((s) => s.lists);
-  const items = useMemo(() => libraryItems(library, recents, sort, filter, q, local, lists).filter((i) => !(hero && i.kind === "liked")), [library, recents, sort, filter, q, hero, local, lists]);
+  const items = useMemo(() => {
+    const all = libraryItems(library, recents, sort, filter, q, local, lists);
+    const tile = made && !hero && (!filter || filter === "playlists") && (!q || fold("Recently Played").includes(fold(q)));
+    return tile ? [recentItem(played.length), ...all] : all;
+  }, [library, recents, sort, filter, q, hero, made, played.length, local, lists]);
   const songs = useMemo(() => (filter === "songs" ? sorted(library.liked, SONG_ORDER[sort]).filter((r) => !q || matches(r.t, q)) : []), [library.liked, filter, sort, q]);
   useEffect(() => void (filter === "songs" && fillIn(library.liked)), [filter, library.liked]);
   const set = useSettings.setState;
-  const chip = (on: boolean) => `press h-8 shrink-0 rounded-full px-3.5 text-sm font-semibold transition-colors ${on ? "bg-ink text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`;
+  const seg = (on: boolean) => `press grid h-[30px] w-9 place-items-center rounded-full transition-colors ${on ? "bg-ink text-paper" : "text-muted hover:text-ink"}`;
 
   return (
-    <div className="animate-enter px-8 pt-14">
-      <h1 className="text-display">Library</h1>
-      {hero && <LikedHero liked={library.liked} />}
-      {/* One row, like Spotify's: the search opens from a button, and the chips scroll (fading out) when there's no room. */}
-      <div className="mt-8 flex items-center gap-2">
-        <div role="radiogroup" aria-label="Show" className="flex min-w-0 gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_left,transparent,black_1.5rem)] [scrollbar-width:none]">
+    <div className="animate-enter grid gap-6 p-8">
+      <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Library</h1>
+      {hero && <RecentHero tracks={played} />}
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="radiogroup" aria-label="Show" className={TABS_TRACK}>
           {FILTERS.map(([f, label]) => (
-            <button key={f} role="radio" aria-checked={filter === f} onClick={() => set({ libraryFilter: filter === f ? undefined : f })} className={chip(filter === f)}>
+            <button key={f} role="radio" aria-checked={filter === f} onClick={() => set({ libraryFilter: filter === f ? undefined : f })} className={tabButton(filter === f)}>
               {label}
             </button>
           ))}
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex items-center gap-2">
           <PlaylistSearch value={query} onChange={setQuery} label="Search in Library" />
-          <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, label]) => ({ text: filter === "songs" ? SONG_SORT_LABEL[s] : label, checked: sort === s, action: () => set({ librarySort: s }) })), e.currentTarget)} aria-label={`Order: ${LIBRARY_SORTS.find(([s]) => s === sort)?.[1]}`} title="Order" className={`${round2} w-auto gap-1.5 px-3 text-sm font-semibold`}>
-            <ArrowUpDown size={15} /> <span className="hidden @3xl:inline">{filter === "songs" ? SONG_SORT_LABEL[sort] : LIBRARY_SORTS.find(([s]) => s === sort)?.[1]}</span>
+          <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, label]) => ({ text: filter === "songs" ? SONG_SORT_LABEL[s] : label, checked: sort === s, action: () => set({ librarySort: s }) })), e.currentTarget)} aria-label={`Order: ${LIBRARY_SORTS.find(([s]) => s === sort)?.[1]}`} title="Order" className={soft}>
+            <ArrowUpDown size={16} /> {filter === "songs" ? SONG_SORT_LABEL[sort] : LIBRARY_SORTS.find(([s]) => s === sort)?.[1]}
           </button>
-          <button onClick={() => set({ libraryView: view === "grid" ? "list" : "grid" })} aria-label={view === "grid" ? "Show as List" : "Show as Grid"} title={view === "grid" ? "Show as List" : "Show as Grid"} className={round2}>
-            {view === "grid" ? <List size={17} /> : <LayoutGrid size={16} />}
-          </button>
+          <div role="radiogroup" aria-label="View" className="flex gap-0.5 rounded-full bg-ink/[0.09] p-[3px]">
+            <button role="radio" aria-checked={view === "grid"} onClick={() => set({ libraryView: "grid" })} aria-label="Grid" title="Grid" className={seg(view === "grid")}><LayoutGrid size={16} /></button>
+            <button role="radio" aria-checked={view === "list"} onClick={() => set({ libraryView: "list" })} aria-label="List" title="List" className={seg(view === "list")}><List size={17} /></button>
+          </div>
           <button onClick={() => open({ name: "wrapped" })} aria-label="Wrapped" title="Wrapped" className={round2}>
-            <Sparkle size={17} />
+            <Sparkle size={18} />
           </button>
           <button onClick={() => open({ name: "history" })} aria-label="History" title="History" className={round2}>
-            <HistoryIcon size={17} />
+            <HistoryIcon size={18} />
           </button>
-          <button onClick={() => popup([{ text: "New Playlist", icon: Plus, action: () => open({ name: "playlist", id: newPlaylist() }) }, { text: "New Folder", icon: FolderPlus, action: () => open({ name: "folder", id: newFolder() }) }, { text: "Import from Link…", icon: Link, action: () => useStore.setState({ dialog: { kind: "link" } }) }, ...(canHaveFiles ? [{ text: "Import from Spotify…", icon: Import, action: () => useStore.setState({ dialog: { kind: "spotify" } }) }] : [])])} aria-label="New" title="New Playlist or Folder" className={round2}>
-            <Plus size={18} />
+          <button onClick={(e) => pick([{ text: "New Playlist", icon: Plus, action: () => open({ name: "playlist", id: newPlaylist() }) }, { text: "New Folder", icon: FolderPlus, action: () => open({ name: "folder", id: newFolder() }) }, { text: "Import from Link…", icon: Link, action: () => useStore.setState({ dialog: { kind: "link" } }) }, ...(canHaveFiles ? [{ text: "Import from Spotify…", icon: Import, action: () => useStore.setState({ dialog: { kind: "spotify" } }) }] : [])], e.currentTarget)} title="New Playlist or Folder" className="press flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper hover:opacity-85">
+            <Plus size={16} strokeWidth={2.4} /> New
           </button>
         </div>
       </div>
       {filter === "songs" ? (
-        songs.length ? <div className="mt-2"><TrackList tracks={songs.map((r) => r.t)} from="liked" added /></div> : <p className="mt-6 text-muted">{q ? "No liked songs match." : "Tap the heart on any song and it lands here."}</p>
+        songs.length ? <TrackList tracks={songs.map((r) => r.t)} from="liked" added /> : <p className="py-8 text-[15px] text-muted">{q ? "No liked songs match." : "Tap the heart on any song and it lands here."}</p>
       ) : items.length ? (
         <LibraryItems items={items} view={view} />
       ) : (
-        <p className="mt-6 text-muted">{q ? "Nothing in your library matches." : filter === "artists" ? "Follow an artist and they land here." : filter === "albums" ? "Save an album and it lands here." : filter === "downloaded" ? "Download a playlist or album and it plays without a connection." : "Make a playlist with the + button, or save one."}</p>
+        <p className="py-8 text-[15px] text-muted">{q ? "Nothing in your library matches." : filter === "artists" ? "Follow an artist and they land here." : filter === "albums" ? "Save an album and it lands here." : filter === "downloaded" ? "Nothing downloaded yet." : "Make a playlist with New, or save one."}</p>
       )}
     </div>
   );
 }
 
+// A row of tabs in a track, as Library and Search show them; the picked one is filled.
+const TABS_TRACK = "flex w-fit max-w-full gap-1 overflow-x-auto rounded-full bg-ink/[0.09] p-1 [scrollbar-width:none]";
+const tabButton = (on: boolean) => `press h-7 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${on ? "bg-ink text-paper" : "text-muted hover:text-ink"}`;
+// A quiet pill button: Clear, a sort order.
+const soft = "press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.09] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.14]";
 const round2 = "press flex size-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink";
 const FILTERS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"], ["songs", "Songs"], ...(canDownload ? ([["downloaded", "Downloaded"]] as const) : [])] as const;
 const LIBRARY_SORTS = [["recents", "Recents"], ["added", "Recently Added"], ["name", "Alphabetical"], ["creator", "Creator"]] as const;
 // Songs order by the same setting, read for songs.
 const SONG_ORDER: Record<LibrarySort, TrackSort> = { recents: "custom", added: "custom", name: "title", creator: "artist" };
 const SONG_SORT_LABEL: Record<LibrarySort, string> = { recents: "Recently Added", added: "Recently Added", name: "Title", creator: "Artist" };
+const recentItem = (n: number): Item => ({ key: "recent", kind: "recent", id: "recent", title: "Recently Played", sub: `Made for you · ${count(n)}`, at: Infinity, creator: "Mixtape" });
+const showRecent = (hideRecent: boolean) => useSettings.setState({ hideRecent });
 
-// The big Liked Songs card, with the latest likes stacked like records pulled from a crate.
-function LikedHero({ liked }: { liked: Track[] }) {
+// Recently Played: the songs you played last, made for you. It opens History; close it and it's a tile.
+function RecentHero({ tracks }: { tracks: Track[] }) {
+  const name = useAccount((s) => s.profile?.name?.trim().split(/\s+/)[0]);
+  const close = () => (showRecent(true), notify({ text: "Recently Played is now a tile in your library", undo: () => showRecent(false) }));
   return (
-    <div className={`group relative isolate mt-8 flex min-h-[clamp(230px,30vh,320px)] items-end overflow-hidden rounded-3xl p-8 text-white @4xl:p-10 ${LIKED}`}>
-      <button onClick={() => open({ name: "playlist", id: "liked" })} aria-label="Open Liked Songs" className="hit" />
-      <div className="pointer-events-none min-w-0 flex-1">
-        <Heart className="size-9 fill-white" strokeWidth={0} />
-        <h2 className="mt-4 text-[clamp(36px,6cqw,76px)] leading-[0.92] font-extrabold tracking-[-0.04em]">Liked Songs</h2>
-        <div className="mt-2 text-lg text-white/80">{liked.length ? count(liked.length) : "Tap the heart on any song."}</div>
-        {liked.length > 0 && (
-          <button onClick={() => playList(liked, "liked")} className={`${pill} pointer-events-auto mt-6 bg-white text-black hover:bg-white/85`}>
-            <Play size={16} className="fill-current" /> Play
-          </button>
-        )}
+    <div onContextMenu={(e) => (e.preventDefault(), itemMenu(recentItem(tracks.length)))} className="relative flex items-center gap-6 rounded-2xl bg-butter p-6 text-on-colour">
+      <button onClick={() => open({ name: "recent" })} aria-label="Open Recently Played" className="hit" />
+      <div className="pointer-events-none size-36 shrink-0 overflow-hidden rounded-lg bg-disc shadow-[0_16px_32px_-12px_rgb(0_0_0/0.45)]"><RecentCover /></div>
+      <div className="pointer-events-none grid min-w-0 flex-1 justify-items-start gap-2">
+        <span className="flex items-center gap-2 text-[13px] font-semibold">
+          <Mark />
+          Mixtape · Made for {name || "you"}
+        </span>
+        <h2 className="text-display text-[56px]!">Recently Played</h2>
+        <span className="text-[13px] font-semibold opacity-70">Based on what you’ve been listening to · {count(tracks.length)}</span>
+        <button onClick={() => playList(tracks, "recent")} aria-label="Play Recently Played" className="press pointer-events-auto relative grid size-11 place-items-center rounded-full bg-on-colour text-white">
+          <Play size={18} className="ml-0.5 fill-current" />
+        </button>
       </div>
-      <div className="pointer-events-none absolute top-1/2 right-8 hidden -translate-y-1/2 @3xl:flex @4xl:right-10">
-        {liked.slice(0, 4).map((t, i) => (
-          <img
-            key={t.id}
-            src={art(t.thumb, 400)}
-            alt=""
-            style={{ zIndex: 4 - i, rotate: `${i * 4 - 3}deg` }}
-            className="-ml-24 size-[clamp(130px,18vh,190px)] rounded-xl object-cover shadow-2xl shadow-black/40 transition-[rotate] duration-300 ease-(--ease-out) first:ml-0 group-hover:rotate-0"
-          />
-        ))}
-      </div>
+      <button onClick={close} aria-label="Close Banner" title="Close" className="press absolute top-3 right-3 grid size-7 place-items-center rounded-full hover:bg-black/10">
+        <X size={16} />
+      </button>
     </div>
   );
 }
 
+// Recently Played's cover: the last four songs you played.
+function RecentCover() {
+  const four = useHistory((s) => s.recent).slice(0, 4);
+  return <div className="grid size-full grid-cols-2">{four.map((t) => <img key={t.id} src={art(t.thumb, 200)} alt="" className="size-full object-cover" />)}</div>;
+}
+
+// Mixtape's mark, by what it made for you: the logo's bars on an orange tile.
+const Mark = () => <span className="grid size-5 shrink-0 place-items-center rounded-[23%] bg-brand"><svg viewBox="18 18 64 64" aria-hidden className="size-full fill-on-colour"><path d={BARS} /></svg></span>;
+
+// Recently Played: the songs you played last, newest first, on the same page as a playlist.
+export function RecentPage() {
+  const tracks = useHistory((s) => s.recent);
+  const name = useAccount((s) => s.profile?.name?.trim().split(/\s+/)[0]);
+  const [query, setQuery] = useState("");
+  const shown = useMemo(() => (query.trim() ? tracks.filter((t) => matches(t, query.trim())) : tracks), [tracks, query]);
+  return (
+    <Record
+      cover={<RecentCover />}
+      fill="bg-butter"
+      name="Recently Played"
+      title={<h1 className="rec-title">Recently Played</h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Based on what you’ve been listening to. The songs you played last, newest first.</p>}
+      who={<><Mark /><span className="truncate">Mixtape · Made for {name || "you"}</span></>}
+      meta={count(tracks.length)}
+      tracks={shown}
+      from="recent"
+      actions={
+        <>
+          <ShuffleButton from="recent" icon={24} className={shuffleGhost} />
+          <DownloadButton id="recent" about={() => ({ title: "Recently Played", thumb: tracks[0]?.thumb })} />
+          <MoreButton menu={() => popup([radioItem(shown, "recent")])} />
+        </>
+      }
+      tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Recently Played" />}
+    >
+      {shown.length ? <TrackList tracks={shown} from="recent" /> : <p className="px-3 text-muted">{query.trim() ? "No songs match." : "Songs you play for 30 s show up here."}</p>}
+    </Record>
+  );
+}
+
 // One thing in the library, as the Library page and a folder's page show it.
-export type Item = { key: string; kind: LibraryKind; id: string; title: string; sub: string; at: number; creator: string; folder?: string };
+export type Item = { key: string; kind: LibraryKind | "recent"; id: string; title: string; sub: string; at: number; creator: string; folder?: string };
 const isAlbum = (id: string) => id.startsWith("MPRE") || id.startsWith("dz:album:");
 
-// What the Library shows for a filter and search, pinned first (Liked Songs before all), then in order.
+// What the Library shows for a filter and search, pinned first (Liked Songs is pinned by default), then in order.
 // Searching looks inside folders too. at: when it was added; things saved before Mixtape kept the time
 // keep their old order.
 // local: how many songs Local Files has, or -1 when you've added no folders (and it isn't shown).
@@ -1127,7 +1200,7 @@ const isAlbum = (id: string) => id.startsWith("MPRE") || id.startsWith("dz:album
 function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}): Item[] {
   const folders = new Set(l.folders.map((f) => f.id));
   const all: Item[] = [
-    { key: "liked", kind: "liked", id: "liked", title: "Liked Songs", sub: `Playlist · ${count(l.liked.length)}`, at: Infinity, creator: "" },
+    { key: "liked", kind: "liked", id: "liked", title: "Liked Songs", sub: `Made for you · ${count(l.liked.length)}`, at: Infinity, creator: "" },
     ...(local >= 0 ? [{ key: "local", kind: "local" as const, id: "local", title: "Local Files", sub: `On this Mac · ${count(local)}`, at: 0, creator: "" }] : []),
     ...l.folders.map((f, i) => ({ key: libraryKey("folder", f.id), kind: "folder" as const, id: f.id, title: f.name, sub: `Folder · ${plural(l.playlists.filter((p) => p.folder === f.id).length, "playlist")}`, at: f.at ?? i, creator: "" })),
     ...l.playlists.map((p, i) => ({ key: libraryKey("playlist", p.id), kind: "playlist" as const, id: p.id, title: p.name, sub: `Playlist · ${count(p.tracks.length)}`, at: p.at ?? i, creator: "", folder: p.folder && folders.has(p.folder) ? p.folder : undefined })),
@@ -1147,20 +1220,24 @@ function libraryItems(l: LibraryData, recents: Record<string, number>, sort: Lib
     name: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
     creator: (a, b) => a.creator.localeCompare(b.creator, undefined, { sensitivity: "base" }) || a.title.localeCompare(b.title),
   };
-  const pin = (i: Item) => (i.kind === "liked" ? -1 : l.pinned.indexOf(i.key) + 1 || Infinity);
+  const pin = (i: Item) => l.pinned.indexOf(i.key) + 1 || Infinity;
   return all
     .filter((i) => (q ? fold(`${i.title} ${i.sub}`).includes(fold(q)) : !i.folder) && (!filter || kinds[filter](i)))
     .sort((a, b) => pin(a) - pin(b) || order[sort](a, b));
 }
 
+// The pinned mark: a filled pin in the brand colour, as Spotify marks pins in its green.
+export const PinMark = () => <Pin size={12} aria-label="Pinned" className="pointer-events-none shrink-0 fill-current text-brand-ink" />;
+
 // Items as a grid of covers or a list of rows. Playlists drag onto folders.
-function LibraryItems({ items, view, grid = "mt-4 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-6" }: { items: Item[]; view: "grid" | "list"; grid?: string }) {
+function LibraryItems({ items, view, grid = "grid grid-cols-6 gap-x-4 gap-y-6 @min-[1200px]:grid-cols-8 @max-[760px]:grid-cols-4" }: { items: Item[]; view: "grid" | "list"; grid?: string }) {
   const pinned = useLibrary((s) => s.pinned);
   const [over, setOver] = useState<string>();
   return (
-    <ul className={view === "grid" ? grid : "mt-2"}>
+    <ul className={view === "grid" ? grid : ""}>
       {items.map((item) => {
         const drop = item.kind === "folder";
+        const cover = <div className={`pointer-events-none relative shrink-0 overflow-hidden bg-disc ${item.kind === "artist" ? "rounded-full" : view === "grid" ? "rounded-lg" : "rounded"} ${view === "grid" ? "aspect-square w-full" : "size-12"}`}><ItemCover item={item} /></div>;
         return (
           <li
             key={item.key}
@@ -1170,30 +1247,28 @@ function LibraryItems({ items, view, grid = "mt-4 grid grid-cols-[repeat(auto-fi
             onDragLeave={() => setOver(undefined)}
             onDrop={(e) => (setOver(undefined), drop && moveToFolder(e.dataTransfer.getData("mixtape/playlist"), item.id))}
             onContextMenu={(e) => (e.preventDefault(), itemMenu(item))}
-            className={`group relative rounded-xl transition-[background-color,box-shadow] ${view === "list" ? "flex items-center gap-3 p-2 hover:bg-ink/[0.04]" : ""} ${over === item.key ? "bg-accent/15 shadow-[0_0_0_2px_var(--color-accent)]" : ""}`}
+            className={`group relative rounded-lg transition-[background-color,box-shadow] ${view === "list" ? "flex h-16 items-center gap-3.5 px-3 hover:bg-ink/[0.04]" : "grid content-start gap-2.5"} ${over === item.key ? "bg-accent/15 shadow-[0_0_0_2px_var(--color-accent)]" : ""}`}
           >
             <button onClick={() => open(itemView(item))} aria-label={`Open ${item.title}`} className="hit" />
-            <div className={`pointer-events-none relative shrink-0 overflow-hidden bg-disc ${item.kind === "artist" ? "rounded-full" : view === "grid" ? "rounded-xl" : "rounded-lg"} ${view === "grid" ? "aspect-square w-full shadow-sm" : "size-14"}`}>
-              <ItemCover item={item} />
-            </div>
-            <div className={`pointer-events-none min-w-0 ${view === "grid" ? "mt-2.5" : "flex-1"}`}>
-              <div className="truncate font-semibold">{item.title}</div>
-              <div className="flex items-center gap-1 truncate text-sm text-muted">
-                {(item.kind === "liked" || pinned.includes(item.key)) && <Pin size={13} aria-label="Pinned" className="shrink-0 fill-accent text-accent" />}
-                {item.sub}
+            {view === "grid" ? (
+              <div className="relative">
+                {cover}
+                {item.kind !== "folder" && (
+                  <button
+                    onClick={() => void itemTracks(item).then((t) => (t.length ? playList(t, item.key) : notify({ text: "Nothing to Play", detail: item.title })), report)}
+                    aria-label={`Play ${item.title}`}
+                    className="absolute right-2 bottom-2 grid size-10 translate-y-1.5 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_8px_16px_-6px_rgb(0_0_0/0.45)] transition-[opacity,translate,scale] duration-150 ease-(--ease-out) group-hover:translate-y-0 group-hover:opacity-100 focus-visible:translate-y-0 focus-visible:opacity-100 active:scale-95"
+                  >
+                    <Play size={18} className="ml-0.5 fill-current" />
+                  </button>
+                )}
               </div>
+            ) : cover}
+            {/* The Mac's own type for the names, as in Apple Music: Archivo read too wide at this size. */}
+            <div className={`sys pointer-events-none grid min-w-0 gap-0.5 ${view === "list" ? "flex-1" : ""}`}>
+              <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">{item.title}</span>
+              <div className="flex min-w-0 items-center gap-1.5 text-[14px] text-muted">{pinned.includes(item.key) && <PinMark />}<span className="truncate">{item.sub}</span></div>
             </div>
-            {item.kind !== "folder" && (
-              <button
-                onClick={() => void itemTracks(item).then((t) => (t.length ? playList(t, item.key) : notify({ text: "Nothing to Play", detail: item.title })), report)}
-                aria-label={`Play ${item.title}`}
-                className={`grid place-items-center rounded-full bg-accent text-paper shadow-lg shadow-black/25 transition-[opacity,translate,scale] duration-200 ease-(--ease-out) group-hover:opacity-100 focus-visible:opacity-100 active:scale-95 ${
-                  view === "grid" ? "absolute right-2 bottom-[62px] size-11 translate-y-1 opacity-0 group-hover:translate-y-0" : "relative size-9 shrink-0 opacity-0"
-                }`}
-              >
-                <Play size={view === "grid" ? 18 : 15} className="ml-0.5 fill-current" />
-              </button>
-            )}
           </li>
         );
       })}
@@ -1201,12 +1276,13 @@ function LibraryItems({ items, view, grid = "mt-4 grid grid-cols-[repeat(auto-fi
   );
 }
 
-const itemView = (i: Item): View => (i.kind === "liked" ? { name: "playlist", id: "liked" } : i.kind === "album" ? { name: "collection", id: i.id } : i.kind === "local" ? { name: "local" } : { name: i.kind, id: i.id, ...(i.kind === "artist" && { by: i.title }) });
+const itemView = (i: Item): View => (i.kind === "recent" ? { name: "recent" } : i.kind === "liked" ? { name: "playlist", id: "liked" } : i.kind === "album" ? { name: "collection", id: i.id } : i.kind === "local" ? { name: "local" } : { name: i.kind, id: i.id, ...(i.kind === "artist" && { by: i.title }) });
 
 // An item's songs, to play from its card: your own lists at once, the rest from YouTube Music.
 async function itemTracks(i: Item): Promise<Track[]> {
   const l = useLibrary.getState();
   if (i.kind === "liked") return l.liked;
+  if (i.kind === "recent") return useHistory.getState().recent;
   if (i.kind === "local") return localTracks();
   if (i.kind === "playlist") return l.playlists.find((p) => p.id === i.id)?.tracks ?? [];
   if (i.kind === "folder") return l.playlists.filter((p) => p.folder === i.id).flatMap((p) => p.tracks);
@@ -1218,6 +1294,7 @@ function ItemCover({ item }: { item: Item }) {
   const l = useLibrary();
   if (item.kind === "liked") return <PlaylistCover id="liked" tracks={[]} />;
   if (item.kind === "local") return <LocalCover />;
+  if (item.kind === "recent") return <RecentCover />;
   if (item.kind === "playlist") {
     const p = l.playlists.find((x) => x.id === item.id);
     return <PlaylistCover id={item.id} tracks={p?.tracks ?? []} cover={p?.cover} />;
@@ -1255,7 +1332,8 @@ export function itemMenu(i: Item) {
   const folder = l.playlists.find((p) => p.id === i.id)?.folder;
   popup([
     ...(i.kind !== "folder" ? [{ text: "Play", icon: Play, action: () => void itemTracks(i).then((t) => playList(t, i.key), report) }] : []),
-    ...(i.kind !== "liked" ? [{ text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(i.key) }] : []),
+    ...(i.kind === "recent" ? [{ text: useSettings.getState().hideRecent ? "Show as Banner" : "Show as Tile", icon: useSettings.getState().hideRecent ? Maximize2 : LayoutGrid, action: () => showRecent(!useSettings.getState().hideRecent) }] : []),
+    ...(i.kind !== "recent" ? [{ text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(i.key) }] : []),
     { item: "Separator" as const },
     ...(i.kind === "playlist"
       ? [
@@ -1368,7 +1446,7 @@ export function PlaylistPage({ id }: { id: string }) {
   const liked = useLibrary((s) => s.liked);
   const playlist = useLibrary((s) => s.playlists.find((p) => p.id === id));
   const likedSort = useSettings((s) => s.likedSort);
-  const pinned = useLibrary((s) => s.pinned.includes(libraryKey("playlist", id)));
+  const pinned = useLibrary((s) => s.pinned.includes(id === "liked" ? "liked" : libraryKey("playlist", id)));
   const folder = useLibrary((s) => s.folders.find((f) => f.id === playlist?.folder));
   const signedIn = useAccount((s) => !!s.user);
   const file = useRef<HTMLInputElement>(null);
@@ -1386,7 +1464,7 @@ export function PlaylistPage({ id }: { id: string }) {
   const from = playlist ? libraryKey("playlist", id) : "liked";
   const shown = rows.map((r) => r.t);
   const more = () =>
-    popup(!playlist ? [radioItem(shown, from), { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: newPlaylist(sorted(tracks, sort).map((r) => r.t), undefined, "Liked Songs Copy") }) }] : [
+    popup(!playlist ? [radioItem(shown, from), { item: "Separator" as const }, { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) }, { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: newPlaylist(sorted(tracks, sort).map((r) => r.t), undefined, "Liked Songs Copy") }) }] : [
       radioItem(shown, from),
       { item: "Separator" as const },
       { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) },
@@ -1584,8 +1662,8 @@ export function ProfilePage({ id }: { id: string }) {
                 <div className="pointer-events-none aspect-square w-full overflow-hidden rounded-xl bg-ink/[0.06] shadow-sm">
                   <PlaylistCover id={p.id} cover={p.cover} tracks={p.thumbs.map((thumb, i) => ({ id: `${i}`, title: "", artists: [], thumb: thumb ?? undefined }))} />
                 </div>
-                <div className="pointer-events-none mt-2.5 truncate font-semibold">{p.name}</div>
-                <div className="pointer-events-none truncate text-sm text-muted">{count(p.count)}</div>
+                <div className="sys pointer-events-none mt-2.5 truncate text-[16px] font-semibold tracking-[-0.01em]">{p.name}</div>
+                <div className="sys pointer-events-none truncate text-[14px] text-muted">{count(p.count)}</div>
               </li>
             ))}
           </ul>
@@ -1701,19 +1779,19 @@ export function HistoryPage() {
     return out;
   }, [rows]);
   return (
-    <div className="animate-enter px-8 pt-14">
+    <div className="animate-enter grid gap-6 p-8 [&>section]:mt-0">
       <div className="flex items-end justify-between gap-6">
-        <h1 className="text-display">History</h1>
-        {rows.length > 0 && <button onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} className={quiet}>Clear…</button>}
+        <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">History</h1>
+        {rows.length > 0 && <button onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} className={`${soft} mb-2`}>Clear…</button>}
       </div>
-      {!rows.length && done && <p className="mt-6 text-muted">Songs you listen to for 30 seconds or more land here.</p>}
+      {!rows.length && done && <p className="py-8 text-[15px] text-muted">Nothing played yet. Songs you play for 30 s show up here.</p>}
       {days.map(({ day, rows }) => (
         <Section key={day} title={day}>
           <TrackList tracks={rows.map((r) => r.p.t)} times={rows.map((r) => r.p.at)} />
         </Section>
       ))}
       {!done && rows.length > 0 && (
-        <button onClick={() => more(rows)} className={`${quiet} mt-6`}>Show More</button>
+        <button onClick={() => more(rows)} className={`${soft} justify-self-start`}>Show More</button>
       )}
     </div>
   );
@@ -4259,11 +4337,11 @@ function About() {
   );
 }
 
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+function Section({ title, action, run, children }: { title: string; action?: ReactNode; run?: () => void; children: ReactNode }) {
   return (
     <section className="mt-12">
       <div className="mb-4 flex items-baseline justify-between gap-4">
-        <h2 className="text-xl font-bold">{title}</h2>
+        <ShelfTitle title={title} run={run} />
         {action}
       </div>
       {children}
@@ -4875,8 +4953,8 @@ function Albums({ items, grid, remember, className }: { items: Album[]; grid?: b
             <div className="overflow-hidden rounded-xl bg-ink/[0.06]">
               <img src={art(a.thumb, 400)} alt="" loading="lazy" className="aspect-square w-full object-cover" />
             </div>
-            <div className="mt-2.5 truncate font-semibold">{a.title}</div>
-            <div className="truncate text-sm text-muted">{[a.kind, a.year ?? a.by].filter(Boolean).join(" · ")}</div>
+            <div className="sys mt-2.5 truncate text-[16px] font-semibold tracking-[-0.01em]">{a.title}</div>
+            <div className="sys truncate text-[14px] text-muted">{[a.kind, a.year ?? a.by].filter(Boolean).join(" · ")}</div>
           </button>
           {/* Sits on the cover's bottom-right corner. */}
           <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">

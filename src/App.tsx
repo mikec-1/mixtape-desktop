@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ChevronDown, ChevronLeft, Clock, Compass, Disc3, Folder as FolderIcon, HardDrive, Heart, House, Pin, Plus, Library as LibraryIcon, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Sparkle, SkipForward, TriangleAlert, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronLeft, Clock, Compass, Disc3, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Sparkle, SkipForward, TriangleAlert, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { ROOTS, SPEEDS, audio, back, showLibrary, libraryKey, newFolder, newPlaylist, open as openView, type Folder, type Playlist, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, sleepIn, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { Artist, Artists, Browse, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, Library, LocalPage, NowPlaying, PlaylistCover, PlaylistPage, popup, ProfilePage, QueuePanel, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
+import { Artist, Artists, BARS, Browse, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, Library, PinMark, LocalPage, NowPlaying, PlaylistCover, PlaylistPage, popup, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -153,7 +153,7 @@ export default function App() {
             <div key={tab + i + view.name + ("id" in view ? view.id : "")} hidden={tab !== root || i !== list.length - 1} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
               {"id" in view ? (
                 view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : <CollectionPage id={view.id} />
-              ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
+              ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "recent" ? <RecentPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
             </div>
           )))}
           {stack.length > 1 && (
@@ -231,8 +231,6 @@ const toggleSidebar = (sidebar = !useSettings.getState().sidebar) => useSettings
 // Dragged narrower than 140 it snaps shut to the rail, like Spotify's.
 const resize = (w: number) => (w < 140 ? toggleSidebar(false) : useSettings.setState({ sidebar: true, sidebarWidth: Math.round(Math.min(360, Math.max(180, w))) }));
 
-// The logo's six bars: the wordmark's mark.
-const BARS = "M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z";
 const fold = (part: "library" | "playlists") => useSettings.setState((s) => ({ folded: s.folded?.includes(part) ? s.folded.filter((f) => f !== part) : [...(s.folded ?? []), part] }));
 const twist = (id: string) => useSettings.setState((s) => ({ openFolders: s.openFolders?.includes(id) ? s.openFolders.filter((f) => f !== id) : [...(s.openFolders ?? []), id] }));
 // A Library row: the Library page shown one way (filter and order), as Spotify's sidebar links do.
@@ -261,7 +259,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
       <button key={key} onClick={() => openView({ name: "playlist", id: p.id })} onContextMenu={menuFor("playlist", p.id, p.name)} aria-label={open ? undefined : p.name} title={open ? undefined : p.name} aria-current={at("playlist", p.id) ? "page" : undefined} className={`${rowLook(at("playlist", p.id))} ${open && kid ? "pl-5" : "pl-2.5"} ${open ? "pr-2" : ""}`}>
         <span className="size-9 shrink-0 overflow-hidden rounded"><PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} small /></span>
         {open && <span className="min-w-0 flex-1 truncate">{p.name}</span>}
-        {open && l.pinned.includes(key) && <Pin size={12} aria-label="Pinned" className="shrink-0 text-muted" />}
+        {open && l.pinned.includes(key) && <PinMark />}
         {open && source === key && <Eq paused={paused} />}
       </button>
     );
@@ -275,6 +273,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
           <button onClick={() => openView({ name: "folder", id: f.id })} onContextMenu={menuFor("folder", f.id, f.name)} aria-label={open ? undefined : f.name} title={open ? undefined : f.name} aria-current={at("folder", f.id) ? "page" : undefined} className={`${rowLook(at("folder", f.id))} pl-2.5 ${open ? "pr-8" : ""}`}>
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-muted"><FolderIcon size={18} /></span>
             {open && <span className="min-w-0 flex-1 truncate">{f.name}</span>}
+            {open && l.pinned.includes(libraryKey("folder", f.id)) && <PinMark />}
           </button>
           {open && (
             <button onClick={() => twist(f.id)} aria-label={shown ? "Close Folder" : "Open Folder"} title={shown ? "Close Folder" : "Open Folder"} aria-expanded={shown} className="press absolute top-1/2 right-2 grid size-[18px] -translate-y-1/2 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink">

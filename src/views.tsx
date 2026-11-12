@@ -6,16 +6,16 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { eqBars, Mark } from "./mark";
 export { Mark };
-import { type LucideIcon, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import { Menu, Submenu, type MenuOptions } from "@tauri-apps/api/menu";
 import {
   EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
-  likedAs, meantIt, shufflePlay, skipped, sortPlaylist, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
+  likedAs, meantIt, shufflePlay, sleepIn, spectrum, skipped, sortPlaylist, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type TrackSort, type View,
 } from "./store";
-import { asText, estimateWords, forgetLyrics, groups, isRtl, lineNow, lookAgain, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
+import { asText, estimateWords, forgetLyrics, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
 import { albumByName, albumBySong, art, artist, artistByName, charts, collection as ytCollection, discography, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, suggestions, type Album, type Hit, type Artist, type SearchArtist, type Track } from "./yt";
 import { album as deezerAlbum, covers as coversFor, findAgain, isDeezer, original, topSongs as dzTop, tryAnother, useOriginals, withGuests } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, useLocal, useLocalTracks, type SongEdit } from "./local";
@@ -2514,7 +2514,7 @@ function LyricOptions({ extras: { can, on, to, loading, failed, retry } }: { ext
 // Edit a song's lyrics (yours then beat every source), and make a lyric card from them.
 function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }) {
   const by = useTiming((s) => (track ? s.songs[songKey(track)] ?? 0 : 0));
-  const [timing, setTiming] = useState<DOMRect>();
+  const [timing, setTiming] = useState<DOMRect>(), [from, setFrom] = useState<DOMRect>();
   if (!track) return null;
   return (
     <>
@@ -2532,6 +2532,8 @@ function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }
         </span>
       )}
       {timing && <BarPanel label="Lyrics Timing" at={timing} onClose={() => setTiming(undefined)}><TimingPanel track={track} /></BarPanel>}
+      {!track.file && <button onClick={(e) => setFrom(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Source" title="Lyrics Source" className={round}><BookText size={15} /></button>}
+      {from && <BarPanel label="Lyrics Source" at={from} onClose={() => setFrom(undefined)}><SourcePanel track={track} lyrics={lyrics} /></BarPanel>}
       <button onClick={() => editLyrics(track)} aria-label="Edit Lyrics" title="Edit Lyrics" className={round}>
         <PencilLine size={15} />
       </button>
@@ -4283,60 +4285,241 @@ const PanelSwitch = ({ label, detail, on, onChange }: { label: string; detail: s
   </div>
 );
 
-// The player bar's Sound panel: the equalizer from Settings → Playback, a preset a click away.
+// A ruler that scrolls under a fixed needle: drag it, scroll it, or use the arrow keys. Ticks swell near the
+// needle and labels sit on every major tick. It glides between values and snaps to a step on release.
+function Dial({ label, value, min, max, step, major, gap = 10, text, reset, lazy, onChange }: { label: string; value: number; min: number; max: number; step: number; major: number; gap?: number; text: (v: number) => string; reset?: number; lazy?: boolean; onChange: (v: number) => void }) {
+  const box = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; at: number; moved: boolean }>(undefined), idle = useRef(0), pos = useRef(0);
+  const [w, setW] = useState(308), [drag, setDrag] = useState<number>();
+  useLayoutEffect(() => { if (box.current) setW(box.current.clientWidth); }, []);
+  const n = Math.round((max - min) / step), at = drag ?? (value - min) / step, clamp = (s: number) => Math.min(n, Math.max(0, s));
+  const put = (s: number) => { const v = +(min + Math.round(clamp(s)) * step).toFixed(4); if (v !== value) onChange(v); };
+  const glide = (s: number) => ((pos.current = clamp(s)), setDrag(pos.current), lazy || put(s)); // lazy: only on letting go
+  const ticks = [];
+  for (let i = Math.max(0, Math.floor(at - w / 2 / gap) - 1); i <= Math.min(n, Math.ceil(at + w / 2 / gap) + 1); i++) {
+    const x = w / 2 + (i - at) * gap, near = Math.max(0, 1 - Math.abs(x - w / 2) / (w / 2)) ** 2, big = i % major === 0;
+    ticks.push(
+      <span key={i} aria-hidden style={{ transform: `translateX(${x}px)`, transition: drag === undefined ? "transform 200ms var(--ease-out, ease-out)" : "none" }} className="absolute top-0 left-0 flex w-0 flex-col items-center">
+        <i style={{ height: (big ? 18 : 9) + 16 * near, opacity: 0.25 + 0.75 * near }} className={`w-0.5 shrink-0 rounded-full bg-ink transition-[height] duration-150 ${big ? "" : "opacity-50"}`} />
+        {big && <b style={{ opacity: 0.35 + 0.65 * near }} className="absolute top-[38px] text-[11px] font-semibold whitespace-nowrap tabular-nums">{text(+(min + i * step).toFixed(4))}</b>}
+      </span>,
+    );
+  }
+  return (
+    <div
+      ref={box} role="slider" tabIndex={0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-valuetext={text(value)}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); grab.current = { x: e.clientX, at, moved: false }; }}
+      onPointerMove={(e) => { const g = grab.current; if (!g) return; if (Math.abs(e.clientX - g.x) > 3) g.moved = true; if (g.moved) glide(g.at - (e.clientX - g.x) / gap); }}
+      onPointerUp={(e) => { const g = grab.current; grab.current = undefined; if (g && !g.moved && box.current) put(at + (e.clientX - box.current.getBoundingClientRect().left - w / 2) / gap); else if (lazy && g) put(pos.current); setDrag(undefined); }}
+      onWheel={(e) => { glide(at + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / gap); clearTimeout(idle.current); idle.current = setTimeout(() => (lazy && put(pos.current), setDrag(undefined)), 160); }}
+      onDoubleClick={() => reset !== undefined && onChange(reset)}
+      onKeyDown={(e) => {
+        const s = (value - min) / step, to = { ArrowLeft: s - 1, ArrowDown: s - 1, ArrowRight: s + 1, ArrowUp: s + 1, PageDown: s - major, PageUp: s + major, Home: 0, End: n }[e.key];
+        if (to !== undefined) (e.preventDefault(), put(to));
+      }}
+      style={{ maskImage: "linear-gradient(90deg, transparent, black 22%, black 78%, transparent)" }}
+      className="relative h-16 cursor-grab touch-none overflow-hidden rounded-lg outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:cursor-grabbing"
+    >
+      {ticks}
+      <i aria-hidden className="absolute top-0 left-1/2 h-9 w-[3px] -translate-x-1/2 rounded-full bg-accent shadow-[0_0_12px] shadow-accent/60" />
+    </div>
+  );
+}
+
+// The equalizer as one curve you draw: drag across it and each band follows the pointer, filling in any it
+// skips. The song's live sound glows behind it. Each dot is a slider for the keyboard too.
+function DrawEq({ eq, on, onChange }: { eq: number[]; on: boolean; onChange: (eq: number[]) => void }) {
+  const box = useRef<HTMLDivElement>(null), glow = useRef<(HTMLElement | null)[]>([]), last = useRef<number>(undefined), [held, setHeld] = useState<number>();
+  const hz = (f: number) => (f < 1000 ? `${f}` : `${f / 1000}K`), db = (g: number) => (g > 0 ? `+${g}` : g < 0 ? `−${-g}` : "0"), y = (g: number) => 7 + ((12 - g) / 24) * 146;
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => { const s = spectrum(); glow.current.forEach((b, i) => b && (b.style.transform = `scaleY(${0.08 + (s[i] ?? 0) * 0.92})`)); raf = requestAnimationFrame(tick); };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const paint = (e: { clientX: number; clientY: number }) => {
+    const r = box.current!.getBoundingClientRect(), i = Math.min(9, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * 10))), g = Math.min(12, Math.max(-12, Math.round(12 - ((e.clientY - r.top - 7) / 146) * 24)));
+    const from = last.current ?? i, next = [...eq];
+    for (let j = Math.min(from, i); j <= Math.max(from, i); j++) next[j] = from === i ? g : Math.round(eq[from] + ((g - eq[from]) * (j - from)) / (i - from));
+    last.current = i, setHeld(i);
+    if (next.some((v, j) => v !== eq[j])) onChange(next);
+  };
+  return (
+    <div className={`mt-3 transition-opacity duration-200 ${on ? "" : "opacity-45"}`}>
+      <div
+        ref={box}
+        onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), (last.current = undefined), paint(e))}
+        onPointerMove={(e) => last.current !== undefined && paint(e)}
+        onPointerUp={() => ((last.current = undefined), setHeld(undefined))}
+        className="relative h-40 cursor-crosshair touch-none overflow-hidden rounded-xl bg-ink/[0.04] select-none"
+      >
+        <div aria-hidden className="absolute inset-0 flex items-end gap-1.5 px-1.5">
+          {Array.from({ length: 6 }, (_, i) => <i key={i} ref={(el) => { glow.current[i] = el; }} className="h-full flex-1 origin-bottom rounded-t-md bg-linear-to-t from-accent/30 to-accent/[0.04] transition-transform duration-75" style={{ transform: "scaleY(0.08)" }} />)}
+        </div>
+        {[-6, 0, 6].map((g) => <i key={g} aria-hidden style={{ top: y(g) }} className={`absolute inset-x-0 h-px ${g ? "bg-ink/[0.05]" : "bg-ink/[0.14]"}`} />)}
+        <Curve eq={eq} />
+        {eq.map((g, i) => (
+          <span
+            key={i} role="slider" tabIndex={0} aria-label={`${hz(EQ_BANDS[i])} Hz`} aria-valuemin={-12} aria-valuemax={12} aria-valuenow={g} aria-valuetext={`${db(g)} dB`}
+            onKeyDown={(e) => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (d) (e.preventDefault(), onChange(eq.map((v, j) => (j === i ? Math.min(12, Math.max(-12, v + d)) : v)))); }}
+            onDoubleClick={() => onChange(eq.map((v, j) => (j === i ? 0 : v)))}
+            style={{ left: `${(i + 0.5) * 10}%`, top: y(g) }}
+            className={`absolute size-3 -translate-1/2 rounded-full bg-paper ring-2 ring-accent outline-none transition-[scale] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${held === i ? "scale-150" : ""}`}
+          />
+        ))}
+        {held !== undefined && (
+          <b style={{ left: `${Math.min(80, Math.max(20, (held + 0.5) * 10))}%`, top: Math.max(4, y(eq[held]) - 34) }} className="pointer-events-none absolute -translate-x-1/2 rounded-md bg-ink px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-paper tabular-nums">{db(eq[held])} dB · {hz(EQ_BANDS[held])} Hz</b>
+        )}
+      </div>
+      <div className="mt-1.5 grid grid-cols-10 text-center text-[10px] font-semibold text-muted tabular-nums">{EQ_BANDS.map((f) => <span key={f}>{hz(f)}</span>)}</div>
+    </div>
+  );
+}
+
+// Two songs' volume over time, the next one fading up as this one fades out, overlapping by the crossfade.
+function Fades({ s }: { s: number }) {
+  const o = 40 + s * 12, a = 154 + o / 2, b = 154 - o / 2; // the overlap, centred in a 308-wide picture
+  return (
+    <svg aria-hidden viewBox="0 0 308 56" className="mt-3 h-14 w-full">
+      <path d={`M0 6 H${b} L${a} 50 H0 Z`} className="fill-ink/15" />
+      <path d={`M308 6 H${a} L${b} 50 H308 Z`} className="fill-accent/45" />
+      <path d={`M${b} 6 L${a} 50 M${b} 50 L${a} 6`} className="stroke-ink/40" strokeWidth="1.5" strokeDasharray="3 3" fill="none" />
+    </svg>
+  );
+}
+
+// The player bar's Sound panel: an equalizer you draw, its presets in a row, and how songs meet.
 export function SoundPanel() {
-  const { eq, eqOn } = useSettings(), set = useSettings.setState;
+  const { eq, eqOn, crossfade, normalize } = useSettings(), set = useSettings.setState;
   const preset = eqOn && Object.entries(EQ_PRESETS).find(([, g]) => g.every((v, i) => v === eq[i]))?.[0];
   return (
     <>
-      <PanelHead title="Equalizer" detail="Shape the sound, band by band"><Switch label="Equalizer" on={eqOn} onChange={(eqOn) => set({ eqOn })} /></PanelHead>
-      <div className="grid max-h-[108px] grid-cols-3 gap-1.5 overflow-y-auto">
+      <PanelHead title="Equalizer" detail="Draw the sound you want"><Switch label="Equalizer" on={eqOn} onChange={(eqOn) => set({ eqOn })} /></PanelHead>
+      <div style={{ maskImage: "linear-gradient(90deg, black 85%, transparent)" }} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pr-8 [scrollbar-width:none]">
         {Object.keys(EQ_PRESETS).map((n) => (
-          <button key={n} onClick={() => set({ eq: EQ_PRESETS[n], eqOn: true })} aria-pressed={preset === n} className={`press h-8 truncate rounded-lg px-2 text-[13px] font-semibold transition-colors ${preset === n ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>{n}</button>
+          <button key={n} onClick={() => set({ eq: EQ_PRESETS[n], eqOn: true })} aria-pressed={preset === n} className={`press h-7 shrink-0 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition-colors ${preset === n ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>{n}</button>
         ))}
       </div>
-      <Bands eq={eq} on={eqOn} onChange={(eq) => set({ eq, eqOn: true })} />
+      <DrawEq eq={eq} on={eqOn} onChange={(eq) => set({ eq, eqOn: true })} />
+      <div className="mt-4 border-t border-ink/10" />
+      <PanelSwitch label="Crossfade" detail="Each song fades into the next" on={!!crossfade} onChange={(on) => set({ crossfade: on ? 6 : 0 })} />
+      {crossfade > 0 && (<><Fades s={crossfade} /><Dial label="Crossfade Length" value={crossfade} min={1} max={12} step={1} major={1} gap={30} reset={6} text={(v) => `${v}s`} onChange={(crossfade) => set({ crossfade })} /></>)}
+      <PanelSwitch label="Normalise Volume" detail="Even out the level between songs" on={normalize} onChange={(normalize) => set({ normalize })} />
     </>
   );
 }
 
-// A song's lyrics timing: fine steps, quick jumps either way, and back to 0. Kept for this song only.
+// A song's lyrics timing on a ruler, five seconds either way, and back to 0. Kept for this song only.
 function TimingPanel({ track }: { track: Track }) {
   const by = useTiming((s) => s.songs[songKey(track)] ?? 0), sec = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)}s`;
-  const step = "press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.06] hover:bg-ink/[0.1]";
   return (
     <>
       <PanelHead title="Lyrics Timing"><button onClick={() => nudgeLyrics(track, null)} disabled={!by} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted enabled:hover:bg-ink/[0.06] enabled:hover:text-ink disabled:opacity-35">Reset</button></PanelHead>
-      <div className="flex items-center gap-3">
-        <button onClick={() => nudgeLyrics(track, -0.1)} aria-label="Lyrics Earlier" className={step}><Minus size={16} /></button>
-        <span aria-live="polite" className="flex-1 text-center text-2xl font-bold tracking-tight tabular-nums">{by ? `${by > 0 ? "+" : "−"}${Math.abs(by).toFixed(2)}s` : "0.00s"}</span>
-        <button onClick={() => nudgeLyrics(track, 0.1)} aria-label="Lyrics Later" className={step}><Plus size={16} /></button>
+      <p aria-live="polite" className="mb-2 text-center text-4xl font-bold tracking-tight tabular-nums">{by ? `${by > 0 ? "+" : "−"}${Math.abs(by).toFixed(2)}s` : "0.00s"}</p>
+      <Dial label="Lyrics Timing" value={by} min={-5} max={5} step={0.05} major={20} gap={8} reset={0} text={sec} onChange={(v) => nudgeLyrics(track, v - by)} />
+      <div className="mt-1 flex justify-between text-xs font-semibold text-muted"><span>← Earlier</span><span>Later →</span></div>
+    </>
+  );
+}
+
+// The player bar's Speed panel: a record that spins at the song's speed over a ruler from 0.5× to 2×, and Vinyl.
+export function SpeedPanel() {
+  const { speed, vinyl } = useSettings(), { paused } = useAudio(), set = (x: number) => useSettings.setState({ speed: Math.round(Math.min(2, Math.max(0.5, x)) * 100) / 100 });
+  return (
+    <>
+      <PanelHead title="Speed" />
+      <div className="mb-2 flex items-center justify-center gap-5">
+        <span aria-hidden style={{ animationDuration: `${1.8 / speed}s`, animationPlayState: paused ? "paused" : "running", background: "conic-gradient(from 0deg, transparent 0 40deg, rgb(255 255 255/0.18) 60deg, transparent 80deg 220deg, rgb(255 255 255/0.12) 240deg, transparent 260deg), repeating-radial-gradient(circle, #111 0 2px, #1d1d1d 2px 3px)" }} className="grid size-16 animate-spin place-items-center rounded-full shadow-lg ring-1 ring-black/40">
+          <i className="grid size-6 place-items-center rounded-full bg-accent"><i className="size-1.5 rounded-full bg-paper" /></i>
+        </span>
+        <p aria-live="polite" className="w-28 text-4xl font-bold tracking-tight tabular-nums">{speed.toFixed(2)}×</p>
       </div>
-      <div className="mt-4 mb-1.5 flex justify-between text-xs font-semibold text-muted"><span>Earlier (−)</span><span>Later (+)</span></div>
-      <div className="grid grid-cols-4 gap-1.5">
-        {[-1, -0.5, -0.2, -0.1, 0.1, 0.2, 0.5, 1].map((x) => <button key={x} onClick={() => nudgeLyrics(track, x)} className="press h-8 rounded-lg bg-ink/[0.06] text-[13px] font-semibold tabular-nums hover:bg-ink/[0.1]">{sec(x)}</button>)}
+      <Dial label="Playback Speed" value={speed} min={0.5} max={2} step={0.05} major={5} gap={14} reset={1} lazy text={(v) => `${v}×`} onChange={set} />
+      <PanelSwitch label="Link speed to pitch" detail="Vinyl and tape style" on={vinyl} onChange={(vinyl) => useSettings.setState({ vinyl })} />
+    </>
+  );
+}
+
+// Where this song's lyrics come from: the best one found (Automatic), or one source picked for it alone.
+// Each source as a card playing this moment's line from its own lyrics, word by word where it times words,
+// so you can see which fits before you pick it. Automatic goes back to the best one found.
+function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics | null }) {
+  const pin = useSource((s) => s.songs[songKey(track)]), [found, setFound] = useState<Partial<Record<LyricsSource, Lyrics | null>>>({}), [, tick] = useState(0);
+  useEffect(() => { for (const [id] of LYRIC_SOURCES) void peek(track, id).then((l) => setFound((f) => ({ ...f, [id]: l }))); }, [track]);
+  useEffect(() => { let raf = 0; const go = () => (tick((n) => n + 1), (raf = requestAnimationFrame(go))); go(); return () => cancelAnimationFrame(raf); }, []);
+  const pick = (id?: LyricsSource) => pin !== id && pickSource(track, id), now = audio.currentTime;
+  const card = (on: boolean) => `press block w-full rounded-xl p-3 text-left transition-[background-color,box-shadow] duration-200 ${on ? "bg-accent/15 ring-1 ring-accent/60" : "bg-ink/[0.04] hover:bg-ink/[0.07]"}`;
+  return (
+    <>
+      <PanelHead title="Lyrics Source" detail={lyrics === undefined ? "Looking…" : lyrics ? `Showing ${lyrics.source === "you" ? "yours" : lyrics.source.replace(" Cloud Music", "")}` : "None found"}><button onClick={() => lookAgain(track)} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">Look Again</button></PanelHead>
+      <div role="radiogroup" aria-label="Lyrics Source" className="grid grid-cols-[minmax(0,1fr)] gap-2">
+        <button role="radio" aria-checked={!pin} onClick={() => pick()} className={`${card(!pin)} flex items-center gap-3 py-2.5`}>
+          <Sparkles size={16} className={`shrink-0 ${pin ? "text-muted" : "text-accent"}`} />
+          <span className="min-w-0 flex-1 text-sm font-semibold">Automatic</span>
+        </button>
+        {LYRIC_SOURCES.map(([id, label]) => {
+          // The one showing is the real thing (fitted to this song); the others as their source has them.
+          const l = lyrics?.source.startsWith(label) ? lyrics : found[id], at = l?.synced ? lineNow(l) : -1, line = l?.lines[Math.max(0, at)], next = l?.synced ? l.lines.slice(at + 1).find((x) => x.text.trim()) : l?.lines.find((x, i) => i > 0 && x.text.trim());
+          const kind = l === undefined ? "Looking…" : !l ? "None found" : l.instrumental ? "Instrumental" : l.lines.some((x) => x.words?.length) ? "Word by word" : l.synced ? "Line by line" : "Not timed";
+          return (
+            <button key={id} role="radio" aria-checked={pin === id} disabled={l === null} onClick={() => pick(id)} className={`${card(pin === id)} disabled:pointer-events-none disabled:opacity-45`}>
+              <span className="flex items-center gap-2 text-xs">
+                <span className="font-semibold">{label}</span>
+                {lyrics?.source.startsWith(label) && <span className="size-1.5 rounded-full bg-accent" title="Showing now" />}
+                <span className={`ml-auto rounded-full px-2 py-0.5 font-medium ${kind === "Word by word" ? "bg-accent/20 text-accent" : "bg-ink/[0.06] text-muted"}`}>{kind}</span>
+              </span>
+              <span className="mt-2 block h-[46px] overflow-hidden">
+                {l?.lines.length ? (
+                  <span key={at} className="block animate-[rise_.35s_cubic-bezier(.2,.8,.2,1)]">
+                    <span className="block truncate text-[15px] leading-snug font-semibold">
+                      {line?.words?.length && at >= 0 ? line.words.map((w, i) => <span key={i} className={`transition-colors duration-150 ${w.time <= now ? "text-ink" : "text-ink/35"}`}>{w.text}</span>) : <span className={at < 0 && l.synced ? "text-ink/35" : ""}>{line?.text.trim() || "♪"}</span>}
+                    </span>
+                    <span className="block truncate text-xs text-muted">{next?.text ?? ""}</span>
+                  </span>
+                ) : <span className="block text-[15px] leading-snug font-semibold text-ink/25">{l === undefined ? "…" : "—"}</span>}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </>
   );
 }
 
-// The player bar's Speed panel: the usual steps, a fine slider between them, and Vinyl.
-export function SpeedPanel() {
-  const { speed, vinyl } = useSettings(), set = (x: number) => useSettings.setState({ speed: Math.round(Math.min(2, Math.max(0.5, x)) * 100) / 100 });
-  const step = "press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.06] hover:bg-ink/[0.1] disabled:opacity-35";
+// The player bar's Sleep Timer: a kitchen timer. Wind the knob round the ring up to two hours, and the ring
+// runs down as the time goes. Or stop at the end of the song.
+export function SleepPanel() {
+  const sleep = useStore((s) => s.sleep), [now, setNow] = useState(Date.now()), [wind, setWind] = useState<number>(), ring = useRef<SVGSVGElement>(null);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const left = typeof sleep === "number" ? Math.max(0, Math.ceil((sleep - now) / 1000)) : 0, m = wind ?? left / 60, R = 70, C = 2 * Math.PI * R, a = (m / 120) * 2 * Math.PI;
+  const clock = `${Math.floor(left / 3600) ? `${Math.floor(left / 3600)}:` : ""}${String(Math.floor(left / 60) % 60).padStart(Math.floor(left / 3600) ? 2 : 1, "0")}:${String(left % 60).padStart(2, "0")}`;
+  const at = (e: { clientX: number; clientY: number }) => {
+    const r = ring.current!.getBoundingClientRect(), t = (Math.atan2(e.clientX - r.left - r.width / 2, r.top + r.height / 2 - e.clientY) / (2 * Math.PI) + 1) % 1, next = Math.round(t * 24) * 5;
+    setWind((w) => (w !== undefined && Math.abs(next - w) > 60 ? (w > 60 ? 120 : 0) : next)); // no jumping from 2 hours to none across the top
+  };
+  const done = () => { if (wind !== undefined) sleepIn(wind || undefined, true); setWind(undefined); };
   return (
     <>
-      <PanelHead title="Speed" detail={vinyl ? "Faster sounds higher, like a record" : "Faster or slower, at the same pitch"} />
-      <div role="radiogroup" aria-label="Speed" className="grid grid-cols-7 gap-1">
-        {SPEEDS.map((x) => <button key={x} role="radio" aria-checked={speed === +x} onClick={() => set(+x)} className={`press h-8 rounded-lg text-[12px] font-semibold tabular-nums transition-colors ${speed === +x ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>{x}×</button>)}
+      <PanelHead title="Sleep Timer"><button onClick={() => sleepIn()} disabled={!sleep} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted enabled:hover:bg-ink/[0.06] enabled:hover:text-ink disabled:opacity-35">Turn Off</button></PanelHead>
+      <div className="relative mx-auto size-[220px]">
+        <svg
+          ref={ring} viewBox="-20 -20 220 220" role="slider" tabIndex={0} aria-label="Sleep Timer" aria-valuemin={0} aria-valuemax={120} aria-valuenow={Math.round(m)} aria-valuetext={sleep === "track" ? "End of song" : sleep ? `${Math.ceil(m)} minutes` : "Off"}
+          onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), setWind(Math.round(m / 5) * 5), at(e))}
+          onPointerMove={(e) => wind !== undefined && at(e)} onPointerUp={done}
+          onKeyDown={(e) => { const d = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5 }[e.key]; if (d) { e.preventDefault(); const v = Math.min(120, Math.max(0, Math.round(m / 5) * 5 + d)); sleepIn(v || undefined, true); } }}
+          className="size-full cursor-grab touch-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:cursor-grabbing"
+        >
+          {Array.from({ length: 24 }, (_, i) => { const t = (i / 24) * 2 * Math.PI, big = i % 6 === 0, r1 = big ? 50 : 54; return <line key={i} x1={90 + Math.sin(t) * r1} y1={90 - Math.cos(t) * r1} x2={90 + Math.sin(t) * 58} y2={90 - Math.cos(t) * 58} className={big ? "stroke-ink/50" : "stroke-ink/20"} strokeWidth={big ? 2 : 1.5} strokeLinecap="round" />; })}
+          {[0, 15, 30, 45, 60, 75, 90, 105].map((v) => { const t = (v / 120) * 2 * Math.PI; return <text key={v} x={90 + Math.sin(t) * 94} y={90 - Math.cos(t) * 94} textAnchor="middle" dominantBaseline="central" className={`text-[11px] font-semibold tabular-nums ${m >= (v || 120) ? "fill-ink" : "fill-muted"}`}>{v ? v : "2h"}</text>; })}
+          <circle cx="90" cy="90" r={R} fill="none" className="stroke-ink/[0.08]" strokeWidth="12" />
+          <circle cx="90" cy="90" r={R} fill="none" className={`stroke-accent ${wind === undefined ? "transition-[stroke-dasharray] duration-700" : ""}`} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${(m / 120) * C} ${C}`} transform="rotate(-90 90 90)" />
+          {m > 0 && <circle cx={90 + Math.sin(a) * R} cy={90 - Math.cos(a) * R} r="9" className="fill-paper stroke-accent" strokeWidth="3" />}
+        </svg>
+        <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
+          <p aria-live="polite" className="text-3xl font-bold tracking-tight tabular-nums">{wind !== undefined ? (wind ? `${wind} min` : "Off") : sleep === "track" ? "Song end" : sleep ? clock : "Off"}</p>
+          <p className="text-xs text-muted">{wind !== undefined ? "Let go to set" : sleep ? "until it pauses" : "Wind the ring"}</p>
+        </div>
       </div>
-      <div className="mt-4 flex items-center gap-3">
-        <button onClick={() => set(speed - 0.05)} disabled={speed <= 0.5} aria-label="Slower" className={step}><Minus size={16} /></button>
-        <input type="range" aria-label="Playback Speed" aria-valuetext={`${speed}×`} min={0.5} max={2} step={0.05} value={speed} onChange={(e) => set(+e.target.value)} onDoubleClick={() => set(1)} style={{ "--p": `${((speed - 0.5) / 1.5) * 100}%` } as CSSProperties} className="min-w-0 flex-1 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent" />
-        <button onClick={() => set(speed + 0.05)} disabled={speed >= 2} aria-label="Faster" className={step}><Plus size={16} /></button>
-        <span className="w-11 text-right text-sm font-semibold tabular-nums">{speed.toFixed(2)}×</span>
-      </div>
-      <PanelSwitch label="Link speed to pitch" detail="Vinyl and tape style" on={vinyl} onChange={(vinyl) => useSettings.setState({ vinyl })} />
+      <button onClick={() => sleepIn(sleep === "track" ? undefined : "track", true)} aria-pressed={sleep === "track"} className={`press mt-3 h-8 w-full rounded-lg text-[13px] font-semibold transition-colors ${sleep === "track" ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>At the end of this song</button>
     </>
   );
 }
@@ -4349,7 +4532,7 @@ const languageName = (code: string) => names.of({ "zh-CN": "zh-Hans", "zh-TW": "
 const LYRIC_SOURCES: [LyricsSource, string, string][] = [
   ["apple", "Apple Music", "Timed word by word"],
   ["lrclib", "LRCLIB", "A free library anyone can add to"],
-  ["netease", "NetEase Cloud Music", "Strong on Chinese, Japanese and Korean songs"],
+  ["netease", "NetEase", "Strong on Chinese, Japanese and Korean songs"],
 ];
 
 function LyricsPane() {

@@ -965,11 +965,11 @@ export function clearQueue() {
 }
 
 let sleepTimer = 0;
-export function sleepIn(minutes?: number | "track") {
+export function sleepIn(minutes?: number | "track", quiet?: boolean) {
   clearTimeout(sleepTimer);
   if (typeof minutes === "number") sleepTimer = setTimeout(() => (pause(), set({ sleep: undefined })), minutes * 60_000);
   set({ sleep: typeof minutes === "number" ? Date.now() + minutes * 60_000 : minutes });
-  if (minutes) notify({ text: "Sleep Timer Set", detail: minutes === "track" ? "Stops at the end of this track" : `Stops in ${minutes} minutes` });
+  if (minutes && !quiet) notify({ text: "Sleep Timer Set", detail: minutes === "track" ? "Stops at the end of this track" : `Stops in ${minutes} minutes` });
   else if (get().toast?.text === "Sleep Timer Set") set({ toast: undefined });
 }
 

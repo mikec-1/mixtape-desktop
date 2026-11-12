@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
-import { ROOTS, audio, back, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, sleepIn, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useRecents, useSettings, useStore } from "./store";
+import { ROOTS, audio, back, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { BarPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, playlistItem, PinMark, type Item, LocalPage, NowPlaying, PlaylistPage, popup, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
+import { BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, playlistItem, PinMark, type Item, LocalPage, NowPlaying, PlaylistPage, popup, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -449,9 +449,9 @@ function PlayerBar() {
   const shuffle = useStore((s) => s.shuffle);
   const repeat = useStore((s) => s.repeat);
   const sleep = useStore((s) => s.sleep), speed = useSettings((s) => s.speed), eqOn = useSettings((s) => s.eqOn);
-  // The Sound or Speed panel, opened from the button it sits above.
-  const [panel, setPanel] = useState<{ kind: "sound" | "speed"; at: DOMRect }>();
-  const show = (kind: "sound" | "speed") => (e: React.MouseEvent<HTMLElement>) => setPanel({ kind, at: e.currentTarget.getBoundingClientRect() });
+  // The Sound, Speed or Sleep Timer panel, opened from the button it sits above.
+  const [panel, setPanel] = useState<{ kind: Kind; at: DOMRect }>();
+  const show = (kind: Kind) => (e: React.MouseEvent<HTMLElement>) => setPanel({ kind, at: e.currentTarget.getBoundingClientRect() });
   const lyrics = useStore((s) => s.sheet === "lyrics");
   const open = useStore((s) => !!s.sheet); // over Now Playing or lyrics: the same bar, white in a faint glass box
   const queue = useSettings((s) => s.queue);
@@ -519,7 +519,7 @@ function PlayerBar() {
           <button onClick={show("speed")} aria-label="Speed" aria-pressed={speed !== 1} title="Speed" className={mode(speed !== 1)}>
             <Gauge size={17} />
           </button>
-          <button onClick={sleepMenu} aria-label={sleepLabel} aria-pressed={!!sleep} title={sleepLabel} className={mode(!!sleep)}>
+          <button onClick={show("sleep")} aria-label={sleepLabel} aria-pressed={!!sleep} title={sleepLabel} className={mode(!!sleep)}>
             <Moon size={17} />
           </button>
           {!open && <button onClick={() => toggleSheet("lyrics")} aria-label="Lyrics" aria-pressed={lyrics} title="Lyrics" className={mode(lyrics)}>
@@ -540,7 +540,7 @@ function PlayerBar() {
           </button>}
         </div>
       </div>
-      {panel && <BarPanel label={panel.kind === "sound" ? "Equalizer" : "Speed"} at={panel.at} onClose={() => setPanel(undefined)}>{panel.kind === "sound" ? <SoundPanel /> : <SpeedPanel />}</BarPanel>}
+      {panel && <BarPanel label={PANELS[panel.kind]} at={panel.at} onClose={() => setPanel(undefined)}>{panel.kind === "sound" ? <SoundPanel /> : panel.kind === "speed" ? <SpeedPanel /> : <SleepPanel />}</BarPanel>}
     </div>
   );
 }
@@ -616,12 +616,8 @@ function Peek({ track }: { track: Track }) {
   );
 }
 
-const sleepMenu = () =>
-  popup([
-    ...[15, 30, 45, 60].map((m) => ({ text: `${m} Minutes`, action: () => sleepIn(m) })),
-    { text: "End of Track", action: () => sleepIn("track") },
-    ...(useStore.getState().sleep ? [{ item: "Separator" as const }, { text: "Turn Off Timer", action: () => sleepIn() }] : []),
-  ]);
+const PANELS = { sound: "Sound", speed: "Speed", sleep: "Sleep Timer" };
+type Kind = keyof typeof PANELS;
 
 // News that stays (offline, a new version) waits at the top, over the drag strip, where it covers no page or player.
 function Notices() {

@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { audio, idb, idbDelete, idbGet, idbKeys, idbPut, notify, setLyricLine, songBytes, subscribeAudio, useOnline, useSettings, useStore } from "./store";
+import { audio, type LyricsSource, idb, idbDelete, idbGet, idbKeys, idbPut, notify, setLyricLine, songBytes, subscribeAudio, useOnline, useSettings, useStore } from "./store";
 import { latin } from "./import";
 import { recording as heard } from "./deezer";
 import { edges, stripVersion, type Track } from "./yt";
@@ -248,7 +248,7 @@ async function netease(t: Track, words?: string): Promise<Lyrics | undefined> {
   const got = await Promise.allSettled(songs.map((s) => call("song/lyric", { id: String(s.id), lv: "1", kv: "1", tv: "-1" })));
   if (got.length && got.every((g) => g.status === "rejected")) throw (got[0] as PromiseRejectedResult).reason;
   const lrcs = got.map((g) => (g.status === "fulfilled" && typeof g.value?.lrc?.lyric === "string" ? (g.value.lrc.lyric as string) : ""));
-  const source = "NetEase Cloud Music";
+  const source = "NetEase";
   // Synced only: NetEase's untimed lyrics come stamped all at 0.
   const synced = lrcs.map((l) => parseLrc(l).filter((l) => !CREDIT.test(l.text))).filter((lines) => lines.filter((l) => l.time > 0).length > 1);
   if (!synced.length) return lrcs[0]?.includes("纯音乐，请欣赏") ? { lines: [], synced: false, source, instrumental: true } : undefined; // "pure music, enjoy"
@@ -425,8 +425,22 @@ function sides(singers: (string | undefined)[], types: Map<string, string>) {
 // NetEase (slower, and far away) only when neither has synced lyrics. None: just no lyrics, with no error,
 // and a source that didn't answer is asked again the next time they're shown. Settings → Lyrics can
 // switch any of them off.
-const SOURCES = { apple: "Apple Music", lrclib: "LRCLIB", netease: "NetEase Cloud Music" } as const;
+const SOURCES = { apple: "Apple Music", lrclib: "LRCLIB", netease: "NetEase" } as const;
 const off = (name: string) => useSettings.getState().lyricsOff.some((k) => SOURCES[k] === name);
+// One source picked for a song (the lyrics view's Source panel) is the only one asked for it, even if it's off.
+export const useSource = create<{ songs: Record<string, LyricsSource> }>()(persist(() => ({ songs: {} }), { name: "lyrics-source", storage: createJSONStorage(() => idb) }));
+const pinned = (t: Track) => useSource.getState().songs[songKey(t)];
+export function pickSource(t: Track, from?: LyricsSource) {
+  useSource.setState((s) => { const songs = { ...s.songs }; if (from) songs[songKey(t)] = from; else delete songs[songKey(t)]; return { songs }; });
+  lookAgain(t);
+}
+// The Source panel's look at each source on its own, kept for the session. null: it has none.
+const peeks = new Map<string, Promise<Lyrics | null>>();
+export function peek(t: Track, from: LyricsSource) {
+  const k = `${from}:${songKey(t)}`;
+  if (!peeks.has(k)) peeks.set(k, ({ apple, lrclib, netease } as const)[from](t).then((l) => l ?? null, () => (peeks.delete(k), null)));
+  return peeks.get(k)!;
+}
 // A source that didn't answer (busy, slow, offline for a moment) is asked twice more before giving up, so
 // "no lyrics" means none were found, not that a source hiccuped.
 // A slowed or sped-up file (local.ts SongEdit) asks as the original, by its name and length, and stretches
@@ -436,17 +450,17 @@ async function find(t: Track): Promise<Lyrics | null> {
   const as = speed ? { ...t, title: stripVersion(t.title), duration: mmss((seconds(t.duration) ?? 0) * speed) } : t;
   for (let i = 0; ; i++)
     try {
-      const l = await ask(as);
+      const l = await ask(as, pinned(t));
       return l && speed ? stretched(l, speed, e.lag ?? edges[t.id]?.from ?? 0) : l;
     } catch (e) {
       if (i === 2) throw e;
       await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
     }
 }
-async function ask(t: Track): Promise<Lyrics | null> {
+async function ask(t: Track, pin?: LyricsSource): Promise<Lyrics | null> {
   let down = false;
   const miss = () => void (down = true);
-  const use = (name: string, from: (t: Track) => Promise<Lyrics | undefined>) => (off(name) ? undefined : from(t).catch(miss));
+  const use = (name: string, from: (t: Track) => Promise<Lyrics | undefined>) => ((pin ? SOURCES[pin] !== name : off(name)) ? undefined : from(t).catch(miss));
   const fromLrclib = use(SOURCES.lrclib, lrclib);
   const fromApple = await use(SOURCES.apple, apple);
   if (fromApple) return fromApple;
@@ -497,7 +511,7 @@ async function stored(t: Track): Promise<Lyrics | null> {
   if (own) return own;
   const key = `lyrics:v4:${heard(t)}`, asked = songKey(t);
   const kept = await idbGet<{ at: number; lyrics: Lyrics | null; asked?: string }>(key).catch(() => undefined);
-  const use = kept && (kept.lyrics ? !off(kept.lyrics.source) : kept.asked === asked && Date.now() - kept.at < 2 * 86_400_000);
+  const pin = pinned(t), use = kept && (kept.lyrics ? (pin ? kept.lyrics.source === SOURCES[pin] : !off(kept.lyrics.source)) : kept.asked === asked && Date.now() - kept.at < 2 * 86_400_000);
   const lyrics = use ? kept.lyrics : await find(t);
   if (!use) idbPut(key, { at: Date.now(), lyrics, asked }).catch(() => {});
   if (!lyrics) missed.set(heard(t), asked);

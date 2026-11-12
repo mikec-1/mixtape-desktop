@@ -7,6 +7,8 @@
 const HOSTS = /(^|\.)(youtube\.com|google\.com|googleapis\.com|ytimg\.com|deezer\.com|itunes\.apple\.com|music\.apple\.com|rss\.marketingtools\.apple\.com|lrclib\.net|lrc\.red|binimum\.org|music\.163\.com|shazam\.com|listenbrainz\.org|audioscrobbler\.com)$/;
 const key = crypto.subtle.importKey("raw", new TextEncoder().encode(Deno.env.get("RESOLVER_TOKEN")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 const sign = async (vid: string, exp: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", await key, new TextEncoder().encode(`${vid}.${exp}`))))).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" })[c]!);
+// Compared in constant time, so how long a wrong signature takes says nothing about the right one.
+const same = (a: string, b: string) => a.length === b.length && [...a].reduce((d, c, i) => d | (c.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0;
 const resolver = () => ({ base: Deno.env.get("RESOLVER_URL")!.replace(/\/+$/, ""), auth: { Authorization: `Bearer ${Deno.env.get("RESOLVER_TOKEN")}` } });
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 const DROP = ["host", "origin", "referer", "authorization", "apikey", "x-client-info", "cookie", "content-length"];
@@ -31,7 +33,7 @@ Deno.serve(async (req) => {
 
   const stream = q.get("stream"), exp = q.get("exp") ?? "";
   if (stream) {
-    if (!/^[\w-]{11}$/.test(stream) || Number(exp) * 1000 < Date.now() || q.get("sig") !== (await sign(stream, exp))) return new Response("expired", { status: 403, headers: cors });
+    if (!/^[\w-]{11}$/.test(stream) || Number(exp) * 1000 < Date.now() || !same(q.get("sig") ?? "", await sign(stream, exp))) return new Response("expired", { status: 403, headers: cors });
     const { base, auth } = resolver(), range = req.headers.get("range");
     // A song played before comes from the resolver's cache; a new one straight from YouTube while it's cached behind.
     const get = (path: string) => fetch(`${base}/${path}/${stream}.m4a`, { headers: range ? { ...auth, range } : auth });
@@ -44,7 +46,8 @@ Deno.serve(async (req) => {
   }
 
   const target = q.get("u");
-  if (!target || new URL(target).protocol !== "https:" || !HOSTS.test(new URL(target).hostname)) return new Response("not allowed", { status: 403, headers: cors });
+  const to = URL.canParse(target ?? "") ? new URL(target!) : null;
+  if (!to || to.protocol !== "https:" || !HOSTS.test(to.hostname)) return new Response("not allowed", { status: 403, headers: cors });
   const headers = new Headers(req.headers);
   for (const h of DROP) headers.delete(h);
   // YouTube's pages fail from here for Chrome 152 and up, so every call goes out as one known browser, like the desktop app's.

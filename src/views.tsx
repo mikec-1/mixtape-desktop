@@ -5404,11 +5404,11 @@ function held(t: Track, s: LibraryData) {
 export function LikeButton({ track, mine, tab }: { track: Track; mine?: boolean; tab?: number }) {
   const liked = useLibrary((s) => !!likedAs(track, s.liked));
   const saved = useLibrary((s) => liked || held(track, s));
-  // The plus saves to Liked Songs and its toast offers View; the check opens Saved In.
+  // The plus saves to Liked Songs and its toast's View opens Liked Songs; the check opens Saved In.
   const press = () => {
     if (!mine && saved) return savedIn(track);
     toggleLike(track);
-    if (!mine) useStore.setState((s) => ({ toast: s.toast && { ...s.toast, undo: undefined, action: { label: "View", run: () => savedIn(track) } } }));
+    if (!mine) useStore.setState((s) => ({ toast: s.toast && { ...s.toast, undo: undefined } }));
   };
   return (
     <button

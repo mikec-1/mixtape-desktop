@@ -981,7 +981,7 @@ export const EQ_BANDS = [60, 150, 400, 1000, 2400, 15000];
 // Small and read synchronously at startup, so the theme is right on the first frame: localStorage.
 // sidebarWidth is the expanded width; closed, the sidebar is the icon rail. queue is the Queue panel, queueWidth its width.
 // crossfade is in seconds (0 is gapless); eq is dB per EQ_BANDS band. lyricsPeek is the line on the player bar;
-// lyricsWords times the words of lyrics that only time lines (from the song, lyrics.ts align, or by estimate); translateTo is a language code, "" for
+// lyricsWords lights lyrics word by word (timing the words of lyrics that only time lines from the song, lyrics.ts align, or by estimate), or else whole lines; translateTo is a language code, "" for
 // the system's (lyrics.ts translateTarget). lyricsStill keeps the lyrics from moving: they don't follow the
 // system's Reduce Motion, so they look the same for everyone unless this is on. lyricsDrift keeps the lyrics
 // backdrop's colours drifting, whatever either Reduce Motion says. The Library page keeps

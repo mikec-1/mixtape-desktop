@@ -2193,26 +2193,28 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
   const synced = !!value?.synced;
   const lines = value?.lines ?? [];
   const sz = SIZES[size];
-  // Not while the song's own word timings are on their way: a guess runs ahead of a pause ("Uh, … Been
-  // dreaming"), then jumps back when they land.
-  const estimate = useSettings((s) => s.lyricsWords) && !lyrics.timing;
+  // Word by Word off lights whole lines, even on songs whose lyrics time each word (Intel Macs, where the
+  // switch is hidden, still light those). Not guessed while the song's own word timings are on their way: a
+  // guess runs ahead of a pause ("Uh, … Been dreaming"), then jumps back when they land.
+  const byWord = useSettings((s) => s.lyricsWords);
+  const estimate = byWord && !lyrics.timing;
 
   // The lines around the one being sung, as words: their own timings when they have them (and show their
-  // own words, not a romanisation); otherwise, unless Settings says not to, spread by the words' lengths.
+  // own words, not a romanisation); otherwise spread by the words' lengths.
   const near = useMemo(() => {
     const out = new Map<number, Words>();
     for (const i of synced ? new Set([at - 1, at, ahead]) : []) {
       const line = lines[i];
       if (!line?.text) continue;
       const roman = extras.romanised?.[i];
-      const real = !!line.words && !roman;
+      const real = !!line.words && !roman && (byWord || !canAlign);
       const words = real ? line.words! : estimate ? estimateWords(lines, i, roman ?? line.text) : undefined;
       // Words that land partway through a line start on the next one, so the line being sung doesn't dim back to them.
       if (words && !(i === at && whole.current === at)) out.set(i, { words, groups: groups(words, real) });
     }
     if (synced && lines[at]?.text && !out.has(at)) whole.current = at;
     return out;
-  }, [value, at, ahead, extras.romanised, estimate]);
+  }, [value, at, ahead, extras.romanised, estimate, byWord]);
 
   // The line coming up sits a third of the way down. Opening, or a new song, jumps there (before it's
   // drawn, so it never flashes the top); after that the lines spring there. Any render that moves lines
@@ -2346,7 +2348,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
               {words ? <LineWords {...words} /> : text}
               {l.bg && (
                 <span className="bgv">
-                  <span>{i === at && l.bgWords ? l.bgWords.map((w, j) => <span key={j} data-b={j} className="sung">{w.text}</span>) : l.bg}</span>
+                  <span>{i === at && l.bgWords && (byWord || !canAlign) ? l.bgWords.map((w, j) => <span key={j} data-b={j} className="sung">{w.text}</span>) : l.bg}</span>
                 </span>
               )}
               {sub && <span dir="auto" className="mt-1 block text-[0.6em] leading-snug font-semibold opacity-80">{sub}</span>}
@@ -3576,8 +3578,8 @@ function LyricsPane() {
           <Switch label="Lyrics on the Player Bar" on={lyricsPeek} onChange={(lyricsPeek) => set({ lyricsPeek })} />
         </Row>
         {canAlign && (
-          <Row label="Word by Word on Every Song" detail={lyricsWords ? "Songs that only time their lines get their words timed from the song itself, or by estimate" : "Only songs whose lyrics time each word"}>
-            <Switch label="Word by Word on Every Song" on={lyricsWords} onChange={(lyricsWords) => set({ lyricsWords })} />
+          <Row label="Word by Word" detail={lyricsWords ? "Each word lights up as it’s sung, timed from the song itself when the lyrics only time lines" : "Whole lines light up as they’re sung"}>
+            <Switch label="Word by Word" on={lyricsWords} onChange={(lyricsWords) => set({ lyricsWords })} />
           </Row>
         )}
         <Row label="Reduce Lyric Motion" detail={lyricsStill ? "Lines scroll together to the one being sung, and words stay put" : "Lines glide and words move, whatever the system’s Reduce Motion is set to"}>

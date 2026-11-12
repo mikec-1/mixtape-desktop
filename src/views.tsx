@@ -1,13 +1,11 @@
 import { Children, createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { inApp } from "./http";
-import { createPortal, flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { eqBars, Mark } from "./mark";
 export { Mark };
 import { type LucideIcon, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
-import { Menu, Submenu, type MenuOptions } from "@tauri-apps/api/menu";
 import {
   EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -335,9 +333,9 @@ function TopResult({ hit }: { hit: Hit }) {
 const playCollection = (id: string) => collection(id).then((c) => play(c.tracks, 0), report);
 const count = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
 
-// Right-click menus are the OS's own, shown by lib.rs's popup, not Tauri's, which froze the app if the menu-bar
-// icon changed while it was open. The browser has none, so the web build draws the same entries itself (WebMenu).
-export const popup = (items: Entry[]) => canHaveFiles ? withIcons(items).then((items) => Menu.new({ items })).then((m) => invoke("popup", { rid: m.rid }), report) : showMenu({ items, at: pointer });
+// Right-click menus are Mixtape's own on every platform, drawn like the player bar's panels (MenuList), so
+// they look the same on a Mac, on Windows and on the web.
+export const popup = (items: Entry[]) => showMenu({ items, at: pointer });
 // Pickers (a sort order, a country) are Mixtape's own menu, opened under the button, so they look like the app.
 export const pick = (items: Entry[], from: HTMLElement) => { const r = from.getBoundingClientRect(); showMenu({ items, at: [r.left, r.bottom + 6, r.top - 6, r.width], from }); };
 type Shown = { items: Entry[]; at: number[]; from?: HTMLElement };
@@ -389,14 +387,14 @@ function MenuList({ items, close, at }: { items: Entry[]; close: () => void; at?
   }, [at]);
   const long = at && !items.some((e) => e.items), fit = at?.[3]; // a submenu would be cut off by scrolling; a picker's menu is as wide as its button
   return (
-    <div ref={box} role="menu" data-menu={at ? "" : undefined} style={fit ? { minWidth: fit } : undefined} className={`${at ? "fixed animate-menu" : "absolute top-0 left-full ml-1"} ${long ? "max-h-[min(26rem,calc(100vh-8px))] overflow-y-auto" : ""} ${fit ? "" : "min-w-52"} rounded-xl border border-ink/10 bg-raised p-1 text-[13px] text-ink shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)]`}>
+    <div ref={box} role="menu" data-menu={at ? "" : undefined} style={fit ? { minWidth: fit } : undefined} className={`${at ? "fixed animate-menu" : "absolute -top-1.5 left-full ml-1.5"} ${long ? "max-h-[min(26rem,calc(100vh-8px))] overflow-y-auto" : ""} ${fit ? "" : "min-w-52"} rounded-2xl bg-paper p-1.5 text-sm text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10`}>
       {items.map((e, i) => {
-        if (e.item === "Separator") return <div key={i} className="mx-2 my-1 h-px bg-ink/10" />;
+        if (e.item === "Separator") return <div key={i} className="mx-2.5 my-1.5 h-px bg-ink/10" />;
         const Icon = e.checked ? Check : e.icon, off = e.enabled === false, bad = e.icon === Trash2; // a delete reads red
         return (
           <div key={i} className="relative" onMouseEnter={() => setOpen(i)}>
-            <button role="menuitem" aria-checked={e.checked as boolean | undefined} disabled={off} onClick={() => (e.items ? setOpen(i) : (close(), (e.action as (() => void) | undefined)?.()))} className={`flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left outline-none focus-visible:bg-ink/[0.07] enabled:hover:bg-ink/[0.07] disabled:opacity-40 ${bad ? "text-tomato-ink" : ""}`}>
-              {Icon ? <Icon size={15} className={`shrink-0 ${bad ? "" : "text-muted"}`} /> : <span className="w-[15px] shrink-0" />}
+            <button role="menuitem" aria-checked={e.checked as boolean | undefined} disabled={off} onClick={() => (e.items ? setOpen(i) : (close(), (e.action as (() => void) | undefined)?.()))} className={`flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-left outline-none focus-visible:bg-ink/[0.07] enabled:hover:bg-ink/[0.07] disabled:opacity-40 ${bad ? "text-tomato-ink" : ""}`}>
+              {Icon ? <Icon size={16} className={`shrink-0 ${bad ? "" : "text-muted"}`} /> : <span className="w-4 shrink-0" />}
               <span className="flex-1 truncate">{e.text as string}</span>
               {e.items && <ChevronRight size={14} className="text-muted" />}
             </button>
@@ -407,36 +405,7 @@ function MenuList({ items, close, at }: { items: Entry[]; close: () => void; at?
     </div>
   );
 }
-// An item's icon is lucide's, drawn twice size (the menu's is 18pt) in the menu's text colour, as the OS doesn't tint it.
-// Drawn once per look and kept; a menu of choices (sort order, a folder to pick) has none, like the OS's own.
 type Entry = { icon?: LucideIcon; items?: Entry[]; [k: string]: unknown };
-// A submenu is made first: Tauri reads an entry with an icon as a plain item, so an inline one with an icon lost its items.
-const withIcons = (items: Entry[]): Promise<MenuOptions["items"]> => Promise.all(items.map(async ({ icon, items: sub, ...e }) => {
-  const entry = { ...e, ...(icon && { icon: await drawIcon(icon) }) };
-  return sub ? Submenu.new({ ...entry, items: await withIcons(sub) } as never) : entry;
-})) as never;
-const drawn = [new Map<LucideIcon, Promise<Uint8Array>>(), new Map<LucideIcon, Promise<Uint8Array>>()];
-function drawIcon(Icon: LucideIcon) {
-  const dark = +matchMedia("(prefers-color-scheme: dark)").matches, kept = drawn[dark].get(Icon);
-  if (kept) return kept;
-  const box = document.createElement("div"), root = createRoot(box);
-  flushSync(() => root.render(<Icon size={32} strokeWidth={1.9} color={dark ? "rgb(255 255 255 / 0.85)" : "rgb(0 0 0 / 0.85)"} />));
-  const svg = box.innerHTML;
-  root.unmount();
-  const png = new Promise<Uint8Array>((ok, no) => {
-    const img = new Image(36, 36);
-    img.onload = () => {
-      const c = document.createElement("canvas");
-      c.width = c.height = 36;
-      c.getContext("2d")!.drawImage(img, 2, 2, 32, 32);
-      c.toBlob((b) => (b ? b.arrayBuffer().then((a) => ok(new Uint8Array(a)), no) : no(Error("No icon"))), "image/png");
-    };
-    img.onerror = no;
-    img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
-  });
-  drawn[dark].set(Icon, png);
-  return png;
-}
 
 // Anything that deletes asks first (Warning): what goes, and a red button that Return presses.
 export const warn = (title: string, yes: string, then: () => void, text = "") => useStore.setState({ dialog: { kind: "warn", title, text, yes, then } });

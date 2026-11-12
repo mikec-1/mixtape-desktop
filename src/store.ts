@@ -584,10 +584,11 @@ const prefetch = () => {
     else warm(t);
   }
 };
-// How loud the bass, low mids, high mids and treble are right now, 0 to 1 (the menu-bar bars, startup.ts).
+// How loud six parts of the sound are right now, bass to treble, 0 to 1 (the menu-bar bars, startup.ts);
+// empty until the song's been heard.
 export function spectrum() {
   const l = beats.get(audio), f = Math.floor(audio.currentTime * 30);
-  return l?.src === audio.src ? l.bands.map((b) => b[f] ?? 0) : [0, 0, 0, 0];
+  return l?.src === audio.src ? l.bands.map((b) => b[f] ?? 0) : [];
 }
 
 // A song file on this computer plays from disk through the asset protocol: no stream to fetch, and it
@@ -984,7 +985,7 @@ export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]; 
 // Small and read synchronously at startup, so the theme is right on the first frame: localStorage.
 // sidebarWidth is the expanded width; closed, the sidebar is the icon rail. queue is the Queue panel, queueWidth its width; coverWidth the cover on album and playlist pages (unset: it follows the window).
 // crossfade is in seconds (0 is gapless); eq is dB per EQ_BANDS band. lyricsPeek is the line on the player bar;
-// lyricsWords times the words of lyrics that only time lines (from the song, lyrics.ts align, or by estimate); translateTo is a language code, "" for
+// lyricsWords lights lyrics word by word (timing the words of lyrics that only time lines from the song, lyrics.ts align, or by estimate), or else whole lines; translateTo is a language code, "" for
 // the system's (lyrics.ts translateTarget). lyricsStill keeps the lyrics from moving: they don't follow the
 // system's Reduce Motion, so they look the same for everyone unless this is on. lyricsDrift keeps the lyrics
 // backdrop's colours drifting, whatever either Reduce Motion says. The Library page keeps

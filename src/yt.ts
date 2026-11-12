@@ -538,12 +538,15 @@ export async function soundStart(data: ArrayBuffer) {
 export async function hear(audio: HTMLAudioElement, data: ArrayBuffer | AudioBuffer, key?: string) {
   const src = audio.src, buf = data instanceof AudioBuffer ? data : await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data);
   const x = buf.getChannelData(0), rate = buf.sampleRate, step = Math.round(rate / 30), n = Math.ceil(x.length / step);
-  const bands = [0, 1, 2, 3].map(() => new Float32Array(n)), all = new Float32Array(n), [k1, k2, k3] = [150, 600, 3000].map((f) => 1 - Math.exp((-2 * Math.PI * f) / rate));
-  // Split at 150 Hz, 600 Hz and 3 kHz with simple low-pass filters, and add up each part's power per frame.
-  for (let i = 0, a = 0, b = 0, c = 0; i < x.length; i++) {
+  const cuts = [100, 250, 600, 1500, 4000].map((f) => 1 - Math.exp((-2 * Math.PI * f) / rate)), lp = new Float64Array(cuts.length);
+  const bands = [...cuts, 0].map(() => new Float32Array(n)), all = new Float32Array(n);
+  // Six parts, one per bar of the logo: split at 100 Hz, 250 Hz, 600 Hz, 1.5 kHz and 4 kHz with simple
+  // low-pass filters, and add up each part's power per frame.
+  for (let i = 0; i < x.length; i++) {
     const v = x[i], f = (i / step) | 0;
-    (a += k1 * (v - a)), (b += k2 * (v - b)), (c += k3 * (v - c));
-    (bands[0][f] += a * a), (bands[1][f] += (b - a) ** 2), (bands[2][f] += (c - b) ** 2), (bands[3][f] += (v - c) ** 2), (all[f] += v * v);
+    let below = 0;
+    for (let j = 0; j < cuts.length; j++) (lp[j] += cuts[j] * (v - lp[j])), (bands[j][f] += (lp[j] - below) ** 2), (below = lp[j]);
+    (bands[cuts.length][f] += (v - below) ** 2), (all[f] += v * v);
   }
   // Silence is quieter than -50 dB; a fade-out's tail is kept.
   const loud = (p: number) => Math.sqrt(p / step) > 0.003, first = all.findIndex(loud);

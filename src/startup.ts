@@ -58,17 +58,18 @@ function menu({ t, liked, shuffle, repeat, paused }: ReturnType<typeof now>) {
   });
 }
 
-// While something plays, the menu-bar icon is four bars that move with the music (bass on the left, treble on
-// the right, as on iOS), or hold still with Reduce Motion. A template image, like the logo, so the menu bar colours it.
+// While something plays, the logo's six bars in the menu bar move with the music (bass on the left, treble
+// on the right), rising out of the logo when it starts and settling back into it on a pause, or hold still
+// with Reduce Motion. Drawn where the logo's are (icons/tray.png), black on clear: a template image the menu bar colours.
+const LOGO = [0.17, 0.5, 0.96, 0.32, 0.69, 0.25];
 const draw = (levels: number[]) => {
   const c = new OffscreenCanvas(44, 44), g = c.getContext("2d")!;
   levels.forEach((v, i) => {
-    const h = 10 + 26 * v;
-    g.beginPath(), g.roundRect(5 + i * 9.5, 22 - h / 2, 5.5, h, 2.75), g.fill();
+    const h = 4.2 + 35.8 * v;
+    g.beginPath(), g.roundRect(2.28 + i * 7.05, 22 - h / 2, 4.2, h, 2.1), g.fill();
   });
   return c;
 };
-const still = isMac ? Image.new(draw([0.4, 0.8, 0.2, 0.5]).getContext("2d")!.getImageData(0, 0, 44, 44).data.buffer, 44, 44) : undefined;
 
 // What shows beside the icon (Mac only): the song, or the line being sung, while it plays.
 function title() {
@@ -114,10 +115,17 @@ async function makeTray(player: boolean) {
   const offBlur = bar?.onFocusChanged(({ payload }) => !payload && ((hid = Date.now()), void bar?.hide()));
   // Up to 30 a second, each frame drawn here and shown by lib.rs's dance (Tauri's set_icon stuttered and lost
   // clicks), and only when a bar moves a pixel, so the icon is left alone to take clicks as much as it can.
-  let said = "", dance: ReturnType<typeof setInterval> | undefined, busy = false, levels = [0, 0, 0, 0], drawn = "";
+  let said = "", dance: ReturnType<typeof setInterval> | undefined, busy = false, moving = false, levels = [...LOGO], drawn = "";
+  // Each part against its own last few seconds (the loudest and quietest it's been, easing back), so every
+  // bar spans its whole height on the beat, even in a loud, flat master.
+  const hi = LOGO.map(() => 0), lo = LOGO.map(() => 1);
   const beat = () => {
-    levels = spectrum().map((v, i) => levels[i] + (v - levels[i]) * (v > levels[i] ? 0.7 : 0.3)); // up fast, down gently
-    const key = levels.map((v) => Math.round(v * 26)).join();
+    const s = moving ? spectrum() : [];
+    const goal = s.length ? s.map((v, i) => ((hi[i] = Math.max(v, hi[i] - 0.01)), (lo[i] = Math.min(v, lo[i] + 0.01)), (v - lo[i]) / Math.max(hi[i] - lo[i], 0.25))) : LOGO;
+    levels = levels.map((v, i) => v + (goal[i] - v) * (goal[i] > v ? 0.7 : 0.3)); // up fast, down gently
+    // Back in the logo's shape after a pause: the logo itself again, and the icon left alone. Not while a frame is on its way, or it would land after.
+    if (!moving && !busy && levels.every((v, i) => Math.abs(v - LOGO[i]) < 0.01)) return void (hold(), made.setIconWithAsTemplate(icon!, true));
+    const key = levels.map((v) => Math.round(v * 36)).join();
     if (busy || key === drawn) return;
     (busy = true), (drawn = key);
     void draw(levels).convertToBlob().then((b) => b.arrayBuffer()).then((b) => dance && invoke("dance", { id: made.id, frame: [...new Uint8Array(b)] })).finally(() => (busy = false));
@@ -128,12 +136,10 @@ async function makeTray(player: boolean) {
     state = now();
     const text = title();
     if (text !== said) void made.setTitle((said = text) && ` ${text}`);
-    // Bars while playing, the logo when not.
-    const moving = isMac && !state.paused && !useSettings.getState().reduceMotion;
+    // Bars while playing, settling into the logo when not.
+    moving = isMac && !state.paused && !useSettings.getState().reduceMotion;
     if (moving && !dance) dance = setInterval(beat, 1000 / 30);
-    if (!moving && dance) hold();
     if (state.key === was.key) return;
-    if (isMac && !moving) void (state.paused ? Promise.resolve(icon!) : still!).then((i) => made.setIconWithAsTemplate(i, true));
     void menu(state).then(async (m) => (await made.setMenu(m), void shown.close(), (shown = m)));
     void made.setTooltip(state.t ? `${state.t.title} · ${state.t.artists.map((a) => a.name).join(", ")}` : "Mixtape");
   };

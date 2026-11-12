@@ -12,7 +12,7 @@ import { art, type Track } from "./yt";
 // window never builds a second player.
 const send = (...command: Remote) => void emit("remote", command);
 const root = document.documentElement;
-root.dataset.theme = JSON.parse(localStorage.settings ?? "{}").state?.theme ?? "system";
+try { root.dataset.theme = JSON.parse(localStorage.settings ?? "{}").state?.theme ?? "system"; } catch { root.dataset.theme = "system"; }
 root.style.background = document.body.style.background = "transparent";
 const win = getCurrentWindow();
 // The glass follows the window's appearance, not the page's: without this, dark text-on-glass under a light Mac (or the reverse) can't be read.

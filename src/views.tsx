@@ -670,7 +670,7 @@ function DownloadButton({ id, about }: { id: string; about: () => Parameters<typ
   const p = progress(id, state);
   const label = !p ? "Download" : p.done ? "Downloaded" : `Downloading, ${p.saved} of ${p.total}`;
   return (
-    <button onClick={() => (p ? removeDownload(id) : download(id, about()))} aria-label={p ? (p.done ? "Remove Download" : "Stop Download") : label} title={label} className={ghost}>
+    <button onClick={() => (p?.done ? unsave(id) : p ? removeDownload(id) : download(id, about()))} aria-label={p ? (p.done ? "Remove Download" : "Stop Download") : label} title={label} className={ghost}>
       {p && !p.done ? (
         <svg viewBox="0 0 20 20" aria-hidden className="size-[26px] -rotate-90">
           <circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1.6" />
@@ -2596,30 +2596,32 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
   const synced = !!value?.synced;
   const lines = value?.lines ?? [];
   const sz = SIZES[size];
-  // Not while the song's own word timings are on their way: a guess runs ahead of a pause ("Uh, … Been
+  // Word by Word off lights whole lines, even on songs whose lyrics time each word (Intel Macs, where the
+  // switch is hidden, still light those). Not while the song's own word timings are on their way: a guess runs ahead of a pause ("Uh, … Been
   // dreaming"), then jumps back when they land.
   // Turning it on mid-song shows the guess straight away, and the line being sung changes too, rather than waiting for the next song.
   const wordsOn = useSettings((s) => s.lyricsWords);
   const flip = useRef({ on: wordsOn, song: "" });
   if (flip.current.on !== wordsOn) (flip.current = { on: wordsOn, song: wordsOn ? (track?.id ?? "") : "" }), (whole.current = -1);
   const estimate = wordsOn && (!lyrics.timing || flip.current.song === track?.id);
+  const byWord = wordsOn;
 
   // The lines around the one being sung, as words: their own timings when they have them (and show their
-  // own words, not a romanisation); otherwise, unless Settings says not to, spread by the words' lengths.
+  // own words, not a romanisation); otherwise spread by the words' lengths.
   const near = useMemo(() => {
     const out = new Map<number, Words>();
     for (const i of synced ? new Set([at - 1, at, ahead]) : []) {
       const line = lines[i];
       if (!line?.text) continue;
       const roman = extras.romanised?.[i];
-      const real = !!line.words && !roman;
+      const real = !!line.words && !roman && (byWord || !canAlign);
       const words = real ? line.words! : estimate ? estimateWords(lines, i, roman ?? line.text) : undefined;
       // Words that land partway through a line start on the next one, so the line being sung doesn't dim back to them.
       if (words && !(i === at && whole.current === at)) out.set(i, { words, groups: groups(words, real) });
     }
     if (synced && lines[at]?.text && !out.has(at)) whole.current = at;
     return out;
-  }, [value, at, ahead, extras.romanised, estimate]);
+  }, [value, at, ahead, extras.romanised, estimate, byWord]);
 
   // The line coming up sits a third of the way down. Opening, or a new song, jumps there (before it's
   // drawn, so it never flashes the top); after that the lines spring there. Any render that moves lines
@@ -2753,7 +2755,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
               {words ? <LineWords {...words} /> : text}
               {l.bg && (
                 <span className="bgv">
-                  <span>{i === at && l.bgWords ? l.bgWords.map((w, j) => <span key={j} data-b={j} className="sung">{w.text}</span>) : l.bg}</span>
+                  <span>{i === at && l.bgWords && (byWord || !canAlign) ? l.bgWords.map((w, j) => <span key={j} data-b={j} className="sung">{w.text}</span>) : l.bg}</span>
                 </span>
               )}
               {sub && <span dir="auto" className="mt-1 block text-[0.6em] leading-snug font-semibold opacity-80">{sub}</span>}
@@ -4263,7 +4265,7 @@ function LyricsPane() {
     <>
       <Group title="Display">
         <Toggle icon={PanelBottom} label="Lyrics on the Player Bar" detail="The line being sung, under the song’s name" on={lyricsPeek} onChange={(lyricsPeek) => set({ lyricsPeek })} />
-        {canAlign && <Toggle icon={Sparkle} label="Word by Word on Every Song" detail="Songs whose lyrics only time their lines get their words timed too, from the song itself or by estimate" on={lyricsWords} onChange={(lyricsWords) => set({ lyricsWords })} />}
+        {canAlign && <Toggle icon={Sparkle} label="Word by Word" detail={lyricsWords ? "Each word lights up as it’s sung, timed from the song itself when the lyrics only time lines" : "Whole lines light up as they’re sung"} on={lyricsWords} onChange={(lyricsWords) => set({ lyricsWords })} />}
         <Toggle icon={Wind} label="Reduce Lyric Motion" detail="Lines scroll together to the one being sung, and words stay put" on={lyricsStill} onChange={(lyricsStill) => set({ lyricsStill })} />
         <Toggle icon={Sparkles} label="Moving Lyrics Background" detail="The artwork’s colours drift slowly behind the lyrics" on={lyricsDrift} onChange={(lyricsDrift) => set({ lyricsDrift })} />
       </Group>

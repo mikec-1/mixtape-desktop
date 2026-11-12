@@ -33,3 +33,6 @@ scripts/
 .vscode/
 .claude/
 supabase/.temp/
+
+# Keys; CI takes them from repository secrets
+.env

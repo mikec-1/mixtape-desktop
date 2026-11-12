@@ -518,9 +518,12 @@ const title = (text?: string) => `${TITLE} ${titleSize(text)}`;
 // The top of every album and playlist page: cover and title over the artwork's own blur.
 function Masthead({ cover, bg, fill = "bg-neutral-800", title, sub, meta, children }: { cover: ReactNode; bg?: string; fill?: string; title: ReactNode; sub?: ReactNode; meta: string; children: ReactNode }) {
   return (
-    <header className="relative isolate overflow-hidden px-8 pt-20 pb-8 text-white [--color-ink:white]">
-      {bg ? <img src={art(bg, 120)} alt="" className="absolute inset-0 -z-10 size-full scale-150 object-cover blur-3xl saturate-150" /> : <div className={`absolute inset-0 -z-10 ${fill}`} />}
-      <div className="absolute inset-0 -z-10 bg-linear-to-r from-black/70 via-black/45 to-black/20" />
+    <header className="relative isolate overflow-hidden px-8 pt-20 pb-12 text-white [--color-ink:white]">
+      {/* The colour fades into the page below the buttons (like the artist photo), so there's no edge above the songs. */}
+      <div className="absolute inset-0 -z-10 [mask-image:linear-gradient(to_bottom,black_calc(100%-3.5rem),transparent)]">
+        {bg ? <img src={art(bg, 120)} alt="" className="absolute inset-0 size-full scale-150 object-cover blur-3xl saturate-150" /> : <div className={`absolute inset-0 ${fill}`} />}
+        <div className="absolute inset-0 bg-linear-to-r from-black/70 via-black/45 to-black/20" />
+      </div>
       <div className="flex items-end gap-8">
         <div className="size-[clamp(150px,20cqw,232px)] shrink-0 overflow-hidden rounded-2xl bg-white/10 shadow-2xl shadow-black/40">{cover}</div>
         <div className="min-w-0 flex-1">
@@ -768,14 +771,14 @@ export function CollectionPage({ id }: { id: string }) {
         <button onClick={() => toggleSave({ id, title: data.title, by: data.by.map((a) => a.name).join(", "), thumb: data.thumb })} aria-pressed={saved} className={`${pill} bg-white/20 px-4 hover:bg-white/30`}>
           {saved ? <Check size={16} strokeWidth={2.6} /> : <Plus size={16} strokeWidth={2.6} />} {saved ? "Saved" : "Save"}
         </button>
-      </Masthead>
-      <div className="px-8">
-        {data.about && <p className="mt-6 line-clamp-2 max-w-2xl text-[15px] leading-relaxed text-ink/65">{data.about}</p>}
         {data.tracks.length > 5 && (
-          <div className="mt-4 flex items-center justify-end gap-2">
+          <div className="ml-auto flex items-center gap-2">
             <PlaylistSearch value={query} onChange={setQuery} label={album ? "Search in Album" : "Search in Playlist"} />
           </div>
         )}
+      </Masthead>
+      <div className="px-8">
+        {data.about && <p className="mt-6 line-clamp-2 max-w-2xl text-[15px] leading-relaxed text-ink/65">{data.about}</p>}
         <div className="mt-2">
           {shown.length ? (
             <TrackList tracks={shown} numbered={album} plain={album} from={libraryKey("album", id)} />
@@ -1239,11 +1242,8 @@ export function PlaylistPage({ id }: { id: string }) {
         <button onClick={more} aria-label="More" title="More" aria-haspopup="menu" className="press grid size-10 place-items-center rounded-full bg-white/20 hover:bg-white/30">
           <Ellipsis size={20} />
         </button>
-      </Masthead>
-      {playlist && <input ref={file} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0]).then((c) => setCover(id, c), report), (e.target.value = ""))} />}
-      <div className="mt-6 px-8">
         {tracks.length > 0 && (
-          <div className="mb-2 flex items-center justify-end gap-2">
+          <div className="ml-auto flex items-center gap-2">
             <PlaylistSearch value={query} onChange={setQuery} label={id === "liked" ? "Search in Liked Songs" : "Search in Playlist"} />
             {tracks.length > 1 && (
               <SortSelect
@@ -1254,6 +1254,9 @@ export function PlaylistPage({ id }: { id: string }) {
             )}
           </div>
         )}
+      </Masthead>
+      {playlist && <input ref={file} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0]).then((c) => setCover(id, c), report), (e.target.value = ""))} />}
+      <div className="px-8">
         {tracks.length ? (
           shown.length ? (
             <TrackList
@@ -1326,14 +1329,14 @@ export function SharedPage({ id }: { id: string }) {
         <button onClick={() => copyLink(sharedLink(id))} aria-label="Copy Link" title="Copy Link" className="press grid size-10 place-items-center rounded-full bg-white/20 hover:bg-white/30">
           <Link size={17} />
         </button>
-      </Masthead>
-      <div className="mt-6 px-8">
-        {p.about && <p className="mb-6 line-clamp-2 max-w-2xl text-[15px] leading-relaxed text-ink/65">{p.about}</p>}
         {p.tracks.length > 0 && (
-          <div className="mb-2 flex items-center justify-end gap-2">
+          <div className="ml-auto flex items-center gap-2">
             <PlaylistSearch value={query} onChange={setQuery} label="Search in Playlist" />
           </div>
         )}
+      </Masthead>
+      <div className="px-8">
+        {p.about && <p className="mb-6 line-clamp-2 max-w-2xl text-[15px] leading-relaxed text-ink/65">{p.about}</p>}
         {p.tracks.length ? (
           shown.length ? (
             <TrackList tracks={shown} />
@@ -1455,8 +1458,15 @@ export function LocalPage() {
         <button onClick={() => popup([{ text: "Add Folder…", icon: FolderPlus, action: () => void addFolder() }, { text: "Look for New Songs", icon: RefreshCw, action: () => void rescan() }])} aria-label="More" title="More" aria-haspopup="menu" className="press grid size-10 place-items-center rounded-full bg-white/20 hover:bg-white/30">
           <Ellipsis size={20} />
         </button>
+        {folders.length > 0 && <div className="ml-auto flex items-center gap-2">
+              <label className="flex h-8 w-56 items-center gap-2 rounded-full bg-ink/[0.07] px-3 focus-within:bg-ink/[0.1]">
+                <SearchIcon size={15} className="shrink-0 text-muted" />
+                <input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} placeholder="Search in Local Files" aria-label="Search in Local Files" data-find autoComplete="off" spellCheck={false} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted" />
+              </label>
+              <SortSelect value={sort} custom="Artist & Album" onChange={(localSort) => useSettings.setState({ localSort })} />
+            </div>}
       </Masthead>
-      <div className="mt-6 px-8">
+      <div className="px-8">
         {!folders.length ? (
           <div className="flex items-center gap-4">
             <p className="text-muted">{canHaveFiles ? "Add a folder of music on this Mac and it plays here, alongside everything else." : "Local files play in the Mixtape app."}</p>
@@ -1464,13 +1474,6 @@ export function LocalPage() {
           </div>
         ) : (
           <>
-            <div className="mb-2 flex items-center justify-end gap-2">
-              <label className="flex h-8 w-56 items-center gap-2 rounded-full bg-ink/[0.07] px-3 focus-within:bg-ink/[0.1]">
-                <SearchIcon size={15} className="shrink-0 text-muted" />
-                <input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} placeholder="Search in Local Files" aria-label="Search in Local Files" data-find autoComplete="off" spellCheck={false} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted" />
-              </label>
-              <SortSelect value={sort} custom="Artist & Album" onChange={(localSort) => useSettings.setState({ localSort })} />
-            </div>
             {shown.length ? <TrackList tracks={shown} from="local" /> : <p className="text-muted">{query.trim() ? "No songs match." : scanning ? "Reading your music…" : "No songs in these folders yet."}</p>}
           </>
         )}

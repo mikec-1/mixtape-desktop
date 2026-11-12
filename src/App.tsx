@@ -543,7 +543,7 @@ function Wave({ time, duration }: { time: number; duration: number }) {
   const [hover, setHover] = useState<number>();
   const shade = (i: number) => (hover === undefined ? "" : i < at ? (i >= hover ? "opacity-60" : "") : i < hover ? "!bg-ink/[0.4]" : "");
   return (
-    <span onPointerMove={(e) => ((r) => setHover(((e.clientX - r.left) / r.width) * 72))(e.currentTarget.getBoundingClientRect())} onPointerLeave={() => setHover(undefined)} className="group relative flex h-5 min-w-0 flex-1 items-center gap-0.5 rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
+    <span onPointerMove={(e) => ((r) => setHover(((e.clientX - r.left) / r.width) * 72))(e.currentTarget.getBoundingClientRect())} onPointerLeave={() => setHover(undefined)} className="group relative flex h-5 min-w-0 flex-1 items-center gap-[min(2px,0.6%)] rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
       {bars.map((p, i) => <i key={i} style={{ height: 3 + p * 15, transition: "height .3s ease-out, scale .12s ease-out" }} className={`min-w-px flex-1 rounded-[2px] group-hover:scale-y-112 ${i < at ? "bg-accent" : "bg-ink/[0.22]"} ${shade(i)}`} />)}
       <input type="range" aria-label="Seek" min={0} max={duration || 0} step={0.1} value={time} onChange={(e) => seekTo(+e.target.value)} style={{ height: "100%" }} className="absolute inset-0 w-full opacity-0" />
     </span>

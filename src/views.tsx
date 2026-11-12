@@ -578,16 +578,17 @@ function DownloadButton({ id, about }: { id: string; about: () => Parameters<typ
   const p = progress(id, state);
   const label = !p ? "Download" : p.done ? "Downloaded" : `Downloading, ${p.saved} of ${p.total}`;
   return (
-    <button onClick={() => (p ? removeDownload(id) : download(id, about()))} aria-label={p ? (p.done ? "Remove Download" : "Stop Download") : label} title={label} className="press grid size-10 place-items-center rounded-full bg-white/20 hover:bg-white/30">
+    <button onClick={() => (p?.done ? unsave(id) : p ? removeDownload(id) : download(id, about()))} aria-label={p ? (p.done ? "Remove Download" : "Stop Download") : label} title={label} className="press relative grid aspect-square size-10 shrink-0 place-items-center rounded-full bg-white/20 hover:bg-white/30">
       {!p ? (
         <ArrowDownToLine size={18} />
       ) : p.done ? (
         <CircleArrowDown size={24} strokeWidth={2.2} className="fill-white text-black/75" />
       ) : (
-        <svg viewBox="0 0 20 20" aria-hidden className="size-5 -rotate-90">
-          <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2.5" />
-          <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${(p.total ? p.saved / p.total : 0) * 50.3} 50.3`} className="transition-[stroke-dasharray] duration-300" />
-          <rect x="7.25" y="7.25" width="5.5" height="5.5" rx="1" fill="currentColor" />
+        // The ring runs round the button's own rim; the stop square sits in the middle.
+        <svg viewBox="0 0 40 40" aria-hidden className="absolute inset-0 size-full -rotate-90">
+          <circle cx="20" cy="20" r="18.5" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+          <circle cx="20" cy="20" r="18.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${(p.total ? p.saved / p.total : 0) * 116.2} 116.2`} className="transition-[stroke-dasharray] duration-300" />
+          <rect x="16" y="16" width="8" height="8" rx="1.5" fill="currentColor" />
         </svg>
       )}
     </button>

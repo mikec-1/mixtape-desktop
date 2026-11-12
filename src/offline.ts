@@ -79,7 +79,7 @@ function sync() {
   keepExtras([...need.values()].filter((t) => songs[t.id]));
   for (const l of Object.values(lists)) void keepArt(l.thumb).catch(() => {});
   const missing = [...need.keys()].filter((id) => !songs[id] && !waiting.includes(id));
-  set((s) => ({ waiting: [...s.waiting.filter((id) => need.has(id)), ...missing] }));
+  set((s) => ({ waiting: [...s.waiting.filter((id) => need.has(id)), ...missing], failed: s.failed.filter((id) => need.has(id)) }));
   for (let i = working; i < 2; i++) void work();
 }
 let working = 0;
@@ -109,8 +109,9 @@ async function work() {
     }
   } finally {
     working--;
-    const { failed, waiting } = get();
-    if (!working && !waiting.length && failed.length) notify({ text: "Some Songs Didn’t Download", detail: `${plural(failed.length, "song")} will try again later` });
+    // Only songs still wanted count: one taken out after it failed isn't coming back.
+    const need = wanted(), failed = new Set(get().failed.filter((id) => need.has(id)));
+    if (!working && !get().waiting.length && failed.size) notify({ text: "Some Songs Didn’t Download", detail: `${plural(failed.size, "song")} will try again later` });
   }
 }
 const busy = new Set<string>();

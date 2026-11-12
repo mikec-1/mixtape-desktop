@@ -5,7 +5,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
-import { art, beats, details, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, radio, searchKind, credits, type Album, type Artist, type Quality, type Track } from "./yt";
+import { art, beats, decoded, details, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, type Album, type Artist, type Quality, type Track } from "./yt";
 import { findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
@@ -56,10 +56,11 @@ export type Dialog =
   | { kind: "spotify" }
   | { kind: "saved"; track: Track }
   | { kind: "update" }
-  | { kind: "passed" };
+  | { kind: "passed" }
+  | { kind: "delete" };
 // Feedback for a library change: what happened, to what, and a way back.
 // ms: how long it stays (a card with choices to make stays longer); actions: more than one button, drawn as
-// round icon buttons; for: a song it's about, so it goes once another plays.
+// bare icons; for: a song it's about, so it goes once another plays.
 export type Toast = { id: number; text: string; detail?: string; thumb?: string; undo?: () => void; action?: { label: string; run: () => void }; actions?: { label: string; icon?: LucideIcon; run: () => void }[]; ms?: number; sticky?: boolean; warn?: boolean; for?: string };
 
 // The queue and modes survive a relaunch; where you were in the track is in localStorage.resume.
@@ -90,7 +91,7 @@ export const go = (name: Root, top = false) => set((s) => {
   return { tabs: { ...s.tabs, [now]: { stack: s.stack, ahead: s.ahead }, [name]: undefined }, stack: was?.stack ?? [{ name }], ahead: was?.ahead ?? [], sheet: undefined };
 });
 // The Library at its start, filtered and ordered (the sidebar's Albums, Artists and Recently Added, and Home's doors).
-export const showLibrary = (libraryFilter?: "albums" | "artists", librarySort?: "added") => (useSettings.setState({ libraryFilter, ...(librarySort && { librarySort }) }), go("library", true));
+export const showLibrary = (libraryFilter?: "albums" | "artists" | "playlists", librarySort?: "added") => (useSettings.setState({ libraryFilter, ...(librarySort && { librarySort }) }), go("library", true));
 // Opens that sheet, or closes it if it's the one showing.
 export const toggleSheet = (sheet: State["sheet"]) => set((s) => ({ sheet: s.sheet === sheet ? undefined : sheet }));
 export const report = (e: unknown) => set({ error: e instanceof Error ? e.message : String(e), loading: false });
@@ -701,10 +702,10 @@ async function load(index: number, start = 0, fade = 0) {
     if (buffered) await audio.play();
     else if (track.file) loudness.set(audio, 0), level(audio), await playFile(audio, track.file, start, true, track.id);
     else {
-      const data = await fetchCached(track);
-      if (me !== latest) return;
+      const data = await fetchCached(track), w = await decode(data);
+      if (me !== latest) return w && URL.revokeObjectURL(w.url);
       loudness.set(audio, data.loudness), level(audio);
-      await playAudio(audio, data, start, true, recording(track));
+      await playAudio(audio, data, start, true, recording(track), w);
     }
     if (me !== latest) return;
     missing(track, false);
@@ -750,10 +751,10 @@ async function preload(t: Track) {
   ready = { id: t.id, el };
   try {
     if (t.file) return loudness.set(el, 0), await playFile(el, t.file, lead(t), false, t.id);
-    const data = await fetchCached(t);
-    if (ready?.el !== el || ready.id !== t.id) return;
+    const data = await fetchCached(t), w = await decode(data);
+    if (ready?.el !== el || ready.id !== t.id) return w && URL.revokeObjectURL(w.url);
     loudness.set(el, data.loudness);
-    await playAudio(el, data, lead(t), false, recording(t));
+    await playAudio(el, data, lead(t), false, recording(t), w);
   } catch {
     if (ready?.el === el) ready = undefined;
   }
@@ -978,7 +979,7 @@ function setAccent(src?: string) {
   img.src = src;
 }
 
-export const EQ_BANDS = [60, 150, 400, 1000, 2400, 15000];
+export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]; // old Mixtape's 10 bands
 
 // Small and read synchronously at startup, so the theme is right on the first frame: localStorage.
 // sidebarWidth is the expanded width; closed, the sidebar is the icon rail. queue is the Queue panel, queueWidth its width; coverWidth the cover on album and playlist pages (unset: it follows the window).
@@ -994,7 +995,7 @@ export const TRACK_COLS: [number, number, number] = [5, 3, 2];
 export type LibraryFilter = "playlists" | "albums" | "artists" | "songs" | "downloaded";
 type Settings = {
   theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib", string[]>>; queue: boolean; queueWidth: number; coverWidth?: number;
-  quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[];
+  quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean;
   libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
   autoplay: boolean; reduceMotion: boolean; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
@@ -1021,7 +1022,7 @@ export const useSettings = create<Settings>()(
   persist(
     (): Settings => ({
       theme: "system", artworkAccent: true, sidebar: true, sidebarWidth: 220, queue: false, queueWidth: 320,
-      quality: "high", ahead: 1, browse: true, normalize: true, crossfade: 0, eq: EQ_BANDS.map(() => 0),
+      quality: "high", ahead: 1, browse: true, normalize: true, crossfade: 0, eq: EQ_BANDS.map(() => 0), eqOn: false,
       lyricsPeek: true, lyricsWords: true, lyricsTranslate: false, lyricsRomanise: false, translateTo: "", lyricsStill: false, lyricsDrift: true,
       libraryView: "grid", librarySort: "recents", likedSort: "custom", localSort: "custom", trackCols: TRACK_COLS,
       autoplay: true, reduceMotion: false, zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
@@ -1029,8 +1030,8 @@ export const useSettings = create<Settings>()(
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
       resumeQueue: true, pauseOnDevice: true, autoUpdate: true, crashReports: false, speed: 1,
     }),
-    // Version 1: the menu bar player starts off, so it only appears once you turn it on.
-    { name: "settings", version: 1, migrate: (s) => ({ ...(s as Settings), menuBar: "off", menuBarFor: [] }) },
+    // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
+    { name: "settings", version: 2, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), eq: EQ_BANDS.map(() => 0), eqOn: false }) },
   ),
 );
 // Both players keep your speed from song to song (a new song resets playbackRate to the default), pitch kept.
@@ -1056,30 +1057,61 @@ const applySettings = (s: Settings, was?: Settings) => {
   if (s.zoom !== was?.zoom && "__TAURI_INTERNALS__" in window) void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) => getCurrentWebview().setZoom(s.zoom));
   if (s.artworkAccent !== was?.artworkAccent) setAccent(accentSrc);
   if (s.normalize !== was?.normalize) players.forEach(level);
-  if (s.eq !== was?.eq) equalize(s.eq);
+  if (s.eq !== was?.eq || s.eqOn !== was?.eqOn) equalize(s.eqOn ? s.eq : []), was && whole() && void reopen();
 };
 
 // The equalizer is the only Web Audio in the app, built the first time a band moves off 0: routing
 // a media element through Web Audio is permanent, and plain <audio> is the safest path on WebKit.
 export const EQ_PRESETS: Record<string, number[]> = {
-  Flat: [0, 0, 0, 0, 0, 0],
-  "Bass Boost": [6, 4, 1, 0, 0, 0],
-  "Treble Boost": [0, 0, 0, 1, 4, 6],
-  Vocal: [-2, -1, 2, 4, 3, 0],
-  Rock: [4, 2, -1, 0, 2, 4],
-  Electronic: [5, 3, 0, -1, 2, 4],
-  Acoustic: [3, 2, 1, 2, 2, 2],
-  "Late Night": [-2, -1, 0, 1, 1, -3],
+  Flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  Acoustic: [4, 4, 3, 1, 2, 2, 3, 3, 2, 1],
+  "Bass Boost": [6, 5, 4, 2, 0, 0, 0, 0, 0, 0],
+  "Bass Reducer": [-6, -5, -4, -2, 0, 0, 0, 0, 0, 0],
+  Classical: [4, 3, 2, 1, -1, -1, 0, 2, 3, 4],
+  Dance: [5, 6, 4, 0, 2, 3, 4, 3, 2, 0],
+  Deep: [6, 5, 3, 1, 2, 1, 0, -2, -4, -5],
+  Electronic: [5, 4, 1, 0, -2, 1, 0, 1, 3, 5],
+  "Hip-Hop": [6, 5, 2, 0, -1, 1, 3, 3, 2, 1],
+  Jazz: [4, 3, 1, 2, -1, -1, 0, 1, 3, 4],
+  "Late Night": [-5, -4, -1, 2, 4, 5, 4, 3, 1, 0],
+  Latin: [5, 4, 1, 0, -1, -1, -1, 1, 3, 5],
+  Loudness: [6, 5, 0, 0, -2, 0, -1, -4, 5, 2],
+  Lounge: [-3, -1, 0, 1, 4, 2, 0, -1, 2, 1],
+  Piano: [2, 1, 0, 2, 3, 1, 2, 4, 3, 2],
+  Pop: [-1, -1, 0, 2, 4, 4, 2, 0, -1, -1],
+  "R&B": [6, 5, 3, -1, -2, 2, 3, 3, 4, 5],
+  Rock: [4, 3, 1, -1, -1, 0, 1, 2, 3, 4],
+  "Small Speakers": [6, 5, 4, 2, 0, -1, -1, 0, 1, 2],
+  "Spoken Word": [-4, -3, 0, 2, 4, 5, 5, 4, 1, -1],
+  "Treble Boost": [0, 0, 0, 0, 0, 1, 2, 4, 5, 6],
+  "Treble Reducer": [0, 0, 0, 0, 0, -1, -2, -4, -5, -6],
+  Vocal: [-2, -1, 0, 2, 4, 4, 3, 1, 0, -1],
 };
+// WebKit hands Web Audio a streamed (WebM) song as silence, so once the equalizer's in the way (it can't be
+// taken out again) a stream is decoded whole and played as WAV, which it does hear. Chromium (Windows) hears
+// streams as they are. ponytail: about a second before a stream starts; songs buffered ahead don't wait.
+const whole = () => !!bands && !/Chrom|Edg/.test(navigator.userAgent);
+const decode = (data: Awaited<ReturnType<typeof fetchCached>>) => (whole() && data.chunks.length ? wav(data.chunks) : undefined);
+// Turned on mid-song: the stream playing is swapped for the decoded song at the same moment, and the song
+// buffered next is let go so it loads the same way.
+async function reopen() {
+  if (ready && decoded.get(ready.el) !== ready.el.src) ready = undefined;
+  const t = get().queue[get().index], el = audio;
+  if (!t || t.file || !el.src || decoded.get(el) === el.src) return;
+  const data = await fetchCached(t), w = await wav(data.chunks);
+  if (audio !== el || get().queue[get().index] !== t || !whole()) return URL.revokeObjectURL(w.url);
+  await playAudio(el, data, el.currentTime, !el.paused, recording(t), w);
+}
 let bands: BiquadFilterNode[] | undefined;
 function equalize(eq: number[]) {
   if (!bands && eq.every((g) => !g)) return;
   if (!bands) {
     const ctx = new AudioContext();
-    bands = EQ_BANDS.map((f, i) => {
+    bands = EQ_BANDS.map((f) => {
       const b = ctx.createBiquadFilter();
-      b.type = i === 0 ? "lowshelf" : i === EQ_BANDS.length - 1 ? "highshelf" : "peaking";
+      b.type = "peaking"; // as old Mixtape: an octave wide round each band
       b.frequency.value = f;
+      b.Q.value = 1.41;
       return b;
     });
     bands.reduce((a, b) => (a.connect(b), b)).connect(ctx.destination);

@@ -1,10 +1,10 @@
-import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { Children, createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { inApp } from "./http";
 import { createPortal, flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { type LucideIcon, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, SunMoon, LockKeyhole, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, LibraryBig, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText } from "lucide-react";
+import { type LucideIcon, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import { Menu, Submenu, type MenuOptions } from "@tauri-apps/api/menu";
 import {
   EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
@@ -18,8 +18,9 @@ import { albumByName, albumBySong, art, artist, artistByName, charts, collection
 import { album as deezerAlbum, covers as coversFor, findAgain, isDeezer, original, topSongs as dzTop, tryAnother, useOriginals, withGuests } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, useLocal, useLocalTracks, type SongEdit } from "./local";
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
-import { canSignIn, claimHandle, cleanHandle, deleteAccount, exportAll, fromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
-import { SignIn, useFree } from "./signin";
+import { canSignIn, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
+import { say, SignIn, useFree } from "./signin";
+import { Wall } from "./hello";
 import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, setRecording, showCombo } from "./keys";
 import { version } from "../package.json";
 import appIcon from "../src-tauri/icons/128x128@2x.png";
@@ -336,7 +337,7 @@ const count = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
 // icon changed while it was open. The browser has none, so the web build draws the same entries itself (WebMenu).
 export const popup = (items: Entry[]) => canHaveFiles ? withIcons(items).then((items) => Menu.new({ items })).then((m) => invoke("popup", { rid: m.rid }), report) : showMenu({ items, at: pointer });
 // Pickers (a sort order, a country) are Mixtape's own menu, opened under the button, so they look like the app.
-export const pick = (items: Entry[], from: HTMLElement) => { const r = from.getBoundingClientRect(); showMenu({ items, at: [r.left, r.bottom + 6, r.top - 6], from }); };
+export const pick = (items: Entry[], from: HTMLElement) => { const r = from.getBoundingClientRect(); showMenu({ items, at: [r.left, r.bottom + 6, r.top - 6, r.width], from }); };
 type Shown = { items: Entry[]; at: number[]; from?: HTMLElement };
 // Sent as a window event, not through a module variable, so a hot reload of this file in dev can't leave menus opening nowhere.
 let pointer = [0, 0];
@@ -384,16 +385,16 @@ function MenuList({ items, close, at }: { items: Entry[]; close: () => void; at?
     const on = el.querySelector<HTMLElement>("[aria-checked=true]"); // a long list opens on your choice
     on?.scrollIntoView({ block: "nearest" }), on?.focus({ preventScroll: true });
   }, [at]);
-  const long = at && !items.some((e) => e.items); // a submenu would be cut off by scrolling
+  const long = at && !items.some((e) => e.items), fit = at?.[3]; // a submenu would be cut off by scrolling; a picker's menu is as wide as its button
   return (
-    <div ref={box} role="menu" data-menu={at ? "" : undefined} className={`${at ? "fixed animate-menu" : "absolute top-0 left-full ml-1"} ${long ? "max-h-[min(26rem,calc(100vh-8px))] overflow-y-auto" : ""} min-w-52 rounded-xl border border-ink/10 bg-paper/95 p-1 text-[13px] text-ink shadow-2xl backdrop-blur-xl`}>
+    <div ref={box} role="menu" data-menu={at ? "" : undefined} style={fit ? { minWidth: fit } : undefined} className={`${at ? "fixed animate-menu" : "absolute top-0 left-full ml-1"} ${long ? "max-h-[min(26rem,calc(100vh-8px))] overflow-y-auto" : ""} ${fit ? "" : "min-w-52"} rounded-xl border border-ink/10 bg-raised p-1 text-[13px] text-ink shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)]`}>
       {items.map((e, i) => {
         if (e.item === "Separator") return <div key={i} className="mx-2 my-1 h-px bg-ink/10" />;
-        const Icon = e.checked ? Check : e.icon, off = e.enabled === false;
+        const Icon = e.checked ? Check : e.icon, off = e.enabled === false, bad = e.icon === Trash2; // a delete reads red
         return (
           <div key={i} className="relative" onMouseEnter={() => setOpen(i)}>
-            <button role="menuitem" aria-checked={e.checked as boolean | undefined} disabled={off} onClick={() => (e.items ? setOpen(i) : (close(), (e.action as (() => void) | undefined)?.()))} className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none focus-visible:bg-ink/8 enabled:hover:bg-ink/8 disabled:opacity-40">
-              {Icon ? <Icon size={15} className="shrink-0 text-ink/70" /> : <span className="w-[15px] shrink-0" />}
+            <button role="menuitem" aria-checked={e.checked as boolean | undefined} disabled={off} onClick={() => (e.items ? setOpen(i) : (close(), (e.action as (() => void) | undefined)?.()))} className={`flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left outline-none focus-visible:bg-ink/[0.07] enabled:hover:bg-ink/[0.07] disabled:opacity-40 ${bad ? "text-tomato-ink" : ""}`}>
+              {Icon ? <Icon size={15} className={`shrink-0 ${bad ? "" : "text-muted"}`} /> : <span className="w-[15px] shrink-0" />}
               <span className="flex-1 truncate">{e.text as string}</span>
               {e.items && <ChevronRight size={14} className="text-muted" />}
             </button>
@@ -684,7 +685,7 @@ function DownloadButton({ id, about }: { id: string; about: () => Parameters<typ
 }
 
 const Skeleton = ({ className }: { className: string }) => (
-  <div role="status" className={`animate-pulse ${className}`}>
+  <div role="status" className={`animate-pulse bg-ink/[0.07] ${className}`}>
     <span className="sr-only">Loading…</span>
   </div>
 );
@@ -692,6 +693,8 @@ const Skeleton = ({ className }: { className: string }) => (
 // The fun palette, for something with no colour of its own: picked from its id, so it keeps the same one.
 const FUN = ["tomato", "bubblegum", "butter", "lime", "sky", "cobalt", "lilac"];
 const funOf = (id: string) => `var(--color-${FUN[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % FUN.length]})`;
+// The same colour as a class, for a made playlist or folder's cover and the glow behind its page.
+const funBg = (id: string) => ["bg-tomato", "bg-bubblegum", "bg-butter", "bg-lime", "bg-sky", "bg-cobalt", "bg-lilac"][[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % FUN.length];
 const greeting = (h = new Date().getHours()) => (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
 // A shelf's heading; with run, it opens the whole list (›), or with open, shows the rest in place (⌄, ⌃ once open).
 const ShelfTitle = ({ title, run, open }: { title: string; run?: () => void; open?: boolean }) =>
@@ -699,6 +702,23 @@ const ShelfTitle = ({ title, run, open }: { title: string; run?: () => void; ope
   : open === undefined ? <button onClick={run} className="press flex items-center gap-1 justify-self-start text-xl font-bold">{title}<ChevronRight size={20} className="text-muted" /></button>
   : <button onClick={run} aria-expanded={open} title={open ? "Show Less" : "Show More"} className="press flex items-center gap-1 justify-self-start text-xl font-bold">{title}<ChevronDown size={20} className={`text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} /></button>;
 // The logo's six bars: the wordmark's mark.
+// Loading, wherever there's nowhere better to show it: the logo's bars breathing in grey, after 300ms (index.css .loader).
+// The playing list's or song's bars. Paused, they glide from wherever they were back into the still logo.
+export function Eq({ paused }: { paused: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null), was = useRef<string[]>([]);
+  if (paused && ref.current && !ref.current.classList.contains("still")) was.current = [...ref.current.children].map((b) => getComputedStyle(b).transform);
+  useLayoutEffect(() => {
+    if (paused && was.current.length) [...ref.current!.children].forEach((b, i) => b.animate([{ transform: was.current[i] }, { transform: "none" }], { duration: 450, easing: "ease-out" }));
+    was.current = [];
+  }, [paused]);
+  return <span ref={ref} role="img" aria-label={paused ? "Paused" : "Playing"} className={`eq ${paused ? "still" : ""}`}>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>;
+}
+
+// The same, for the playing song's row: only this re-renders as the song plays, not the whole list.
+const RowEq = () => <Eq paused={useAudio().paused} />;
+export const Loader = ({ size = 16, className = "text-muted" }: { size?: number; className?: string }) => <span role="status" aria-label="Loading" style={{ width: size, height: size }} className={`eq loader ${className}`}>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>;
+// A button that's working shows these in place of its label.
+export const Dots = () => <span aria-label="Working" className="dots"><i /><i /><i /></span>;
 export const BARS = "M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z";
 const ALL = "grid grid-cols-6 gap-x-4 gap-y-6 @min-[1200px]:grid-cols-8 @max-[760px]:grid-cols-4"; // SIX, every card showing
 const SIX = "grid grid-cols-6 gap-4 @min-[1200px]:grid-cols-8 @max-[1199px]:[&>:nth-child(n+7)]:hidden @max-[760px]:grid-cols-4 @max-[760px]:[&>:nth-child(n+5)]:hidden";
@@ -765,6 +785,7 @@ export function Home() {
             <TrackGrid tracks={recent.slice(0, 20)} />
           </section>
         )}
+        {!quick.length && !recent.length && <Empty text="Play a few songs and this fills with mixes made for you." action={findSongs} />}
         <ForYou />
         <OnThisDay />
         {shelves?.map((shelf, i) =>
@@ -905,7 +926,7 @@ export function Browse() {
             <img src={art(hero.thumb, 400)} alt="" className="pointer-events-none size-36 shrink-0 rounded-lg object-cover shadow-[0_16px_32px_-12px_rgb(0_0_0/0.45)]" />
           </div>
         ) : (
-          <div className="animate-pulse rounded-2xl bg-butter/40" />
+          <Skeleton className="rounded-2xl" />
         )}
         <Tile name="Charts" colour="cobalt" under="lime" thumb={thumbs.Charts} run={() => open({ name: "charts" })} className="" />
         <Tile name="New Releases" colour="bubblegum" under="butter" thumb={thumbs["New Releases"]} run={() => open({ name: "releases" })} className="" />
@@ -1005,7 +1026,7 @@ export function CollectionPage({ id }: { id: string }) {
   const saved = useLibrary((s) => s.saved.some((a) => a.id === id));
   const [query, setQuery] = useState("");
   if (!data && error) return <p className="px-8 pt-20 text-muted">Couldn’t open this. Go back and try again.</p>;
-  if (!data) return <Skeleton className="h-[380px] bg-ink/[0.04]" />;
+  if (!data) return <Skeleton className="h-[380px]" />;
   const album = isAlbum(id);
   const q = query.trim();
   const shown = q ? data.tracks.filter((t) => matches(t, q)) : data.tracks;
@@ -1098,11 +1119,11 @@ export function Library() {
         </div>
       </div>
       {filter === "songs" ? (
-        songs.length ? <TrackList tracks={songs.map((r) => r.t)} from="liked" added /> : <p className="py-8 text-[15px] text-muted">{q ? "No liked songs match." : "Tap the heart on any song and it lands here."}</p>
+        songs.length ? <TrackList tracks={songs.map((r) => r.t)} from="liked" added numbered /> : <Empty text={q ? "No liked songs match." : "Tap the heart on any song and it lands here."} action={!q && findSongs} />
       ) : items.length ? (
         <LibraryItems items={items} view={view} />
       ) : (
-        <p className="py-8 text-[15px] text-muted">{q ? "Nothing in your library matches." : filter === "artists" ? "Follow an artist and they land here." : filter === "albums" ? "Save an album and it lands here." : filter === "downloaded" ? "Nothing downloaded yet." : "Make a playlist with New, or save one."}</p>
+        <Empty text={q ? "Nothing in your library matches." : filter === "artists" ? "Follow an artist and they land here." : filter === "albums" ? "Save an album and it lands here." : filter === "downloaded" ? "Nothing downloaded yet." : "Make a playlist, or save one you find."} action={q || filter === "downloaded" ? undefined : filter === "artists" || filter === "albums" ? findSongs : <button onClick={() => open({ name: "playlist", id: newPlaylist() })} className={soft}><Plus size={15} /> New Playlist</button>} />
       )}
     </div>
   );
@@ -1112,6 +1133,9 @@ export function Library() {
 const TABS_TRACK = "flex w-fit max-w-full gap-1 overflow-x-auto rounded-full bg-ink/[0.09] p-1 [scrollbar-width:none]";
 const tabButton = (on: boolean) => `press h-7 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${on ? "bg-ink text-paper" : "text-muted hover:text-ink"}`;
 // A quiet pill button: Clear, a sort order.
+// An empty page or list: one plain line, then one thing to do about it.
+const Empty = ({ text, action }: { text: string; action?: ReactNode }) => <div className="grid justify-items-start gap-3 py-8"><p className="text-[15px] text-muted">{text}</p>{action}</div>;
+const findSongs = <button onClick={() => go("search")} className="press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.09] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.14]"><SearchIcon size={15} /> Search</button>;
 const soft = "press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.09] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.14]";
 const round2 = "press flex size-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink";
 const FILTERS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"], ["songs", "Songs"], ...(canDownload ? ([["downloaded", "Downloaded"]] as const) : [])] as const;
@@ -1188,7 +1212,7 @@ export function AddedPage() {
       actions={<><ShuffleButton from="added" icon={24} className={shuffleGhost} /><MoreButton menu={() => popup([radioItem(shown, "added")])} /></>}
       tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Recently Added" />}
     >
-      {shown.length ? <TrackList tracks={shown} from="added" /> : <p className="px-3 text-muted">{query.trim() ? "No songs match." : "Songs you like, put in a playlist or add from disk show up here."}</p>}
+      {shown.length ? <TrackList tracks={shown} from="added" numbered /> : <p className="px-3 text-muted">{query.trim() ? "No songs match." : "Songs you like, put in a playlist or add from disk show up here."}</p>}
     </Record>
   );
 }
@@ -1219,7 +1243,7 @@ export function RecentPage() {
       }
       tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Recently Played" />}
     >
-      {shown.length ? <TrackList tracks={shown} from="recent" /> : <p className="px-3 text-muted">{query.trim() ? "No songs match." : "Songs you play for 30 s show up here."}</p>}
+      {shown.length ? <TrackList tracks={shown} from="recent" numbered /> : <p className="px-3 text-muted">{query.trim() ? "No songs match." : "Songs you play for 30 s show up here."}</p>}
     </Record>
   );
 }
@@ -1233,13 +1257,14 @@ const isAlbum = (id: string) => id.startsWith("MPRE") || id.startsWith("dz:album
 // keep their old order.
 // local: how many songs Local Files has, or -1 when you've added no folders (and it isn't shown).
 // downloaded: the keys of what's downloaded (offline.ts).
-function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}): Item[] {
+export const playlistItem = (p: LibraryData["playlists"][number], i: number): Item => ({ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist · ${count(p.tracks.length)}`, at: p.at ?? i, creator: "" });
+export function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}): Item[] {
   const folders = new Set(l.folders.map((f) => f.id));
   const all: Item[] = [
     { key: "liked", kind: "liked", id: "liked", title: "Liked Songs", sub: `Made for you · ${count(l.liked.length)}`, at: Infinity, creator: "" },
     ...(local >= 0 ? [{ key: "local", kind: "local" as const, id: "local", title: "Local Files", sub: `On this Mac · ${count(local)}`, at: 0, creator: "" }] : []),
     ...l.folders.map((f, i) => ({ key: libraryKey("folder", f.id), kind: "folder" as const, id: f.id, title: f.name, sub: `Folder · ${plural(l.playlists.filter((p) => p.folder === f.id).length, "playlist")}`, at: f.at ?? i, creator: "" })),
-    ...l.playlists.map((p, i) => ({ key: libraryKey("playlist", p.id), kind: "playlist" as const, id: p.id, title: p.name, sub: `Playlist · ${count(p.tracks.length)}`, at: p.at ?? i, creator: "", folder: p.folder && folders.has(p.folder) ? p.folder : undefined })),
+    ...l.playlists.map((p, i) => ({ ...playlistItem(p, i), folder: p.folder && folders.has(p.folder) ? p.folder : undefined })),
     ...l.saved.map((a, i) => ({ key: libraryKey("album", a.id), kind: "album" as const, id: a.id, title: a.title, sub: `${isAlbum(a.id) ? "Album" : "Playlist"}${a.by ? ` · ${a.by}` : ""}`, at: a.at ?? -i, creator: a.by ?? "" })),
     ...l.followed.map((a, i) => ({ key: libraryKey("artist", a.id), kind: "artist" as const, id: a.id, title: a.name, sub: "Artist", at: a.at ?? -i, creator: a.name })),
   ];
@@ -1312,7 +1337,7 @@ function LibraryItems({ items, view, grid = "grid grid-cols-6 gap-x-4 gap-y-6 @m
   );
 }
 
-const itemView = (i: Item): View => (i.kind === "recent" ? { name: "recent" } : i.kind === "liked" ? { name: "playlist", id: "liked" } : i.kind === "album" ? { name: "collection", id: i.id } : i.kind === "local" ? { name: "local" } : { name: i.kind, id: i.id, ...(i.kind === "artist" && { by: i.title }) });
+export const itemView = (i: Item): View => (i.kind === "recent" ? { name: "recent" } : i.kind === "liked" ? { name: "playlist", id: "liked" } : i.kind === "album" ? { name: "collection", id: i.id } : i.kind === "local" ? { name: "local" } : { name: i.kind, id: i.id, ...(i.kind === "artist" && { by: i.title }) });
 
 // An item's songs, to play from its card: your own lists at once, the rest from YouTube Music.
 async function itemTracks(i: Item): Promise<Track[]> {
@@ -1326,14 +1351,15 @@ async function itemTracks(i: Item): Promise<Track[]> {
   return (await collection(i.id)).tracks;
 }
 
-function ItemCover({ item }: { item: Item }) {
+// small: the sidebar's, one cover instead of four.
+export function ItemCover({ item, small }: { item: Item; small?: boolean }) {
   const l = useLibrary();
-  if (item.kind === "liked") return <PlaylistCover id="liked" tracks={[]} />;
+  if (item.kind === "liked") return <PlaylistCover id="liked" tracks={[]} small={small} />;
   if (item.kind === "local") return <LocalCover />;
   if (item.kind === "recent") return <RecentCover />;
   if (item.kind === "playlist") {
     const p = l.playlists.find((x) => x.id === item.id);
-    return <PlaylistCover id={item.id} tracks={p?.tracks ?? []} cover={p?.cover} />;
+    return <PlaylistCover id={item.id} tracks={p?.tracks ?? []} cover={p?.cover} small={small} />;
   }
   if (item.kind === "folder") return <FolderCover id={item.id} />;
   if (item.kind === "artist") {
@@ -1355,8 +1381,8 @@ function FolderCover({ id }: { id: string }) {
       </div>
     );
   return (
-    <div className={`grid size-full place-items-center text-white/85 ${tint(id)}`}>
-      <FolderIcon className="size-1/3" strokeWidth={1.5} />
+    <div className={`grid size-full place-items-center text-on-colour ${funBg(id)}`}>
+      <FolderIcon className="size-1/3" strokeWidth={2} />
     </div>
   );
 }
@@ -1410,9 +1436,8 @@ export function PlaylistCover({ id, tracks, cover, small }: { id: string; tracks
     );
   if (thumbs[0]) return <img src={art(thumbs[0], small ? 300 : 600)} alt="" className="size-full object-cover" />;
   return (
-    <div className={`grid size-full place-items-center text-white/85 ${tint(id)}`}>
-      <Music className="size-1/3" strokeWidth={1.5} />
-    </div>
+    // Made here with nothing in it yet: tone on tone, the logo's bars in black on its own palette colour.
+    <svg viewBox="0 0 100 100" className={`size-full text-on-colour ${funBg(id)}`}><path d={BARS} fill="currentColor" /></svg>
   );
 }
 
@@ -1438,13 +1463,13 @@ function sorted(tracks: Track[], sort: TrackSort) {
 // no Date Added to offer): Liked Songs' newest first, Local Files' by artist and album.
 function SortSelect({ value, onChange, custom }: { value: TrackSort; onChange: (s: TrackSort) => void; custom?: string }) {
   const options = (Object.keys(TRACK_SORTS) as TrackSort[]).filter((s) => !(custom && s === "added")).map((s) => [s, custom && s === "custom" ? custom : TRACK_SORTS[s].label] as const);
-  return <Picker label="Order" value={value} options={options} onPick={onChange} className="h-8 pr-2.5 pl-3.5" />;
+  return <Picker label="Order" value={value} options={options} onPick={onChange} className="h-8 rounded-full pr-2.5 pl-3.5" />;
 }
 
 // A choice from a list, like a select, but in Mixtape's own menu (pick).
 function Picker<T extends string>({ label, value, options, onPick, className }: { label: string; value: T; options: readonly (readonly [T, string])[]; onPick: (v: T) => void; className: string }) {
   return (
-    <button onClick={(e) => pick(options.map(([v, text]) => ({ text, checked: v === value, action: () => onPick(v) })), e.currentTarget)} aria-label={label} aria-haspopup="menu" className={`press flex items-center gap-1.5 rounded-full bg-ink/[0.07] text-sm font-semibold hover:bg-ink/[0.12] ${className}`}>
+    <button onClick={(e) => pick(options.map(([v, text]) => ({ text, checked: v === value, action: () => onPick(v) })), e.currentTarget)} aria-label={label} aria-haspopup="menu" className={`press flex items-center gap-1.5 bg-ink/[0.07] text-sm font-semibold hover:bg-ink/[0.12] ${className}`}>
       {options.find(([v]) => v === value)?.[1]}
       <ChevronDown size={15} aria-hidden className="text-muted" />
     </button>
@@ -1544,7 +1569,7 @@ export function PlaylistPage({ id }: { id: string }) {
         )
       }
       glow={playlist && (playlist.cover ?? tracks[0]?.thumb)}
-      fill={playlist ? tint(id) : LIKED}
+      fill={playlist ? funBg(id) : LIKED}
       name={playlist?.name ?? "Liked Songs"}
       title={playlist ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title">Liked Songs</h1>}
       about={
@@ -1588,6 +1613,7 @@ export function PlaylistPage({ id }: { id: string }) {
             origin={rows.map((r) => r.i)}
             from={from}
             added
+            numbered
             onMove={playlist && sort === "custom" && !query.trim() ? (a, b) => movePlaylistTrack(id, a, b) : undefined}
           />
         ) : (
@@ -1624,7 +1650,7 @@ export function SharedPage({ id }: { id: string }) {
   const [query, setQuery] = useState("");
   if (data === null) return <p className="px-8 pt-20 text-muted">This playlist isn’t shared any more.</p>;
   if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this playlist. Check your connection and try again.</p>;
-  if (!data) return <Skeleton className="h-[380px] bg-ink/[0.04]" />;
+  if (!data) return <Skeleton className="h-[380px]" />;
   const p = data.playlist;
   const owner = id.split("/")[0];
   const q = query.trim();
@@ -1634,7 +1660,7 @@ export function SharedPage({ id }: { id: string }) {
     <Record
       cover={<PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />}
       glow={p.cover ?? p.tracks[0]?.thumb}
-      fill={tint(p.id)}
+      fill={funBg(p.id)}
       name={p.name}
       title={<h1 className="rec-title">{p.name}</h1>}
       about={p.about && <p className="line-clamp-3 text-[13px] leading-[1.45] text-pretty text-muted">{p.about}</p>}
@@ -1654,15 +1680,15 @@ export function SharedPage({ id }: { id: string }) {
       }
       tools={p.tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Playlist" />}
     >
-      {p.tracks.length ? shown.length ? <TrackList tracks={shown} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p> : <p className="px-3 text-muted">No songs in it yet.</p>}
+      {p.tracks.length ? shown.length ? <TrackList tracks={shown} numbered /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p> : <div className="px-3"><Empty text="Nothing in it yet. Find a song and add it from its ⋯ menu." action={findSongs} /></div>}
     </Record>
   );
 }
 
-// A picture, or the first letter of the name on a colour.
+// A picture, or the first letter of the name on a palette colour picked from the name.
 function Avatar({ profile, className }: { profile?: Profile; className: string }) {
   if (profile?.avatar) return <img src={profile.avatar} alt="" className={`shrink-0 rounded-full bg-ink/[0.06] object-cover ${className}`} />;
-  return <span className={`grid shrink-0 place-items-center rounded-full bg-linear-135 from-[#ff375f] to-[#ff9f0a] font-extrabold text-white ${className}`}>{(profile?.name || "?").trim()[0]?.toUpperCase()}</span>;
+  return <span className={`grid shrink-0 place-items-center rounded-full font-extrabold text-on-colour ${funBg(profile?.name || "?")} ${className}`}>{(profile?.name || "?").trim()[0]?.toUpperCase()}</span>;
 }
 
 // Someone's profile: their name and picture, and the playlists they've made public.
@@ -1673,7 +1699,7 @@ export function ProfilePage({ id }: { id: string }) {
   const { data, error } = useAsync(() => (canSignIn ? publicProfile(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online, synced]);
   if (data === null) return <p className="px-8 pt-20 text-muted">There’s no Mixtape profile here any more.</p>;
   if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this profile. Check your connection and try again.</p>;
-  if (!data) return <Skeleton className="h-[300px] bg-ink/[0.04]" />;
+  if (!data) return <Skeleton className="h-[300px]" />;
   const name = data.profile.name || "Mixtape Listener";
   return (
     <div className="animate-enter px-8 pt-20">
@@ -1723,7 +1749,7 @@ export function FolderPage({ id }: { id: string }) {
   return (
     <Record
       cover={<FolderCover id={id} />}
-      fill={tint(id)}
+      fill={funBg(id)}
       name={folder.name}
       title={<NameField value={folder.name} onChange={(v) => renameFolder(id, v)} onDone={(v) => !v.trim() && renameFolder(id, "Untitled Folder")} label="Folder name" />}
       meta={`Folder · ${plural(items.length, "playlist")}`}
@@ -1780,7 +1806,7 @@ export function LocalPage() {
           {canHaveFiles && <button onClick={() => void addFolder()} className={solid}><Plus size={16} /> Add Folder…</button>}
         </div>
       ) : shown.length ? (
-        <TrackList tracks={shown} from="local" />
+        <TrackList tracks={shown} from="local" numbered />
       ) : (
         <p className="px-3 text-muted">{query.trim() ? "No songs match." : scanning ? "Reading your music…" : "No songs in these folders yet."}</p>
       )}
@@ -1820,7 +1846,7 @@ export function HistoryPage() {
         <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">History</h1>
         {rows.length > 0 && <button onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} className={`${soft} mb-2`}>Clear…</button>}
       </div>
-      {!rows.length && done && <p className="py-8 text-[15px] text-muted">Nothing played yet. Songs you play for 30 s show up here.</p>}
+      {!rows.length && done && <Empty text="Nothing played yet. Songs you play for 30 seconds show up here." action={findSongs} />}
       {days.map(({ day, rows }) => (
         <Section key={day} title={day}>
           <TrackList tracks={rows.map((r) => r.p.t)} times={rows.map((r) => r.p.at)} />
@@ -2120,7 +2146,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const yours = data ? files.filter((t) => t.artists.some((a) => a.name.toLowerCase() === data.name.toLowerCase())) : [];
   if (lost && !id) return <p title={lost} className="px-8 pt-20 text-muted">Couldn’t find {by} on YouTube Music.</p>;
   if (error && !data) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t load this artist. Go back and try again.</p>;
-  if (!data) return <Skeleton className="h-[min(60vh,540px)] bg-ink/[0.03]" />;
+  if (!data) return <Skeleton className="h-[min(60vh,540px)]" />;
   const me = { id: followed?.id ?? id, name: data.name };
   const from = libraryKey("artist", me.id);
 
@@ -2467,7 +2493,7 @@ type Extras = ReturnType<typeof useExtras>;
 
 // Romanise and Translate, on songs they apply to. Their state is a setting, so it carries to the next song.
 function LyricOptions({ extras: { can, on, to, loading, failed, retry } }: { extras: Extras }) {
-  const pill = (pressed: boolean) => `press flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${pressed ? `bg-white text-black ${loading ? "animate-pulse" : ""}` : "bg-white/15 hover:bg-white/25"}`;
+  const pill = (pressed: boolean) => `press flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${pressed ? "bg-white text-black" : "bg-white/15 hover:bg-white/25"}`;
   return (
     <>
       {failed && (on.translate || on.romanise) && (
@@ -2477,12 +2503,12 @@ function LyricOptions({ extras: { can, on, to, loading, failed, retry } }: { ext
       )}
       {can.romanise && (
         <button onClick={() => useSettings.setState({ lyricsRomanise: !on.romanise })} aria-pressed={on.romanise} title="Show the lyrics in Latin letters" className={pill(on.romanise)}>
-          <CaseSensitive size={17} /> Romanise
+          {on.romanise && loading ? <Dots /> : <CaseSensitive size={17} />} Romanise
         </button>
       )}
       {can.translate && (
         <button onClick={() => useSettings.setState({ lyricsTranslate: !on.translate })} aria-pressed={on.translate} title={`Translate to ${languageName(to)}`} className={pill(on.translate)}>
-          <Languages size={15} /> Translate
+          {on.translate && loading ? <Dots /> : <Languages size={15} />} Translate
         </button>
       )}
     </>
@@ -2908,7 +2934,7 @@ function Modal({ label, onClose, className, children }: { label: string; onClose
 
 export function Dialogs() {
   const dialog = useStore((s) => s.dialog);
-  return dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : null;
+  return dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
 }
 const closeDialog = () => useStore.setState({ dialog: undefined });
 
@@ -2921,6 +2947,66 @@ function Warning({ d }: { d: Extract<Dialog, { kind: "warn" }> }) {
         <button onClick={closeDialog} className={quiet}>Cancel</button>
         <button autoFocus onClick={() => (meantIt(), closeDialog(), d.then())} className={`${btn} bg-[#ff375f] text-white`}>{d.yes}</button>
       </div>
+    </Modal>
+  );
+}
+
+// Deleting your account, like GitHub and Apple ask for it, one screen at a time: what goes (and a copy first if
+// you want one), then proof it's you (your password, or a code sent to your email), then DELETE typed out.
+function DeleteAccount() {
+  const email = useAccount((s) => s.user?.email) ?? "";
+  const { data: user } = useAsync(() => me(), []);
+  const hasPassword = !!user?.app_metadata.providers?.includes("email");
+  const [step, setStep] = useState(0), [byCode, setByCode] = useState(false), [sent, setSent] = useState(false);
+  const [secret, setSecret] = useState(""), [typed, setTyped] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const code = byCode || (user && !hasPassword);
+  const run = (work: () => Promise<unknown>) => (setBusy(true), setError(""), work().catch((e) => setError(say(e))).finally(() => setBusy(false)));
+  const send = () => run(() => sendCode(email).then(() => (setByCode(true), setSent(true), setSecret(""))));
+  const move = (to: number) => (setError(""), setStep(to));
+  const ready = !busy && [true, code ? sent && secret.length >= 6 : secret.length > 0, typed.trim().toUpperCase() === "DELETE"][step];
+  // Proof is checked as you leave its screen, so a wrong password shows there, not after you've typed DELETE.
+  const next = () => step === 0 ? move(1) : step === 1 ? run(() => (code ? enterCode(email, secret) : signInWithPassword(email, secret)).then(() => move(2))) : run(() => deleteAccount().then(closeDialog));
+  const Icon = step === 0 ? UserX : step === 1 ? (code ? Mail : KeyRound) : Trash2;
+  return (
+    <Modal label="Delete Account" onClose={() => !busy && closeDialog()} className="w-[440px]">
+      <form onSubmit={(e) => (e.preventDefault(), ready && next())} className="p-6">
+        <div className="flex items-start justify-between">
+          <span className="grid size-10 place-items-center rounded-full bg-tomato/15 text-tomato-ink"><Icon size={19} /></span>
+          <span className="text-xs font-semibold text-muted tabular-nums">{step + 1} of 3</span>
+        </div>
+        <div key={step} className="animate-[fade_200ms_var(--ease-out)_both]">
+          {step === 0 ? (<>
+            <p className="mt-4 text-lg leading-snug font-bold">Delete your Mixtape account?</p>
+            <p className="mt-1.5 text-sm text-muted"><b className="font-semibold text-ink">This can’t be undone.</b> Everything synced with <b className="font-semibold text-ink">{email}</b> is deleted for good: your profile, your @ and your public playlists. Your library stays on this computer.</p>
+            <div className="mt-5 flex items-center gap-3 rounded-[10px] bg-ink/[0.04] px-3.5 py-2.5 shadow-[0_0_0_0.5px_rgb(128_128_128/0.3)]">
+              <Download size={16} className="shrink-0 text-muted" />
+              <span className="min-w-0 flex-1 text-[13px]">Want a copy first?</span>
+              <button type="button" onClick={() => void exportAll()} className={inline}>Download Your Data</button>
+            </div>
+          </>) : step === 1 ? (<>
+            <p className="mt-4 text-lg leading-snug font-bold">Confirm it’s you</p>
+            <p className="mt-1.5 text-sm text-muted">{code ? (sent ? <>Enter the code we sent to <b className="font-semibold text-ink">{email}</b>.</> : <>We’ll email a code to <b className="font-semibold text-ink">{email}</b>.</>) : <>Enter the password for <b className="font-semibold text-ink">{email}</b>.</>}</p>
+            <div className="mt-5 flex gap-2">
+              {code ? (<>
+                <input autoFocus={sent} inputMode="numeric" disabled={!sent} value={secret} onChange={(e) => setSecret(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder={sent ? "6-digit code" : "Send a code first"} aria-label="Code from your email" name="one-time-code" autoComplete="one-time-code" className={`${field} h-9! min-w-0 flex-1 tracking-[0.2em] disabled:opacity-50`} />
+                <button type="button" onClick={send} disabled={busy} className={`${inline} h-9!`}>{sent ? "Send Again" : "Email Me a Code"}</button>
+              </>) : (
+                <input autoFocus type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Password" aria-label="Your password" name="current-password" autoComplete="current-password" className={`${field} h-9! min-w-0 flex-1`} />
+              )}
+            </div>
+            {!code && <button type="button" onClick={send} disabled={busy} className="mt-2 text-xs font-semibold text-muted hover:text-ink hover:underline">Email me a code instead</button>}
+          </>) : (<>
+            <p className="mt-4 text-lg leading-snug font-bold">One last check</p>
+            <p className="mt-1.5 text-sm text-muted">Type <b className="font-mono font-semibold text-ink">DELETE</b> to delete <b className="font-semibold text-ink">{email}</b> for good.</p>
+            <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type DELETE to confirm" name="confirm-delete" autoComplete="off" spellCheck={false} className={`${field} mt-5 h-9! w-full font-mono uppercase`} />
+          </>)}
+        </div>
+        {error && <p className="mt-3 text-xs text-tomato-ink">{error}</p>}
+        <div className="mt-6 flex justify-end gap-2">
+          <button type="button" onClick={() => (step ? move(step - 1) : closeDialog())} disabled={busy} className={quiet}>{step ? "Back" : "Cancel"}</button>
+          {step < 2 ? <button disabled={!ready} className={`${btn} bg-ink text-paper`}>{busy ? "Checking…" : "Continue"}</button> : <button disabled={!ready} className={`${btn} bg-[#ff375f] text-white`}>{busy ? "Deleting…" : "Delete Account"}</button>}
+        </div>
+      </form>
     </Modal>
   );
 }
@@ -3084,7 +3170,7 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
           })}
         </ul>
       ) : (
-        name && !error && <span className="spinner mx-auto my-8 block size-5 text-muted" />
+        name && !error && <Loader size={20} className="mx-auto my-8 text-muted" />
       )}
       {error && <p className="px-6 pt-3 text-sm text-[#ff375f]">{error}</p>}
       <footer className="flex items-center gap-2 px-6 py-4">
@@ -3227,10 +3313,10 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
           </div>
         </div>
         <div className="mt-4">
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${looking ? "bg-ink/[0.06] text-muted" : found?.sure ? "bg-green-500/15 text-green-500" : found ? "bg-amber-500/15 text-amber-500" : "bg-ink/[0.06] text-muted"}`}>
-            {looking ? <><span className="spinner size-3.5" /> Looking it up…</> : found ? <><Music size={14} /> {found.source} · {found.sure ? "High confidence" : "Best guess"}</> : saved ? "Your saved info" : "Not found online · from the file"}
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${looking || !found ? "bg-ink/[0.06] text-muted" : `text-on-colour ${found.sure ? "bg-lime" : found.note ? "bg-butter" : "bg-tomato"}`}`}>
+            {looking ? <><Loader size={14} className="" /> Looking it up…</> : found ? <><Music size={14} /> {found.source} · {found.sure ? "Good Match" : found.note ? "Check This" : "Best Guess"}</> : saved ? "Your saved info" : "Not found online · from the file"}
           </span>
-          {!looking && found?.note && <span className="ml-2 text-sm text-amber-500">{found.note}</span>}
+          {!looking && found?.note && <span className="ml-2 text-sm text-muted">{found.note}</span>}
           {d.editing && !looking && (
             <button onClick={again} className="press ml-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">
               <RefreshCw size={14} /> Look Up Again
@@ -3285,7 +3371,7 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
           <h2 className="text-xl font-bold tracking-tight">Edit Lyrics</h2>
           <p className="truncate text-sm text-muted">{d.title} · {d.artist}</p>
         </div>
-        {found.loading && <span className="mt-0.5 inline-flex shrink-0 animate-enter items-center gap-1.5 rounded-full bg-accent-vivid [animation-delay:0.8s] px-3 py-1 text-sm font-semibold text-white shadow-sm"><span className="spinner size-3.5" /> Finding lyrics…</span>}
+        {found.loading && <span className="mt-0.5 inline-flex shrink-0 animate-enter items-center gap-1.5 rounded-full bg-accent-vivid [animation-delay:0.8s] px-3 py-1 text-sm font-semibold text-white shadow-sm"><Loader size={14} className="" /> Finding lyrics…</span>}
       </header>
       <textarea
         ref={area}
@@ -3502,27 +3588,24 @@ export async function restore(file: File) {
   }
 }
 
-// Grouped as what you'd tune, then the app itself. tint colours the icon's chip; find: extra words the search matches.
-const PANES: { group: string; id: string; tint: string; label: string; icon: LucideIcon; about: string; find: string; view: () => ReactNode }[] = [
-  { group: "Preferences", id: "playback", tint: "#ff9f0a", label: "Playback", icon: ListMusic, about: "What plays next, and when.", find: "autoplay queue resume startup crossfade headphones device", view: Playback },
-  { group: "Preferences", id: "audio", tint: "#ff375f", label: "Audio", icon: SlidersHorizontal, about: "Streaming quality, volume and the equalizer.", find: "quality data saver fetch ahead prefetch preload browsing hover normalise normalize loudness eq equalizer bass treble", view: AudioPane },
-  { group: "Preferences", id: "lyrics", tint: "#bf5af2", label: "Lyrics", icon: MicVocal, about: "Where lyrics come from and how they move.", find: "translate romanise word by word sources player bar", view: LyricsPane },
-  { group: "Preferences", id: "appearance", tint: "#0a84ff", label: "Appearance", icon: SunMoon, about: "Theme, colour and size.", find: "theme dark light colour color accent artwork motion zoom size", view: Appearance },
-  { group: "Preferences", id: "shortcuts", tint: "#8e8e93", label: "Shortcuts", icon: Command, about: "Keyboard shortcuts, and changing them.", find: "keys keyboard hotkeys", view: Shortcuts },
-  { group: "Application", id: "account", tint: "#5e5ce6", label: "Account", icon: UserRound, about: "Your profile, sync and public playlists.", find: "sign in sync profile public delete export", view: AccountPane },
-  { group: "Application", id: "linked", tint: "#30d158", label: "Linked Accounts", icon: Link2, about: "Scrobbling and your Discord status.", find: "last.fm lastfm listenbrainz discord scrobble", view: LinkedAccountsPane },
-  { group: "Application", id: "library", tint: "#ff6b3d", label: "Library", icon: LibraryBig, about: "Importing, exporting and what you’ve hidden.", find: "import export restore spotify csv local files folders hidden blocked artists", view: LibraryPane },
-  { group: "Application", id: "storage", tint: "#7d7aff", label: "Storage", icon: HardDrive, about: "What’s kept on this computer, and the room it takes.", find: "cache downloads offline space clear lyrics size disk", view: Storage },
-  { group: "Application", id: "privacy", tint: "#40c8e0", label: "Privacy", icon: LockKeyhole, about: "Your listening history, and what’s kept.", find: "private session history wrapped clear", view: Privacy },
-  ...(canHaveFiles ? [{ group: "Application", id: "startup", tint: "#34c759", label: "Startup", icon: Power, about: "Opening at login, the tray and the menu bar.", find: "login tray menu bar background close", view: Startup }] : []),
-  { group: "Application", id: "danger", tint: "#ff453a", label: "Danger Zone", icon: TriangleAlert, about: "Starting over, in part or in full. Everything asks first.", find: "reset defaults delete playlists clear library history wipe", view: DangerZone },
-  { group: "Help", id: "about", tint: "#8e8e93", label: "About", icon: Disc3, about: "The version, and what it’s built on.", find: "version licences licenses welcome github", view: About },
+// In the Design Language's order. tint is the palette colour of the icon's chip (About's is grey); find: extra words the search matches.
+const PANES: { id: string; tint: string; label: string; icon: LucideIcon; about: string; find: string; view: () => ReactNode }[] = [
+  { id: "account", tint: "lilac", label: "Account", icon: UserRound, about: "Your profile, sync and public playlists.", find: "sign in sync profile public delete export", view: AccountPane },
+  { id: "appearance", tint: "butter", label: "Appearance", icon: Sun, about: "Theme, colour and size.", find: "theme dark light colour color accent artwork motion zoom size reset", view: Appearance },
+  { id: "playback", tint: "lime", label: "Playback", icon: Play, about: "What plays next, and when.", find: "autoplay queue resume startup crossfade headphones device speed", view: Playback },
+  { id: "audio", tint: "bubblegum", label: "Audio", icon: SlidersHorizontal, about: "Streaming quality, volume and the equalizer.", find: "quality data saver fetch ahead prefetch preload browsing hover normalise normalize loudness eq equalizer bass treble", view: AudioPane },
+  { id: "lyrics", tint: "lilac", label: "Lyrics", icon: MicVocal, about: "Where lyrics come from and how they move.", find: "translate romanise word by word sources player bar", view: LyricsPane },
+  { id: "library", tint: "sky", label: "Library", icon: ListMusic, about: "Importing, exporting and what you’ve hidden.", find: "import export restore spotify csv local files folders hidden blocked artists", view: LibraryPane },
+  { id: "storage", tint: "cobalt", label: "Storage", icon: HardDrive, about: "What’s kept on this computer, and the room it takes.", find: "cache downloads offline space clear lyrics size disk", view: Storage },
+  { id: "privacy", tint: "bubblegum", label: "Privacy", icon: Shield, about: "Your listening history, and what’s kept.", find: "private session history wrapped clear crash reports", view: Privacy },
+  { id: "linked", tint: "lime", label: "Linked Accounts", icon: Link2, about: "Scrobbling and your Discord status.", find: "last.fm lastfm listenbrainz discord scrobble", view: LinkedAccountsPane },
+  ...(canHaveFiles ? [{ id: "startup", tint: "butter", label: "Startup", icon: Power, about: "Opening at login, the tray and the menu bar.", find: "login tray menu bar background close", view: Startup }] : []),
+  { id: "shortcuts", tint: "tomato", label: "Shortcuts", icon: Command, about: "Keyboard shortcuts, and changing them.", find: "keys keyboard hotkeys", view: Shortcuts },
+  { id: "about", tint: "", label: "About", icon: Info, about: "The version, and what it’s built on.", find: "version licences licenses welcome github updates", view: About },
+  { id: "danger", tint: "tomato", label: "Danger Zone", icon: TriangleAlert, about: "Starting over, in part or in full. Everything asks first.", find: "reset defaults delete playlists clear library history wipe", view: DangerZone },
 ];
 const matching = (q: string) => PANES.filter((p) => !q || `${p.label} ${p.about} ${p.find}`.toLowerCase().includes(q));
 
-const subhead = "text-[15px] font-semibold tracking-tight";
-// A group of rows on a step of tone, with lines between the rows but not around them.
-const card = "rounded-2xl bg-ink/[0.04] px-4 divide-y divide-ink/[0.07]";
 const btn = "press flex h-9 items-center gap-2 rounded-full px-4 text-sm font-semibold disabled:opacity-50";
 export const solid = `${btn} bg-ink text-paper`;
 export const quiet = `${btn} bg-ink/[0.07] hover:bg-ink/[0.12]`;
@@ -3535,7 +3618,7 @@ const Looking = createContext("");
 // matching rows lit for a few seconds. Opened at a pane (Edit Profile opens Account), it starts there.
 export function Settings() {
   const pane = useStore((s) => s.pane);
-  const [now, setNow] = useState(pane ?? PANES[0].id);
+  const [now, setNow] = useState(pane ?? "appearance");
   const [q, setQ] = useState("");
   const [lit, setLit] = useState(""); // what a search opened the pane for
   const page = useRef<HTMLDivElement>(null);
@@ -3552,56 +3635,52 @@ export function Settings() {
   const pick = (id: string) => (go(id, find), setQ(""));
   useEffect(() => void (pane && (go(pane), useStore.setState({ pane: undefined }))), [pane]);
   const { id, label, about, view: View } = PANES.find((p) => p.id === now) ?? PANES[0];
+  // Solid palette colour with a black glyph; About's is grey with an ink one.
   const chip = (p: (typeof PANES)[number]) => (
-    <span aria-hidden className="grid size-[22px] shrink-0 place-items-center rounded-[6px]" style={{ background: `color-mix(in oklab, ${p.tint} 22%, transparent)`, color: p.tint }}><p.icon size={13} strokeWidth={2.25} /></span>
+    <span aria-hidden className={`grid size-[22px] shrink-0 place-items-center rounded-[6px] ${p.tint ? "text-on-colour" : "bg-ink/[0.12] text-ink"}`} style={p.tint ? { background: `var(--color-${p.tint})` } : undefined}><p.icon size={13} strokeWidth={2.25} /></span>
   );
   return (
     <div className="absolute inset-0 flex animate-enter">
-      <nav aria-label="Settings" className="flex w-56 shrink-0 flex-col overflow-y-auto border-r border-ink/[0.06] bg-ink/[0.025] px-3 pt-16 pb-6 @max-2xl:w-48">
-        <h1 className="px-2 text-[22px] font-bold tracking-tight">Settings</h1>
-        <label className="mt-3 mb-4 flex h-8 shrink-0 items-center gap-2 rounded-lg bg-ink/[0.07] px-2.5 text-muted transition-colors focus-within:bg-ink/[0.1]">
+      <nav aria-label="Settings" className="flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-ink/[0.08] p-3 pt-8 @max-2xl:w-48">
+        <label className="mb-2 flex h-8 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] px-2.5 text-muted transition-colors hover:bg-ink/[0.1] focus-within:bg-ink/[0.1]">
           <SearchIcon size={14} aria-hidden />
           <input
             data-find
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => (e.key === "Escape" && q ? (e.stopPropagation(), setQ("")) : e.key === "Enter" && shown[0] && find && pick(shown[0].id))}
-            placeholder="Search settings" autoComplete="off"
-            aria-label="Search settings"
+            placeholder="Search Settings" autoComplete="off"
+            aria-label="Search Settings"
             className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-muted"
           />
           {q && <button onClick={() => setQ("")} aria-label="Clear Search" className="press -mr-1 grid size-5 place-items-center rounded-full hover:bg-ink/[0.1] hover:text-ink"><X size={12} /></button>}
         </label>
         {!find ? (
-          [...new Set(PANES.map((p) => p.group))].map((group) => (
-            <div key={group} className="pb-3">
-              {PANES.filter((p) => p.group === group).map((p) => (
-                <button key={p.id} onClick={() => go(p.id)} aria-current={now === p.id ? "page" : undefined} className={`flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition-colors duration-100 ${now === p.id ? "bg-accent/20" : "hover:bg-ink/[0.05]"}`}>
-                  {chip(p)} {p.label}
-                </button>
-              ))}
-            </div>
+          PANES.map((p) => (
+            <button key={p.id} onClick={() => go(p.id)} aria-current={now === p.id ? "page" : undefined} className={`flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left text-[14px] transition-colors duration-100 ${now === p.id ? "bg-ink/[0.07] font-semibold" : "hover:bg-ink/[0.04]"}`}>
+              {chip(p)} <span className="truncate">{p.label}</span>
+            </button>
           ))
         ) : shown.length ? (
           shown.map((p) => (
-            <button key={p.id} onClick={() => pick(p.id)} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-100 hover:bg-ink/[0.05]">
+            <button key={p.id} onClick={() => pick(p.id)} className="flex w-full shrink-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-100 hover:bg-ink/[0.04]">
               {chip(p)}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium">{p.label}</span>
+                <span className="block truncate text-[14px]">{p.label}</span>
                 <span className="block truncate text-[11px] text-muted">{p.about}</span>
               </span>
               <ChevronRight size={14} aria-hidden className="shrink-0 text-muted" />
             </button>
           ))
         ) : (
-          <p className="px-2 text-[13px] text-muted">No settings match “{q.trim()}”.</p>
+          <p className="px-2 pt-2 text-[13px] text-muted">Nothing found for “{q.trim()}”.</p>
         )}
       </nav>
       <div ref={page} className="min-w-0 flex-1 overflow-y-auto">
         <Looking value={find || lit}>
-          <section key={id} aria-labelledby="settings-pane" className="max-w-2xl animate-enter px-10 pt-16 pb-24 @max-2xl:px-6">
-            <h2 id="settings-pane" className={`text-[28px] font-bold tracking-tight ${id === "danger" ? "text-[#ff375f]" : ""}`}>{label}</h2>
-            <p className="mt-1 mb-8 text-[13px] text-muted">{about}</p>
+          <section key={id} aria-labelledby="settings-pane" className="sys max-w-2xl animate-enter px-8 pt-8 pb-24 @max-2xl:px-6">
+            <h2 id="settings-pane" className="font-sans text-[28px] font-extrabold tracking-[-0.02em]">{label}</h2>
+            <p className="mt-0.5 mb-6 text-[13px] text-muted">{about}</p>
             <View />
           </section>
         </Looking>
@@ -3610,101 +3689,176 @@ export function Settings() {
   );
 }
 
-// Your account: profile, sync, what's public, your data. Without one, signing in.
+// The account card: your name and picture over a drifting wall of your own covers, like the welcome (hello.tsx).
+const card = "dark relative mb-[22px] overflow-hidden rounded-[18px] bg-[#0b0b0c] text-white [color-scheme:dark] [--color-ink:#fff] [--color-muted:rgb(255_255_255/0.55)] [--color-paper:#0b0b0c] shadow-[0_18px_40px_-18px_rgb(0_0_0/0.6)]";
+const cardFade = <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-r from-[#0b0b0c] from-30% via-[#0b0b0c]/80 via-55% to-[#0b0b0c]/10" />;
+
+// Your account: who you are, sync, what's public. Without one, signing in.
 function AccountPane() {
   const { user, profile, state, synced, error } = useAccount();
   const online = useOnline();
-  const playlists = useLibrary((s) => s.playlists);
+  const playlists = useLibrary((s) => s.playlists), liked = useLibrary((s) => s.liked);
+  const mine = useMemo(() => [...new Set([...playlists.flatMap((p) => p.tracks), ...liked].map((t) => t.thumb).filter(Boolean))].slice(0, 60).map((u) => art(u, 200)!), [playlists, liked]);
   const picture = useRef<HTMLInputElement>(null);
   const choosePicture = () => pickImage(picture.current, (b) => coverFrom(b, 256).then((avatar) => setProfile({ avatar })));
-  const [deleting, setDeleting] = useState<"ask" | "busy">();
-  const [blank, setBlank] = useState<string>(); // the name field while you've emptied it: an empty name isn't saved
-  if (!canSignIn)
-    return (
-      <>
-        <p className="max-w-xl text-[13px] text-muted">Accounts aren’t set up in this copy of Mixtape, so your library stays on this computer. Everything works without one.</p>
-        <button onClick={() => void exportAll()} className={`${quiet} mt-6`}><Download size={16} /> Export Your Data</button>
-      </>
-    );
+  const [naming, setNaming] = useState<string>(); // the name while you change it: Enter or clicking away saves it, Esc puts it back
+  const keepName = useRef(false); // Esc: the blur that follows doesn't save
+  const saveName = () => (!keepName.current && naming?.trim() && naming.trim() !== profile?.name && setProfile({ name: naming.trim() }), (keepName.current = false), setNaming(undefined));
+  if (!canSignIn) return <Group footer="Accounts aren’t set up in this copy of Mixtape, so your library stays on this computer. Everything works without one. Download Your Data is in Privacy." />;
   if (!user)
     return (
       <>
-        <h2 className="text-xl font-bold tracking-tight">Sign in</h2>
-        <p className="mt-1 mb-6 max-w-md text-[13px] text-muted">Your library, playlists and lyrics, the same on every computer you use. Everything works without an account too.</p>
+        <div className={`${card} h-[220px]`}>
+          <Wall mine={mine} />
+          {cardFade}
+          <div className="relative flex h-full max-w-[340px] flex-col justify-end p-7">
+            <h2 className="font-sans text-[40px] leading-[0.9] font-black tracking-[-0.05em]">Your music, everywhere.</h2>
+            <p className="mt-3 text-[13px] text-white/60">Your library, playlists and lyrics, the same on every computer. Everything works without an account too.</p>
+          </div>
+        </div>
         <SignIn />
       </>
     );
   const status = !online ? "You’re offline. Changes sync when you’re back." : state === "syncing" ? "Syncing…" : state === "error" ? `Couldn’t sync: ${error}` : synced ? `Up to date. Last synced ${ago(synced).toLowerCase()}` : "Not synced yet";
+  const dot = !online ? "bg-muted" : state === "syncing" ? "animate-pulse bg-accent" : state === "error" ? "bg-tomato-ink" : "bg-[#30d158]";
+  const leave = () => void unsynced().then((left) => (left ? warn("Sign out before your changes sync?", "Sign Out", () => void signOut().catch(report), `Your latest changes haven’t reached your account${navigator.onLine ? "" : " because you’re offline"}. Signing out clears them from ${inApp ? "this computer" : "this browser"}.`) : signOut())).catch(report);
+  const shared = playlists.filter((p) => p.public).length;
   return (
     <>
-      <div className="flex items-center gap-5">
-        <button
-          onClick={() => (profile?.avatar ? popup([{ text: "Choose Picture…", icon: ImagePlus, action: choosePicture }, { text: "Remove Picture", icon: ImageOff, action: () => warn("Remove your picture?", "Remove", () => setProfile({ avatar: undefined })) }]) : choosePicture())}
-          aria-label="Change Picture"
-          title="Change Picture"
-          className="press group/avatar relative rounded-full"
-        >
-          <Avatar profile={profile} className="size-14 text-2xl" />
-          <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover/avatar:opacity-100"><ImagePlus size={22} /></span>
-        </button>
-        <input ref={picture} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0], 256).then((avatar) => setProfile({ avatar }), report), (e.target.value = ""))} />
-        <div className="min-w-0 flex-1">
-          <input value={blank ?? profile?.name ?? ""} onChange={(e) => (e.target.value.trim() ? (setBlank(undefined), setProfile({ name: e.target.value })) : setBlank(e.target.value))} onBlur={() => setBlank(undefined)} placeholder="Your name" aria-label="Your name" name="profile-name" autoComplete="off" className="room w-full bg-transparent text-xl font-bold tracking-tight outline-none placeholder:text-muted" />
-          <div className="truncate text-[13px] text-muted">{profile?.handle && `@${profile.handle} · `}{user.email}</div>
-        </div>
-      </div>
-      <div className={`${card} mt-6`}>
-        <HandleRow />
-        <Row label="Library Sync" detail={status}>
-          <button onClick={() => void syncNow()} disabled={state === "syncing" || !online} className={quiet}>Sync Now</button>
-        </Row>
-        <Row label="Your Profile" detail="Your name, picture and public playlists, for anyone with the link">
-          <div className="flex gap-2">
-            <button onClick={() => open({ name: "profile", id: user.id })} className={quiet}>View</button>
-            <button onClick={() => copyLink(profileLink())} className={quiet}><Link size={16} /> Copy Link</button>
-          </div>
-        </Row>
-      </div>
-      <section className="mt-8">
-        <h3 className={`${subhead} mb-1`}>Public Playlists</h3>
-        <p className="mb-3 text-xs text-muted">Anyone with a public playlist’s link can see it and play it, and it shows on your profile.</p>
-        {playlists.length ? (
-          <div className={card}>
-            {playlists.map((p) => (
-              <div key={p.id} className="flex h-14 items-center gap-3">
-                <div className="size-10 shrink-0 overflow-hidden rounded-lg"><PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} small /></div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-semibold">{p.name}</div>
-                  <div className="truncate text-xs text-muted">{count(p.tracks.length)}</div>
-                </div>
-                {p.public && <button onClick={() => copyLink(playlistLink(p.id))} aria-label={`Copy Link to ${p.name}`} title="Copy Link" className="press grid size-9 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><Link size={16} /></button>}
-                <Switch label={`${p.name} is public`} on={!!p.public} onChange={(on) => setPublic(p.id, on)} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-[13px] text-muted">Playlists you make show here.</p>
-        )}
-      </section>
-      <section className="mt-8">
-        <h3 className={`${subhead} mb-3`}>Your Data</h3>
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => void exportAll()} className={quiet}><Download size={16} /> Export Your Data</button>
-          <button onClick={() => void unsynced().then((left) => (left ? warn("Sign out before your changes sync?", "Sign Out", () => void signOut().catch(report), `Your latest changes haven’t reached your account${navigator.onLine ? "" : " because you’re offline"}. Signing out clears them from ${inApp ? "this computer" : "this browser"}.`) : signOut())).catch(report)} className={quiet}>Sign Out</button>
-          <button onClick={() => setDeleting("ask")} className={`${quiet} text-[#ff375f]`}>Delete Account…</button>
-        </div>
-        {deleting && (
-          <div ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })} role="alertdialog" aria-label="Delete Account" className="mt-4 max-w-xl animate-enter rounded-2xl bg-[#ff375f]/10 p-5">
-            <p className="font-semibold">Delete your Mixtape account?</p>
-            <p className="mt-1 text-sm text-muted">Everything synced with it is deleted for good, and your public playlists and profile go with it. Your library stays on this computer.</p>
-            <div className="mt-4 flex gap-2">
-              <button onClick={() => (setDeleting("busy"), void deleteAccount().catch((e) => (setDeleting(undefined), report(e))))} disabled={deleting === "busy"} className={`${btn} bg-[#ff375f] text-white`}>{deleting === "busy" ? "Deleting…" : "Delete Account"}</button>
-              <button onClick={() => setDeleting(undefined)} className={quiet}>Cancel</button>
+      <div className={card}>
+        <Wall mine={mine} />
+        {cardFade}
+        <button onClick={leave} className="press absolute top-4 right-4 z-10 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white/70 backdrop-blur-md transition-colors hover:bg-white/10 hover:text-white"><LogOut size={13} />Sign Out</button>
+        <div className="relative max-w-[400px] p-7">
+          <div className="flex items-center gap-5">
+            <button
+              onClick={() => (profile?.avatar ? popup([{ text: "Choose Picture…", icon: ImagePlus, action: choosePicture }, { text: "Remove Picture", icon: ImageOff, action: () => warn("Remove your picture?", "Remove", () => setProfile({ avatar: undefined })) }]) : choosePicture())}
+              aria-label="Change Picture"
+              title="Change Picture"
+              className="press group/avatar relative shrink-0 rounded-full shadow-[0_10px_30px_-8px_rgb(0_0_0/0.8)]"
+            >
+              <Avatar profile={profile} className="size-[84px] text-4xl" />
+              <span className="absolute inset-0 grid place-items-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover/avatar:opacity-100"><ImagePlus size={22} /></span>
+            </button>
+            <input ref={picture} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0], 256).then((avatar) => setProfile({ avatar }), report), (e.target.value = ""))} />
+            <div className="min-w-0 flex-1">
+              {/* Your name, with a pencil beside it that says it can change. Clicking either makes it a field. */}
+              {naming === undefined ? (
+                <button onClick={() => setNaming(profile?.name ?? "")} title="Change Name" className="group/name -ml-1.5 flex max-w-full items-center gap-2 rounded-lg px-1.5 text-left">
+                  <span className={`truncate font-sans text-[34px] leading-[1.1] font-black tracking-[-0.05em] ${profile?.name ? "" : "text-white/40"}`}>{profile?.name || "Add Your Name"}</span>
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-white/10 text-white/70 transition-colors group-hover/name:bg-white/20 group-hover/name:text-white"><Pencil size={13} strokeWidth={2.25} /></span>
+                </button>
+              ) : (
+                <input autoFocus onFocus={(e) => e.target.select()} value={naming} onChange={(e) => setNaming(e.target.value)} onBlur={saveName} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" && (e.stopPropagation(), (keepName.current = true), e.currentTarget.blur()))} maxLength={40} placeholder="Your name" aria-label="Your name" name="profile-name" autoComplete="off" className="-ml-1.5 w-full rounded-lg bg-white/[0.08] px-1.5 font-sans text-[34px] leading-[1.1] font-black tracking-[-0.05em] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)] outline-none placeholder:text-white/40" />
+              )}
+              <p className="truncate text-[13px] text-white/60">{profile?.handle && `@${profile.handle} · `}{user.email}</p>
             </div>
           </div>
-        )}
-      </section>
+          <p className="mt-5 flex gap-4 text-[13px] text-white/60 tabular-nums">
+            <span><b className="font-bold text-white">{liked.length.toLocaleString()}</b> liked</span>
+            <span><b className="font-bold text-white">{playlists.length}</b> {playlists.length === 1 ? "playlist" : "playlists"}</span>
+            <span><b className="font-bold text-white">{shared}</b> public</span>
+          </p>
+          <div className="mt-4 flex items-center gap-4">
+            <button onClick={() => open({ name: "profile", id: user.id })} className="press h-9 rounded-full bg-white px-5 text-[13px] font-bold text-black">View Profile</button>
+            <button onClick={() => copyLink(profileLink())} className="press flex items-center gap-1.5 text-[13px] font-semibold text-white/70 hover:text-white"><Link size={14} />Copy Link</button>
+          </div>
+        </div>
+      </div>
+      <Group>
+        <HandleRow />
+        <Row icon={Cloud} label="Library Sync" detail={<span className="flex items-center gap-1.5"><span className={`size-1.5 shrink-0 rounded-full ${dot}`} />{status}</span>}><button onClick={() => void syncNow()} disabled={state === "syncing" || !online} className={inline}>Sync Now</button></Row>
+      </Group>
+      <SignInGroup />
+      <PublicPlaylists />
+      <Group footer="Your library stays on this computer. Download Your Data is in Privacy.">
+        <Action kind="danger" icon={UserX} label="Delete Account…" onClick={askDeleteAccount} />
+      </Group>
     </>
+  );
+}
+
+// How you sign in: your email and password, changed here, and the services you sign in with. A new email
+// takes once you open the link sent to it; a new password may need a code from your inbox first.
+function SignInGroup() {
+  const email = useAccount((s) => s.user?.email);
+  const [edit, setEdit] = useState<"email" | "password">();
+  const [value, setValue] = useState(""), [code, setCode] = useState<string>(), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [asked, setAsked] = useState(0); // looks again after an email change, for the one waiting to be confirmed
+  const { data: user } = useAsync(() => me(), [email, asked]);
+  const providers = user?.app_metadata.providers ?? [];
+  const password = providers.includes("email");
+  const others = providers.filter((p) => p !== "email").map((p) => p[0].toUpperCase() + p.slice(1));
+  const start = (what: typeof edit) => (setEdit(what), setValue(""), setCode(undefined), setError(""));
+  const run = (work: () => Promise<unknown>) => (setBusy(true), setError(""), work().catch((e) => setError(say(e))).finally(() => setBusy(false)));
+  const save = () =>
+    edit === "email"
+      ? run(() => changeEmail(value.trim()).then(() => (start(undefined), setAsked((a) => a + 1), notify({ text: "Check Your Email", detail: `Open the link sent to ${value.trim()} to finish` }))))
+      : run(() => changePassword(value, code).then((r) => (r === "code" ? setCode("") : (start(undefined), notify({ text: password ? "Password Changed" : "Password Added", detail: "Use it next time you sign in" })))));
+  const ok = !busy && (edit === "email" ? /\S+@\S+\.\S+/.test(value) && value.trim() !== email : value.length >= 8 && (code === undefined || code.length >= 6));
+  const editor = edit && (
+    <form key="edit" onSubmit={(e) => (e.preventDefault(), ok && save())} className="animate-enter py-3">
+      <div className="flex items-center gap-2">
+        {code === undefined ? (
+          edit === "email"
+            ? <input autoFocus type="email" value={value} onChange={(e) => setValue(e.target.value)} placeholder="New email" aria-label="New email" name="new-email" autoComplete="email" className={`${field} min-w-0 flex-1`} />
+            : <input autoFocus type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder="New password, 8 characters or more" aria-label="New password" name="new-password" autoComplete="new-password" className={`${field} min-w-0 flex-1`} />
+        ) : (
+          <input autoFocus inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="Code from your email" aria-label="Code from your email" name="one-time-code" autoComplete="one-time-code" className={`${field} min-w-0 flex-1 tracking-[0.2em]`} />
+        )}
+        <button type="button" onClick={() => start(undefined)} className={inline}>Cancel</button>
+        <button disabled={!ok} className={commit}>{busy ? "Saving…" : edit === "email" ? "Send Link" : code === undefined ? "Save" : "Confirm"}</button>
+      </div>
+      <p className={`mt-1.5 pl-0.5 text-xs ${error ? "text-tomato-ink" : "text-muted"}`}>{error || (code !== undefined ? `For your security, enter the code we just sent to ${email}.` : edit === "email" ? "We’ll send a link to the new address. Your email changes once you open it." : "You’ll stay signed in here.")}</p>
+    </form>
+  );
+  return (
+    <Group title="Sign-in & Security">
+      <Row icon={Mail} label="Email" detail={user?.new_email ? `Waiting for you to confirm ${user.new_email}` : email}>{edit !== "email" && <button onClick={() => start("email")} className={inline}>Change</button>}</Row>
+      {edit === "email" && editor}
+      <Row icon={KeyRound} label="Password" detail={password ? "For signing in with your email" : `You sign in with ${others.join(" or ") || "a link"}. Add one to sign in with your email too`}>{edit !== "password" && <button onClick={() => start("password")} className={inline}>{password ? "Change" : "Add"}</button>}</Row>
+      {edit === "password" && editor}
+      {others.length > 0 && <Row icon={ShieldCheck} label="Signed In With" detail="The accounts you can sign in to Mixtape with"><span className={shown}>{[...others, ...(password ? ["Email"] : [])].join(", ")}</span></Row>}
+    </Group>
+  );
+}
+
+const askDeleteAccount = () => useStore.setState({ dialog: { kind: "delete" } });
+
+// Which playlists are public, as covers: click one to share it or make it private again. Right-click a public one for its link.
+function PublicPlaylists() {
+  const playlists = useLibrary((s) => s.playlists);
+  const [open, setOpen] = useState(false);
+  const shared = playlists.filter((p) => p.public);
+  if (!playlists.length) return <Group title="Public Playlists" footer="Playlists you make show here, to share when you like." />;
+  return (
+    <Group title="Public Playlists" footer="Anyone with a public playlist’s link can play it, and it shows on your profile. A playlist’s ••• menu does this too.">
+      <Row
+        lead={
+          <span className="flex shrink-0 -space-x-4">
+            {shared.length ? shared.slice(0, 3).map((p) => <span key={p.id} className="block size-8 overflow-hidden rounded-md shadow-[0_0_0_2px_var(--color-paper)]"><PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} small /></span>) : <span className="grid size-8 place-items-center rounded-md bg-ink/[0.07] text-muted"><Globe size={15} /></span>}
+          </span>
+        }
+        label={shared.length ? `${shared.length} of ${playlists.length} public` : "All private"}
+        detail={shared.length ? shared.map((p) => p.name).join(", ") : "Only you can see your playlists"}
+      >
+        <button onClick={() => setOpen(!open)} aria-expanded={open} className={inline}>{open ? "Done" : "Choose"}</button>
+      </Row>
+      {open && (
+        <div className="grid animate-enter grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-x-3 gap-y-4 py-4">
+          {playlists.map((p) => (
+            <button key={p.id} onClick={() => setPublic(p.id, !p.public)} onContextMenu={(e) => p.public && (e.preventDefault(), popup([{ text: "Copy Link", icon: Link, action: () => copyLink(playlistLink(p.id)) }]))} aria-pressed={!!p.public} title={p.public ? "Public. Click to make private" : "Private. Click to make public"} className="press group/pl min-w-0 text-left">
+              <span className={`relative block aspect-square overflow-hidden rounded-lg transition-[opacity,box-shadow] duration-200 ${p.public ? "shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--color-accent)]" : "opacity-55 group-hover/pl:opacity-90"}`}>
+                <PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} small />
+                {p.public && <span className="absolute right-1.5 bottom-1.5 grid size-5 animate-enter place-items-center rounded-full bg-accent text-on-colour"><Globe size={12} strokeWidth={2.5} /></span>}
+              </span>
+              <span className="mt-1.5 block truncate text-xs font-medium">{p.name}</span>
+              <span className="block text-[11px] text-muted">{p.public ? "Public" : "Private"}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Group>
   );
 }
 
@@ -3719,16 +3873,14 @@ function HandleRow() {
   const [busy, setBusy] = useState(false);
   const ok = changed && handle.length >= 3 && free !== false && !busy;
   const save = () => (setBusy(true), claimHandle(handle).then(() => notify({ text: "Username Saved", detail: `You’re @${handle}` }), report).finally(() => setBusy(false)));
-  const detail = !changed ? (mine ? "Shows on your profile, next to your name" : "Pick one to show on your profile") : handle.length < 3 ? "At least 3 letters or numbers" : free === false ? <span className="text-[#ff375f]">Someone already has that one</span> : free ? "It’s yours" : "Checking…";
+  const detail = !changed ? (mine ? "Shows on your profile, next to your name" : "Pick one to show on your profile") : handle.length < 3 ? "At least 3 letters or numbers" : free === false ? <span className="text-tomato-ink">Someone already has that one</span> : free ? "It’s yours" : "Checking…";
   return (
-    <Row label="Username" detail={detail}>
-      <div className="flex gap-2">
-        <span className="relative">
-          <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm text-muted">@</span>
-          <input value={handle} onChange={(e) => setHandle(cleanHandle(e.target.value))} onKeyDown={(e) => e.key === "Enter" && ok && save()} placeholder="username" aria-label="Username" name="username" autoComplete="off" spellCheck={false} className="h-9 w-44 rounded-full bg-ink/[0.07] pr-3.5 pl-7 text-sm outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent" />
-        </span>
-        <button onClick={save} disabled={!ok} className={solid}>{busy ? "Saving…" : "Save"}</button>
-      </div>
+    <Row icon={AtSign} label="Username" detail={detail}>
+      <span className="relative">
+        <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[13px] text-muted">@</span>
+        <input value={handle} onChange={(e) => setHandle(cleanHandle(e.target.value))} onKeyDown={(e) => e.key === "Enter" && ok && save()} placeholder="username" aria-label="Username" name="username" autoComplete="off" spellCheck={false} className={`${field} w-40 pl-6`} />
+      </span>
+      {changed && <button onClick={save} disabled={!ok} className={commit}>{busy ? "Saving…" : "Save"}</button>}
     </Row>
   );
 }
@@ -3745,35 +3897,39 @@ function LinkedAccountsPane() {
   };
   const linkBrainz = () => token && (set({ listenBrainzToken: token }), setToken(""), notify({ text: "Connected to ListenBrainz" }));
   return (
-    <div className={card}>
-      <Row label="Last.fm" detail={lastfmSessionKey ? `Scrobbling as ${lastfmUsername}` : lastfm.error ?? (lastfm.token ? "Allow Mixtape in your browser, then come back and click Done" : "Scrobble what you play to Last.fm")}>
-        {lastfmSessionKey ? (
-          <button onClick={lastfmSignOut} className={quiet}>Disconnect</button>
-        ) : lastfm.token ? (
-          <div className="flex gap-2">
-            <button onClick={() => setLastfm({})} className={quiet}>Cancel</button>
-            <button onClick={() => step(() => lastfmAuthFinish(lastfm.token!).then(() => undefined))} disabled={lastfm.busy} className={solid}>Done</button>
-          </div>
-        ) : (
-          <button onClick={() => step(lastfmAuthStart)} disabled={lastfm.busy} className={quiet}>Connect…</button>
-        )}
-      </Row>
-      <Row label="ListenBrainz" detail={listenBrainzToken ? "Scrobbling to ListenBrainz" : "Paste your user token from listenbrainz.org/settings"}>
-        {listenBrainzToken ? (
-          <button onClick={() => set({ listenBrainzToken: "" })} className={quiet}>Disconnect</button>
-        ) : (
-          <div className="flex gap-2">
-            <input type="text" autoComplete="off" data-1p-ignore data-lpignore="true" value={token} onChange={(e) => setToken(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && linkBrainz()} placeholder="User token" aria-label="ListenBrainz user token" className="w-48 [-webkit-text-security:disc] rounded-full bg-ink/[0.07] px-3.5 text-sm outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent" />
-            <button onClick={linkBrainz} disabled={!token} className={solid}>Connect</button>
-          </div>
-        )}
-      </Row>
-      {canHaveFiles && (
-        <Row label="Discord" detail="Show what you’re playing as your Discord status">
-          <Switch label="Discord status" on={discordRpc} onChange={(on) => (set({ discordRpc: on }), on || clearDiscordRpc())} />
+    <>
+      <Group title="Last.fm" footer="Connect your Last.fm account to scrobble what you play.">
+        <Row icon={Radio} label="Account" detail={lastfmSessionKey ? `Scrobbling as ${lastfmUsername}` : lastfm.error ?? (lastfm.token ? "Allow Mixtape in your browser, then come back and click Done" : "Not connected")}>
+          {lastfmSessionKey ? (
+            <button onClick={lastfmSignOut} className={inline}>Disconnect</button>
+          ) : lastfm.token ? (
+            <>
+              <button onClick={() => setLastfm({})} className={inline}>Cancel</button>
+              <button onClick={() => step(() => lastfmAuthFinish(lastfm.token!).then(() => undefined))} disabled={lastfm.busy} className={commit}>Done</button>
+            </>
+          ) : (
+            <button onClick={() => step(lastfmAuthStart)} disabled={lastfm.busy} className={inline}>Connect…</button>
+          )}
         </Row>
+      </Group>
+      <Group title="ListenBrainz" footer="Paste your user token from listenbrainz.org/settings to scrobble there too.">
+        <Row icon={Ear} label="Account" detail={listenBrainzToken ? "Scrobbling to ListenBrainz" : "Not connected"}>
+          {listenBrainzToken ? (
+            <button onClick={() => set({ listenBrainzToken: "" })} className={inline}>Disconnect</button>
+          ) : (
+            <>
+              <input type="text" autoComplete="off" data-1p-ignore data-lpignore="true" value={token} onChange={(e) => setToken(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && linkBrainz()} placeholder="User token" aria-label="ListenBrainz user token" className={`${field} w-44 [-webkit-text-security:disc]`} />
+              <button onClick={linkBrainz} disabled={!token} className={commit}>Connect</button>
+            </>
+          )}
+        </Row>
+      </Group>
+      {canHaveFiles && (
+        <Group title="Discord">
+          <Toggle icon={Headphones} label="Show What I’m Listening To" detail="The song you’re playing shows as your Discord status" on={discordRpc} onChange={(on) => (set({ discordRpc: on }), on || clearDiscordRpc())} />
+        </Group>
       )}
-    </div>
+    </>
   );
 }
 
@@ -3782,133 +3938,286 @@ function Appearance() {
   const set = useSettings.setState;
   return (
     <>
-      <Group title="Theme" about="Choose the overall appearance of the app.">
-        <Choice label="System" on={theme === "system"} onPick={() => set({ theme: "system" })}><Mini scheme="light" /><Mini scheme="dark" /></Choice>
-        <Choice label="Light" on={theme === "light"} onPick={() => set({ theme: "light" })}><Mini scheme="light" /></Choice>
-        <Choice label="Dark" on={theme === "dark"} onPick={() => set({ theme: "dark" })}><Mini scheme="dark" /></Choice>
+      <Group title="Theme">
+        <Looks label="Theme" cols="grid-cols-3">
+          <Look label="System" on={theme === "system"} onPick={() => set({ theme: "system" })}><Mini scheme="light" /><div className="absolute inset-0 [clip-path:polygon(58%_0,100%_0,100%_100%,42%_100%)]"><Mini scheme="dark" /></div></Look>
+          <Look label="Light" on={theme === "light"} onPick={() => set({ theme: "light" })}><Mini scheme="light" /></Look>
+          <Look label="Dark" on={theme === "dark"} onPick={() => set({ theme: "dark" })}><Mini scheme="dark" /></Look>
+        </Looks>
       </Group>
-      <Group title="Colour" about="Where the highlight colour comes from.">
-        <Choice label="From Artwork" on={artworkAccent} onPick={() => set({ artworkAccent: true })}><Mini tint="#ff8a3d" /></Choice>
-        <Choice label="Mixtape Orange" on={!artworkAccent} onPick={() => set({ artworkAccent: false })}><Mini tint="#ff6b00" /></Choice>
+      <Group title="Accent Colour" footer="The accent colours Play, the playing song, and Shuffle and Repeat when they’re on. The logo stays orange either way.">
+        <Looks label="Accent Colour" cols="grid-cols-2">
+          <Look label="Mixtape Orange" on={!artworkAccent} onPick={() => set({ artworkAccent: false })}><Mini /></Look>
+          <Look label="From Artwork" on={artworkAccent} onPick={() => set({ artworkAccent: true })}><Mini tint="var(--color-cobalt)" cover="linear-gradient(135deg, var(--color-sky), var(--color-cobalt))" /></Look>
+        </Looks>
       </Group>
-      <div className={card}>
-        <Row label="Reduce Motion" detail={reduceMotion ? "Things fade in place instead of sliding" : "Follows the system’s Reduce Motion"}>
-          <Switch label="Reduce Motion" on={reduceMotion} onChange={(reduceMotion) => set({ reduceMotion })} />
-        </Row>
-        {canHaveFiles && (
-          <Row label="Size" detail="Makes everything in the window bigger or smaller">
-            <Segments label="Size" value={zoom} onPick={(zoom) => set({ zoom })} options={ZOOMS.map((z) => [z, `${Math.round(z * 100)}%`])} />
-          </Row>
-        )}
-      </div>
+      <Group title="Interface">
+        <Toggle icon={WandSparkles} label="Reduce Motion" detail="Things fade in place instead of sliding. Off, Mixtape follows the system’s setting" on={reduceMotion} onChange={(reduceMotion) => set({ reduceMotion })} />
+        {canHaveFiles && <Pick icon={ZoomIn} label="Size" detail="Makes everything in the window bigger or smaller" value={zoom} options={ZOOMS.map((z) => [z, `${Math.round(z * 100)}%`])} onPick={(zoom) => set({ zoom })} />}
+      </Group>
     </>
   );
 }
 
 const fill = (v: number, min: number, max: number) => ({ "--p": `${((v - min) / (max - min)) * 100}%` }) as CSSProperties;
 
-function Row({ label, detail, children }: { label: string; detail: ReactNode; children: ReactNode }) {
+// Old Mixtape's settings, made for here: a small grey title, a card of rows, and a note under it.
+function Group({ title, footer, children }: { title?: string; footer?: ReactNode; children?: ReactNode }) {
+  const rows = Children.toArray(children);
+  return (
+    <section className="mb-[22px]">
+      {title && <h3 className="mb-2 pl-1 text-[15px] font-semibold tracking-tight">{title}</h3>}
+      {rows.length > 0 && <div className="divide-y divide-ink/[0.08] rounded-[10px] bg-ink/[0.04] px-3.5 shadow-[0_0_0_0.5px_rgb(128_128_128/0.3)]">{rows}</div>}
+      {footer && <p className="mt-1.5 max-w-xl pl-1 text-xs leading-relaxed text-muted">{footer}</p>}
+    </section>
+  );
+}
+
+type RowProps = { icon?: LucideIcon; lead?: ReactNode; label: string; detail?: ReactNode; tone?: string };
+const shown = "text-[13px] text-muted tabular-nums"; // a value at the end of a row
+// Settings' buttons and fields: small raised keys, white with a hairline edge and a faint shadow, sitting on the
+// grey card like System Settings' and Linear's. Never an orange-tinted pill (the Design Language bans those, as
+// it did on toasts). The one that commits is solid ink.
+const raised = "bg-[color:light-dark(#fff,rgb(255_255_255/0.08))] shadow-[0_0_0_0.5px_rgb(128_128_128/0.4),0_1px_2px_rgb(0_0_0/0.08)]";
+const inline = `press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[13px] font-semibold text-ink ${raised} transition-colors hover:bg-[color:light-dark(#f5f5f5,rgb(255_255_255/0.13))] disabled:opacity-40`;
+const commit = "press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] bg-ink px-2.5 text-[13px] font-semibold text-paper transition-opacity hover:opacity-85 disabled:opacity-30";
+const field = "h-7 rounded-[7px] bg-[color:light-dark(#fff,rgb(0_0_0/0.25))] px-2.5 text-[13px] shadow-[inset_0_0_0_0.5px_rgb(128_128_128/0.5)] outline-none transition-shadow placeholder:text-muted focus:shadow-[inset_0_0_0_1px_var(--color-ink),0_0_0_3px_rgb(128_128_128/0.18)]";
+
+// A grey glyph, the name with a line under it, and its control at the end. When the pane is too narrow
+// for both, the control drops below the name instead of squeezing it to a word a line.
+function Row({ icon: Icon, lead, label, detail, tone = "", children }: RowProps & { children?: ReactNode }) {
   const looking = useContext(Looking);
   return (
-    // When the pane is too narrow for both, the control drops below its label instead of squeezing it to a word a line.
-    <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
-      <div className="min-w-48 flex-1">
-        <div className={`text-[13px] font-semibold transition-colors ${looking && label.toLowerCase().includes(looking) ? "text-accent" : ""}`}>{label}</div>
-        <div className="text-xs text-muted">{detail}</div>
+    <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
+      {(Icon || lead) && <span aria-hidden className={`grid min-w-6 shrink-0 place-items-center ${tone || "text-muted"}`}>{lead ?? (Icon && <Icon size={16} />)}</span>}
+      <div className="min-w-40 flex-1">
+        <div className={`truncate text-[14px] font-[500] transition-colors ${looking && label.toLowerCase().includes(looking) ? "text-brand-ink" : tone}`}>{label}</div>
+        {detail && <div className="mt-px text-xs leading-snug text-muted">{detail}</div>}
       </div>
       {children}
     </div>
   );
 }
 
-function Playback() {
-  const { crossfade, autoplay, resumeQueue, pauseOnDevice, speed } = useSettings();
-  const set = useSettings.setState;
+// A row you click. As in old Mixtape, orange does something, red can't be taken back, and grey goes
+// somewhere: a chevron to a page, an arrow to the web.
+function Action({ kind = "action", go, onClick, disabled, children, ...row }: RowProps & { kind?: "action" | "plain" | "danger"; go?: "page" | "web"; onClick: () => void; disabled?: boolean; children?: ReactNode }) {
+  const Go = go === "web" ? ArrowUpRight : ChevronRight;
   return (
-    <div className={card}>
-      <Row label="Autoplay" detail={autoplay ? "When the queue runs out, similar songs keep playing" : "Music stops when the queue runs out"}>
-        <Switch label="Autoplay" on={autoplay} onChange={(autoplay) => set({ autoplay })} />
+    <button onClick={onClick} disabled={disabled} className="block w-full text-left transition-opacity duration-100 active:opacity-60 disabled:opacity-50">
+      <Row {...row} tone={kind === "action" ? "text-brand-ink" : kind === "danger" ? "text-tomato-ink" : ""}>
+        {children}
+        {go && <Go size={15} aria-hidden className="text-muted" />}
       </Row>
-      <Row label="On Launch" detail={resumeQueue ? "Your last queue is back, paused where you left it" : "The queue starts empty"}>
-        <Segments label="On Launch" value={resumeQueue ? "resume" : "empty"} onPick={(v) => set({ resumeQueue: v === "resume" })} options={[["resume", "Resume Queue"], ["empty", "Start Empty"]]} />
-      </Row>
-      <Row label="Pause When Headphones Disconnect" detail="Pauses when an audio device is plugged in or out">
-        <Switch label="Pause When Headphones Disconnect" on={pauseOnDevice} onChange={(pauseOnDevice) => set({ pauseOnDevice })} />
-      </Row>
-      <Row label="Crossfade" detail={crossfade ? "Songs fade into each other" : "Off: songs play back to back with no gap"}>
-        <div className="flex items-center gap-3">
-          <input type="range" aria-label="Crossfade" min={0} max={12} step={1} value={crossfade} onChange={(e) => set({ crossfade: +e.target.value })} style={fill(crossfade, 0, 12)} className="w-36" />
-          <span className="w-10 text-right text-xs tabular-nums">{crossfade ? `${crossfade} s` : "Off"}</span>
+    </button>
+  );
+}
+
+function Toggle({ on, onChange, ...row }: RowProps & { on: boolean; onChange: (on: boolean) => void }) {
+  return <Row {...row}><Switch label={row.label} on={on} onChange={onChange} /></Row>;
+}
+
+// A pop-up menu at the end of the row.
+function Choose<T extends string>({ value, options, onPick, ...row }: RowProps & { value: T; options: readonly (readonly [T, string])[]; onPick: (v: T) => void }) {
+  return <Row {...row}><Picker label={row.label} value={value} options={options} onPick={onPick} className="h-7 rounded-[7px] bg-[color:light-dark(#fff,rgb(255_255_255/0.08))]! pr-1.5 pl-2.5 text-[13px]! shadow-[0_0_0_0.5px_rgb(128_128_128/0.4),0_1px_2px_rgb(0_0_0/0.08)] hover:bg-[color:light-dark(#f5f5f5,rgb(255_255_255/0.13))]!" /></Row>;
+}
+
+// Two to four short choices: all of them in view, the picked one under a sliding thumb.
+function Pick<T extends string | number>({ value, options, onPick, ...row }: RowProps & { value: T; options: [T, string][]; onPick: (v: T) => void }) {
+  return <Row {...row}><Segments label={row.label} value={value} options={options} onPick={onPick} square /></Row>;
+}
+
+// Choices shown as pictures of what they look like, the picked one ringed and ticked.
+const Looks = ({ label, cols, children }: { label: string; cols: string; children: ReactNode }) => <div role="radiogroup" aria-label={label} className={`grid gap-3 py-3.5 ${cols}`}>{children}</div>;
+function Look({ label, on, onPick, shape = "aspect-[16/10]", children }: { label: string; on: boolean; onPick: () => void; shape?: string; children: ReactNode }) {
+  return (
+    <button role="radio" aria-checked={on} onClick={onPick} className="press group min-w-0">
+      <div className={`relative overflow-hidden rounded-[9px] transition-shadow duration-150 ${shape} ${on ? "shadow-[0_0_0_2px_var(--color-ink)]" : "shadow-[0_0_0_1px_rgb(128_128_128/0.25)] group-hover:shadow-[0_0_0_1px_rgb(128_128_128/0.6)]"}`}>
+        {children}
+        <span className={`absolute right-1.5 bottom-1.5 grid size-[18px] place-items-center rounded-full bg-ink text-paper shadow-sm transition-[opacity,scale] duration-150 ease-out ${on ? "" : "scale-50 opacity-0"}`}><Check size={11} strokeWidth={3.5} /></span>
+      </div>
+      <div className={`mt-2 truncate text-[13px] ${on ? "font-semibold" : "text-muted"}`}>{label}</div>
+    </button>
+  );
+}
+
+// Mixtape in miniature: the rail, a playlist with its cover, bold title and Play, and the player bar.
+// Its greys are light-dark(), so a color-scheme here repaints it; tint stands in for the accent.
+function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(135deg, var(--color-lilac), var(--color-bubblegum))" }: { scheme?: "light" | "dark"; tint?: string; cover?: string }) {
+  const dim = "rounded-full bg-[light-dark(#dcdedd,#2a2c2b)]", ink = "bg-[light-dark(#161616,#f2f2f2)]";
+  return (
+    <div style={{ colorScheme: scheme }} className="absolute inset-0 flex flex-col gap-[5px] bg-[light-dark(#e3e5e4,#060707)] p-[6px] pt-[5px]">
+      <div className="flex gap-[3px] pl-[1px]">{["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} className="size-[4px] rounded-full" style={{ background: c }} />)}</div>
+      <div className="flex min-h-0 flex-1 gap-[5px]">
+        <div className="flex w-[7%] flex-col items-center gap-[4px] pt-[2px]">{[0, 1, 2].map((i) => <i key={i} className={`aspect-square w-full rounded-[2px] ${i ? "bg-[light-dark(#d0d2d1,#262827)]" : ink}`} />)}</div>
+        <div className="flex min-w-0 flex-1 flex-col gap-[5px] overflow-hidden rounded-[5px] bg-[light-dark(#fff,#131514)] p-[7px]">
+          <div className="flex items-end gap-[6px]">
+            <i className="aspect-square w-[28%] shrink-0 rounded-[3px] shadow-[0_2px_6px_rgb(0_0_0/0.15)]" style={{ background: cover }} />
+            <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+              <i className={`h-[3px] w-1/3 ${dim}`} />
+              <i className={`h-[7px] w-4/5 rounded-[2px] ${ink}`} />
+              <i className="mt-[2px] size-[9px] rounded-full" style={{ background: tint }} />
+            </div>
+          </div>
+          {[68, 50, 60].map((w) => <div key={w} className="flex items-center gap-[4px]"><i className={`size-[6px] shrink-0 rounded-[1.5px] ${dim}`} /><i className={`h-[3px] ${dim}`} style={{ width: `${w}%` }} /></div>)}
         </div>
-      </Row>
-      <Row label="Speed" detail={speed === 1 ? "Songs play at their normal speed" : "Faster or slower, at the same pitch. The player bar shows the speed beside the time"}>
-        <div className="flex items-center gap-3">
-          <input type="range" aria-label="Speed" min={0.5} max={2} step={0.25} value={speed} onChange={(e) => set({ speed: +e.target.value })} style={fill(speed, 0.5, 2)} className="w-36" />
-          <span className="w-10 text-right text-xs tabular-nums">{speed}×</span>
-        </div>
-      </Row>
+      </div>
+      <div className="flex h-[14%] items-center gap-[5px]">
+        <i className="aspect-square h-full rounded-[2px]" style={{ background: cover }} />
+        <div className="flex w-[22%] flex-col gap-[3px]"><i className="h-[3px] rounded-full bg-[light-dark(#9a9c9b,#8a8c8b)]" /><i className={`h-[3px] w-2/3 ${dim}`} /></div>
+        <div className="flex flex-1 flex-col items-center gap-[3px]"><i className={`size-[7px] rounded-full ${ink}`} /><i className={`h-[2px] w-4/5 ${dim}`} style={{ backgroundImage: `linear-gradient(90deg, ${tint} 40%, transparent 40%)` }} /></div>
+        <div className="w-[22%]" />
+      </div>
     </div>
   );
 }
 
-function AudioPane() {
-  const { quality, ahead, browse, normalize, eq } = useSettings();
+// A Mac's menu bar over a wallpaper, with Mixtape's item drawn the way each choice draws it, and the
+// player hanging open under it. Off leaves the bar without it.
+const MENU_BAR = { off: "", icon: "", song: "Neon Rain · Kaia Bloom", lyrics: "We kept on dancing in the rain" };
+function MenuBarMock({ mode }: { mode: keyof typeof MENU_BAR }) {
+  const text = MENU_BAR[mode];
+  return (
+    <div className="absolute inset-0 overflow-hidden bg-[radial-gradient(110%_90%_at_15%_115%,#ff8a3d_0%,transparent_55%),radial-gradient(90%_80%_at_95%_0%,#7b61ff_0%,transparent_60%),linear-gradient(160deg,#16245e,#3b1d5a)] text-left text-white">
+      <div className="flex h-6 items-center gap-4 bg-black/20 px-3 text-[12px] font-medium whitespace-nowrap backdrop-blur-md">
+        <span className="font-bold">Finder</span>
+        {["File", "Edit", "View"].map((m) => <span key={m} className="opacity-90 @max-md:hidden">{m}</span>)}
+        <span className="ml-auto flex items-center gap-3.5">
+          {mode !== "off" && (
+            <span key={mode} className="relative flex animate-enter items-center gap-1.5 rounded-[5px] bg-white/20 px-1.5 py-0.5">
+              <svg viewBox="22 22 56 56" aria-hidden className="size-[14px] shrink-0 fill-white"><path d={BARS} /></svg>
+              {text}
+              <span className="absolute top-[calc(100%+7px)] left-1/2 flex w-[208px] -translate-x-1/2 flex-col gap-2.5 rounded-[12px] border border-white/20 bg-white/[0.14] p-2.5 font-normal shadow-[0_12px_32px_rgb(0_0_0/0.4)] backdrop-blur-xl">
+                <span className="flex items-center gap-2.5">
+                  <i className="size-10 shrink-0 rounded-[6px] bg-[linear-gradient(135deg,#ffb36b,#ff5e8a)] shadow-[0_2px_8px_rgb(0_0_0/0.25)]" />
+                  <span className="flex min-w-0 flex-col leading-tight"><b className="truncate text-[13px] font-semibold">Neon Rain</b><span className="truncate text-[12px] opacity-70">Kaia Bloom</span></span>
+                </span>
+                <span className="flex items-center gap-2 text-[10px] tabular-nums opacity-75">1:12<i className="h-[3px] flex-1 rounded-full bg-white/25 [background-image:linear-gradient(90deg,#fff_35%,transparent_35%)]" />3:24</span>
+                <span className="flex items-center justify-center gap-6"><SkipBack size={14} fill="currentColor" /><Pause size={20} fill="currentColor" /><SkipForward size={14} fill="currentColor" /></span>
+                <span className="flex h-7 items-center gap-1.5 rounded-full bg-white/15 px-2.5 text-[11px] opacity-80"><SearchIcon size={12} />Play anything</span>
+              </span>
+            </span>
+          )}
+          <Wifi size={14} strokeWidth={2.5} className="shrink-0" />
+          <BatteryFull size={18} className="shrink-0" />
+          <span>Tue 9:41</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// Two lines: the name and its value, then the slider across the row under the name.
+function Slide({ icon: Icon, label, value, min, max, show, onChange }: { icon: LucideIcon; label: string; value: number; min: number; max: number; show: string; onChange: (v: number) => void }) {
+  return (
+    <div className="py-2.5">
+      <div className="flex items-center gap-3">
+        <span aria-hidden className="grid w-6 shrink-0 place-items-center text-muted"><Icon size={16} /></span>
+        <span className="flex-1 text-[14px]">{label}</span>
+        <span className={shown}>{show}</span>
+      </div>
+      <input type="range" aria-label={label} min={min} max={max} step={1} value={value} onChange={(e) => onChange(+e.target.value)} style={fill(value, min, max)} className="mt-2 ml-9 w-[calc(100%-2.25rem)]" />
+    </div>
+  );
+}
+
+const SPEEDS = ["0.5", "0.75", "1", "1.25", "1.5", "1.75", "2"];
+
+function Playback() {
+  const { crossfade, autoplay, resumeQueue, pauseOnDevice, speed } = useSettings();
   const set = useSettings.setState;
-  const preset = Object.entries(EQ_PRESETS).find(([, g]) => g.every((v, i) => v === eq[i]))?.[0];
   return (
     <>
-      <div className={`${card} mb-8`}>
-        <Row label="Streaming Quality" detail={quality === "high" ? "The best stream there is for each song" : "Smaller streams, for slow or metered connections"}>
-          <Segments label="Streaming Quality" value={quality} onPick={(quality) => set({ quality })} options={[["high", "High"], ["low", "Data Saver"]]} />
-        </Row>
-        <Row label="Fetch Ahead" detail="How many upcoming songs load while this one plays">
-          <Segments label="Fetch Ahead" value={ahead} onPick={(ahead) => set({ ahead })} options={[[0, "Off"], [1, "1"], [3, "3"], [5, "5"], [25, "All"]]} />
-        </Row>
-        <Row label="Fetch While Browsing" detail="Songs you rest on start loading. Off saves data">
-          <Switch label="Fetch While Browsing" on={browse} onChange={(browse) => set({ browse })} />
-        </Row>
-        <Row label="Normalise Volume" detail="Turns loud songs down to the level of the rest">
-          <Switch label="Normalise Volume" on={normalize} onChange={(normalize) => set({ normalize })} />
-        </Row>
-      </div>
-      <section>
-        <h3 className={`${subhead} mb-3`}>Equalizer</h3>
-        <div className="flex flex-wrap gap-1.5">
-          {Object.entries(EQ_PRESETS).map(([name, g]) => (
-            <button key={name} aria-pressed={preset === name} onClick={() => set({ eq: g })} className={`press h-7 rounded-lg px-3 text-xs font-semibold transition-colors ${preset === name ? "bg-ink text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`}>
-              {name}
-            </button>
-          ))}
-        </div>
-        <div className="mt-4 flex justify-between rounded-xl bg-ink/[0.04] px-8 py-5">
-          {EQ_BANDS.map((f, i) => (
-            <div key={f} className="flex flex-col items-center gap-2">
-              <span className="text-xs tabular-nums text-muted">{eq[i] > 0 ? `+${eq[i]}` : eq[i]}</span>
-              {/* A rotated range, so the track's left-to-right fill reads bottom to top. */}
-              <div className="relative h-36 w-6">
-                <input
-                  type="range"
-                  aria-label={`${f < 1000 ? f : `${f / 1000}k`} Hz`}
-                  min={-12}
-                  max={12}
-                  step={1}
-                  value={eq[i]}
-                  onChange={(e) => set({ eq: eq.map((v, j) => (j === i ? +e.target.value : v)) })}
-                  style={fill(eq[i], -12, 12)}
-                  className="absolute top-1/2 left-1/2 w-36 -translate-x-1/2 -translate-y-1/2 -rotate-90 knob"
-                />
-              </div>
-              <span className="text-xs font-semibold tabular-nums">{f < 1000 ? f : `${f / 1000}k`}</span>
-            </div>
-          ))}
-        </div>
-      </section>
+      <Group title="Transitions">
+        <Toggle icon={AudioWaveform} label="Crossfade" detail="Each song fades into the next" on={!!crossfade} onChange={(on) => set({ crossfade: on ? 6 : 0 })} />
+        {crossfade > 0 && <Slide icon={Timer} label="Crossfade Length" value={crossfade} min={1} max={12} show={`${crossfade} s`} onChange={(crossfade) => set({ crossfade })} />}
+      </Group>
+      <Group title="Queue">
+        <Toggle icon={Endless} label="Autoplay" detail="When the queue runs out, keep going with songs like the ones you were playing" on={autoplay} onChange={(autoplay) => set({ autoplay })} />
+        <Toggle icon={ListRestart} label="Resume Your Queue" detail="Mixtape opens with your last queue, paused where you left it" on={resumeQueue} onChange={(resumeQueue) => set({ resumeQueue })} />
+      </Group>
+      <Group title="Devices">
+        <Toggle icon={Headphones} label="Pause When Headphones Disconnect" detail="Pauses when an audio device is plugged in or out" on={pauseOnDevice} onChange={(pauseOnDevice) => set({ pauseOnDevice })} />
+      </Group>
+      <Group title="Speed" footer="Faster or slower, at the same pitch. The player bar shows the speed beside the time.">
+        <Choose icon={Gauge} label="Playback Speed" value={String(speed)} options={SPEEDS.map((s) => [s, s === "1" ? "Normal" : `${s}×`] as const)} onPick={(s) => set({ speed: +s })} />
+      </Group>
     </>
   );
 }
 
+function AudioPane() {
+  const { quality, ahead, browse, normalize, eq, eqOn } = useSettings();
+  const set = useSettings.setState;
+  const preset = Object.entries(EQ_PRESETS).find(([, g]) => g.every((v, i) => v === eq[i]))?.[0] ?? "";
+  return (
+    <>
+      <Group title="Streaming">
+        <Pick icon={Radio} label="Streaming Quality" detail="Data Saver plays smaller streams, for slow or metered connections" value={quality} options={[["high", "High"], ["low", "Data Saver"]]} onPick={(quality) => set({ quality })} />
+      </Group>
+      <Group title="Smooth Playback" footer="Songs are fetched before you reach them, so the queue plays without a pause between tracks.">
+        <Pick icon={CloudDownload} label="Fetch Ahead" detail="How many upcoming songs load while this one plays" value={ahead} options={[[0, "Off"], [1, "1"], [3, "3"], [5, "5"], [25, "All"]]} onPick={(ahead) => set({ ahead })} />
+        <Toggle icon={MousePointer2} label="Fetch While Browsing" detail="Start fetching a song when you point at it or open the page it’s on, so playing it is instant. Off saves data" on={browse} onChange={(browse) => set({ browse })} />
+      </Group>
+      <Group title="Sound">
+        <Toggle icon={AudioLines} label="Normalise Volume" detail="Even out the level between songs, so one loud rip doesn’t jump out of the queue" on={normalize} onChange={(normalize) => set({ normalize })} />
+      </Group>
+      <Group title="Equalizer" footer="Changes are heard as you make them, and kept for next time. Double-click a band to set it back to 0.">
+        <Toggle icon={SlidersVertical} label="Equalizer" detail="Shape every song with a preset or your own bands" on={eqOn} onChange={(eqOn) => set({ eqOn })} />
+        <Choose icon={AudioWaveform} label="Preset" value={preset} options={[...Object.keys(EQ_PRESETS).map((n) => [n, n] as const), ...(preset ? [] : [["", "Custom"] as const])]} onPick={(n) => n && set({ eq: EQ_PRESETS[n as keyof typeof EQ_PRESETS], eqOn: true })} />
+        <Bands eq={eq} on={eqOn} onChange={(eq) => set({ eq, eqOn: true })} />
+      </Group>
+    </>
+  );
+}
+
+// Old Mixtape's ten bands: each fills up or down from the 0 dB line across the middle.
+function Bands({ eq, on, onChange }: { eq: number[]; on: boolean; onChange: (eq: number[]) => void }) {
+  const hz = (f: number) => (f < 1000 ? `${f}` : `${f / 1000}K`), db = (g: number) => (g > 0 ? `+${g}` : g < 0 ? `−${-g}` : "0");
+  return (
+    <div className={`grid grid-cols-[auto_repeat(10,minmax(0,1fr))] items-center gap-x-1 py-4 transition-opacity duration-200 ${on ? "" : "opacity-45"}`}>
+      <span />
+      {eq.map((g, i) => <span key={i} className={`text-center text-[11px] tabular-nums ${g ? "font-semibold" : "text-muted"}`}>{db(g)}</span>)}
+      <span className="flex h-40 flex-col justify-between py-1 pr-1 text-right text-[10px] text-muted tabular-nums"><span>+12</span><span>0</span><span>−12</span></span>
+      <Curve eq={eq} />
+      {EQ_BANDS.map((f, i) => {
+        const p = ((eq[i] + 12) / 24) * 100;
+        return (
+          <div key={f} style={{ gridRow: 2, gridColumn: i + 2 }} className="relative h-40">
+            <i aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-ink/[0.12]" />
+            {/* A rotated range, so its left-to-right track reads bottom to top. */}
+            <input type="range" aria-label={`${hz(f)} Hz`} aria-valuetext={`${db(eq[i])} dB`} min={-12} max={12} step={1} value={eq[i]} onChange={(e) => onChange(eq.map((v, j) => (j === i ? +e.target.value : v)))} onDoubleClick={() => onChange(eq.map((v, j) => (j === i ? 0 : v)))} style={{ "--a": `${Math.min(p, 50)}%`, "--b": `${Math.max(p, 50)}%` } as CSSProperties} className="band knob absolute top-1/2 left-1/2 w-40 -translate-x-1/2 -translate-y-1/2 -rotate-90" />
+          </div>
+        );
+      })}
+      <span />
+      {EQ_BANDS.map((f) => <span key={f} className="mt-1 text-center text-[11px] font-semibold tabular-nums">{hz(f)}</span>)}
+    </div>
+  );
+}
+
+// The sound the bands make, as a smooth line through their knobs (whose centres run 7 px in from each end of
+// the 160 px track), shaded down to 0 dB. Placed over the band cells, which draw on top of it.
+function Curve({ eq }: { eq: number[] }) {
+  const id = useId(), at = eq.map((g, i) => [(i + 0.5) * 10, (7 + ((12 - g) / 24) * 146) / 1.6]);
+  let d = `M0 ${at[0][1]} L${at[0][0]} ${at[0][1]}`;
+  for (let i = 0; i < at.length - 1; i++) {
+    const [a, b, c, e] = [at[i - 1] ?? at[i], at[i], at[i + 1], at[i + 2] ?? at[i + 1]]; // Catmull-Rom, as Béziers
+    d += ` C${b[0] + (c[0] - a[0]) / 6} ${b[1] + (c[1] - a[1]) / 6} ${c[0] - (e[0] - b[0]) / 6} ${c[1] - (e[1] - b[1]) / 6} ${c[0]} ${c[1]}`;
+  }
+  d += ` L100 ${at[9][1]}`;
+  return (
+    <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" style={{ gridRow: 2, gridColumn: "2 / -1" }} className="pointer-events-none h-40 w-full overflow-visible text-accent">
+      <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="currentColor" stopOpacity="0.32" /><stop offset="0.5" stopColor="currentColor" stopOpacity="0.04" /><stop offset="1" stopColor="currentColor" stopOpacity="0.32" /></linearGradient></defs>
+      <path d={`${d} L100 50 L0 50 Z`} fill={`url(#${id})`} />
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" opacity="0.8" />
+    </svg>
+  );
+}
+
 // A small row of choices, one picked, like the system's segmented controls. The thumb slides to it.
-function Segments<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
+function Segments<T extends string | number>({ label, value, options, onPick, square }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void; square?: boolean }) {
+  const r = square ? "rounded-[7px]" : "rounded-full", ri = square ? "rounded-[5px]" : "rounded-full";
   const box = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ x: number; w: number }>();
   useLayoutEffect(() => {
@@ -3916,10 +4225,10 @@ function Segments<T extends string | number>({ label, value, options, onPick }: 
     setThumb(b ? { x: b.offsetLeft, w: b.offsetWidth } : undefined);
   }, [value]);
   return (
-    <div ref={box} role="radiogroup" aria-label={label} className="relative flex shrink-0 rounded-lg bg-ink/[0.07] p-0.5">
-      {thumb && <span aria-hidden className="absolute inset-y-0.5 left-0 rounded-md bg-[light-dark(#fff,#4a4a4f)] shadow-sm transition-[translate,width] duration-200 ease-out" style={{ translate: `${thumb.x}px`, width: thumb.w }} />}
+    <div ref={box} role="radiogroup" aria-label={label} className={`relative flex shrink-0 ${r} bg-ink/[0.07] p-0.5`}>
+      {thumb && <span aria-hidden className={`absolute inset-y-0.5 left-0 ${ri} bg-raised shadow-[0_1px_3px_rgb(0_0_0/0.15)] transition-[translate,width] duration-200 ease-out`} style={{ translate: `${thumb.x}px`, width: thumb.w }} />}
       {options.map(([v, text]) => (
-        <button key={v} role="radio" aria-checked={value === v} onClick={() => onPick(v)} className={`relative h-7 rounded-md px-3 text-xs font-semibold transition-colors ${value === v ? "" : "text-muted hover:text-ink"}`}>
+        <button key={v} role="radio" aria-checked={value === v} onClick={() => onPick(v)} className={`relative h-6 ${ri} px-3 text-[13px] font-semibold transition-colors ${value === v ? "" : "text-muted hover:text-ink"}`}>
           {text}
         </button>
       ))}
@@ -3929,8 +4238,8 @@ function Segments<T extends string | number>({ label, value, options, onPick }: 
 
 function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-accent" : "bg-ink/20"}`}>
-      <span className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-200 ease-out ${on ? "translate-x-4" : ""}`} />
+    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${on ? "bg-ink" : "bg-ink/[0.12]"}`}>
+      <span className={`absolute top-0.5 left-0.5 size-4 rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.3)] transition-[translate,background-color] duration-150 ease-out ${on ? "translate-x-4 bg-paper" : "bg-white"}`} />
     </button>
   );
 }
@@ -3952,97 +4261,27 @@ function LyricsPane() {
   const mine = Object.entries(useMine((s) => s.songs)).sort((a, b) => b[1].at - a[1].at);
   return (
     <>
-      <div className={`${card} mb-6`}>
-        <Row label="Lyrics on the Player Bar" detail="The line being sung, under the song’s name">
-          <Switch label="Lyrics on the Player Bar" on={lyricsPeek} onChange={(lyricsPeek) => set({ lyricsPeek })} />
-        </Row>
-        {canAlign && (
-          <Row label="Word by Word on Every Song" detail={lyricsWords ? "Songs that only time their lines get their words timed from the song itself, or by estimate" : "Only songs whose lyrics time each word"}>
-            <Switch label="Word by Word on Every Song" on={lyricsWords} onChange={(lyricsWords) => set({ lyricsWords })} />
+      <Group title="Display">
+        <Toggle icon={PanelBottom} label="Lyrics on the Player Bar" detail="The line being sung, under the song’s name" on={lyricsPeek} onChange={(lyricsPeek) => set({ lyricsPeek })} />
+        {canAlign && <Toggle icon={Sparkle} label="Word by Word on Every Song" detail="Songs whose lyrics only time their lines get their words timed too, from the song itself or by estimate" on={lyricsWords} onChange={(lyricsWords) => set({ lyricsWords })} />}
+        <Toggle icon={Wind} label="Reduce Lyric Motion" detail="Lines scroll together to the one being sung, and words stay put" on={lyricsStill} onChange={(lyricsStill) => set({ lyricsStill })} />
+        <Toggle icon={Sparkles} label="Moving Lyrics Background" detail="The artwork’s colours drift slowly behind the lyrics" on={lyricsDrift} onChange={(lyricsDrift) => set({ lyricsDrift })} />
+      </Group>
+      <Group title="Translation">
+        <Choose icon={Languages} label="Translate To" detail="What Translate turns lyrics in other languages into" value={translateTo} options={[["", `System (${languageName(translateTarget(""))})`], ...LANGUAGES.map((code) => [code, languageName(code)] as const)]} onPick={(translateTo) => set({ translateTo })} />
+      </Group>
+      <Group title="Sources" footer="Your own lyrics come first, then the first of these that has the song, in this order. Translation and romanisation are by Google, and only happen when you switch them on.">
+        {LYRIC_SOURCES.map(([id, label, detail]) => <Toggle key={id} label={label} detail={detail} on={!lyricsOff.includes(id)} onChange={(on) => set({ lyricsOff: on ? lyricsOff.filter((k) => k !== id) : [...lyricsOff, id] })} />)}
+      </Group>
+      <Group title="Your Lyrics" footer={mine.length ? undefined : "Lyrics you write or fix land here. Right-click any song and choose Edit Lyrics."}>
+        {mine.map(([key, m]) => (
+          <Row key={key} icon={Quote} label={m.title} detail={m.artist}>
+            <button onClick={() => useStore.setState({ dialog: { kind: "edit", key, title: m.title, artist: m.artist, text: m.text } })} className={inline}>Edit</button>
+            <button onClick={() => warn(`Remove your lyrics for “${m.title}”?`, "Remove", () => removeMine(key), "The song goes back to the lyrics it finds online.")} className={inline}>Remove</button>
           </Row>
-        )}
-        <Row label="Reduce Lyric Motion" detail={lyricsStill ? "Lines scroll together to the one being sung, and words stay put" : "Lines glide and words move, whatever the system’s Reduce Motion is set to"}>
-          <Switch label="Reduce Lyric Motion" on={lyricsStill} onChange={(lyricsStill) => set({ lyricsStill })} />
-        </Row>
-        <Row label="Moving Lyrics Background" detail={lyricsDrift ? "The artwork’s colours drift behind the lyrics, whatever Reduce Motion is set to" : "The artwork’s colours stay still behind the lyrics"}>
-          <Switch label="Moving Lyrics Background" on={lyricsDrift} onChange={(lyricsDrift) => set({ lyricsDrift })} />
-        </Row>
-        <Row label="Translate To" detail="What Translate turns lyrics in other languages into">
-          <Picker label="Translate To" value={translateTo} options={[["", `System (${languageName(translateTarget(""))})`], ...LANGUAGES.map((code) => [code, languageName(code)] as const)]} onPick={(translateTo) => set({ translateTo })} className="h-9 pr-3 pl-4" />
-        </Row>
-      </div>
-      <section className="mb-6">
-        <h3 className={`${subhead} mb-1`}>Sources</h3>
-        <p className="max-w-xl text-xs leading-relaxed text-muted">Your own lyrics come first, then the first of these that has the song, in this order. Translation and romanisation are by Google, and only happen when you switch them on.</p>
-        <div className={card}>
-          {LYRIC_SOURCES.map(([id, label, detail]) => (
-            <Row key={id} label={label} detail={detail}>
-              <Switch label={label} on={!lyricsOff.includes(id)} onChange={(on) => set({ lyricsOff: on ? lyricsOff.filter((k) => k !== id) : [...lyricsOff, id] })} />
-            </Row>
-          ))}
-        </div>
-      </section>
-      <section className="mt-8">
-        <h3 className={`${subhead} mb-3`}>Your Lyrics</h3>
-        {mine.length ? (
-          <div className={card}>
-            {mine.map(([key, m]) => (
-              <div key={key} className="flex h-14 items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-semibold">{m.title}</div>
-                  <div className="truncate text-xs text-muted">{m.artist}</div>
-                </div>
-                <button onClick={() => useStore.setState({ dialog: { kind: "edit", key, title: m.title, artist: m.artist, text: m.text } })} className={quiet}>Edit</button>
-                <button onClick={() => removeMine(key)} className={quiet}>Remove</button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-[13px] text-muted">Lyrics you write or fix land here. Right-click any song and choose Edit Lyrics.</p>
-        )}
-      </section>
+        ))}
+      </Group>
     </>
-  );
-}
-
-function Group({ title, about, children }: { title: string; about: string; children: ReactNode }) {
-  return (
-    <section className="mb-8">
-      <h3 className={subhead}>{title}</h3>
-      <p className="mt-0.5 mb-3.5 text-[13px] text-muted">{about}</p>
-      <div role="radiogroup" aria-label={title} className="grid grid-cols-3 gap-3">{children}</div>
-    </section>
-  );
-}
-
-function Choice({ label, on, onPick, children }: { label: string; on: boolean; onPick: () => void; children: ReactNode }) {
-  return (
-    <button role="radio" aria-checked={on} onClick={onPick} className="press group text-left">
-      <div className={`relative flex aspect-[2.45] overflow-hidden rounded-lg transition-shadow duration-150 ${on ? "ring-2 ring-ink" : "ring-1 ring-ink/10 group-hover:ring-ink/30"}`}>
-        {children}
-        <span className={`absolute top-2 right-2 grid size-[18px] place-items-center rounded-full bg-ink text-paper shadow-sm transition-[opacity,scale] duration-150 ease-out ${on ? "" : "scale-50 opacity-0"}`}><Check size={11} strokeWidth={3.5} /></span>
-      </div>
-      <div className={`mt-2 text-[13px] ${on ? "font-semibold" : "text-muted"}`}>{label}</div>
-    </button>
-  );
-}
-
-// A window in miniature: the lights and a sidebar of lines, then a title over four tiles. Its greys are
-// light-dark(), so a color-scheme here repaints it; tint stands in for the artwork colour.
-function Mini({ scheme, tint }: { scheme?: "light" | "dark"; tint?: string }) {
-  const bit = "bg-[light-dark(#d9dbda,#262828)]";
-  return (
-    <div style={{ colorScheme: scheme }} className="flex flex-1 bg-[light-dark(#ebedec,#0e100f)]">
-      <div className="flex w-[36%] flex-col gap-1.5 bg-[light-dark(#fefefe,#1b1d1c)] p-2">
-        <div className="mb-1.5 flex gap-[3px]">{["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} className="size-[5px] rounded-full" style={{ background: c }} />)}</div>
-        {[60, 44, 54].map((w) => <i key={w} className="h-1 rounded-full bg-[light-dark(#e4e4e4,#3d3e3e)]" style={{ width: `${w}%` }} />)}
-        <i className="mt-auto h-3 rounded-[3px] bg-[light-dark(#d6d6d6,#484948)]" style={tint ? { background: tint } : undefined} />
-      </div>
-      <div className="flex flex-1 flex-col gap-[5px] p-2">
-        <i className={`h-[5px] w-2/5 rounded-full ${bit}`} />
-        <div className="grid grid-cols-2 gap-1">{[0, 1, 2, 3].map((i) => <i key={i} className={`h-3.5 rounded-[3px] ${bit}`} style={tint && !i ? { background: tint } : undefined} />)}</div>
-      </div>
-    </div>
   );
 }
 
@@ -4056,82 +4295,43 @@ function exportLibrary() {
 }
 
 function LibraryPane() {
-  const { liked, saved, playlists, followed, hidden, blocked } = useLibrary();
+  const { hidden, blocked } = useLibrary();
   const file = useRef<HTMLInputElement>(null);
   const csvFile = useRef<HTMLInputElement>(null);
-  const stats = [["Liked songs", liked.length, LIKED], ["Playlists", playlists.length, tint("a")], ["Albums", saved.length, tint("b")], ["Artists", followed.length, tint("c")]] as const;
   return (
     <>
-      <dl className="grid grid-cols-4 gap-3">
-        {stats.map(([label, n, bg]) => (
-          <div key={label} className={`flex flex-col-reverse rounded-xl p-4 text-white ${bg}`}>
-            <dt className="mt-0.5 text-xs font-semibold text-white/85">{label}</dt>
-            <dd className="text-3xl font-bold tracking-tight tabular-nums">{n}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className={`${card} mt-6`}>
-        <Row label="Import from Spotify" detail="Your playlists, liked songs, albums and artists, all at once">
-          <button onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} className={quiet}><ArrowDownToLine size={16} /> Import…</button>
-        </Row>
-        <Row label="Import a Playlist" detail="A CSV file, or a link to a playlist on another service">
-          <div className="flex gap-2">
-            <button onClick={() => (canHaveFiles ? void pickPlaylists() : csvFile.current?.click())} className={quiet}><Upload size={16} /> File…</button>
-            <button onClick={() => useStore.setState({ dialog: { kind: "link" } })} className={quiet}><Link2 size={16} /> Link…</button>
-          </div>
-        </Row>
-        <Row label="Back Up Your Library" detail="Everything in Your Library as one file, to keep or to move to another computer">
-          <div className="flex gap-2">
-            <button onClick={exportLibrary} className={quiet}><Download size={16} /> Export</button>
-            <button onClick={() => pickExport(file.current)} className={quiet}>Restore…</button>
-          </div>
-        </Row>
-      </div>
+      <Group title="Import">
+        <Action icon={ArrowDownToLine} label="Import from Spotify…" detail="Your playlists, liked songs, albums and artists, all at once" onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} />
+        <Action icon={FileSpreadsheet} label="Import a Playlist File…" detail="A CSV file from another service" onClick={() => (canHaveFiles ? void pickPlaylists() : csvFile.current?.click())} />
+        <Action icon={Link2} label="Import from a Link…" detail="A link to a playlist on another service" onClick={() => useStore.setState({ dialog: { kind: "link" } })} />
+      </Group>
+      <Group title="Back Up" footer="Everything in Your Library as one file, to keep or to move to another computer.">
+        <Action icon={Download} label="Export Library" onClick={exportLibrary} />
+        <Action icon={Upload} label="Restore from a File…" onClick={() => pickExport(file.current)} />
+      </Group>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => (e.target.files?.[0] && restore(e.target.files[0]), (e.target.value = ""))} />
       <input ref={csvFile} type="file" accept=".csv,text/csv" hidden onChange={(e) => (e.target.files?.[0] && void importPlaylistFile(e.target.files[0]), (e.target.value = ""))} />
       {canHaveFiles && <LocalFolders />}
-      <section className="mt-8">
-        <h3 className={`${subhead} mb-1`}>Hidden Songs</h3>
-        <p className="mb-3 text-xs text-muted">Skipped when a playlist or radio plays on by itself. They still play when you pick them.</p>
-        {hidden.length ? (
-          <div className={card}>
-            {hidden.map((t) => (
-              <div key={t.id} className="flex h-14 items-center gap-3">
-                <img src={art(t.thumb, 96)} alt="" loading="lazy" className="size-12 rounded-lg bg-disc object-cover" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-semibold">{t.title}</div>
-                  <div className="truncate text-xs text-muted">{t.artists.map((a) => a.name).join(", ")}</div>
-                </div>
-                <button onClick={() => toggleHide(t)} className={quiet}>Unhide</button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-[13px] text-muted">None. Right-click a song and choose Hide Song.</p>
-        )}
-      </section>
-      <section className="mt-8">
-        <h3 className={`${subhead} mb-1`}>Artists You Don’t Play</h3>
-        <p className="mb-3 text-xs text-muted">Their songs are skipped and left out of radio.</p>
-        {blocked.length ? (
-          <div className={card}>
-            {blocked.map((a) => (
-              <div key={a.id ?? a.name} className="flex h-14 items-center gap-3">
-                <div className="min-w-0 flex-1 truncate font-semibold">{a.name}</div>
-                <button onClick={() => toggleBlock(a)} className={quiet}>Allow</button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-[13px] text-muted">None. On an artist’s page, choose ••• then Don’t Play This Artist.</p>
-        )}
-      </section>
+      <Group title="Hidden Songs" footer={hidden.length ? "Skipped when a playlist or radio plays on by itself. They still play when you pick them." : "None. Right-click a song and choose Hide Song to skip it when a playlist or radio plays on by itself."}>
+        {hidden.map((t) => (
+          <Row key={t.id} lead={<img src={art(t.thumb, 96)} alt="" loading="lazy" className="size-8 rounded-md bg-disc object-cover" />} label={t.title} detail={t.artists.map((a) => a.name).join(", ")}>
+            <button onClick={() => toggleHide(t)} className={inline}>Unhide</button>
+          </Row>
+        ))}
+      </Group>
+      <Group title="Artists You Don’t Play" footer={blocked.length ? "Their songs are skipped and left out of radio." : "None. On an artist’s page, choose ••• then Don’t Play This Artist."}>
+        {blocked.map((a) => (
+          <Row key={a.id ?? a.name} icon={Ban} label={a.name}>
+            <button onClick={() => toggleBlock(a)} className={inline}>Allow</button>
+          </Row>
+        ))}
+      </Group>
     </>
   );
 }
 
-// What's kept on this computer, by kind. Everything with something in it starts ticked; untick what to
-// keep, then clear the rest. The ring is the legend's total, with what's staying faded.
+// What's kept on this computer, by kind, each with its own Clear.
+// What's kept here, as a ring by kind with the total in the middle. Untick what to keep, then clear the rest.
 function Storage() {
   const songs = useOffline((s) => s.songs);
   const searches = useRecentSearches((s) => s.items);
@@ -4141,54 +4341,51 @@ function Storage() {
   const measure = () => void Promise.all([downloadedSize().catch(() => [0, 0]), kept("lyrics:"), kept("artist:")]).then(([[songs, art], lyrics, artists]) => setM([art, songs, lyrics, artists]));
   useEffect(measure, [songs]);
   const kinds = [
-    { label: "Cover Artwork", colour: "#4fc3dc", size: m?.[0], clear: forgetArt },
-    { label: "Audio Tracks", colour: "#6e5ce6", size: m?.[1], clear: removeAllDownloads },
-    { label: "Lyrics", colour: "#d6458a", size: m?.[2], clear: forgetLyrics },
-    { label: "Catalog & Search", colour: "#e5a03a", size: m && m[3] + (searches.length && new Blob([JSON.stringify(searches)]).size), clear: () => (useRecentSearches.setState({ items: [] }), idbDelete("artist:")) },
+    { label: "Cover Artwork", colour: "var(--color-sky)", size: m?.[0], clear: forgetArt },
+    { label: "Downloaded Songs", colour: "var(--color-cobalt)", size: m?.[1], clear: removeAllDownloads },
+    { label: "Lyrics", colour: "var(--color-bubblegum)", size: m?.[2], clear: forgetLyrics },
+    { label: "Catalog & Search", colour: "var(--color-butter)", size: m && m[3] + (searches.length && new Blob([JSON.stringify(searches)]).size), clear: () => (useRecentSearches.setState({ items: [] }), idbDelete("artist:")) },
   ].slice(canDownload ? 0 : 2).map((k) => ({ ...k, size: k.size ?? 0, on: !!k.size && !off.includes(k.label) }));
   const total = kinds.reduce((n, k) => n + k.size, 0);
   const picked = kinds.filter((k) => k.on);
-  const gap = kinds.filter((k) => k.size).length > 1 ? 1.2 : 0;
+  const gap = kinds.filter((k) => k.size).length > 1 ? 1.4 : 0;
   const [num, unit] = bytes(total).split(" ");
   let at = 0;
-  const clear = () => warn(`Clear ${new Intl.ListFormat("en").format(picked.map((k) => k.label.toLowerCase()))}?`, "Clear", () => void Promise.all(picked.map((k) => k.clear())).then(() => (measure(), notify({ text: "Cache Cleared" })), report), picked.some((k) => k.clear === removeAllDownloads) ? "Downloaded songs will stream again, so they need the internet." : "It’s fetched again when it’s needed.");
+  const clear = () => warn(`Clear ${new Intl.ListFormat("en").format(picked.map((k) => k.label.toLowerCase()))}?`, "Clear", () => void Promise.all(picked.map((k) => k.clear())).then(() => (measure(), notify({ text: "Cleared" })), report), picked.some((k) => k.clear === removeAllDownloads) ? "Downloaded songs will stream again, so they need the internet." : "It’s fetched again when it’s needed.");
   return (
     <>
-      <h3 className={subhead}>Cache</h3>
-      <p className="mt-0.5 mb-3 text-[13px] text-muted">What’s kept on this computer so things open quickly. Untick what to keep.</p>
-      <div className="flex flex-wrap items-center gap-x-14 gap-y-6 @max-2xl:gap-x-8">
-        <div className="min-w-48 flex-1">
-          {kinds.map((k) => (
-            <label key={k.label} className={`flex h-[39px] items-center gap-3 transition-opacity duration-150 ${k.on ? "" : "opacity-45"} ${k.size ? "cursor-pointer" : ""}`}>
-              <input type="checkbox" checked={k.on} disabled={!k.size} onChange={() => setOff((o) => (o.includes(k.label) ? o.filter((l) => l !== k.label) : [...o, k.label]))} className="peer sr-only" />
-              <span className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-ink/[0.08] text-paper transition-colors duration-150 peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent">{k.on && <Check size={11} strokeWidth={3.5} />}</span>
-              <i className="size-[7px] shrink-0 rounded-full" style={{ background: k.colour }} />
-              <span className="truncate text-[14px] font-semibold">{k.label}</span>
-              <span className="rounded-[5px] bg-ink/[0.08] px-1.5 py-px text-[10px] font-medium text-muted tabular-nums">{total ? Math.round((k.size / total) * 100) : 0}%</span>
-              <span className="ml-auto pl-3 text-[13px] font-semibold tabular-nums">{m ? bytes(k.size) : ""}</span>
-            </label>
-          ))}
-        </div>
-        <figure className="flex shrink-0 flex-col items-center gap-2.5">
-          <div className="relative size-[120px]">
-            <svg viewBox="0 0 36 36" className="size-full -rotate-90">
-              <circle cx="18" cy="18" r="16.05" fill="none" strokeWidth="3.9" className="stroke-ink/[0.07]" />
+      <Group footer="Kept so things open quickly. Clearing is safe: what’s cleared is fetched again when it’s needed.">
+        <div className="flex flex-wrap items-center gap-x-10 gap-y-5 py-5 pl-1">
+          <figure className="relative size-[136px] shrink-0">
+            <svg viewBox="0 0 36 36" aria-hidden className="size-full -rotate-90">
+              <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="3.6" className="stroke-ink/[0.07]" />
               {kinds.map((k) => {
                 const len = total ? (k.size / total) * 100 : 0;
-                const seg = <circle key={k.label} cx="18" cy="18" r="16.05" fill="none" strokeWidth="3.9" pathLength={100} stroke={k.colour} strokeOpacity={k.on ? 1 : 0.3} strokeDasharray={`${Math.max(0, len - gap)} 100`} strokeDashoffset={-at} className="transition-[stroke-dasharray,stroke-dashoffset,stroke-opacity] duration-500 ease-out" />;
+                const seg = <circle key={k.label} cx="18" cy="18" r="15.5" fill="none" strokeWidth="3.6" pathLength={100} stroke={k.colour} strokeOpacity={k.on ? 1 : 0.25} strokeDasharray={`${Math.max(0, len - gap)} 100`} strokeDashoffset={-at} className="transition-[stroke-dasharray,stroke-dashoffset,stroke-opacity] duration-500 ease-out" />;
                 at += len;
                 return seg;
               })}
             </svg>
-            <div className="absolute inset-0 grid place-content-center text-center leading-none">
-              <div className="text-[22px] font-bold tracking-tight tabular-nums">{m ? num : "…"}</div>
-              <div className="mt-1 text-[10px] font-medium text-muted">{m ? unit : ""}</div>
-            </div>
+            <figcaption className="absolute inset-0 grid place-content-center text-center leading-none">
+              <span className="text-[26px] font-[800] tracking-[-0.03em] tabular-nums">{m ? num : "…"}</span>
+              <span className="mt-1 text-[11px] text-muted">{m ? `${unit} used` : ""}</span>
+            </figcaption>
+          </figure>
+          <div className="min-w-52 flex-1">
+            {kinds.map((k) => (
+              <label key={k.label} className={`flex h-9 items-center gap-2.5 transition-opacity duration-150 ${k.on ? "" : "opacity-50"} ${k.size ? "cursor-pointer" : ""}`}>
+                <input type="checkbox" checked={k.on} disabled={!k.size} onChange={() => setOff((o) => (o.includes(k.label) ? o.filter((l) => l !== k.label) : [...o, k.label]))} className="peer sr-only" />
+                <span className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-ink/[0.1] text-paper transition-colors duration-150 peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent">{k.on && <Check size={11} strokeWidth={3.5} />}</span>
+                <i className="size-2 shrink-0 rounded-full" style={{ background: k.colour }} />
+                <span className="truncate text-[14px] font-[500]">{k.label}</span>
+                <span className="ml-auto pl-3 text-[13px] text-muted tabular-nums">{m ? bytes(k.size) : ""}</span>
+                <span className="w-9 text-right text-[11px] text-muted tabular-nums">{total ? `${Math.round((k.size / total) * 100)}%` : ""}</span>
+              </label>
+            ))}
           </div>
-          <figcaption className="text-xs text-muted">Storage Usage</figcaption>
-        </figure>
-      </div>
-      <button onClick={clear} disabled={!picked.length} className={`${quiet} mt-4`}>Clear Selected…</button>
+        </div>
+        <Action icon={Trash2} label="Clear Selected…" disabled={!picked.length} onClick={clear} />
+      </Group>
       {canDownload && <Downloads />}
     </>
   );
@@ -4202,28 +4399,17 @@ function Downloads() {
   const entries = Object.entries(lists).sort((a, b) => b[1].at - a[1].at);
   const n = Object.keys(songs).length;
   return (
-    <section className="mt-8">
-      <h3 className={`${subhead} mb-1`}>Downloads</h3>
-      <p className="mb-3 text-xs text-muted">
-        {entries.length ? `${count(n)}${size !== undefined ? `, ${bytes(size)}` : ""}${waiting.length ? `, ${waiting.length} still to come` : ""}. They play without a connection, and only in Mixtape.` : "Download a playlist or album with its arrow button and it plays without a connection."}
-      </p>
-      {entries.length > 0 && (
-        <>
-          <div className={`${card} mb-3`}>
-            {entries.map(([key, l]) => (
-              <div key={key} className="flex h-14 items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-semibold">{l.title}</div>
-                  <div className="truncate text-xs text-muted">{count(listTracks(key).length)}</div>
-                </div>
-                <button onClick={() => unsave(key)} className={quiet}>Remove</button>
-              </div>
-            ))}
-          </div>
-          <button onClick={() => warn("Remove all downloads?", "Remove All", () => (removeAllDownloads(), notify({ text: "Downloads Removed" })), "Their songs will stream again, so they need the internet.")} className={quiet}>Remove All…</button>
-        </>
-      )}
-    </section>
+    <Group title="Your Downloads" footer={entries.length ? "They play without a connection, and only in Mixtape." : "Download a playlist or album with its arrow button and it plays without a connection."}>
+      <Row icon={CircleArrowDown} label="Offline Downloads" detail={n ? `${count(n)} to play with no network${waiting.length ? `, ${waiting.length} still to come` : ""}` : "Nothing downloaded yet"}>
+        <span className={shown}>{n && size !== undefined ? bytes(size) : ""}</span>
+      </Row>
+      {entries.map(([key, l]) => (
+        <Row key={key} icon={ListMusic} label={l.title} detail={count(listTracks(key).length)}>
+          <button onClick={() => warn(`Remove “${l.title}” from your downloads?`, "Remove", () => unsave(key), "Its songs will stream again, so they need the internet.")} className={inline}>Remove</button>
+        </Row>
+      ))}
+      {entries.length > 0 && <Action kind="danger" icon={Trash2} label="Remove All Downloads" onClick={() => warn("Remove all downloads?", "Remove All", () => (removeAllDownloads(), notify({ text: "Downloads Removed" })), "Their songs will stream again, so they need the internet.")} />}
+    </Group>
   );
 }
 
@@ -4232,29 +4418,22 @@ function LocalFolders() {
   const folders = useLocal((s) => s.folders);
   const scanning = useLocal((s) => s.scanning);
   const songs = useLocal((s) => Object.keys(s.files).length);
+  const name = (f: string) => f.split(/[\\/]/).filter(Boolean).at(-1) ?? f;
   return (
-    <section className="mt-8">
-      <h3 className={`${subhead} mb-1`}>Local Files</h3>
-      <p className="mb-3 text-xs text-muted">{folders.length ? `${count(songs)} from these folders${scanning ? ", looking for changes…" : ""}. They’re read again each time Mixtape opens.` : "Music on this Mac plays alongside everything else. Add a folder and its songs land in Local Files."}</p>
+    <Group title="Local Files" footer="Mixtape reads these folders and never writes to them. The songs it finds play from where they are, and the folders are read again each time Mixtape opens.">
+      {folders.map((f) => (
+        <Row key={f} icon={FolderIcon} label={name(f)} detail={<span title={f} className="block truncate">{f}</span>}>
+          <button onClick={() => warn(`Remove the “${name(f)}” folder?`, "Remove", () => removeFolder(f), "Its songs leave your library. The files stay on your disk.")} aria-label={`Remove ${name(f)}`} title="Remove" className="press grid size-7 place-items-center rounded-full text-muted transition-colors hover:text-tomato-ink"><CircleMinus size={16} /></button>
+        </Row>
+      ))}
+      <Action icon={CirclePlus} label="Add Folder…" onClick={() => void addFolder()} />
       {folders.length > 0 && (
-        <div className={`${card} mb-3`}>
-          {folders.map((f) => (
-            <div key={f} className="flex h-14 items-center gap-3">
-              <FolderIcon size={18} className="shrink-0 text-muted" />
-              <div title={f} className="min-w-0 flex-1">
-                <div className="truncate text-[13px] font-semibold">{f.split(/[\\/]/).filter(Boolean).at(-1) ?? f}</div>
-                <div className="truncate text-xs text-muted">{f}</div>
-              </div>
-              <button onClick={() => warn(`Remove the “${f.split(/[\\/]/).filter(Boolean).at(-1) ?? f}” folder?`, "Remove", () => removeFolder(f), "Its songs leave your library. The files stay on your disk.")} className={quiet}>Remove</button>
-            </div>
-          ))}
-        </div>
+        <>
+          <Row icon={Music} label="Songs Found"><span className={shown}>{scanning ? "Scanning…" : songs.toLocaleString()}</span></Row>
+          <Action icon={RotateCw} label="Rescan Now" disabled={scanning} onClick={() => void rescan()} />
+        </>
       )}
-      <div className="flex gap-2">
-        <button onClick={() => void addFolder()} className={solid}><Plus size={16} /> Add Folder…</button>
-        {folders.length > 0 && <button onClick={() => void rescan()} disabled={scanning} className={quiet}>Look for New Songs</button>}
-      </div>
-    </section>
+    </Group>
   );
 }
 
@@ -4282,21 +4461,23 @@ function Shortcuts() {
   }, [editing]);
   return (
     <>
-      <div className={card}>
+      <Group footer="Click a shortcut, then press the keys you want. Esc keeps it, Delete removes it.">
         {KEYS.map(({ id, label }) => {
           const combo = comboOf(id);
           return (
-            <div key={id} className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-1">
-              <span className="text-[13px]">{label}</span>
+            <Row key={id} label={label}>
               <button onClick={() => setEditing(editing === id ? undefined : id)} aria-label={`Change shortcut for ${label}`} className={`press min-w-12 rounded-md px-2 py-0.5 text-center font-mono text-xs transition-colors ${editing === id ? "bg-accent text-white" : "bg-ink/[0.07] hover:bg-ink/[0.12]"} ${combo || editing === id ? "" : "text-muted"}`}>
                 {editing === id ? "Press keys…" : combo ? showCombo(combo) : "None"}
               </button>
-            </div>
+            </Row>
           );
         })}
-      </div>
-      <p className="mt-4 text-xs text-muted">Click a shortcut, then press the keys you want. Esc keeps it, Delete removes it.</p>
-      {Object.keys(keymap).length > 0 && <button onClick={resetKeys} className={`${quiet} mt-4`}>Restore Defaults</button>}
+      </Group>
+      {Object.keys(keymap).length > 0 && (
+        <Group>
+          <Action icon={RotateCcw} label="Restore Defaults" onClick={resetKeys} />
+        </Group>
+      )}
     </>
   );
 }
@@ -4305,22 +4486,25 @@ const bytes = (n: number) => (n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1
 
 // The big resets in one place, each asking first.
 function DangerZone() {
-  const red = `${btn} bg-[#ff375f]/12 text-[#ff375f] hover:bg-[#ff375f]/20`;
+  const user = useAccount((s) => s.user);
+  const lyrics = useMine((s) => Object.keys(s.songs).length);
   return (
-    <div className="divide-y divide-[#ff375f]/15 rounded-2xl bg-[#ff375f]/[0.06] px-4">
-      <Row label="Reset All Settings" detail="Every preference here goes back to how it started. Your music and linked accounts stay">
-        <button onClick={() => warn("Reset all settings?", "Reset", resetSettings, "Appearance, playback, lyrics and shortcuts go back to their defaults.")} className={red}>Reset…</button>
-      </Row>
-      <Row label="Clear Listening History" detail="Every play, Wrapped and Recently Played on Home">
-        <button onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} className={red}>Clear…</button>
-      </Row>
-      <Row label="Delete All Playlists" detail="Playlists and folders you made. Liked Songs and albums stay">
-        <button onClick={() => warn("Delete all your playlists?", "Delete All", deleteAllPlaylists, "Every playlist and folder goes. You can undo it from the message that follows.")} className={red}>Delete…</button>
-      </Row>
-      <Row label="Clear Your Library" detail="Liked songs, playlists, albums, artists, pins and what you’ve hidden">
-        <button onClick={() => warn("Clear your whole library?", "Clear Library", clearLibrary, "Everything in Your Library goes. Local folders and downloads stay on this computer.")} className={red}>Clear…</button>
-      </Row>
-    </div>
+    <>
+      <Group title="This Device" footer="Only this computer. Your account and synced library aren’t touched.">
+        <Action kind="danger" icon={RotateCcw} label="Reset All Settings" detail="Appearance, playback, lyrics and shortcuts go back to their defaults." onClick={() => warn("Reset all settings?", "Reset", resetSettings, "Appearance, playback, lyrics and shortcuts go back to their defaults.")} />
+        {lyrics > 0 && <Action kind="danger" icon={MicVocal} label="Remove All Your Lyrics" detail={`Lyrics you added for ${count(lyrics)}.`} onClick={() => warn("Remove all your lyrics?", "Remove All", () => Object.keys(useMine.getState().songs).forEach(removeMine), "Those songs go back to the lyrics they find online.")} />}
+      </Group>
+      <Group title="Your Library">
+        <Action kind="danger" icon={HistoryIcon} label="Clear Listening History" detail="Every play, Wrapped and Recently Played on Home. Your music stays." onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} />
+        <Action kind="danger" icon={ListX} label="Delete All Playlists" detail="Playlists and folders you made. Liked Songs and albums stay." onClick={() => warn("Delete all your playlists?", "Delete All", deleteAllPlaylists, "Every playlist and folder goes. You can undo it from the message that follows.")} />
+        <Action kind="danger" icon={Trash2} label="Clear Your Library" detail="Liked songs, playlists, albums, artists, pins and what you’ve hidden." onClick={() => warn("Clear your whole library?", "Clear Library", clearLibrary, "Everything in Your Library goes. Local folders and downloads stay on this computer.")} />
+      </Group>
+      {canSignIn && user && (
+        <Group title="Your Account">
+          <Action kind="danger" icon={UserX} label="Delete Account…" detail="Everything synced with it, your public playlists and your profile. Your library stays on this computer." onClick={askDeleteAccount} />
+        </Group>
+      )}
+    </>
   );
 }
 
@@ -4329,21 +4513,20 @@ function Privacy() {
   const priv = usePrivate((s) => s.on);
   return (
     <>
-      <div className={card}>
-        <Row label="Private Session" detail={priv ? "What you play now isn’t kept, for 6 hours or until Mixtape quits" : "Plays nothing into your history until Mixtape quits"}>
-          <Switch label="Private Session" on={priv} onChange={(on) => usePrivate.setState({ on })} />
-        </Row>
-        <Row label="Listening History" detail={history ? "Songs you play for 30 s are kept, on this computer only" : "Nothing you play is kept"}>
-          <div className="flex items-center gap-3">
-            <button onClick={() => open({ name: "wrapped" })} className={quiet}>Wrapped</button>
-            <Switch label="Listening History" on={history} onChange={(history) => useSettings.setState({ history })} />
-          </div>
-        </Row>
-        <Row label="Send Crash Reports" detail={crashes ? "When something breaks, what went wrong is sent to help fix it, without your email, files or songs" : "Nothing is sent when something breaks"}>
-          <Switch label="Send Crash Reports" on={crashes} onChange={(on) => (on ? void import("./crash").then((c) => c.turnOn()) : useSettings.setState({ crashReports: false }))} />
-        </Row>
-      </div>
-      <p className="mt-6 max-w-xl text-xs leading-relaxed text-muted">Mixtape has no ads or tracking. Your history and settings stay on this computer, and your library syncs with your account. Searches and songs go to the services that have them, like YouTube Music, and plays go to Last.fm or ListenBrainz once you connect them. <button onClick={() => openLink(legal("privacy"))} className="underline underline-offset-2 hover:text-ink">Privacy Policy</button></p>
+      <Group title="Listening" footer="A private session ends on its own after six hours.">
+        <Toggle icon={EyeOff} label="Private Session" detail="Nothing you play is kept, for 6 hours or until Mixtape quits" on={priv} onChange={(on) => usePrivate.setState({ on })} />
+        <Toggle icon={HistoryIcon} label="Listening History" detail="Songs you play for 30 s are kept, on this computer only" on={history} onChange={(history) => useSettings.setState({ history })} />
+        <Action kind="plain" icon={Sparkles} label="Your Wrapped" detail="Your top songs, artists and minutes, from your history" go="page" onClick={() => open({ name: "wrapped" })} />
+      </Group>
+      <Group title="Diagnostics">
+        <Toggle icon={Bug} label="Send Crash Reports" detail="When something breaks, what went wrong is sent to help fix it, without your email, files or songs" on={crashes} onChange={(on) => (on ? void import("./crash").then((c) => c.turnOn()) : useSettings.setState({ crashReports: false }))} />
+      </Group>
+      <Group title="Your Data">
+        <Action icon={Download} label="Download Your Data" detail="Your library, lyrics, history and settings, as one file" onClick={() => void exportAll()} />
+      </Group>
+      <Group footer="Mixtape has no ads or tracking. Your history and settings stay on this computer, and your library syncs with your account. Searches and songs go to the services that have them, like YouTube Music, and plays go to Last.fm or ListenBrainz once you connect them.">
+        <Action kind="plain" icon={Shield} label="Privacy Policy" go="web" onClick={() => openLink(legal("privacy"))} />
+      </Group>
     </>
   );
 }
@@ -4360,26 +4543,24 @@ function Startup() {
     void import("@tauri-apps/plugin-autostart").then((a) => (on ? a.enable() : a.disable())).then(() => setLogin(on), report);
   const isMac = /Mac/.test(navigator.userAgent);
   return (
-    <div className={card}>
-      <Row label="Open at Login" detail="Mixtape starts when you log in">
-        <Switch label="Open at Login" on={!!login} onChange={toggleLogin} />
-      </Row>
-      <Row label="Open in the Background" detail={login ? "Opened at login, the window stays out of the way until you click Mixtape" : "Once Open at Login is on"}>
-        <Switch label="Open in the Background" on={loginHidden} onChange={(loginHidden) => set({ loginHidden })} />
-      </Row>
-      {!id ? null : isMac ? (
-        <Row label="Menu Bar Player" detail={menuBar === "off" ? "No player in the menu bar" : `Click the icon for the player and a search that plays anything${menuBar === "song" ? ", with the song beside it" : menuBar === "lyrics" ? ", with the line being sung beside it" : ""}`}>
-          <Segments label="Menu Bar Player" value={menuBar} options={[["off", "Off"], ["icon", "Icon"], ["song", "Song"], ["lyrics", "Lyrics"]]} onPick={setMenuBar} />
-        </Row>
-      ) : (
-        <Row label="Tray Player" detail="Click the tray icon for the player and a search that plays anything">
-          <Switch label="Tray Player" on={menuBar !== "off"} onChange={(on) => setMenuBar(on ? (useSettings.getState().menuBar === "off" ? "icon" : useSettings.getState().menuBar) : "off")} />
-        </Row>
+    <>
+      <Group title="Startup">
+        <Toggle icon={Power} label="Open at Login" detail="Mixtape starts when you log in" on={!!login} onChange={toggleLogin} />
+        <Toggle icon={PanelTopClose} label="Open in the Background" detail="At login, the window stays hidden until you click Mixtape. Works with Open at Login" on={loginHidden} onChange={(loginHidden) => set({ loginHidden })} />
+      </Group>
+      {id && isMac && (
+        <Group title="Menu Bar Player" footer="Click the icon for the player and a search that plays anything. The song or its lyrics show beside the icon only while something’s playing.">
+          <Pick icon={PanelTopClose} label="Show in the Menu Bar" value={menuBar} options={[["off", "Off"], ["icon", "Icon"], ["song", "Song"], ["lyrics", "Lyrics"]]} onPick={setMenuBar} />
+          <div className="py-3.5"><div className="relative aspect-[16/7] overflow-hidden rounded-[9px] shadow-[0_0_0_1px_rgb(128_128_128/0.25)]"><MenuBarMock mode={menuBar} /></div></div>
+        </Group>
       )}
-      <Row label={isMac ? "Keep in the Menu Bar" : "Close to Tray"} detail={closeToTray ? `Closing the window keeps Mixtape playing, with its icon in the ${isMac ? "menu bar" : "tray"}` : "Closing the window quits Mixtape"}>
-        <Switch label={isMac ? "Keep in the Menu Bar" : "Close to Tray"} on={closeToTray} onChange={(closeToTray) => set({ closeToTray })} />
-      </Row>
-    </div>
+      <Group title={isMac ? "Menu Bar" : "Tray"}>
+        {!id || isMac ? null : (
+          <Toggle icon={PanelBottom} label="Tray Player" detail="Click the tray icon for the player and a search that plays anything" on={menuBar !== "off"} onChange={(on) => setMenuBar(on ? (useSettings.getState().menuBar === "off" ? "icon" : useSettings.getState().menuBar) : "off")} />
+        )}
+        <Toggle icon={AppWindow} label={isMac ? "Keep in the Menu Bar" : "Close to Tray"} detail={`Closing the window keeps Mixtape playing, with its icon in the ${isMac ? "menu bar" : "tray"}. Off, closing it quits`} on={closeToTray} onChange={(closeToTray) => set({ closeToTray })} />
+      </Group>
+    </>
   );
 }
 
@@ -4403,47 +4584,39 @@ function About() {
   const autoUpdate = useSettings((s) => s.autoUpdate);
   const [update, setUpdate] = useState<string>();
   const look = () => (setUpdate("Checking…"), import("./update").then((u) => u.checkForUpdate()).then(setUpdate, () => setUpdate("Couldn't check. Try again later.")));
+  const platform = inApp ? (/Mac/.test(navigator.userAgent) ? "Mac" : /Win/.test(navigator.userAgent) ? "Windows" : "Linux") : "Web";
   return (
-    <div>
-      <div className="flex flex-col items-center rounded-2xl bg-ink/[0.04] px-6 py-8 text-center">
-        <img src={appIcon} alt="" className="size-16 rounded-2xl" />
-        <div className="mt-3 flex items-center gap-2">
-          <span className="text-xl font-bold tracking-tight">Mixtape</span>
-          <span className="flex items-center gap-1.5 rounded-full bg-ink/[0.07] px-2 py-0.5 text-xs font-semibold tabular-nums"><span className="size-1.5 rounded-full bg-[#30d158]" />v{version} Beta</span>
+    <>
+      <div className="relative mb-[22px] overflow-hidden rounded-[14px] bg-ink/[0.04] px-6 pt-9 pb-7 text-center shadow-[0_0_0_0.5px_rgb(128_128_128/0.3)]">
+        <div aria-hidden className="absolute inset-0 bg-[radial-gradient(55%_75%_at_50%_0%,color-mix(in_oklab,var(--color-brand)_30%,transparent),transparent_75%)]" />
+        <div className="relative mx-auto grid size-[88px] place-items-center rounded-[24px] bg-[linear-gradient(160deg,#ff9440,var(--color-brand)_55%,#e85d00)] shadow-[0_14px_34px_-10px_rgb(255_107_0/0.7),inset_0_1px_0_rgb(255_255_255/0.35)]">
+          <svg viewBox="0 0 100 100" aria-hidden className="size-full fill-on-colour"><path d={BARS} /></svg>
         </div>
-        <p className="mt-1 text-[13px] text-muted">Your library from anywhere, in one free player.</p>
-        <p className="mt-1 text-xs text-muted tabular-nums">{inApp ? (/Mac/.test(navigator.userAgent) ? "Mac" : /Win/.test(navigator.userAgent) ? "Windows" : "Linux") : "Web"} build {__BUILD__}</p>
-        {canHaveFiles && <button onClick={look} disabled={update === "Checking…"} className={`${quiet} mt-4`}><RefreshCw size={15} className={update === "Checking…" ? "animate-spin" : ""} /> Check for Updates</button>}
-        {update && <p className="mt-2 text-xs text-muted">{update}</p>}
-        <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <button onClick={() => openLink("https://github.com/mikec-1/mixtape-desktop")} className={quiet}><CodeXml size={15} /> GitHub</button>
-          <button onClick={() => openLink("https://github.com/mikec-1/mixtape-desktop/issues")} className={quiet}><LifeBuoy size={15} /> Report a Problem</button>
-          <button onClick={() => openLink(legal("privacy"))} className={quiet}><Shield size={15} /> Privacy Policy</button>
-          <button onClick={() => openLink(legal("terms"))} className={quiet}><FileText size={15} /> Terms of Use</button>
-          <button onClick={() => void import("./crash").then((c) => c.feedback())} className={quiet}><MessageSquare size={15} /> Send Feedback</button>
-          {owner && <button onClick={() => ((sessionStorage.welcome = 1), location.reload())} className={quiet}>Show the Welcome Again</button>}
+        <h3 className="relative mt-5 font-sans text-[34px] leading-none font-[800] tracking-[-0.035em]">Mixtape</h3>
+        <p className="relative mt-2 text-[13px] text-muted">Your library from anywhere, in one free player.</p>
+        <div className="relative mt-4 flex justify-center gap-2 text-xs tabular-nums">
+          <span className="rounded-full bg-ink/[0.07] px-3 py-1 font-semibold">v{version} Beta</span>
+          <span className="rounded-full bg-ink/[0.07] px-3 py-1 text-muted">{platform} · {__BUILD__}</span>
         </div>
       </div>
       {canHaveFiles && (
-        <div className={`${card} mt-8`}>
-          <Row label="Update Automatically" detail={autoUpdate ? "Small updates install as you quit Mixtape. New features still ask first." : "Every update asks first"}>
-            <Switch label="Update Automatically" on={autoUpdate} onChange={(autoUpdate) => useSettings.setState({ autoUpdate })} />
-          </Row>
-        </div>
+        <Group title="Updates">
+          <Toggle icon={RefreshCw} label="Update Automatically" detail="Small updates install as you quit Mixtape. New features still ask first" on={autoUpdate} onChange={(autoUpdate) => useSettings.setState({ autoUpdate })} />
+          <Action icon={CloudDownload} label="Check for Updates" detail={update} disabled={update === "Checking…"} onClick={look} />
+        </Group>
       )}
-      <section className="mt-8">
-        <h3 className={`${subhead} mb-1`}>Licences</h3>
-        <p className="mb-3 text-xs text-muted">Mixtape is built on these open-source projects. Thank you.</p>
-        <div className={card}>
-          {LICENCES.map(([name, licence]) => (
-            <div key={name} className="flex h-10 items-center justify-between gap-6">
-              <span className="text-[13px]">{name}</span>
-              <span className="text-xs text-muted">{licence}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
+      <Group>
+        <Action kind="plain" icon={CodeXml} label="GitHub" go="web" onClick={() => openLink("https://github.com/mikec-1/mixtape-desktop")} />
+        <Action kind="plain" icon={LifeBuoy} label="Report a Problem" go="web" onClick={() => openLink("https://github.com/mikec-1/mixtape-desktop/issues")} />
+        <Action icon={MessageSquare} label="Send Feedback…" onClick={() => void import("./crash").then((c) => c.feedback())} />
+        <Action kind="plain" icon={Shield} label="Privacy Policy" go="web" onClick={() => openLink(legal("privacy"))} />
+        <Action kind="plain" icon={FileText} label="Terms of Use" go="web" onClick={() => openLink(legal("terms"))} />
+        {owner && <Action icon={Sparkle} label="Show the Welcome Again" onClick={() => ((sessionStorage.welcome = 1), location.reload())} />}
+      </Group>
+      <Group title="Licences" footer="Mixtape is built on these open-source projects. Thank you.">
+        {LICENCES.map(([name, licence]) => <Row key={name} label={name}><span className={shown}>{licence}</span></Row>)}
+      </Group>
+    </>
   );
 }
 
@@ -4835,7 +5008,7 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
               }`}
             >
               <button onClick={(e) => e.detail === 0 && onPlay(i)} onDoubleClick={() => onPlay(i)} aria-label={`Play ${t.title}`} tabIndex={i === tab ? 0 : -1} className="hit" />
-              {num && <span className="track-num">{i + 1}</span>}
+              {num && <span className="track-num">{on(t) ? <RowEq /> : i + 1}</span>}
               <div className="@container flex min-w-0 items-center gap-3">
                 {!plain && <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className={`size-10 shrink-0 rounded bg-disc object-cover ${dim ? "opacity-40" : ""}`} />}
                 <div className={`min-w-0 ${dim ? "opacity-45" : ""}`}>
@@ -4859,7 +5032,7 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
               )}
               {added && <div className="min-w-0 truncate text-[13px] text-muted">{t.at && t.at > 1e11 ? ago(t.at) : ""}</div>}
               <LikeButton track={t} mine={!!playlist || from === "liked" || from === "local"} tab={-1} />
-              <div className="flex justify-end text-[13px] text-muted tabular-nums">{on(t) ? <AudioLines size={16} aria-label="Playing" className="text-accent" /> : times ? new Date(times[i]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.duration}</div>
+              <div className="flex justify-end text-[13px] text-muted tabular-nums">{on(t) && !num ? <RowEq /> : times ? new Date(times[i]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.duration}</div>
             </li>
           );
         })}

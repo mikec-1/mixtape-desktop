@@ -10,12 +10,13 @@ import { claimHandle, cleanHandle, handleFree, setProfile, cancelBrowserSignIn, 
 type Mode = "in" | "up" | "code";
 const HEADINGS: Record<Mode, string> = { in: "Sign in", up: "Create an account", code: "Check your email" };
 // GoTrue's wording, in ours.
-const say = (e: unknown) => {
+export const say = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e);
   if (/invalid login credentials/i.test(m)) return "That email and password don’t match.";
   if (/already registered/i.test(m)) return "There’s already an account with this email. Sign in instead.";
   if (/expired or is invalid/i.test(m)) return "That code didn’t work. Check it, or send a new one.";
   if (/rate limit|too many|security purposes/i.test(m)) return "Too many tries. Wait a minute, then try again.";
+  if (/same_password|different from the old/i.test(m)) return "That’s already your password.";
   if (/password should|weak password/i.test(m)) return "Pick a stronger password: at least 8 characters.";
   if (/valid email|invalid format/i.test(m)) return "That doesn’t look like an email address.";
   if (/failed to fetch|network|load failed/i.test(m)) return "Can’t reach Mixtape. Check your connection.";
@@ -86,7 +87,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
   const heading = (text: string) => poster && <h1 className="mb-5 text-[clamp(48px,6vw,84px)] leading-[0.9] font-black tracking-[-0.05em] text-balance">{text}</h1>;
   const bad = error ? { "aria-invalid": true, "aria-describedby": "said" } : {};
   const said = (error || note) && <p id="said" role={error ? "alert" : "status"} className={`mt-4 text-sm font-medium ${error ? s.error : s.quiet}`}>{error || note}</p>;
-  if (user && named === undefined) return <span className="spinner mx-auto block size-6 text-white/50" />;
+  if (user && named === undefined) return <span role="status" aria-label="Loading" style={{ width: 24, height: 24 }} className="eq loader mx-auto text-white/50">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>;
   if (user && !named) return <NameYourself s={s} heading={heading} />;
   if (viaBrowser)
     return (

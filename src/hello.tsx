@@ -57,10 +57,14 @@ const SHIPPED = Array.from({ length: 19 }, (_, i) => `${import.meta.env.BASE_URL
 const COLS = 5;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches; // Reduce Motion: still drifting, a bit slower
 
-function Wall() {
-  const [covers, setCovers] = useState(() => kept()?.covers ?? []);
+// mine: your own covers instead (Settings → Account), when there are enough to fill it.
+export function Wall({ mine }: { mine?: string[] }) {
+  const [chartCovers, setCovers] = useState(() => kept()?.covers ?? []);
+  const own = (mine?.length ?? 0) >= 10;
+  const covers = own ? mine! : chartCovers;
   const seen = useRef(false); // any cover showing yet
   useEffect(() => {
+    if (own) return;
     // A network that drops Apple's requests rather than refusing them leaves covers loading for good: nothing in
     // five seconds, and the shipped ones show instead.
     const late = setTimeout(() => !seen.current && setCovers(SHIPPED), 5000);
@@ -74,7 +78,7 @@ function Wall() {
       setCovers((was) => (was.length ? was : c));
     }, fill);
     return () => clearTimeout(late);
-  }, []);
+  }, [own]);
   const all = Array.from({ length: Math.max(60, covers.length) }, (_, i) => covers[i % covers.length] ?? ""); // a short chart repeats, so no column runs out
   const cols = Array.from({ length: COLS }, (_, i) => all.filter((_, j) => j % COLS === i));
   return (

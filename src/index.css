@@ -440,8 +440,12 @@ input {
 /* In the base layer so utilities (hit) can move the ring. */
 @layer base {
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-ink);
     outline-offset: 2px;
+  }
+  /* Inside a list the ring is drawn inset, so the next row doesn't cut it off. */
+  :is(li, [role="row"], [role="option"]) :focus-visible, :is(li, [role="row"], [role="option"]):focus-visible {
+    outline-offset: -2px;
   }
   /* Fields show focus with the caret; sliders with their thumb. */
   input:focus-visible {
@@ -452,7 +456,7 @@ input {
 @layer base {
   * {
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--color-ink) 20%, transparent) transparent;
+    scrollbar-color: color-mix(in oklab, var(--color-ink) 25%, transparent) transparent;
   }
 }
 
@@ -523,7 +527,7 @@ input[type="range"].knob::-webkit-slider-thumb {
 }
 /* A loading placeholder (and "Finding lyrics…") shows only once the load takes a while, so a quick one never flashes. */
 [role="status"].animate-pulse {
-  animation: fade 0.3s 0.8s both, pulse 2s 1.1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  animation: fade 0.3s 0.3s both, pulse 2s 0.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 /* Settings → Lyrics → Reduce Lyric Motion (views.tsx LyricLines): the same for the lyrics. Lines jump,
    words and letters stay put and nothing glows; colours still fade. */
@@ -577,6 +581,15 @@ input[type="range"].knob::-webkit-slider-thumb {
 .eq > i:nth-child(5) { height: 74.8%; animation: eqa 1.13s -0.7s ease-in-out infinite; }
 .eq > i:nth-child(6) { height: 34%; animation: eqb 0.77s -0.1s ease-in-out infinite; }
 .eq.still > i { animation: none; }
+/* Loading: the same six bars breathing in a wave, in grey, so it reads as the logo at work. Shows after 300ms, so a quick load never flashes. */
+.eq.loader { animation: fade 0.2s 0.3s both; }
+.eq.loader > i { background: currentColor; animation: breathe 1s var(--ease-out) infinite alternate; }
+.eq.loader > i:nth-child(2) { animation-delay: -0.2s; } .eq.loader > i:nth-child(3) { animation-delay: -0.4s; } .eq.loader > i:nth-child(4) { animation-delay: -0.6s; } .eq.loader > i:nth-child(5) { animation-delay: -0.8s; } .eq.loader > i:nth-child(6) { animation-delay: -1s; }
+/* A button that's working: its label swaps for three breathing bars and the button keeps its width. */
+.dots { display: inline-flex; height: 14px; align-items: center; gap: 3px; }
+.dots > i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; animation: breathe 0.9s var(--ease-out) infinite alternate; }
+.dots > i:nth-child(2) { animation-delay: -0.3s; } .dots > i:nth-child(3) { animation-delay: -0.6s; }
+@keyframes breathe { from { transform: scaleY(0.3); } to { transform: none; } }
 @keyframes eqa { 0%, 100% { transform: none; } 20% { transform: scaleY(0.42); } 45% { transform: scaleY(0.82); } 70% { transform: scaleY(0.3); } }
 @keyframes eqb { 0%, 100% { transform: none; } 25% { transform: scaleY(0.6); } 50% { transform: scaleY(0.34); } 75% { transform: scaleY(0.9); } }
 
@@ -592,20 +605,6 @@ img[src=""] {
   content: url("data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==");
   outline: 1px solid color-mix(in oklab, var(--color-ink) 16%, transparent);
   outline-offset: -1px;
-}
-
-/* A ring, not a spinning SVG: WebKit re-rasterises a rotating SVG every frame and its centre wobbles; a bordered box turns as one bitmap. Size it with size-*. */
-.spinner {
-  display: inline-block;
-  flex-shrink: 0;
-  border-radius: 9999px;
-  border: 2px solid currentColor;
-  border-top-color: transparent;
-  animation: turn 0.8s linear infinite;
-  will-change: transform;
-}
-@keyframes turn {
-  to { transform: rotate(1turn); }
 }
 
 /* The welcome tick draws itself in after its chip pops. */
@@ -711,3 +710,7 @@ main:has(> [data-back]) .rec-top { padding-left: 108px; }
 .sys { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
 /* Song numbers: bold system figures, centred, as in the Design Language. */
 .track-num { display: flex; justify-content: center; font: 700 18px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--color-muted); }
+
+/* The equalizer's bands fill from 0 dB in the middle, up or down. */
+input[type="range"].band::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(to right, color-mix(in oklab, var(--color-ink) 14%, transparent) var(--a), var(--color-accent) var(--a) var(--b), color-mix(in oklab, var(--color-ink) 14%, transparent) var(--b)); }
+input[type="range"].band::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5px; background: white; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 1px 4px rgb(0 0 0 / 0.3); }

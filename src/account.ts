@@ -73,6 +73,23 @@ export async function signUp(email: string, password: string) {
   if (data.user && !data.user.identities?.length) throw new Error("User already registered");
   return { confirm: !data.session };
 }
+// Your email and password, changed in the app (Settings → Account). A new email only takes once you open the link sent to it.
+export const me = async () => (await (await auth()).getSession()).data.session?.user;
+export async function changeEmail(email: string) {
+  const { error } = await (await auth()).updateUser({ email });
+  if (error) throw error;
+}
+// With Secure password change on, a session over a day old needs a code from your inbox first (nonce): it's sent, and "code" says to ask for it.
+export async function changePassword(password: string, nonce?: string) {
+  const c = await auth();
+  const { error } = await c.updateUser({ password, nonce });
+  if (error?.code === "reauthentication_needed" || error?.code === "reauth_nonce_missing") {
+    const r = await c.reauthenticate();
+    if (r.error) throw r.error;
+    return "code" as const;
+  }
+  if (error) throw error;
+}
 // Google (or Apple), in your browser. In the app it comes back to src-tauri/src/account.rs, listening on
 // this computer, with a code to swap for a session; the web build just goes there and back.
 export async function signInWith(provider: "google" | "apple") {

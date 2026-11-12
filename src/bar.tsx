@@ -15,6 +15,8 @@ const root = document.documentElement;
 root.dataset.theme = JSON.parse(localStorage.settings ?? "{}").state?.theme ?? "system";
 root.style.background = document.body.style.background = "transparent";
 const win = getCurrentWindow();
+// The glass follows the window's appearance, not the page's: without this, dark text-on-glass under a light Mac (or the reverse) can't be read.
+void win.setTheme(root.dataset.theme === "system" ? null : (root.dataset.theme as "light" | "dark"));
 void invoke("float"); // a panel (lib.rs float), so it opens over full-screen apps and leaves the main window where it is
 const hide = () => void win.hide();
 // Liquid Glass (frosted glass on Macs before Tahoe, acrylic on Windows), tinted with the artwork's colour.
@@ -189,7 +191,7 @@ export default function Bar() {
           </button>
           <button onClick={() => send("prev")} aria-label="Previous" className={side}><SkipBack size={20} className="fill-current" /></button>
           <button onClick={() => send("toggle")} aria-label={s?.loading ? "Loading…" : playing ? "Pause" : "Play"} className="press grid size-12 place-items-center rounded-full bg-accent text-paper shadow-lg shadow-accent/30">
-            {s?.loading ? <span className="spinner size-5" /> : playing ? <Pause size={20} className="fill-current" /> : <Play size={20} className="ml-0.5 fill-current" />}
+            {s?.loading ? <span aria-label="Loading" className="dots"><i /><i /><i /></span> : playing ? <Pause size={20} className="fill-current" /> : <Play size={20} className="ml-0.5 fill-current" />}
           </button>
           <button onClick={() => send("next")} aria-label="Next" className={side}><SkipForward size={20} className="fill-current" /></button>
           <button onClick={() => send("repeat")} aria-label={s?.repeat === "one" ? "Repeat One" : s?.repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={s?.repeat !== "off"} className={mode(!!s && s.repeat !== "off")}>
@@ -209,7 +211,7 @@ export default function Bar() {
         {q ? (
           <div className="flex items-center justify-between px-4 pt-3 pb-1 text-[13px] font-bold">
             Songs
-            {searching && <span className="spinner size-[13px] text-muted" />}
+            {searching && <span role="status" aria-label="Searching" style={{ width: 13, height: 13 }} className="eq loader text-muted">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>}
           </div>
         ) : (
           // Folds away (and stays folded) for a smaller player; folded, it still names the next song.

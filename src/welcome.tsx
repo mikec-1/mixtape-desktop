@@ -4,7 +4,7 @@ import { follow, useLibrary } from "./store";
 import { pickPlaylists } from "./import";
 import { canSignIn, setProfile, useAccount } from "./account";
 import { addFolder, canHaveFiles, useLocal } from "./local";
-import { pickExport, restore, solid, SpotifyImport } from "./views";
+import { Dots, pickExport, restore, solid, SpotifyImport } from "./views";
 import { Hello } from "./hello";
 import { art, artist, findArtist, type SearchArtist } from "./yt";
 
@@ -308,7 +308,7 @@ function Choice({ icon: Icon, title, detail, done, busy, onClick }: { icon: Luci
     <button onClick={onClick} aria-busy={busy} className={`press flex items-center gap-4 rounded-2xl p-4 text-left transition-colors ${done ? "bg-accent/[0.09] hover:bg-accent/[0.13]" : "bg-ink/[0.05] hover:bg-ink/[0.08]"}`}>
       {/* Finishing one mounts the accent chip over the grey one, so it fills in and draws its tick. */}
       <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-ink/[0.07]">
-        {done ? <span className="absolute inset-0 grid animate-done place-items-center rounded-full bg-accent text-paper"><Check size={20} strokeWidth={2.6} className="tick" /></span> : busy ? <span className="spinner block size-5 text-muted" /> : <Icon size={20} />}
+        {done ? <span className="absolute inset-0 grid animate-done place-items-center rounded-full bg-accent text-paper"><Check size={20} strokeWidth={2.6} className="tick" /></span> : busy ? <Dots /> : <Icon size={20} />}
       </span>
       <span className="min-w-0">
         <span className="block font-semibold">{title}</span>

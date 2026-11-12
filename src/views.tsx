@@ -4,7 +4,7 @@ import { createPortal, flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { type LucideIcon, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, ChevronRight, ListMusic, SlidersHorizontal, SunMoon, LockKeyhole, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, LibraryBig, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText } from "lucide-react";
+import { type LucideIcon, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, SunMoon, LockKeyhole, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, LibraryBig, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText } from "lucide-react";
 import { Menu, Submenu, type MenuOptions } from "@tauri-apps/api/menu";
 import {
   EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
@@ -4460,7 +4460,8 @@ function Section({ title, action, run, children }: { title: string; action?: Rea
 }
 
 // A song that can't be found or played (store.ts gone), in red beside it.
-const Unavailable = () => <span className="shrink-0 rounded-full bg-tomato-ink/12 px-2 py-0.5 text-[11px] font-semibold text-tomato-ink">Unavailable</span>;
+// A narrow title column (an 800px window) gets the icon so the badge doesn't crush the title
+const Unavailable = () => <><CircleAlert role="img" aria-label="Unavailable" className="size-4 shrink-0 text-tomato-ink @[17rem]:hidden"><title>Unavailable</title></CircleAlert><span className="hidden shrink-0 rounded-full bg-tomato-ink/12 px-2 py-0.5 text-[11px] font-semibold text-tomato-ink @[17rem]:inline">Unavailable</span></>;
 
 // The "E" Spotify and Apple Music put on explicit songs, before the artists.
 export const Explicit = () => (
@@ -4831,7 +4832,7 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
             >
               <button onClick={(e) => e.detail === 0 && onPlay(i)} onDoubleClick={() => onPlay(i)} aria-label={`Play ${t.title}`} tabIndex={i === tab ? 0 : -1} className="hit" />
               {num && <span className="track-num">{i + 1}</span>}
-              <div className="flex min-w-0 items-center gap-3">
+              <div className="@container flex min-w-0 items-center gap-3">
                 {!plain && <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className={`size-10 shrink-0 rounded bg-disc object-cover ${dim ? "opacity-40" : ""}`} />}
                 <div className={`min-w-0 ${dim ? "opacity-45" : ""}`}>
                   <div className={`truncate font-semibold ${on(t) ? "text-accent" : ""}`}>

@@ -1,3 +1,4 @@
+import { eqBars } from "./mark";
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { claimHandle, cleanHandle, handleFree, setProfile, cancelBrowserSignIn, enterCode, handBack, handingOff, resendSignUp, sendCode, signInInBrowser, signInWith, signInWithPassword, signOut, signUp, useAccount, viaBrowser, inApp, legal } from "./account";
@@ -87,7 +88,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
   const heading = (text: string) => poster && <h1 className="mb-5 text-[clamp(48px,6vw,84px)] leading-[0.9] font-black tracking-[-0.05em] text-balance">{text}</h1>;
   const bad = error ? { "aria-invalid": true, "aria-describedby": "said" } : {};
   const said = (error || note) && <p id="said" role={error ? "alert" : "status"} className={`mt-4 text-sm font-medium ${error ? s.error : s.quiet}`}>{error || note}</p>;
-  if (user && named === undefined) return <span role="status" aria-label="Loading" style={{ width: 24, height: 24 }} className="eq loader mx-auto text-white/50">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>;
+  if (user && named === undefined) return <span role="status" aria-label="Loading" style={{ width: 24, height: 24 }} className="eq loader mx-auto text-white/50">{eqBars(24)}</span>;
   if (user && !named) return <NameYourself s={s} heading={heading} />;
   if (viaBrowser)
     return (

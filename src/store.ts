@@ -179,6 +179,7 @@ function change(text: string, about: { title?: string; thumb?: string } | undefi
 }
 
 const has = (list: { id: string }[], id: string) => list.some((x) => x.id === id);
+const orphan = (src?: string, l = useLibrary.getState()) => (src === "liked" ? !l.liked.length : !!src?.startsWith("playlist:") && !has(l.playlists, src.slice(9)));
 const toggleIn = <T extends { id: string }>(list: T[], x: T) => (has(list, x.id) ? list.filter((y) => y.id !== x.id) : [{ ...x, at: Date.now() }, ...list]);
 const playlist = (id: string) => useLibrary.getState().playlists.find((p) => p.id === id);
 const edit = (id: string, fn: (p: Playlist) => Partial<Playlist>) => (s: Library) => ({ playlists: s.playlists.map((p) => (p.id === id ? { ...p, ...fn(p) } : p)) });
@@ -225,6 +226,25 @@ function tidy() {
 }
 if (useLibrary.persist.hasHydrated()) tidy();
 else useLibrary.persist.onFinishHydration(tidy);
+// The queue keeps only songs still in the list it came from, so unliking (or a sync) shrinks it too. The song
+// playing, ones you queued and Autoplay's stay. A list that's gone leaves just the song playing.
+function prune(l = useLibrary.getState()) {
+  const { queue, index, added, original, source } = get();
+  if (!source || !queue.length) return;
+  if (orphan(source, l)) return set((s) => ({ queue: s.queue.slice(0, s.index + 1), original: undefined, added: 0, source: undefined }));
+  const pl = source.startsWith("playlist:") && l.playlists.find((p) => p.id === source.slice(9)), ids = pl && new Set(pl.tracks.map((t) => t.id));
+  if (source !== "liked" && !ids) return;
+  const keep = (t: Track, i: number) => i === index || (i > index && i <= index + added) || t.auto || t.rec || (ids ? ids.has(t.id) : !!likedAs(t, l.liked));
+  const rest = queue.filter(keep);
+  if (rest.length === queue.length) return;
+  const left = new Set(rest.map((t) => t.id));
+  set({ queue: rest, index: index - queue.slice(0, index).filter((t, i) => !keep(t, i)).length, original: original?.filter((t) => left.has(t.id)) });
+}
+const settle = () => useLibrary.persist.hasHydrated() && useStore.persist.hasHydrated() && prune();
+useLibrary.persist.onFinishHydration(settle);
+useStore.persist.onFinishHydration(settle);
+settle();
+useLibrary.subscribe((l) => void (useLibrary.persist.hasHydrated() && prune(l)));
 export const toggleSave = (a: Album, on = !has(useLibrary.getState().saved, a.id)) =>
   change(on ? "Saved to Library" : "Removed from Library", a, (s) => ({ saved: toggleIn(s.saved, a) }), true, on ? { name: "collection", id: a.id } : undefined);
 // Several at once, quietly (the artists picked when you first open Mixtape).
@@ -1008,6 +1028,7 @@ type Settings = {
   autoUpdate: boolean; // Settings → About: small updates install as you quit (update.ts)
   crashReports: boolean; // Settings → Privacy: off until you turn it on (crash.ts)
   speed: number; // Settings → Playback, 0.5× to 2×
+  vinyl: boolean; // the player bar's Speed panel: faster sounds higher, like a record
 };
 export type LyricsSource = "apple" | "lrclib" | "netease";
 const defaultCountry = () => {
@@ -1029,14 +1050,15 @@ export const useSettings = create<Settings>()(
       autoplay: true, reduceMotion: false, zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
-      resumeQueue: true, pauseOnDevice: true, autoUpdate: true, crashReports: false, speed: 1,
+      resumeQueue: true, pauseOnDevice: true, autoUpdate: true, crashReports: false, speed: 1, vinyl: false,
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
     { name: "settings", version: 2, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), eq: EQ_BANDS.map(() => 0), eqOn: false }) },
   ),
 );
-// Both players keep your speed from song to song (a new song resets playbackRate to the default), pitch kept.
-const speed = () => players.forEach((p) => (p.defaultPlaybackRate = p.playbackRate = useSettings.getState().speed));
+// Both players keep your speed from song to song (a new song resets playbackRate to the default), pitch kept
+// unless Vinyl links them.
+const speed = () => ((s) => players.forEach((p) => ((p.defaultPlaybackRate = p.playbackRate = s.speed), (p.preservesPitch = !s.vinyl))))(useSettings.getState());
 speed(), useSettings.subscribe(speed);
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 // Intel Macs can't time words from the song (lib.rs can_align), so they highlight whole lines like Spotify:

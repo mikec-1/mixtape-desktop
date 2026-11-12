@@ -1,3 +1,4 @@
+import { eqBars } from "./mark";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type WheelEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
@@ -211,7 +212,7 @@ export default function Bar() {
         {q ? (
           <div className="flex items-center justify-between px-4 pt-3 pb-1 text-[13px] font-bold">
             Songs
-            {searching && <span role="status" aria-label="Searching" style={{ width: 13, height: 13 }} className="eq loader text-muted">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>}
+            {searching && <span role="status" aria-label="Searching" style={{ width: 13, height: 13 }} className="eq loader text-muted">{eqBars(13)}</span>}
           </div>
         ) : (
           // Folds away (and stays folded) for a smaller player; folded, it still names the next song.

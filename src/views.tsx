@@ -4,10 +4,12 @@ import { createPortal, flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
+import { eqBars, Mark } from "./mark";
+export { Mark };
 import { type LucideIcon, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import { Menu, Submenu, type MenuOptions } from "@tauri-apps/api/menu";
 import {
-  EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
+  EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
   likedAs, meantIt, shufflePlay, skipped, sortPlaylist, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
@@ -711,12 +713,14 @@ export function Eq({ paused }: { paused: boolean }) {
     if (paused && was.current.length) [...ref.current!.children].forEach((b, i) => b.animate([{ transform: was.current[i] }, { transform: "none" }], { duration: 450, easing: "ease-out" }));
     was.current = [];
   }, [paused]);
-  return <span ref={ref} role="img" aria-label={paused ? "Paused" : "Playing"} className={`eq ${paused ? "still" : ""}`}>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>;
+  return <span ref={ref} role="img" aria-label={paused ? "Paused" : "Playing"} className={`eq ${paused ? "still" : ""}`}>{eqBars(16)}</span>;
 }
 
 // The same, for the playing song's row: only this re-renders as the song plays, not the whole list.
 const RowEq = () => <Eq paused={useAudio().paused} />;
-export const Loader = ({ size = 16, className = "text-muted" }: { size?: number; className?: string }) => <span role="status" aria-label="Loading" style={{ width: size, height: size }} className={`eq loader ${className}`}>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>;
+// A white play triangle over a song's cover while its row is hovered.
+const CoverPlay = () => <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-[inherit] bg-black/40 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100"><Play size={16} className="fill-current" /></span>;
+export const Loader = ({ size = 16, className = "text-muted" }: { size?: number; className?: string }) => <span role="status" aria-label="Loading" style={{ width: size, height: size }} className={`eq loader ${className}`}>{eqBars(size)}</span>;
 // A button that's working shows these in place of its label.
 export const Dots = () => <span aria-label="Working" className="dots"><i /><i /><i /></span>;
 export const BARS = "M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z";
@@ -936,10 +940,10 @@ export function Browse() {
           <ShelfTitle title="Trending" run={() => open({ name: "charts" })} />
           <ol className="grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-4 gap-x-4">
             {trending.map((t, i) => (
-              <li key={t.id + i} {...warmSong(t)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className="relative flex h-[68px] min-w-0 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-ink/[0.04]">
+              <li key={t.id + i} {...warmSong(t)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className="group relative flex h-[68px] min-w-0 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-ink/[0.04]">
                 <button onClick={() => play(trending, i)} aria-label={`Play ${t.title}`} className="hit" />
                 <span className="pointer-events-none w-6 shrink-0 text-center text-xl font-extrabold text-muted tabular-nums">{i + 1}</span>
-                <img src={art(t.thumb, 120)} alt="" loading="lazy" className="pointer-events-none size-13 shrink-0 rounded-lg bg-disc object-cover" />
+                <span className="pointer-events-none relative shrink-0 rounded-lg"><img src={art(t.thumb, 120)} alt="" loading="lazy" className="size-13 rounded-lg bg-disc object-cover" /><CoverPlay /></span>
                 <div className="min-w-0">
                   <div className={`truncate text-[15px] font-semibold ${current && sameSong(current, t) ? "text-accent" : ""}`}><SongName t={t} /></div>
                   <div className="truncate text-[13px] text-muted">{t.explicit && <Explicit />}<Artists list={t.artists} /></div>
@@ -1139,7 +1143,7 @@ const findSongs = <button onClick={() => go("search")} className="press flex h-9
 const soft = "press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.09] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.14]";
 const round2 = "press flex size-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink";
 const FILTERS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"], ["songs", "Songs"], ...(canDownload ? ([["downloaded", "Downloaded"]] as const) : [])] as const;
-const LIBRARY_SORTS = [["recents", "Recents"], ["added", "Recently Added"], ["name", "Alphabetical"], ["creator", "Creator"]] as const;
+export const LIBRARY_SORTS = [["recents", "Recents"], ["added", "Recently Added"], ["name", "Alphabetical"], ["creator", "Creator"]] as const;
 // Songs order by the same setting, read for songs.
 const SONG_ORDER: Record<LibrarySort, TrackSort> = { recents: "custom", added: "custom", name: "title", creator: "artist" };
 const SONG_SORT_LABEL: Record<LibrarySort, string> = { recents: "Recently Added", added: "Recently Added", name: "Title", creator: "Artist" };
@@ -1156,7 +1160,7 @@ function RecentHero({ tracks }: { tracks: Track[] }) {
       <div className="pointer-events-none size-36 shrink-0 overflow-hidden rounded-lg bg-disc shadow-[0_16px_32px_-12px_rgb(0_0_0/0.45)]"><RecentCover /></div>
       <div className="pointer-events-none grid min-w-0 flex-1 justify-items-start gap-2">
         <span className="flex items-center gap-2 text-[13px] font-semibold">
-          <Mark />
+          <MarkTile />
           Mixtape · Made for {name || "you"}
         </span>
         <h2 className="text-display text-[56px]!">Recently Played</h2>
@@ -1179,7 +1183,7 @@ function RecentCover() {
 }
 
 // Mixtape's mark, by what it made for you: the logo's bars on an orange tile.
-const Mark = () => <span className="grid size-5 shrink-0 place-items-center rounded-[23%] bg-brand"><svg viewBox="18 18 64 64" aria-hidden className="size-full fill-on-colour"><path d={BARS} /></svg></span>;
+const MarkTile = () => <span className="grid size-5 shrink-0 place-items-center rounded-[23%] bg-brand"><Mark size={16} className="fill-on-colour" /></span>;
 
 // Recently Added: every song you've added, liked, put in a playlist or brought from disk, newest first.
 export function addedTracks() {
@@ -1204,7 +1208,7 @@ export function AddedPage() {
       name="Recently Added"
       title={<h1 className="rec-title">Recently Added</h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Everything you’ve added lately, newest first.</p>}
-      who={<><Mark /><span className="truncate">Mixtape · Made for {name || "you"}</span></>}
+      who={<><MarkTile /><span className="truncate">Mixtape · Made for {name || "you"}</span></>}
       meta={count(tracks.length)}
       tracks={shown}
       from="added"
@@ -1228,7 +1232,7 @@ export function RecentPage() {
       name="Recently Played"
       title={<h1 className="rec-title">Recently Played</h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Based on what you’ve been listening to. The songs you played last, newest first.</p>}
-      who={<><Mark /><span className="truncate">Mixtape · Made for {name || "you"}</span></>}
+      who={<><MarkTile /><span className="truncate">Mixtape · Made for {name || "you"}</span></>}
       meta={count(tracks.length)}
       tracks={shown}
       from="recent"
@@ -1259,7 +1263,7 @@ export const playlistItem = (p: LibraryData["playlists"][number], i: number): It
 export function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}): Item[] {
   const folders = new Set(l.folders.map((f) => f.id));
   const all: Item[] = [
-    { key: "liked", kind: "liked", id: "liked", title: "Liked Songs", sub: `Made for you · ${count(l.liked.length)}`, at: Infinity, creator: "" },
+    { key: "liked", kind: "liked", id: "liked", title: "Liked Songs", sub: `Playlist · ${count(l.liked.length)}`, at: Infinity, creator: "" },
     ...(local >= 0 ? [{ key: "local", kind: "local" as const, id: "local", title: "Local Files", sub: `On this Mac · ${count(local)}`, at: 0, creator: "" }] : []),
     ...l.folders.map((f, i) => ({ key: libraryKey("folder", f.id), kind: "folder" as const, id: f.id, title: f.name, sub: `Folder · ${plural(l.playlists.filter((p) => p.folder === f.id).length, "playlist")}`, at: f.at ?? i, creator: "" })),
     ...l.playlists.map((p, i) => ({ ...playlistItem(p, i), folder: p.folder && folders.has(p.folder) ? p.folder : undefined })),
@@ -2510,6 +2514,7 @@ function LyricOptions({ extras: { can, on, to, loading, failed, retry } }: { ext
 // Edit a song's lyrics (yours then beat every source), and make a lyric card from them.
 function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }) {
   const by = useTiming((s) => (track ? s.songs[songKey(track)] ?? 0 : 0));
+  const [timing, setTiming] = useState<DOMRect>();
   if (!track) return null;
   return (
     <>
@@ -2518,7 +2523,7 @@ function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }
           <button onClick={() => nudgeLyrics(track, -0.25)} aria-label="Lyrics Earlier" title="Lyrics Earlier" className="press grid size-8 place-items-center rounded-full hover:bg-white/15">
             <Minus size={14} />
           </button>
-          <button onClick={() => nudgeLyrics(track, null)} title={by ? "Reset Timing" : "Lyrics Timing"} className="min-w-10 tabular-nums">
+          <button onClick={(e) => setTiming(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Timing" title="Lyrics Timing" className="min-w-10 tabular-nums">
             {by ? `${by > 0 ? "+" : ""}${by.toFixed(2)}s` : "0s"}
           </button>
           <button onClick={() => nudgeLyrics(track, 0.25)} aria-label="Lyrics Later" title="Lyrics Later" className="press grid size-8 place-items-center rounded-full hover:bg-white/15">
@@ -2526,6 +2531,7 @@ function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }
           </button>
         </span>
       )}
+      {timing && <BarPanel label="Lyrics Timing" at={timing} onClose={() => setTiming(undefined)}><TimingPanel track={track} /></BarPanel>}
       <button onClick={() => editLyrics(track)} aria-label="Edit Lyrics" title="Edit Lyrics" className={round}>
         <PencilLine size={15} />
       </button>
@@ -4079,7 +4085,7 @@ function MenuBarMock({ mode }: { mode: keyof typeof MENU_BAR }) {
         <span className="ml-auto flex items-center gap-3.5">
           {mode !== "off" && (
             <span key={mode} className="relative flex animate-enter items-center gap-1.5 rounded-[5px] bg-white/20 px-1.5 py-0.5">
-              <svg viewBox="22 22 56 56" aria-hidden className="size-[14px] shrink-0 fill-white"><path d={BARS} /></svg>
+              <Mark size={14} className="shrink-0 fill-white" />
               {text}
               <span className="absolute top-[calc(100%+7px)] left-1/2 flex w-[208px] -translate-x-1/2 flex-col gap-2.5 rounded-[12px] border border-white/20 bg-white/[0.14] p-2.5 font-normal shadow-[0_12px_32px_rgb(0_0_0/0.4)] backdrop-blur-xl">
                 <span className="flex items-center gap-2.5">
@@ -4235,6 +4241,103 @@ function Switch({ label, on, onChange }: { label: string; on: boolean; onChange:
     <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${on ? "bg-ink" : "bg-ink/[0.12]"}`}>
       <span className={`absolute top-0.5 left-0.5 size-4 rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.3)] transition-[translate,background-color] duration-150 ease-out ${on ? "translate-x-4 bg-paper" : "bg-white"}`} />
     </button>
+  );
+}
+
+// A panel that opens from a button (Sound, Speed, lyrics timing), centred on it as far as the window allows,
+// and never over the player bar. A click outside or Esc closes it.
+export function BarPanel({ label, at, onClose, children }: { label: string; at: DOMRect; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", esc);
+    return () => removeEventListener("keydown", esc);
+  }, [onClose]);
+  // Above the button, or below it when it sits near the top of the window (the lyrics tools).
+  const top = Math.min(at.top, document.querySelector("[data-player]")?.getBoundingClientRect().top ?? at.top), place = top > 360 ? { bottom: innerHeight - top + 8 } : { top: at.bottom + 8 };
+  return createPortal(
+    <div onPointerDown={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50">
+      <div role="dialog" aria-label={label} onKeyDown={(e) => e.stopPropagation()} style={{ left: Math.min(innerWidth - 348, Math.max(8, at.left + at.width / 2 - 170)), ...place }} className="fixed w-[340px] animate-enter overflow-hidden rounded-2xl bg-paper p-4 text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10">
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+const PanelHead = ({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) => (
+  <header className="mb-3 flex items-start gap-3">
+    <div className="min-w-0 flex-1">
+      <h2 className="font-bold tracking-tight">{title}</h2>
+      {detail && <p className="text-sm text-muted">{detail}</p>}
+    </div>
+    {children}
+  </header>
+);
+// A switch with its label, for a panel's last rows.
+const PanelSwitch = ({ label, detail, on, onChange }: { label: string; detail: string; on: boolean; onChange: (on: boolean) => void }) => (
+  <div className="mt-4 flex items-center gap-3">
+    <div className="min-w-0 flex-1">
+      <div className="text-sm font-semibold">{label}</div>
+      <div className="text-xs text-muted">{detail}</div>
+    </div>
+    <Switch label={label} on={on} onChange={onChange} />
+  </div>
+);
+
+// The player bar's Sound panel: the equalizer from Settings → Playback, a preset a click away.
+export function SoundPanel() {
+  const { eq, eqOn } = useSettings(), set = useSettings.setState;
+  const preset = eqOn && Object.entries(EQ_PRESETS).find(([, g]) => g.every((v, i) => v === eq[i]))?.[0];
+  return (
+    <>
+      <PanelHead title="Equalizer" detail="Shape the sound, band by band"><Switch label="Equalizer" on={eqOn} onChange={(eqOn) => set({ eqOn })} /></PanelHead>
+      <div className="grid max-h-[108px] grid-cols-3 gap-1.5 overflow-y-auto">
+        {Object.keys(EQ_PRESETS).map((n) => (
+          <button key={n} onClick={() => set({ eq: EQ_PRESETS[n], eqOn: true })} aria-pressed={preset === n} className={`press h-8 truncate rounded-lg px-2 text-[13px] font-semibold transition-colors ${preset === n ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>{n}</button>
+        ))}
+      </div>
+      <Bands eq={eq} on={eqOn} onChange={(eq) => set({ eq, eqOn: true })} />
+    </>
+  );
+}
+
+// A song's lyrics timing: fine steps, quick jumps either way, and back to 0. Kept for this song only.
+function TimingPanel({ track }: { track: Track }) {
+  const by = useTiming((s) => s.songs[songKey(track)] ?? 0), sec = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)}s`;
+  const step = "press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.06] hover:bg-ink/[0.1]";
+  return (
+    <>
+      <PanelHead title="Lyrics Timing"><button onClick={() => nudgeLyrics(track, null)} disabled={!by} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted enabled:hover:bg-ink/[0.06] enabled:hover:text-ink disabled:opacity-35">Reset</button></PanelHead>
+      <div className="flex items-center gap-3">
+        <button onClick={() => nudgeLyrics(track, -0.1)} aria-label="Lyrics Earlier" className={step}><Minus size={16} /></button>
+        <span aria-live="polite" className="flex-1 text-center text-2xl font-bold tracking-tight tabular-nums">{by ? `${by > 0 ? "+" : "−"}${Math.abs(by).toFixed(2)}s` : "0.00s"}</span>
+        <button onClick={() => nudgeLyrics(track, 0.1)} aria-label="Lyrics Later" className={step}><Plus size={16} /></button>
+      </div>
+      <div className="mt-4 mb-1.5 flex justify-between text-xs font-semibold text-muted"><span>Earlier (−)</span><span>Later (+)</span></div>
+      <div className="grid grid-cols-4 gap-1.5">
+        {[-1, -0.5, -0.2, -0.1, 0.1, 0.2, 0.5, 1].map((x) => <button key={x} onClick={() => nudgeLyrics(track, x)} className="press h-8 rounded-lg bg-ink/[0.06] text-[13px] font-semibold tabular-nums hover:bg-ink/[0.1]">{sec(x)}</button>)}
+      </div>
+    </>
+  );
+}
+
+// The player bar's Speed panel: the usual steps, a fine slider between them, and Vinyl.
+export function SpeedPanel() {
+  const { speed, vinyl } = useSettings(), set = (x: number) => useSettings.setState({ speed: Math.round(Math.min(2, Math.max(0.5, x)) * 100) / 100 });
+  const step = "press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.06] hover:bg-ink/[0.1] disabled:opacity-35";
+  return (
+    <>
+      <PanelHead title="Speed" detail={vinyl ? "Faster sounds higher, like a record" : "Faster or slower, at the same pitch"} />
+      <div role="radiogroup" aria-label="Speed" className="grid grid-cols-7 gap-1">
+        {SPEEDS.map((x) => <button key={x} role="radio" aria-checked={speed === +x} onClick={() => set(+x)} className={`press h-8 rounded-lg text-[12px] font-semibold tabular-nums transition-colors ${speed === +x ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>{x}×</button>)}
+      </div>
+      <div className="mt-4 flex items-center gap-3">
+        <button onClick={() => set(speed - 0.05)} disabled={speed <= 0.5} aria-label="Slower" className={step}><Minus size={16} /></button>
+        <input type="range" aria-label="Playback Speed" aria-valuetext={`${speed}×`} min={0.5} max={2} step={0.05} value={speed} onChange={(e) => set(+e.target.value)} onDoubleClick={() => set(1)} style={{ "--p": `${((speed - 0.5) / 1.5) * 100}%` } as CSSProperties} className="min-w-0 flex-1 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent" />
+        <button onClick={() => set(speed + 0.05)} disabled={speed >= 2} aria-label="Faster" className={step}><Plus size={16} /></button>
+        <span className="w-11 text-right text-sm font-semibold tabular-nums">{speed.toFixed(2)}×</span>
+      </div>
+      <PanelSwitch label="Link speed to pitch" detail="Vinyl and tape style" on={vinyl} onChange={(vinyl) => useSettings.setState({ vinyl })} />
+    </>
   );
 }
 
@@ -4479,6 +4582,8 @@ function Shortcuts() {
 const bytes = (n: number) => (n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : n < 1e9 ? `${n < 1e7 ? (n / 1e6).toFixed(1) : Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`);
 
 // The big resets in one place, each asking first.
+// Everything you've put in Mixtape, in one go: what's playing, the library, local music, recents and history.
+const eraseAll = () => (resetPlayer(), useRecents.setState({}, true), useLocal.setState({ folders: [], files: {}, edits: {}, skip: [] }), clearHistory(), clearLibrary());
 function DangerZone() {
   const user = useAccount((s) => s.user);
   const lyrics = useMine((s) => Object.keys(s.songs).length);
@@ -4489,6 +4594,7 @@ function DangerZone() {
         {lyrics > 0 && <Action kind="danger" icon={MicVocal} label="Remove All Your Lyrics" detail={`Lyrics you added for ${count(lyrics)}.`} onClick={() => warn("Remove all your lyrics?", "Remove All", () => Object.keys(useMine.getState().songs).forEach(removeMine), "Those songs go back to the lyrics they find online.")} />}
       </Group>
       <Group title="Your Library">
+        <Action kind="danger" icon={Trash2} label="Erase Everything" detail="Your library, playlists, liked songs, local music, queue and listening history. Settings and your account stay." onClick={() => warn("Erase everything?", "Erase", eraseAll, "Playlists, liked songs, local music, the queue and every play go. This can’t be undone. Files stay on your disk.")} />
         <Action kind="danger" icon={HistoryIcon} label="Clear Listening History" detail="Every play, Wrapped and Recently Played on Home. Your music stays." onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} />
         <Action kind="danger" icon={ListX} label="Delete All Playlists" detail="Playlists and folders you made. Liked Songs and albums stay." onClick={() => warn("Delete all your playlists?", "Delete All", deleteAllPlaylists, "Every playlist and folder goes. You can undo it from the message that follows.")} />
         <Action kind="danger" icon={Trash2} label="Clear Your Library" detail="Liked songs, playlists, albums, artists, pins and what you’ve hidden." onClick={() => warn("Clear your whole library?", "Clear Library", clearLibrary, "Everything in Your Library goes. Local folders and downloads stay on this computer.")} />
@@ -4688,8 +4794,9 @@ export function QueuePanel() {
       }`}
     >
       <button onClick={() => jump(i)} aria-label={`Play ${t.title}`} className="hit" />
-      <div className="relative shrink-0">
+      <div className="pointer-events-none relative shrink-0 rounded-md">
         <img src={art(t.thumb, 96)} alt="" loading="lazy" className="size-12 rounded-md bg-disc object-cover" />
+        <CoverPlay />
         {t.rec && (
           <span className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-accent text-paper ring-2 ring-paper">
             <Sparkle size={11} aria-label="Recommended" className="fill-current" />
@@ -4720,7 +4827,7 @@ export function QueuePanel() {
   const sizing = (on: boolean) => (setResizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""));
 
   return (
-    <aside aria-label="Queue" style={{ width }} className="relative flex shrink-0 animate-enter flex-col rounded-2xl bg-paper">
+    <aside aria-label="Queue" style={{ width }} className="relative flex shrink-0 animate-enter flex-col rounded-2xl bg-paper/70">
       {/* Drag its left edge to resize, like the sidebar (App.tsx); arrows work too. */}
       <div
         role="separator"
@@ -5004,7 +5111,12 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
               <button onClick={(e) => e.detail === 0 && onPlay(i)} onDoubleClick={() => onPlay(i)} aria-label={`Play ${t.title}`} tabIndex={i === tab ? 0 : -1} className="hit" />
               {num && <span className="track-num">{on(t) ? <RowEq /> : i + 1}</span>}
               <div className="@container flex min-w-0 items-center gap-3">
-                {!plain && <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className={`size-10 shrink-0 rounded bg-disc object-cover ${dim ? "opacity-40" : ""}`} />}
+                {!plain && (
+                  <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onPlay(i)} tabIndex={-1} aria-label={`Play ${t.title}`} className="relative shrink-0 rounded">
+                    <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className={`size-10 rounded bg-disc object-cover ${dim ? "opacity-40" : ""}`} />
+                    <CoverPlay />
+                  </button>
+                )}
                 <div className={`min-w-0 ${dim ? "opacity-45" : ""}`}>
                   <div className={`truncate font-semibold ${on(t) ? "text-accent" : ""}`}>
                     {off && <EyeOff size={14} aria-label="Hidden" className="mr-1.5 inline -translate-y-px text-muted" />}

@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ChevronDown, ChevronLeft, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, House, Plus, Library as LibraryIcon, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
-import { ROOTS, SPEEDS, audio, back, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, sleepIn, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useRecents, useSettings, useStore } from "./store";
+import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { ROOTS, audio, back, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, sleepIn, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { addedTracks, playList, AddedPage, Artist, Artists, BARS, Dots, Eq, Loader, Browse, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, playlistItem, PinMark, type Item, LocalPage, NowPlaying, PlaylistPage, popup, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
+import { BarPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, playlistItem, PinMark, type Item, LocalPage, NowPlaying, PlaylistPage, popup, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -294,7 +294,9 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     );
   });
   // Your playlists as the Library's Playlists tab lists them: Liked Songs and your pins on top, then in the Library's order.
-  const recents = useRecents(), list = libraryItems(l, recents, librarySort, "playlists", "");
+  // Search and order for the playlists, as in Spotify's sidebar: the order is the Library's own.
+  const [q, setQ] = useState(""), [finding, setFinding] = useState(false);
+  const recents = useRecents(), list = libraryItems(l, recents, librarySort, "playlists", q);
   const rowLook = (on: boolean) => `press flex h-14 w-full shrink-0 items-center gap-3 rounded-lg text-left text-ink ${on ? "bg-ink/[0.07]" : "hover:bg-ink/[0.04]"}`;
   // One of them, with its cover and, open, its name over what it is (and its pin), as the Library's list draws it.
   const entry = (i: Item, kid?: boolean, pad = "pr-2") => {
@@ -304,7 +306,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
         <span className="size-11 shrink-0 overflow-hidden rounded-md bg-disc"><ItemCover item={i} small /></span>
         {open && (
           <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="truncate text-[14px] font-semibold">{i.title}</span>
+            <span className={`truncate text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>
             <span className="flex min-w-0 items-center gap-1 text-[12px] text-muted">{l.pinned.includes(i.key) && <PinMark />}<span className="truncate">{i.sub}</span></span>
           </span>
         )}
@@ -335,13 +337,13 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     </button>
   );
   return (
-    <nav inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-2xl bg-paper px-2.5 pt-3 pb-2.5 ${dragging ? "" : "transition-[width] duration-300 ease-drawer"}`}>
+    <nav inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-2xl bg-paper/70 px-2.5 pt-3 pb-2.5 ${dragging ? "" : "transition-[width] duration-300 ease-drawer"}`}>
       {/* The traffic lights' row (lib.rs puts them here); the wordmark sits at its end while the sidebar's open.
           Every row keeps the closed rail's place when it opens, and only gains its name. */}
       <div data-tauri-drag-region className={`flex h-7 shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>
         {open && (
           <span className="pointer-events-none flex items-center gap-1.5 text-[17px] font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">
-            <svg viewBox="18 18 64 64" aria-hidden className="size-5 fill-brand"><path d={BARS} /></svg>
+            <Mark size={20} className="fill-brand" />
             Mixtape
           </span>
         )}
@@ -363,17 +365,32 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
             {nav("lib")}
           </>
         )}
-        {/* Playlists is a row like Library: it opens the Library's Playlists tab, + makes a playlist or folder. */}
+        {/* Playlists is a row like Library: it opens the Library's Playlists tab, + makes a playlist or folder.
+            The magnifier turns the row itself into a filter, its count of matches where the name was. */}
         <div className="relative mt-[25px] shrink-0 before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]">
-          {row(ListMusic, "Playlists", onLibrary && libraryFilter === "playlists", () => showLibrary("playlists"))}
-          {open && (
-            <span className="absolute top-1/2 right-2 flex -translate-y-1/2 gap-1">
-              <button onClick={() => popup(make)} aria-label="New" title="New" className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><Plus size={16} /></button>
-              {foldButton("playlists", "Playlists")}
-            </span>
+          {open && (finding || q) ? (
+            <label className="flex h-9 items-center gap-3 rounded-lg bg-ink/[0.07] pr-2 pl-1.5">
+              <span className="grid w-11 shrink-0 place-items-center"><SearchIcon size={18} className="text-brand-ink" /></span>
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setFinding(false)} onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())} placeholder="Filter playlists" aria-label="Filter playlists" className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-muted" />
+              {q && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{list.length}</em>}
+              <button onMouseDown={(e) => e.preventDefault()} onClick={() => (setQ(""), setFinding(false))} aria-label="Stop filtering" className="press grid size-[18px] shrink-0 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><X size={14} /></button>
+            </label>
+          ) : (
+            <>
+              {row(ListMusic, "Playlists", onLibrary && libraryFilter === "playlists", () => showLibrary("playlists"))}
+              {open && (
+                <span className="absolute top-1/2 right-2 flex -translate-y-1/2 gap-1">
+                  <button onClick={() => setFinding(true)} aria-label="Filter playlists" title="Filter playlists" className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><SearchIcon size={14} /></button>
+                  <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, label]) => ({ text: label, checked: librarySort === s, action: () => useSettings.setState({ librarySort: s }) })), e.currentTarget)} aria-label={`Order: ${LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1]}`} title={`Order: ${LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1]}`} className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><ArrowUpDown size={14} /></button>
+                  <button onClick={() => popup(make)} aria-label="New" title="New" className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><Plus size={16} /></button>
+                  {foldButton("playlists", "Playlists")}
+                </span>
+              )}
+            </>
           )}
         </div>
-        {!folded.includes("playlists") && list.map((i) => (i.kind === "folder" ? folder(i) : entry(i)))}
+        {(!folded.includes("playlists") || q) && list.map((i) => (i.kind === "folder" ? folder(i) : entry(i)))}
+        {open && q && !list.length && <p className="py-2 pl-[56px] text-[13px] text-muted">Nothing called “{q}”.</p>}
       </div>
       {/* Closed, the sidebar button sits above Settings, so Settings stays on the bottom row either way. */}
       {editing ? <button onClick={() => useEditing.setState({ on: false })} className="press h-9 shrink-0 rounded-full bg-ink text-[14px] font-semibold text-paper">Done</button> : <div className={`flex shrink-0 gap-1 ${open ? "items-center" : "flex-col-reverse"}`}>
@@ -412,8 +429,8 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
 // Editing, a tick box ends it, and a row that's off fades.
 function SideButton({ icon: Icon, label, active, open, onClick, count, tick, extra }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number; tick?: boolean; extra?: React.ButtonHTMLAttributes<HTMLButtonElement> }) {
   return (
-    <button {...extra} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} aria-pressed={tick} className={`press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-[18px] text-[14px] font-semibold whitespace-nowrap ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
-      <Icon size={20} className="shrink-0 text-brand-ink" />
+    <button {...extra} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} aria-pressed={tick} className={`press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-1.5 text-[14px] font-semibold whitespace-nowrap ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
+      <span className="grid w-11 shrink-0 place-items-center"><Icon size={20} className="text-brand-ink" /></span>
       {open && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
       {open && !!count && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{count}</em>}
       {open && tick !== undefined && <span className={`grid size-[18px] shrink-0 place-items-center rounded-[5px] ${tick ? "bg-ink text-paper" : "text-transparent ring-[1.5px] ring-muted ring-inset"}`}><Check size={12} strokeWidth={3} /></span>}
@@ -431,7 +448,10 @@ function PlayerBar() {
   const { paused, time, duration, volume, muted } = useAudio();
   const shuffle = useStore((s) => s.shuffle);
   const repeat = useStore((s) => s.repeat);
-  const sleep = useStore((s) => s.sleep), speed = useSettings((s) => s.speed);
+  const sleep = useStore((s) => s.sleep), speed = useSettings((s) => s.speed), eqOn = useSettings((s) => s.eqOn);
+  // The Sound or Speed panel, opened from the button it sits above.
+  const [panel, setPanel] = useState<{ kind: "sound" | "speed"; at: DOMRect }>();
+  const show = (kind: "sound" | "speed") => (e: React.MouseEvent<HTMLElement>) => setPanel({ kind, at: e.currentTarget.getBoundingClientRect() });
   const lyrics = useStore((s) => s.sheet === "lyrics");
   const open = useStore((s) => !!s.sheet); // over Now Playing or lyrics: the same bar, white in a faint glass box
   const queue = useSettings((s) => s.queue);
@@ -457,11 +477,16 @@ function PlayerBar() {
             {track && <img src={art(track.thumb, 120)} alt="" className="size-full object-cover" />}
           </button>
           <div className="min-w-0 flex-1">
-            <div title={track?.title} className="truncate font-semibold">{track ? <SongName t={track} /> : "Nothing playing"}</div>
-            <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} /></>}</div>
+            {/* The plus follows the title and artist, centred on them; the lyrics run underneath both. */}
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="min-w-0">
+                <div title={track?.title} className="truncate font-semibold">{track ? <SongName t={track} /> : "Nothing playing"}</div>
+                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} /></>}</div>
+              </div>
+              {track && <span className="shrink-0"><LikeButton track={track} /></span>}
+            </div>
             {track && !error && !open && <Peek track={track} />}
           </div>
-          {track && <LikeButton track={track} />}
         </div>
 
         <div className="flex flex-col items-center gap-0.5">
@@ -483,11 +508,17 @@ function PlayerBar() {
             <span className="w-9 text-right">{fmt(time)}</span>
             <Wave time={time} duration={duration} />
             <span className="w-9">{fmt(duration)}</span>
-            {speed !== 1 && <button onClick={speedMenu} aria-label="Playback Speed" title="Playback Speed" className="press -ml-1 rounded-full bg-ink/[0.07] px-1.5 py-px font-semibold text-ink hover:bg-ink/[0.12]">{speed}×</button>}
+            {speed !== 1 && <button onClick={show("speed")} aria-label="Playback Speed" title="Playback Speed" className="press -ml-1 rounded-full bg-ink/[0.07] px-1.5 py-px font-semibold text-ink hover:bg-ink/[0.12]">{speed}×</button>}
           </div>
         </div>
 
         <div className="flex items-center justify-end gap-2">
+          <button onClick={show("sound")} aria-label="Equalizer" aria-pressed={eqOn} title="Equalizer" className={mode(eqOn)}>
+            <SlidersVertical size={17} />
+          </button>
+          <button onClick={show("speed")} aria-label="Speed" aria-pressed={speed !== 1} title="Speed" className={mode(speed !== 1)}>
+            <Gauge size={17} />
+          </button>
           <button onClick={sleepMenu} aria-label={sleepLabel} aria-pressed={!!sleep} title={sleepLabel} className={mode(!!sleep)}>
             <Moon size={17} />
           </button>
@@ -509,6 +540,7 @@ function PlayerBar() {
           </button>}
         </div>
       </div>
+      {panel && <BarPanel label={panel.kind === "sound" ? "Equalizer" : "Speed"} at={panel.at} onClose={() => setPanel(undefined)}>{panel.kind === "sound" ? <SoundPanel /> : <SpeedPanel />}</BarPanel>}
     </div>
   );
 }
@@ -584,7 +616,6 @@ function Peek({ track }: { track: Track }) {
   );
 }
 
-const speedMenu = () => popup(SPEEDS.map((x) => ({ text: x === 1 ? "Normal" : `${x}×`, checked: useSettings.getState().speed === x, action: () => useSettings.setState({ speed: x }) })));
 const sleepMenu = () =>
   popup([
     ...[15, 30, 45, 60].map((m) => ({ text: `${m} Minutes`, action: () => sleepIn(m) })),

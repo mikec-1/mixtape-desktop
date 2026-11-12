@@ -39,15 +39,10 @@
   /* Full-screen lyrics: the artwork's colour at its brightest that still holds big white type (3:1
      and up). */
   --color-accent-vivid: oklch(from var(--accent-raw) clamp(0.5, l, 0.58) min(c, 0.16) h);
-  /* Mixtape's font is Archivo, bundled so it's the same on every platform. Roboto Flex fills in the letters
-     Archivo hasn't got (Cyrillic, Greek). Mono is only for keys. */
-  --font-sans: "Archivo Variable", "Roboto Flex Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  /* Three weights only: 400 text, 600 labels, 800 headings. Bold below heading size is a label (600);
-     the rule at the bottom turns it into a heading from 20 px up. */
-  --font-weight-medium: 400;
-  --font-weight-bold: 600;
-  --font-weight-extrabold: 600;
-  --font-weight-black: 600;
+  /* Text is the system's own font (SF Pro on a Mac, Segoe UI on Windows): it reads best small. Archivo, bundled,
+     is only for big headings; Roboto Flex fills in the letters Archivo hasn't got (Cyrillic, Greek). Mono is only for keys. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-display: "Archivo Variable", "Roboto Flex Variable", var(--font-sans);
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   /* Sized to the page card (main is a container), not the window. */
@@ -572,14 +567,14 @@ input[type="range"].knob::-webkit-slider-thumb {
   }
 }
 /* The playing list's bars: the logo's six, each on its own beat (Reduce Motion keeps them, like the simulator). */
-.eq { display: flex; width: 1rem; height: 1rem; flex-shrink: 0; align-items: center; justify-content: space-between; }
-.eq > i { width: 10.6%; border-radius: 9999px; background: var(--color-brand); }
-.eq > i:nth-child(1) { height: 26.7%; animation: eqa 1.05s ease-in-out infinite; }
-.eq > i:nth-child(2) { height: 57.6%; animation: eqb 0.83s -0.2s ease-in-out infinite; }
-.eq > i:nth-child(3) { height: 100%; animation: eqa 1.27s -0.5s ease-in-out infinite; }
-.eq > i:nth-child(4) { height: 41.1%; animation: eqb 0.91s -0.35s ease-in-out infinite; }
-.eq > i:nth-child(5) { height: 74.8%; animation: eqa 1.13s -0.7s ease-in-out infinite; }
-.eq > i:nth-child(6) { height: 34%; animation: eqb 0.77s -0.1s ease-in-out infinite; }
+.eq { display: flex; width: 1rem; height: 1rem; flex-shrink: 0; align-items: center; }
+.eq > i { flex-shrink: 0; border-radius: 9999px; background: var(--color-brand); }
+.eq > i:nth-child(1) { animation: eqa 1.05s ease-in-out infinite; }
+.eq > i:nth-child(2) { animation: eqb 0.83s -0.2s ease-in-out infinite; }
+.eq > i:nth-child(3) { animation: eqa 1.27s -0.5s ease-in-out infinite; }
+.eq > i:nth-child(4) { animation: eqb 0.91s -0.35s ease-in-out infinite; }
+.eq > i:nth-child(5) { animation: eqa 1.13s -0.7s ease-in-out infinite; }
+.eq > i:nth-child(6) { animation: eqb 0.77s -0.1s ease-in-out infinite; }
 .eq.still > i { animation: none; }
 /* Loading: the same six bars breathing in a wave, in grey, so it reads as the logo at work. Shows after 300ms, so a quick load never flashes. */
 .eq.loader { animation: fade 0.2s 0.3s both; }
@@ -611,11 +606,11 @@ img[src=""] {
 .tick path { stroke-dasharray: 24; animation: draw 0.4s 0.4s var(--ease-out) both; }
 @keyframes draw { from { stroke-dashoffset: 24; } }
 
-/* Headings (bold at 20 px and up, and the big display line) are 800 at 87.5% width: the Design Language's
-   75% looked cramped in the app, full width a bit too wide (10 Nov). Smaller bold stays a full-width 600 label. */
+/* Headings (bold at 20 px and up, and the big display line) are Archivo 800 at 87.5% width: the Design Language's
+   75% looked cramped in the app, full width a bit too wide (10 Nov). Smaller text stays in the system font. */
 @layer utilities {
   :is(.font-bold, .font-extrabold, .font-black):is(.text-xl, .text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .text-7xl, .text-8xl, [class*="text-[clamp"], [class*="text-[2"], [class*="text-[3"], [class*="text-[4"]),
-  .text-display { font-weight: 800; font-stretch: 87.5%; }
+  .text-display { font-family: var(--font-display); font-weight: 800; font-stretch: 87.5%; }
 }
 
 /* Album and playlist pages (views.tsx Record): the record on the left (cover, name, who, the controls), the songs
@@ -627,7 +622,7 @@ img[src=""] {
 .rec-col { position: sticky; top: 72px; z-index: 2; /* over the songs, whose rows reach under the grip */ align-self: start; display: grid; align-content: safe center; height: min(100%, calc(100cqh - 72px - 32px)); min-height: min-content; min-width: 0; }
 .rec-side { position: relative; display: grid; gap: 28px; text-align: center; }
 .rec-cover { aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: color-mix(in oklab, var(--color-ink) 6%, transparent); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.16), 0 12px 24px -8px rgb(0 0 0 / 0.3), 0 40px 80px -24px rgb(0 0 0 / 0.55); }
-.rec-title { font-size: clamp(34px, 3.6cqi, 52px); font-weight: 800; font-stretch: 88%; letter-spacing: -0.035em; line-height: 0.94; text-wrap: balance; overflow-wrap: anywhere; margin-bottom: 6px; }
+.rec-title { font-family: var(--font-display); font-size: clamp(34px, 3.6cqi, 52px); font-weight: 800; font-stretch: 88%; letter-spacing: -0.035em; line-height: 0.94; text-wrap: balance; overflow-wrap: anywhere; margin-bottom: 6px; }
 .rec-who { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; font-size: 15px; font-weight: 600; }
 .rec-who button { font-weight: 800; }
 .rec-act { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: -4px; }
@@ -644,7 +639,7 @@ img[src=""] {
   .rec-grip { display: none; }
   .rec-who, .rec-act { justify-content: flex-start; }
   .rec-act { margin-top: 0; }
-  .rec-title { font-size: clamp(32px, 6cqi, 52px); }
+  .rec-title { font-family: var(--font-display); font-size: clamp(32px, 6cqi, 52px); }
 }
 /* The glow blooms in from the cover on opening; scrolling, it trails up slowly, swells and turns, so the cover's colours shift under the songs. */
 .rec-glow { position: absolute; inset: 0 0 auto; height: 720px; overflow: clip; pointer-events: none; mask: linear-gradient(to bottom, #000 35%, transparent); }
@@ -673,7 +668,7 @@ main:has(> [data-back]) .rec-top { padding-left: 108px; }
 /* The page is the window less its 40px foot, so +40px fills the window; Show More grows the songs up into the banner rather than pushing the page down. */
 .art { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; min-height: max(560px, calc(100% + 40px)); padding: 96px 32px 32px; }
 .art-l { position: relative; z-index: 2; flex: 1; min-width: 0; display: grid; gap: 24px; }
-.art-name { font-size: 128px; font-weight: 800; font-stretch: 88%; letter-spacing: -0.03em; line-height: 0.92; min-width: 0; }
+.art-name { font-family: var(--font-display); font-size: 128px; font-weight: 800; font-stretch: 88%; letter-spacing: -0.03em; line-height: 0.92; min-width: 0; }
 .art-gl { position: relative; z-index: 1; width: 440px; flex-shrink: 0; padding: 12px; }
 /* Popular Songs sits on a soft blur with no edge, as in the simulator: it fades out over 180px, so the photo shows through around it. The name and buttons sit above it (z-index 2), since it reaches up and left behind them. */
 .art-gl::before { content: ""; position: absolute; inset: -132px -32px -32px -200px; z-index: -1; background: color-mix(in oklab, var(--color-paper) 50%, transparent); backdrop-filter: blur(32px) saturate(1.4); -webkit-backdrop-filter: blur(32px) saturate(1.4); --e: transparent, rgb(0 0 0 / 0.08) 32px, rgb(0 0 0 / 0.3) 72px, rgb(0 0 0 / 0.7) 116px, #000 180px; mask: linear-gradient(to right, var(--e)), linear-gradient(to bottom, var(--e)); mask-composite: intersect; -webkit-mask: linear-gradient(to right, var(--e)), linear-gradient(to bottom, var(--e)); -webkit-mask-composite: source-in; pointer-events: none; }
@@ -684,7 +679,7 @@ main:has(> [data-back]) .rec-top { padding-left: 108px; }
   .art { flex-direction: column; align-items: stretch; justify-content: flex-end; padding-top: 280px; }
   .art-gl { width: auto; }
   .art-gl::before { inset: -96px -32px -32px; }
-  .art-name { font-size: clamp(64px, 11cqi, 112px); }
+  .art-name { font-family: var(--font-display); font-size: clamp(64px, 11cqi, 112px); }
 }
 /* Show More: the panel eases open over 0.36s, and songs 6 to 10 fade and rise in one after another as it does; closing, they fade first and the panel folds after. Same with Reduce Motion on. */
 .art-songs { --open: cubic-bezier(0.32, 0.72, 0, 1); }

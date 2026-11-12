@@ -4460,7 +4460,7 @@ function Section({ title, action, run, children }: { title: string; action?: Rea
 }
 
 // A song that can't be found or played (store.ts gone), in red beside it.
-const Unavailable = () => <span className="shrink-0 rounded-full bg-[#ff375f]/12 px-2 py-0.5 text-[11px] font-semibold text-[#ff375f]">Unavailable</span>;
+const Unavailable = () => <span className="shrink-0 rounded-full bg-tomato-ink/12 px-2 py-0.5 text-[11px] font-semibold text-tomato-ink">Unavailable</span>;
 
 // The "E" Spotify and Apple Music put on explicit songs, before the artists.
 export const Explicit = () => (
@@ -4470,18 +4470,19 @@ export const Explicit = () => (
 );
 
 // Each artist their own link, with commas between. One YT Music didn't link finds its page by search.
-export function Artists({ list }: { list: Track["artists"] }) {
+// tab: -1 inside a song list, which is one Tab stop (its rows' menus reach the same places).
+export function Artists({ list, tab }: { list: Track["artists"]; tab?: number }) {
   return list.map((a, i) => (
     <Fragment key={i}>
       {i > 0 && ", "}
-      <button onClick={(e) => (e.stopPropagation(), goToArtist(a))} {...warm(a)} className="relative hover:text-ink hover:underline">
+      <button onClick={(e) => (e.stopPropagation(), goToArtist(a))} {...warm(a)} tabIndex={tab} className="relative hover:text-ink hover:underline">
         {a.name}
       </button>
     </Fragment>
   ));
 }
 // A song's name opens its album, single or EP, as the artists' names open theirs.
-export const SongName = ({ t }: { t: Track }) => (t.album || t.albumId ? <button onClick={(e) => (e.stopPropagation(), goToAlbum(t))} className="relative max-w-full truncate text-left align-top hover:underline"><Title t={t} /></button> : <Title t={t} />);
+export const SongName = ({ t, tab }: { t: Track; tab?: number }) => (t.album || t.albumId ? <button onClick={(e) => (e.stopPropagation(), goToAlbum(t))} tabIndex={tab} title={t.title} className="relative max-w-full truncate text-left align-top hover:underline"><Title t={t} /></button> : <Title t={t} />);
 const goToArtist = (a: Artist) => open({ name: "artist", id: a.id ?? "", by: a.name });
 
 // The queue beside the page, opened from the player bar (like Spotify's). Drag a row, or use its menu, to reorder.
@@ -4637,6 +4638,8 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
   const [sel, setSel] = useState<Set<number>>(new Set());
   const anchor = useRef(0);
   const lead = useRef(0);
+  // follow: a key moved the pick from a focused row, so focus goes along even once that row is no longer drawn.
+  const follow = useRef(false);
   const [boxing, setBoxing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const [sweeping, setSweeping] = useState(false);
@@ -4697,25 +4700,35 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
       else if (sel.size) setSel(new Set());
     };
     const keys = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (e.target as Element).closest?.("input, textarea, [role=dialog]") || !(sel.size || hot.current)) return;
-      const mod = e.metaKey || e.ctrlKey, end = tracks.length - 1;
+      // inside: focus is on a row (Tab got there), so the keys work without the pointer over the list.
+      const row = list.current?.contains(document.activeElement) ? document.activeElement!.closest<HTMLElement>("li[data-i]") : null, inside = !!row;
+      if (e.defaultPrevented || (e.target as Element).closest?.("input, textarea, [role=dialog]") || !(sel.size || hot.current || inside)) return;
+      const mod = e.metaKey || e.ctrlKey, end = tracks.length - 1, cur = sel.size || !row ? lead.current : +row.dataset.i!; // the picked row, not a stand-in focused while it's drawn
       const by = (e.altKey ? { ArrowDown: end, ArrowUp: -end } : { ArrowDown: 1, ArrowUp: -1 })[e.key] ?? { Home: -end, End: end }[e.key];
       const land = (i: number) => {
-        e.preventDefault(), (lead.current = i);
+        e.preventDefault(), (lead.current = i), (follow.current = inside);
         if (e.shiftKey) setSel(run(anchor.current, i));
         else (anchor.current = i), setSel(new Set([i]));
         reveal(i);
       };
       if (e.key === "Escape") setSel(new Set());
       else if (e.key === "a" && mod) e.preventDefault(), setSel(run(0, end));
-      else if (e.key === "Enter" && sel.size) onPlay(Math.min(...sel));
+      // On a row's play button, Enter is its click, which plays already.
+      else if (e.key === "Enter" && sel.size && !(e.target as Element).closest?.("button")) onPlay(Math.min(...sel));
+      // The menu key or shift-F10 opens the row's menu, under it.
+      else if ((e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) && (sel.size || inside)) {
+        e.preventDefault();
+        const r = list.current?.querySelector(`li[data-i="${cur}"]`)?.getBoundingClientRect();
+        if (r) pointer = [r.left + 48, r.bottom];
+        menu(cur);
+      }
       else if ((e.key === "Backspace" || e.key === "Delete") && mod && sel.size) {
         e.preventDefault();
         const at = [...sel].sort((a, b) => a - b), ts = at.map((k) => tracks[k]);
         if (playlist) unlist(playlist, at.map((k) => origin?.[k] ?? k), ts);
         else if (from === "liked") unlike(ts);
         else if (from === "local") unfile(ts);
-      } else if (by && (sel.size || e.key === "Home" || e.key === "End")) land(Math.max(0, Math.min(end, lead.current + by)));
+      } else if (by && (sel.size || inside || e.key === "Home" || e.key === "End")) land(Math.max(0, Math.min(end, cur + by)));
       // Typing a title goes to the first that starts with it, as in Finder; a pause starts a new word.
       else if (e.key.length === 1 && e.key !== " " && !mod && !e.altKey) {
         const t = typed.current, q = (t.text = (e.timeStamp - t.at < 1000 ? t.text : "") + e.key.toLowerCase());
@@ -4775,6 +4788,14 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
     trackMenu(tracks[i], playlist ? { playlist, index: origin?.[i] ?? i } : undefined);
   };
   const num = numbered || plain;
+  // The list's one Tab stop: the row picked last, else the first, kept to the rows drawn.
+  const tab = Math.min(stop - 1, Math.max(start, sel.size ? lead.current : 0));
+  // Focus in the list follows the picked row, once it's drawn (a far jump draws the rows near it a moment later).
+  useEffect(() => {
+    if (!follow.current && !list.current?.contains(document.activeElement)) return;
+    list.current?.querySelector<HTMLElement>(`li[data-i="${tab}"] .hit`)?.focus({ preventScroll: true });
+    if (tab === (sel.size ? lead.current : 0)) follow.current = false;
+  }, [tab]);
   // Which of Title, Album and Date Added show (by their place in trackCols), and the grid they make.
   const flex = [0, ...(plain || noAlbum ? [] : [1]), ...(added ? [2] : [])];
   const grid = { gridTemplateColumns: `${num ? "28px " : ""}${flex.map((c) => `minmax(0,${cols[c]}fr)`).join(" ")} 32px 56px` };
@@ -4782,7 +4803,7 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
     <>
       {header && <TrackHeader grid={grid} num={!!num} flex={flex} played={!!times} />}
       {boxing && createPortal(<div ref={box} className="pointer-events-none fixed z-50 rounded-[3px] border border-ink/25 bg-ink/[0.08]" />, document.body)}
-      <ol ref={list} data-rows onPointerEnter={() => (hot.current = true)} onPointerLeave={() => (hot.current = false)} style={{ paddingTop: start * rowH.current, paddingBottom: Math.max(0, tracks.length - stop) * rowH.current }} className="select-none">
+      <ol ref={list} data-rows role="listbox" aria-multiselectable aria-label="Songs" onPointerEnter={() => (hot.current = true)} onPointerLeave={() => (hot.current = false)} style={{ paddingTop: start * rowH.current, paddingBottom: Math.max(0, tracks.length - stop) * rowH.current }} className="select-none">
         {tracks.slice(start, stop).map((t, k) => {
           const i = start + k, off = skipped(t);
           const dim = off || unavailable(t);
@@ -4801,38 +4822,39 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
               onDrop={() => (drag !== undefined && !sel.has(i) && onMove?.(sel.has(drag) ? [...sel].sort((a, b) => a - b) : [drag], i), setDrag(undefined), setOver(undefined))}
               onDragEnd={() => (setDrag(undefined), setOver(undefined))}
               onContextMenu={(e) => (e.preventDefault(), menu(i))}
+              role="option"
               aria-selected={sel.has(i)}
               style={grid}
-              className={`group relative grid min-h-12 items-center gap-4 rounded-lg px-3 py-1 transition-colors ${sel.has(i) ? "bg-ink/[0.07]" : "hover:bg-ink/[0.06]"} ${drag === i ? "opacity-40" : ""} ${
+              className={`group relative grid min-h-12 items-center gap-4 rounded-lg px-3 py-1 transition-colors ${sel.has(i) ? "bg-ink/[0.12]" : "hover:bg-ink/[0.06]"} ${drag === i ? "opacity-40" : ""} ${
                 over === i && drag !== undefined && drag !== i ? (drag > i ? "shadow-[inset_0_2px_var(--color-accent)]" : "shadow-[inset_0_-2px_var(--color-accent)]") : ""
               }`}
             >
-              <button onClick={(e) => e.detail === 0 && onPlay(i)} onDoubleClick={() => onPlay(i)} aria-label={`Play ${t.title}`} className="hit" />
+              <button onClick={(e) => e.detail === 0 && onPlay(i)} onDoubleClick={() => onPlay(i)} aria-label={`Play ${t.title}`} tabIndex={i === tab ? 0 : -1} className="hit" />
               {num && <span className="track-num">{i + 1}</span>}
               <div className="flex min-w-0 items-center gap-3">
                 {!plain && <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className={`size-10 shrink-0 rounded bg-disc object-cover ${dim ? "opacity-40" : ""}`} />}
                 <div className={`min-w-0 ${dim ? "opacity-45" : ""}`}>
                   <div className={`truncate font-semibold ${on(t) ? "text-accent" : ""}`}>
                     {off && <EyeOff size={14} aria-label="Hidden" className="mr-1.5 inline -translate-y-px text-muted" />}
-                    <SongName t={t} />
+                    <SongName t={t} tab={-1} />
                   </div>
                   <div className="sys truncate text-[13px] font-medium text-ink/70">
                     {saved[t.id] && <CircleArrowDown size={14} aria-label="Downloaded" className="mr-1 inline -translate-y-px fill-accent text-paper" />}
                     {t.rec && <Sparkle size={14} aria-label="Recommended" className="mr-1.5 inline -translate-y-px fill-accent text-accent drop-shadow-[0_0_4px_var(--color-accent)]" />}
                     {t.explicit && <Explicit />}
-                    <Artists list={t.artists} />
+                    <Artists list={t.artists} tab={-1} />
                   </div>
                 </div>
                 {gone(t) && <Unavailable />}
               </div>
               {!plain && !noAlbum && (
                 <div className={`min-w-0 truncate text-[13px] text-muted ${dim ? "opacity-45" : ""}`}>
-                  {t.album && <button onClick={() => goToAlbum(t)} className="relative max-w-full truncate text-left hover:text-ink hover:underline">{t.album}</button>}
+                  {t.album && <button onClick={() => goToAlbum(t)} tabIndex={-1} title={t.album} className="relative max-w-full truncate text-left hover:text-ink hover:underline">{t.album}</button>}
                 </div>
               )}
               {added && <div className="min-w-0 truncate text-[13px] text-muted">{t.at && t.at > 1e11 ? ago(t.at) : ""}</div>}
-              <LikeButton track={t} mine={!!playlist || from === "liked" || from === "local"} />
-              <div className="flex justify-end text-[13px] text-muted tabular-nums">{on(t) ? <AudioLines size={16} className="text-accent" /> : times ? new Date(times[i]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.duration}</div>
+              <LikeButton track={t} mine={!!playlist || from === "liked" || from === "local"} tab={-1} />
+              <div className="flex justify-end text-[13px] text-muted tabular-nums">{on(t) ? <AudioLines size={16} aria-label="Playing" className="text-accent" /> : times ? new Date(times[i]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.duration}</div>
             </li>
           );
         })}
@@ -4846,6 +4868,7 @@ const COLUMN_NAMES = ["Title", "Album", "Date Added"];
 // two columns beside it; arrows do it from the keyboard.
 function TrackHeader({ grid, num, flex, played }: { grid: CSSProperties; num: boolean; flex: number[]; played: boolean }) {
   const row = useRef<HTMLDivElement>(null);
+  const shares = useSettings((s) => s.trackCols);
   const resizing = useRef<{ x: number; cols: [number, number, number]; per: number }>(undefined);
   const move = (left: number, right: number, by: number) => {
     const cols = [...(resizing.current?.cols ?? useSettings.getState().trackCols)] as [number, number, number];
@@ -4862,6 +4885,10 @@ function TrackHeader({ grid, num, flex, played }: { grid: CSSProperties; num: bo
         role="separator"
         aria-orientation="vertical"
         aria-label={`Resize ${COLUMN_NAMES[left]} and ${COLUMN_NAMES[right]}`}
+        // The left column's share of the two, in percent.
+        aria-valuenow={Math.round((shares[left] / (shares[left] + shares[right])) * 100)}
+        aria-valuemin={0}
+        aria-valuemax={100}
         tabIndex={0}
         onPointerDown={(e) => {
           if (e.button !== 0 || !row.current) return;
@@ -4902,7 +4929,7 @@ function TrackHeader({ grid, num, flex, played }: { grid: CSSProperties; num: bo
 // When a song was added: how long ago this week, the date before that.
 function ago(at: number) {
   const s = (Date.now() - at) / 1000;
-  const n = (x: number, unit: string) => `${Math.floor(x)} ${unit}${Math.floor(x) === 1 ? "" : "s"} ago`;
+  const n = (x: number, unit: Intl.RelativeTimeFormatUnit) => new Intl.RelativeTimeFormat(undefined, { numeric: "always" }).format(-Math.floor(x), unit);
   if (s < 60) return "Just now";
   if (s < 3600) return n(s / 60, "minute");
   if (s < 86_400) return n(s / 3600, "hour");
@@ -4938,7 +4965,7 @@ function held(t: Track, s: LibraryData) {
   if (!keys) inPlaylists.set(s.playlists, (keys = new Set(s.playlists.flatMap((p) => p.tracks.flatMap((x) => [x.id, songOf(x)])))));
   return !!t.file || keys.has(t.id) || keys.has(songOf(t));
 }
-export function LikeButton({ track, mine }: { track: Track; mine?: boolean }) {
+export function LikeButton({ track, mine, tab }: { track: Track; mine?: boolean; tab?: number }) {
   const liked = useLibrary((s) => !!likedAs(track, s.liked));
   const saved = useLibrary((s) => liked || held(track, s));
   // The plus saves to Liked Songs and its toast offers View; the check opens Saved In.
@@ -4950,6 +4977,7 @@ export function LikeButton({ track, mine }: { track: Track; mine?: boolean }) {
   return (
     <button
       onClick={press}
+      tabIndex={tab}
       aria-label={mine ? (liked ? `Unlike ${track.title}` : `Like ${track.title}`) : saved ? `Where ${track.title} is saved` : `Add ${track.title} to Liked Songs`}
       aria-pressed={mine ? liked : saved}
       className={`press relative grid size-8 place-items-center rounded-full text-muted hover:text-ink ${!mine || liked ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}

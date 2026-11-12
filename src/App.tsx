@@ -229,6 +229,11 @@ function WindowButtons() {
 // Wide enough to hold the traffic lights (lib.rs) inside the card; px-4 centres the icons in it.
 const RAIL = 76;
 const toggleSidebar = (sidebar = !useSettings.getState().sidebar) => useSettings.setState({ sidebar });
+// As in Spotify, a window dragged narrower than 920 folds the sidebar to the rail, which gives a song list room
+// for its Album column again; dragged wider, a sidebar folded this way opens back up.
+let autoFolded = false;
+const narrow = matchMedia("(max-width: 919px)");
+narrow.addEventListener("change", () => (narrow.matches ? useSettings.getState().sidebar && ((autoFolded = true), toggleSidebar(false)) : autoFolded && ((autoFolded = false), toggleSidebar(true))));
 // Dragged narrower than 140 it snaps shut to the rail, like Spotify's.
 const resize = (w: number) => (w < 140 ? toggleSidebar(false) : useSettings.setState({ sidebar: true, sidebarWidth: Math.round(Math.min(360, Math.max(180, w))) }));
 

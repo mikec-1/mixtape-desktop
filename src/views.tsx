@@ -4651,6 +4651,8 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
   // list of thousands scrolls smoothly; the rest is empty space as tall as they'd be. rowH: a row's height,
   // measured. Songs on screen without a cover get theirs first.
   const [[start, stop], setShown] = useState([0, 60]);
+  // slim: the page is under 760 wide, so the Album column gives its room to the title (as Spotify's does).
+  const [slim, setSlim] = useState(false);
   const rowH = useRef(48);
   const now = useRef(tracks);
   now.current = tracks;
@@ -4659,6 +4661,7 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
     if (!page) return setShown([0, Infinity]);
     const update = () => {
       rowH.current = list.current?.querySelector("li")?.getBoundingClientRect().height || rowH.current;
+      setSlim(page.clientWidth < 760);
       const top = list.current!.getBoundingClientRect().top - page.getBoundingClientRect().top;
       const first = Math.max(0, Math.floor(-top / rowH.current)), last = Math.max(0, Math.ceil((page.clientHeight - top) / rowH.current));
       coversFor(now.current.slice(first, last), true);
@@ -4798,7 +4801,8 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
     if (tab === (sel.size ? lead.current : 0)) follow.current = false;
   }, [tab]);
   // Which of Title, Album and Date Added show (by their place in trackCols), and the grid they make.
-  const flex = [0, ...(plain || noAlbum ? [] : [1]), ...(added ? [2] : [])];
+  const album = !plain && !noAlbum && !slim;
+  const flex = [0, ...(album ? [1] : []), ...(added ? [2] : [])];
   const grid = { gridTemplateColumns: `${num ? "28px " : ""}${flex.map((c) => `minmax(0,${cols[c]}fr)`).join(" ")} 32px 56px` };
   return (
     <>
@@ -4848,7 +4852,7 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
                 </div>
                 {gone(t) && <Unavailable />}
               </div>
-              {!plain && !noAlbum && (
+              {album && (
                 <div className={`min-w-0 truncate text-[13px] text-muted ${dim ? "opacity-45" : ""}`}>
                   {t.album && <button onClick={() => goToAlbum(t)} tabIndex={-1} title={t.album} className="relative max-w-full truncate text-left hover:text-ink hover:underline">{t.album}</button>}
                 </div>

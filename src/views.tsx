@@ -533,9 +533,9 @@ const titleSize = (text = "") => (text.length <= 16 ? "text-[clamp(36px,6.5cqw,8
 const title = (text?: string) => `${TITLE} ${titleSize(text)}`;
 
 // Every album and playlist page (index.css .rec): the record on the left (cover, name, who, what, the controls),
-// the songs on the right, on a glow of the cover's own colours (glow: the cover; fill: a colour, for a made one).
+// the songs on the right. Albums and YouTube Music playlists pass glow for a wash of the cover's colours.
 // Once the name scrolls away, a glass bar with Play and the name slides down. tools: search and order, over the songs.
-function Record({ cover, glow, fill, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; fill?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: string; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
+function Record({ cover, glow, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: string; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
   const head = useRef<HTMLDivElement>(null);
   const width = useSettings((s) => s.coverWidth);
   const [sizing, setSizing] = useState(false);
@@ -544,7 +544,7 @@ function Record({ cover, glow, fill, name, title, who, about, meta, tracks, from
   return (
     <div className="rec animate-enter" style={width ? ({ "--kw": `${width}px` } as CSSProperties) : undefined}>
       <GlassBar watch={head} name={name} tracks={tracks} from={from} />
-      <div className="rec-glow">{glow ? <img src={art(glow, 120)} alt="" /> : <div className={fill} />}</div>
+      {glow && <div className="rec-glow"><img src={art(glow, 120)} alt="" /></div>}
       <div className="rec-grid">
         <div className="rec-col">
         <aside className="rec-side">
@@ -1201,7 +1201,6 @@ export function AddedPage() {
   return (
     <Record
       cover={<AddedCover />}
-      fill="bg-lime"
       name="Recently Added"
       title={<h1 className="rec-title">Recently Added</h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Everything you’ve added lately, newest first.</p>}
@@ -1226,7 +1225,6 @@ export function RecentPage() {
   return (
     <Record
       cover={<RecentCover />}
-      fill="bg-butter"
       name="Recently Played"
       title={<h1 className="rec-title">Recently Played</h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Based on what you’ve been listening to. The songs you played last, newest first.</p>}
@@ -1568,8 +1566,6 @@ export function PlaylistPage({ id }: { id: string }) {
           <PlaylistCover id={id} tracks={tracks} />
         )
       }
-      glow={playlist && (playlist.cover ?? tracks[0]?.thumb)}
-      fill={playlist ? funBg(id) : LIKED}
       name={playlist?.name ?? "Liked Songs"}
       title={playlist ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title">Liked Songs</h1>}
       about={
@@ -1659,8 +1655,6 @@ export function SharedPage({ id }: { id: string }) {
   return (
     <Record
       cover={<PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />}
-      glow={p.cover ?? p.tracks[0]?.thumb}
-      fill={funBg(p.id)}
       name={p.name}
       title={<h1 className="rec-title">{p.name}</h1>}
       about={p.about && <p className="line-clamp-3 text-[13px] leading-[1.45] text-pretty text-muted">{p.about}</p>}
@@ -1749,7 +1743,6 @@ export function FolderPage({ id }: { id: string }) {
   return (
     <Record
       cover={<FolderCover id={id} />}
-      fill={funBg(id)}
       name={folder.name}
       title={<NameField value={folder.name} onChange={(v) => renameFolder(id, v)} onDone={(v) => !v.trim() && renameFolder(id, "Untitled Folder")} label="Folder name" />}
       meta={`Folder · ${plural(items.length, "playlist")}`}
@@ -1779,7 +1772,6 @@ export function LocalPage() {
   return (
     <Record
       cover={<LocalCover />}
-      fill="bg-linear-135 from-[#5e5ce6] to-[#30d158]"
       name="Local Files"
       title={<h1 className="rec-title">Local Files</h1>}
       meta={`On this Mac · ${count(tracks.length)} · ${plural(folders.length, "folder")}${scanning ? " · Looking for changes…" : ""}`}

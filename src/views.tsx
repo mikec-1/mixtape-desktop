@@ -4407,7 +4407,7 @@ function Downloads() {
       </Row>
       {entries.map(([key, l]) => (
         <Row key={key} icon={ListMusic} label={l.title} detail={count(listTracks(key).length)}>
-          <button onClick={() => warn(`Remove “${l.title}” from your downloads?`, "Remove", () => unsave(key), "Its songs will stream again, so they need the internet.")} className={inline}>Remove</button>
+          <button onClick={() => unsave(key)} className={inline}>Remove</button>
         </Row>
       ))}
       {entries.length > 0 && <Action kind="danger" icon={Trash2} label="Remove All Downloads" onClick={() => warn("Remove all downloads?", "Remove All", () => (removeAllDownloads(), notify({ text: "Downloads Removed" })), "Their songs will stream again, so they need the internet.")} />}

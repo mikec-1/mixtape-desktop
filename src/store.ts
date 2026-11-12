@@ -580,10 +580,11 @@ const prefetch = () => {
     else warm(t);
   }
 };
-// How loud the bass, low mids, high mids and treble are right now, 0 to 1 (the menu-bar bars, startup.ts).
+// How loud six parts of the sound are right now, bass to treble, 0 to 1 (the menu-bar bars, startup.ts);
+// empty until the song's been heard.
 export function spectrum() {
   const l = beats.get(audio), f = Math.floor(audio.currentTime * 30);
-  return l?.src === audio.src ? l.bands.map((b) => b[f] ?? 0) : [0, 0, 0, 0];
+  return l?.src === audio.src ? l.bands.map((b) => b[f] ?? 0) : [];
 }
 
 // A song file on this computer plays from disk through the asset protocol: no stream to fetch, and it

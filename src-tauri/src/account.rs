@@ -53,7 +53,8 @@ pub fn oauth_done(to: Option<String>, failed: bool) {
 
 fn answer(mut stream: TcpStream, to: Option<&str>, failed: bool) {
     // 303, so the website's POST comes back as a plain GET too.
-    if let Some(to) = to {
+    // Only a plain https address goes in the header; anything else (a line break would add headers) gets the page.
+    if let Some(to) = to.filter(|t| t.starts_with("https://") && !t.chars().any(|c| c.is_control() || c.is_whitespace())) {
         let _ = write!(stream, "HTTP/1.1 303 See Other\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         return;
     }
@@ -171,5 +172,15 @@ mod tests {
         assert_eq!(finish(&l, Some("https://www.mixtaped.tech/signed-up"), false), "code=abc");
         let ok = browser.join().unwrap();
         assert!(ok.starts_with("HTTP/1.1 303") && ok.contains("Location: https://www.mixtaped.tech/signed-up\r\n"));
+    }
+
+    #[test]
+    fn never_puts_a_line_break_in_the_redirect() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let browser = std::thread::spawn(move || get(port, "/callback?code=abc"));
+        finish(&l, Some("https://x.test/\r\nSet-Cookie: a=b"), false);
+        let ok = browser.join().unwrap();
+        assert!(ok.starts_with("HTTP/1.1 200") && !ok.contains("Set-Cookie"));
     }
 }

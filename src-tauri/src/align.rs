@@ -66,7 +66,7 @@ pub async fn align_words<R: Runtime>(app: AppHandle<R>, request: Request<'_>) ->
     let _busy = BUSY.lock().await;
     let path = model(&app).await?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut session = SESSION.lock().map_err(|e| e.to_string())?;
+        let mut session = SESSION.lock().unwrap_or_else(|e| e.into_inner()); // one song failing mid-run leaves the model usable
         if session.is_none() {
             // Two threads: fast enough (a song in a few seconds) and leaves the rest of the machine alone.
             let env = ort::init().build().map_err(|e| e.to_string())?;

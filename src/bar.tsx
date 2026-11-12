@@ -12,7 +12,7 @@ import { art, type Track } from "./yt";
 // window never builds a second player.
 const send = (...command: Remote) => void emit("remote", command);
 const root = document.documentElement;
-root.dataset.theme = JSON.parse(localStorage.settings ?? "{}").state?.theme ?? "system";
+try { root.dataset.theme = JSON.parse(localStorage.settings ?? "{}").state?.theme ?? "system"; } catch { root.dataset.theme = "system"; }
 root.style.background = document.body.style.background = "transparent";
 const win = getCurrentWindow();
 void invoke("float"); // a panel (lib.rs float), so it opens over full-screen apps and leaves the main window where it is

@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ChevronDown, ChevronLeft, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, TriangleAlert, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
-import { ROOTS, SPEEDS, audio, back, notify, showLibrary, libraryKey, newFolder, newPlaylist, open as openView, type Folder, type Playlist, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, sleepIn, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useSettings, useStore } from "./store";
+import { ChevronDown, ChevronLeft, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, House, Plus, Library as LibraryIcon, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { ROOTS, SPEEDS, audio, back, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, sleepIn, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { addedTracks, playList, AddedPage, Artist, Artists, BARS, Browse, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, Library, PinMark, LocalPage, NowPlaying, PlaylistCover, PlaylistPage, popup, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
+import { addedTracks, playList, AddedPage, Artist, Artists, BARS, Dots, Eq, Loader, Browse, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, playlistItem, PinMark, type Item, LocalPage, NowPlaying, PlaylistPage, popup, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -142,7 +142,7 @@ export default function App() {
 
   return (
     // The sidebar, one big page card and the queue side by side, the player under all three. The gaps drag the window.
-    // The toasts centre on the window, over the play button, whatever's open. The welcome goes over all of it.
+    // The toast sits at the bottom of the page card. The welcome goes over all of it.
     <>
     <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-2 p-2 ${onWindows ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-2">
@@ -162,6 +162,14 @@ export default function App() {
               <ChevronLeft size={18} strokeWidth={2.4} /> Back
             </button>
           )}
+          {/* Files over the window: the card dims and an ink outline shows where they land. */}
+          {dragging && (
+            <div className="pointer-events-none absolute inset-0 z-40 grid animate-[fade_0.15s_ease-out] place-items-center rounded-2xl bg-paper/70 ring-2 ring-ink ring-inset">
+              <div className="flex animate-enter items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-[15px] font-semibold text-paper">
+                {dragging.startsWith("Import") ? <ListMusic size={18} /> : dragging.startsWith("Add") ? <Music size={18} /> : <X size={18} />} {dragging}
+              </div>
+            </div>
+          )}
         </main>
         {queue && <QueuePanel />}
       </div>
@@ -171,20 +179,11 @@ export default function App() {
       <Dialogs />
       <Notices />
     </div>
-    {dragging && (
-      <div className="pointer-events-none fixed inset-2 z-50 grid animate-[fade_0.15s_ease-out] place-items-center rounded-2xl bg-black/40 ring-4 ring-accent backdrop-blur-sm ring-inset">
-        <div className="flex animate-enter flex-col items-center gap-3 text-white">
-          <div className="grid size-20 animate-bounce place-items-center rounded-full bg-accent shadow-2xl shadow-black/40">
-            {dragging.startsWith("Import") ? <ListMusic size={36} /> : dragging.startsWith("Play") ? <Music size={36} /> : <X size={36} />}
-          </div>
-          <div className="text-2xl font-bold tracking-tight drop-shadow">{dragging}</div>
-        </div>
-      </div>
-    )}
     {/* The welcome sits under the hi as it fades, so the app never shows in between. */}
     {!locked && welcome && <Welcome preview={welcome === "preview"} onDone={() => setWelcome(false)} />}
     {/* Outside the frame, which goes inert under the welcome, so its buttons still answer there. */}
     <Toast />
+    <Tip />
     <WebMenu />
     {(locked || leaving) && <Hello leaving={leaving} onSkip={mustSignIn || handingOff() ? undefined : () => useAccount.setState({ out: false })} />}
     {onWindows && <WindowButtons />}
@@ -246,19 +245,18 @@ const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([
 // Edit Sidebar: tick the rows that show and drag them into order, each group on its own. It opens the sidebar and Library.
 const useEditing = create(() => ({ on: false }));
 const editSidebar = () => (useEditing.setState({ on: true }), useSettings.setState((s) => ({ sidebar: true, folded: s.folded?.filter((f) => f !== "library") })));
-const GROUPS = { top: ["home", "browse", "history"], lib: ["liked", "added", "albums", "artists", "local"] };
+const GROUPS = { top: ["home", "browse", "history"], lib: ["added", "albums", "artists", "local"] };
 const ordered = (g: "top" | "lib", saved = useSettings.getState().sidebarOrder?.[g] ?? []) => [...saved.filter((k) => GROUPS[g].includes(k)), ...GROUPS[g].filter((k) => !saved.includes(k))];
 const setHidden = (k: string, off: boolean) => useSettings.setState((s) => ({ sidebarHidden: off ? [...(s.sidebarHidden ?? []), k] : s.sidebarHidden?.filter((x) => x !== k) }));
 // Your own songs play from the row's menu, as from their page.
-const plays: Record<string, () => Track[]> = { liked: () => useLibrary.getState().liked, added: addedTracks, local: localTracks };
-const menuFor = (kind: "playlist" | "folder", id: string, title: string) => (e: { preventDefault(): void; stopPropagation(): void }) => (e.preventDefault(), e.stopPropagation(), itemMenu({ key: libraryKey(kind, id), kind, id, title, sub: "", at: 0, creator: "" }));
+const plays: Record<string, () => Track[]> = { added: addedTracks, local: localTracks };
 
 // The sidebar, as the Mixtape simulator draws it: one scrolling list from Home down to the last playlist.
 function Sidebar({ root, open, width, inert }: { root: string; open: boolean; width: number; inert: boolean }) {
   const [dragging, setDragging] = useState(false);
   const drag = (on: boolean) => (setDragging(on), (document.documentElement.style.cursor = on ? "col-resize" : ""));
   const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = useAudio().paused;
-  const { libraryFilter, folded = [], openFolders = [] } = useSettings();
+  const { libraryFilter, librarySort, folded = [], openFolders = [] } = useSettings();
   const l = useLibrary(), local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const onLibrary = root === "library" && !top;
   const at = (name: string, id?: string) => top?.name === name && (!id || ("id" in top && top.id === id));
@@ -270,7 +268,6 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     home: [House, "Home", root === "home" && !top, () => go("home")],
     browse: [Compass, "Browse", root === "browse" && !top, () => go("browse")],
     history: [Clock, "History", at("history"), () => openView({ name: "history" })],
-    liked: [Heart, "Liked Songs", at("playlist", "liked"), () => openView({ name: "playlist", id: "liked" }), l.liked.length],
     added: [Plus, "Recently Added", at("added"), () => openView({ name: "added" })],
     albums: [Disc3, "Albums", onLibrary && libraryFilter === "albums", () => showLibrary("albums"), l.saved.length],
     artists: [MicVocal, "Artists", onLibrary && libraryFilter === "artists", () => showLibrary("artists"), l.followed.length],
@@ -296,39 +293,39 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
       <SideButton key={k} icon={icon} label={label} active={active} open={open} onClick={click} count={count} extra={{ onContextMenu: menu }} />
     );
   });
-  // Folders and the playlists outside them, pinned first in pin order.
-  const pin = (key: string) => l.pinned.indexOf(key) + 1 || 1e9;
-  const list = [...l.playlists.filter((p) => !l.folders.some((f) => f.id === p.folder)).map((p) => ({ key: libraryKey("playlist", p.id), p })), ...l.folders.map((f) => ({ key: libraryKey("folder", f.id), f }))].sort((a, b) => pin(a.key) - pin(b.key));
-  const rowLook = (on: boolean) => `press flex h-11 w-full shrink-0 items-center gap-2.5 rounded-lg text-left text-[13px] font-semibold text-ink ${on ? "bg-ink/[0.07]" : "hover:bg-ink/[0.04]"}`;
-  const playlist = (p: Playlist, kid?: boolean) => {
-    const key = libraryKey("playlist", p.id);
+  // Your playlists as the Library's Playlists tab lists them: Liked Songs and your pins on top, then in the Library's order.
+  const recents = useRecents(), list = libraryItems(l, recents, librarySort, "playlists", "");
+  const rowLook = (on: boolean) => `press flex h-14 w-full shrink-0 items-center gap-3 rounded-lg text-left text-ink ${on ? "bg-ink/[0.07]" : "hover:bg-ink/[0.04]"}`;
+  // One of them, with its cover and, open, its name over what it is (and its pin), as the Library's list draws it.
+  const entry = (i: Item, kid?: boolean, pad = "pr-2") => {
+    const view = itemView(i), here = at(view.name, "id" in view ? view.id : undefined);
     return (
-      <button key={key} onClick={() => openView({ name: "playlist", id: p.id })} onContextMenu={menuFor("playlist", p.id, p.name)} aria-label={open ? undefined : p.name} title={open ? undefined : p.name} aria-current={at("playlist", p.id) ? "page" : undefined} className={`${rowLook(at("playlist", p.id))} ${open && kid ? "pl-5" : "pl-2.5"} ${open ? "pr-2" : ""}`}>
-        <span className="size-9 shrink-0 overflow-hidden rounded"><PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} small /></span>
-        {open && <span className="min-w-0 flex-1 truncate">{p.name}</span>}
-        {open && l.pinned.includes(key) && <PinMark />}
-        {open && source === key && <Eq paused={paused} />}
+      <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i))} aria-label={open ? undefined : i.title} title={open ? undefined : i.title} aria-current={here ? "page" : undefined} className={`${rowLook(here)} ${open && kid ? "pl-5" : "pl-1.5"} ${open ? pad : ""}`}>
+        <span className="size-11 shrink-0 overflow-hidden rounded-md bg-disc"><ItemCover item={i} small /></span>
+        {open && (
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="truncate text-[14px] font-semibold">{i.title}</span>
+            <span className="flex min-w-0 items-center gap-1 text-[12px] text-muted">{l.pinned.includes(i.key) && <PinMark />}<span className="truncate">{i.sub}</span></span>
+          </span>
+        )}
+        {open && source === i.key && <Eq paused={paused} />}
       </button>
     );
   };
   // A folder: its row opens its page, the arrow opens it here to show its playlists underneath.
-  const folder = (f: Folder) => {
-    const shown = openFolders.includes(f.id), kids = l.playlists.filter((p) => p.folder === f.id);
+  const folder = (i: Item) => {
+    const shown = openFolders.includes(i.id), kids = l.playlists.filter((p) => p.folder === i.id);
     return (
-      <Fragment key={f.id}>
+      <Fragment key={i.key}>
         <div className="relative shrink-0">
-          <button onClick={() => openView({ name: "folder", id: f.id })} onContextMenu={menuFor("folder", f.id, f.name)} aria-label={open ? undefined : f.name} title={open ? undefined : f.name} aria-current={at("folder", f.id) ? "page" : undefined} className={`${rowLook(at("folder", f.id))} pl-2.5 ${open ? "pr-8" : ""}`}>
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-muted"><FolderIcon size={18} /></span>
-            {open && <span className="min-w-0 flex-1 truncate">{f.name}</span>}
-            {open && l.pinned.includes(libraryKey("folder", f.id)) && <PinMark />}
-          </button>
+          {entry(i, false, "pr-8")}
           {open && (
-            <button onClick={() => twist(f.id)} aria-label={shown ? "Close Folder" : "Open Folder"} title={shown ? "Close Folder" : "Open Folder"} aria-expanded={shown} className="press absolute top-1/2 right-2 grid size-[18px] -translate-y-1/2 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink">
+            <button onClick={() => twist(i.id)} aria-label={shown ? "Close Folder" : "Open Folder"} title={shown ? "Close Folder" : "Open Folder"} aria-expanded={shown} className="press absolute top-1/2 right-2 grid size-[18px] -translate-y-1/2 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink">
               <ChevronDown size={14} className={`transition-transform ${shown ? "rotate-180" : ""}`} />
             </button>
           )}
         </div>
-        {shown && (kids.length ? kids.map((p) => playlist(p, true)) : open && <p className="py-1.5 pl-7 text-[12px] text-muted">No playlists in here yet.</p>)}
+        {shown && (kids.length ? kids.map((p, n) => entry(playlistItem(p, n), true)) : open && <p className="py-1.5 pl-7 text-[12px] text-muted">No playlists in here yet.</p>)}
       </Fragment>
     );
   };
@@ -366,17 +363,17 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
             {nav("lib")}
           </>
         )}
-        {/* The Playlists heading: its name folds them, + makes a playlist or folder. Closed, it's a line. */}
-        {open ? (
-          <div className="flex h-[25px] shrink-0 items-end gap-1 px-2 text-[11px] font-semibold text-muted">
-            <button onClick={() => fold("playlists")} className="flex-1 text-left hover:text-ink">Playlists</button>
-            <button onClick={() => popup(make)} aria-label="New" title="New" className="press grid size-[18px] place-items-center rounded-[5px] hover:bg-ink/[0.07] hover:text-ink"><Plus size={16} /></button>
-            {foldButton("playlists", "Playlists")}
-          </div>
-        ) : (
-          <div className="mx-2 my-1.5 h-[13px] shrink-0 border-b border-ink/[0.08]" />
-        )}
-        {!folded.includes("playlists") && (list.length ? list.map((x) => ("p" in x ? playlist(x.p) : folder(x.f))) : open && <p className="px-2 py-1.5 text-[12px] text-muted">No playlists yet.</p>)}
+        {/* Playlists is a row like Library: it opens the Library's Playlists tab, + makes a playlist or folder. */}
+        <div className="relative mt-[25px] shrink-0 before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]">
+          {row(ListMusic, "Playlists", onLibrary && libraryFilter === "playlists", () => showLibrary("playlists"))}
+          {open && (
+            <span className="absolute top-1/2 right-2 flex -translate-y-1/2 gap-1">
+              <button onClick={() => popup(make)} aria-label="New" title="New" className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><Plus size={16} /></button>
+              {foldButton("playlists", "Playlists")}
+            </span>
+          )}
+        </div>
+        {!folded.includes("playlists") && list.map((i) => (i.kind === "folder" ? folder(i) : entry(i)))}
       </div>
       {/* Closed, the sidebar button sits above Settings, so Settings stays on the bottom row either way. */}
       {editing ? <button onClick={() => useEditing.setState({ on: false })} className="press h-9 shrink-0 rounded-full bg-ink text-[14px] font-semibold text-paper">Done</button> : <div className={`flex shrink-0 gap-1 ${open ? "items-center" : "flex-col-reverse"}`}>
@@ -422,17 +419,6 @@ function SideButton({ icon: Icon, label, active, open, onClick, count, tick, ext
       {open && tick !== undefined && <span className={`grid size-[18px] shrink-0 place-items-center rounded-[5px] ${tick ? "bg-ink text-paper" : "text-transparent ring-[1.5px] ring-muted ring-inset"}`}><Check size={12} strokeWidth={3} /></span>}
     </button>
   );
-}
-
-// The playing list's bars. Paused, they glide from wherever they were back into the still logo.
-function Eq({ paused }: { paused: boolean }) {
-  const ref = useRef<HTMLSpanElement>(null), was = useRef<string[]>([]);
-  if (paused && ref.current && !ref.current.classList.contains("still")) was.current = [...ref.current.children].map((b) => getComputedStyle(b).transform);
-  useLayoutEffect(() => {
-    if (paused && was.current.length) [...ref.current!.children].forEach((b, i) => b.animate([{ transform: was.current[i] }, { transform: "none" }], { duration: 450, easing: "ease-out" }));
-    was.current = [];
-  }, [paused]);
-  return <span ref={ref} role="img" aria-label={paused ? "Paused" : "Playing"} className={`eq ${paused ? "still" : ""}`}>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>;
 }
 
 const fmt = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "–:––");
@@ -486,7 +472,7 @@ function PlayerBar() {
             </button>
             <button onClick={prev} aria-label="Previous" disabled={!track} className="press grid size-10 disabled:opacity-35 place-items-center rounded-full"><SkipBack size={20} className="fill-current" /></button>
             <button onClick={toggle} aria-label={paused ? "Play" : "Pause"} aria-busy={loading} disabled={!track} className="press grid size-10 disabled:opacity-35 place-items-center rounded-full bg-accent text-paper">
-              {loading ? <span className="spinner size-[18px]" /> : paused ? <Play size={18} className="ml-0.5 fill-current" /> : <Pause size={18} className="fill-current" />}
+              {loading ? <Dots /> : paused ? <Play size={18} className="ml-0.5 fill-current" /> : <Pause size={18} className="fill-current" />}
             </button>
             <button onClick={next} aria-label="Next" disabled={!track} className="press grid size-10 disabled:opacity-35 place-items-center rounded-full"><SkipForward size={20} className="fill-current" /></button>
             <button onClick={cycleRepeat} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={mode(repeat !== "off")}>
@@ -644,27 +630,75 @@ function UpdateNotice() {
   );
 }
 
-// Every library change answers here, above the player bar. Stays mounted so it can animate out and
-// so screen readers hear each one; holds still while the pointer or focus is on it.
+// Every library change answers here: one line on a raised card, bottom centre of the page card, 14px above
+// the player bar. Stays mounted so it can fade out and so screen readers hear each one; holds still while the
+// pointer or focus is on it. No close button: it goes by itself.
+// Tooltips: every title= shows as our own label instead of the browser's. It waits 500ms, then comes straight away while moving between controls.
+function Tip() {
+  const [tip, setTip] = useState<{ text: string; x: number; y: number; at: string }>();
+  useEffect(() => {
+    let el: HTMLElement | null = null, timer = 0, warm = 0, shown = false;
+    const show = () => {
+      if (!el?.isConnected) return;
+      const r = el.getBoundingClientRect(), text = el.dataset.tip!;
+      shown = true;
+      // Beside the icon rail, below anything at the very top, above everything else.
+      if (r.right < 100) setTip({ text, x: r.right + 8, y: r.top + r.height / 2, at: "-translate-y-1/2" });
+      else setTip({ text, x: Math.min(Math.max(r.left + r.width / 2, 80), innerWidth - 80), y: r.top < 44 ? r.bottom + 6 : r.top - 6, at: `-translate-x-1/2 ${r.top < 44 ? "" : "-translate-y-full"}` });
+    };
+    // The title comes back off hover, so it still names the control for anything else that reads it.
+    const drop = () => {
+      clearTimeout(timer);
+      if (el) el.title = el.dataset.tip!, delete el.dataset.tip, el = null;
+      if (shown) warm = Date.now() + 400, shown = false;
+      setTip(undefined);
+    };
+    const over = (e: PointerEvent) => {
+      const t = (e.target as Element).closest?.<HTMLElement>("[title], [data-tip]");
+      if (t === el) return;
+      drop();
+      if (!t?.title) return;
+      el = t, t.dataset.tip = t.title, t.removeAttribute("title");
+      if (Date.now() < warm) show(); else timer = window.setTimeout(show, 500);
+    };
+    const out = (e: PointerEvent) => !e.relatedTarget && drop();
+    // Only a scroll that moves the control: the lyrics scroll on their own all the time.
+    const scroll = (e: Event) => el && (e.target as Node).contains?.(el) && drop();
+    addEventListener("pointerover", over), addEventListener("pointerout", out), addEventListener("pointerdown", drop, true), addEventListener("keydown", drop, true), addEventListener("scroll", scroll, true), addEventListener("blur", drop);
+    return () => { drop(); removeEventListener("pointerover", over), removeEventListener("pointerout", out), removeEventListener("pointerdown", drop, true), removeEventListener("keydown", drop, true), removeEventListener("scroll", scroll, true), removeEventListener("blur", drop); };
+  }, []);
+  if (!tip) return null;
+  return <div role="tooltip" style={{ left: tip.x, top: tip.y }} className={`pointer-events-none fixed z-[200] max-w-64 truncate rounded-md bg-ink px-2 py-1 text-[12px] font-semibold text-paper shadow-[0_6px_16px_-6px_rgb(0_0_0/0.35)] ${tip.at}`}>{tip.text}</div>;
+}
+
 function Toast() {
   const toast = useStore((s) => s.toast);
   const [last, setLast] = useState(toast);
   const [hold, setHold] = useState(false);
+  const [at, setAt] = useState<CSSProperties>({ left: "50%", bottom: 110 });
   const playing = useStore((s) => s.queue[s.index]?.id);
   // A new toast starts unheld: the button that was pressed for it is gone without a blur.
   if (toast && toast !== last) setLast(toast), setHold(false);
   useEffect(() => void (toast?.for && playing !== toast.for && useStore.setState({ toast: undefined })), [toast, playing]);
   useEffect(() => {
     if (!toast || hold || toast.sticky) return;
-    // Long enough to reach Undo; just news goes sooner.
-    const t = setTimeout(() => useStore.setState({ toast: undefined }), toast.ms ?? (toast.undo || toast.action ? 5000 : 2500));
+    const t = setTimeout(() => useStore.setState({ toast: undefined }), toast.ms ?? 4000);
     return () => clearTimeout(t);
   }, [toast, hold]);
+  // Follows the page card as the sidebar, queue and window change size.
+  useLayoutEffect(() => {
+    const card = document.querySelector("main");
+    if (!card) return;
+    const place = () => { const r = card.getBoundingClientRect(); setAt({ left: r.left + r.width / 2, bottom: innerHeight - r.bottom + 14 }); };
+    const ro = new ResizeObserver(place);
+    ro.observe(card), addEventListener("resize", place);
+    return () => (ro.disconnect(), removeEventListener("resize", place));
+  }, []);
   const t = toast ?? last;
-  const close = <button onClick={() => useStore.setState({ toast: undefined })} aria-label="Close" className="press -mr-1 grid size-6 shrink-0 place-items-center rounded-[4px] text-black/40 hover:bg-black/[0.06] hover:text-black"><X size={15} /></button>;
+  const text = "press h-8 shrink-0 px-2.5 text-[14px] font-semibold transition-colors duration-160";
 
   return (
-    <div role="status" className="pointer-events-none fixed bottom-[110px] left-1/2 z-[60] -translate-x-1/2">
+    <div role="status" style={at} className="pointer-events-none fixed z-[60] w-max max-w-[min(480px,calc(100vw-32px))] -translate-x-1/2">
       {t && (
         <div
           inert={!toast}
@@ -672,32 +706,28 @@ function Toast() {
           onPointerLeave={() => setHold(false)}
           onFocus={() => setHold(true)}
           onBlur={() => setHold(false)}
-          className={`flex w-max max-w-[min(460px,calc(100vw-32px))] items-center gap-3 rounded-[10px] bg-white scheme-light text-black shadow-[0_12px_32px_-8px_rgba(0,0,0,0.5)] py-2.5 pr-4 ${t.thumb || t.sticky || t.warn ? "pl-2.5" : "pl-4"} ${
-            toast
-              ? "pointer-events-auto translate-y-0 scale-100 opacity-100 transition-[opacity,translate,scale] duration-400 ease-(--ease-out)"
-              : "translate-y-2 scale-[0.97] opacity-0 transition-[opacity,translate,scale] duration-150 ease-(--ease-out)"
+          className={`flex h-[52px] items-center gap-3 rounded-xl bg-raised pr-1.5 pl-2.5 text-[14px] text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08] ${
+            toast ? "pointer-events-auto translate-y-0 opacity-100 transition-[opacity,translate] duration-200 ease-(--ease-out)" : "translate-y-2 opacity-0 transition-[opacity,translate] duration-150 ease-(--ease-out)"
           }`}
         >
-          {/* A new toast over a showing one swaps its contents in place. */}
-          <div key={t.id} className="flex min-w-0 flex-1 animate-enter items-center gap-3">
-            {/* Ones still working keep a black square for the cover they're about to get. */}
-            {/* Something went wrong: a red warning where the cover would be. */}
-            {t.warn ? <div className="grid size-8 shrink-0 place-items-center rounded-[5px] bg-[#ff453a]/15 text-[#ff453a]"><TriangleAlert size={16} /></div> : (t.thumb || t.sticky) && <div className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-[5px] bg-black/[0.07]">{t.thumb ? <img src={art(t.thumb, 120)} alt="" className="size-full object-cover" /> : <span className="spinner block size-4 text-black/40" />}</div>}
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[15px] font-medium">{t.text}</div>
-              {t.detail && <div className="truncate text-[13px] text-black/55">{t.detail}</div>}
-            </div>
+          {/* A new toast over a showing one swaps its contents in place. The thing it's about goes first. */}
+          <div key={t.id} className="flex min-w-0 flex-1 animate-[fade_0.2s] items-center gap-3">
+            {t.warn ? <span className="grid size-8 shrink-0 place-items-center rounded-full bg-tomato text-on-colour"><X size={16} strokeWidth={2.5} /></span>
+              : t.thumb ? <img src={art(t.thumb, 120)} alt="" className="size-8 shrink-0 rounded-[4px] object-cover" />
+              : t.sticky ? <span className="grid size-8 shrink-0 place-items-center"><Loader /></span>
+              : <span className="w-0.5 shrink-0" />}
+            {/* One line, never two: the detail follows in grey and the whole thing ellipses. */}
+            <span className="min-w-0 flex-1 truncate pr-1"><b className="font-semibold">{t.text}</b>{t.detail && <span className="text-muted"> · {t.detail}</span>}</span>
           </div>
-          {/* Several choices: round icon buttons in a row, the last one filled, as in Mixtape's "Right version?". */}
+          {/* Several choices: bare icons, the last in ink. */}
           {t.actions?.map(({ label, icon: Icon, run }, i, all) => (
-            <button key={label} onClick={run} aria-label={label} title={label} className={`press -ml-1 grid size-8 shrink-0 place-items-center rounded-full transition-colors duration-100 ${i === all.length - 1 ? "bg-accent text-white hover:brightness-110" : "bg-black/[0.06] text-black/70 hover:bg-black/10 hover:text-black"}`}>
-              {Icon ? <Icon size={16} fill={i === all.length - 1 ? "currentColor" : "none"} /> : label}
+            <button key={label} onClick={run} aria-label={label} title={label} className={`press grid size-8 shrink-0 place-items-center rounded-full transition-colors duration-160 hover:text-ink ${i === all.length - 1 ? "text-ink" : "text-muted"}`}>
+              {Icon ? <Icon size={17} /> : label}
             </button>
           ))}
-          {/* View leads; Undo beside it steps back to grey. */}
-          {t.action && <button onClick={t.action.run} className="press shrink-0 text-[15px] font-bold text-accent hover:underline">{t.action.label}</button>}
-          {t.undo && <button onClick={t.undo} className={`press shrink-0 text-[15px] font-bold hover:underline ${t.action ? "text-black/50 hover:text-black" : "text-accent"}`}>Undo</button>}
-          {close}
+          {/* View (or Retry) in ink, Undo in grey. */}
+          {t.action && <button onClick={t.action.run} className={`${text} text-ink`}>{t.action.label}</button>}
+          {t.undo && <button onClick={t.undo} className={`${text} text-muted hover:text-ink`}>Undo</button>}
         </div>
       )}
     </div>

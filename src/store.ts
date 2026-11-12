@@ -622,6 +622,12 @@ async function playFile(el: HTMLAudioElement, path: string, start = 0, autoplay 
     el.addEventListener("loadedmetadata", done), el.addEventListener("error", done);
   });
   if (!loads) el.src = URL.createObjectURL(await (await fetch(convertFileSrc(path))).blob());
+  if (whole()) {
+    const at = el.src, w = await wav([fetch(at).then((r) => r.arrayBuffer())], eqNow());
+    if (el.src !== at) return URL.revokeObjectURL(w.url);
+    if (at.startsWith("blob:")) URL.revokeObjectURL(at);
+    el.src = w.url, decoded.set(el, w.url);
+  }
   const src = el.src, bytes = fetch(src).then((r) => r.arrayBuffer());
   // Never heard: hearing it all takes seconds, so its first moments say where to start it (before hear, which uses
   // up the bytes). Capped, and if they can't say it steps past the silence once it's all heard (timeupdate).
@@ -1057,8 +1063,9 @@ export const useSettings = create<Settings>()(
   ),
 );
 // Both players keep your speed from song to song (a new song resets playbackRate to the default), pitch kept
-// unless Vinyl links them.
-const speed = () => ((s) => players.forEach((p) => ((p.defaultPlaybackRate = p.playbackRate = s.speed), (p.preservesPitch = !s.vinyl))))(useSettings.getState());
+// unless Vinyl links them. Only touched when they change: each write restarts WebKit's time-stretcher, which
+// stutters and doubles the sound (and every other setting change ran this too).
+const speed = () => ((s) => players.forEach((p) => { if (p.playbackRate !== s.speed) p.defaultPlaybackRate = p.playbackRate = s.speed; if (p.preservesPitch === s.vinyl) p.preservesPitch = !s.vinyl; }))(useSettings.getState());
 speed(), useSettings.subscribe(speed);
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 // Intel Macs can't time words from the song (lib.rs can_align), so they highlight whole lines like Spotify:
@@ -1080,7 +1087,7 @@ const applySettings = (s: Settings, was?: Settings) => {
   if (s.zoom !== was?.zoom && "__TAURI_INTERNALS__" in window) void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) => getCurrentWebview().setZoom(s.zoom));
   if (s.artworkAccent !== was?.artworkAccent) setAccent(accentSrc);
   if (s.normalize !== was?.normalize) players.forEach(level);
-  if (s.eq !== was?.eq || s.eqOn !== was?.eqOn) equalize(s.eqOn ? s.eq : []), was && whole() && void reopen();
+  if (s.eq !== was?.eq || s.eqOn !== was?.eqOn) live ? equalize(s.eqOn ? s.eq : []) : was && (clearTimeout(retune), (retune = setTimeout(reopen, 150)));
 };
 
 // The equalizer is the only Web Audio in the app, built the first time a band moves off 0: routing
@@ -1110,24 +1117,39 @@ export const EQ_PRESETS: Record<string, number[]> = {
   "Treble Reducer": [0, 0, 0, 0, 0, -1, -2, -4, -5, -6],
   Vocal: [-2, -1, 0, 2, 4, 4, 3, 1, 0, -1],
 };
-// WebKit hands Web Audio a streamed (WebM) song as silence, so once the equalizer's in the way (it can't be
-// taken out again) a stream is decoded whole and played as WAV, which it does hear. Chromium (Windows) hears
-// streams as they are. ponytail: about a second before a stream starts; songs buffered ahead don't wait.
-const whole = () => !!bands && !/Chrom|Edg/.test(navigator.userAgent);
-const decode = (data: Awaited<ReturnType<typeof fetchCached>>) => (whole() && data.chunks.length ? wav(data.chunks) : undefined);
-// Turned on mid-song: the stream playing is swapped for the decoded song at the same moment, and the song
-// buffered next is let go so it loads the same way.
+// Chromium (Windows) runs the equalizer live through Web Audio. WebKit plays a sped-up song through Web Audio
+// twice over and loops its end on pause, so there a song with the EQ on is decoded whole with the EQ rendered in
+// (yt.ts wav) and played as WAV. ponytail: about a second before a stream starts, and an EQ change re-renders
+// the song (retune); songs buffered ahead don't wait.
+const live = /Chrom|Edg/.test(navigator.userAgent);
+const eqNow = () => ((s) => (s.eqOn ? s.eq : []))(useSettings.getState());
+const whole = () => !live && eqNow().some((g) => g);
+const decode = (data: Awaited<ReturnType<typeof fetchCached>>) => (whole() && data.chunks.length ? wav(data.chunks, eqNow()) : undefined);
+// The EQ changed: the song is rendered again and the new sound takes over from the old in the idle player,
+// in a quick crossfade from the same moment, so the song never stops. The song buffered next is let go so it
+// loads the same way.
+let retune: ReturnType<typeof setTimeout> | undefined, tuning = 0;
 async function reopen() {
-  if (ready && decoded.get(ready.el) !== ready.el.src) ready = undefined;
-  const t = get().queue[get().index], el = audio;
-  if (!t || t.file || !el.src || decoded.get(el) === el.src) return;
-  const data = await fetchCached(t), w = await wav(data.chunks);
-  if (audio !== el || get().queue[get().index] !== t || !whole()) return URL.revokeObjectURL(w.url);
-  await playAudio(el, data, el.currentTime, !el.paused, recording(t), w);
+  ready = undefined;
+  const t = get().queue[get().index], from = audio, to = other(), me = ++tuning;
+  if (!t || !from.src || (!whole() && decoded.get(from) !== from.src)) return;
+  if (!to.paused) return void (retune = setTimeout(reopen, 1000)); // still fading out the last song
+  const w = await wav(t.file ? [fetch(convertFileSrc(t.file)).then((r) => r.arrayBuffer())] : (await fetchCached(t)).chunks, eqNow());
+  if (me !== tuning || audio !== from || get().queue[get().index] !== t || !to.paused) return URL.revokeObjectURL(w.url);
+  URL.revokeObjectURL(to.src), (to.src = w.url), decoded.set(to, w.url);
+  const b = beats.get(from); // the waves stay: same song, same beat
+  b?.src === from.src ? beats.set(to, { ...b, src: w.url }) : void hear(to, w.buf, t.file ? t.id : recording(t));
+  await new Promise((ok) => to.addEventListener("loadedmetadata", ok, { once: true }));
+  if (me !== tuning || audio !== from) return;
+  loudness.set(to, loudness.get(from) ?? 0), fades.set(to, from.paused ? 1 : 0), level(to);
+  to.currentTime = from.currentTime;
+  if (!from.paused) await to.play(), (to.currentTime = from.currentTime);
+  audio = to, emit();
+  if (!from.paused) clearInterval(ramp), crossfade(from, to, 0.2);
 }
 let bands: BiquadFilterNode[] | undefined;
 function equalize(eq: number[]) {
-  if (!bands && eq.every((g) => !g)) return;
+  if (!live || (!bands && eq.every((g) => !g))) return;
   if (!bands) {
     const ctx = new AudioContext();
     bands = EQ_BANDS.map((f) => {

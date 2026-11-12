@@ -578,17 +578,32 @@ async function webAudio(id: string) {
 // A stream decoded whole as 16-bit WAV, for the equalizer (store.ts whole): WebKit plays it like a file,
 // and its sound reaches Web Audio. ponytail: ~40 MB a song in memory; fine for two players.
 export const decoded = new WeakMap<HTMLAudioElement, string>();
-export async function wav(chunks: Promise<ArrayBuffer>[]) {
+let last: { chunks: object; buf: Promise<AudioBuffer> } | undefined;
+export async function wav(chunks: Promise<ArrayBuffer>[], eq: number[] = []) {
   // At Opus's own 48 kHz, so it isn't resampled: about a second for a song.
-  const buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await new Blob(await Promise.all(chunks)).arrayBuffer());
-  const ch = Math.min(2, buf.numberOfChannels), n = buf.length, rate = buf.sampleRate, out = new ArrayBuffer(44 + n * ch * 2), h = new DataView(out), pcm = new Int16Array(out, 44);
+  // The last song decoded is kept, so an EQ change only re-renders it (a fraction of a second).
+  if (last?.chunks !== chunks) last = { chunks, buf: Promise.all(chunks).then((c) => new Blob(c).arrayBuffer()).then((b) => new OfflineAudioContext(1, 1, 48000).decodeAudioData(b)) };
+  const buf = await last.buf;
+  // The equalizer (dB per EQ_BANDS) is rendered into the song: WebKit plays a sped-up song through Web Audio
+  // twice over and loops its last moment on pause, so on a Mac the EQ lives in the file. buf stays as heard.
+  // Eight pieces render at once (each on its own thread: 2 s in one go, a third of a second like this), each
+  // from a second early so its filters have settled where it starts.
+  const n = buf.length, rate = buf.sampleRate, ch = Math.min(2, buf.numberOfChannels), k = eq.some((g) => g) ? 8 : 1, len = Math.ceil(n / k);
+  const pieces = k === 1 ? [{ b: buf, from: 0 }] : await Promise.all(Array.from({ length: k }, async (_, j) => {
+    const from = Math.max(0, j * len - rate), ctx = new OfflineAudioContext(ch, Math.min(n, (j + 1) * len) - from, rate), src = ctx.createBufferSource();
+    src.buffer = buf;
+    eq.reduce<AudioNode>((a, g, i) => { const b = ctx.createBiquadFilter(); b.type = "peaking", b.frequency.value = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000][i], b.Q.value = 1.41, b.gain.value = g; return a.connect(b); }, src).connect(ctx.destination);
+    src.start(0, from / rate);
+    return { b: await ctx.startRendering(), from };
+  }));
+  const out = new ArrayBuffer(44 + n * ch * 2), h = new DataView(out), pcm = new Int16Array(out, 44);
   const w = (o: number, s: string) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
   w(0, "RIFF"), h.setUint32(4, 36 + n * ch * 2, true), w(8, "WAVEfmt "), h.setUint32(16, 16, true), h.setUint16(20, 1, true), h.setUint16(22, ch, true);
   h.setUint32(24, rate, true), h.setUint32(28, rate * ch * 2, true), h.setUint16(32, ch * 2, true), h.setUint16(34, 16, true), w(36, "data"), h.setUint32(40, n * ch * 2, true);
-  for (let c = 0; c < ch; c++) {
-    const x = buf.getChannelData(c);
-    for (let i = 0; i < n; i++) pcm[i * ch + c] = Math.max(-1, Math.min(1, x[i])) * 32767;
-  }
+  for (let c = 0; c < ch; c++) pieces.forEach(({ b, from }, j) => {
+    const x = b.getChannelData(Math.min(c, b.numberOfChannels - 1));
+    for (let i = j * len, end = Math.min(n, (j + 1) * len); i < end; i++) pcm[i * ch + c] = Math.max(-1, Math.min(1, x[i - from])) * 32767;
+  });
   return { url: URL.createObjectURL(new Blob([out], { type: "audio/wav" })), buf };
 }
 

@@ -456,13 +456,14 @@ function PlayerBar() {
   const open = useStore((s) => !!s.sheet); // over Now Playing or lyrics: the same bar, white in a faint glass box
   const queue = useSettings((s) => s.queue);
   const icon = "press grid size-8 shrink-0 place-items-center rounded-full text-ink/60 hover:text-ink";
-  const roomy = icon.replace("grid", "hidden @2xl:grid"); // only when the bar has room
+  const roomy = icon.replace("grid", "hidden @[86rem]:grid"); // only when the bar has room
   const sleepLabel = sleep === "track" ? "Sleep Timer: end of track" : sleep ? `Sleep Timer: ${Math.ceil((sleep - Date.now()) / 60_000)} min left` : "Sleep Timer";
   // On: the accent, with a dot under it, as in Spotify.
   const mode = (on: boolean) => `press relative grid size-8 shrink-0 place-items-center rounded-full ${on ? "text-accent after:absolute after:bottom-0 after:size-1 after:rounded-full after:bg-accent" : "text-ink/60 hover:text-ink"}`;
 
-  // Stays above the Now Playing sheet, so it keeps working while the sheet is up. Narrow, it lets go of
-  // the volume slider (mute and ⌘↑/↓ stay), then of Mini Player and Full Screen (the artwork opens it too).
+  // Stays above the Now Playing sheet, so it keeps working while the sheet is up. Mini Player and Full Screen
+  // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
+  // tightens up and lets go of the volume slider (mute and ⌘↑/↓ stay).
   return (
     <div data-player className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-2xl ${open ? "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]" : ""}`}>
       {/* Over the sheet the card turns to a faint glass box, so it never vanishes or leaves a cream rim. */}
@@ -471,7 +472,7 @@ function PlayerBar() {
       <div className="absolute inset-0 -z-10 bg-linear-to-r from-accent/30 via-accent/12 to-accent/5 transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0 }} />
       {/* And fills it as the song plays: the artwork's colour follows the song, under a lighter trail running ahead at twice the speed. */}
       <div className="absolute inset-0 -z-10 rounded-2xl transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0, background: ((p) => `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`)(duration ? (time / duration) * 100 : 0) }} />
-      <div className="grid grid-cols-[minmax(14.5rem,1fr)_minmax(0,1.1fr)_minmax(14.5rem,1fr)] @[62rem]:grid-cols-[minmax(21rem,1fr)_minmax(0,1.1fr)_minmax(21rem,1fr)] items-center gap-6 py-2.5 pr-4 pl-2.5">
+      <div className="grid grid-cols-[minmax(14rem,1fr)_minmax(0,1.4fr)_minmax(14rem,1fr)] items-center gap-4 py-2.5 pr-3 pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
         <div onContextMenu={(e) => track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
           <button onClick={() => toggleSheet("playing")} aria-label="Now Playing" className={`press size-12 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
             {track && <img src={art(track.thumb, 120)} alt="" className="size-full object-cover" />}
@@ -512,7 +513,7 @@ function PlayerBar() {
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-1.5">
           <button onClick={show("sound")} aria-label="Equalizer" aria-pressed={eqOn} title="Equalizer" className={mode(eqOn)}>
             <SlidersVertical size={17} />
           </button>
@@ -531,7 +532,7 @@ function PlayerBar() {
           <button onClick={() => setMuted(!muted)} aria-label={muted ? "Unmute" : "Mute"} className={icon}>
             {muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </button>
-          <input type="range" aria-label="Volume" min={0} max={1} step={0.01} value={muted ? 0 : volume} onChange={(e) => setVolume(+e.target.value)} style={fill(muted ? 0 : volume, 1)} className="hidden w-24 shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent @[62rem]:block" />
+          <input type="range" aria-label="Volume" min={0} max={1} step={0.01} value={muted ? 0 : volume} onChange={(e) => setVolume(+e.target.value)} style={fill(muted ? 0 : volume, 1)} className="hidden w-20 shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent @[70rem]:block" />
           <button onClick={toggleMini} aria-label="Mini Player" title="Mini Player" className={roomy}>
             <PictureInPicture2 size={17} />
           </button>
@@ -610,7 +611,7 @@ function Peek({ track }: { track: Track }) {
   if (!lyrics) return null;
   const i = part?.at === at ? part.i : 0;
   return (
-    <button ref={box} onClick={() => toggleSheet("lyrics")} title="Lyrics" className="-mr-11 block w-[calc(100%+2.75rem)] text-left text-[13px] leading-[15px] font-semibold text-accent">
+    <button ref={box} onClick={() => toggleSheet("lyrics")} title="Lyrics" className="block w-full text-left text-[13px] leading-[15px] font-semibold text-accent">
       <span key={`${at}:${i}`} className="block animate-enter truncate">{part?.at === at ? part.list[i] : words}</span>
     </button>
   );
@@ -712,11 +713,11 @@ function Toast() {
     const t = setTimeout(() => useStore.setState({ toast: undefined }), toast.ms ?? 4000);
     return () => clearTimeout(t);
   }, [toast, hold]);
-  // Follows the page card as the sidebar, queue and window change size.
+  // Centred on the window, just above the bottom of the page card, as the sidebar, queue and window change size.
   useLayoutEffect(() => {
     const card = document.querySelector("main");
     if (!card) return;
-    const place = () => { const r = card.getBoundingClientRect(); setAt({ left: r.left + r.width / 2, bottom: innerHeight - r.bottom + 14 }); };
+    const place = () => { const r = card.getBoundingClientRect(); setAt({ left: innerWidth / 2, bottom: innerHeight - r.bottom + 14 }); };
     const ro = new ResizeObserver(place);
     ro.observe(card), addEventListener("resize", place);
     return () => (ro.disconnect(), removeEventListener("resize", place));

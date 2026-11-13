@@ -688,7 +688,8 @@ export function Eq({ paused }: { paused: boolean }) {
 // The same, for the playing song's row: only this re-renders as the song plays, not the whole list.
 const RowEq = () => <Eq paused={useAudio().paused} />;
 // A white play triangle over a song's cover while its row is hovered.
-const CoverPlay = () => <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-[inherit] bg-black/40 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100"><Play size={16} className="fill-current" /></span>;
+// Always on its own layer: WebKit makes one only while it fades, and the row's buttons after it shift half a pixel.
+const CoverPlay = () => <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-[inherit] bg-black/40 text-white opacity-0 transition-opacity duration-150 will-change-[opacity] group-hover:opacity-100"><Play size={16} className="fill-current" /></span>;
 export const Loader = ({ size = 16, className = "text-muted" }: { size?: number; className?: string }) => <span role="status" aria-label="Loading" style={{ width: size, height: size }} className={`eq loader ${className}`}>{eqBars(size)}</span>;
 // A button that's working shows these in place of its label.
 export const Dots = () => <span aria-label="Working" className="dots"><i /><i /><i /></span>;
@@ -4391,12 +4392,12 @@ function TimingPanel({ track }: { track: Track }) {
 }
 
 // The player bar's Speed panel: a record that spins at the song's speed over a ruler from 0.5× to 2×, and Vinyl.
-export function SpeedPanel() {
 // The switch goes back to normal speed, and on again to the speed you last picked.
 let lastSpeed = 1.25;
+export function SpeedPanel() {
   const { speed, vinyl } = useSettings(), { paused } = useAudio(), set = (x: number) => useSettings.setState({ speed: Math.round(Math.min(2, Math.max(0.5, x)) * 100) / 100 });
-  return (
   if (speed !== 1) lastSpeed = speed;
+  return (
     <>
       <PanelHead title="Speed"><Switch label="Speed" on={speed !== 1} onChange={(on) => set(on ? lastSpeed : 1)} /></PanelHead>
       <div className="mb-2 flex items-center justify-center gap-5">

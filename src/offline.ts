@@ -66,7 +66,7 @@ function sync() {
   const { songs, waiting, lists, art } = get();
   const extra = Object.keys(songs).filter((id) => !need.has(id));
   if (extra.length) {
-    void invoke("delete_downloads", { names: extra }).catch(() => {});
+    void invoke("delete_downloads", { names: extra.map(file) }).catch(() => {});
     set((s) => ({ songs: Object.fromEntries(Object.entries(s.songs).filter(([id]) => need.has(id))) }));
   }
   // Pictures no downloaded song or list shows any more go too.
@@ -84,6 +84,8 @@ function sync() {
   for (let i = working; i < 2; i++) void work();
 }
 let working = 0;
+// A song's file name: its id, with the colon in a Spotify one (sp:…) swapped, since Rust only takes letters, digits, - and _.
+const file = (id: string) => id.replace(/[^\w-]/g, "_");
 // Two songs at a time, each fetched whole (fetchAudio's ranges, all at once), encrypted, written.
 async function work() {
   working++;
@@ -97,10 +99,10 @@ async function work() {
         const plain = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
         parts.reduce((at, p) => (plain.set(new Uint8Array(p), at), at + p.byteLength), 0);
         const data = await seal(plain);
-        await invoke("save_download", data, { headers: { "x-name": id } });
+        await invoke("save_download", data, { headers: { "x-name": file(id) } });
         const t = wanted().get(id);
         if (t) set((s) => ({ songs: { ...s.songs, [id!]: { mime, duration: duration ?? 0, loudness, size: data.byteLength } } })), keepExtras([t]);
-        else void invoke("delete_downloads", { names: [id] }); // taken out while it downloaded
+        else void invoke("delete_downloads", { names: [file(id)] }); // taken out while it downloaded
       } catch {
         set((s) => ({ failed: [...s.failed, id!] }));
       } finally {
@@ -188,7 +190,7 @@ function isValidAudio(buf: ArrayBuffer): boolean {
 // A downloaded song, read back in the shape store.ts plays (fetchAudio's): its bytes in 1 MB pieces.
 async function read(id: string, saved: Saved) {
   const dir = await folder;
-  const r = await fetch(convertFileSrc(`${dir}/${id}`));
+  const r = await fetch(convertFileSrc(`${dir}/${file(id)}`));
   if (!r.ok) throw new Error(`Download missing: ${r.status}`);
   const plain = await open(await r.arrayBuffer());
   if (!isValidAudio(plain)) throw new Corrupt();
@@ -210,7 +212,7 @@ downloads.read = (id) => {
         delete songs[id];
         return { songs };
       });
-      void invoke("delete_downloads", { names: [id] }).catch(() => {});
+      void invoke("delete_downloads", { names: [file(id)] }).catch(() => {});
     }
     return fetchAudio(id, useSettings.getState().quality);
   });

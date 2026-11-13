@@ -622,8 +622,8 @@ async function playFile(el: HTMLAudioElement, path: string, start = 0, autoplay 
     el.addEventListener("loadedmetadata", done), el.addEventListener("error", done);
   });
   if (!loads) el.src = URL.createObjectURL(await (await fetch(convertFileSrc(path))).blob());
-  if (whole()) {
-    const at = el.src, w = await wav([fetch(at).then((r) => r.arrayBuffer())], eqNow());
+  if (whole() && !autoplay) { // one playing now starts as it is, and the EQ joins it (load, reopen)
+    const at = el.src, w = await wav([fetch(at).then((r) => r.arrayBuffer())], eqNow(), path);
     if (el.src !== at) return URL.revokeObjectURL(w.url);
     if (at.startsWith("blob:")) URL.revokeObjectURL(at);
     el.src = w.url, decoded.set(el, w.url);
@@ -729,12 +729,13 @@ async function load(index: number, start = 0, fade = 0) {
     if (buffered) await audio.play();
     else if (track.file) loudness.set(audio, 0), level(audio), await playFile(audio, track.file, start, true, track.id);
     else {
-      const data = await fetchCached(track), w = await decode(data);
-      if (me !== latest) return w && URL.revokeObjectURL(w.url);
+      const data = await fetchCached(track);
+      if (me !== latest) return;
       loudness.set(audio, data.loudness), level(audio);
-      await playAudio(audio, data, start, true, recording(track), w);
+      await playAudio(audio, data, start, true, recording(track));
     }
     if (me !== latest) return;
+    if (whole() && !buffered) void reopen(); // starts at once, and the EQ takes over once it's rendered (a second)
     missing(track, false);
     prefetch();
     if (fade) crossfade(old, audio, fade);
@@ -1087,7 +1088,7 @@ const applySettings = (s: Settings, was?: Settings) => {
   if (s.zoom !== was?.zoom && "__TAURI_INTERNALS__" in window) void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) => getCurrentWebview().setZoom(s.zoom));
   if (s.artworkAccent !== was?.artworkAccent) setAccent(accentSrc);
   if (s.normalize !== was?.normalize) players.forEach(level);
-  if (s.eq !== was?.eq || s.eqOn !== was?.eqOn) live ? equalize(s.eqOn ? s.eq : []) : was && (clearTimeout(retune), (retune = setTimeout(reopen, 150)));
+  if (s.eq !== was?.eq || s.eqOn !== was?.eqOn) live ? equalize(s.eqOn ? s.eq : []) : was && (clearTimeout(retune), s.eqOn !== was.eqOn ? void reopen() : (retune = setTimeout(reopen, 150))); // the switch at once, the curve once you pause
 };
 
 // The equalizer is the only Web Audio in the app, built the first time a band moves off 0: routing
@@ -1119,8 +1120,8 @@ export const EQ_PRESETS: Record<string, number[]> = {
 };
 // Chromium (Windows) runs the equalizer live through Web Audio. WebKit plays a sped-up song through Web Audio
 // twice over and loops its end on pause, so there a song with the EQ on is decoded whole with the EQ rendered in
-// (yt.ts wav) and played as WAV. ponytail: about a second before a stream starts, and an EQ change re-renders
-// the song (retune); songs buffered ahead don't wait.
+// (yt.ts wav) and played as WAV. ponytail: a song you pick starts as it is and the EQ takes over a second in
+// (reopen), and an EQ change re-renders the song (retune); songs buffered ahead come EQ'd.
 const live = /Chrom|Edg/.test(navigator.userAgent);
 const eqNow = () => ((s) => (s.eqOn ? s.eq : []))(useSettings.getState());
 const whole = () => !live && eqNow().some((g) => g);
@@ -1134,7 +1135,7 @@ async function reopen() {
   const t = get().queue[get().index], from = audio, to = other(), me = ++tuning;
   if (!t || !from.src || (!whole() && decoded.get(from) !== from.src)) return;
   if (!to.paused) return void (retune = setTimeout(reopen, 1000)); // still fading out the last song
-  const w = await wav(t.file ? [fetch(convertFileSrc(t.file)).then((r) => r.arrayBuffer())] : (await fetchCached(t)).chunks, eqNow());
+  const w = t.file ? await wav([fetch(convertFileSrc(t.file)).then((r) => r.arrayBuffer())], eqNow(), t.file) : await wav((await fetchCached(t)).chunks, eqNow());
   if (me !== tuning || audio !== from || get().queue[get().index] !== t || !to.paused) return URL.revokeObjectURL(w.url);
   URL.revokeObjectURL(to.src), (to.src = w.url), decoded.set(to, w.url);
   const b = beats.get(from); // the waves stay: same song, same beat
@@ -1142,10 +1143,29 @@ async function reopen() {
   await new Promise((ok) => to.addEventListener("loadedmetadata", ok, { once: true }));
   if (me !== tuning || audio !== from) return;
   loudness.set(to, loudness.get(from) ?? 0), fades.set(to, from.paused ? 1 : 0), level(to);
-  to.currentTime = from.currentTime;
-  if (!from.paused) await to.play(), (to.currentTime = from.currentTime);
+  // Lined up before it's heard, by measuring while it plays silent. WebKit's clock lies for a moment after a seek
+  // (it says lined up, then stalls a quarter second), so after each seek it waits till its clock keeps pace with
+  // the old one's, then seeks again by however far off it still is. Never by playing faster or slower: WebKit's
+  // pitch-keeping adds its own delay, and that was the loop.
+  const seek = (at: number) => new Promise((ok) => (to.addEventListener("seeked", ok, { once: true }), (to.currentTime = at)));
+  const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+  const end = performance.now() + 4000; // never longer than this: it swaps regardless after
+  const steady = async () => { for (let ok = 0; ok < 3 && !from.paused && performance.now() < end; ) { const a = to.currentTime, b = from.currentTime; await sleep(100); ok = Math.abs(to.currentTime - a - (from.currentTime - b)) < 0.02 ? ok + 1 : 0; } }; // three 100 ms in a row: its clock settles about 0.4 s after a seek
+  if (from.paused) await seek(from.currentTime);
+  else {
+    let lead = 0.24 * from.playbackRate; // how far ahead to aim: a seek while playing lands about this late
+    await seek(from.currentTime + lead), await to.play();
+    for (let i = 0; i < 4 && !from.paused && me === tuning && performance.now() < end; i++) {
+      await steady();
+      const off = from.currentTime - to.currentTime;
+      if (Math.abs(off) < 0.03) break; // 30 ms is too short to hear as a repeat
+      lead += off, await seek(from.currentTime + lead);
+    }
+    if (from.paused) to.pause(), fades.set(to, 1), level(to); // paused meanwhile: it takes over at full level
+  }
+  if (me !== tuning || audio !== from) return to.pause(); // a newer change took over
   audio = to, emit();
-  if (!from.paused) clearInterval(ramp), crossfade(from, to, 0.2);
+  if (!from.paused) clearInterval(ramp), crossfade(from, to, 0.08);
 }
 let bands: BiquadFilterNode[] | undefined;
 function equalize(eq: number[]) {

@@ -578,12 +578,23 @@ async function webAudio(id: string) {
 // A stream decoded whole as 16-bit WAV, for the equalizer (store.ts whole): WebKit plays it like a file,
 // and its sound reaches Web Audio. ponytail: ~40 MB a song in memory; fine for two players.
 export const decoded = new WeakMap<HTMLAudioElement, string>();
-let last: { chunks: object; buf: Promise<AudioBuffer> } | undefined;
-export async function wav(chunks: Promise<ArrayBuffer>[], eq: number[] = []) {
+// The last two songs decoded are kept (the one playing and the one buffered next), each with its last two
+// renders, so the EQ switch flips between ready files at once and an EQ change only re-renders.
+// ponytail: about 200 MB a song at most; drop the renders first if memory matters.
+const songs = new Map<unknown, { buf: Promise<AudioBuffer>; out: Map<string, Promise<Blob>> }>();
+export async function wav(chunks: Promise<ArrayBuffer>[], eq: number[] = [], key: unknown = chunks) {
   // At Opus's own 48 kHz, so it isn't resampled: about a second for a song.
-  // The last song decoded is kept, so an EQ change only re-renders it (a fraction of a second).
-  if (last?.chunks !== chunks) last = { chunks, buf: Promise.all(chunks).then((c) => new Blob(c).arrayBuffer()).then((b) => new OfflineAudioContext(1, 1, 48000).decodeAudioData(b)) };
-  const buf = await last.buf;
+  let song = songs.get(key);
+  if (!song) song = { buf: Promise.all(chunks).then((c) => new Blob(c).arrayBuffer()).then((b) => new OfflineAudioContext(1, 1, 48000).decodeAudioData(b)), out: new Map() };
+  songs.delete(key), songs.set(key, song);
+  if (songs.size > 2) songs.delete(songs.keys().next().value);
+  const id = eq.some((g) => g) ? eq.join() : "", made = song.out.get(id) ?? render(song.buf, eq);
+  song.out.delete(id), song.out.set(id, made);
+  if (song.out.size > 2) song.out.delete(song.out.keys().next().value!);
+  return { url: URL.createObjectURL(await made), buf: await song.buf };
+}
+async function render(from: Promise<AudioBuffer>, eq: number[]) {
+  const buf = await from;
   // The equalizer (dB per EQ_BANDS) is rendered into the song: WebKit plays a sped-up song through Web Audio
   // twice over and loops its last moment on pause, so on a Mac the EQ lives in the file. buf stays as heard.
   // Eight pieces render at once (each on its own thread: 2 s in one go, a third of a second like this), each
@@ -604,7 +615,7 @@ export async function wav(chunks: Promise<ArrayBuffer>[], eq: number[] = []) {
     const x = b.getChannelData(Math.min(c, b.numberOfChannels - 1));
     for (let i = j * len, end = Math.min(n, (j + 1) * len); i < end; i++) pcm[i * ch + c] = Math.max(-1, Math.min(1, x[i - from])) * 32767;
   });
-  return { url: URL.createObjectURL(new Blob([out], { type: "audio/wav" })), buf };
+  return new Blob([out], { type: "audio/wav" });
 }
 
 export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duration, url }: Awaited<ReturnType<typeof fetchAudio>> & { url?: string }, start = 0, autoplay = true, key?: string, whole?: Awaited<ReturnType<typeof wav>>) {

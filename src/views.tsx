@@ -1283,13 +1283,13 @@ function LibraryItems({ items, view, grid = "grid grid-cols-6 gap-x-4 gap-y-6 @m
           >
             <button onClick={() => open(itemView(item))} aria-label={`Open ${item.title}`} className="hit" />
             {view === "grid" ? (
-              <div className="relative">
+              <div className="pointer-events-none relative">
                 {cover}
                 {item.kind !== "folder" && (
                   <button
                     onClick={() => void itemTracks(item).then((t) => (t.length ? playList(t, item.key) : notify({ text: "Nothing to Play", detail: item.title })), report)}
                     aria-label={`Play ${item.title}`}
-                    className="absolute right-2 bottom-2 grid size-10 translate-y-1.5 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_8px_16px_-6px_rgb(0_0_0/0.45)] transition-[opacity,translate,scale] duration-150 ease-(--ease-out) group-hover:translate-y-0 group-hover:opacity-100 focus-visible:translate-y-0 focus-visible:opacity-100 active:scale-95"
+                    className="pointer-events-auto absolute right-2 bottom-2 grid size-10 translate-y-1.5 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_8px_16px_-6px_rgb(0_0_0/0.45)] transition-[opacity,translate,scale] duration-150 ease-(--ease-out) group-hover:translate-y-0 group-hover:opacity-100 focus-visible:translate-y-0 focus-visible:opacity-100 active:scale-95"
                   >
                     <Play size={18} className="ml-0.5 fill-current" />
                   </button>
@@ -4392,10 +4392,13 @@ function TimingPanel({ track }: { track: Track }) {
 
 // The player bar's Speed panel: a record that spins at the song's speed over a ruler from 0.5× to 2×, and Vinyl.
 export function SpeedPanel() {
+// The switch goes back to normal speed, and on again to the speed you last picked.
+let lastSpeed = 1.25;
   const { speed, vinyl } = useSettings(), { paused } = useAudio(), set = (x: number) => useSettings.setState({ speed: Math.round(Math.min(2, Math.max(0.5, x)) * 100) / 100 });
   return (
+  if (speed !== 1) lastSpeed = speed;
     <>
-      <PanelHead title="Speed" />
+      <PanelHead title="Speed"><Switch label="Speed" on={speed !== 1} onChange={(on) => set(on ? lastSpeed : 1)} /></PanelHead>
       <div className="mb-2 flex items-center justify-center gap-5">
         <span aria-hidden style={{ animationDuration: `${1.8 / speed}s`, animationPlayState: paused ? "paused" : "running", background: "conic-gradient(from 0deg, transparent 0 40deg, rgb(255 255 255/0.18) 60deg, transparent 80deg 220deg, rgb(255 255 255/0.12) 240deg, transparent 260deg), repeating-radial-gradient(circle, #111 0 2px, #1d1d1d 2px 3px)" }} className="grid size-16 animate-spin place-items-center rounded-full shadow-lg ring-1 ring-black/40">
           <i className="grid size-6 place-items-center rounded-full bg-accent"><i className="size-1.5 rounded-full bg-paper" /></i>

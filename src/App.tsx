@@ -743,9 +743,9 @@ function Toast() {
             {t.warn ? <span className="grid size-8 shrink-0 place-items-center rounded-full bg-tomato text-on-colour"><X size={16} strokeWidth={2.5} /></span>
               : t.thumb ? <img src={art(t.thumb, 120)} alt="" className="size-8 shrink-0 rounded-[4px] object-cover" />
               : t.sticky ? <span className="grid size-8 shrink-0 place-items-center"><Loader /></span>
-              : <span className="w-0.5 shrink-0" />}
-            {/* One line, never two: the detail follows in grey and the whole thing ellipses. */}
-            <span className="min-w-0 flex-1 truncate pr-1"><b className="font-semibold">{t.text}</b>{t.detail && <span className="text-muted"> · {t.detail}</span>}</span>
+              : null}
+            {/* One line, never two: the detail follows in grey and the whole thing ellipses. Even sides when there's nothing beside it. */}
+            <span className={`min-w-0 flex-1 truncate ${t.warn || t.thumb || t.sticky || t.actions || t.action || t.undo ? "pr-1" : "pl-1 pr-2 text-center"}`}><b className="font-semibold">{t.text}</b>{t.detail && <span className="text-muted"> · {t.detail}</span>}</span>
           </div>
           {/* Several choices: bare icons, the last in ink. */}
           {t.actions?.map(({ label, icon: Icon, run }, i, all) => (

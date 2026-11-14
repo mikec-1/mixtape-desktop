@@ -915,6 +915,8 @@ function useMixes() {
 }
 // A mix with its radio songs in: Discover is only those, the artist mixes take turns with yours. Kept for the visit.
 const filled = new Map<string, Promise<Track[]>>();
+// Another account (or none): nothing Home made from the last one's plays, or its searches, carries over.
+useAccount.subscribe((s, p) => void (s.user?.id !== p.user?.id && ((taste = genre = radar = undefined), filled.clear(), kept.clear())));
 function fillMix(m: Mix, t: Taste) {
   if (m.fill && !filled.has(m.id)) filled.set(m.id, m.fill().then((l) => (l.length || filled.delete(m.id), l)));
   if (!m.seeds?.length) return filled.get(m.id) ?? Promise.resolve(m.tracks);
@@ -4562,8 +4564,8 @@ const card = "dark relative mb-[22px] overflow-hidden rounded-[18px] bg-[#0b0b0c
 const cardFade = <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-r from-[#0b0b0c] from-30% via-[#0b0b0c]/80 via-55% to-[#0b0b0c]/10" />;
 
 // Your account: who you are, sync, what's public. Without one, signing in.
-// Signing out asks first when changes haven't synced yet, since signing out clears them.
-const leave = () => void unsynced().then((left) => (left ? warn("Sign out before your changes sync?", "Sign Out", () => void signOut().catch(report), `Your latest changes haven’t reached your account${navigator.onLine ? "" : " because you’re offline"}. Signing out clears them from ${inApp ? "this computer" : "this browser"}.`) : signOut())).catch(report);
+// Signing out always asks first, and says so when changes haven't synced yet, since signing out clears them.
+const leave = () => void unsynced().then((left) => (left ? warn("Sign out before your changes sync?", "Sign Out", () => void signOut().catch(report), `Your latest changes haven’t reached your account${navigator.onLine ? "" : " because you’re offline"}. Signing out clears them from ${inApp ? "this computer" : "this browser"}.`) : warn("Sign out of Mixtape?", "Sign Out", () => void signOut().catch(report), `Your library stays in your account and comes back when you sign in again.`))).catch(report);
 const toAccount = () => (go("settings", true), useStore.setState({ pane: "account" }));
 // Your picture at the top right of every page, as Spotify's: your profile, account, Settings and signing out.
 export function ProfileButton() {
@@ -4664,6 +4666,7 @@ function AccountPane() {
       <SignInGroup />
       <PublicPlaylists />
       <Group footer="Your library stays on this computer. Download Your Data is in Privacy.">
+        <Action kind="plain" icon={LogOut} label="Sign Out" detail={`Signed in as ${profile?.handle ? `@${profile.handle}` : user.email}`} onClick={leave} />
         <Action kind="danger" icon={UserX} label="Delete Account…" onClick={askDeleteAccount} />
       </Group>
     </>

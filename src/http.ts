@@ -15,3 +15,14 @@ export const fetch: typeof globalThis.fetch = inApp ? tauriFetch : async (input,
   for (const [k, v] of Object.entries(webHeaders())) headers.set(k, v);
   return globalThis.fetch(`${web}?u=${encodeURIComponent(req.url)}`, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer(), signal: req.signal });
 };
+
+// Apple Music's search, one call every 3 s at most (it allows ~20 a minute), in the GB store unless asked. A call
+// a page is waiting on (soon: an artist's name, asked once ever) goes straight away, ahead of the queue.
+let appleNext: Promise<unknown> = Promise.resolve();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export function itunes(path: string, q: Record<string, string>, soon = false): Promise<any[]> {
+  if (soon) return fetch(`https://itunes.apple.com/${path}?${new URLSearchParams({ country: "gb", ...q })}`).then((r) => r.json()).then((d) => d.results ?? []);
+  const r = appleNext.then(() => fetch(`https://itunes.apple.com/${path}?${new URLSearchParams({ country: "gb", ...q })}`)).then((r) => r.json()).then((d) => d.results ?? []);
+  appleNext = r.then(() => sleep(3000), () => sleep(3000));
+  return r;
+}

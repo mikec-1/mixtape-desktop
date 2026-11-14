@@ -21,8 +21,8 @@ const fetch = inApp ? appFetch : globalThis.fetch;
 const SCOPES = "playlist-read-private playlist-read-collaborative user-library-read user-follow-read user-read-recently-played";
 
 // lastPlay: the newest play brought over, in ms. at: when this refresh token was handed out. linked: the
-// account it's kept with.
-type Auth = { refresh?: string; access?: string; expires?: number; name?: string; lastPlay?: number; at?: number; linked?: string };
+// account it's kept with. paused: your plays stop coming into History (Settings → Linked Accounts).
+type Auth = { refresh?: string; access?: string; expires?: number; name?: string; lastPlay?: number; at?: number; linked?: string; paused?: boolean };
 export const useSpotify = create<Auth>()(persist(() => ({}), { name: "spotify", storage: createJSONStorage(() => idb) }));
 
 const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -176,9 +176,11 @@ async function fromAccount(after = 0) {
   await addPlays(plays);
   if (plays.length) useSpotify.setState((s) => ({ lastPlay: Math.max(s.lastPlay ?? 0, ...plays.map((p) => p.at)) }));
 }
+// Turned back on: only plays from now on, so the paused ones stay out.
+export const syncPlays = (on: boolean) => useSpotify.setState({ paused: !on, ...(on && { lastPlay: Date.now() }) });
 const syncRecent = async () => {
   if (useAccount.getState().user) await link().catch(() => {});
-  if (!useSpotify.getState().refresh) return;
+  if (!useSpotify.getState().refresh || useSpotify.getState().paused) return;
   if (useSpotify.getState().linked) await fromAccount(useSpotify.getState().lastPlay).catch(() => {});
   await recent(useSpotify.getState().lastPlay).catch(() => {});
 };

@@ -305,8 +305,8 @@ async function loadMeta(user: string) {
 let saving = 0;
 const saveMeta = () => (clearTimeout(saving), (saving = window.setTimeout(() => meta && void idbPut("sync", meta), 500)));
 
-const LISTS = [["liked", "liked"], ["hidden", "hidden"], ["saved", "saved"], ["followed", "followed"], ["blocked", "blocked"], ["folder", "folders"], ["playlist", "playlists"]] as const;
-const NEWEST_FIRST = new Set(["liked", "hidden", "saved", "followed", "blocked"]);
+const LISTS = [["liked", "liked"], ["hidden", "hidden"], ["saved", "saved"], ["followed", "followed"], ["blocked", "blocked"], ["folder", "folders"], ["playlist", "playlists"], ["genre", "genres"]] as const;
+const NEWEST_FIRST = new Set(["liked", "hidden", "saved", "followed", "blocked", "genre"]);
 type Entry = { id?: string; name?: string; at?: number };
 const idOf = (kind: string, x: Entry) => (kind === "blocked" ? artistKey(x as { id?: string; name: string }) : x.id!);
 function items() {

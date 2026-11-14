@@ -1,5 +1,6 @@
 import { Innertube, Misc, Parser, Platform, YTMusic, YTNodes } from "youtubei.js/web";
-import { fetch, inApp, web, webHeaders } from "./http";
+import { fetch, inApp, itunes, web, webHeaders } from "./http";
+import { create } from "zustand";
 import { emitTo, listen } from "@tauri-apps/api/event";
 
 // youtubei.js needs a JS evaluator to decipher stream URLs; the webview is one.
@@ -34,6 +35,33 @@ let made: ReturnType<typeof Innertube.create> | undefined;
 const yt = { then: (ok, no) => (made ??= Innertube.create({ fetch: ytFetch, retrieve_player: true })).then(ok, no) } as PromiseLike<Innertube>;
 
 export type Artist = { id?: string; name: string };
+
+// YouTube Music keeps some artists' old names ("Santan Dave", now "Dave"; "Digga D", now "Digga"). Apple Music
+// has the new name and keeps the old one as an older artist of its own, so a name changes only when Apple's
+// top artist for it is a shorter form of it (its first or last words) and Apple lists the old name too: an
+// artist Apple doesn't know stays as it is. Only names of two words or more are asked, each once ever (kept).
+// ponytail: renames that aren't a shorter form ("Kanye West" to "Ye") stay old; a list could cover those.
+export const useNames = create<Record<string, string>>(() => JSON.parse(localStorage.names ?? "{}"));
+export const nameOf = (name: string) => useNames.getState()[name] || name;
+const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
+export function newName(name: string, apple: string[]) {
+  const w = words(name), t = words(apple[0] ?? ""), n = t.length;
+  const shorter = n > 0 && n < w.length && (t.every((x, i) => x === w[i]) || t.every((x, i) => x === w[w.length - n + i]));
+  return shorter && apple.some((a) => a.toLowerCase() === name.toLowerCase()) ? apple[0] : name;
+}
+if (import.meta.env.DEV) console.assert(([["Santan Dave", ["Dave", "Santan Dave", "Dave Santana"], "Dave"], ["Digga D", ["Digga", "Digga D", "Special D."], "Digga"], ["Pashanim", ["Pashanim", "seller pashanim"], "Pashanim"], ["Lil Baby", ["Lil Baby", "Lil Baby"], "Lil Baby"], ["Dave Smith", ["Dave", "Dave Smith"], "Dave"], ["Dave Smith", ["Dave Smith", "Dave"], "Dave Smith"], ["Nobody Known", [], "Nobody Known"], ["Lanco Da Cartel", ["Lanco"], "Lanco Da Cartel"]] as const).every(([n, a, want]) => newName(n, [...a]) === want), "newName");
+const asked = new Map<string, Promise<void>>();
+export const checkNames = (names: string[]) =>
+  Promise.all([...new Set(names)].filter((n) => !(n in useNames.getState()) && words(n).length > 1).map((n) => {
+    if (!asked.has(n)) asked.set(n, itunes("search", { term: n, entity: "musicArtist", limit: "5" }, true).then((r) => {
+      const now = newName(n, r.map((a) => a.artistName));
+      useNames.setState({ [n]: now === n ? "" : now });
+      localStorage.names = JSON.stringify(useNames.getState());
+    }, () => void asked.delete(n)));
+    return asked.get(n);
+  })).then(() => {});
+// A page waits this long at most for names it hasn't checked yet; the rest arrive for next time.
+const within = (p: Promise<unknown>, ms = 1500) => Promise.race([p, new Promise((ok) => setTimeout(ok, ms))]);
 // rec: added by Smart Shuffle. at: when it was added to the list it's in (a playlist, Liked Songs).
 // file: a song on this computer (local.ts), by its path; it plays from disk and isn't on YouTube.
 // albumId opens its album; album "" means it was looked for and there's none (store.ts fill).
@@ -75,7 +103,7 @@ export function withUnlinked(linked: Artist[], text = ""): Artist[] {
     marks.push([at < 0 ? text.length : at, a]);
   }
   for (const m of left.matchAll(/[^\0]+/g)) for (const name of splits(m[0])) marks.push([m.index + m[0].indexOf(name), { name }]);
-  return marks.sort((a, b) => a[0] - b[0]).map(([, a]) => a);
+  return marks.sort((a, b) => a[0] - b[0]).map(([, a]) => ({ ...a, name: nameOf(a.name) }));
 }
 const splits = (text: string) => credits(text).filter((x) => !STAT.test(x));
 // Not names: a count ("1.2M plays"), a year, a length.
@@ -128,7 +156,7 @@ const toAlbums = (items: Item[] = []): Album[] =>
     const parts = a.subtitle?.toString().split(" • ") ?? [];
     const kind = parts.find((p) => KIND.test(p));
     const title = a.is(YTNodes.MusicTwoRowItem) ? a.title.toString() : (a.title ?? "");
-    const by = (a.artists ?? (a.author && [a.author]))?.map((x) => x.name).join(", ") || parts.find((p) => !KIND.test(p) && !/^\d{4}$/.test(p));
+    const by = (a.artists ?? (a.author && [a.author]))?.map((x) => nameOf(x.name)).join(", ") || parts.map(nameOf).find((p) => !KIND.test(p) && !/^\d{4}$/.test(p));
     return [{ id: a.id, title, year: a.year, by, thumb: thumbOf(a), kind }];
   });
 
@@ -136,12 +164,12 @@ export type SearchArtist = { id: string; name: string; thumb?: string };
 const toArtists = (items: Item[] = []): SearchArtist[] =>
   items.flatMap((a) => {
     const name = a.is(YTNodes.MusicTwoRowItem) ? a.title.toString() : (a.name ?? a.title);
-    return a.id?.startsWith("UC") && name ? [{ id: a.id, name, thumb: thumbOf(a) }] : [];
+    return a.id?.startsWith("UC") && name ? [{ id: a.id, name: nameOf(name), thumb: thumbOf(a) }] : [];
   });
 
 // An artist page's Videos shelf: cards, without lengths.
 const toVideos = (items: YTNodes.MusicTwoRowItem[] = []): Track[] =>
-  items.flatMap((v) => (v.id ? [{ id: v.id, title: v.title.toString(), artists: (v.artists ?? (v.author ? [v.author] : [])).map((a) => ({ name: a.name, id: a.channel_id })), thumb: v.thumbnail[0]?.url }] : []));
+  items.flatMap((v) => (v.id ? [{ id: v.id, title: v.title.toString(), artists: (v.artists ?? (v.author ? [v.author] : [])).map((a) => ({ name: nameOf(a.name), id: a.channel_id })), thumb: v.thumbnail[0]?.url }] : []));
 
 // A search reply's list, and one shelf (Albums, Artists…) of an "all kinds" reply.
 const searchItems = (r: YTMusic.Search) => r.contents?.filterType(YTNodes.MusicShelf).flatMap((x) => x.contents.filterType(YTNodes.MusicResponsiveListItem)) ?? [];
@@ -162,15 +190,17 @@ const toHits = (items: YTNodes.MusicResponsiveListItem[]): Hit[] =>
 export async function search(query: string) {
   const music = (await yt).music;
   const [songs, all] = await Promise.all([music.search(query, { type: "song" }), music.search(query)]);
+  const card = all.contents?.firstOfType(YTNodes.MusicCardShelf);
+  const linked = card?.subtitle.runs?.flatMap((r) => { const id = (r as { endpoint?: { payload?: { browseId?: string } } }).endpoint?.payload?.browseId; return id?.startsWith("UC") ? [{ name: r.text, id }] : []; }) ?? [];
+  // Only the names on top (the top result's, the first songs'), so a page opened next isn't left waiting behind them.
+  await within(checkNames([...(card?.on_tap?.payload as { browseId?: string } | undefined)?.browseId?.startsWith("UC") ? [card!.title.toString()] : [], ...linked.map((a) => a.name), ...toTracks(searchItems(songs)).slice(0, 3).flatMap((t) => t.artists.map((a) => a.name))]));
   const found = toTracks(searchItems(songs));
   // The "top result" card: an artist or album opens, a song or video plays. Its subtitle reads "Song • Drake • Views • 2:53".
-  const card = all.contents?.firstOfType(YTNodes.MusicCardShelf);
   const { browseId, videoId } = (card?.on_tap?.payload ?? {}) as { browseId?: string; videoId?: string };
-  const sub = card?.subtitle.toString() ?? "";
-  const linked = card?.subtitle.runs?.flatMap((r) => { const id = (r as { endpoint?: { payload?: { browseId?: string } } }).endpoint?.payload?.browseId; return id?.startsWith("UC") ? [{ name: r.text, id }] : []; }) ?? [];
+  const sub = card?.subtitle.toString().split(" • ").map(nameOf).join(" • ") ?? "";
   const thumb = card?.thumbnail?.contents?.[0]?.url;
-  const track: Track | undefined = videoId ? (found.find((t) => t.id === videoId) ?? { id: videoId, title: card!.title.toString(), artists: withUnlinked(linked, artistLine(sub)), thumb, duration: sub.split(" • ").find((p) => /^\d+:\d\d/.test(p)) }) : undefined;
-  const top: Hit | undefined = card && (browseId || videoId) ? { id: (browseId ?? videoId)!, title: card.title.toString(), sub, thumb, track } : undefined;
+  const track: Track | undefined = videoId ? (found.find((t) => t.id === videoId) ?? { id: videoId, title: card!.title.toString(), artists: withUnlinked(linked.map((a) => ({ ...a, name: nameOf(a.name) })), artistLine(sub)), thumb, duration: sub.split(" • ").find((p) => /^\d+:\d\d/.test(p)) }) : undefined;
+  const top: Hit | undefined = card && (browseId || videoId) ? { id: (browseId ?? videoId)!, title: browseId?.startsWith("UC") ? nameOf(card.title.toString()) : card.title.toString(), sub, thumb, track } : undefined;
   return {
     top,
     songs: found,
@@ -246,6 +276,43 @@ async function loadHome(): Promise<Shelf[]> {
 const browse = async (body: Record<string, unknown>) => Parser.parseResponse((await (await yt).actions.execute("/browse", { ...body, client: "YTMUSIC" })).data);
 const titleOf = (s: YTNodes.MusicShelf | YTNodes.MusicCarouselShelf) => (s.is(YTNodes.MusicShelf) ? s.title : s.header?.title)?.toString() ?? "";
 
+// Chart lists are music videos, many of them uploads. Only ones from an artist's own channel stay, with no live
+// cuts or edits, titled as the song is: "Future ft. Drake - Ya Hit (Official Music Video)" is "Ya Hit".
+const TAGS = /\s*[([][^)\]]*\b(?:official|oficial|video|audio|lyrics?|visuali[sz]er|mv)\b[^)\]]*[)\]]/gi;
+const official = (ts: Track[]) =>
+  ts.flatMap((t) => {
+    let title = t.title.replace(TAGS, "").replace(/\s+/g, " ").trim();
+    if (!t.artists.some((a) => a.id) || /[([]live\b|\blive (?:at|from|on|in|session)\b|\b(?:cover|performance|reaction)\b/i.test(title) || stripVersion(title) !== title) return [];
+    const [by, ...rest] = title.split(/\s+[-–—]\s+/);
+    if (rest.length && t.artists.some((a) => by.toLowerCase().includes(a.name.toLowerCase()))) title = rest.join(" - ");
+    return [{ ...t, title: title.replace(/^["“](.+)["”]$/, "$1") }];
+  });
+// Each one swapped for the song as released (with an album page), by the same artist under the same name once
+// brackets and versions are off; left out when YouTube Music has no such song.
+const bare = (s: string) => stripVersion(s).replace(/\s*[([][^)\]]*[)\]]/g, "").replace(/[’‘]/g, "'").toLowerCase().trim();
+const released = async (ts: Track[]) => {
+  const ys = await Promise.all(official(ts).map(async (t) => t.albumId ? t : (await searchKind(`${t.artists[0].name} ${bare(t.title)}`, "song").catch(() => [])).find((y) => y.albumId && bare(y.title) === bare(t.title) && y.artists.some((a) => t.artists.some((b) => bare(a.name) === bare(b.name))))));
+  return [...new Map(ys.flatMap((y) => (y ? [[y.id, y] as const] : []))).values()];
+};
+// Apple Music's 50 most-played songs in a country. The feed often answers 502/504 or hangs for half a minute,
+// so each ask gets 4 s, a second ask, then the last chart it gave.
+type AppleRow = { id: string; name: string; artistName: string };
+const appleFeed = (cc: string, tries = 2): Promise<AppleRow[]> => fetch(`https://rss.marketingtools.apple.com/api/v2/${cc}/music/most-played/50/songs.json`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).then((d) => (localStorage.setItem(`apple-top-${cc}`, JSON.stringify(d.feed.results)), d.feed.results), () => (tries > 1 ? appleFeed(cc, tries - 1) : JSON.parse(localStorage.getItem(`apple-top-${cc}`) ?? "[]")));
+// Apple has no global chart, so global is the biggest markets' charts summed: 50 points for a number one, 1 for a fiftieth.
+const MARKETS = ["us", "gb", "de", "fr", "br", "mx", "jp", "in", "au", "ca"];
+const appleGlobal = async () => {
+  const score = new Map<string, [AppleRow, number]>();
+  for (const rows of await Promise.all(MARKETS.map((cc) => appleFeed(cc)))) rows.forEach((r, i) => score.set(r.id, [r, (score.get(r.id)?.[1] ?? 0) + 50 - i]));
+  return [...score.values()].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([r]) => r);
+};
+// That chart, each song found on YouTube Music as released: the same name by the same lead artist, else that
+// artist's album song whose name starts the same. Empty when the feed fails.
+const appleTop = async (country: string) => {
+  const rows = await (country === "ZZ" ? appleGlobal() : appleFeed(country.toLowerCase()));
+  const ys = await Promise.all(rows.map(async ({ name, artistName }) => { const by = bare(artistName.split(SEP)[0]), hits = (await searchKind(`${artistName.split(SEP)[0]} ${bare(name)}`, "song").catch(() => [])).filter((y) => y.albumId && y.artists.some((a) => bare(a.name) === by));
+    return hits.find((y) => bare(y.title) === bare(name)) ?? hits.find((y) => bare(y.title).startsWith(bare(name))); }));
+  return [...new Map(ys.flatMap((y) => (y ? [[y.id, y] as const] : []))).values()];
+};
 // A country's charts ("ZZ" is global): its trending and top-video playlists opened up, top artists, then the other chart playlists.
 export async function charts(country = "US"): Promise<Shelf[]> {
   const page = await browse({ browseId: "FEmusic_charts", formData: { selectedValues: [country] } });
@@ -259,9 +326,9 @@ export async function charts(country = "US"): Promise<Shelf[]> {
   const artists = find(/artist/i);
   const shelf = (title: string, tracks: Track[], albums: Album[] = [], artistList?: SearchArtist[]) => ({ title, tracks, albums, artists: artistList });
   return [
-    shelf("Trending", trending ? await open(trending) : await exploreTrending()),
+    shelf("Trending", await appleTop(country).then(async (ts) => ts.length ? ts : released(trending ? await open(trending) : await exploreTrending()))),
     shelf("Top Artists", [], [], toArtists([...(artists?.filterType(YTNodes.MusicResponsiveListItem) ?? []), ...(artists?.filterType(YTNodes.MusicTwoRowItem) ?? [])])),
-    shelf("Top Music Videos", (await open(top)).slice(0, 50)),
+    shelf("Top Music Videos", official(await open(top)).slice(0, 50)),
     shelf("Video Charts", [], toAlbums(lists.filter((i) => i !== trending && i !== top))),
     shelf("Genres", [], toAlbums(find(/genre/i)?.filterType(YTNodes.MusicTwoRowItem))),
   ].filter((s) => s.tracks.length || s.albums.length || s.artists?.length);
@@ -273,6 +340,22 @@ const exploreTrending = async () => {
   const s = explore?.sections?.filterType(YTNodes.MusicCarouselShelf).find((s) => /trend/i.test(titleOf(s)) && !/podcast|episode|show/i.test(titleOf(s)));
   return toTracks(s?.contents.filterType(YTNodes.MusicResponsiveListItem));
 };
+
+// A genre's own page from YouTube Music's Moods & genres: its shelves of playlists and songs, found by the
+// genre's first word ("R&B" finds "R&B & soul", "Electronic" finds "Dance & electronic").
+export async function genre(name: string): Promise<Shelf[]> {
+  const word = name.toLowerCase().split(/[^a-z&]+/)[0];
+  const button = (await browse({ browseId: "FEmusic_moods_and_genres" })).contents_memo?.getType(YTNodes.MusicNavigationButton).find((b) => b.button_text.toLowerCase().split(/[^a-z&]+/).includes(word));
+  const to = button?.endpoint?.payload;
+  if (!to?.browseId) return [];
+  const page = await browse({ browseId: to.browseId, params: to.params });
+  return [...(page.contents_memo?.getType(YTNodes.MusicCarouselShelf) ?? []), ...(page.contents_memo?.getType(YTNodes.Grid) ?? [])].flatMap((s) => {
+    const items = s.is(YTNodes.Grid) ? s.items : s.contents;
+    const shelf = { title: s.is(YTNodes.Grid) ? ((s.header as { title?: { toString(): string } } | undefined)?.title?.toString() ?? "") : titleOf(s), tracks: toTracks(items.filterType(YTNodes.MusicResponsiveListItem)), albums: toAlbums(items.filterType(YTNodes.MusicTwoRowItem).filter((i) => i.item_type === "album" || i.item_type === "playlist")) };
+    // Fewer than 4 makes a thin row, so it stays out, as Home's playlists do.
+    return shelf.tracks.length >= 4 || shelf.albums.length >= 4 ? [shelf] : [];
+  });
+}
 
 export const newReleases = async () => {
   const page = await browse({ browseId: "FEmusic_new_releases" });
@@ -304,8 +387,9 @@ export async function artist(id: string) {
   const cards = (title: RegExp) => section(title)?.contents.filterType(YTNodes.MusicTwoRowItem);
   const top = section(/^top songs/i);
   const more = top?.is(YTNodes.MusicShelf) ? (top.endpoint ?? top.bottom_button?.endpoint)?.payload?.browseId : undefined;
+  await within(checkNames([header?.title.text ?? ""]));
   return {
-    name: header?.title.text ?? "",
+    name: nameOf(header?.title.text ?? ""),
     listeners,
     subscribers,
     verified: !!subs,

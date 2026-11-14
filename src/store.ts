@@ -5,7 +5,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
-import { art, beats, decoded, details, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, type Album, type Artist, type Quality, type Track } from "./yt";
+import { art, beats, decoded, details, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, type Album, type Artist, type Quality, type Track } from "./yt";
 import { findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
@@ -15,9 +15,10 @@ export const ROOTS: Root[] = ["home", "browse", "search", "library", "settings"]
 // "playlist" is one of yours; id "liked" is Liked Songs. "collection" is an album or playlist on YouTube Music.
 // "shared" is someone's public playlist (id "<owner>/<playlist>"), "profile" someone's profile (account.ts).
 export type View =
-  | { name: Root | "history" | "recent" | "added" | "local" | "charts" | "releases" | "wrapped" }
-  | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
-  | { name: "discography"; id: string; params?: string; artist?: string };
+  | { name: Root | "history" | "recent" | "added" | "local" | "charts" | "releases" | "wrapped" | "mixtape" }
+  | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile" | "mix" | "radio" | "genre"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
+  | { name: "discography"; id: string; params?: string; artist?: string }
+  | { name: "likedBy"; id: string; thumb?: string; old?: boolean }; // id: the artist's name
 
 type State = {
   stack: View[];
@@ -80,7 +81,7 @@ export const open = (view: View) => {
 // The library key of a page's subject (libraryKey), if it can be in your library.
 export const viewKey = (v: View) =>
   !("id" in v) ? (v.name === "local" ? libraryKey("local") : undefined)
-  : v.name === "shared" || v.name === "profile" || v.name === "discography" ? undefined
+  : v.name === "shared" || v.name === "profile" || v.name === "discography" || v.name === "mix" || v.name === "radio" || v.name === "likedBy" ? undefined
   : v.name === "collection" ? libraryKey("album", v.id) : v.id === "liked" ? libraryKey("liked") : libraryKey(v.name, v.id);
 export const back = () => set((s) => (s.stack.length > 1 ? { stack: s.stack.slice(0, -1), ahead: [s.stack.at(-1)!, ...s.ahead] } : s));
 export const forward = () => set((s) => (s.ahead.length ? { stack: [...s.stack, s.ahead[0]], ahead: s.ahead.slice(1) } : s));
@@ -131,14 +132,14 @@ export const idb: StateStorage = {
 
 // about, cover (a data URL of the image you picked, or a link to an imported playlist's own) and sort (how its page lists the songs) are yours to
 // set; folder is the folder it's in. public: anyone with its link can see it (account.ts).
-export type Playlist = { id: string; name: string; tracks: Track[]; about?: string; cover?: string; folder?: string; sort?: TrackSort; public?: boolean; at?: number };
+export type Playlist = { id: string; name: string; tracks: Track[]; about?: string; cover?: string; folder?: string; sort?: TrackSort; public?: boolean; at?: number; made?: string; look?: { colour: string; by?: { name: string; id?: string } } }; // made: the mix or radio it was saved from; look: its cover's colour and the radio's artist, to keep its cover
 export type TrackSort = "custom" | "title" | "artist" | "album" | "added" | "duration";
 export type Folder = { id: string; name: string; at?: number };
 export type Followed = { id: string; name: string; thumb?: string; at?: number };
 // pinned holds library keys (libraryKey), newest pin first. hidden songs and blocked artists are
 // skipped wherever a queue moves on by itself, and left out of radio.
-export type Library = { liked: Track[]; saved: Album[]; playlists: Playlist[]; followed: Followed[]; folders: Folder[]; pinned: string[]; hidden: Track[]; blocked: (Artist & { at?: number })[] };
-const empty = (): Library => ({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: ["liked"], hidden: [], blocked: [] });
+export type Library = { liked: Track[]; saved: Album[]; playlists: Playlist[]; followed: Followed[]; folders: Folder[]; pinned: string[]; hidden: Track[]; blocked: (Artist & { at?: number })[]; genres: { id: string; at?: number }[] };
+const empty = (): Library => ({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: ["liked"], hidden: [], blocked: [], genres: [] });
 // Spotify songs it had blanked (spotify.ts real) came over nameless before that was caught; they're dropped on load.
 const blank = (t: Track) => t.id.startsWith("sp:") && !t.title;
 // Version 1 pins Liked Songs for libraries made before it was pinned by default.
@@ -252,6 +253,9 @@ export const follow = (artists: Followed[]) =>
   lib((s) => ({ followed: [...artists.filter((a) => !has(s.followed, a.id)).map((a) => ({ ...a, at: Date.now() })), ...s.followed] }));
 export const toggleFollow = (a: Followed, on = !has(useLibrary.getState().followed, a.id)) =>
   change(on ? "Following" : "Unfollowed", { title: a.name, thumb: a.thumb }, (s) => ({ followed: toggleIn(s.followed, a) }), true, on ? { name: "artist", id: a.id } : undefined);
+// A genre kept in your library opens its live page, rather than freezing it into a playlist.
+export const toggleGenre = (id: string, on = !has(useLibrary.getState().genres, id)) =>
+  change(on ? "Saved to Library" : "Removed from Library", { title: id }, (s) => ({ genres: toggleIn(s.genres, { id }) }), true, on ? { name: "genre", id } : undefined);
 export const addToPlaylist = (id: string, tracks: Track[]) => (
   void original(tracks),
   change(`Added to ${playlist(id)?.name}`, tracks[0], edit(id, (p) => ({ tracks: [...p.tracks, ...tracks.map(entry)] })), true, { name: "playlist", id }));
@@ -267,6 +271,8 @@ export const movePlaylistTrack = (id: string, from: number[], to: number) =>
   }));
 export const renamePlaylist = (id: string, name: string) => lib(edit(id, () => ({ name })));
 export const describePlaylist = (id: string, about: string) => lib(edit(id, () => ({ about })));
+// A saved mix follows the live one: its songs become the mix's songs now (only when they changed, so nothing syncs for nothing).
+export const keepUp = (id: string, tracks: Track[]) => playlist(id)?.tracks.map((t) => t.id).join() === tracks.map((t) => t.id).join() || lib(edit(id, () => ({ tracks })));
 export const sortPlaylist = (id: string, sort: TrackSort) => lib(edit(id, () => ({ sort })));
 export const setCover = (id: string, cover?: string) => change(cover ? "Cover Changed" : "Cover Removed", { title: playlist(id)?.name, thumb: cover }, edit(id, () => ({ cover })));
 // Settings → Danger Zone. Both come back with Undo on the toast.
@@ -288,8 +294,8 @@ export function duplicatePlaylist(id: string) {
   return copy.id;
 }
 // An empty one opens straight onto its page, which says enough; one made from a song gets a toast.
-export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string, cover?: string) {
-  const p: Playlist = { id: crypto.randomUUID(), name: name || `Playlist ${useLibrary.getState().playlists.length + 1}`, tracks: tracks.map(entry), at: Date.now(), ...(folder && { folder }), ...(cover && { cover }) };
+export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string, cover?: string, made?: string, look?: Playlist["look"]) {
+  const p: Playlist = { id: crypto.randomUUID(), name: name || `Playlist ${useLibrary.getState().playlists.length + 1}`, tracks: tracks.map(entry), at: Date.now(), ...(folder && { folder }), ...(cover && { cover }), ...(made && { made }), ...(look && { look }) };
   if (tracks.length) change(`Added to ${p.name}`, tracks[0], (s) => ({ playlists: [...s.playlists, p] }), false, { name: "playlist", id: p.id });
   else lib((s) => ({ playlists: [...s.playlists, p] }));
   return p.id;
@@ -322,7 +328,7 @@ export function moveToFolder(id: string, folder?: string) {
 }
 
 // What the Library page lists, by kind and id: "liked" and "local" are one of a kind.
-export type LibraryKind = "liked" | "local" | "playlist" | "folder" | "album" | "artist";
+export type LibraryKind = "liked" | "local" | "playlist" | "folder" | "album" | "artist" | "genre";
 export const libraryKey = (kind: LibraryKind, id = "") => (id ? `${kind}:${id}` : kind);
 export const togglePin = (key: string) => lib((s) => ({ pinned: s.pinned.includes(key) ? s.pinned.filter((k) => k !== key) : [key, ...s.pinned] }));
 
@@ -380,6 +386,16 @@ export function patchAll(ps: Map<string, Partial<Track>>) {
   set((s) => ({ queue: fix(s.queue) }));
   useHistory.setState((s) => ({ recent: fix(s.recent) }));
 }
+
+// An artist found renamed (yt.ts checkNames) is renamed in every song you keep, and in the artists you follow.
+useNames.subscribe((now, was) => {
+  const fresh = new Set(Object.keys(now).filter((n) => now[n] && !was[n]));
+  if (!fresh.size) return;
+  const l = useLibrary.getState(), old = (t: Track) => t.artists.some((a) => fresh.has(a.name));
+  const kept = [...l.liked, ...l.hidden, ...l.playlists.flatMap((pl) => pl.tracks), ...get().queue, ...useHistory.getState().recent].filter(old);
+  patchAll(new Map(kept.map((t) => [t.id, { artists: t.artists.map((a) => ({ ...a, name: nameOf(a.name) })) }])));
+  if (l.followed.some((a) => fresh.has(a.name))) lib((s) => ({ followed: s.followed.map((a) => ({ ...a, name: nameOf(a.name) })) }));
+});
 
 // Takes songs out of everywhere they're kept (a file removed from Mixtape). One playing stops, and the
 // song after it waits in its place.
@@ -653,7 +669,7 @@ export function play(queue: Track[], index: number, from?: string, shuffle = fro
   if (from) touch(from);
   const original = shuffle ? queue : undefined;
   if (original) (queue = [queue[index], ...shuffled(queue.filter((_, i) => i !== index))]), (index = 0);
-  set({ queue, original, shuffle, added: 0, source: from, radio: undefined, more: undefined, passed: undefined, held: get().queue[get().index] });
+  set({ queue, original, shuffle, added: 0, source: from, radio: from?.startsWith("radio:") || undefined, more: undefined, passed: undefined, held: get().queue[get().index] });
   const loading = load(index); // sets index before its first await, which recommend() reads
   if (get().shuffle === "smart") void recommend();
   return loading;
@@ -665,8 +681,8 @@ export function shufflePlay(tracks: Track[], from?: string) {
 // Where a list starts when you press its Play: its first song you haven't hidden.
 export const firstPlayable = (tracks: Track[]) => Math.max(0, tracks.findIndex(playable));
 // A song's radio: it plays now and its "watch next" mix fills Up Next.
-export function startRadio(t: Track) {
-  play([t], 0);
+export function startRadio(t: Track, from?: string) {
+  play([t], 0, from);
   set({ radio: true });
   if (get().repeat !== "off") extend(t); // load() only does it when the queue would otherwise stop
 }
@@ -678,8 +694,10 @@ async function mix(seeds: Track[], skip = new Set<string>()) {
   void original(list.slice(0, 20)); // radio titles are Latin too ("Isterichka" for "Истеричка")
   return list;
 }
+// A radio's songs, from three of its seeds picked at random: a different set each time.
+export const radioList = (tracks: Track[]) => mix(shuffled(tracks.filter((t) => !skipped(t))).slice(0, 3));
 export async function radioFrom(tracks: Track[], from?: string) {
-  const list = await mix(shuffled(tracks.filter((t) => !skipped(t))).slice(0, 3));
+  const list = await radioList(tracks);
   if (!list.length) return notify({ warn: true, text: "No radio for this one" });
   play(list, 0, from, false);
   set({ radio: true });
@@ -703,6 +721,7 @@ async function load(index: number, start = 0, fade = 0) {
   if (!track) return;
   const me = ++latest;
   void original([track]);
+  void checkNames(track.artists.map((a) => a.name));
   // Skipping forward uses up the tracks you queued; going back leaves them to the old order. ponytail: added resets.
   set((s) => ({ index, added: index > s.index ? Math.max(0, s.added - (index - s.index)) : 0, loading: true, error: "" }));
   const old = audio;
@@ -974,37 +993,45 @@ export function sleepIn(minutes?: number | "track", quiet?: boolean) {
   else if (get().toast?.text === "Sleep Timer Set") set({ toast: undefined });
 }
 
-// The UI's one colour: the artwork's most prominent vivid hue, by chroma-weighted 30° hue buckets.
-// Grey or dark artwork, with no hue to speak of, gives its average colour. index.css clamps it to a readable lightness and fades between tracks.
+// An image's most prominent vivid hue, by chroma-weighted 30° hue buckets.
+// Grey or dark artwork, with no hue to speak of, gives its average colour. Undefined if it can't be read.
+export const hueOf = (src: string) =>
+  new Promise<string | undefined>((done) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous"; // googleusercontent and ytimg allow it; a tainted canvas can't be read
+    img.onerror = () => done(undefined);
+    img.onload = () => {
+      try {
+        const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+        ctx.drawImage(img, 0, 0, 24, 24);
+        const px = ctx.getImageData(0, 0, 24, 24).data;
+        const buckets = Array.from({ length: 12 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+        const avg = [0, 0, 0];
+        for (let i = 0; i < px.length; i += 4) {
+          const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
+          avg[0] += r; avg[1] += g; avg[2] += b;
+          const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+          if (d < 40) continue;
+          const h = (max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60;
+          const k = buckets[Math.floor(((h + 360) % 360) / 30)], w = (d / 255) ** 2;
+          k.w += w; k.r += r * w; k.g += g * w; k.b += b * w;
+        }
+        const k = buckets.reduce((a, b) => (b.w > a.w ? b : a)), n = px.length / 4;
+        done(k.w > 1.5 ? `rgb(${k.r / k.w} ${k.g / k.w} ${k.b / k.w})` : `rgb(${avg[0] / n} ${avg[1] / n} ${avg[2] / n})`);
+      } catch {
+        done(undefined);
+      }
+    };
+    img.src = src;
+  });
+
+// The UI's one colour: the artwork's hue. index.css clamps it to a readable lightness and fades between tracks.
 let accentSrc: string | undefined;
 function setAccent(src?: string) {
   accentSrc = src;
   if (!useSettings.getState().artworkAccent) return document.documentElement.style.removeProperty("--accent-raw");
   if (!src) return;
-  const img = new Image();
-  img.crossOrigin = "anonymous"; // googleusercontent and ytimg allow it; a tainted canvas can't be read
-  img.onload = () => {
-    if (src !== accentSrc) return;
-    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-    ctx.drawImage(img, 0, 0, 24, 24);
-    const px = ctx.getImageData(0, 0, 24, 24).data;
-    const buckets = Array.from({ length: 12 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
-    const avg = [0, 0, 0];
-    for (let i = 0; i < px.length; i += 4) {
-      const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
-      avg[0] += r; avg[1] += g; avg[2] += b;
-      const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
-      if (d < 40) continue;
-      const h = (max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60;
-      const k = buckets[Math.floor(((h + 360) % 360) / 30)], w = (d / 255) ** 2;
-      k.w += w; k.r += r * w; k.g += g * w; k.b += b * w;
-    }
-    const k = buckets.reduce((a, b) => (b.w > a.w ? b : a));
-    const root = document.documentElement.style;
-    const n = px.length / 4;
-    root.setProperty("--accent-raw", k.w > 1.5 ? `rgb(${k.r / k.w} ${k.g / k.w} ${k.b / k.w})` : `rgb(${avg[0] / n} ${avg[1] / n} ${avg[2] / n})`);
-  };
-  img.src = src;
+  void hueOf(src).then((c) => c && src === accentSrc && document.documentElement.style.setProperty("--accent-raw", c));
 }
 
 export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]; // old Mixtape's 10 bands
@@ -1020,12 +1047,12 @@ export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]; 
 export type LibrarySort = "recents" | "added" | "name" | "creator";
 // trackCols: how song lists share their width between Title, Album and Date Added (views.tsx TrackList).
 export const TRACK_COLS: [number, number, number] = [5, 3, 2];
-export type LibraryFilter = "playlists" | "albums" | "artists" | "songs" | "downloaded";
+export type LibraryFilter = "playlists" | "albums" | "artists" | "genres" | "songs" | "downloaded";
 type Settings = {
   theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib", string[]>>; queue: boolean; queueWidth: number; coverWidth?: number;
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean;
-  libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
+  libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; homeDoors?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
   autoplay: boolean; reduceMotion: boolean; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
   keymap: Record<string, string>; loginHidden: boolean; closeToTray: boolean; country: string;
   menuBar: "off" | "icon" | "song" | "lyrics"; // the menu bar (tray) player, and what shows beside its icon (Mac only)

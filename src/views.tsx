@@ -1,21 +1,22 @@
-import { Children, createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { Children, createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { inApp } from "./http";
 import { createPortal } from "react-dom";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { eqBars, Mark } from "./mark";
 export { Mark };
-import { type LucideIcon, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
-  copyPlaylist, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
-  likedAs, meantIt, shufflePlay, sleepIn, spectrum, skipped, sortPlaylist, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
+  copyPlaylist, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
+  likedAs, meantIt, shufflePlay, sleepIn, spectrum, skipped, sortPlaylist, keepUp, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleGenre, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
-  type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type TrackSort, type View,
+  type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type TrackSort, type View,
+  hueOf,
 } from "./store";
 import { asText, estimateWords, forgetLyrics, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
-import { albumByName, albumBySong, art, artist, artistByName, charts, collection as ytCollection, discography, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, suggestions, type Album, type Hit, type Artist, type SearchArtist, type Track } from "./yt";
-import { album as deezerAlbum, covers as coversFor, findAgain, isDeezer, original, topSongs as dzTop, tryAnother, useOriginals, withGuests } from "./deezer";
+import { albumByName, albumBySong, art, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, suggestions, useNames, type Album, type Hit, type Artist, type SearchArtist, type Track } from "./yt";
+import { album as deezerAlbum, covers as coversFor, findAgain, genreOf, isDeezer, genreArtists, original, releaseDates, topSongs as dzTop, tryAnother, useOriginals, withGuests } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, useLocal, useLocalTracks, type SongEdit } from "./local";
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
 import { canSignIn, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
@@ -23,10 +24,9 @@ import { say, SignIn, useFree } from "./signin";
 import { Wall } from "./hello";
 import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, setRecording, showCombo } from "./keys";
 import { version } from "../package.json";
-import appIcon from "../src-tauri/icons/128x128@2x.png";
 import { clearDiscordRpc, lastfmAuthFinish, lastfmAuthStart, lastfmSignOut } from "./scrobble";
 import { importLink, importPlaylistFile, isLink, pickPlaylists, sameSong, songOf } from "./import";
-import { connect, contents, disconnect, importSpotify, useSpotify } from "./spotify";
+import { connect, contents, disconnect, importSpotify, syncPlays, useSpotify } from "./spotify";
 
 // An album from Deezer (artist pages) or YouTube Music (search, Home).
 const collection = (id: string) => (isDeezer(id) ? deezerAlbum(id) : ytCollection(id));
@@ -51,7 +51,7 @@ function useAsync<T>(fn: () => Promise<T> | undefined, deps: unknown[]) {
 const fold = (s = "") => s.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 const matches = (t: Track, q: string) => fold([t.title, t.album, ...(t.artists ?? []).map((a) => a.name)].join(" ")).includes(fold(q));
 
-// A tile per genre that searches for it.
+// A tile per genre, opening its page. Each has a full page: songs, playlists, albums and artists (Chill had only playlists, so it went).
 const genres = [
   ["Pop", "#dc148c"],
   ["Hip-Hop", "#ba5d07"],
@@ -62,7 +62,7 @@ const genres = [
   ["Jazz", "#8d67ab"],
   ["Classical", "#7d4b32"],
   ["K-Pop", "#148a08"],
-  ["Chill", "#477d95"],
+  ["Country", "#477d95"],
   ["Metal", "#503750"],
   ["Latin", "#1e3264"],
 ] as const;
@@ -72,7 +72,8 @@ const genres = [
 const tileArt = async () => {
   const names = ["Charts", "New Releases", ...genres.map(([g]) => g)];
   const kept = await idbGet<{ at: number; art: Record<string, string> }>("browse-art").catch(() => undefined);
-  if (kept && Date.now() - kept.at < 7 * 864e5) return kept.art;
+  // A genre new since the week's pictures were kept (Country) gets one without waiting out the week.
+  if (kept && Date.now() - kept.at < 7 * 864e5 && names.every((n) => n in kept.art)) return kept.art;
   const cover = (n: string) => (n === "Charts" ? charts().then((s) => s[0]?.tracks[0]?.thumb) : n === "New Releases" ? newReleases().then((a) => a[0]?.thumb) : searchKind(`${n} hits`, "song").then((t) => t[0]?.thumb));
   const art = Object.fromEntries((await Promise.all(names.map(async (n) => [n, await cover(n).catch(() => undefined)] as const))).filter(([, t]) => t));
   if (Object.keys(art).length) void idbPut("browse-art", { at: Date.now(), art });
@@ -157,7 +158,7 @@ export function Search() {
   const flip = (k: string) => () => setOpened((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]));
 
   return (
-    <div className="animate-enter p-8">
+    <div className="animate-enter px-8 pt-14 pb-8">
       <div className="relative" onBlur={() => setTyping(false)}>
         {/* The placeholder doubles as the page title. */}
         <input
@@ -265,7 +266,7 @@ export function Search() {
             <ShelfTitle title="Browse" open={opened.includes("browse")} run={flip("browse")} />
             <div className={`grid grid-cols-4 gap-4 @max-[760px]:grid-cols-3 ${opened.includes("browse") ? "" : "@max-[760px]:[&>:nth-child(4)]:hidden"}`}>
               {genres.slice(0, opened.includes("browse") ? undefined : 4).map(([g], i) => (
-                <Tile key={g} name={g} colour={GENRE_FUN[i]} under={GENRE_FUN[(i + 3) % GENRE_FUN.length]} thumb={tileImages?.[g]} run={() => go(`${g} hits`)} />
+                <Tile key={g} name={g} colour={GENRE_FUN[i]} under={GENRE_FUN[(i + 3) % GENRE_FUN.length]} thumb={tileImages?.[g]} run={() => open({ name: "genre", id: g })} />
               ))}
             </div>
           </section>
@@ -337,7 +338,8 @@ const count = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
 // they look the same on a Mac, on Windows and on the web.
 export const popup = (items: Entry[]) => showMenu({ items, at: pointer });
 // Pickers (a sort order, a country) are Mixtape's own menu, opened under the button, so they look like the app.
-export const pick = (items: Entry[], from: HTMLElement) => { const r = from.getBoundingClientRect(); showMenu({ items, at: [r.left, r.bottom + 6, r.top - 6, r.width], from }); };
+// end: lined up with the button's right edge instead (a button at the top right), at least as wide as a menu.
+export const pick = (items: Entry[], from: HTMLElement, end = false) => { const r = from.getBoundingClientRect(); showMenu({ items, at: end ? [r.left, r.bottom + 6, r.top - 6, 0, r.right] : [r.left, r.bottom + 6, r.top - 6, r.width], from }); };
 type Shown = { items: Entry[]; at: number[]; from?: HTMLElement };
 // Sent as a window event, not through a module variable, so a hot reload of this file in dev can't leave menus opening nowhere.
 let pointer = [0, 0];
@@ -372,16 +374,18 @@ export function WebMenu() {
   );
 }
 // Kept inside the window: it opens up or left of the pointer, and a submenu to the left, when there's no room.
-function MenuList({ items, close, at }: { items: Entry[]; close: () => void; at?: number[] }) {
+function MenuList({ items: all, close, at }: { items: Entry[]; close: () => void; at?: number[] }) {
+  // A divider only between rows: menus built from parts (itemMenu) can leave one at an end, or two together.
+  const items = all.filter((e, i) => e.item !== "Separator" || (i > 0 && i < all.length - 1 && all[i + 1].item !== "Separator" && all.slice(0, i).some((x) => x.item !== "Separator")));
   const [open, setOpen] = useState<number>(), box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     if (!at) return void (el.getBoundingClientRect().right > innerWidth - 4 && (el.style.left = "auto", el.style.right = "100%", el.style.margin = "0 4px 0 0"));
     const up = at[1] + el.offsetHeight > innerHeight - 4; // no room below: above the pointer, or the button
-    el.style.left = `${Math.max(4, Math.min(at[0], innerWidth - el.offsetWidth - 4))}px`;
+    el.style.left = `${Math.max(4, Math.min(at[4] ? at[4] - el.offsetWidth : at[0], innerWidth - el.offsetWidth - 4))}px`;
     el.style.top = `${Math.max(4, up ? (at[2] ?? at[1]) - el.offsetHeight : at[1])}px`;
-    el.style.transformOrigin = up ? "bottom left" : "top left";
+    el.style.transformOrigin = `${up ? "bottom" : "top"} ${at[4] ? "right" : "left"}`;
     const on = el.querySelector<HTMLElement>("[aria-checked=true]"); // a long list opens on your choice
     on?.scrollIntoView({ block: "nearest" }), on?.focus({ preventScroll: true });
   }, [at]);
@@ -390,6 +394,8 @@ function MenuList({ items, close, at }: { items: Entry[]; close: () => void; at?
     <div ref={box} role="menu" data-menu={at ? "" : undefined} style={fit ? { minWidth: fit } : undefined} className={`${at ? "fixed animate-menu" : "absolute -top-1.5 left-full ml-1.5"} ${long ? "max-h-[min(26rem,calc(100vh-8px))] overflow-y-auto" : ""} ${fit ? "" : "min-w-52"} rounded-2xl bg-paper p-1.5 text-sm text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10`}>
       {items.map((e, i) => {
         if (e.item === "Separator") return <div key={i} className="mx-2.5 my-1.5 h-px bg-ink/10" />;
+        // A header can be a row too (who you are, opening your profile).
+        if (e.item === "Header") return e.action ? <div key={i}><button role="menuitem" onClick={() => (close(), (e.action as () => void)())} className="w-full rounded-lg px-2.5 py-2 text-left outline-none hover:bg-ink/[0.07] focus-visible:bg-ink/[0.07]">{e.node as ReactNode}</button></div> : <div key={i} className="px-2.5 pt-2 pb-1.5">{e.node as ReactNode}</div>;
         const Icon = e.checked ? Check : e.icon, off = e.enabled === false, bad = e.icon === Trash2; // a delete reads red
         return (
           <div key={i} className="relative" onMouseEnter={() => setOpen(i)}>
@@ -418,7 +424,7 @@ const unfile = (ts: Track[]) => warn(`Remove ${named(ts)} from your library?`, "
 
 // from: the row is in one of your playlists, or in the queue (an index into the whole queue).
 export function trackMenu(t: Track, from?: { playlist: string; index: number } | { queue: number }) {
-  const { liked, playlists, hidden } = useLibrary.getState();
+  const { liked, hidden } = useLibrary.getState(), playlists = useLibrary.getState().playlists.filter((p) => !p.made); // not saved mixes: they're Mixtape's
   const by = t.artists;
   const q = from && "queue" in from ? from.queue : -1;
   const { index, queue } = useStore.getState();
@@ -433,7 +439,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
           ...(q < queue.length - 1 ? [{ text: "Move Down", icon: ArrowDown, action: () => moveInQueue(q, q + 1) }] : []),
           { text: "Remove from Queue", icon: ListX, action: () => removeFromQueue(q) },
         ]),
-    ...(t.file ? [] : [{ text: "Start Radio", icon: Radio, action: () => startRadio(t) }, { text: "Wrong Version? Re-resolve", icon: RefreshCw, action: () => void tryAnother(t) }]),
+    ...(t.file ? [] : [{ text: "Start Radio", icon: Radio, action: () => startRadio(t, tuneIn(t.title, [t], t.artists[0])) }, { text: "Wrong Version? Re-resolve", icon: RefreshCw, action: () => void tryAnother(t) }]),
     ...(t.file
       ? [
           { text: "Edit Song Info…", icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: [t.file!], editing: true } }) },
@@ -456,13 +462,13 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
     { text: hidden.some((x) => x.id === t.id) ? "Unhide Song" : "Hide Song", icon: hidden.some((x) => x.id === t.id) ? Eye : EyeOff, action: () => toggleHide(t) },
     ...(by.length ? [{ item: "Separator" as const }] : []),
     ...(by.length === 1 ? [{ text: `Go to ${by[0].name}`, icon: UserRound, action: () => goToArtist(by[0]) }] : by.length ? [{ text: "Go to Artist", icon: UserRound, items: by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []),
-    ...(t.album ? [{ text: "Go to Album", icon: Disc3, action: () => goToAlbum(t) }] : []),
+    ...(hasAlbum(t) ? [{ text: "Go to Album", icon: Disc3, action: () => goToAlbum(t) }] : []),
   ]);
 }
 
 // Several songs picked in a list at once: what applies to all of them. at: their places in a playlist.
 function tracksMenu(ts: Track[], playlist?: { id: string; at: number[] }) {
-  const { liked, playlists } = useLibrary.getState();
+  const { liked } = useLibrary.getState(), playlists = useLibrary.getState().playlists.filter((p) => !p.made); // a saved mix is Mixtape's: songs aren't added to it
   const allLiked = ts.every((t) => likedAs(t, liked));
   const files = ts.every((t) => t.file);
   popup([
@@ -506,7 +512,7 @@ const title = (text?: string) => `${TITLE} ${titleSize(text)}`;
 // Every album and playlist page (index.css .rec): the record on the left (cover, name, who, what, the controls),
 // the songs on the right. Albums and YouTube Music playlists pass glow for a wash of the cover's colours.
 // Once the name scrolls away, a glass bar with Play and the name slides down. tools: search and order, over the songs.
-function Record({ cover, glow, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: string; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
+function Record({ cover, glow, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
   const head = useRef<HTMLDivElement>(null);
   const width = useSettings((s) => s.coverWidth);
   const [sizing, setSizing] = useState(false);
@@ -609,7 +615,7 @@ const radioItem = (tracks: Track[], from?: string) => ({ text: "Start Radio", ic
 // Shuffle is a switch, as in Spotify (Off, On, Smart), and each list has its own; with it on, Play starts on a random song.
 export const playList = (tracks: Track[], from?: string) => ((from ? useStore.getState().shuffles[from] : useStore.getState().shuffle) ? shufflePlay(tracks, from) : play(tracks, firstPlayable(tracks), from));
 function PlayButton({ tracks, from, small }: { tracks: Track[]; from?: string; small?: boolean }) {
-  const here = useStore((s) => !!from && s.source === from && !s.radio && s.index >= 0);
+  const here = useStore((s) => !!from && s.source === from && (!s.radio || from.startsWith("radio:")) && s.index >= 0);
   const { paused } = useAudio();
   const pausing = here && !paused;
   const Icon = pausing ? Pause : Play;
@@ -634,15 +640,17 @@ const shuffleGhost = "text-muted hover:text-ink aria-pressed:text-brand-ink";
 
 // Download a list to play offline (offline.ts): a ring with an arrow; while it downloads, the ring fills up round a
 // stop square; once it's all here, the orange disc. Pressing it again stops or removes the download, as in Spotify. about: what to keep with it, asked for on the press.
-function DownloadButton({ id, about }: { id: string; about: () => Parameters<typeof download>[1] }) {
+// tracks: its songs, so a list whose songs all came down with other lists (an album of liked songs) shows as downloaded too;
+// pressing that keeps it as a download of its own, which looks the same.
+function DownloadButton({ id, about, tracks }: { id: string; about: () => Parameters<typeof download>[1]; tracks: Track[] }) {
   const state = useOffline();
   useLibrary((l) => l.playlists), useLibrary((l) => l.liked); // a playlist growing moves the ring back
   if (!canDownload) return null;
-  const p = progress(id, state);
-  const label = !p ? "Download" : p.done ? "Downloaded" : `Downloading, ${p.saved} of ${p.total}`;
+  const streamed = tracks.filter((t) => !t.file), p = progress(id, state) ?? (streamed.length && streamed.every((t) => state.songs[t.id]) ? { done: false, saved: 0, total: 0, have: true } : undefined);
+  const done = p && ("have" in p || p.done), label = !p ? "Download" : done ? "Downloaded" : `Downloading, ${p.saved} of ${p.total}`;
   return (
-    <button onClick={() => (p?.done ? unsave(id) : p ? removeDownload(id) : download(id, about()))} aria-label={p ? (p.done ? "Remove Download" : "Stop Download") : label} title={label} className={ghost}>
-      {p && !p.done ? (
+    <button onClick={() => (p && "have" in p ? download(id, about()) : p?.done ? unsave(id) : p ? removeDownload(id) : download(id, about()))} aria-label={p && !("have" in p) ? (p.done ? "Remove Download" : "Stop Download") : label} title={label} className={ghost}>
+      {p && !done ? (
         <svg viewBox="0 0 20 20" aria-hidden className="size-[26px] -rotate-90">
           <circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1.6" />
           <circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeDasharray={`${(p.total ? p.saved / p.total : 0) * 53.4} 53.4`} className="transition-[stroke-dasharray] duration-300" />
@@ -655,6 +663,8 @@ function DownloadButton({ id, about }: { id: string; about: () => Parameters<typ
   );
 }
 
+// A page still loading: the logo's bars breathing in the middle (after 300ms, so a quick one never flashes).
+const PageLoader = () => <div className="grid h-[min(70vh,600px)] place-items-center"><Loader size={40} /></div>;
 const Skeleton = ({ className }: { className: string }) => (
   <div role="status" className={`animate-pulse bg-ink/[0.07] ${className}`}>
     <span className="sr-only">Loading…</span>
@@ -663,15 +673,20 @@ const Skeleton = ({ className }: { className: string }) => (
 
 // The fun palette, for something with no colour of its own: picked from its id, so it keeps the same one.
 const FUN = ["tomato", "bubblegum", "butter", "lime", "sky", "cobalt", "lilac"];
-const funOf = (id: string) => `var(--color-${FUN[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % FUN.length]})`;
 // The same colour as a class, for a made playlist or folder's cover and the glow behind its page.
-const funBg = (id: string) => ["bg-tomato", "bg-bubblegum", "bg-butter", "bg-lime", "bg-sky", "bg-cobalt", "bg-lilac"][[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % FUN.length];
+const funAt = (id: string) => [...id].reduce((n, c) => n + c.charCodeAt(0), 0) % FUN.length;
+const funBg = (id: string) => ["bg-tomato", "bg-bubblegum", "bg-butter", "bg-lime", "bg-sky", "bg-cobalt", "bg-lilac"][funAt(id)];
+// Each palette colour deepened for a masthead that white text sits on (the boards' tints).
+const MAST: Record<string, string> = { tomato: "#6d1f14", bubblegum: "#6a2c4e", butter: "#6b5410", lime: "#3f5a12", sky: "#1f3f70", cobalt: "#1c2f73", lilac: "#3d2f66" };
 const greeting = (h = new Date().getHours()) => (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
-// A shelf's heading; with run, it opens the whole list (›), or with open, shows the rest in place (⌄, ⌃ once open).
-const ShelfTitle = ({ title, run, open }: { title: string; run?: () => void; open?: boolean }) =>
-  !run ? <h2 className="text-xl font-bold">{title}</h2>
-  : open === undefined ? <button onClick={run} className="press flex items-center gap-1 justify-self-start text-xl font-bold">{title}<ChevronRight size={20} className="text-muted" /></button>
-  : <button onClick={run} aria-expanded={open} title={open ? "Show Less" : "Show More"} className="press flex items-center gap-1 justify-self-start text-xl font-bold">{title}<ChevronDown size={20} className={`text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} /></button>;
+// A shelf's heading; with run, it opens the whole list (›), or with open, shows the rest in place (›, ⌄ once open).
+// more: classes that hide the ⌄ where the row already shows everything.
+// A shelf heading; big: Home's lead shelves, in display type.
+const BIG_TITLE = "text-[clamp(32px,4cqw,44px)] leading-none font-extrabold tracking-[-0.03em]";
+const ShelfTitle = ({ title, run, open, more = "", big }: { title: string; run?: () => void; open?: boolean; more?: string; big?: boolean }) =>
+  !run ? <h2 className={big ? BIG_TITLE : "text-xl font-bold"}>{title}</h2>
+  : open === undefined ? <button onClick={run} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}>{title}<ChevronRight size={big ? 28 : 20} className="text-muted" /></button>
+  : <button onClick={run} aria-expanded={open} title={open ? "Show Less" : "Show More"} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}>{title}<ChevronRight size={big ? 28 : 20} className={`text-muted transition-transform duration-200 ${open ? "rotate-90" : ""} ${more}`} /></button>;
 // The logo's six bars: the wordmark's mark.
 // Loading, wherever there's nowhere better to show it: the logo's bars breathing in grey, after 300ms (index.css .loader).
 // The playing list's or song's bars. Paused, they glide from wherever they were back into the still logo.
@@ -695,133 +710,644 @@ export const Loader = ({ size = 16, className = "text-muted" }: { size?: number;
 export const Dots = () => <span aria-label="Working" className="dots"><i /><i /><i /></span>;
 export const BARS = "M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z";
 const ALL = "grid grid-cols-6 gap-x-4 gap-y-6 @min-[1200px]:grid-cols-8 @max-[760px]:grid-cols-4"; // SIX, every card showing
-const SIX = "grid grid-cols-6 gap-4 @min-[1200px]:grid-cols-8 @max-[1199px]:[&>:nth-child(n+7)]:hidden @max-[760px]:grid-cols-4 @max-[760px]:[&>:nth-child(n+5)]:hidden";
+const SIX = "grid grid-cols-6 gap-4 @min-[1200px]:grid-cols-8 @min-[1200px]:[&>:nth-child(n+9)]:hidden @max-[1199px]:[&>:nth-child(n+7)]:hidden @max-[760px]:grid-cols-4 @max-[760px]:[&>:nth-child(n+5)]:hidden";
+const FOUR_ALL = "grid grid-cols-4 gap-x-5 gap-y-7 @min-[1200px]:grid-cols-5 @max-[760px]:grid-cols-3"; // FOUR, every card showing
+const FOUR = "grid grid-cols-4 gap-5 @min-[1200px]:grid-cols-5 @min-[1200px]:[&>:nth-child(n+6)]:hidden @max-[1199px]:[&>:nth-child(n+5)]:hidden @max-[760px]:grid-cols-3 @max-[760px]:[&>:nth-child(n+4)]:hidden"; // SIX's bigger cards
 
-// Your way in, on one screen: a greeting, big doors to what you play from most, your lists as tiles by when you
-// last played them, and what you added lately. Read from this computer, so it's there at once and offline.
+// Your way in, on one screen: a greeting in the playing song's colour with your week in a line, big doors to
+// what you play from most, your lists as tiles, mixes made from your plays, moods, and new music around yours.
+// Your own parts are read from this computer, so they're there at once and offline; the rest fills in after.
 export function Home() {
   const l = useLibrary(), recents = useRecents();
   const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
-  const resume = useStore((s) => !!s.queue[s.index]), recent = useHistory((s) => s.recent), online = useOnline();
-  const shelves = useAsync(home, [online]).data ?? lastHome; // YT Music's start page, under your own rows
+  const resume = useStore((s) => !!s.queue[s.index]), recent = useHistory((s) => s.recent);
+  const made = useMixes(), t = made?.taste, handle = useAccount((s) => s.profile?.name?.trim());
   const items = libraryItems(l, recents, "recents", undefined, "", local);
   const quick = items.filter((i) => i.kind !== "liked" && i.kind !== "local").slice(0, 6);
   const added = items.filter((i) => i.kind === "album" || i.kind === "playlist").sort((a, b) => b.at - a.at).slice(0, 8);
-  const doors: [string, LucideIcon, string, string, () => void][] = [
-    ["Liked Songs", Heart, "tomato", count(l.liked.length), () => open({ name: "playlist", id: "liked" })],
-    ["Albums", Disc3, "lilac", plural(l.saved.length, "album"), () => showLibrary("albums")],
-    local >= 0 ? ["On this Mac", HardDrive, "sky", count(local), () => open({ name: "local" })] : ["Artists", MicVocal, "lime", plural(l.followed.length, "artist"), () => showLibrary("artists")],
-    ["History", HistoryIcon, "butter", "Everything you’ve played", () => open({ name: "history" })],
-  ];
+  // Every door you can put on Home; right-click one to show another instead, drag to reorder (settings homeDoors).
+  const all: Record<string, [string, LucideIcon, string, string, () => void]> = {
+    liked: ["Liked Songs", Heart, "tomato", count(l.liked.length), () => open({ name: "playlist", id: "liked" })],
+    albums: ["Albums", Disc3, "lilac", plural(l.saved.length, "album"), () => showLibrary("albums")],
+    artists: ["Artists", MicVocal, "lime", plural(l.followed.length, "artist"), () => showLibrary("artists")],
+    playlists: ["Playlists", ListMusic, "bubblegum", plural(l.playlists.length, "playlist"), () => showLibrary("playlists")],
+    ...(local >= 0 && { local: ["On this Mac", HardDrive, "sky", count(local), () => open({ name: "local" })] as [string, LucideIcon, string, string, () => void] }),
+    added: ["Recently Added", ListPlus, "cobalt", "Newest first", () => open({ name: "added" })],
+    history: ["History", HistoryIcon, "butter", "Everything you’ve played", () => open({ name: "history" })],
+  };
+  const order = useSettings((s) => s.homeDoors), keys = [...(order ?? []), "liked", "albums", local >= 0 ? "local" : "artists", "history", ...Object.keys(all)].filter((k, i, a) => all[k] && a.indexOf(k) === i);
+  const shown = keys.slice(0, resume ? 3 : 4), dragged = useRef<string>(undefined);
+  const setDoors = (list: string[]) => useSettings.setState({ homeDoors: list });
+  const doorMenu = (k: string) => popup([{ text: "Show Instead", icon: ArrowLeftRight, items: keys.filter((x) => !shown.includes(x)).map((x) => ({ text: all[x][0], action: () => setDoors(keys.map((y) => (y === k ? x : y === x ? k : y))) })) }]);
+  const move = (k: string) => (e: React.DragEvent) => {
+    const from = dragged.current;
+    if (!from) return;
+    e.preventDefault();
+    if (from !== k) setDoors(keys.map((y) => (y === k ? from : y === from ? k : y)));
+  };
   return (
-    <div className="animate-enter">
-      <div className="grid gap-8 p-8">
-        <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">{greeting()}</h1>
-        <NewComputer />
-        <div className={`grid gap-4 ${resume ? "grid-cols-[2fr_1fr_1fr_1fr] @max-4xl:grid-cols-3" : "grid-cols-4 @max-4xl:grid-cols-2"}`}>
-          {resume && <Resume items={items} />}
-          {doors.slice(0, resume ? 3 : 4).map(([name, Icon, colour, sub, run]) => (
-            <button key={name} onClick={run} style={{ background: `var(--color-${colour})` }} className="press grid h-48 content-between rounded-2xl p-5 text-left text-on-colour hover:brightness-[1.03]">
-              <Icon size={28} />
-              <span className="grid gap-1">
-                <span className="text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span>
-                <span className="text-[13px] font-semibold opacity-70">{sub}</span>
-              </span>
-            </button>
-          ))}
+    <div className="animate-enter relative">
+      <div aria-hidden className="home-glow" />
+      <div className="relative grid gap-14 px-8 pt-14 pb-8">
+        <div className="grid gap-3">
+          <h1 className="text-display text-[clamp(56px,8cqw,80px)]! text-balance">{greeting()}{handle && <>, <span className="whitespace-nowrap">{handle}</span></>}</h1>
+          {t && t.week >= 60 && (
+            <p className="text-[clamp(17px,1.8cqw,21px)] font-semibold tracking-[-0.01em] text-muted">
+              <button onClick={() => open({ name: "history" })} className="text-ink hover:underline">{hm(t.week)}</button> of music this week
+              {t.weekBy.length > 0 && <>, mostly {t.weekBy.map((a, i, all) => <Fragment key={a.name}>{i ? (i === all.length - 1 ? " and " : ", ") : ""}<button onClick={() => goToArtist(a)} {...warm(a)} className="text-ink hover:underline">{a.name}</button></Fragment>)}</>}
+            </p>
+          )}
         </div>
-        {quick.length > 0 && (
-          <ul className="grid grid-cols-6 gap-x-4 gap-y-2 @max-4xl:grid-cols-3">
-            {quick.map((item) => (
-              <li
-                key={item.key}
-                onContextMenu={(e) => (e.preventDefault(), itemMenu(item))}
-                style={{ "--c": funOf(item.key) } as CSSProperties}
-                className="relative flex h-[54px] items-center gap-3 overflow-hidden rounded-lg bg-[color-mix(in_srgb,var(--c)_22%,var(--color-paper))] pr-3 text-[13px] font-semibold transition-colors hover:bg-[color-mix(in_srgb,var(--c)_34%,var(--color-paper))]"
-              >
-                <button onClick={() => open(itemView(item))} aria-label={`Open ${item.title}`} className="hit" />
-                <div className={`pointer-events-none size-[54px] shrink-0 overflow-hidden bg-disc ${item.kind === "artist" ? "rounded-full" : ""}`}><ItemCover item={item} /></div>
-                <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{item.title}</span>
-                {l.pinned.includes(item.key) && <PinMark />}
-              </li>
+        <NewComputer />
+        <div className="grid gap-4">
+          <div className={`grid gap-4 ${resume ? "grid-cols-[2fr_1fr_1fr_1fr] @max-4xl:grid-cols-3" : "grid-cols-4 @max-4xl:grid-cols-2"}`}>
+            {resume && <Resume items={items} />}
+            {shown.map((k) => [k, ...all[k]] as const).map(([k, name, Icon, colour, sub, run]) => (
+              <button key={k} onClick={run} onContextMenu={(e) => (e.preventDefault(), doorMenu(k))} draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), (dragged.current = k))} onDragOver={move(k)} onDrop={(e) => e.preventDefault()} onDragEnd={() => (dragged.current = undefined)} style={{ background: `var(--color-${colour})` }} className="press grid h-48 content-between rounded-2xl p-5 text-left text-on-colour hover:brightness-[1.03]">
+                <Icon size={28} />
+                <span className="grid gap-1">
+                  <span className="text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span>
+                  <span className="text-[13px] font-semibold opacity-70">{sub}</span>
+                </span>
+              </button>
             ))}
-          </ul>
+          </div>
+          {quick.length > 0 && (
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
+              {quick.map((item) => (
+                <li key={item.key} onContextMenu={(e) => (e.preventDefault(), itemMenu(item))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
+                  <button onClick={() => open(itemView(item))} aria-label={`Open ${item.title}`} className="hit" />
+                  <div className={`pointer-events-none shrink-0 overflow-hidden bg-disc ${item.kind === "artist" ? "ml-1.5 size-10 rounded-full" : "size-[52px]"}`}><ItemCover item={item} /></div>
+                  <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{item.title}</span>
+                  {l.pinned.includes(item.key) && <PinMark />}
+                  {item.kind !== "folder" && (
+                    <button onClick={() => void itemTracks(item).then((t) => playList(t, item.key), report)} aria-label={`Play ${item.title}`} className="press relative mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100 focus-visible:opacity-100">
+                      <Play size={12} className="ml-px fill-current" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {!quick.length && !recent.length && (
+          <Band colour="lime" className="min-h-[180px] rounded-2xl p-[22px]">
+            <b className="block max-w-[8ch] text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">Made for you</b>
+            <p className="mt-2 max-w-[min(30ch,50cqw)] text-[14px] font-semibold">Play a few songs and this fills with mixes made for you.</p>
+          </Band>
         )}
+        {made && made.mixes.length > 0 && <Shelf title="Made for you" count={made.mixes.length} big lead>{(grid) => <div className={grid}>{made.mixes.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
+        {t && <Radios t={t} />}
+        {t && <Recommended t={t} />}
+        {t && <Rotation t={t} />}
+        <div className="grid grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-8 empty:hidden @max-4xl:grid-cols-1 [&>:only-child]:col-span-full">
+          <NewRelease t={t} />
+          <div className="@container empty:hidden"><Released t={t} /></div>
+        </div>
+        {t?.top.slice(0, 2).map((a) => <Fans key={a.name} name={a.name} id={a.id} />)}
+        {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length}>{(grid) => <div className={grid}>{made.smart.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
+        <Trending title="Trending Now" />
+        <Playlists />
+        <PopularArtists />
         {added.length > 0 && (
           <section className="grid gap-3">
             <ShelfTitle title="Recently Added" run={() => open({ name: "added" })} />
-            <LibraryItems items={added} view="grid" grid={SIX} />
+            <LibraryItems items={[...items.filter((i) => i.kind === "liked"), ...added].slice(0, 8)} view="grid" grid={SIX} />
           </section>
         )}
-        {recent.length > 0 && (
-          <section className="grid gap-3">
-            <ShelfTitle title="Recently Played" run={() => open({ name: "recent" })} />
-            <TrackGrid tracks={recent.slice(0, 20)} />
-          </section>
-        )}
-        {!quick.length && !recent.length && <Empty text="Play a few songs and this fills with mixes made for you." action={findSongs} />}
-        <ForYou />
         <OnThisDay />
-        {shelves?.map((shelf, i) =>
-          shelf.tracks.length || shelf.albums.length ? (
-            <section key={i} className="grid gap-3">
-              <ShelfTitle title={shelf.title} />
-              {shelf.tracks.length > 0 && <TrackGrid tracks={shelf.tracks} numbered={/trend|chart/i.test(shelf.title)} />}
-              {shelf.albums.length > 0 && <Albums items={shelf.albums.slice(0, 8)} grid className={SIX} />}
-            </section>
-          ) : null,
-        )}
+        <Stats />
+        <Genres title="Browse All" />
+      </div>
+    </div>
+  );
+}
+const hm = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.max(1, Math.round(s / 60))} min`);
+
+// What Home makes from your last 90 days of plays: your week, what's on repeat, every song you played, and
+// your artists, most played first. Read once and kept ten minutes, so going back to Home is instant.
+type Taste = { week: number; weekBy: { name: string; id?: string }[]; repeat: Track[]; played: Set<string>; albums: Set<string>; rotation: [Track, number][]; most: Track[]; top: { name: string; id?: string; tracks: Track[] }[] };
+let taste: { at: number; p: Promise<Taste> } | undefined;
+function readTaste() {
+  if (taste && Date.now() - taste.at < 600e3) return taste.p; // ponytail: up to ten minutes old
+  const now = Date.now(), since = now - 90 * 864e5, month = now - 30 * 864e5, week = now - 7 * 864e5;
+  const repeat = new Map<string, [Track, number]>(), played = new Set<string>(), albums = new Set<string>(), last = new Map<string, [Track, number, number]>(), by = new Map<string, { name: string; id?: string; n: number; w: number; songs: Map<string, [Track, number]> }>();
+  const bump = (m: Map<string, [Track, number]>, t: Track) => m.set(t.id, [t, (m.get(t.id)?.[1] ?? 0) + 1]);
+  const most = (m: Map<string, [Track, number]>, min = 1) => [...m.values()].filter(([, n]) => n >= min).sort((a, b) => b[1] - a[1]).map(([t]) => t);
+  let secsWeek = 0;
+  const p = plays(({ t, at }) => {
+    if (at < since) return false;
+    played.add(t.id);
+    if (t.albumId) albums.add(t.albumId);
+    const l = last.get(t.id);
+    last.set(t.id, [t, l?.[1] ?? at, (l?.[2] ?? 0) + 1]); // newest play first, so the first seen is the latest
+    if (at >= month) bump(repeat, t);
+    if (at >= week) secsWeek += secs(t.duration);
+    const a = t.artists[0], k = fold(a?.name);
+    if (a) {
+      const e = by.get(k) ?? { name: a.name, id: a.id, n: 0, w: 0, songs: new Map() };
+      (e.n++, at >= week && e.w++, bump(e.songs, t), by.set(k, e));
+    }
+    return true;
+  }).catch(() => {}).then((): Taste => {
+    const artists = [...by.values()];
+    return {
+      week: secsWeek,
+      weekBy: artists.filter((a) => a.w).sort((a, b) => b.w - a.w).slice(0, 3).map(({ name, id }) => ({ name, id })),
+      repeat: most(repeat, 3).slice(0, 30),
+      played,
+      albums,
+      rotation: [...last.values()].filter(([, , n]) => n >= 2).slice(0, 6).map(([x, at]) => [x, at]),
+      most: [...last.values()].filter(([, , n]) => n >= 2).sort((a, b) => b[2] - a[2]).slice(0, 25).map(([x]) => x),
+      top: artists.sort((a, b) => b.n - a.n).slice(0, 10).map((a) => ({ name: a.name, id: a.id, tracks: most(a.songs) })),
+    };
+  });
+  taste = { at: now, p };
+  return p;
+}
+
+// Old Mixtape's mixes, as made covers: On Repeat, a mix for each of your two top artists (your songs by them,
+// with ones like them in between), Discover (only songs you've never played), and liked songs you've forgotten.
+// Each keeps its colour. seeds: the songs whose radio fills it in, once online.
+type Mix = { id: string; name: string; colour: string; about: string; tracks: Track[]; seeds?: Track[]; fill?: () => Promise<Track[]> };
+// The genre you play most, by your top artists' genres, and the songs of yours in it. Your own picks of each,
+// in turns, with radio between like an artist mix.
+type Genre = { name: string; tracks: Track[] };
+const genreFor = (t: Taste) => Promise.all(t.top.slice(0, 8).map((a) => genreOf(a.name))).then((gs): Genre | undefined => {
+  const by = new Map<string, Taste["top"]>();
+  gs.forEach((g, i) => g && by.set(g, [...(by.get(g) ?? []), t.top[i]]));
+  const [name, artists] = [...by].sort((a, b) => b[1].length - a[1].length)[0] ?? [];
+  if (!name || artists.length < 2) return undefined;
+  const tracks = artists.flatMap((a) => a.tracks.slice(0, 8).map((x, i) => [i, x] as const)).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+  return { name: name.replace("Hip-Hop/Rap", "Hip-Hop"), tracks: tracks.slice(0, 20) };
+});
+function madeMixes(t: Taste, liked: Track[], g?: Genre): Mix[] {
+  const day = new Date().toDateString(), daily = (id: string) => [...id + day].reduce((n, c) => (n * 31 + c.charCodeAt(0)) | 0, 0);
+  const top = t.top.filter((a) => a.tracks.length >= 3).slice(0, 3);
+  const mixes: Mix[] = [
+    // Like old Mixtape's: a few songs off each of their newest records, newest first.
+    ...(t.top.length ? [{ id: "radar", name: "Release Radar", colour: "tomato", about: "New music from the artists you play. Fresh every Friday.", tracks: [], fill: () => releasesFor(t).then((rs) => Promise.all(rs.slice(0, 8).map((r) => collection(r.id).then((c) => c.tracks.slice(0, 3), () => [] as Track[])))).then((l) => l.flat()) }] : []),
+    { id: "repeat", name: "On Repeat", colour: "bubblegum", about: "The songs you can’t stop playing this month.", tracks: t.repeat },
+    ...top.map((a, i) => ({ id: `artist-${fold(a.name)}`, name: `${a.name} Mix`, colour: ["lilac", "lime", "sky"][i], about: `${a.name} and artists like them: your favourites, with new finds in between.`, tracks: a.tracks.slice(0, 20), seeds: a.tracks.slice(0, 2) })),
+    ...(g ? [{ id: "genre", name: `${g.name} Mix`, colour: "tomato", about: `The ${g.name.toLowerCase()} you play, with more like it in between.`, tracks: g.tracks, seeds: g.tracks.slice(0, 2) }] : []),
+    { id: "discover", name: "Discover", colour: "butter", about: "Songs you’ve never played, picked from the ones you play most. New ones each time.", tracks: [], seeds: (t.repeat.length ? t.repeat : t.top.map((a) => a.tracks[0])).slice(0, 3) },
+    { id: "forgotten", name: "Forgotten Favourites", colour: "cobalt", about: "Liked songs you haven’t played in three months. A different few each day.", tracks: liked.filter((x) => !t.played.has(x.id)).sort((a, b) => daily(a.id) - daily(b.id)).slice(0, 30) },
+  ];
+  // On Repeat needs ten, like old Mixtape's made lists: fewer isn't a mix.
+  return mixes.filter((m) => (m.id === "repeat" ? m.tracks.length >= 10 : m.tracks.length >= 3 || m.seeds?.length || m.fill));
+}
+// Old Mixtape's "Made by Mixtape" smart playlists, kept up as you play. Each needs ten songs to show.
+// (Recently Added, On Repeat and Forgotten Favourites are already on Home.)
+function smartMixes(t: Taste, liked: Track[]): Mix[] {
+  const yours = new Set(t.top.map((a) => fold(a.name)));
+  return [
+    { id: "most", name: "Most Played", colour: "lime", about: "Your 25 most played songs of the last three months.", tracks: t.most },
+    { id: "gems", name: "Hidden Gems", colour: "lilac", about: "Liked songs by artists you rarely play, that you haven’t played in three months.", tracks: liked.filter((x) => !t.played.has(x.id) && !yours.has(fold(x.artists[0]?.name))).slice(0, 50) },
+  ].filter((m) => m.tracks.length >= 10);
+}
+let genre: Promise<Genre | undefined> | undefined;
+function useMixes() {
+  const liked = useLibrary((s) => s.liked), t = useAsync(readTaste, []).data, g = useAsync(() => (t ? (genre ??= genreFor(t)) : undefined), [t]).data;
+  return useMemo(() => t && { taste: t, mixes: madeMixes(t, liked, g), smart: smartMixes(t, liked) }, [t, liked, g]);
+}
+// A mix with its radio songs in: Discover is only those, the artist mixes take turns with yours. Kept for the visit.
+const filled = new Map<string, Promise<Track[]>>();
+function fillMix(m: Mix, t: Taste) {
+  if (m.fill && !filled.has(m.id)) filled.set(m.id, m.fill().then((l) => (l.length || filled.delete(m.id), l)));
+  if (!m.seeds?.length) return filled.get(m.id) ?? Promise.resolve(m.tracks);
+  let p = filled.get(m.id);
+  if (!p) {
+    filled.set(m.id, (p = Promise.all(m.seeds.map((s) => radio(s.id).catch(() => [] as Track[]))).then((lists) => {
+      if (!lists.some((l) => l.length)) filled.delete(m.id); // offline or failed: try again next time
+      const seen = new Set([...m.tracks.map((x) => x.id), ...(m.id === "discover" ? [...t.played, ...useLibrary.getState().liked.map((x) => x.id)] : [])]);
+      const fresh = lists.flatMap((l) => l.map((x, i) => [i, x] as const)).sort((a, b) => a[0] - b[0]).flatMap(([, x]) => (seen.has(x.id) || skipped(x) ? [] : (seen.add(x.id), [x])));
+      return m.id === "discover" ? fresh.slice(0, 30) : [...m.tracks.flatMap((x, i) => (fresh[i] ? [x, fresh[i]] : [x])), ...fresh.slice(m.tracks.length)].slice(0, 40);
+    })));
+  }
+  return p;
+}
+function useMixTracks(m?: Mix, t?: Taste) {
+  const online = useOnline();
+  return useAsync(() => (m && t && online ? fillMix(m, t) : undefined), [m, t, online]).data ?? m?.tracks ?? [];
+}
+const mixFrom = (id: string) => `mix:${id}`;
+const mixNames: Record<string, string> = {}; // for "Pick up where you left off"
+
+// Bars that breathe while hovered (in a .group), or while what they stand for is playing (index.css .wave).
+function Wave({ from, move, children }: { from?: string; move?: string; children: ReactNode }) {
+  const on = useStore((s) => !!from && s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
+  return <g className="wave" data-move={move} data-on={(on && !paused) || undefined}>{children}</g>;
+}
+
+// A mix's made cover, as the Design Language's: black bars on the mix's colour, centred like the logo's, one per
+// song and as tall as it is long next to the others, and the name in the bottom-left corner. Before it has songs, a set shape.
+// How each made cover's bars move (index.css .wave). On Repeat and anything unnamed keep the travelling wave.
+const MOVES: Record<string, string> = { radar: "sweep", genre: "kick", discover: "spark", forgotten: "fade", artist: "meet" };
+const SHAPE = [14, 24, 34, 20, 38, 26, 16, 30, 12];
+function MixCover({ m, tracks }: { m: Mix; tracks: Track[] }) {
+  const list = tracks.slice(0, 9).map((x) => secs(x.duration)), lo = Math.min(...list), hi = Math.max(...list);
+  const h = list.length >= 5 ? list.map((s) => 12 + 28 * ((s - lo) / (hi - lo || 1))) : SHAPE, x0 = 50 - (h.length * 8.2 - 3.2) / 2;
+  return (
+    <div style={{ background: `var(--color-${m.colour})` }} className="@container relative size-full text-on-colour">
+      <svg viewBox="0 0 100 100" className="absolute inset-0 size-full" aria-hidden>
+        <Wave from={mixFrom(m.id)} move={MOVES[m.id.replace(/-.*/, "")]}>{h.map((y, i) => <rect key={i} style={{ "--i": i, "--d": Math.abs(i - (h.length - 1) / 2), "--r": (i * 5 % 9) / 9 } as CSSProperties} x={x0 + i * 8.2} y={36 - y / 2} width={5} height={y} rx={2.5} fill="currentColor" />)}</Wave>
+      </svg>
+      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-2 font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
+    </div>
+  );
+}
+
+// A mix on Home: its cover opens it, the orange button plays it (Pause, once it's playing), and under it, who's in it.
+function MixCard({ m, t }: { m: Mix; t: Taste }) {
+  const tracks = useMixTracks(m, t), from = mixFrom(m.id);
+  const here = useStore((s) => s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
+  const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))];
+  mixNames[from] = m.name;
+  const start = () => (here ? toggle() : void fillMix(m, t).then((l) => (l.length ? playList(l, from) : notify({ warn: true, text: "Go online to fill this mix" }))));
+  return (
+    <div onContextMenu={(e) => (e.preventDefault(), popup([{ text: "Play", icon: Play, action: start }, radioItem(tracks, from)]))} className="group relative grid content-start gap-2.5">
+      <button onClick={() => open({ name: "mix", id: m.id })} aria-label={`Open ${m.name}`} className="hit" />
+      <div className="pointer-events-none relative aspect-square overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
+        <MixCover m={m} tracks={tracks} />
+        <button onClick={start} aria-label={here && !paused ? `Pause ${m.name}` : `Play ${m.name}`} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
+        {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
+        </button>
+      </div>
+      <span className="sys pointer-events-none truncate text-[14px] text-muted">{who.length ? who.slice(0, 3).join(", ") : "New to you"}</span>
+    </div>
+  );
+}
+
+// A mix or radio kept in your Library, as Spotify's: a saved mix follows the live one (FollowMix), a saved radio keeps
+// the songs it had (a radio is new every time). The playlist remembers where it came from; once kept, the ✓ opens it.
+const useMade = (from: string) => useLibrary((l) => l.playlists.filter((p) => p.made === from).pop()?.id);
+const keepMade = (from: string, name: string, tracks: Track[], look: Playlist["look"]) => {
+  const id = useLibrary.getState().playlists.filter((p) => p.made === from).pop()?.id;
+  return id ? open({ name: "playlist", id }) : void newPlaylist(tracks, undefined, name, undefined, from, look);
+};
+function SaveMade({ from, name, tracks, look }: { from: string; name: string; tracks: Track[]; look: Playlist["look"] }) {
+  const kept = !!useMade(from), label = kept ? "Open Saved Playlist" : "Save as Playlist";
+  return (
+    <button onClick={() => keepMade(from, name, tracks, look)} disabled={!tracks.length} aria-pressed={kept} aria-label={label} title={label} className={ghost}>
+      <Ring on={kept}>{kept ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
+    </button>
+  );
+}
+
+// A saved mix brings its songs up to date with the live mix while you look at it or the mix. Offline it stays as it
+// was, since the mix then lacks its radio songs. A mix that's gone (an artist you stopped playing) keeps its last songs.
+// ponytail: it only updates when opened, so the Library's count can be a visit behind; run it on Home's mixes if that shows.
+function useFollow(m: Mix | undefined, tracks: Track[], kept?: string) {
+  useEffect(() => void (kept && m && navigator.onLine && tracks.length && keepUp(kept, tracks)), [kept, tracks]);
+}
+function FollowMix({ id, mix }: { id: string; mix: string }) {
+  const made = useMixes(), m = [...(made?.mixes ?? []), ...(made?.smart ?? [])].find((x) => x.id === mix);
+  useFollow(m, useMixTracks(m, made?.taste), id);
+  return null;
+}
+
+// A mix's own page, like Recently Played's.
+export function MixPage({ id }: { id: string }) {
+  const made = useMixes(), m = [...(made?.mixes ?? []), ...(made?.smart ?? [])].find((x) => x.id === id);
+  const tracks = useMixTracks(m, made?.taste), from = mixFrom(id);
+  useFollow(m, tracks, useMade(from));
+  if (!made) return null;
+  if (!m) return <p className="p-8 text-muted">This mix is empty for now. Play a few more songs and it comes back.</p>;
+  return (
+    <Record
+      cover={<MixCover m={m} tracks={tracks} />}
+      name={m.name}
+      title={<h1 className="rec-title">{m.name}</h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{m.about}</p>}
+      who={<ByMixtape />}
+      meta={<MadeFor tracks={tracks} />}
+      tracks={tracks}
+      from={from}
+      actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><SaveMade from={from} name={m.name} tracks={tracks} look={{ colour: m.colour }} /><MoreButton menu={() => popup([radioItem(tracks, from)])} /></>}
+    >
+      {tracks.length ? <TrackList tracks={tracks} from={from} numbered /> : <div className="grid place-items-center py-16"><Loader size={32} /></div>}
+    </Record>
+  );
+}
+
+// A shelf that fills one row and shows the rest in place with its heading's ›, only where there's more than a row.
+// big: FOUR's bigger cards; lead: a display heading too.
+function Shelf({ title, count, big, lead, children }: { title: string; count: number; big?: boolean; lead?: boolean; children: (grid: string) => ReactNode }) {
+  const [more, setMore] = useState(false), [narrow, mid, wide] = big ? [3, 4, 5] : [4, 6, 8];
+  return (
+    <section className={`grid ${lead ? "gap-5" : big ? "gap-4" : "gap-3"}`}>
+      <ShelfTitle title={title} big={lead} {...(count > narrow && { run: () => setMore(!more), open: more, more: `${count <= mid ? "@min-[760px]:@max-[1200px]:hidden" : ""} ${count <= wide ? "@min-[1200px]:hidden" : ""}` })} />
+      {children(more ? (big ? FOUR_ALL : ALL) : big ? FOUR : SIX)}
+    </section>
+  );
+}
+
+// Back in Rotation: songs you've played more than once, last played first. From Your Shelves: four saved
+// albums you haven't played in three months, a different four each day.
+function Rotation({ t }: { t: Taste }) {
+  const saved = useLibrary((s) => s.saved), current = useStore((s) => s.queue[s.index]);
+  const shelves = useMemo(() => {
+    const day = new Date().toDateString(), daily = (id: string) => [...id + day].reduce((n, c) => (n * 31 + c.charCodeAt(0)) | 0, 0);
+    const resting = saved.filter((a) => !t.albums.has(a.id));
+    return [...(resting.length >= 4 ? resting : saved)].sort((a, b) => daily(a.id) - daily(b.id)).slice(0, 4);
+  }, [saved, t]);
+  const songs = t.rotation.map(([x]) => x);
+  if (!songs.length && !shelves.length) return null;
+  return (
+    <div className={`grid gap-12 @max-4xl:grid-cols-1 ${songs.length && shelves.length ? "grid-cols-[3fr_2fr]" : ""}`}>
+      {songs.length > 0 && (
+        <section className="grid content-start gap-4">
+          <ShelfTitle title="Back in Rotation" run={() => open({ name: "history" })} />
+          <ol className={`-mx-2 grid gap-x-6 gap-y-1 ${shelves.length ? "grid-cols-2 @max-6xl:grid-cols-1" : "grid-cols-[repeat(auto-fill,minmax(300px,1fr))]"}`}>
+            {t.rotation.map(([x, at], i) => (
+              <li key={x.id} {...warmSong(x)} onContextMenu={(e) => (e.preventDefault(), trackMenu(x))} className="group relative flex items-center gap-3.5 rounded-xl px-2 py-2 transition-colors hover:bg-ink/[0.04]">
+                <button onClick={() => play(songs, i)} aria-label={`Play ${x.title}`} className="hit" />
+                <div className="pointer-events-none relative size-13 shrink-0 overflow-hidden rounded-lg bg-disc"><img src={art(x.thumb, 120)} alt="" loading="lazy" className="size-full object-cover" /><CoverPlay /></div>
+                <div className="min-w-0 flex-1">
+                  <div className={`truncate font-semibold ${current && sameSong(current, x) ? "text-accent" : ""}`}><SongName t={x} /></div>
+                  <div className="truncate text-sm text-muted"><Badges t={x} /><Artists list={x.artists} /></div>
+                </div>
+                <span className="sys shrink-0 text-[13px] text-muted">{ago(at)}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {shelves.length > 0 && (
+        <section className="grid content-start gap-4">
+          <ShelfTitle title="From Your Shelves" run={() => showLibrary("albums")} />
+          <Albums items={shelves} className="grid grid-cols-2 gap-4 @min-[1400px]:grid-cols-4" />
+        </section>
+      )}
+    </div>
+  );
+}
+
+// The records by the artists you play most and the ones you follow that came out in the last six weeks,
+// newest first, as old Mixtape's radar. YouTube Music only gives a year, so the day comes from Deezer, matched by title;
+// one Deezer doesn't know isn't shown. Kept for the visit; an offline try is tried again.
+// out: the day it came out; face and artist: its artist's photo and page.
+type Release = Album & { out: string; face?: string; artist?: string };
+let radar: Promise<Release[]> | undefined;
+const bare = (s = "") => fold(s).replace(/\s*[([].*$|\s+-\s+(single|ep)$/i, "").trim();
+function releasesFor(t: Taste) {
+  const who = [...new Map([...t.top.slice(0, 8), ...useLibrary.getState().followed.slice(0, 12)].map((a) => [fold(a.name), a])).values()];
+  const from = new Date(Date.now() - 42 * 864e5).toISOString().slice(0, 10), today = new Date().toISOString().slice(0, 10);
+  radar ??= Promise.all(who.map((a) => Promise.all([(a.id?.startsWith("UC") ? Promise.resolve(a.id) : artistByName(a.name)).then((id) => (id ? loadArtist(id, a.name).page.then((p) => [...p.singles, ...p.albums].map((x) => ({ ...x, by: x.by ?? p.name, face: p.banner, artist: id }))) : [])), releaseDates(a.name).catch(() => [])]).then(([yt, dz]) => {
+    const when = new Map(dz.filter((d) => d.date >= from && d.date <= today).map((d) => [bare(d.title), d.date]));
+    return yt.flatMap((x) => (when.has(bare(x.title)) ? [{ ...x, out: when.get(bare(x.title))! }] : []));
+  }, () => [] as Release[]))).then((lists) => {
+    const out = [...new Map(lists.flat().sort((a, b) => b.out.localeCompare(a.out)).map((a) => [a.id, a])).values()];
+    if (!out.length) radar = undefined;
+    return out;
+  });
+  return radar;
+}
+
+// Old Mixtape's "New release from": the newest record by an artist you play, bigger than a card, with its day.
+function NewRelease({ t }: { t?: Taste }) {
+  const online = useOnline(), r = useAsync(() => (online && t ? releasesFor(t) : undefined), [t, online]).data?.[0];
+  if (!r) return null;
+  return (
+    <section className="grid content-start gap-3">
+      <ShelfTitle title="New Release From" />
+      <div className="grid gap-3">
+        <button onClick={() => r.artist && open({ name: "artist", id: r.artist, by: r.by })} className="press flex items-center gap-3 justify-self-start text-[17px] font-semibold">
+          <img src={art(r.face, 96)} alt="" className="size-10 rounded-full bg-disc object-cover" />{r.by}
+        </button>
+        <div className="group relative flex items-center gap-3.5 rounded-2xl bg-ink/[0.05] p-3 transition-colors hover:bg-ink/[0.08]">
+          <button onClick={() => open({ name: "collection", id: r.id })} aria-label={`Open ${r.title}`} className="hit" />
+          <img src={art(r.thumb, 300)} alt="" className="pointer-events-none size-[112px] shrink-0 rounded-[10px] bg-disc object-cover shadow-[0_3px_14px_rgb(0_0_0/0.18)] transition-shadow group-hover:shadow-[0_7px_28px_rgb(0_0_0/0.32)]" />
+          <div className="pointer-events-none grid min-w-0 flex-1 gap-1">
+            {r.kind && <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted uppercase">{r.kind}</span>}
+            <b className="line-clamp-2 text-xl leading-tight font-bold tracking-[-0.01em]">{r.title}</b>
+            <span className="text-[12px] text-muted">{new Date(`${r.out}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
+          </div>
+          <button onClick={() => void playCollection(r.id)} aria-label={`Play ${r.title}`} className="press relative grid size-[42px] shrink-0 place-items-center rounded-full bg-brand text-white shadow-[0_3px_14px_rgb(0_0_0/0.3)]"><Play size={15} className="ml-0.5 fill-current" /></button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// Recently Released, like old Mixtape's: your artists' newest records first, then this week's new ones by
+// anyone you play or follow; with none of yours, this week's new releases.
+function Released({ t }: { t?: Taste }) {
+  const online = useOnline(), followed = useLibrary((s) => s.followed);
+  const yours = useAsync(() => (online && t ? releasesFor(t) : undefined), [t, online]).data;
+  const week = useAsync(() => (online ? newReleases() : undefined), [online]).data;
+  const list = useMemo(() => {
+    const names = new Set([...followed.map((a) => fold(a.name)), ...(t?.top.map((a) => fold(a.name)) ?? [])]), by = (a: Album) => fold(a.by).split(/, | & /).some((n) => names.has(n));
+    return [...new Map([...(yours ?? []), ...(week?.filter(by) ?? [])].map((a) => [a.id, a])).values()];
+  }, [yours, week, followed, t]);
+  const shown = list.length ? list : week ?? [];
+  if (!shown.length) return null;
+  return <Shelf title={list.length ? "Recently Released" : "New Releases"} count={shown.length}>{(grid) => <Albums items={shown.slice(0, 16).map((a) => ({ ...a, year: undefined }))} className={grid} />}</Shelf>;
+}
+
+// Artists like one you play most, from their YouTube Music page's "Fans also like", as old Mixtape's "Because you listened to".
+function Fans({ name, id }: { name: string; id?: string }) {
+  const online = useOnline();
+  const fans = useAsync(() => (online ? (id?.startsWith("UC") ? Promise.resolve(id) : artistByName(name)).then((x) => (x ? loadArtist(x, name).page.then((a) => a.fans) : [])) : undefined), [name, id, online]).data;
+  if (!fans?.length) return null;
+  return <Shelf title={`Because You Listened to ${name}`} count={fans.length}>{(grid) => <ArtistCards items={fans.slice(0, 16)} className={grid} />}</Shelf>;
+}
+
+// Old Mixtape's Recommended Songs: your two top artists' radio, minus what you've played, twelve at a time.
+// Refresh rolls the next twelve. Kept for the visit; an offline try is tried again.
+const recs = new Map<string, Promise<Track[]>>();
+function Recommended({ t }: { t: Taste }) {
+  const online = useOnline(), by = t.top.slice(0, 2), key = by.map((a) => a.name).join();
+  const list = useAsync(() => {
+    if (!online || !by.length) return undefined;
+    if (!recs.has(key)) recs.set(key, Promise.all(by.flatMap((a) => a.tracks.slice(0, 2)).map((x) => radio(x.id).catch(() => [] as Track[]))).then((ls) => {
+      const seen = new Set(t.played), out = ls.flatMap((l) => l.map((x, i) => [i, x] as const)).sort((a, b) => a[0] - b[0]).flatMap(([, x]) => (seen.has(x.id) || skipped(x) ? [] : (seen.add(x.id), [x])));
+      if (!out.length) recs.delete(key);
+      return out;
+    }));
+    return recs.get(key);
+  }, [key, online]).data ?? [];
+  const [page, setPage] = useState(0), pages = Math.floor(list.length / 12);
+  if (!pages) return null;
+  const shown = list.slice((page % pages) * 12, (page % pages) * 12 + 12);
+  return (
+    <section className="grid gap-3">
+      <div className="flex items-end justify-between gap-4">
+        <div className="grid gap-0.5"><ShelfTitle title="Recommended Songs" /><span className="text-[13px] text-muted">From around {by.map((a) => a.name).join(" and ")}</span></div>
+        {pages > 1 && <button onClick={() => setPage(page + 1)} aria-label="Refresh" title="Show Others" className={round2}><RefreshCw size={16} /></button>}
+      </div>
+      <TrackGrid tracks={shown} wrap={2} />
+    </section>
+  );
+}
+
+// Radios, like old Mixtape's: one from what's trending, your genre's, and each of your top three artists'.
+function Radios({ t }: { t: Taste }) {
+  const trending = useCharts("ZZ")?.[0]?.tracks, g = useAsync(() => (genre ??= genreFor(t)), [t]).data;
+  const list: [string, Track[], { name: string; id?: string }?][] = [...(trending?.length ? [["Trending Radio", trending] as [string, Track[]]] : []), ...(g ? [[`${g.name} Radio`, g.tracks] as [string, Track[]]] : []), ...t.top.filter((a) => a.tracks.length).slice(0, 3).map((a): [string, Track[], { name: string; id?: string }] => [`${a.name} Radio`, a.tracks, a])];
+  if (!useOnline() || list.length < 2) return null;
+  return <Shelf title="Radios" count={list.length} big>{(grid) => <div className={grid}>{list.map(([name, tracks, by], i) => <RadioCard key={name} name={name} colour={GENRE_FUN[i + 2]} tracks={tracks} by={by} />)}</div>}</Shelf>;
+}
+
+// The radios Home showed, by their queue key, for their pages. ponytail: kept for this run only; a radio page
+// opened after a restart says to open it from Home again.
+type RadioInfo = { name: string; colour: string; tracks: Track[]; by?: { name: string; id?: string }; start?: boolean };
+const radios: Record<string, RadioInfo> = {};
+// Opens a radio's page (Home's own, if it showed one by that name). start: the page plays its first set when it comes.
+function tuneIn(name: string, tracks: Track[], by?: { name: string; id?: string }, start?: boolean) {
+  const id = `radio:${name}`, r = (radios[id] ??= { name: `${name} Radio`, colour: GENRE_FUN[name.length % GENRE_FUN.length], tracks, by });
+  r.start = start;
+  open({ name: "radio", id });
+  return id;
+}
+
+// A radio's cover, as the Design Language's: an artist's is their photo, placed on them, with "<name> Radio" over a dark
+// fade at the bottom (on Home its name stops short of the corner Play comes up in); one with no photo (trending, a genre, an artist without one) is a made cover in its colour.
+function RadioCover({ r: { name, colour, tracks, by } }: { r: RadioInfo }) {
+  const photo = useAsync(() => (by ? (by.id?.startsWith("UC") ? Promise.resolve(by.id) : artistByName(by.name)).then((id) => (id ? loadArtist(id, by.name).page.then((p) => p.banner) : undefined)) : undefined), [by?.name]).data;
+  const x = useAsync(() => (photo ? subjectX(photo) : undefined), [photo]).data;
+  return photo ? (
+    <div className="@container relative size-full bg-disc text-left text-white">
+      <img src={art(photo, 600)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="absolute inset-0 size-full object-cover" />
+      <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 via-45% to-transparent" />
+      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-2 font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>
+    </div>
+  ) : <MixCover m={{ id: `radio-${name}`, name, colour, about: "", tracks: [] }} tracks={tracks} />;
+}
+
+// A radio on Home, like a mix: the cover opens its page, the orange button starts it (Pause, once it's playing).
+function RadioCard(r: RadioInfo) {
+  const from = `radio:${r.name.replace(/ Radio$/, "")}`; // the queue says "Next from: <name> Radio"
+  radios[from] = r;
+  const here = useStore((s) => s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
+  const start = () => (here ? toggle() : void radioFrom(r.tracks, from));
+  return (
+    <div onContextMenu={(e) => (e.preventDefault(), popup([{ text: "Play", icon: Play, action: start }]))} className="group relative aspect-square">
+      <button onClick={() => open({ name: "radio", id: from })} aria-label={`Open ${r.name}`} className="hit" />
+      <div className="pointer-events-none relative size-full overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
+        <RadioCover r={r} />
+        <button onClick={start} aria-label={here && !paused ? `Pause ${r.name}` : `Play ${r.name}`} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
+          {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
+        </button>
       </div>
     </div>
   );
 }
 
-// Old Mixtape's rows, from what you've played in the last 90 days: what's on repeat, songs like the one you
-// play most, and liked songs you haven't played in that time, a different few each day.
-function ForYou() {
-  const liked = useLibrary((s) => s.liked), online = useOnline();
-  const [heard, setHeard] = useState<{ repeat: Track[]; played: Set<string> }>();
-  useEffect(() => {
-    const since = Date.now() - 90 * 864e5, month = Date.now() - 30 * 864e5, n = new Map<string, [Track, number]>(), played = new Set<string>();
-    let live = true;
-    void plays((p) => p.at >= since && (played.add(p.t.id), p.at >= month && n.set(p.t.id, [p.t, (n.get(p.t.id)?.[1] ?? 0) + 1]), true)).finally(() => {
-      const repeat = [...n.values()].filter(([, c]) => c >= 3).sort((a, b) => b[1] - a[1]).map(([t]) => t).slice(0, 20);
-      if (live) setHeard({ repeat, played });
-    });
-    return () => void (live = false);
-  }, []); // ponytail: read once per visit; plays from this visit show next time
-  const seed = heard?.repeat[0];
-  const like = useAsync(() => (seed && online ? radio(seed.id) : undefined), [seed?.id, online]).data?.filter((t) => t.id !== seed?.id).slice(0, 20);
-  const day = new Date().toDateString(), mix = (id: string) => [...id + day].reduce((n, c) => (n * 31 + c.charCodeAt(0)) | 0, 0);
-  const forgotten = useMemo(() => heard && liked.filter((t) => !heard.played.has(t.id)).sort((a, b) => mix(a.id) - mix(b.id)).slice(0, 20), [heard, liked]);
+// A radio's own page. It never stays the same: while it plays, it's the live queue (what's on and what's next,
+// refilled as it goes) with what it already played under Played; otherwise a fresh set each time you open it.
+export function RadioPage({ id }: { id: string }) {
+  const r = radios[id], here = useStore((s) => s.source === id && s.index >= 0), queue = useStore((s) => s.queue), index = useStore((s) => s.index);
+  const fresh = useAsync(() => (r && !here ? radioList(r.tracks) : Promise.resolve([])), [id, here]).data;
+  useEffect(() => void (r?.start && fresh?.length && ((r.start = false), play(fresh, 0, id, false))), [fresh]);
+  const [query, setQuery] = useState(""), q = query.trim(), kept = useMade(id);
+  if (!r) return <p className="p-8 text-muted">Open this radio from Home again.</p>;
+  const tracks = here ? queue.slice(index) : fresh ?? [], trail = here ? queue.slice(0, index).reverse() : [], all = [...trail.slice().reverse(), ...tracks];
+  const find = (list: Track[]) => (q ? list.filter((t) => matches(t, q)) : list), shown = find(tracks), played = find(trail);
+  const who = [...new Set(r.tracks.map((x) => x.artists[0]?.name).filter(Boolean))].slice(0, 3);
   return (
-    <>
-      {!!heard?.repeat.length && (
+    <Record
+      cover={<RadioCover r={r} />}
+      name={r.name}
+      title={<h1 className="rec-title">{r.name}</h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Songs like {who.join(", ") || "these"}. It keeps going, and it's new every time you start it.</p>}
+      who={<ByMixtape />}
+      meta={<MadeFor tracks={all} meta={here ? "Playing now" : tracks.length ? undefined : "Tuning in…"} />}
+      tracks={tracks}
+      from={id}
+      actions={
+        <>
+          <ShuffleButton from={id} icon={24} className={shuffleGhost} />
+          <SaveMade from={id} name={r.name} tracks={all} look={{ colour: r.colour, by: r.by }} />
+          <DownloadButton id={id} about={() => ({ title: r.name, thumb: all[0]?.thumb, collection: { title: r.name, by: [], meta: [], tracks: all } })} tracks={all} />
+          <MoreButton menu={() => popup([{ text: "Play Next", icon: ListStart, action: () => enqueue(tracks, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(tracks, false) }, { text: kept ? "Open Saved Playlist" : "Save as Playlist", icon: kept ? ListMusic : Plus, action: () => keepMade(id, r.name, all, { colour: r.colour, by: r.by }) }])} />
+        </>
+      }
+      tools={all.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Radio" />}
+    >
+      {tracks.length ? (shown.length || played.length ? shown.length > 0 && <TrackList tracks={shown} from={id} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p>) : fresh ? <p className="py-16 text-center text-muted">No radio for this one.</p> : <div className="grid place-items-center py-16"><Loader size={32} /></div>}
+      {played.length > 0 && <><h3 className="mt-8 mb-2 px-2 text-[20px] font-bold">Played</h3><TrackList tracks={played} from={id} onPlay={(i) => play(played, i, id)} header={false} /></>}
+    </Record>
+  );
+}
+
+// Mixtape's own page, as old Mixtape's: everything it made for you, the mixes, its own playlists and the radios.
+export function MixtapePage() {
+  const made = useMixes(), t = made?.taste, l = useLibrary(), recents = useRecents();
+  const ids = new Set(l.playlists.filter((p) => p.made).map((p) => p.id)), kept = libraryItems(l, recents, "recents", undefined, "").filter((i) => i.kind === "playlist" && ids.has(i.id));
+  return (
+    <div className="@container animate-enter grid gap-8 px-8 pt-14 pb-10">
+      <div className="flex items-center gap-4">
+        <span className="grid size-16 shrink-0 place-items-center rounded-[23%] bg-brand"><Mark size={44} className="fill-on-colour" /></span>
+        <div><span className="text-[13px] font-semibold text-muted">Profile</span><h1 className="text-display">Mixtape</h1></div>
+      </div>
+      {!made ? <Skeleton className="h-64 rounded-2xl" /> : !made.mixes.length && !made.smart.length ? <p className="text-muted">Play a few songs and Mixtape makes mixes for you here.</p> : null}
+      {made && made.mixes.length > 0 && <Shelf title="Made for you" count={made.mixes.length}>{(grid) => <div className={grid}>{made.mixes.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
+      {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length}>{(grid) => <div className={grid}>{made.smart.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
+      {t && <Radios t={t} />}
+      {kept.length > 0 && (
         <section className="grid gap-3">
-          <ShelfTitle title="On Repeat" />
-          <TrackGrid tracks={heard.repeat} />
+          <div><h2 className="text-[20px] font-bold">In your library</h2><p className="text-[13px] text-muted">Mixes and radios you kept. These don't change when the mix does.</p></div>
+          <LibraryItems items={kept} view="grid" grid={SIX} />
         </section>
       )}
-      {seed && !!like?.length && (
-        <section className="grid gap-3">
-          <ShelfTitle title={`Because you played ${seed.title}`} />
-          <TrackGrid tracks={like} />
-        </section>
-      )}
-      {!!forgotten?.length && (
-        <section className="grid gap-3">
-          <ShelfTitle title="Forgotten Favourites" run={() => open({ name: "playlist", id: "liked" })} />
-          <TrackGrid tracks={forgotten} />
-        </section>
-      )}
-    </>
+    </div>
+  );
+}
+
+// The charts' top artists, as old Mixtape's Popular Artists.
+function PopularArtists() {
+  const list = useCharts()?.find((s) => s.title === "Top Artists")?.artists;
+  if (!list?.length) return null;
+  return <Shelf title="Popular Artists" count={list.length}>{(grid) => <ArtistCards items={list.slice(0, 16)} className={grid} />}</Shelf>;
+}
+
+// YouTube Music's own playlist shelves (Today's biggest hits, Throwback, the season's), up to three, from its start page.
+function Playlists() {
+  const shelves = useAsync(home, [useOnline()]).data ?? lastHome;
+  const lists = shelves?.map((s) => ({ title: s.title, items: s.albums.filter((a) => !a.id.startsWith("MPRE")) })).filter((s) => s.items.length >= 4).slice(0, 3);
+  return lists?.map((s) => <Shelf key={s.title} title={s.title} count={s.items.length}>{(grid) => <Albums items={s.items} className={grid} />}</Shelf>);
+}
+
+// Your month so far, as a card on your top artist's photo (the top song's cover, blurred, until it comes or when
+// there's none): minutes in big type, plays, the artist, and the top song beside them. Opens Wrapped.
+function Stats() {
+  const r = useAsync(() => {
+    const from = spanStart("month"), list: PlayRow[] = [];
+    return plays((p) => (p.at >= from && list.push(p), p.at >= from)).catch(() => {}).then(() => replay(list));
+  }, []).data;
+  const who = r?.artists[0]?.v, song = r?.songs[0]?.v, online = useOnline();
+  const photo = useAsync(() => (who && online ? (who.id?.startsWith("UC") ? Promise.resolve(who.id) : artistByName(who.name)).then((id) => (id ? loadArtist(id, who.name).page.then((p) => p.banner) : undefined)) : undefined), [who?.name, online]).data;
+  const x = useAsync(() => (photo ? subjectX(photo) : undefined), [photo]).data;
+  if (!r?.plays || !song) return null;
+  return (
+    <section className="grid gap-3">
+      <ShelfTitle title="Your Month in Music" run={() => open({ name: "wrapped" })} />
+      <button onClick={() => open({ name: "wrapped" })} className="press group relative isolate grid min-h-60 grid-cols-[1fr_auto] items-end gap-6 overflow-hidden rounded-2xl bg-disc p-7 text-left text-white">
+        {photo ? <img src={art(photo, 1200)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="animate-enter absolute inset-0 -z-10 size-full object-cover transition-transform duration-500 ease-(--ease-out) group-hover:scale-[1.02]" />
+          : <img src={art(song.thumb, 120)} alt="" className="absolute inset-0 -z-10 size-full scale-125 object-cover blur-3xl brightness-50 saturate-150" />}
+        <div className="absolute inset-0 -z-10 bg-linear-to-r from-black/75 via-black/35 to-transparent" />
+        <div className="grid min-w-0 gap-5">
+          <span className="text-[13px] font-semibold text-white/70">{new Date().toLocaleString(undefined, { month: "long" })} so far</span>
+          <span className="grid gap-2">
+            <b className="text-[clamp(64px,8cqw,96px)] leading-[0.8] font-extrabold tracking-[-0.04em] tabular-nums [font-stretch:87.5%]">{r.minutes.toLocaleString()}</b>
+            <span className="text-[15px] font-semibold text-white/80">minutes · {plural(r.plays, "play")}</span>
+          </span>
+          {who && <span className="grid gap-0.5"><span className="text-[13px] font-semibold text-white/70">Most played</span><b className="truncate text-[28px] leading-tight font-extrabold tracking-[-0.02em]">{who.name}</b></span>}
+        </div>
+        <span className="flex max-w-72 items-center gap-3 rounded-xl bg-black/35 p-2 pr-4 backdrop-blur-xl @max-3xl:hidden">
+          <img src={art(song.thumb, 120)} alt="" className="size-14 shrink-0 rounded-lg object-cover" />
+          <span className="grid min-w-0 gap-0.5"><span className="text-[12px] font-semibold text-white/70">Top song</span><b className="truncate text-[15px] leading-tight">{song.title}</b><span className="truncate text-[13px] text-white/70">{song.artists.map((a) => a.name).join(", ")}</span></span>
+        </span>
+      </button>
+    </section>
   );
 }
 
 // What the queue was started from, named as in Spotify's "Next from": a list in your library by its name, an album or artist that isn't by its songs'.
 const sourceName = (from: string | undefined, queue: Track[], l: LibraryData) => {
   const id = from?.slice(from.indexOf(":") + 1);
-  return !from ? undefined : from === "liked" ? "Liked Songs" : from === "recent" ? "Recently Played" : from === "added" ? "Recently Added" : from === "local" ? "Local Files" : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
+  return !from ? undefined : from === "liked" ? "Liked Songs" : from === "recent" ? "Recently Played" : from === "added" ? "Recently Added" : from === "local" ? "Local Files" : from.startsWith("radio:") || from.startsWith("genre:") ? id : from.startsWith("mix:") ? mixNames[from] ?? from.slice(from.indexOf(":") + 1) : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
     : from.startsWith("folder:") ? l.folders.find((f) => f.id === id)?.name : from.startsWith("album:") ? l.saved.find((a) => a.id === id)?.title ?? queue[0]?.album
     : from.startsWith("artist:") ? l.followed.find((a) => a.id === id)?.name ?? queue[0]?.artists[0]?.name : undefined;
 };
@@ -869,21 +1395,64 @@ function Tile({ name, colour, under, thumb, run, className = "aspect-[16/10]" }:
   );
 }
 
+// A country's charts, asked once a visit and shared by Browse's and Home's rows; an offline try is tried again.
+const chartsKept: Record<string, Promise<Awaited<ReturnType<typeof charts>>>> = {};
+const chartsFor = (country: string) => (chartsKept[country] ??= charts(country).catch((e) => (delete chartsKept[country], Promise.reject(e))));
+function useCharts(only?: string) {
+  const online = useOnline(), picked = useSettings((s) => s.country), country = only ?? picked;
+  return useAsync(() => (online ? chartsFor(country) : undefined), [country, online]).data;
+}
+// What's trending around the world, numbered, four rows across: on Browse and Home.
+function Trending({ title }: { title: string }) {
+  const current = useStore((s) => s.queue[s.index]), trending = useCharts("ZZ")?.[0]?.tracks.slice(0, 12);
+  if (!trending?.length) return null;
+  return (
+    <section className="grid gap-3">
+      <ShelfTitle title={title} run={() => open({ name: "charts" })} />
+      <ol className="grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-4 gap-x-4">
+        {trending.map((t, i) => (
+          <li key={t.id + i} {...warmSong(t)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className="group relative flex h-[68px] min-w-0 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-ink/[0.04]">
+            <button onClick={() => play(trending, i)} aria-label={`Play ${t.title}`} className="hit" />
+            <span className="pointer-events-none w-6 shrink-0 text-center text-xl font-extrabold text-muted tabular-nums">{i + 1}</span>
+            <span className="pointer-events-none relative shrink-0 rounded-lg"><img src={art(t.thumb, 120)} alt="" loading="lazy" className="size-13 rounded-lg bg-disc object-cover" /><CoverPlay /></span>
+            <div className="min-w-0">
+              <div className={`truncate text-[15px] font-semibold ${current && sameSong(current, t) ? "text-accent" : ""}`}><SongName t={t} /></div>
+              <div className="truncate text-[13px] text-muted"><Badges t={t} /><Artists list={t.artists} /></div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+// The genres as tiles, each searching for its hits: Browse's Genres, Home's Browse All.
+function Genres({ title }: { title: string }) {
+  const thumbs = useAsync(tileArt, []).data ?? {};
+  return (
+    <section className="grid gap-3">
+      <ShelfTitle title={title} />
+      <div className="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2">
+        {genres.map(([g], i) => (
+          <Tile key={g} name={g} colour={GENRE_FUN[i]} under={GENRE_FUN[(i + 3) % GENRE_FUN.length]} thumb={thumbs[g]} run={() => open({ name: "genre", id: g })} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 // What's out there: a new release (from an artist you follow, when there is one), the charts, what's trending,
 // albums YouTube Music picks for you, and the genres.
 export function Browse() {
-  const online = useOnline(), country = useSettings((s) => s.country), followed = useLibrary((s) => s.followed);
-  const current = useStore((s) => s.queue[s.index]);
+  const online = useOnline(), followed = useLibrary((s) => s.followed);
   const shelves = useAsync(home, [online]).data ?? lastHome;
   const releases = useAsync(newReleases, [online]).data;
-  const trending = useAsync(() => charts(country), [country, online]).data?.[0]?.tracks.slice(0, 12);
   const thumbs = useAsync(tileArt, []).data ?? {};
   const names = followed.map((a) => fold(a.name));
   const mine = releases?.find((a) => fold(a.by).split(/, | & /).some((n) => names.includes(n)));
   const hero = mine ?? releases?.[0];
   const albums = shelves?.find((s) => s.albums.length)?.albums.slice(0, 8);
   return (
-    <div className="animate-enter grid gap-8 p-8">
+    <div className="animate-enter grid gap-8 px-8 pt-14 pb-8">
       <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Browse</h1>
       <div className="grid h-48 grid-cols-[2fr_1fr_1fr] gap-4">
         {hero ? (
@@ -905,38 +1474,14 @@ export function Browse() {
         <Tile name="Charts" colour="cobalt" under="lime" thumb={thumbs.Charts} run={() => open({ name: "charts" })} className="" />
         <Tile name="New Releases" colour="bubblegum" under="butter" thumb={thumbs["New Releases"]} run={() => open({ name: "releases" })} className="" />
       </div>
-      {trending?.length ? (
-        <section className="grid gap-3">
-          <ShelfTitle title="Trending" run={() => open({ name: "charts" })} />
-          <ol className="grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-4 gap-x-4">
-            {trending.map((t, i) => (
-              <li key={t.id + i} {...warmSong(t)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className="group relative flex h-[68px] min-w-0 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-ink/[0.04]">
-                <button onClick={() => play(trending, i)} aria-label={`Play ${t.title}`} className="hit" />
-                <span className="pointer-events-none w-6 shrink-0 text-center text-xl font-extrabold text-muted tabular-nums">{i + 1}</span>
-                <span className="pointer-events-none relative shrink-0 rounded-lg"><img src={art(t.thumb, 120)} alt="" loading="lazy" className="size-13 rounded-lg bg-disc object-cover" /><CoverPlay /></span>
-                <div className="min-w-0">
-                  <div className={`truncate text-[15px] font-semibold ${current && sameSong(current, t) ? "text-accent" : ""}`}><SongName t={t} /></div>
-                  <div className="truncate text-[13px] text-muted">{t.explicit && <Explicit />}<Artists list={t.artists} /></div>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-      ) : null}
+      <Trending title="Trending" />
       {albums && (
         <section className="grid gap-3">
           <ShelfTitle title="Albums for You" />
           <Albums items={albums} grid className={SIX} />
         </section>
       )}
-      <section className="grid gap-3">
-        <ShelfTitle title="Genres" />
-        <div className="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2">
-          {genres.map(([g], i) => (
-            <Tile key={g} name={g} colour={GENRE_FUN[i]} under={GENRE_FUN[(i + 3) % GENRE_FUN.length]} thumb={thumbs[g]} run={() => (useStore.setState({ query: `${g} hits` }), go("search"))} />
-          ))}
-        </div>
-      </section>
+      <Genres title="Genres" />
     </div>
   );
 }
@@ -963,7 +1508,7 @@ function NewComputer() {
 
 // What you played on this day a year ago, or that week if the day itself was quiet; five songs or more.
 function OnThisDay() {
-  const [tracks, setTracks] = useState<Track[]>([]);
+  const [tracks, setTracks] = useState<Track[]>([]), [day, setDay] = useState(false);
   useEffect(() => {
     const d = new Date(), day = (n: number) => new Date(d.getFullYear() - 1, d.getMonth(), d.getDate() + n).getTime();
     const week: PlayRow[] = [];
@@ -971,15 +1516,15 @@ function OnThisDay() {
     void plays((p) => (p.at < day(4) && p.at >= day(-3) && week.push(p), p.at >= day(-3))).finally(() => {
       const exact = week.filter((p) => p.at >= day(0) && p.at < day(1));
       const list = [...new Map((exact.length >= 5 ? exact : week).map((p) => [p.t.id, p.t])).values()];
-      if (live) setTracks(list.length >= 5 ? list : []);
+      if (live) setTracks(list.length >= 5 ? list : []), setDay(exact.length >= 5);
     });
     return () => void (live = false);
   }, []); // a year ago doesn't change as you play
   if (!tracks.length) return null;
   return (
     <section className="grid gap-3">
-      <ShelfTitle title="On This Day" />
-      <TrackGrid tracks={tracks} />
+      <ShelfTitle title={day ? "On This Day, One Year Ago" : "This Week, One Year Ago"} />
+      <TrackGrid tracks={tracks.slice(0, 12)} wrap />
     </section>
   );
 }
@@ -1000,7 +1545,7 @@ export function CollectionPage({ id }: { id: string }) {
   const saved = useLibrary((s) => s.saved.some((a) => a.id === id));
   const [query, setQuery] = useState("");
   if (!data && error) return <p className="px-8 pt-20 text-muted">Couldn’t open this. Go back and try again.</p>;
-  if (!data) return <Skeleton className="h-[380px]" />;
+  if (!data) return <PageLoader />;
   const album = isAlbum(id);
   const q = query.trim();
   const shown = q ? data.tracks.filter((t) => matches(t, q)) : data.tracks;
@@ -1025,7 +1570,7 @@ export function CollectionPage({ id }: { id: string }) {
           <button onClick={save} aria-pressed={saved} aria-label={saved ? "Remove from Library" : "Save to Library"} title={saved ? "Remove from Library" : "Save to Library"} className={ghost}>
             <Ring on={saved}>{saved ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
           </button>
-          <DownloadButton id={from} about={() => (!saved && save(), { title: data.title, thumb: data.thumb, collection: data })} />
+          <DownloadButton id={from} about={() => (!saved && save(), { title: data.title, thumb: data.thumb, collection: data })} tracks={data.tracks} />
           <MoreButton menu={() => popup([radioItem(shown, from), { text: "Play Next", icon: ListStart, action: () => enqueue(shown, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(shown, false) }])} />
         </>
       }
@@ -1061,12 +1606,13 @@ export function Library() {
   const seg = (on: boolean) => `press grid h-[30px] w-9 place-items-center rounded-full transition-colors ${on ? "bg-ink text-paper" : "text-muted hover:text-ink"}`;
 
   return (
-    <div className="animate-enter grid gap-6 p-8">
+    <div className="animate-enter grid gap-6 px-8 pt-14 pb-8">
       <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Library</h1>
       {hero && <RecentHero tracks={played} />}
       <div className="flex flex-wrap items-center gap-3">
         <div role="radiogroup" aria-label="Show" className={TABS_TRACK}>
-          {FILTERS.map(([f, label]) => (
+          {/* Only kinds you have, as Spotify's: Playlists and Songs always, since Liked Songs is always there. */}
+          {FILTERS.filter(([f]) => f === "playlists" || f === "songs" || filter === f || libraryItems(library, {}, "added", f, "", local, lists).length).map(([f, label]) => (
             <button key={f} role="radio" aria-checked={filter === f} onClick={() => set({ libraryFilter: filter === f ? undefined : f })} className={tabButton(filter === f)}>
               {label}
             </button>
@@ -1074,8 +1620,8 @@ export function Library() {
         </div>
         <div className="ml-auto flex items-center gap-2">
           <PlaylistSearch value={query} onChange={setQuery} label="Search in Library" />
-          <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, label]) => ({ text: filter === "songs" ? SONG_SORT_LABEL[s] : label, checked: sort === s, action: () => set({ librarySort: s }) })), e.currentTarget)} aria-label={`Order: ${LIBRARY_SORTS.find(([s]) => s === sort)?.[1]}`} title="Order" className={soft}>
-            <ArrowUpDown size={16} /> {filter === "songs" ? SONG_SORT_LABEL[sort] : LIBRARY_SORTS.find(([s]) => s === sort)?.[1]}
+          <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, label]) => ({ text: filter === "songs" ? SONG_SORT_LABEL[s] : label, checked: sort === s, action: () => set({ librarySort: s }) })), e.currentTarget)} aria-label={`Order: ${filter === "songs" ? SONG_SORT_LABEL[sort] : LIBRARY_SORTS.find(([s]) => s === sort)?.[1]}`} title={`Order: ${filter === "songs" ? SONG_SORT_LABEL[sort] : LIBRARY_SORTS.find(([s]) => s === sort)?.[1]}`} className={round2}>
+            <ArrowUpDown size={18} />
           </button>
           <div role="radiogroup" aria-label="View" className="flex gap-0.5 rounded-full bg-ink/[0.09] p-[3px]">
             <button role="radio" aria-checked={view === "grid"} onClick={() => set({ libraryView: "grid" })} aria-label="Grid" title="Grid" className={seg(view === "grid")}><LayoutGrid size={16} /></button>
@@ -1112,7 +1658,7 @@ const Empty = ({ text, action }: { text: string; action?: ReactNode }) => <div c
 const findSongs = <button onClick={() => go("search")} className="press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.09] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.14]"><SearchIcon size={15} /> Search</button>;
 const soft = "press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.09] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.14]";
 const round2 = "press flex size-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink";
-const FILTERS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"], ["songs", "Songs"], ...(canDownload ? ([["downloaded", "Downloaded"]] as const) : [])] as const;
+const FILTERS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"], ["genres", "Genres"], ["songs", "Songs"], ...(canDownload ? ([["downloaded", "Downloaded"]] as const) : [])] as const;
 export const LIBRARY_SORTS = [["recents", "Recents"], ["added", "Recently Added"], ["name", "Alphabetical"], ["creator", "Creator"]] as const;
 // Songs order by the same setting, read for songs.
 const SONG_ORDER: Record<LibrarySort, TrackSort> = { recents: "custom", added: "custom", name: "title", creator: "artist" };
@@ -1147,12 +1693,23 @@ function RecentHero({ tracks }: { tracks: Track[] }) {
 }
 
 // Recently Played's cover: the last four songs you played.
+// Recently Played is made for you, so it gets a made cover like the mixes, in the first palette colour no saved mix or
+// radio in your library has (never butter, its banner's).
+const RECENT_COLOURS = ["lime", "sky", "cobalt", "lilac", "bubblegum", "tomato"];
 function RecentCover() {
-  const four = useHistory((s) => s.recent).slice(0, 4);
-  return <div className="grid size-full grid-cols-2">{four.map((t) => <img key={t.id} src={art(t.thumb, 200)} alt="" className="size-full object-cover" />)}</div>;
+  const recent = useHistory((s) => s.recent), taken = useLibrary((l) => l.playlists.map((p) => p.made && madeLook(p).colour).join());
+  return <MixCover m={{ id: "recent", name: "Recently Played", colour: RECENT_COLOURS.find((c) => !taken.split(",").includes(c)) ?? "lime", about: "", tracks: [] }} tracks={recent} />;
 }
 
 // Mixtape's mark, by what it made for you: the logo's bars on an orange tile.
+// Who made a page, as old Mixtape's byline: Mixtape, which opens its page, and under it "Made for <you> · 3 songs,
+// 12 min", where only your name opens your profile (when you're signed in).
+const ByMixtape = () => <><MarkTile /><button onClick={() => open({ name: "mixtape" })} className="truncate hover:underline">Mixtape</button></>;
+function MadeFor({ tracks, meta }: { tracks: Track[]; meta?: string }) {
+  const name = useAccount((s) => s.profile?.name?.trim() || s.profile?.handle), me = useAccount((s) => s.user?.id);
+  const size = meta ?? (tracks.length ? `${count(tracks.length)}, ${hm(tracks.reduce((n, x) => n + secs(x.duration), 0))}` : count(0));
+  return <>Made for {me && name ? <button onClick={() => open({ name: "profile", id: me })} className="font-semibold hover:underline">{name}</button> : name || "you"} · {size}</>;
+}
 const MarkTile = () => <span className="grid size-5 shrink-0 place-items-center rounded-[23%] bg-brand"><Mark size={16} className="fill-on-colour" /></span>;
 
 // Recently Added: every song you've added, liked, put in a playlist or brought from disk, newest first.
@@ -1169,7 +1726,6 @@ const AddedCover = () => <div className="grid size-full place-items-center bg-li
 
 export function AddedPage() {
   const tracks = useAddedTracks();
-  const name = useAccount((s) => s.profile?.name?.trim().split(/\s+/)[0]);
   const [query, setQuery] = useState("");
   const shown = useMemo(() => (query.trim() ? tracks.filter((t) => matches(t, query.trim())) : tracks), [tracks, query]);
   return (
@@ -1178,8 +1734,8 @@ export function AddedPage() {
       name="Recently Added"
       title={<h1 className="rec-title">Recently Added</h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Everything you’ve added lately, newest first.</p>}
-      who={<><MarkTile /><span className="truncate">Mixtape · Made for {name || "you"}</span></>}
-      meta={count(tracks.length)}
+      who={<ByMixtape />}
+      meta={<MadeFor tracks={tracks} />}
       tracks={shown}
       from="added"
       actions={<><ShuffleButton from="added" icon={24} className={shuffleGhost} /><MoreButton menu={() => popup([radioItem(shown, "added")])} /></>}
@@ -1193,7 +1749,6 @@ export function AddedPage() {
 // Recently Played: the songs you played last, newest first, on the same page as a playlist.
 export function RecentPage() {
   const tracks = useHistory((s) => s.recent);
-  const name = useAccount((s) => s.profile?.name?.trim().split(/\s+/)[0]);
   const [query, setQuery] = useState("");
   const shown = useMemo(() => (query.trim() ? tracks.filter((t) => matches(t, query.trim())) : tracks), [tracks, query]);
   return (
@@ -1202,14 +1757,14 @@ export function RecentPage() {
       name="Recently Played"
       title={<h1 className="rec-title">Recently Played</h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Based on what you’ve been listening to. The songs you played last, newest first.</p>}
-      who={<><MarkTile /><span className="truncate">Mixtape · Made for {name || "you"}</span></>}
-      meta={count(tracks.length)}
+      who={<ByMixtape />}
+      meta={<MadeFor tracks={tracks} />}
       tracks={shown}
       from="recent"
       actions={
         <>
           <ShuffleButton from="recent" icon={24} className={shuffleGhost} />
-          <DownloadButton id="recent" about={() => ({ title: "Recently Played", thumb: tracks[0]?.thumb })} />
+          <DownloadButton id="recent" about={() => ({ title: "Recently Played", thumb: tracks[0]?.thumb })} tracks={tracks} />
           <MoreButton menu={() => popup([radioItem(shown, "recent")])} />
         </>
       }
@@ -1229,8 +1784,8 @@ const isAlbum = (id: string) => id.startsWith("MPRE") || id.startsWith("dz:album
 // keep their old order.
 // local: how many songs Local Files has, or -1 when you've added no folders (and it isn't shown).
 // downloaded: the keys of what's downloaded (offline.ts).
-export const playlistItem = (p: LibraryData["playlists"][number], i: number): Item => ({ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist · ${count(p.tracks.length)}`, at: p.at ?? i, creator: "" });
-export function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}): Item[] {
+export const playlistItem = (p: LibraryData["playlists"][number], i: number): Item => ({ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist · ${p.made ? "Mixtape" : count(p.tracks.length)}`, at: p.at ?? i, creator: p.made ? "Mixtape" : "" });
+export function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}, folder?: string): Item[] {
   const folders = new Set(l.folders.map((f) => f.id));
   const all: Item[] = [
     { key: "liked", kind: "liked", id: "liked", title: "Liked Songs", sub: `Playlist · ${count(l.liked.length)}`, at: Infinity, creator: "" },
@@ -1239,11 +1794,13 @@ export function libraryItems(l: LibraryData, recents: Record<string, number>, so
     ...l.playlists.map((p, i) => ({ ...playlistItem(p, i), folder: p.folder && folders.has(p.folder) ? p.folder : undefined })),
     ...l.saved.map((a, i) => ({ key: libraryKey("album", a.id), kind: "album" as const, id: a.id, title: a.title, sub: `${isAlbum(a.id) ? "Album" : "Playlist"}${a.by ? ` · ${a.by}` : ""}`, at: a.at ?? -i, creator: a.by ?? "" })),
     ...l.followed.map((a, i) => ({ key: libraryKey("artist", a.id), kind: "artist" as const, id: a.id, title: a.name, sub: "Artist", at: a.at ?? -i, creator: a.name })),
+    ...l.genres.map((g, i) => ({ key: libraryKey("genre", g.id), kind: "genre" as const, id: g.id, title: g.id, sub: "Genre", at: g.at ?? -i, creator: "" })),
   ];
   const kinds: Record<LibraryFilter, (i: Item) => boolean> = {
     playlists: (i) => i.kind === "liked" || i.kind === "local" || i.kind === "folder" || i.kind === "playlist" || (i.kind === "album" && !isAlbum(i.id)),
     albums: (i) => i.kind === "album" && isAlbum(i.id),
     artists: (i) => i.kind === "artist",
+    genres: (i) => i.kind === "genre",
     songs: () => false,
     downloaded: (i) => i.key in downloaded,
   };
@@ -1255,7 +1812,8 @@ export function libraryItems(l: LibraryData, recents: Record<string, number>, so
   };
   const pin = (i: Item) => l.pinned.indexOf(i.key) + 1 || Infinity;
   return all
-    .filter((i) => (q ? fold(`${i.title} ${i.sub}`).includes(fold(q)) : !i.folder) && (!filter || kinds[filter](i)))
+    .filter((i) => (q ? fold(`${i.title} ${i.sub}`).includes(fold(q)) // a folder passed lists the playlists inside it
+      : i.folder === folder) && (!filter || kinds[filter](i)))
     .sort((a, b) => pin(a) - pin(b) || order[sort](a, b));
 }
 
@@ -1320,6 +1878,7 @@ async function itemTracks(i: Item): Promise<Track[]> {
   if (i.kind === "playlist") return l.playlists.find((p) => p.id === i.id)?.tracks ?? [];
   if (i.kind === "folder") return l.playlists.filter((p) => p.folder === i.id).flatMap((p) => p.tracks);
   if (i.kind === "artist") return (await loadArtist(i.id).covered).songs;
+  if (i.kind === "genre") return (await (genresKept[i.id] ??= genrePage(i.id))).find((s) => s.tracks.length)?.tracks ?? [];
   return (await collection(i.id)).tracks;
 }
 
@@ -1338,7 +1897,22 @@ export function ItemCover({ item, small }: { item: Item; small?: boolean }) {
     const thumb = l.followed.find((a) => a.id === item.id)?.thumb;
     return thumb ? <img src={artistArt(thumb)} alt="" loading="lazy" className="size-full object-cover object-[50%_25%]" /> : <div className={`size-full ${tint(item.id)}`} />;
   }
+  // A saved genre is its tile's colour with its name, as on Browse.
+  if (item.kind === "genre") return <GenreCover id={item.id} small={small} />;
   return <img src={art(l.saved.find((a) => a.id === item.id)?.thumb, 400)} alt="" loading="lazy" className="size-full object-cover" />;
+}
+// A saved genre: its Browse tile made square, the name over its colour and its picture tipped into the corner.
+let tileArtKept: ReturnType<typeof tileArt> | undefined;
+function GenreCover({ id, small }: { id: string; small?: boolean }) {
+  const thumb = useAsync(() => (tileArtKept ??= tileArt()), []).data?.[id], i = genres.findIndex(([g]) => g === id);
+  return (
+    <div style={{ background: `var(--color-${GENRE_FUN[i] ?? "sky"})` }} className="@container relative size-full overflow-hidden">
+      {!small && <span className="relative z-10 block p-[9%] text-[15cqw] leading-none font-extrabold tracking-[-0.02em] text-on-colour">{id}</span>}
+      <span style={{ background: `var(--color-${GENRE_FUN[(i + 3) % GENRE_FUN.length]})` }} className={`absolute aspect-square rotate-[25deg] overflow-hidden rounded-[8%] shadow-[0_8px_20px_-6px_rgb(0_0_0/0.4)] ${small ? "-right-[10%] -bottom-[10%] w-[80%]" : "-right-[8%] -bottom-[8%] w-[62%]"}`}>
+        {thumb && <img src={art(thumb, 300)} alt="" className="size-full object-cover" />}
+      </span>
+    </div>
+  );
 }
 // An artist's picture is their page's banner: asked for wide, so a circle cut from it stays sharp.
 const artistArt = (u: string) => art(u, 640, 267);
@@ -1382,16 +1956,22 @@ export function itemMenu(i: Item) {
             ],
           },
           { text: "Duplicate", icon: Copy, action: () => void duplicatePlaylist(i.id) },
-          { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${i.title}”?`, "Delete", () => deletePlaylist(i.id)) },
+          i.creator === "Mixtape" ? { text: "Remove from Library", icon: Trash2, action: () => warn(`Remove “${i.title}” from your Library?`, "Remove", () => deletePlaylist(i.id)) } : { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${i.title}”?`, "Delete", () => deletePlaylist(i.id)) },
         ]
       : []),
     ...(i.kind === "folder" ? [{ text: "Delete Folder", icon: Trash2, action: () => warn(`Delete “${i.title}”?`, "Delete", () => deleteFolder(i.id), "Its playlists stay in your library.") }] : []),
     ...(i.kind === "album" ? [{ text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${i.title}” from your library?`, "Remove", () => toggleSave({ id: i.id, title: i.title })) }] : []),
+    ...(i.kind === "genre" ? [{ text: "Remove from Library", icon: CircleMinus, action: () => toggleGenre(i.id) }] : []),
     ...(i.kind === "artist" ? [{ text: "Unfollow", icon: UserMinus, action: () => toggleFollow({ id: i.id, name: i.title }) }] : []),
   ]);
 }
 
+// Ones saved before the look was kept get a colour from their name.
+const madeLook = (p: Playlist) => p.look ?? { colour: GENRE_FUN[p.name.length % GENRE_FUN.length] };
 export function PlaylistCover({ id, tracks, cover, small }: { id: string; tracks: Track[]; cover?: string; small?: boolean }) {
+  // A saved mix or radio keeps its made cover.
+  const made = useLibrary((l) => l.playlists.find((p) => p.id === id && p.made)), look = made && madeLook(made);
+  if (made && look && !cover) return made.made!.startsWith("radio:") ? <RadioCover r={{ name: made.name, colour: look.colour, tracks, by: look.by }} /> : <MixCover m={{ id: made.made!.slice(4), name: made.name, colour: look.colour, about: "", tracks: [] }} tracks={tracks} />;
   if (id === "liked")
     return (
       <div className={`grid size-full place-items-center ${LIKED}`}>
@@ -1501,7 +2081,8 @@ export function PlaylistPage({ id }: { id: string }) {
       radioItem(shown, from),
       { item: "Separator" as const },
       { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) },
-      { text: "Choose Cover Image…", icon: ImagePlus, action: chooseCover },
+      // A saved mix or radio is Mixtape's: its cover and name stay; Duplicate makes one of your own.
+      ...(playlist.made ? [] : [{ text: "Choose Cover Image…", icon: ImagePlus, action: chooseCover }]),
       ...(playlist?.cover ? [{ text: "Remove Cover Image", icon: ImageOff, action: () => warn("Remove the cover image?", "Remove", () => setCover(id)) }] : []),
       { item: "Separator" as const },
       {
@@ -1523,13 +2104,15 @@ export function PlaylistPage({ id }: { id: string }) {
           ]
         : []),
       { item: "Separator" as const },
-      { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${playlist?.name}”?`, "Delete", () => (back(), deletePlaylist(id))) },
+      playlist.made ? { text: "Remove from Library", icon: Trash2, action: () => warn(`Remove “${playlist.name}” from your Library?`, "Remove", () => (back(), deletePlaylist(id))) } : { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${playlist?.name}”?`, "Delete", () => (back(), deletePlaylist(id))) },
     ]);
 
   return (
+    <>
+    {playlist?.made?.startsWith("mix:") && <FollowMix id={id} mix={playlist.made.slice(4)} />}
     <Record
       cover={
-        playlist ? (
+        playlist && !playlist.made ? (
           <button onClick={chooseCover} aria-label="Choose Cover Image" title="Choose Cover Image" className="group/cover relative block size-full">
             <PlaylistCover id={id} tracks={tracks} cover={playlist.cover} />
             <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100">
@@ -1541,9 +2124,10 @@ export function PlaylistPage({ id }: { id: string }) {
         )
       }
       name={playlist?.name ?? "Liked Songs"}
-      title={playlist ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title">Liked Songs</h1>}
+      title={playlist && !playlist.made ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title">{playlist?.name ?? "Liked Songs"}</h1>}
+      who={playlist?.made && <ByMixtape />}
       about={
-        playlist && (
+        playlist && !playlist.made && (
           <input
             value={playlist.about ?? ""}
             onChange={(e) => describePlaylist(id, e.target.value)}
@@ -1555,13 +2139,13 @@ export function PlaylistPage({ id }: { id: string }) {
           />
         )
       }
-      meta={[folder?.name ?? (playlist ? (playlist.public && signedIn ? "Public Playlist" : "Playlist") : "Library"), count(tracks.length)].join(" · ")}
+      meta={playlist?.made ? <MadeFor tracks={tracks} /> : [folder?.name ?? (playlist ? (playlist.public && signedIn ? "Public Playlist" : "Playlist") : "Library"), count(tracks.length)].join(" · ")}
       tracks={shown}
       from={from}
       actions={
         <>
           <ShuffleButton from={from} icon={24} className={shuffleGhost} />
-          <DownloadButton id={from} about={() => ({ title: playlist?.name ?? "Liked Songs", thumb: playlist?.cover ?? tracks[0]?.thumb })} />
+          <DownloadButton id={from} about={() => ({ title: playlist?.name ?? "Liked Songs", thumb: playlist?.cover ?? tracks[0]?.thumb })} tracks={tracks} />
           <MoreButton menu={more} />
           {playlist && <input ref={file} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0]).then((c) => setCover(id, c), report), (e.target.value = ""))} />}
         </>
@@ -1579,12 +2163,12 @@ export function PlaylistPage({ id }: { id: string }) {
         shown.length ? (
           <TrackList
             tracks={shown}
-            playlist={playlist?.id}
+            playlist={playlist?.made ? undefined : playlist?.id} // a saved mix is Mixtape's: its songs aren't moved or removed
             origin={rows.map((r) => r.i)}
             from={from}
             added
             numbered
-            onMove={playlist && sort === "custom" && !query.trim() ? (a, b) => movePlaylistTrack(id, a, b) : undefined}
+            onMove={playlist && !playlist.made && sort === "custom" && !query.trim() ? (a, b) => movePlaylistTrack(id, a, b) : undefined}
           />
         ) : (
           <p className="px-3 py-8 text-muted">No songs match “{query.trim()}”.</p>
@@ -1593,6 +2177,7 @@ export function PlaylistPage({ id }: { id: string }) {
         <p className="px-3 text-muted">{playlist ? "Right-click any song and choose Add to Playlist." : "Tap the heart on any song and it lands here."}</p>
       )}
     </Record>
+    </>
   );
 }
 
@@ -1620,7 +2205,7 @@ export function SharedPage({ id }: { id: string }) {
   const [query, setQuery] = useState("");
   if (data === null) return <p className="px-8 pt-20 text-muted">This playlist isn’t shared any more.</p>;
   if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this playlist. Check your connection and try again.</p>;
-  if (!data) return <Skeleton className="h-[380px]" />;
+  if (!data) return <PageLoader />;
   const p = data.playlist;
   const owner = id.split("/")[0];
   const q = query.trim();
@@ -1665,24 +2250,29 @@ export function ProfilePage({ id }: { id: string }) {
   const mine = useAccount((s) => s.user?.id === id);
   const synced = useAccount((s) => (mine ? s.synced : 0)); // your own: as it is after each sync
   const { data, error } = useAsync(() => (canSignIn ? publicProfile(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online, synced]);
+  const pic = data?.profile.avatar, { data: hue } = useAsync(() => (pic ? hueOf(pic) : Promise.resolve(undefined)), [pic]);
   if (data === null) return <p className="px-8 pt-20 text-muted">There’s no Mixtape profile here any more.</p>;
   if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this profile. Check your connection and try again.</p>;
-  if (!data) return <Skeleton className="h-[300px]" />;
-  const name = data.profile.name || "Mixtape Listener";
+  if (!data) return <PageLoader />;
+  const name = data.profile.name || "Mixtape Listener", onBand = `${btn} bg-white/15 text-white hover:bg-white/25`;
+  // The picture's hue, deepened so white sits on it; no picture (or one that can't be read): the name's colour.
+  const band = hue ? `color-mix(in oklab, ${hue} 50%, #000)` : MAST[FUN[funAt(name)]];
   return (
-    <div className="animate-enter px-8 pt-20">
-      <div className="flex items-end gap-8">
-        <Avatar profile={data.profile} className="size-[clamp(120px,16cqw,200px)] text-7xl shadow-xl shadow-black/20" />
+    <div className="animate-enter">
+      {/* The board's masthead: a band in the name's colour, deepening to the bottom edge, where the page starts. */}
+      <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${band}, color-mix(in oklab, ${band} 62%, #000))` }}>
+        <Avatar profile={data.profile} className="size-[clamp(120px,16cqw,184px)] text-7xl shadow-[0_24px_48px_-16px_rgb(0_0_0/.55)]" />
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-muted">Profile</div>
+          <div className="text-sm font-semibold text-white/75">Profile</div>
           <h1 className={title(name)}>{name}</h1>
-          <div className="mt-2 text-muted">{data.profile.handle && <span className="font-semibold text-ink">@{data.profile.handle} · </span>}{plural(data.playlists.length, "public playlist")}</div>
+          <div className="mt-2 text-white/75">{data.profile.handle && <span className="font-semibold text-white">@{data.profile.handle} · </span>}{plural(data.playlists.length, "public playlist")}</div>
           <div className="mt-5 flex gap-2">
-            <button onClick={() => copyLink(profileLink(id))} className={quiet}><Link size={16} /> Copy Link</button>
-            {mine && <button onClick={() => (go("settings", true), useStore.setState({ pane: "account" }))} className={quiet}>Edit Profile</button>}
+            <button onClick={() => copyLink(profileLink(id))} className={onBand}><Link size={16} /> Copy Link</button>
+            {mine && <button onClick={() => (go("settings", true), useStore.setState({ pane: "account" }))} className={onBand}>Edit Profile</button>}
           </div>
         </div>
       </div>
+      <div className="px-8 pb-8">
       <Section title="Public Playlists">
         {data.playlists.length ? (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-6">
@@ -1701,6 +2291,7 @@ export function ProfilePage({ id }: { id: string }) {
           <p className="text-muted">{mine ? "Make a playlist public from its page: ••• then Copy Link." : "Nothing public yet."}</p>
         )}
       </Section>
+      </div>
     </div>
   );
 }
@@ -1807,7 +2398,7 @@ export function HistoryPage() {
     return out;
   }, [rows]);
   return (
-    <div className="animate-enter grid gap-6 p-8 [&>section]:mt-0">
+    <div className="animate-enter grid gap-6 px-8 pt-14 pb-8 [&>section]:mt-0">
       <div className="flex items-end justify-between gap-6">
         <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">History</h1>
         {rows.length > 0 && <button onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} className={`${soft} mb-2`}>Clear…</button>}
@@ -1959,15 +2550,15 @@ export function WrappedPage() {
 const Title = ({ t }: { t: Track }) => <>{useOriginals((s) => s[t.id]) || t.title}</>;
 
 // Songs in columns of four that scroll sideways, like a record shelf.
-function TrackGrid({ tracks, numbered }: { tracks: Track[]; numbered?: boolean }) {
+function TrackGrid({ tracks, numbered, wrap }: { tracks: Track[]; numbered?: boolean; wrap?: boolean | 2 }) {
   const current = useStore((s) => s.queue[s.index]), on = (t: Track) => !!current && sameSong(current, t);
   return (
-    <ol className="-mx-8 grid auto-cols-[clamp(260px,31%,360px)] grid-flow-col grid-rows-4 gap-x-3 overflow-x-auto px-6 pb-2 [scrollbar-width:none]">
+    <ol className={wrap ? `-mx-2 grid gap-x-3 ${wrap === 2 ? "grid-cols-[repeat(auto-fill,minmax(300px,1fr))]" : "grid-cols-3 @max-4xl:grid-cols-2"}` : "-mx-8 grid auto-cols-[clamp(260px,31%,360px)] grid-flow-col grid-rows-4 gap-x-3 overflow-x-auto px-6 pb-2 [scrollbar-width:none]"}>
       {tracks.map((t, i) => (
-        <li key={t.id + i} {...warmSong(t)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className="group relative flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-ink/[0.04]">
+        <li key={t.id + i} {...warmSong(t)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className={`group relative flex items-center gap-3 rounded-xl transition-colors hover:bg-ink/[0.04] ${wrap === 2 ? "px-2 py-1" : "p-2"}`}>
           <button onClick={() => play(tracks, i)} aria-label={`Play ${t.title}`} className="hit" />
           {numbered && <span className="w-7 shrink-0 text-center text-xl font-extrabold tracking-tight text-muted tabular-nums">{i + 1}</span>}
-          <div className="pointer-events-none relative size-14 shrink-0 overflow-hidden rounded-lg bg-disc">
+          <div className={`pointer-events-none relative shrink-0 overflow-hidden rounded-lg bg-disc ${wrap === 2 ? "size-11" : "size-14"}`}>
             <img src={art(t.thumb, 120)} alt="" loading="lazy" className="size-full object-cover" />
             <div className={`absolute inset-0 grid place-items-center bg-black/35 text-white transition-opacity duration-150 ${on(t) ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}>
               {on(t) ? <AudioLines size={18} /> : <Play size={16} className="fill-current" />}
@@ -1977,7 +2568,7 @@ function TrackGrid({ tracks, numbered }: { tracks: Track[]; numbered?: boolean }
             <div className={`truncate font-semibold ${on(t) ? "text-accent" : ""}`}><SongName t={t} /></div>
             <div className="truncate text-sm text-muted">
               {t.rec && <Sparkle size={14} aria-label="Recommended" className="mr-1.5 inline -translate-y-px fill-accent text-accent drop-shadow-[0_0_4px_var(--color-accent)]" />}
-              {t.explicit && <Explicit />}
+              <Badges t={t} />
               <Artists list={t.artists} />
             </div>
           </div>
@@ -2068,7 +2659,12 @@ function Banner({ src }: { src: string }) {
     ro.observe(img);
     return () => { img.removeEventListener("load", fit); ro.disconnect(); };
   }, [src]);
-  return <img ref={ref} src={art(src, 2160, 900)} alt="" className="art-banner absolute inset-0 size-full object-cover object-[50%_25%] [mask-image:linear-gradient(to_bottom,black_45%,transparent)]" />;
+  return (
+    <>
+      <div aria-hidden className="art-bleed" style={{ backgroundImage: `url("${art(src, 2160, 900)}")` }} />
+      <img ref={ref} src={art(src, 2160, 900)} alt="" className="art-banner absolute inset-0 size-full object-cover object-[50%_25%] [mask-image:linear-gradient(to_bottom,black_45%,transparent)]" />
+    </>
+  );
 }
 
 export function Artist({ id: linked, by }: { id: string; by?: string }) {
@@ -2082,9 +2678,11 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const { data: page, error } = useAsync(() => (id ? loadArtist(id, by ?? kept?.name).page : undefined), [id]);
   const { data: titled } = useAsync(() => (id ? loadArtist(id, by ?? kept?.name).full : undefined), [id]);
   const { data: covered } = useAsync(() => (id ? loadArtist(id, by ?? kept?.name).covered.then((p) => (idbPut(key, { ...p, id }).catch(() => {}), p)) : undefined), [id]);
-  // A kept copy has covers, so it stays until the fresh one has them too.
-  const full = covered ?? (kept ? undefined : titled);
-  const data = full ?? kept ?? page;
+  // A kept copy has covers, so it stays until the fresh one has them too. Its songs stay for this visit (no swap under you); the fresh ones are saved for the next.
+  const full = covered && kept?.songs.length ? { ...covered, songs: kept.songs } : covered ?? (kept ? undefined : titled);
+  // The name the artist goes by now, once Apple says so (yt.ts checkNames), even on a page already drawn.
+  const shown = full ?? kept ?? page, now = useNames((n) => shown && n[shown.name]);
+  const data = shown && now ? { ...shown, name: now } : shown;
   const [all, setAll] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const head = useRef<HTMLHeadingElement>(null);
@@ -2110,9 +2708,10 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   // Your own files credited to them: edits, remixes, songs that aren't on YouTube.
   const files = useLocalTracks();
   const yours = data ? files.filter((t) => t.artists.some((a) => a.name.toLowerCase() === data.name.toLowerCase())) : [];
+  const liked = useLikedBy(data?.name);
   if (lost && !id) return <p title={lost} className="px-8 pt-20 text-muted">Couldn’t find {by} on YouTube Music.</p>;
   if (error && !data) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t load this artist. Go back and try again.</p>;
-  if (!data) return <Skeleton className="h-[min(60vh,540px)]" />;
+  if (!data) return <PageLoader />;
   const me = { id: followed?.id ?? id, name: data.name };
   const from = libraryKey("artist", me.id);
 
@@ -2142,6 +2741,10 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
             )}
             <h1 ref={head} className="art-name">{data.name}</h1>
             {(data.listeners || data.subscribers) && <p className="sys text-[14px] font-medium tabular-nums text-ink/80">{[data.listeners && `${data.listeners} monthly listeners`, data.subscribers && `${data.subscribers} subscribers`].filter(Boolean).join(" · ")}</p>}
+            {/* Old Mixtape's line under the name: a heart and how many of their songs you've liked, opening them. */}
+            <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true })} disabled={!liked.length} className={`press flex w-fit items-center gap-1.5 text-[14px] font-semibold ${liked.length ? "text-ink/95" : "text-ink/70"}`}>
+              <Heart size={14} aria-hidden className="fill-current" /> {liked.length ? `${liked.length} liked song${liked.length === 1 ? "" : "s"}` : "No liked songs yet"}{liked.length > 0 && <ChevronRight size={12} aria-hidden strokeWidth={3} />}
+            </button>
           </div>
           <div className="flex items-center gap-1">
             <PlayButton tracks={data.songs} from={from} />
@@ -2149,7 +2752,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
               {followed ? <UserCheck size={24} /> : <UserPlus size={24} />} {followed ? "Following" : "Follow"}
             </button>
             <ShuffleButton from={from} icon={24} className={`shrink-0 ${shuffleGhost}`} />
-            <button onClick={() => radioFrom(data.songs, from)} disabled={!data.songs.length} aria-label="Artist Radio" title="Artist Radio" className={ghost}>
+            <button onClick={() => tuneIn(data.name, data.songs, me, true)} disabled={!data.songs.length} aria-label="Artist Radio" title="Artist Radio" className={ghost}>
               <Radio size={24} />
             </button>
             <MoreButton menu={() => popup([...(followed ? [{ text: useLibrary.getState().pinned.includes(from) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(from) ? PinOff : Pin, action: () => togglePin(from) }] : []), { text: blocked ? "Allow This Artist" : "Don’t Play This Artist", icon: blocked ? CircleCheck : Ban, action: () => toggleBlock(blocked ?? me) }])} />
@@ -2168,6 +2771,18 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
       </header>
 
       <div className="px-8 pb-10">
+        {/* Two takes on the same thing, side by side for now: old Mixtape's line above opens its Liked Songs page, and Spotify's card opens a playlist-style one. */}
+        {liked.length > 0 && (
+          <Section title="You Liked">
+            <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner })} className="press group flex items-center gap-5 text-left">
+              <span className="relative size-28 shrink-0">
+                <img src={data.banner ?? art(liked[0].thumb, 240)} alt="" className="size-full rounded-full object-cover transition-[filter] group-hover:brightness-90" />
+                <span className="absolute right-0.5 bottom-0.5 grid size-8 place-items-center rounded-full bg-paper"><Heart size={18} aria-hidden className="fill-accent text-accent" /></span>
+              </span>
+              <span className="grid gap-1"><b className="text-[17px] font-bold">{count(liked.length)}</b><span className="text-[14px] text-muted">By {data.name}</span></span>
+            </button>
+          </Section>
+        )}
         {yours.length > 0 && (
           <Section title="In Your Files">
             <TrackList tracks={yours} header={false} from="local" />
@@ -2217,6 +2832,52 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
 }
 
 // The page behind an artist's Albums or Singles "More": all of them.
+// Songs by an artist you've liked, most recently liked first (likes are added to the front).
+const useLikedBy = (name = "") => {
+  const liked = useLibrary((s) => s.liked), n = name.toLowerCase();
+  return useMemo(() => (n ? liked.filter((t) => t.artists.some((a) => a.name.toLowerCase() === n)) : []), [liked, n]);
+};
+export function LikedByPage({ artist, thumb, old }: { artist: string; thumb?: string; old?: boolean }) {
+  const tracks = useLikedBy(artist), from = libraryKey("liked");
+  // As old Mixtape's "Liked Songs by <artist>": their photo in a circle with a heart, then the name, count and Play.
+  if (old) return (
+    <div className="flex animate-enter flex-col gap-6 px-8 pt-20 pb-10">
+      <header className="flex items-center gap-[18px]">
+        <span className="relative size-[120px] shrink-0">
+          {thumb || tracks[0] ? <img src={thumb ?? art(tracks[0].thumb, 240)} alt="" className="size-full rounded-full object-cover" /> : <span className="grid size-full place-items-center rounded-full bg-disc"><User size={36} className="text-muted" /></span>}
+          <span className="absolute right-0 bottom-0 grid place-items-center rounded-full bg-paper p-1.5"><Heart size={18} aria-hidden className="fill-accent text-accent" /></span>
+        </span>
+        <div className="flex flex-col items-start gap-2">
+          <span className="text-[12px] font-semibold text-muted">Liked Songs</span>
+          <h1 className="line-clamp-2 text-[28px] leading-tight font-bold">By {artist}</h1>
+          <span className="text-[12px] text-muted">{count(tracks.length)}</span>
+          {tracks.length > 0 && (
+            <button onClick={() => play(tracks, 0, from)} className="press mt-0.5 flex items-center gap-1.5 rounded-full bg-accent px-5 py-[9px] text-[13px] font-bold text-on-colour">
+              <Play size={13} aria-hidden className="fill-current" /> Play
+            </button>
+          )}
+        </div>
+      </header>
+      {tracks.length ? <TrackList tracks={tracks} from={from} header={false} /> : <p className="text-muted">You haven’t liked any songs by {artist} yet.</p>}
+    </div>
+  );
+  return (
+    <Record
+      cover={<img src={thumb ?? art(tracks[0]?.thumb, 400)} alt="" className="size-full object-cover" />}
+      name="You Liked"
+      title={<h1 className="rec-title">You Liked</h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Every song by {artist} you’ve liked.</p>}
+      who={<button onClick={() => open({ name: "artist", id: "", by: artist })} className="truncate hover:underline">{artist}</button>}
+      meta={count(tracks.length)}
+      tracks={tracks}
+      from={from}
+      actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><MoreButton menu={() => popup([radioItem(tracks, from)])} /></>}
+    >
+      {tracks.length ? <TrackList tracks={tracks} from={from} numbered /> : <p className="px-3 text-muted">Songs by {artist} you like show up here.</p>}
+    </Record>
+  );
+}
+
 export function DiscographyPage({ id, params, artist }: { id: string; params?: string; artist?: string }) {
   const { data, error } = useAsync(() => discography(id, params), [id, params]);
   return (
@@ -2236,26 +2897,77 @@ const countryName = (code: string) => (code === "ZZ" ? "Global" : (region.of(cod
 
 export function ChartsPage() {
   const country = useSettings((s) => s.country);
-  const { data, error } = useAsync(() => charts(country), [country]);
+  const { data, error, loading } = useAsync(() => chartsFor(country), [country]);
   return (
     <div className="animate-enter px-8 pt-14">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-display">Charts</h1>
-        <Picker label="Country" value={country} options={(COUNTRIES.includes(country) ? COUNTRIES : [country, ...COUNTRIES]).map((c) => [c, countryName(c)] as const)} onPick={(country) => useSettings.setState({ country })} className={pill} />
+        {/* The last country's charts stay, faded, under a loader until the new ones come. */}
+        <div className="flex items-center gap-3">{loading && data && <Loader />}<Picker label="Country" value={country} options={(COUNTRIES.includes(country) ? COUNTRIES : [country, ...COUNTRIES]).map((c) => [c, countryName(c)] as const)} onPick={(country) => useSettings.setState({ country })} className={pill} /></div>
       </div>
       {error ? (
         <p title={error} className="mt-8 text-muted">Couldn’t load the charts. Check your connection and try again.</p>
       ) : !data ? (
         <Skeleton className="mt-10 h-64 rounded-2xl" />
       ) : (
-        data.map((shelf) => (
+        <div className={`transition-opacity duration-200 ${loading ? "pointer-events-none opacity-40" : ""}`}>{data.map((shelf) => (
           <Section key={shelf.title} title={shelf.title}>
             {shelf.tracks.length > 0 && <TrackGrid tracks={shelf.tracks} numbered />}
             {shelf.albums.length > 0 && <Albums items={shelf.albums} />}
             {shelf.artists?.length ? <ArtistCards items={shelf.artists} /> : null}
           </Section>
-        ))
+        ))}</div>
       )}
+    </div>
+  );
+}
+
+// A genre's page, from YouTube Music's own one: its songs, playlists and albums under a hero in its tile's colour,
+// with three of its covers fanned out as on the tile, and its popular artists from Deezer's chart (as old Mixtape's).
+// Its songs save as a playlist that remembers the genre, like a mix.
+const genresKept: Record<string, ReturnType<typeof genrePage>> = {};
+export function GenrePage({ id }: { id: string }) {
+  const { data, error } = useAsync(() => (genresKept[id] ??= genrePage(id).catch((e) => (delete genresKept[id], Promise.reject(e)))), [id]);
+  const artists = useAsync(() => genreArtists(id).catch(() => []), [id]).data ?? [];
+  const i = genres.findIndex(([g]) => g === id), colour = GENRE_FUN[i] ?? "sky", from = `genre:${id}`, songs = data?.find((s) => s.tracks.length)?.tracks ?? [];
+  const fan = [...new Set(songs.map((t) => t.thumb).filter(Boolean))].slice(0, 3).reverse(), saved = useLibrary((l) => l.genres.some((g) => g.id === id));
+  return (
+    <div className="animate-enter">
+      <div style={{ background: `linear-gradient(var(--color-${colour}), transparent)` }} className="relative overflow-hidden px-8 pt-24 pb-8">
+        {/* Kept inside the header, tilt and all: the covers are 70% of its height, between its top and bottom margins. */}
+        <div className="pointer-events-none absolute top-14 right-[5%] bottom-12 w-[34%] @max-[760px]:hidden">
+          {fan.map((src, n) => (
+            <img key={src} src={art(src, 400)} alt="" style={{ rotate: `${[14, -6, 4][n]}deg`, translate: `${[-62, -30, 0][n]}% ${[10, 4, 0][n]}%`, background: `var(--color-${GENRE_FUN[(i + 3) % GENRE_FUN.length]})` }} className="absolute top-[12%] right-0 aspect-square h-[70%] rounded-xl object-cover shadow-[0_18px_40px_-12px_rgb(0_0_0/0.55)]" />
+          ))}
+        </div>
+        <div className="relative">
+          <h1 className="text-[clamp(56px,9cqw,120px)] leading-[0.9] font-extrabold tracking-[-0.045em]">{id}</h1>
+          {artists.length > 2 && <p className="mt-4 max-w-[46ch] text-[15px] font-medium text-ink/80">{artists.slice(0, 3).map((a) => a.name).join(", ")} and more</p>}
+          {!(data && !songs.length) && (
+            <div className="mt-7 flex items-center gap-1">
+              <PlayButton tracks={songs} from={from} />
+              <ShuffleButton from={from} icon={24} className={shuffleGhost} />
+              <button onClick={() => toggleGenre(id)} aria-pressed={saved} aria-label={saved ? "Remove from Library" : "Save to Library"} title={saved ? "Remove from Library" : "Save to Library"} className={ghost}>
+                <Ring on={saved}>{saved ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
+              </button>
+              <MoreButton menu={() => popup([{ text: "Play Next", icon: ListStart, action: () => enqueue(songs, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(songs, false) }, radioItem(songs, from), saved ? { text: "Remove from Library", icon: CircleMinus, action: () => toggleGenre(id) } : { text: "Save to Library", icon: CirclePlus, action: () => toggleGenre(id) }])} />
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="px-8">
+        {error ? <p title={error} className="mt-4 text-muted">Couldn’t load {id}. Check your connection and try again.</p>
+          : !data ? <Skeleton className="mt-4 h-64 rounded-2xl" />
+          : !data.length ? <p className="mt-4 text-muted">YouTube Music has no page for {id} right now.</p>
+          : data.flatMap((shelf, n) => [
+            <Section key={shelf.title} title={shelf.title}>
+              {shelf.tracks.length > 0 && <TrackGrid tracks={shelf.tracks} />}
+              {shelf.albums.length > 0 && <Albums items={shelf.albums} />}
+            </Section>,
+            // Popular artists come after the songs, as on an artist's page.
+            n === 0 && artists.length >= 4 && <Section key="artists" title="Popular Artists"><ArtistCards items={artists.map((a) => ({ id: "", ...a }))} /></Section>,
+          ])}
+      </div>
     </div>
   );
 }
@@ -2326,6 +3038,7 @@ export function NowPlaying() {
   return (
     <div
       inert={!open}
+      data-sheet
       role="dialog"
       aria-modal="true"
       aria-label={big ? "Lyrics" : "Now Playing"}
@@ -2367,7 +3080,7 @@ export function NowPlaying() {
             {track ? (
               <>
                 <img src={art(track.thumb, 1000)} alt="" className="aspect-square w-full max-w-[min(100%,50vh)] rounded-2xl object-cover shadow-2xl shadow-black/25" />
-                <h1 className={`mt-10 leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(40px,5vw,72px)]" : "text-[clamp(30px,3.4vw,48px)]"}`}>{track.album || track.albumId ? <button onClick={() => goToAlbum(track)} className="text-left hover:underline">{track.title}</button> : track.title}</h1>
+                <h1 className={`mt-10 leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(40px,5vw,72px)]" : "text-[clamp(30px,3.4vw,48px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="text-left hover:underline">{track.title}</button> : track.title}</h1>
                 <div className="mt-3 truncate text-xl text-white/75">
                   <Artists list={track.artists} />
                 </div>
@@ -2493,7 +3206,7 @@ function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }
           <button onClick={() => nudgeLyrics(track, -0.25)} aria-label="Lyrics Earlier" title="Lyrics Earlier" className="press grid size-8 place-items-center rounded-full hover:bg-white/15">
             <Minus size={14} />
           </button>
-          <button onClick={(e) => setTiming(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Timing" title="Lyrics Timing" className="min-w-10 tabular-nums">
+          <button onClick={(e) => setTiming(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Timing" title="Lyrics Timing (double-click to reset)" className="min-w-10 tabular-nums">
             {by ? `${by > 0 ? "+" : ""}${by.toFixed(2)}s` : "0s"}
           </button>
           <button onClick={() => nudgeLyrics(track, 0.25)} aria-label="Lyrics Later" title="Lyrics Later" className="press grid size-8 place-items-center rounded-full hover:bg-white/15">
@@ -2501,7 +3214,7 @@ function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }
           </button>
         </span>
       )}
-      {timing && <BarPanel label="Lyrics Timing" at={timing} onClose={() => setTiming(undefined)}><TimingPanel track={track} /></BarPanel>}
+      {timing && <BarPanel label="Lyrics Timing" at={timing} onClose={() => setTiming(undefined)} again={() => nudgeLyrics(track, null)}><TimingPanel track={track} /></BarPanel>}
       {!track.file && <button onClick={(e) => setFrom(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Source" title="Lyrics Source" className={round}><BookText size={15} /></button>}
       {from && <BarPanel label="Lyrics Source" at={from} onClose={() => setFrom(undefined)}><SourcePanel track={track} lyrics={lyrics} /></BarPanel>}
       <button onClick={() => editLyrics(track)} aria-label="Edit Lyrics" title="Edit Lyrics" className={round}>
@@ -2509,7 +3222,7 @@ function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }
       </button>
       {lyrics?.lines.some((l) => l.text) && (
         <button onClick={() => makeCard(track)} aria-label="Lyric Card" title="Lyric Card" className={round}>
-          <Quote size={14} className="fill-current" />
+          <Share size={15} />
         </button>
       )}
     </>
@@ -2888,6 +3601,9 @@ function cascade(root: HTMLElement, el: HTMLElement | null, ref: number, m: Moti
 // One style for every modal: a card over a dimmed window. A click outside or Esc closes it, and it keeps
 // the keyboard to itself, so app shortcuts (⌘S is Shuffle) don't fire while you type in it.
 function Modal({ label, onClose, className, children }: { label: string; onClose: () => void; className: string; children: ReactNode }) {
+  // Esc closes it even when focus sits outside it (the page behind keeps focus after a click opens it), and marks
+  // the press as used, so the app's Esc (close the lyrics) skips it even when it runs after this one has closed.
+  useEffect(() => { const esc = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && (e.preventDefault(), onClose()); addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, [onClose]);
   return createPortal(
     <div onPointerDown={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-6 backdrop-blur-[2px]">
       <div
@@ -3000,38 +3716,42 @@ function Passed() {
   );
 }
 
-// What's in a new version (its release notes, from the tag's message in release.yml), before you update.
-// Laid out like Sparkle's update window. Cancel keeps the note at the top of the window; Remind Me Later
-// hides it till the next launch.
+// What's in a new version (its release notes, from the tag's message in release.yml), as the Design Language's
+// sheet: a lilac band with the logo whole on its right, then the changes. Later keeps the note at the top of
+// the window till the next launch.
 const bullet = /^[-*•]\s+/;
 function UpdateNotes() {
   const update = useStore((s) => s.update);
   if (!update?.run && !update?.done) return null;
   const run = update.run, lines = (update.notes ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
   const changes = lines.some((l) => bullet.test(l)) ? lines.filter((l) => bullet.test(l)).map((l) => l.replace(bullet, "")) : lines; // the tag's "Patch notes" title line repeats the heading
+  const done = () => useStore.setState({ dialog: undefined, update: undefined });
   return (
-    <Modal label={`Mixtape ${update.version}`} onClose={closeDialog} className="w-[540px] rounded-xl! p-5">
-      <div className="flex min-h-0 gap-4">
-        <img src={appIcon} alt="" className="size-14 shrink-0 rounded-[12px]" />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <p className="text-[15px] font-semibold">{run ? `Mixtape ${update.version} is out` : `What's new in Mixtape ${update.version}`}</p>
-          <p className="mt-0.5 text-[13px] text-muted">{run ? `You have ${version}.` : "It went in as you quit."}</p>
-          <ul className="mt-4 min-h-0 list-disc overflow-y-auto rounded-md border border-ink/10 py-3 pr-4 pl-8 text-sm leading-relaxed">
-            {changes.map((c, i) => <li key={i}>{c}</li>)}
-          </ul>
-          {/* Squared-off like the note at the top of the window (App.tsx UpdateNotice), not the app's round pills. */}
-          <div className="mt-5 flex items-center gap-2 text-[15px] font-semibold">
-            {run ? <>
-            <button onClick={closeDialog} className="press h-9 rounded-lg bg-ink/[0.07] px-4 hover:bg-ink/[0.12]">Cancel</button>
-            <button onClick={() => useStore.setState({ dialog: undefined, update: undefined })} className="press ml-auto h-9 rounded-lg bg-ink/[0.07] px-4 hover:bg-ink/[0.12]">Remind Me Later</button>
-            <button autoFocus onClick={() => (closeDialog(), run())} className="press h-9 rounded-lg bg-accent px-4 text-paper">Update</button>
-            </> : <button autoFocus onClick={() => useStore.setState({ dialog: undefined, update: undefined })} className="press ml-auto h-9 rounded-lg bg-accent px-4 text-paper">Done</button>}
-          </div>
+    <Modal label={`Mixtape ${update.version}`} onClose={closeDialog} className="w-[420px]">
+      <Band colour="lilac" className="h-[132px] px-5 py-[18px]">
+        <b className="block max-w-[9ch] text-[34px] leading-[0.95] font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">What’s new in {update.version.split(".").slice(0, 2).join(".")}</b>
+      </Band>
+      <div className="grid min-h-0 gap-5 px-5 pt-[18px] pb-5 text-[14px]">
+        <ul className="grid min-h-0 list-disc gap-1.5 overflow-y-auto pl-[18px] text-muted">{changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
+        <div className="flex justify-end gap-2">
+          {run ? <>
+          <button onClick={done} className={`${btn} text-muted hover:text-ink`}>Later</button>
+          <button autoFocus onClick={() => (closeDialog(), run())} className={solid}>Restart to Update</button>
+          </> : <button autoFocus onClick={done} className={solid}>Done</button>}
         </div>
       </div>
     </Modal>
   );
 }
+
+// The Design Language's inverted waveform: a palette colour with the logo whole on its right, no bar touching an
+// edge, and the words at the bottom left. The logo goes when it's too narrow to fit beside them.
+export const Band = ({ colour, className = "", children }: { colour: string; className?: string; children: ReactNode }) => (
+  <div style={{ background: `var(--color-${colour})` }} className={`@container relative grid shrink-0 content-end overflow-hidden text-on-colour ${className}`}>
+    <svg viewBox="0 0 100 100" aria-hidden className="absolute top-1/2 right-0 aspect-square h-[110%] -translate-y-1/2 fill-current @max-[300px]:hidden"><path d={BARS} /></svg>
+    <div className="relative">{children}</div>
+  </div>
+);
 
 // A playlist or album from another app, by its link (import.ts importLink). Pasting one anywhere does the same.
 function LinkImport() {
@@ -3470,12 +4190,23 @@ async function drawCard(c: HTMLCanvasElement, t: Track, texts: string[], backdro
   ctx.fillStyle = light ? "#f5f5f7" : backdrop === "Dark" ? "#121214" : vivid;
   ctx.fillRect(0, 0, W, H);
   if (backdrop === "Artwork" && cover) {
-    const tiny = document.createElement("canvas");
-    tiny.width = 12;
-    tiny.height = 15;
-    tiny.getContext("2d")!.drawImage(cover, 0, 0, 12, 15);
+    // The cover shrunk to 64×80 and blurred there (three box blurs make a Gaussian), then grown to fill the card.
+    // Blurring before growing keeps it smooth; growing a tiny cover alone leaves blotches, and WebKit's canvas has no filter.
+    const small = document.createElement("canvas"), g = small.getContext("2d")!, w = (small.width = 64), h = (small.height = 80);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(cover, -8, -10, w + 16, h + 20);
+    const img = g.getImageData(0, 0, w, h), px = img.data, r = 6, tmp = new Float32Array(px.length);
+    const pass = (from: ArrayLike<number>, to: Float32Array | Uint8ClampedArray, along: number, across: number, step: number, stride: number) => {
+      for (let a = 0; a < across; a++) for (let c = 0; c < 4; c++) for (let i = 0; i < along; i++) {
+        let sum = 0;
+        for (let k = -r; k <= r; k++) sum += from[a * stride + Math.min(along - 1, Math.max(0, i + k)) * step + c];
+        to[a * stride + i * step + c] = sum / (2 * r + 1);
+      }
+    };
+    for (let n = 0; n < 3; n++) pass(px, tmp, w, h, 4, w * 4), pass(tmp, px, h, w, w * 4, 4);
+    g.putImageData(img, 0, 0);
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(tiny, 0, 0, W, H);
+    ctx.drawImage(small, 0, 0, W, H);
     ctx.fillStyle = "rgb(0 0 0 / 0.38)";
     ctx.fillRect(0, 0, W, H);
   }
@@ -3570,7 +4301,7 @@ const PANES: { id: string; tint: string; label: string; icon: LucideIcon; about:
   { id: "library", tint: "sky", label: "Library", icon: ListMusic, about: "Importing, exporting and what you’ve hidden.", find: "import export restore spotify csv local files folders hidden blocked artists", view: LibraryPane },
   { id: "storage", tint: "cobalt", label: "Storage", icon: HardDrive, about: "What’s kept on this computer, and the room it takes.", find: "cache downloads offline space clear lyrics size disk", view: Storage },
   { id: "privacy", tint: "bubblegum", label: "Privacy", icon: Shield, about: "Your listening history, and what’s kept.", find: "private session history wrapped clear crash reports", view: Privacy },
-  { id: "linked", tint: "lime", label: "Linked Accounts", icon: Link2, about: "Scrobbling and your Discord status.", find: "last.fm lastfm listenbrainz discord scrobble", view: LinkedAccountsPane },
+  { id: "linked", tint: "lime", label: "Linked Accounts", icon: Link2, about: "Spotify, scrobbling and your Discord status.", find: "spotify sync plays history last.fm lastfm listenbrainz discord scrobble", view: LinkedAccountsPane },
   ...(canHaveFiles ? [{ id: "startup", tint: "butter", label: "Startup", icon: Power, about: "Opening at login, the tray and the menu bar.", find: "login tray menu bar background close", view: Startup }] : []),
   { id: "shortcuts", tint: "tomato", label: "Shortcuts", icon: Command, about: "Keyboard shortcuts, and changing them.", find: "keys keyboard hotkeys", view: Shortcuts },
   { id: "about", tint: "", label: "About", icon: Info, about: "The version, and what it’s built on.", find: "version licences licenses welcome github updates", view: About },
@@ -3613,7 +4344,7 @@ export function Settings() {
   );
   return (
     <div className="absolute inset-0 flex animate-enter">
-      <nav aria-label="Settings" className="flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-ink/[0.08] p-3 pt-8 @max-2xl:w-48">
+      <nav aria-label="Settings" className="flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-ink/[0.08] p-3 pt-16 @max-2xl:w-48">
         <label className="mb-2 flex h-8 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] px-2.5 text-muted transition-colors hover:bg-ink/[0.1] focus-within:bg-ink/[0.1]">
           <SearchIcon size={14} aria-hidden />
           <input
@@ -3666,6 +4397,31 @@ const card = "dark relative mb-[22px] overflow-hidden rounded-[18px] bg-[#0b0b0c
 const cardFade = <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-r from-[#0b0b0c] from-30% via-[#0b0b0c]/80 via-55% to-[#0b0b0c]/10" />;
 
 // Your account: who you are, sync, what's public. Without one, signing in.
+// Signing out asks first when changes haven't synced yet, since signing out clears them.
+const leave = () => void unsynced().then((left) => (left ? warn("Sign out before your changes sync?", "Sign Out", () => void signOut().catch(report), `Your latest changes haven’t reached your account${navigator.onLine ? "" : " because you’re offline"}. Signing out clears them from ${inApp ? "this computer" : "this browser"}.`) : signOut())).catch(report);
+const toAccount = () => (go("settings", true), useStore.setState({ pane: "account" }));
+// Your picture at the top right of every page, as Spotify's: your profile, account, Settings and signing out.
+export function ProfileButton() {
+  const profile = useAccount((s) => s.profile), me = useAccount((s) => s.user?.id);
+  const email = useAccount((s) => s.user?.email);
+  // Who you are on top, opening your profile (your @, or your email until you pick one), then your pages, then Sign Out on its own, each group set apart by a line.
+  const who = (
+    <div className="flex max-w-56 items-center gap-3">
+      <Avatar profile={profile} className="size-10 text-[15px]" />
+      <div className="min-w-0">
+        <div className="truncate font-semibold">{profile?.name || "Your Account"}</div>
+        {(profile?.handle || email) && <div className="truncate text-[13px] text-muted">{profile?.handle ? `@${profile.handle}` : email}</div>}
+      </div>
+    </div>
+  );
+  const line = { item: "Separator" as const };
+  const menu = (e: React.MouseEvent<HTMLElement>) => pick(me ? [{ item: "Header", node: who, action: () => open({ name: "profile", id: me }) }, line, { text: "Account", icon: UserCog, action: toAccount }, { text: "Settings", icon: SettingsIcon, action: () => go("settings") }, line, { text: "Sign Out", icon: LogOut, action: leave }] : [{ text: "Sign In…", icon: LogIn, action: toAccount }, line, { text: "Settings", icon: SettingsIcon, action: () => go("settings") }], e.currentTarget, true);
+  return (
+    <button onClick={menu} aria-label={profile?.name ? `${profile.name}: Profile and Account` : "Profile and Account"} title={profile?.name || "Account"} className="press grid size-10 place-items-center rounded-full bg-black/60 backdrop-blur-md transition-colors hover:bg-black/75">
+      {me ? <Avatar profile={profile} className="size-[34px] text-[14px]" /> : <UserRound size={20} className="text-white" />}
+    </button>
+  );
+}
 function AccountPane() {
   const { user, profile, state, synced, error } = useAccount();
   const online = useOnline();
@@ -3693,7 +4449,6 @@ function AccountPane() {
     );
   const status = !online ? "You’re offline. Changes sync when you’re back." : state === "syncing" ? "Syncing…" : state === "error" ? `Couldn’t sync: ${error}` : synced ? `Up to date. Last synced ${ago(synced).toLowerCase()}` : "Not synced yet";
   const dot = !online ? "bg-muted" : state === "syncing" ? "animate-pulse bg-accent" : state === "error" ? "bg-tomato-ink" : "bg-[#30d158]";
-  const leave = () => void unsynced().then((left) => (left ? warn("Sign out before your changes sync?", "Sign Out", () => void signOut().catch(report), `Your latest changes haven’t reached your account${navigator.onLine ? "" : " because you’re offline"}. Signing out clears them from ${inApp ? "this computer" : "this browser"}.`) : signOut())).catch(report);
   const shared = playlists.filter((p) => p.public).length;
   return (
     <>
@@ -3857,9 +4612,13 @@ function HandleRow() {
   );
 }
 
-// Scrobbling to Last.fm (sign in on its site, then come back) or ListenBrainz (paste a token), and Discord.
+// Every service you sign in to: Spotify (import and plays into History), scrobbling to Last.fm (sign in on its
+// site, then come back) or ListenBrainz (paste a token), and Discord. Apple Music, YouTube Music and Deezer
+// import from a link or a CSV, with no sign-in, so they stay in Settings → Library.
 function LinkedAccountsPane() {
-  const { listenBrainzToken, lastfmSessionKey, lastfmUsername, discordRpc } = useSettings();
+  const { listenBrainzToken, lastfmSessionKey, lastfmUsername, discordRpc, history } = useSettings();
+  const sp = useSpotify(), [spBusy, setSpBusy] = useState(false);
+  const spSignIn = () => (setSpBusy(true), connect().catch(report).finally(() => setSpBusy(false)));
   const set = useSettings.setState;
   const [token, setToken] = useState("");
   const [lastfm, setLastfm] = useState<{ token?: string; busy?: boolean; error?: string }>({});
@@ -3870,6 +4629,19 @@ function LinkedAccountsPane() {
   const linkBrainz = () => token && (set({ listenBrainzToken: token }), setToken(""), notify({ text: "Connected to ListenBrainz" }));
   return (
     <>
+      <Group title="Spotify" footer={sp.name ? "Signing out stops your plays coming in on every device. Nothing changes on Spotify." : "Sign in to import your library and bring your Spotify plays into History."}>
+        <Row icon={Music} label="Account" detail={sp.name ? `Signed in as ${sp.name}` : "Not connected"}>
+          {sp.name ? (
+            <>
+              <button onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} className={inline}>Import…</button>
+              <button onClick={disconnect} className={inline}>Sign Out</button>
+            </>
+          ) : (
+            <button onClick={spSignIn} disabled={spBusy} className={inline}>{spBusy ? "Waiting for Spotify…" : "Connect…"}</button>
+          )}
+        </Row>
+        {sp.name && <Toggle icon={HistoryIcon} label="Bring Plays Into History" detail={history ? "What you play on Spotify shows up in History" : "History is off in Settings"} on={!sp.paused} onChange={syncPlays} />}
+      </Group>
       <Group title="Last.fm" footer="Connect your Last.fm account to scrobble what you play.">
         <Row icon={Radio} label="Account" detail={lastfmSessionKey ? `Scrobbling as ${lastfmUsername}` : lastfm.error ?? (lastfm.token ? "Allow Mixtape in your browser, then come back and click Done" : "Not connected")}>
           {lastfmSessionKey ? (
@@ -4218,16 +4990,18 @@ function Switch({ label, on, onChange }: { label: string; on: boolean; onChange:
 
 // A panel that opens from a button (Sound, Speed, lyrics timing), centred on it as far as the window allows,
 // and never over the player bar. A click outside or Esc closes it.
-export function BarPanel({ label, at, onClose, children }: { label: string; at: DOMRect; onClose: () => void; children: ReactNode }) {
+// again: a second click on its button straight after opening it (a double-click), which closes it again.
+export function BarPanel({ label, at, onClose, again, children }: { label: string; at: DOMRect; onClose: () => void; again?: () => void; children: ReactNode }) {
+  const opened = useRef(performance.now());
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && (e.preventDefault(), onClose());
     addEventListener("keydown", esc);
     return () => removeEventListener("keydown", esc);
   }, [onClose]);
   // Above the button, or below it when it sits near the top of the window (the lyrics tools).
   const top = Math.min(at.top, document.querySelector("[data-player]")?.getBoundingClientRect().top ?? at.top), place = top > 360 ? { bottom: innerHeight - top + 8 } : { top: at.bottom + 8 };
   return createPortal(
-    <div onPointerDown={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50">
+    <div onPointerDown={(e) => e.target === e.currentTarget && (e.timeStamp - opened.current < 400 && e.clientX >= at.left && e.clientX <= at.right && e.clientY >= at.top && e.clientY <= at.bottom && again?.(), onClose())} className="fixed inset-0 z-50">
       <div role="dialog" aria-label={label} onKeyDown={(e) => e.stopPropagation()} style={{ left: Math.min(innerWidth - 348, Math.max(8, at.left + at.width / 2 - 170)), ...place }} className="fixed w-[340px] animate-enter overflow-hidden rounded-2xl bg-paper p-4 text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10">
         {children}
       </div>
@@ -4843,18 +5617,10 @@ function About() {
   const platform = inApp ? (/Mac/.test(navigator.userAgent) ? "Mac" : /Win/.test(navigator.userAgent) ? "Windows" : "Linux") : "Web";
   return (
     <>
-      <div className="relative mb-[22px] overflow-hidden rounded-[14px] bg-ink/[0.04] px-6 pt-9 pb-7 text-center shadow-[0_0_0_0.5px_rgb(128_128_128/0.3)]">
-        <div aria-hidden className="absolute inset-0 bg-[radial-gradient(55%_75%_at_50%_0%,color-mix(in_oklab,var(--color-brand)_30%,transparent),transparent_75%)]" />
-        <div className="relative mx-auto grid size-[88px] place-items-center rounded-[24px] bg-[linear-gradient(160deg,#ff9440,var(--color-brand)_55%,#e85d00)] shadow-[0_14px_34px_-10px_rgb(255_107_0/0.7),inset_0_1px_0_rgb(255_255_255/0.35)]">
-          <svg viewBox="0 0 100 100" aria-hidden className="size-full fill-on-colour"><path d={BARS} /></svg>
-        </div>
-        <h3 className="relative mt-5 font-sans text-[34px] leading-none font-[800] tracking-[-0.035em]">Mixtape</h3>
-        <p className="relative mt-2 text-[13px] text-muted">Your library from anywhere, in one free player.</p>
-        <div className="relative mt-4 flex justify-center gap-2 text-xs tabular-nums">
-          <span className="rounded-full bg-ink/[0.07] px-3 py-1 font-semibold">v{version} Beta</span>
-          <span className="rounded-full bg-ink/[0.07] px-3 py-1 text-muted">{platform} · {__BUILD__}</span>
-        </div>
-      </div>
+      <Band colour="sky" className="mb-[22px] min-h-[150px] rounded-2xl p-5">
+        <b className="block text-[30px] leading-none font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">Mixtape</b>
+        <span className="mt-1.5 block text-[13px] font-semibold tabular-nums">v{version} Beta <span className="opacity-60">· {platform} · {__BUILD__}</span></span>
+      </Band>
       {canHaveFiles && (
         <Group title="Updates">
           <Toggle icon={RefreshCw} label="Update Automatically" detail="Small updates install as you quit Mixtape. New features still ask first" on={autoUpdate} onChange={(autoUpdate) => useSettings.setState({ autoUpdate })} />
@@ -4899,6 +5665,22 @@ export const Explicit = () => (
   </span>
 );
 
+// A song's small grey marks before its artists, as the Design Language's: E, the drive for a file on this computer,
+// a ring while it downloads and a filled accent dot with an arrow once it has (as Spotify marks them), and a cloud for one brought in from Spotify or a CSV.
+const mark = "mr-1.5 inline size-[13px] -translate-y-px";
+export function Badges({ t }: { t: Track }) {
+  const got = useOffline((s) => (s.songs[t.id] ? 2 : s.waiting.includes(t.id) ? 1 : 0));
+  return (
+    <>
+      {t.explicit && <Explicit />}
+      {t.file && <HardDrive aria-label="On this computer" className={mark}><title>On this computer</title></HardDrive>}
+      {got === 1 && <span role="img" aria-label="Downloading" title="Downloading" className="ring mr-1.5 inline-block size-[13px] -translate-y-px animate-spin align-middle" />}
+      {got === 2 && <span role="img" aria-label="Downloaded" title="Downloaded" className="mr-1.5 inline-grid size-[14px] -translate-y-px place-items-center rounded-full bg-accent align-middle text-paper"><ArrowDown size={10} strokeWidth={3.25} /></span>}
+      {/^(sp|csv):/.test(t.id) && <Cloud aria-label="Imported" className={mark}><title>Imported from your library</title></Cloud>}
+    </>
+  );
+}
+
 // Each artist their own link, with commas between. One YT Music didn't link finds its page by search.
 // tab: -1 inside a song list, which is one Tab stop (its rows' menus reach the same places).
 export function Artists({ list, tab }: { list: Track["artists"]; tab?: number }) {
@@ -4912,7 +5694,7 @@ export function Artists({ list, tab }: { list: Track["artists"]; tab?: number })
   ));
 }
 // A song's name opens its album, single or EP, as the artists' names open theirs.
-export const SongName = ({ t, tab }: { t: Track; tab?: number }) => (t.album || t.albumId ? <button onClick={(e) => (e.stopPropagation(), goToAlbum(t))} tabIndex={tab} title={t.title} className="relative max-w-full truncate text-left align-top hover:underline"><Title t={t} /></button> : <Title t={t} />);
+export const SongName = ({ t, tab }: { t: Track; tab?: number }) => (hasAlbum(t) ? <button onClick={(e) => (e.stopPropagation(), goToAlbum(t))} tabIndex={tab} title={t.title} className="relative max-w-full truncate text-left align-top hover:underline"><Title t={t} /></button> : <Title t={t} />);
 const goToArtist = (a: Artist) => open({ name: "artist", id: a.id ?? "", by: a.name });
 
 // The queue beside the page, opened from the player bar (like Spotify's). Drag a row, or use its menu, to reorder.
@@ -4963,7 +5745,7 @@ export function QueuePanel() {
         <div className={`truncate text-sm font-semibold ${i === index ? "text-accent" : ""}`}><SongName t={t} /></div>
         {/* Artists come first; "Recommended" gives way when the row is narrow. */}
         <div className="flex text-sm whitespace-nowrap text-muted">
-          <span className="min-w-0 truncate">{t.explicit && <Explicit />}<Artists list={t.artists} /></span>
+          <span className="min-w-0 truncate"><Badges t={t} /><Artists list={t.artists} /></span>
           {t.rec && <span className="min-w-0 shrink-[999] truncate font-semibold text-accent">&nbsp;· Recommended</span>}
         </div>
       </div>
@@ -5055,7 +5837,6 @@ type TrackListProps = { tracks: Track[]; numbered?: boolean; plain?: boolean; pl
 function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, times, added, header = true, noAlbum, onPlay = (i) => play(tracks, i, from) }: TrackListProps) {
   const current = useStore((s) => s.queue[s.index]), on = (t: Track) => !!current && sameSong(current, t);
   useLibrary((s) => s.hidden), useLibrary((s) => s.blocked), useOnline(), useMissing((s) => s.songs); // re-dim as they change
-  const saved = useOffline((s) => s.songs);
   useOffline((s) => s.art); // a cover just kept is drawn from disk
   const cols = useSettings((s) => s.trackCols);
   useEffect(() => void (tracks[0] && browsing(tracks[0])), [tracks[0]?.id]); // the song a page opens on is the one most likely played
@@ -5279,9 +6060,8 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
                     <SongName t={t} tab={-1} />
                   </div>
                   <div className="sys truncate text-[13px] font-medium text-ink/70">
-                    {saved[t.id] && <CircleArrowDown size={14} aria-label="Downloaded" className="mr-1 inline -translate-y-px fill-accent text-paper" />}
                     {t.rec && <Sparkle size={14} aria-label="Recommended" className="mr-1.5 inline -translate-y-px fill-accent text-accent drop-shadow-[0_0_4px_var(--color-accent)]" />}
-                    {t.explicit && <Explicit />}
+                    <Badges t={t} />
                     <Artists list={t.artists} tab={-1} />
                   </div>
                 </div>
@@ -5377,16 +6157,18 @@ function ago(at: number) {
   return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
+// Whether a song's title can lead to an album: a local file only with an album tag.
+export const hasAlbum = (t: Track) => !!(t.album || t.albumId || !t.file);
 // An album's page. A song kept without the link to it looks it up by name and artist, then keeps the link.
 function goToAlbum(t: Track) {
   const here = useStore.getState().stack.at(-1);
   if (t.albumId) return here?.name === "collection" && here.id === t.albumId && !useStore.getState().sheet ? undefined : open({ name: "collection", id: t.albumId }); // already on it
-  if (!t.album) return;
+  if (!hasAlbum(t)) return;
   const artist = t.artists[0]?.name ?? "";
-  // Failing that, the album of the same song (a file's tag may name a slowed version's own "album").
-  albumByName(t.album, artist).then((id) => id ?? albumBySong(t.title, artist, parseSecs(t.duration))).then(
-    (id) => (id ? (keepAlbum(t, id), open({ name: "collection", id })) : notify({ text: "No Page for This Album", detail: t.album })),
-    () => notify({ text: "Couldn’t Find This Album", detail: t.album }),
+  // Failing that (or with no album named, as on a song from a video), the album of the same song (a file's tag may name a slowed version's own "album").
+  (t.album ? albumByName(t.album, artist) : Promise.resolve(undefined)).then((id) => id ?? albumBySong(t.title, artist, parseSecs(t.duration))).then(
+    (id) => (id ? (keepAlbum(t, id), open({ name: "collection", id })) : notify({ text: "No Page for This Album", detail: t.album ?? t.title })),
+    () => notify({ text: "Couldn’t Find This Album", detail: t.album ?? t.title }),
   );
 }
 
@@ -5452,7 +6234,7 @@ function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved" }> })
   const found = (name: string) => name.toLowerCase().includes(q.trim().toLowerCase());
   // Most recently changed first (the last song added, or when it was made), fixed at open like the sections.
   const [order] = useState(() => playlists.map((p) => [p.id, p.tracks.reduce((n, x) => Math.max(n, x.at ?? 0), p.at ?? 0)] as const).sort((a, b) => b[1] - a[1]).map(([id]) => id));
-  const shown = playlists.filter((p) => found(p.name)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const shown = playlists.filter((p) => !p.made && found(p.name)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const flip = (p: (typeof playlists)[number]) => (holds(p) ? removeFromPlaylist(p.id, p.tracks.flatMap((x, i) => (sameSong(x, t) ? [i] : []))) : addToPlaylist(p.id, [t]));
   const row = (key: string, cover: ReactNode, name: string, detail: string, on: boolean, press?: () => void) => (
     <li key={key}>
@@ -5526,7 +6308,7 @@ function Albums({ items, grid, remember, className }: { items: Album[]; grid?: b
   return (
     <div className={className ?? (grid ? GRID : ROW)}>
       {items.map((a) => (
-        <div key={a.id} onContextMenu={(e) => (e.preventDefault(), albumMenu(a))} className={`group relative ${grid ? "" : "w-44 shrink-0"}`}>
+        <div key={a.id} onContextMenu={(e) => (e.preventDefault(), albumMenu(a))} className={`group relative ${grid || className ? "" : "w-44 shrink-0"}`}>
           <button onClick={() => (pick(a), open({ name: "collection", id: a.id }))} className="press block w-full rounded-xl text-left">
             <div className="overflow-hidden rounded-xl bg-ink/[0.06]">
               <img src={art(a.thumb, 400)} alt="" loading="lazy" className="aspect-square w-full object-cover" />
@@ -5550,15 +6332,15 @@ function Albums({ items, grid, remember, className }: { items: Album[]; grid?: b
   );
 }
 
-function ArtistCards({ items, grid, remember }: { items: SearchArtist[]; grid?: boolean; remember?: boolean }) {
+function ArtistCards({ items, grid, remember, className }: { items: SearchArtist[]; grid?: boolean; remember?: boolean; className?: string }) {
   return (
-    <div className={grid ? GRID : ROW}>
+    <div className={className ?? (grid ? GRID : ROW)}>
       {items.map((a) => (
         <button
-          key={a.id}
+          key={a.id || a.name}
           onClick={() => (remember && addRecentSearch({ id: a.id, kind: "artist", title: a.name, thumb: a.thumb }), open({ name: "artist", id: a.id, by: a.name }))}
           {...warm(a)}
-          className={`press group text-center ${grid ? "" : "w-36 shrink-0"}`}
+          className={`press group text-center ${grid || className ? "" : "w-36 shrink-0"}`}
         >
           <div className="aspect-square w-full overflow-hidden rounded-full bg-ink/[0.06]">
             {a.thumb && <img src={art(a.thumb, 300)} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />}

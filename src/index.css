@@ -578,8 +578,10 @@ input[type="range"].knob::-webkit-slider-thumb {
 .eq.still > i { animation: none; }
 /* Loading: the same six bars breathing in a wave, in grey, so it reads as the logo at work. Shows after 300ms, so a quick load never flashes. */
 .eq.loader { animation: fade 0.2s 0.3s both; }
-.eq.loader > i { background: currentColor; animation: breathe 1s var(--ease-out) infinite alternate; }
-.eq.loader > i:nth-child(2) { animation-delay: -0.2s; } .eq.loader > i:nth-child(3) { animation-delay: -0.4s; } .eq.loader > i:nth-child(4) { animation-delay: -0.6s; } .eq.loader > i:nth-child(5) { animation-delay: -0.8s; } .eq.loader > i:nth-child(6) { animation-delay: -1s; }
+.eq.loader > i { background: currentColor; animation: roll 1.2s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+/* Left bar leads (furthest into its cycle), so the swell rolls left to right; a sine-like ease, no snap at the turn. */
+.eq.loader > i:nth-child(1) { animation-delay: -0.6s; } .eq.loader > i:nth-child(2) { animation-delay: -0.48s; } .eq.loader > i:nth-child(3) { animation-delay: -0.36s; } .eq.loader > i:nth-child(4) { animation-delay: -0.24s; } .eq.loader > i:nth-child(5) { animation-delay: -0.12s; } .eq.loader > i:nth-child(6) { animation-delay: 0s; }
+@keyframes roll { 0%, 100% { transform: scaleY(0.3); } 50% { transform: none; } }
 /* A button that's working: its label swaps for three breathing bars and the button keeps its width. */
 .dots { display: inline-flex; height: 14px; align-items: center; gap: 3px; }
 .dots > i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; animation: breathe 0.9s var(--ease-out) infinite alternate; }
@@ -630,9 +632,11 @@ img[src=""] {
 .rec-play:hover { transform: scale(1.04); }
 .rec-play:active { transform: scale(0.94); transition-duration: 0.08s; }
 .rec-songs { position: relative; z-index: 1; align-self: start; min-width: 0; }
-.rec-tools { position: relative; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 4px; height: 44px; margin-top: -44px; }
+/* The tools sit in the top row, so they stop short of your picture there (16px in, 40px wide, then an 8px gap); on a narrow page they sit lower, by the list's edge. */
+.rec-tools { position: relative; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 4px; height: 44px; margin-top: -44px; padding-right: calc(64px - clamp(24px, 4cqi, 48px)); }
 @container (max-width: 1000px) {
   .rec-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 56px; }
+  .rec-tools { padding-right: 0; }
   .rec-col { position: static; display: block; height: auto; }
   .rec-side { position: static; grid-template-columns: clamp(140px, 22cqi, 200px) minmax(0, 1fr); grid-template-rows: 1fr auto; column-gap: 28px; row-gap: 20px; align-items: end; text-align: left; }
   .rec-cover { grid-row: span 2; }
@@ -642,8 +646,9 @@ img[src=""] {
   .rec-title { font-family: var(--font-display); font-size: clamp(32px, 6cqi, 52px); }
 }
 /* The glow blooms in from the cover on opening; scrolling, it trails up slowly, swells and turns, so the cover's colours shift under the songs. */
-.rec-glow { position: absolute; inset: 0 0 auto; height: 720px; overflow: clip; pointer-events: none; mask: linear-gradient(to bottom, #000 35%, transparent); }
-.rec-glow > * { position: absolute; left: 50%; top: -34%; width: min(1180px, 96%); aspect-ratio: 1; translate: -50% 0; object-fit: cover; filter: blur(80px) saturate(1.6); opacity: 0.6; mask: radial-gradient(closest-side, #000 25%, transparent); animation: bloom 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
+/* It starts 240px above the page and fades in over them, so as it trails down there is never a hard top edge. */
+.rec-glow { position: absolute; inset: -240px 0 auto; height: 960px; overflow: clip; pointer-events: none; mask: linear-gradient(to bottom, transparent, #000 240px, #000 45%, transparent); }
+.rec-glow > * { position: absolute; left: 50%; top: 0; width: min(1180px, 96%); aspect-ratio: 1; translate: -50% 0; object-fit: cover; filter: blur(80px) saturate(1.6); opacity: 0.6; mask: radial-gradient(closest-side, #000 25%, transparent); animation: bloom 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
 @supports (animation-timeline: scroll()) {
   .rec-glow { animation: drift linear both; animation-timeline: scroll(nearest); animation-range: 0 900px; }
   .rec-glow > * { animation: swell linear both, bloom 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; animation-timeline: scroll(nearest), auto; animation-range: 0 900px, normal; }
@@ -657,7 +662,7 @@ img[src=""] {
 .rec-top { position: sticky; top: 0; z-index: 25; height: 64px; margin-bottom: -64px; display: flex; align-items: center; gap: 12px; padding: 0 24px 0 64px; background: color-mix(in oklab, var(--color-paper) 72%, transparent); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 1px 0 color-mix(in oklab, var(--color-ink) 10%, transparent); opacity: 0; visibility: hidden; translate: 0 -8px; transition: opacity 0.2s var(--ease-out), translate 0.2s var(--ease-out), visibility 0s 0.2s; }
 .rec-top.on { opacity: 1; visibility: visible; translate: 0 0; transition: opacity 0.2s var(--ease-out), translate 0.2s var(--ease-out), visibility 0s; }
 /* Clear of the Back pill when there is one (the 64px start fits the window corner alone). */
-main:has(> [data-back]) .rec-top { padding-left: 108px; }
+main:has(> [data-nav]) .rec-top { padding: 0 64px 0 108px; }
 /* The handle beside the cover: a short pill, brighter on hover; drag it to resize every page's cover. */
 .rec-grip { position: absolute; top: 0; right: calc(clamp(40px, 5cqi, 80px) / -2 - 10px); width: 20px; height: var(--kw, clamp(240px, 26cqi, 320px)); cursor: col-resize; touch-action: none; outline: none; }
 .rec-grip::after { content: ""; position: absolute; top: 50%; left: 7px; width: 6px; height: 56px; border-radius: 99px; background: var(--color-muted); opacity: 0.45; transform: translateY(-50%); transition: opacity 0.15s, height 0.2s cubic-bezier(0.2, 0, 0, 1); }
@@ -670,15 +675,15 @@ main:has(> [data-back]) .rec-top { padding-left: 108px; }
 .art-l { position: relative; z-index: 2; flex: 1; min-width: 0; display: grid; gap: 24px; }
 .art-name { font-family: var(--font-display); font-size: 128px; font-weight: 800; font-stretch: 88%; letter-spacing: -0.03em; line-height: 0.92; min-width: 0; }
 .art-gl { position: relative; z-index: 1; width: 440px; flex-shrink: 0; padding: 12px; }
-/* Popular Songs sits on a soft blur with no edge, as in the simulator: it fades out over 180px, so the photo shows through around it. The name and buttons sit above it (z-index 2), since it reaches up and left behind them. */
-.art-gl::before { content: ""; position: absolute; inset: -132px -32px -32px -200px; z-index: -1; background: color-mix(in oklab, var(--color-paper) 50%, transparent); backdrop-filter: blur(32px) saturate(1.4); -webkit-backdrop-filter: blur(32px) saturate(1.4); --e: transparent, rgb(0 0 0 / 0.08) 32px, rgb(0 0 0 / 0.3) 72px, rgb(0 0 0 / 0.7) 116px, #000 180px; mask: linear-gradient(to right, var(--e)), linear-gradient(to bottom, var(--e)); mask-composite: intersect; -webkit-mask: linear-gradient(to right, var(--e)), linear-gradient(to bottom, var(--e)); -webkit-mask-composite: source-in; pointer-events: none; }
+/* Popular Songs sits on a soft blur with no edge, as in the simulator: it fades out over 180px (80px at the foot, into the page), so the photo shows through around it. The tint is strong enough that durations and + buttons stay readable on a light photo. The name and buttons sit above it (z-index 2), since it reaches up and left behind them. */
+.art-gl::before { content: ""; position: absolute; inset: -132px -32px -72px -200px; z-index: -1; background: color-mix(in oklab, var(--color-paper) 74%, transparent); backdrop-filter: blur(32px) saturate(1.2) brightness(0.85); -webkit-backdrop-filter: blur(32px) saturate(1.2) brightness(0.85); --e: transparent, rgb(0 0 0 / 0.08) 32px, rgb(0 0 0 / 0.3) 72px, rgb(0 0 0 / 0.7) 116px, #000 180px; --f: transparent, rgb(0 0 0 / 0.35) 32px, #000 80px; mask: linear-gradient(to right, var(--e)), linear-gradient(to bottom, var(--e)), linear-gradient(to top, var(--f)); mask-composite: intersect; -webkit-mask: linear-gradient(to right, var(--e)), linear-gradient(to bottom, var(--e)), linear-gradient(to top, var(--f)); -webkit-mask-composite: source-in; pointer-events: none; }
 /* A light or busy photo would swallow the name, so the banner's bottom third darkens (lightens in light mode) a little and the text carries a faint glow of the page colour. */
 .art:has(.art-banner)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 55%, color-mix(in oklab, var(--color-paper) 25%, transparent) 75%, color-mix(in oklab, var(--color-paper) 55%, transparent)); pointer-events: none; }
 .art:has(.art-banner) .art-l { text-shadow: 0 1px 3px color-mix(in oklab, var(--color-paper) 60%, transparent), 0 0 24px color-mix(in oklab, var(--color-paper) 70%, transparent); }
 @container (max-width: 1000px) {
   .art { flex-direction: column; align-items: stretch; justify-content: flex-end; padding-top: 280px; }
   .art-gl { width: auto; }
-  .art-gl::before { inset: -96px -32px -32px; }
+  .art-gl::before { inset: -96px -32px -72px; }
   .art-name { font-family: var(--font-display); font-size: clamp(64px, 11cqi, 112px); }
 }
 /* Show More: the panel eases open over 0.36s, and songs 6 to 10 fade and rise in one after another as it does; closing, they fade first and the panel folds after. Same with Reduce Motion on. */
@@ -693,6 +698,8 @@ main:has(> [data-back]) .rec-top { padding-left: 108px; }
 .art-songs li[data-i]:nth-child(n + 6) { transition-property: height, padding, opacity, translate, background-color !important; }
 /* The banner settles in from a touch larger, and drifts up slower than the page as it scrolls (where the engine can). */
 .art-banner { animation: settle 0.7s var(--ease-out) both; }
+/* Above the banner, its top row stretched up and blurred, so pulling past the top shows the photo's colours, not black. */
+.art-bleed { position: absolute; inset: -240px 0 auto; height: 264px; scale: 1.1 1; background-position: 50% 0; background-size: 100% 8000%; background-repeat: no-repeat; filter: blur(16px); pointer-events: none; }
 @keyframes settle { from { opacity: 0; scale: 1.04; } }
 @supports (animation-timeline: scroll()) {
   .art-banner { animation: settle 0.7s var(--ease-out) both, sink linear both; animation-timeline: auto, scroll(nearest); animation-range: normal, 0 900px; }
@@ -709,3 +716,37 @@ main:has(> [data-back]) .rec-top { padding-left: 108px; }
 /* The equalizer's bands fill from 0 dB in the middle, up or down. */
 input[type="range"].band::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(to right, color-mix(in oklab, var(--color-ink) 14%, transparent) var(--a), var(--color-accent) var(--a) var(--b), color-mix(in oklab, var(--color-ink) 14%, transparent) var(--b)); }
 input[type="range"].band::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5px; background: white; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 1px 4px rgb(0 0 0 / 0.3); }
+
+/* Home's wash (views.tsx Home): the playing song's colour, fading into the page behind the greeting. */
+/* Starts 240px above the page, as the album glow does, so pulling past the top shows colour, not black. */
+.home-glow {
+  position: absolute;
+  inset: -240px 0 auto;
+  height: 800px;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 476px at 12% 240px, oklch(from var(--accent-raw) 0.72 min(c, 0.17) h / 0.34), transparent 72%),
+    radial-gradient(45% 364px at 88% 240px, oklch(from var(--accent-raw) 0.64 min(c, 0.19) calc(h + 45) / 0.24), transparent 72%);
+}
+/* A made cover's bars (views.tsx Wave): still, until hovered or what they stand for plays; then they
+   breathe, each a beat after the one before. */
+.wave > * { transform-box: fill-box; transform-origin: center; }
+.group:hover .wave > *, .wave[data-on] > * { animation: var(--move, wavebar 0.8s var(--ease-out) infinite alternate); animation-delay: var(--at, calc(var(--i, 0) * -130ms)); }
+/* Every made cover moves its own way (views.tsx MOVES). --d is a bar's distance from the middle, --r a fixed odd number per bar. */
+@keyframes wavebar { from { transform: scaleY(0.45); } }
+/* Release Radar: a beam sweeps across and each bar flares as it passes, then a beat of quiet. */
+.wave[data-move="sweep"] > * { --move: ping 1.8s var(--ease-out) infinite; --at: calc(var(--i) * 80ms); }
+@keyframes ping { 8% { transform: scaleY(1.3); } 30% { transform: scaleY(0.55); } 50% { transform: none; } }
+/* Your genre: a kick on every beat that thumps out from the middle and springs back. */
+.wave[data-move="kick"] > * { --move: kick 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) infinite; --at: calc(var(--d) * 50ms); }
+@keyframes kick { 35% { transform: scaleY(0.4); } }
+/* Discover: each bar flickers at its own tempo, like something catching your eye. */
+.wave[data-move="spark"] > * { --move: wavebar calc(0.35s + var(--r) * 0.5s) ease-in-out infinite alternate; --at: calc(var(--r) * -1s); }
+/* Forgotten Favourites: a slow fade rolling out from the middle, like something half remembered. */
+.wave[data-move="fade"] > * { --move: fade 2.6s ease-in-out infinite; --at: calc(var(--d) * 220ms); }
+@keyframes fade { 50% { transform: scaleY(0.6); opacity: 0.4; } }
+/* An artist's mix: two waves meeting in the middle, them and the artists like them. */
+.wave[data-move="meet"] > * { --move: wavebar 0.8s var(--ease-out) infinite alternate; --at: calc(var(--d) * 130ms - 2s); }
+
+/* A song's download, as the Design Language's ring: a quarter arc running round a faint circle (views.tsx Badges). */
+.ring { border-radius: 50%; background: conic-gradient(currentColor 0 28%, color-mix(in srgb, currentColor 28%, transparent) 0); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }

@@ -1,4 +1,4 @@
-import { fetch } from "./http";
+import { fetch, itunes } from "./http";
 import { ThumbsDown, ThumbsUp, Undo2 } from "lucide-react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -254,12 +254,14 @@ export function covers(tracks: Track[], onScreen = false) {
 // at most, under its ~20 a minute. Spotify's and your own files' titles are already as released.
 // ponytail: Cyrillic and Greek only (what latin() spells); Japanese or Korean would need romanising.
 export const sound = (s: string) => latin(s).replace(/[^a-z0-9]+/g, "").replace(/shch/g, "s").replace(/[sc]h/g, (m) => m[0]).replace(/zh/g, "z").replace(/kh|x/g, "h").replace(/ts/g, "c").replace(/[jy]/g, "i");
-let appleNext: Promise<unknown> = Promise.resolve();
-function itunes(path: string, q: Record<string, string>): Promise<any[]> {
-  const r = appleNext.then(() => fetch(`https://itunes.apple.com/${path}?${new URLSearchParams({ country: "gb", ...q })}`)).then((r) => r.json()).then((d) => d.results ?? []);
-  appleNext = r.then(() => sleep(3000), () => sleep(3000));
-  return r;
-}
+// An artist's genre as Apple Music files them ("Hip-Hop/Rap", "Alternative"), for Home's genre mix. Kept on this computer.
+const genres: Record<string, string> = JSON.parse(localStorage.genres ?? "{}");
+export const genreOf = (name: string): Promise<string | undefined> =>
+  bare(name) in genres ? Promise.resolve(genres[bare(name)] || undefined) : itunes("search", { term: name, entity: "musicArtist", limit: "5" }).then((as) => {
+    genres[bare(name)] = as.find((a) => bare(a.artistName) === bare(name))?.primaryGenreName ?? "";
+    localStorage.genres = JSON.stringify(genres);
+    return genres[bare(name)] || undefined;
+  }, () => undefined);
 type AppleSong = { wrapperType?: string; trackName: string; trackTimeMillis?: number };
 const catalogues = new Map<string, Promise<AppleSong[]>>();
 function songsBy(name: string) {
@@ -290,3 +292,19 @@ export async function original(ts: Track[]) {
     if (x) patch(t.id, { title: x.trackName });
   }
 }
+
+// When an artist's records came out, from Deezer (YouTube Music only says the year). Of the artists with
+// the same name, the one with most fans (a name can have an empty duplicate).
+export async function releaseDates(name: string) {
+  const a = ((await get(`search/artist?q=${encodeURIComponent(name)}&limit=5`)).data as (DzArtist & { nb_fan?: number })[] | undefined)?.filter((x) => latin(x.name) === latin(name)).sort((x, y) => (y.nb_fan ?? 0) - (x.nb_fan ?? 0))[0];
+  if (!a) return [];
+  return ((await get(`artist/${a.id}/albums?limit=100`)).data as DzAlbum[]).flatMap((x) => (x.release_date ? [{ title: x.title, date: x.release_date }] : []));
+}
+
+// A genre's most played artists right now, the artists of Deezer's song chart for it (its artist chart ignores the genre; as old Mixtape's genre pages).
+const GENRE_IDS: Record<string, number> = { Pop: 132, "Hip-Hop": 116, Rock: 152, Indie: 85, Electronic: 106, "R&B": 165, Jazz: 129, Classical: 98, "K-Pop": 16, Country: 84, Metal: 464, Latin: 197 };
+export const genreArtists = async (genre: string): Promise<{ name: string; thumb?: string }[]> => {
+  if (!GENRE_IDS[genre]) return [];
+  const rows: { artist: DzArtist & { picture_xl?: string } }[] = (await get(`chart/${GENRE_IDS[genre]}/tracks?limit=100`)).data ?? [];
+  return [...new Map(rows.map(({ artist: a }) => [a.id, { name: a.name, thumb: a.picture_xl }])).values()].slice(0, 20);
+};

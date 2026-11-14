@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
-import { ROOTS, audio, back, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useRecents, useSettings, useStore } from "./store";
+import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { ROOTS, audio, back, forward, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, playlistItem, PinMark, type Item, LocalPage, NowPlaying, PlaylistPage, popup, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
+import { BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -76,7 +76,7 @@ export default function App() {
     }, () => {});
     return () => clearTimeout(t);
   }, [locked]);
-  const stack = useStore((s) => s.stack);
+  const stack = useStore((s) => s.stack), ahead = useStore((s) => s.ahead.length);
   const tabs = useStore((s) => s.tabs);
   const covered = useStore((s) => !!s.sheet || !!s.dialog); // the sheet or a dialog is over the page
   const root = stack[0].name;
@@ -97,6 +97,7 @@ export default function App() {
       if (target.closest?.("input, textarea, select") && key !== "escape" && !(key.startsWith("mod+") && !key.includes("arrow"))) return;
       // Space presses a button you tabbed to; one focused by a click or by code (the lyrics sheet's Close) doesn't steal play/pause.
       if (key === " " && (e.repeat || (tabbed && target.closest?.("button")))) return;
+      if (key === "escape" && document.querySelector("[role=dialog]:not([data-sheet])")) return; // a window over the page (or the lyrics) takes Escape for itself
       const action = actionFor(key);
       if (!action) return;
       e.preventDefault();
@@ -128,6 +129,7 @@ export default function App() {
     const off = getCurrentWebview().onDragDropEvent(async ({ payload: e }) => {
       if (e.type === "over") return;
       if (e.type === "enter") {
+        if (!e.paths.length) return; // a drag from inside the app (moving songs in a list), not files
         const { csv, songs } = sort(e.paths);
         return setDragging(csv.length ? (csv.length > 1 ? `Import ${csv.length} Playlists` : "Import Playlist") : songs.length ? "Add to Local Files" : "Can’t Open These");
       }
@@ -153,15 +155,20 @@ export default function App() {
           {ROOTS.flatMap((tab) => (tab === root ? stack : (tabs[tab]?.stack ?? [])).map((view, i, list) => (
             <div key={tab + i + view.name + ("id" in view ? view.id : "")} hidden={tab !== root || i !== list.length - 1} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
               {"id" in view ? (
-                view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : <CollectionPage id={view.id} />
-              ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "recent" ? <RecentPage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
+                view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
+              ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
             </div>
           )))}
-          {stack.length > 1 && (
-            <button data-back onClick={back} className="press absolute top-4 left-4 z-30 flex h-9 items-center gap-1 rounded-full bg-black/60 pr-3.5 pl-2 text-sm font-semibold text-white backdrop-blur-md hover:bg-black/75">
-              <ChevronLeft size={18} strokeWidth={2.4} /> Back
-            </button>
-          )}
+          {/* Back and Forward at the top left and your picture at the top right, as Spotify's: always there, over every page. */}
+          <div data-nav className="pointer-events-none absolute inset-x-4 top-4 z-30 flex items-center gap-2 [&>*]:pointer-events-auto">
+            {([[back, stack.length > 1, ChevronLeft, "Back"], [forward, ahead > 0, ChevronRight, "Forward"]] as const).map(([go, can, Icon, label]) => (
+              <button key={label} onClick={go} disabled={!can} aria-label={label} title={label} className="press grid size-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition-[background-color,opacity] hover:bg-black/75 disabled:opacity-40 disabled:hover:bg-black/60">
+                <Icon size={20} strokeWidth={2.4} className={label === "Back" ? "-ml-0.5" : "ml-0.5"} />
+              </button>
+            ))}
+            <span className="flex-1" />
+            <ProfileButton />
+          </div>
           {/* Files over the window: the card dims and an ink outline shows where they land. */}
           {dragging && (
             <div className="pointer-events-none absolute inset-0 z-40 grid animate-[fade_0.15s_ease-out] place-items-center rounded-2xl bg-paper/70 ring-2 ring-ink ring-inset">
@@ -316,7 +323,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   };
   // A folder: its row opens its page, the arrow opens it here to show its playlists underneath.
   const folder = (i: Item) => {
-    const shown = openFolders.includes(i.id), kids = l.playlists.filter((p) => p.folder === i.id);
+    const shown = openFolders.includes(i.id), kids = libraryItems(l, recents, librarySort, "playlists", "", -1, {}, i.id);
     return (
       <Fragment key={i.key}>
         <div className="relative shrink-0">
@@ -327,7 +334,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
             </button>
           )}
         </div>
-        {shown && (kids.length ? kids.map((p, n) => entry(playlistItem(p, n), true)) : open && <p className="py-1.5 pl-7 text-[12px] text-muted">No playlists in here yet.</p>)}
+        {shown && (kids.length ? kids.map((k) => entry(k, true)) : open && <p className="py-1.5 pl-7 text-[12px] text-muted">No playlists in here yet.</p>)}
       </Fragment>
     );
   };
@@ -549,19 +556,22 @@ function PlayerBar() {
 // The seek line is the song's waveform: 72 bars of how loud it is from where its sound starts to where it stops
 // (yt.ts hear, which every song goes through). Flat until it's been heard, then the bars rise. A see-through
 // slider on top does the seeking, dragging and arrow keys.
+// The last songs' wave shapes, so one waiting to play (after a relaunch) shows its wave before it's heard again.
+const shapes: Record<string, number[]> = JSON.parse(localStorage.waves ?? "{}");
 function Wave({ time, duration }: { time: number; duration: number }) {
-  const b = beats.get(audio), heard = b?.src === audio.src ? b : undefined;
+  const b = beats.get(audio), heard = b?.src === audio.src ? b : undefined, id = useStore((s) => s.queue[s.index]?.id);
   const bars = useMemo(() => {
-    if (!heard) return Array<number>(72).fill(0);
+    if (!heard) return (id && shapes[id]) || Array<number>(72).fill(0);
     const [w, x, y, z] = heard.bands, from = Math.floor(heard.from * 30), step = (Math.min(w.length, Math.ceil(heard.to * 30)) - from) / 72;
     const v = Array.from({ length: 72 }, (_, i) => {
       let s = 0, n = 0;
       for (let f = Math.floor(from + i * step); f < from + (i + 1) * step; f++, n++) s += w[f] + x[f] + y[f] + z[f];
       return n ? s / n : 0;
     });
-    const top = Math.max(...v) || 1;
-    return v.map((p) => p / top);
-  }, [heard]);
+    const top = Math.max(...v) || 1, out = v.map((p) => Math.round((p / top) * 100) / 100);
+    if (id) delete shapes[id], (shapes[id] = out), (localStorage.waves = JSON.stringify(Object.fromEntries(Object.entries(shapes).slice(-200)))); // ponytail: newest 200 songs, ~80 KB
+    return out;
+  }, [heard, id]);
   const at = duration ? (time / duration) * 72 : 0;
   // Hovering shades the bars between the playhead and the pointer: darker grey ahead, faded colour behind.
   const [hover, setHover] = useState<number>();

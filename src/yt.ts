@@ -305,6 +305,26 @@ const released = async (ts: Track[]) => {
   const ys = await Promise.all(official(ts).map(async (t) => t.albumId ? t : (await searchKind(`${t.artists[0].name} ${bare(t.title)}`, "song").catch(() => [])).find((y) => y.albumId && bare(y.title) === bare(t.title) && y.artists.some((a) => t.artists.some((b) => bare(a.name) === bare(b.name))))));
   return [...new Map(ys.flatMap((y) => (y ? [[y.id, y] as const] : []))).values()];
 };
+// A music video's song, as YT Music has it on its album: "LEA - Was denkst du wer du bist (Official Video)" is LEA's
+// "Was denkst du wer du bist". The title's "Artist - " goes into the search, and the match is that title by the channel
+// or one of those artists. A song already on an album, or a video with no song, stays as it is.
+const asSong = new Map<string, Promise<Track>>();
+export function songOf(t: Track): Promise<Track> {
+  if (t.albumId || t.file) return Promise.resolve(t);
+  if (!asSong.has(t.id)) {
+    const [who, name] = / [-–] /.test(t.title) ? t.title.split(/ [-–] (.*)/s) : [t.artists[0]?.name ?? "", t.title];
+    const by = [...who.split(SEP), ...t.artists.map((a) => a.name)].map((a) => bare(channel(a))).filter(Boolean);
+    asSong.set(t.id, searchKind(`${who} ${bare(name)}`, "song").then((ys) => ys.find((y) => y.albumId && bare(y.title) === bare(name) && y.artists.some((a) => by.includes(bare(a.name)))) ?? t, () => t));
+  }
+  return asSong.get(t.id)!;
+}
+// A playlist with its videos swapped for their songs, six searches at a time.
+export async function asSongs(ts: Track[]) {
+  const out = [...ts];
+  let i = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => { while (i < out.length) { const j = i++; out[j] = await songOf(out[j]); } }));
+  return out;
+}
 // Apple Music's 50 most-played songs in a country. The feed often answers 502/504 or hangs for half a minute,
 // so each ask gets 4 s, a second ask, then the last chart it gave.
 type AppleRow = { id: string; name: string; artistName: string };
@@ -358,7 +378,14 @@ export async function genre(name: string): Promise<Shelf[]> {
   const word = name.toLowerCase().split(/[^a-z&]+/)[0];
   const button = (await browse({ browseId: "FEmusic_moods_and_genres" })).contents_memo?.getType(YTNodes.MusicNavigationButton).find((b) => b.button_text.toLowerCase().split(/[^a-z&]+/).includes(word));
   const to = button?.endpoint?.payload;
-  if (!to?.browseId) return [];
+  return to?.browseId ? shelvesAt(to) : [];
+}
+// YouTube Music's moods & genres, as its Explore page lists them; each one's page is shelvesAt it.
+export type Mood = { title: string; browseId: string; params?: string };
+export const moods = async (): Promise<Mood[]> => ((await browse({ browseId: "FEmusic_moods_and_genres" })).contents_memo?.getType(YTNodes.MusicNavigationButton) ?? []).flatMap((b) => (b.endpoint?.payload?.browseId ? [{ title: b.button_text, browseId: b.endpoint.payload.browseId, params: b.endpoint.payload.params }] : []));
+// A mood's playlists, every shelf's in one list: YouTube Music's own.
+export const moodLists = async (m: Mood) => unique((await shelvesAt(m)).flatMap((s) => s.albums));
+async function shelvesAt(to: { browseId: string; params?: string }): Promise<Shelf[]> {
   const page = await browse({ browseId: to.browseId, params: to.params });
   return [...(page.contents_memo?.getType(YTNodes.MusicCarouselShelf) ?? []), ...(page.contents_memo?.getType(YTNodes.Grid) ?? [])].flatMap((s) => {
     const items = s.is(YTNodes.Grid) ? s.items : s.contents;

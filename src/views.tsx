@@ -15,7 +15,7 @@ import {
   hueOf,
 } from "./store";
 import { asText, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
-import { albumByName, albumBySong, art, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, suggestions, useNames, type Album, type Hit, type Artist, type SearchArtist, type Track } from "./yt";
+import { albumByName, albumBySong, art, asSongs, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
 import { album as deezerAlbum, covers as coversFor, findAgain, genreOf, isDeezer, genreArtists, original, releaseDates, topSongs as dzTop, tryAnother, useOriginals, withGuests } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, rescanAll, useLocal, useLocalTracks, type SongEdit } from "./local";
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
@@ -1574,11 +1574,24 @@ function OnThisDay() {
 
 // An album or playlist on YouTube Music.
 // A downloaded one opens from what was kept with it while offline, or if YouTube Music doesn't answer.
+// A playlist's description: three lines, then More to read the rest in place, as Apple Music has it.
+function Blurb({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null), [long, setLong] = useState(false), [all, setAll] = useState(false);
+  useLayoutEffect(() => setLong(!!ref.current && ref.current.scrollHeight > ref.current.clientHeight + 1), [text]);
+  return (
+    <div className="text-[13px] leading-[1.45] text-muted">
+      <p ref={ref} className={`text-pretty ${all ? "" : "line-clamp-3"}`}>{text}</p>
+      {(long || all) && <button onClick={() => setAll(!all)} className="press font-semibold text-ink hover:underline">{all ? "Less" : "More"}</button>}
+    </div>
+  );
+}
+
 export function CollectionPage({ id }: { id: string }) {
   const online = useOnline();
   const kept = useOffline((s) => s.lists[libraryKey("album", id)]?.collection);
   const { data: fresh, error } = useAsync(() => (online || !kept ? collection(id) : undefined), [id, online]);
-  const { data: guests } = useAsync(() => (fresh && isDeezer(id) ? withGuests(fresh.tracks) : undefined), [fresh]);
+  // A Deezer album's guests; a YouTube Music playlist's videos as their songs, with their albums.
+  const { data: guests } = useAsync(() => (!fresh ? undefined : isDeezer(id) ? withGuests(fresh.tracks) : !isAlbum(id) ? asSongs(fresh.tracks) : undefined), [fresh]);
   useEffect(() => void (fresh && isAlbum(id) && original(fresh.tracks)), [fresh]); // one artist, so a call or two
   const page = fresh && guests ? { ...fresh, tracks: guests } : (fresh ?? kept);
   const liked = useLibrary((s) => s.liked);
@@ -1602,9 +1615,9 @@ export function CollectionPage({ id }: { id: string }) {
       glow={data.thumb}
       name={data.title}
       title={<h1 className="rec-title">{data.title}</h1>}
-      who={data.by.length > 0 && <span className="min-w-0 truncate"><Artists list={data.by} /></span>}
-      about={!album && data.about && <p className="line-clamp-3 text-[13px] leading-[1.45] text-pretty text-muted">{data.about}</p>}
-      meta={[data.kind, ...data.meta].filter(Boolean).join(" · ")}
+      who={data.by.length > 0 ? <span className="min-w-0 truncate"><Artists list={data.by} /></span> : /^(VL)?RDCLAK/.test(id) && <button onClick={() => open({ name: "ytmusic" })} className="flex min-w-0 items-center gap-2 hover:underline"><YTMusicLogo className="size-6" /> <span className="truncate">YouTube Music</span></button>}
+      about={!album && data.about && <Blurb text={data.about} />}
+      meta={[data.kind, ...data.meta.flatMap((m) => m.split(" • "))].filter(Boolean).join(" · ")}
       tracks={shown}
       from={from}
       actions={
@@ -2270,7 +2283,7 @@ export function SharedPage({ id }: { id: string }) {
       cover={<PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />}
       name={p.name}
       title={<h1 className="rec-title">{p.name}</h1>}
-      about={p.about && <p className="line-clamp-3 text-[13px] leading-[1.45] text-pretty text-muted">{p.about}</p>}
+      about={p.about && <Blurb text={p.about} />}
       who={
         <button onClick={() => open({ name: "profile", id: owner })} className="flex min-w-0 items-center gap-2 hover:underline">
           <Avatar profile={data.owner} className="size-6 text-[11px]" /> <span className="truncate">{data.owner.name || "Someone"}</span>
@@ -3027,6 +3040,34 @@ export function GenrePage({ id }: { id: string }) {
       </div>
     </div>
   );
+}
+
+const YTMusicLogo = ({ className }: { className: string }) => <svg viewBox="0 0 48 48" aria-hidden className={`shrink-0 rounded-full ${className}`}><circle cx="24" cy="24" r="24" fill="#f00" /><circle cx="24" cy="24" r="12.5" fill="none" stroke="#fff" strokeWidth="1.6" /><path d="M20 17.5v13l11-6.5z" fill="#fff" /></svg>;
+// YouTube Music as a profile: its own playlists, a row per mood & genre, each loaded as it scrolls near.
+export function YouTubeMusicPage() {
+  const { data, error } = useAsync(moods, []);
+  return (
+    <div className="animate-enter">
+      <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${MAST.tomato}, color-mix(in oklab, ${MAST.tomato} 62%, #000))` }}>
+        <YTMusicLogo className="size-[clamp(120px,16cqw,184px)] shadow-[0_24px_48px_-16px_rgb(0_0_0/.55)]" />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-semibold text-white/75">Profile</div>
+          <h1 className={title("YouTube Music")}>YouTube Music</h1>
+          <div className="mt-2 text-white/75">Playlists for every mood and genre</div>
+        </div>
+      </div>
+      <div className="px-8 pb-8">
+        {error ? <p title={error} className="mt-8 text-muted">Couldn’t load YouTube Music’s playlists. Check your connection and try again.</p> : !data ? <Skeleton className="mt-12 h-64 rounded-2xl" /> : data.map((m) => <MoodShelf key={m.browseId + m.params} mood={m} />)}
+      </div>
+    </div>
+  );
+}
+function MoodShelf({ mood }: { mood: Mood }) {
+  const ref = useRef<HTMLDivElement>(null), [near, setNear] = useState(false);
+  useEffect(() => { const io = new IntersectionObserver(([e]) => e.isIntersecting && (setNear(true), io.disconnect()), { root: ref.current!.closest(".overflow-y-auto"), rootMargin: "600px 0px" }); io.observe(ref.current!); return () => io.disconnect(); }, []);
+  const { data } = useAsync(() => (near ? moodLists(mood) : undefined), [near]);
+  if (data && !data.length) return null;
+  return <div ref={ref}><Section title={mood.title}>{data ? <Albums items={data} /> : <Skeleton className="h-60 rounded-2xl" />}</Section></div>;
 }
 
 const RELEASES = { All: () => true, Albums: (a: Album) => a.kind === "Album", "Singles & EPs": (a: Album) => a.kind === "Single" || a.kind === "EP" };

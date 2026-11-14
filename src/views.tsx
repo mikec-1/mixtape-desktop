@@ -391,7 +391,7 @@ function MenuList({ items: all, close, at }: { items: Entry[]; close: () => void
   }, [at]);
   const long = at && !items.some((e) => e.items), fit = at?.[3]; // a submenu would be cut off by scrolling; a picker's menu is as wide as its button
   return (
-    <div ref={box} role="menu" data-menu={at ? "" : undefined} style={fit ? { minWidth: fit } : undefined} className={`${at ? "fixed animate-menu" : "absolute -top-1.5 left-full ml-1.5"} ${long ? "max-h-[min(26rem,calc(100vh-8px))] overflow-y-auto" : ""} ${fit ? "" : "min-w-52"} rounded-2xl bg-paper p-1.5 text-sm text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10`}>
+    <div ref={box} role="menu" data-menu={at ? "" : undefined} style={fit ? { minWidth: fit } : undefined} className={`${at ? "fixed animate-menu" : "absolute -top-1.5 left-full ml-1.5"} ${long ? "max-h-[min(26rem,calc(100vh-8px))] overflow-y-auto" : ""} ${fit ? "" : "min-w-40"} rounded-2xl bg-paper p-1.5 text-sm text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10`}>
       {items.map((e, i) => {
         if (e.item === "Separator") return <div key={i} className="mx-2.5 my-1.5 h-px bg-ink/10" />;
         // A header can be a row too (who you are, opening your profile).
@@ -2891,7 +2891,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
       </div>
       {aboutOpen && (
         <Modal label={`About ${data.name}`} onClose={() => setAboutOpen(false)} className="max-h-[85vh] w-[min(640px,90vw)] overflow-y-auto p-6">
-          <h2 className="text-2xl font-bold">{data.name}</h2>
+          <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{data.name}</h2>
           {data.listeners && <p className="mt-1 font-semibold text-muted">{data.listeners} monthly listeners</p>}
           <p className="mt-4 text-sm leading-relaxed whitespace-pre-line text-ink/80 select-text">{data.about}</p>
         </Modal>
@@ -3743,7 +3743,7 @@ function Warning({ d }: { d: Extract<Dialog, { kind: "warn" }> }) {
         <p className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">{d.title}</p>
         {d.text && <p className="mt-1 text-[13px] leading-normal text-muted text-pretty">{d.text}</p>}
         <div className="mt-auto flex gap-2 pt-5">
-          <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold ring-1 ring-ink/15 transition-colors ring-inset hover:bg-ink/[0.05]">Cancel<kbd className={`${hint} text-[11px] font-medium text-muted`}>esc</kbd></button>
+          <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold ring-1 ring-ink/15 transition-colors ring-inset hover:bg-ink/[0.05]">Cancel<kbd className={`${hint} text-[11px] font-semibold text-muted`}>esc</kbd></button>
           <button autoFocus onClick={() => (meantIt(), closeDialog(), d.then())} className="press flex h-9 items-center gap-2 rounded-lg bg-tomato px-4 text-[13px] font-semibold text-white outline-offset-2 transition-[filter] hover:brightness-110">{d.yes}<kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
         </div>
       </div>
@@ -3777,7 +3777,7 @@ function DeleteAccount() {
         </div>
         <div key={step} className="animate-[fade_200ms_var(--ease-out)_both]">
           {step === 0 ? (<>
-            <p className="mt-4 text-lg leading-snug font-bold">Delete your Mixtape account?</p>
+            <p className="mt-4 text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Delete your Mixtape account?</p>
             <p className="mt-1.5 text-sm text-muted"><b className="font-semibold text-ink">This can’t be undone.</b> Everything synced with <b className="font-semibold text-ink">{email}</b> is deleted for good: your profile, your @ and your public playlists. Your library stays on this computer.</p>
             <div className="mt-5 flex items-center gap-3 rounded-[10px] bg-ink/[0.04] px-3.5 py-2.5 shadow-[0_0_0_0.5px_rgb(128_128_128/0.3)]">
               <Download size={16} className="shrink-0 text-muted" />
@@ -3785,7 +3785,7 @@ function DeleteAccount() {
               <button type="button" onClick={() => void exportAll()} className={inline}>Download Your Data</button>
             </div>
           </>) : step === 1 ? (<>
-            <p className="mt-4 text-lg leading-snug font-bold">Confirm it’s you</p>
+            <p className="mt-4 text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Confirm it’s you</p>
             <p className="mt-1.5 text-sm text-muted">{code ? (sent ? <>Enter the code we sent to <b className="font-semibold text-ink">{email}</b>.</> : <>We’ll email a code to <b className="font-semibold text-ink">{email}</b>.</>) : <>Enter the password for <b className="font-semibold text-ink">{email}</b>.</>}</p>
             <div className="mt-5 flex gap-2">
               {code ? (<>
@@ -3797,7 +3797,7 @@ function DeleteAccount() {
             </div>
             {!code && <button type="button" onClick={send} disabled={busy} className="mt-2 text-xs font-semibold text-muted hover:text-ink hover:underline">Email me a code instead</button>}
           </>) : (<>
-            <p className="mt-4 text-lg leading-snug font-bold">One last check</p>
+            <p className="mt-4 text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">One last check</p>
             <p className="mt-1.5 text-sm text-muted">Type <b className="font-mono font-semibold text-ink">DELETE</b> to delete <b className="font-semibold text-ink">{email}</b> for good.</p>
             <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type DELETE to confirm" name="confirm-delete" autoComplete="off" spellCheck={false} className={`${field} mt-5 h-9! w-full font-mono uppercase`} />
           </>)}
@@ -3817,7 +3817,7 @@ function Passed() {
   const passed = useStore((s) => s.passed) ?? [];
   return (
     <Modal label="Skipped Songs" onClose={closeDialog} className="flex max-h-[86vh] w-[min(560px,94vw)] flex-col p-5">
-      <p className="text-lg font-bold">Skipped {passed.length === 1 ? "1 song" : `${passed.length} songs`}</p>
+      <p className="text-lg font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Skipped {passed.length === 1 ? "1 song" : `${passed.length} songs`}</p>
       <p className="mt-0.5 mb-3 text-sm text-muted">{passed.length === 1 ? "It" : "They"} couldn’t be found or played, so the queue moved on. Double-click one to try again.</p>
       <div data-scroller className="-mx-3 min-h-0 overflow-y-auto">
         <TrackList tracks={passed} header={false} />
@@ -3842,7 +3842,7 @@ function UpdateNotes() {
   return (
     <Modal label={`Mixtape ${update.version}`} onClose={closeDialog} className="w-[420px]">
       <Band colour="lilac" className="h-[132px] px-5 py-[18px]">
-        <b className="block max-w-[9ch] text-[34px] leading-[0.95] font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">What’s new in {update.version.split(".").slice(0, 2).join(".")}</b>
+        <b className="block max-w-[9ch] text-[34px] leading-[0.95] font-display font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">What’s new in {update.version.split(".").slice(0, 2).join(".")}</b>
       </Band>
       <div className="grid min-h-0 gap-5 px-5 pt-[18px] pb-5 text-[14px]">
         <ul className="grid min-h-0 list-disc gap-1.5 overflow-y-auto pl-[18px] text-muted">{changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
@@ -3970,8 +3970,8 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
                 </div>
               ) : (
                 <div aria-live="polite" className="mt-3 flex-1 text-[13px] leading-normal">
-                  {state === "reading" ? <p className="animate-pulse font-medium text-muted">Reading {service ?? "link"}…</p>
-                    : state === "failed" ? <p className="font-medium text-tomato-ink">Couldn’t read that link. Is it public?</p>
+                  {state === "reading" ? <p className="animate-pulse font-semibold text-muted">Reading {service ?? "link"}…</p>
+                    : state === "failed" ? <p className="font-semibold text-tomato-ink">Couldn’t read that link. Is it public?</p>
                     : got?.view ? <p className="text-muted">A {service} album. It opens on its own page.</p>
                     : <p className="text-muted text-pretty">A playlist or album. You’ll see what’s in it before it comes in, and can rename it or change its cover.</p>}
                 </div>
@@ -3981,7 +3981,7 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
         </div>
       </div>
       <div className="flex justify-end gap-2 px-5 pb-5">
-        <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold ring-1 ring-ink/15 transition-colors ring-inset hover:bg-ink/[0.05]">Cancel<kbd className={`${hint} text-[11px] font-medium text-muted`}>esc</kbd></button>
+        <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold ring-1 ring-ink/15 transition-colors ring-inset hover:bg-ink/[0.05]">Cancel<kbd className={`${hint} text-[11px] font-semibold text-muted`}>esc</kbd></button>
         <button disabled={!ready && state !== "reading"} onClick={go} className="press flex h-9 items-center gap-2 rounded-lg bg-ink px-4 text-[13px] font-semibold text-paper transition-[opacity,filter] hover:brightness-125 disabled:opacity-40">{tab === "new" ? "Create" : got?.view ? "Open" : songs ? `Import ${plural(songs, "Song")}` : "Import"}<kbd aria-hidden className={`${hint} opacity-60`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
       </div>
     </Modal>
@@ -3997,7 +3997,7 @@ function LinkImport({ youtube }: { youtube?: true }) {
   const title = youtube ? "Import a YouTube Playlist" : "Import from a Link";
   return (
     <Modal label={title} onClose={closeDialog} className="w-[440px] p-6">
-      <p className="text-lg leading-snug font-bold">{title}</p>
+      <p className="text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{title}</p>
       <p className="mt-1.5 text-sm text-muted">{youtube ? "A playlist link from YouTube or YouTube Music. It's added to your Library as a playlist." : "A playlist or album from Spotify, Apple Music, Deezer or YouTube Music. Pasting a link anywhere in the app works too."}</p>
       <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder={youtube ? "https://www.youtube.com/playlist?list=…" : "https://open.spotify.com/playlist/…"} aria-label="Link" autoComplete="off" spellCheck={false} className="mt-4 h-10 w-full rounded-lg bg-ink/[0.06] px-3 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
       <div className="mt-6 flex justify-end gap-2">
@@ -4066,7 +4066,7 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
   const body = (
     <>
       <header className="px-6 pt-5">
-        {!inline && <h2 className="text-xl font-bold tracking-tight">Import from Spotify</h2>}
+        {!inline && <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Import from Spotify</h2>}
         {!(inline && choose) && <p className="text-sm text-muted">{name ? inline ? `Signed in as ${name}. Click anything you’d rather leave behind.` : `Signed in as ${name}. Untick anything you’d rather leave behind.` : "Sign in to bring over your playlists, Liked Songs, albums and artists. Your recent plays join your History, and keep coming in while you’re signed in."}</p>}
       </header>
       {inline && choose && <button onClick={() => setChoose(false)} className="mx-auto -mt-1 flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">Done Choosing<ChevronDown size={15} className="rotate-180" /></button>}
@@ -4216,7 +4216,7 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
     <Modal label={d.editing ? "Edit Song Info" : "Review Song"} onClose={closeDialog} className="w-[min(600px,94vw)]">
       <header className="flex items-start gap-4 px-6 pt-5">
         <div className="min-w-0 flex-1">
-          <h2 className="text-2xl font-bold tracking-tight">{d.editing ? "Edit Song Info" : "Review Song"}{d.paths.length > 1 && <span className="ml-2 text-base font-semibold text-muted">{at + 1} of {d.paths.length}</span>}</h2>
+          <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{d.editing ? "Edit Song Info" : "Review Song"}{d.paths.length > 1 && <span className="ml-2 text-base font-semibold text-muted">{at + 1} of {d.paths.length}</span>}</h2>
           <p className="mt-0.5 text-muted">{d.editing ? "Fix anything that’s off. Only Mixtape changes, not the file." : d.again ? "Check what we found. Skip keeps the song as it is." : "Check what we found before it’s added to your library."}</p>
         </div>
         <button onClick={closeDialog} aria-label="Close" className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]">
@@ -4249,7 +4249,7 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
             />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="line-clamp-2 text-xl font-bold leading-tight">{edit.title || "Untitled"}</div>
+            <div className="line-clamp-2 text-xl leading-tight font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{edit.title || "Untitled"}</div>
             <div className="mt-1 truncate text-lg font-semibold text-accent">{[edit.artist, edit.feat].filter(Boolean).join(", ") || "Unknown Artist"}</div>
             {edit.album && <div className="mt-1 truncate text-ink/70">{edit.album}</div>}
             {edit.year && <div className="text-sm text-muted">{edit.year}</div>}
@@ -4312,7 +4312,7 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
     <Modal label="Edit Lyrics" onClose={closeDialog} className="h-[min(640px,86vh)] w-[min(620px,92vw)]">
       <header className="flex items-start gap-3 px-6 pt-5">
         <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-bold tracking-tight">Edit Lyrics</h2>
+          <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Edit Lyrics</h2>
           <p className="truncate text-sm text-muted">{d.title} · {d.artist}</p>
         </div>
         {found.loading && <span className="mt-0.5 inline-flex shrink-0 animate-enter items-center gap-1.5 rounded-full bg-accent-vivid [animation-delay:0.8s] px-3 py-1 text-sm font-semibold text-white shadow-sm"><Loader size={14} className="" /> Finding lyrics…</span>}
@@ -4379,7 +4379,7 @@ function LyricCard({ d }: { d: Extract<Dialog, { kind: "card" }> }) {
     <Modal label="Lyric Card" onClose={closeDialog} className="h-[min(700px,90vh)] w-[min(940px,94vw)]">
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_min(360px,38vw)] gap-6 overflow-y-auto p-6">
         <div className="flex min-h-0 flex-col">
-          <h2 className="text-xl font-bold tracking-tight">Lyric Card</h2>
+          <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Lyric Card</h2>
           <p className="text-sm text-muted">Pick up to four lines.</p>
           <ol className="-mx-2 mt-4 min-h-0 flex-1 overflow-y-auto">
             {lines.map((l, i) =>

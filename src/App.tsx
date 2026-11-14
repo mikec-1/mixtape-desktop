@@ -380,7 +380,8 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
         )}
         {/* Playlists is a row like Library: it opens the Library's Playlists tab, + makes a playlist or folder.
             The magnifier turns the row itself into a filter, its count of matches where the name was. */}
-        <div className="relative mt-[25px] shrink-0 before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]">
+        {/* Filter and order show on hover, and the name stops short of the buttons rather than running under them. */}
+        <div className="group relative mt-[25px] shrink-0 before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08] [&>button]:pr-[52px] hover:[&>button]:pr-[96px] focus-within:[&>button]:pr-[96px]">
           {open && (finding || q) ? (
             <label className="flex h-9 items-center gap-3 rounded-lg bg-ink/[0.07] pr-2 pl-1.5">
               <span className="grid w-11 shrink-0 place-items-center"><SearchIcon size={18} className="text-brand-ink" /></span>
@@ -393,8 +394,8 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
               {row(ListMusic, "Playlists", onLibrary && libraryFilter === "playlists", () => showLibrary("playlists"))}
               {open && (
                 <span className="absolute top-1/2 right-2 flex -translate-y-1/2 gap-1">
-                  <button onClick={() => setFinding(true)} aria-label="Filter playlists" title="Filter playlists" className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><SearchIcon size={14} /></button>
-                  <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, label]) => ({ text: label, checked: librarySort === s, action: () => useSettings.setState({ librarySort: s }) })), e.currentTarget)} aria-label={`Order: ${LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1]}`} title={`Order: ${LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1]}`} className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><ArrowUpDown size={14} /></button>
+                  <button onClick={() => setFinding(true)} aria-label="Filter playlists" title="Filter playlists" className="press hidden group-focus-within:grid group-hover:grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><SearchIcon size={14} /></button>
+                  <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, label]) => ({ text: label, checked: librarySort === s, action: () => useSettings.setState({ librarySort: s }) })), e.currentTarget)} aria-label={`Order: ${LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1]}`} title={`Order: ${LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1]}`} className="press hidden group-focus-within:grid group-hover:grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><ArrowUpDown size={14} /></button>
                   <button onClick={() => popup(make)} aria-label="New" title="New" className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><Plus size={16} /></button>
                   {foldButton("playlists", "Playlists")}
                 </span>

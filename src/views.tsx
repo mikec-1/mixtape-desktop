@@ -5,13 +5,13 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { eqBars, Mark } from "./mark";
 export { Mark };
-import { type LucideIcon, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
   likedAs, meantIt, shufflePlay, sleepIn, spectrum, skipped, sortPlaylist, keepUp, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleGenre, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
-  type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type TrackSort, type View,
+  type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type SortKey, type TrackSort, type View,
   hueOf,
 } from "./store";
 import { asText, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
@@ -1586,12 +1586,12 @@ export function CollectionPage({ id }: { id: string }) {
   const tracks = page?.tracks.map((t) => ((m) => (m && m.title !== t.title ? { ...t, title: m.title } : t))(likedAs(t, liked)));
   const data = page && tracks && { ...page, tracks, by: [page.by ?? []].flat() }; // kept before an album's artists were a list
   const saved = useLibrary((s) => s.saved.some((a) => a.id === id));
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(""), [order, setOrder] = useState<TrackSort>("custom");
   if (!data && error) return <p className="px-8 pt-20 text-muted">Couldn’t open this. Go back and try again.</p>;
   if (!data) return <PageLoader />;
   const album = isAlbum(id);
   const q = query.trim();
-  const shown = q ? data.tracks.filter((t) => matches(t, q)) : data.tracks;
+  const shown = sorted(q ? data.tracks.filter((t) => matches(t, q)) : data.tracks, order).map((r) => r.t);
 
   const from = libraryKey("album", id);
   const save = () => toggleSave({ id, title: data.title, by: data.by.map((a) => a.name).join(", "), thumb: data.thumb });
@@ -1619,7 +1619,7 @@ export function CollectionPage({ id }: { id: string }) {
       }
       tools={data.tracks.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label={album ? "Search in Album" : "Search in Playlist"} />}
     >
-      {shown.length ? <TrackList tracks={shown} numbered={album} plain={album} from={from} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p>}
+      {shown.length ? <TrackList tracks={shown} numbered plain={album} from={from} order={order} onOrder={setOrder} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p>}
     </Record>
   );
 }
@@ -2044,7 +2044,7 @@ export function PlaylistCover({ id, tracks, cover, small }: { id: string; tracks
 // How a list of songs can be ordered. Custom is the list's own order (for Liked Songs, newest first).
 const secs = (d?: string) => d?.split(":").reduce((s, n) => s * 60 + +n, 0) ?? 0;
 const byText = (f: (t: Track) => string | undefined) => (a: Track, b: Track) => (f(a) ?? "").localeCompare(f(b) ?? "", undefined, { sensitivity: "base" });
-const TRACK_SORTS: Record<TrackSort, { label: string; cmp?: (a: Track, b: Track) => number }> = {
+const TRACK_SORTS: Record<SortKey, { label: string; cmp?: (a: Track, b: Track) => number }> = {
   custom: { label: "Custom Order" },
   added: { label: "Date Added", cmp: (a, b) => (b.at ?? 0) - (a.at ?? 0) },
   title: { label: "Title", cmp: byText((t) => t.title) },
@@ -2055,15 +2055,19 @@ const TRACK_SORTS: Record<TrackSort, { label: string; cmp?: (a: Track, b: Track)
 // The songs in the order sort shows them, each with its place in the list it's kept in.
 function sorted(tracks: Track[], sort: TrackSort) {
   const rows = tracks.map((t, i) => ({ t, i }));
-  const cmp = TRACK_SORTS[sort].cmp;
-  return cmp ? rows.sort((a, b) => cmp(a.t, b.t) || a.i - b.i) : rows;
+  const cmp = TRACK_SORTS[keyOf(sort)]?.cmp, way = sort.startsWith("-") ? -1 : 1;
+  return cmp ? rows.sort((a, b) => way * cmp(a.t, b.t) || a.i - b.i) : rows;
 }
+
+const keyOf = (sort: TrackSort) => sort.replace(/^-/, "") as SortKey;
+// A column header clicked, as Spotify's: sorts by it, again the other way, a third time back to the list's own order.
+const nextOrder = (now: TrackSort, key: SortKey): TrackSort => (key === "custom" || now === `-${key}` ? "custom" : now === key ? `-${key}` : key);
 
 // custom: what Custom Order is called where the list's own order means something else (and there's then
 // no Date Added to offer): Liked Songs' newest first, Local Files' by artist and album.
 function SortSelect({ value, onChange, custom }: { value: TrackSort; onChange: (s: TrackSort) => void; custom?: string }) {
-  const options = (Object.keys(TRACK_SORTS) as TrackSort[]).filter((s) => !(custom && s === "added")).map((s) => [s, custom && s === "custom" ? custom : TRACK_SORTS[s].label] as const);
-  return <Picker label="Order" value={value} options={options} onPick={onChange} className="h-8 rounded-full pr-2.5 pl-3.5" />;
+  const options = (Object.keys(TRACK_SORTS) as SortKey[]).filter((s) => !(custom && s === "added")).map((s) => [s, custom && s === "custom" ? custom : TRACK_SORTS[s].label] as const);
+  return <Picker label="Order" value={keyOf(value)} options={options} onPick={onChange} className="h-8 rounded-full pr-2.5 pl-3.5" />;
 }
 
 // A choice from a list, like a select, but in Mixtape's own menu (pick).
@@ -2216,6 +2220,8 @@ export function PlaylistPage({ id }: { id: string }) {
             from={from}
             added
             numbered
+            order={sort}
+            onOrder={(s) => (playlist ? sortPlaylist(id, s) : useSettings.setState({ likedSort: s }))}
             onMove={playlist && !playlist.made && sort === "custom" && !query.trim() ? (a, b) => movePlaylistTrack(id, a, b) : undefined}
           />
         ) : (
@@ -2250,14 +2256,14 @@ const copyLink = (link: string, detail = link) => navigator.clipboard.writeText(
 export function SharedPage({ id }: { id: string }) {
   const online = useOnline();
   const { data, error } = useAsync(() => (canSignIn ? sharedPlaylist(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(""), [order, setOrder] = useState<TrackSort>("custom");
   if (data === null) return <p className="px-8 pt-20 text-muted">This playlist isn’t shared any more.</p>;
   if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this playlist. Check your connection and try again.</p>;
   if (!data) return <PageLoader />;
   const p = data.playlist;
   const owner = id.split("/")[0];
   const q = query.trim();
-  const shown = q ? p.tracks.filter((t) => matches(t, q)) : p.tracks;
+  const shown = sorted(q ? p.tracks.filter((t) => matches(t, q)) : p.tracks, order).map((r) => r.t);
 
   return (
     <Record
@@ -2281,7 +2287,7 @@ export function SharedPage({ id }: { id: string }) {
       }
       tools={p.tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Playlist" />}
     >
-      {p.tracks.length ? shown.length ? <TrackList tracks={shown} numbered /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p> : <div className="px-3"><Empty text="Nothing in it yet. Find a song and add it from its ⋯ menu." action={findSongs} /></div>}
+      {p.tracks.length ? shown.length ? <TrackList tracks={shown} numbered order={order} onOrder={setOrder} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p> : <div className="px-3"><Empty text="Nothing in it yet. Find a song and add it from its ⋯ menu." action={findSongs} /></div>}
     </Record>
   );
 }
@@ -2414,7 +2420,7 @@ export function LocalPage() {
           {canHaveFiles && <button onClick={() => void addFolder()} className={solid}><Plus size={16} /> Add Folder…</button>}
         </div>
       ) : shown.length ? (
-        <TrackList tracks={shown} from="local" numbered />
+        <TrackList tracks={shown} from="local" numbered order={sort} onOrder={(localSort) => useSettings.setState({ localSort })} />
       ) : (
         <p className="px-3 text-muted">{query.trim() ? "No songs match." : scanning ? "Reading your music…" : "No songs in these folders yet."}</p>
       )}
@@ -6049,8 +6055,18 @@ export function QueuePanel() {
 // reorder; times: when each was played (History), shown in place of its length; header false: without
 // the header (an artist's few top songs). plain: an album's own songs, numbered, without covers or album.
 // Hidden songs and blocked artists' are dimmed.
-type TrackListProps = { tracks: Track[]; numbered?: boolean; plain?: boolean; playlist?: string; from?: string; origin?: number[]; onMove?: (from: number[], to: number) => void; times?: number[]; added?: boolean; header?: boolean; noAlbum?: boolean; onPlay?: (i: number) => void };
-function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, times, added, header = true, noAlbum, onPlay = (i) => play(tracks, i, from) }: TrackListProps) {
+type TrackListProps = { tracks: Track[]; numbered?: boolean; plain?: boolean; playlist?: string; from?: string; origin?: number[]; onMove?: (from: number[], to: number) => void; times?: number[]; added?: boolean; header?: boolean; noAlbum?: boolean; onPlay?: (i: number) => void; order?: TrackSort; onOrder?: (o: TrackSort) => void }; // order, onOrder: the headers sort the list
+// Every list with a header is numbered and sorts from it, as Spotify's. A page that keeps its order (a
+// playlist's) passes order and onOrder; any other list sorts here while it's open, and plays in that order.
+function TrackList(p: TrackListProps) {
+  const [own, setOwn] = useState<TrackSort>("custom");
+  const header = p.header ?? true, order = p.onOrder ? (p.order ?? "custom") : own, onOrder = p.onOrder ?? (header ? setOwn : undefined);
+  if (p.onOrder || order === "custom") return <TrackRows {...p} numbered={p.numbered ?? header} order={order} onOrder={onOrder} />;
+  const rows = sorted(p.tracks, order), tracks = rows.map((r) => r.t);
+  return <TrackRows {...p} numbered={p.numbered ?? header} tracks={tracks} origin={rows.map((r) => p.origin?.[r.i] ?? r.i)} times={p.times && rows.map((r) => p.times![r.i])} onMove={undefined} onPlay={(i) => play(tracks, i, p.from)} order={order} onOrder={onOrder} />;
+}
+
+function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, times, added, header = true, noAlbum, order, onOrder, onPlay = (i) => play(tracks, i, from) }: TrackListProps) {
   const current = useStore((s) => s.queue[s.index]), on = (t: Track) => !!current && sameSong(current, t);
   useLibrary((s) => s.hidden), useLibrary((s) => s.blocked), useOnline(), useMissing((s) => s.songs); // re-dim as they change
   useOffline((s) => s.art); // a cover just kept is drawn from disk
@@ -6233,7 +6249,7 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
   const grid = { gridTemplateColumns: `${num ? "28px " : ""}${flex.map((c) => `minmax(0,${cols[c]}fr)`).join(" ")} 32px 56px` };
   return (
     <>
-      {header && <TrackHeader grid={grid} num={!!num} flex={flex} played={!!times} />}
+      {header && <TrackHeader grid={grid} num={!!num} flex={flex} played={!!times} order={order} onOrder={onOrder} />}
       {boxing && createPortal(<div ref={box} className="pointer-events-none fixed z-50 rounded-[3px] border border-ink/25 bg-ink/[0.08]" />, document.body)}
       <ol ref={list} data-rows role="listbox" aria-multiselectable aria-label="Songs" onPointerEnter={() => (hot.current = true)} onPointerLeave={() => (hot.current = false)} style={{ paddingTop: start * rowH.current, paddingBottom: Math.max(0, tracks.length - stop) * rowH.current }} className="select-none">
         {tracks.slice(start, stop).map((t, k) => {
@@ -6300,9 +6316,10 @@ function TrackList({ tracks, numbered, plain, playlist, from, origin, onMove, ti
 }
 
 const COLUMN_NAMES = ["Title", "Album", "Date Added"];
+const COLUMN_KEYS: SortKey[] = ["title", "album", "added"];
 // The header over a list's columns, the same grid as its rows. Dragging a divider moves width between the
 // two columns beside it; arrows do it from the keyboard.
-function TrackHeader({ grid, num, flex, played }: { grid: CSSProperties; num: boolean; flex: number[]; played: boolean }) {
+function TrackHeader({ grid, num, flex, played, order = "custom", onOrder }: { grid: CSSProperties; num: boolean; flex: number[]; played: boolean; order?: TrackSort; onOrder?: (o: TrackSort) => void }) {
   const row = useRef<HTMLDivElement>(null);
   const shares = useSettings((s) => s.trackCols);
   const resizing = useRef<{ x: number; cols: [number, number, number]; per: number }>(undefined);
@@ -6347,17 +6364,28 @@ function TrackHeader({ grid, num, flex, played }: { grid: CSSProperties; num: bo
       />
     );
   };
+  // A header that sorts by its column, with ▲ or ▼ beside the one in use; # goes back to the list's own order.
+  const head = (key: SortKey, label: ReactNode, align = "") => {
+    if (!onOrder) return <span className={`flex min-w-0 truncate ${align}`}>{label}</span>;
+    const on = keyOf(order) === key && key !== "custom", Arrow = order.startsWith("-") ? ChevronDown : ChevronUp;
+    return (
+      <button onClick={() => onOrder(nextOrder(order, key))} aria-label={`Sort by ${typeof label === "string" && label !== "#" ? label : key === "custom" ? "Custom Order" : "Length"}`} className={`flex min-w-0 items-center gap-1 hover:text-ink ${align} ${on ? "text-ink" : ""}`}>
+        <span className="truncate">{label}</span>
+        {on && <Arrow size={14} strokeWidth={2.6} className="shrink-0 text-accent" />}
+      </button>
+    );
+  };
   return (
     <div ref={row} style={grid} className="mb-2 grid h-9 items-center gap-4 px-3 text-xs font-semibold text-muted select-none">
-      {num && <span className="text-right">#</span>}
+      {num && head("custom", "#", "justify-end")}
       {flex.map((c, k) => (
         <div key={c} className="relative min-w-0">
           {k > 0 && divider(k)}
-          <span className="block truncate">{COLUMN_NAMES[c]}</span>
+          {head(COLUMN_KEYS[c], COLUMN_NAMES[c])}
         </div>
       ))}
       <span />
-      <span className="flex justify-end">{played ? "Played" : <Clock3 size={15} aria-label="Length" />}</span>
+      {played ? <span className="text-right">Played</span> : head("duration", <Clock3 size={15} aria-label="Length" />, "justify-end")}
     </div>
   );
 }

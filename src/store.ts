@@ -135,7 +135,8 @@ export const idb: StateStorage = {
 // about, cover (a data URL of the image you picked, or a link to an imported playlist's own) and sort (how its page lists the songs) are yours to
 // set; folder is the folder it's in. public: anyone with its link can see it (account.ts).
 export type Playlist = { id: string; name: string; tracks: Track[]; about?: string; cover?: string; folder?: string; sort?: TrackSort; public?: boolean; at?: number; made?: string; look?: { colour: string; by?: { name: string; id?: string } } }; // made: the mix or radio it was saved from; look: its cover's colour and the radio's artist, to keep its cover
-export type TrackSort = "custom" | "title" | "artist" | "album" | "added" | "duration";
+export type SortKey = "custom" | "title" | "artist" | "album" | "added" | "duration";
+export type TrackSort = SortKey | `-${SortKey}`; // "-": the other way round, from a column header clicked again
 export type Folder = { id: string; name: string; at?: number };
 export type Followed = { id: string; name: string; thumb?: string; at?: number };
 // pinned holds library keys (libraryKey), newest pin first. hidden songs and blocked artists are

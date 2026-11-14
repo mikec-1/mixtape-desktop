@@ -126,10 +126,13 @@ export function parseSecs(d?: string): number | undefined {
 // YT Music marks explicit songs with a small badge beside the title.
 const explicit = (badges?: Iterable<unknown> | null) =>
   [...(badges ?? [])].some((b) => (b as YTNodes.MusicInlineBadge).icon_type === "MUSIC_EXPLICIT_BADGE") ? { explicit: true as const } : {};
+// A song's plays as YouTube Music last showed them ("308M plays" in a search row), by id, to rank search by.
+const playsOf = new Map<string, number>();
+const notePlays = (id: string, text = "") => { const m = /^([\d.]+)([KMB]?) plays?$/i.exec(text.trim()); if (m) playsOf.set(id, +m[1] * ({ K: 1e3, M: 1e6, B: 1e9 }[m[2].toUpperCase()] ?? 1)); };
 const toTracks = (items: YTNodes.MusicResponsiveListItem[] = []): Track[] =>
   items.flatMap((s) =>
     // Search and chart lists mix in artists and albums; only songs and videos play.
-    s.id && (s.item_type === "song" || s.item_type === "video" || s.item_type === "non_music_track" || !s.item_type)
+    (s.id && notePlays(s.id, s.flex_columns?.[2]?.title?.text), s.id) && (s.item_type === "song" || s.item_type === "video" || s.item_type === "non_music_track" || !s.item_type)
       ? [{
           id: s.id,
           title: s.title ?? "",
@@ -195,21 +198,39 @@ export async function releaseArtists(t: Track): Promise<Artist[]> {
   if (!releaseBy.has(t.albumId)) releaseBy.set(t.albumId, collection(t.albumId).then((c) => c.by, () => []));
   return (await releaseBy.get(t.albumId)!).filter((a) => !t.artists.some((b) => b.name.toLowerCase() === a.name.toLowerCase()));
 }
+const popular = (query: string): Promise<Track[]> => itunes("search", { term: query, entity: "song", limit: "3" }, true).then((r) => Promise.all(r.map((a: any) => onYT(a.trackName, a.artistName))), (): (Track | undefined)[] => []).then((ys) => ys.filter((y): y is Track => !!y));
+// Like Spotify, the songs that match every word go first, most played first; the rest follow in YouTube's order.
+const ranked = (query: string, ts: Track[]) => {
+  const want = words(bare(query)), fits = (t: Track) => { const all = bare(`${t.title} ${t.artists.map((a) => a.name).join(" ")}`); return want.every((w) => all.includes(w)); };
+  const plays = (t: Track) => playsOf.get(t.id) ?? 0;
+  return [...new Map(ts.map((t) => [t.id, t])).values()].map((t, i) => [t, i] as const).sort(([a, i], [b, j]) => +fits(b) - +fits(a) || (fits(a) ? plays(b) - plays(a) : 0) || i - j).map(([t]) => t);
+};
+// The Songs tab: the same popular matches first, waited for 1.5 s at most once YouTube's list is in.
+export async function searchSongs(query: string) {
+  const apple = popular(query), ys = await searchKind(query, "song"), hits = await Promise.race([apple, new Promise<Track[]>((ok) => setTimeout(ok, 1500, []))]);
+  return ranked(query, [...hits, ...ys]);
+}
 export async function search(query: string) {
+  // YouTube Music ranks a song's exact name above popular ones ("friends" leaves Chase Atlantic out of its 20),
+  // so Apple Music's three most popular matches go first, found on YouTube Music, when they arrive in time.
+  const apple = popular(query);
   const music = (await yt).music;
   const [songs, all] = await Promise.all([music.search(query, { type: "song" }), music.search(query)]);
   const card = all.contents?.firstOfType(YTNodes.MusicCardShelf);
   const linked = card?.subtitle.runs?.flatMap((r) => { const id = (r as { endpoint?: { payload?: { browseId?: string } } }).endpoint?.payload?.browseId; return id?.startsWith("UC") ? [{ name: r.text, id }] : []; }) ?? [];
   // Only the names on top (the top result's, the first songs'), so a page opened next isn't left waiting behind them.
   const first = toTracks(searchItems(songs)).slice(0, 4), more: Artist[][] = [];
-  await within(Promise.all([checkNames([...(card?.on_tap?.payload as { browseId?: string } | undefined)?.browseId?.startsWith("UC") ? [card!.title.toString()] : [], ...linked.map((a) => a.name), ...toTracks(searchItems(songs)).slice(0, 3).flatMap((t) => t.artists.map((a) => a.name))]), ...first.map((t, i) => releaseArtists(t).then((a) => (more[i] = a)))]));
-  const found = toTracks(searchItems(songs)).map((t, i) => (more[i]?.length ? { ...t, artists: [...t.artists, ...more[i]] } : t));
+  let hits: Track[] = [];
+  await within(Promise.all([apple.then((ys) => void (hits = ys)), checkNames([...(card?.on_tap?.payload as { browseId?: string } | undefined)?.browseId?.startsWith("UC") ? [card!.title.toString()] : [], ...linked.map((a) => a.name), ...toTracks(searchItems(songs)).slice(0, 3).flatMap((t) => t.artists.map((a) => a.name))]), ...first.map((t, i) => releaseArtists(t).then((a) => (more[i] = a)))]));
+  const yts = toTracks(searchItems(songs)).map((t, i) => (more[i]?.length ? { ...t, artists: [...t.artists, ...more[i]] } : t)), found = ranked(query, [...hits, ...yts]);
   // The "top result" card: an artist or album opens, a song or video plays. Its subtitle reads "Song • Drake • Views • 2:53".
   const { browseId, videoId } = (card?.on_tap?.payload ?? {}) as { browseId?: string; videoId?: string };
   const sub = card?.subtitle.toString().split(" • ").map(nameOf).join(" • ") ?? "";
   const thumb = card?.thumbnail?.contents?.[0]?.url;
   // A video on top gives way to its released song from the songs list: the song's title in the video's, and its lead artist in the title or channel.
-  const said = bare(`${card?.title.toString()} ${sub}`), song = videoId && !found.some((t) => t.id === videoId) ? found.find((t) => said.includes(bare(t.title)) && said.includes(bare(t.artists[0]?.name ?? "\0"))) : undefined;
+  // A song on top gives way to the most played match when that has ten times its plays ("friends": 502K against 308M).
+  const said = bare(`${card?.title.toString()} ${sub}`), is = (t: Track) => said.includes(bare(t.title)) && said.includes(bare(t.artists[0]?.name ?? "\0"));
+  const song = videoId && found[0] && found[0].id !== videoId && (playsOf.get(found[0].id) ?? 0) > 10 * (playsOf.get(videoId) ?? 0) ? found[0] : videoId && !found.some((t) => t.id === videoId) ? found.find(is) : undefined;
   const track: Track | undefined = videoId ? (found.find((t) => t.id === videoId) ?? { id: videoId, title: card!.title.toString(), artists: withUnlinked(linked.map((a) => ({ ...a, name: nameOf(a.name) })), artistLine(sub)), thumb, duration: sub.split(" • ").find((p) => /^\d+:\d\d/.test(p)) }) : undefined;
   const top: Hit | undefined = song ? { id: song.id, title: song.title, sub: ["Song", ...song.artists.map((a) => a.name)].join(" • "), thumb: song.thumb, track: song } : card && (browseId || videoId) ? { id: (browseId ?? videoId)!, title: browseId?.startsWith("UC") ? nameOf(card.title.toString()) : card.title.toString(), sub, thumb, track } : undefined;
   return {
@@ -336,12 +357,15 @@ const appleGlobal = async () => {
   for (const rows of await Promise.all(MARKETS.map((cc) => appleFeed(cc)))) rows.forEach((r, i) => score.set(r.id, [r, (score.get(r.id)?.[1] ?? 0) + 50 - i]));
   return [...score.values()].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([r]) => r);
 };
+// An Apple Music song found on YouTube Music as released: the same name by the same lead artist, else that
+// artist's album song whose name starts the same.
+const onYT = async (name: string, artistName: string) => { const by = bare(artistName.split(SEP)[0]), hits = (await searchKind(`${artistName.split(SEP)[0]} ${bare(name)}`, "song").catch(() => [])).filter((y) => y.albumId && y.artists.some((a) => bare(a.name) === by));
+  return hits.find((y) => bare(y.title) === bare(name)) ?? hits.find((y) => bare(y.title).startsWith(bare(name))); };
 // That chart, each song found on YouTube Music as released: the same name by the same lead artist, else that
 // artist's album song whose name starts the same. Empty when the feed fails.
 const appleTop = async (country: string) => {
   const rows = await (country === "ZZ" ? appleGlobal() : appleFeed(country.toLowerCase()));
-  const ys = await Promise.all(rows.map(async ({ name, artistName }) => { const by = bare(artistName.split(SEP)[0]), hits = (await searchKind(`${artistName.split(SEP)[0]} ${bare(name)}`, "song").catch(() => [])).filter((y) => y.albumId && y.artists.some((a) => bare(a.name) === by));
-    return hits.find((y) => bare(y.title) === bare(name)) ?? hits.find((y) => bare(y.title).startsWith(bare(name))); }));
+  const ys = await Promise.all(rows.map(({ name, artistName }) => onYT(name, artistName)));
   return [...new Map(ys.flatMap((y) => (y ? [[y.id, y] as const] : []))).values()];
 };
 // A country's charts ("ZZ" is global): its trending and top-video playlists opened up, top artists, then the other chart playlists.
@@ -786,3 +810,4 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
   ms.endOfStream();
   void Promise.all(chunks).then((all) => new Blob(all).arrayBuffer()).then((b) => hear(audio, b, key)).catch((e) => console.warn("Couldn't read the beat", e));
 }
+if (import.meta.env.DEV) { playsOf.set("a", 5e5).set("b", 3e8).set("c", 9e9); console.assert(ranked("friends", [{ id: "a", title: "Friends", artists: [] }, { id: "c", title: "Hello", artists: [] }, { id: "b", title: "FRIENDS", artists: [{ name: "X" }] }]).map((t) => t.id).join() === "b,a,c", "ranked"); ["a", "b", "c"].forEach((k) => playsOf.delete(k)); }

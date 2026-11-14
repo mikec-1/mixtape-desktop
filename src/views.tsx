@@ -113,7 +113,7 @@ export function Search() {
   const ok = term && !fromLink(term);
   const key = `${tab}:${term}`;
   // Tagged with its pill: the last pill's results stay up while the next one's load, and aren't its kind.
-  const { data, error, loading } = useAsync(() => (ok && !kept.has(key) ? (tab === "all" ? search(term) : searchKind(term, KINDS[tab])).then((v) => ({ tab, v: keep(key, v) })) : undefined), [key, online]);
+  const { data, error, loading } = useAsync(() => (ok && !kept.has(key) ? (tab === "all" ? search(term) : tab === "songs" ? searchSongs(term) : searchKind(term, KINDS[tab])).then((v) => ({ tab, v: keep(key, v) })) : undefined), [key, online]);
   const shown = kept.get(key) ?? (data?.tab === tab ? data.v : undefined);
   const all = tab === "all" ? (shown as Found | undefined) : undefined;
   const list = tab !== "all" ? (shown as Items | undefined) : undefined;

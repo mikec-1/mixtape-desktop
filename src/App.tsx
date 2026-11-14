@@ -751,7 +751,7 @@ function Toast() {
           onPointerLeave={() => setHold(false)}
           onFocus={() => setHold(true)}
           onBlur={() => setHold(false)}
-          className={`flex h-[52px] items-center gap-3 rounded-xl bg-raised pr-1.5 pl-2.5 text-[14px] text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08] ${
+          className={`flex min-h-[52px] items-center gap-3 rounded-xl py-2.5 bg-raised pr-1.5 pl-2.5 text-[14px] text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08] ${
             toast ? "pointer-events-auto translate-y-0 opacity-100 transition-[opacity,translate] duration-200 ease-(--ease-out)" : "translate-y-2 opacity-0 transition-[opacity,translate] duration-150 ease-(--ease-out)"
           }`}
         >
@@ -761,8 +761,8 @@ function Toast() {
               : t.thumb ? <img src={art(t.thumb, 120)} alt="" className="size-8 shrink-0 rounded-[4px] object-cover" />
               : t.sticky ? <span className="grid size-8 shrink-0 place-items-center"><Loader /></span>
               : null}
-            {/* One line, never two: the detail follows in grey and the whole thing ellipses. Even sides when there's nothing beside it. */}
-            <span className={`min-w-0 flex-1 truncate ${t.warn || t.thumb || t.sticky || t.actions || t.action || t.undo ? "pr-1" : "pl-1 pr-2 text-center"}`}><b className="font-semibold">{t.text}</b>{t.detail && <span className="text-muted"> · {t.detail}</span>}</span>
+            {/* The detail follows in grey, wrapping onto more lines rather than cut off, so a reason is read in full. Even sides when there's nothing beside it. */}
+            <span className={`min-w-0 flex-1 text-pretty ${t.warn || t.thumb || t.sticky || t.actions || t.action || t.undo ? "pr-1" : "pl-1 pr-2 text-center"}`}><b className="font-semibold">{t.text}</b>{t.detail && <span className="text-muted"> · {t.detail}</span>}</span>
           </div>
           {/* Several choices: bare icons, the last in ink. */}
           {t.actions?.map(({ label, icon: Icon, run }, i, all) => (

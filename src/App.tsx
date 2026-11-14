@@ -107,7 +107,7 @@ export default function App() {
     };
     addEventListener("keydown", onKey);
     addEventListener("pointerdown", onPointer, true);
-    // A playlist or album link pasted outside a text field imports it.
+    // A song link pasted outside a text field plays it; a playlist or album link imports it.
     const onPaste = (e: ClipboardEvent) => {
       const text = e.clipboardData?.getData("text") ?? "";
       if ((e.target as Element).closest?.("input, textarea, [contenteditable]") || !isLink(text)) return;

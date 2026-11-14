@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as choose } from "@tauri-apps/plugin-dialog";
-import { fetch } from "./http";
-import { collection, credits, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
-import { likeAll, newPlaylist, notify, open, plural, seeIt, useLibrary, useStore, type View } from "./store";
+import { fetch, itunes } from "./http";
+import { collection, credits, details, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
+import { likeAll, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist } from "./deezer";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
@@ -268,13 +268,13 @@ export const pickPlaylists = () => choose({ filters: [{ name: "Playlists", exten
 
 // Playlists and albums from a link. Spotify's and Apple Music's own pages list the songs (Spotify's embed only
 // the first 100), which are then matched like a CSV; Deezer's come as they are, and YouTube Music's just open.
-export const isLink = (text: string) => /^https:\/\/(open\.spotify\.com|spotify\.link|music\.apple\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link|((music|www|m)\.)?youtube\.com)\//.test(text.trim());
+export const isLink = (text: string) => /^https:\/\/(open\.spotify\.com|spotify\.link|music\.apple\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link|((music|www|m)\.)?youtube\.com|youtu\.be)\//.test(text.trim());
 const UA = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" };
 const page = (url: string) => fetch(url, { headers: UA }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`The page answered ${r.status}`))));
 const script = (html: string, id: string) => JSON.parse(html.match(new RegExp(`<script[^>]*id="${id}"[^>]*>([\\s\\S]*?)</script>`))?.[1] ?? "null");
 
 // What a link holds: a page to open, songs to match, or (from Deezer) songs as they are.
-export type Linked = { view: View } | { name: string; cover?: string; rows: CsvTrack[] } | { name: string; cover?: string; tracks: Track[] };
+export type Linked = { song: Track } | { view: View } | { name: string; cover?: string; rows: CsvTrack[] } | { name: string; cover?: string; tracks: Track[] };
 export async function readLink(text: string): Promise<Linked | undefined> {
   let url = new URL(text.trim());
   // Share links (spotify.link, link.deezer.com) go to the real page, by a redirect or from the page itself.
@@ -283,10 +283,22 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     url = new URL(/spotify\.com|deezer\.com\/(?!s\/)/.test(r.url) ? r.url : ((await r.text()).match(/https:\/\/(open\.spotify\.com|www\.deezer\.com)\/[^"'\s<>]+/)?.[0] ?? r.url));
   }
   const [kind, id] = url.pathname.replace(/^\/(intl-[\w-]+|[a-z]{2})(?=\/)/, "").split("/").filter(Boolean);
-  const list = url.searchParams.get("list");
-  if (url.host.endsWith("youtube.com")) {
+  const list = url.searchParams.get("list"), v = url.host === "youtu.be" ? kind : url.searchParams.get("v");
+  // A song's link (a playlist's or album's when it has both) is that song, to play.
+  if (url.host.endsWith("youtube.com") || url.host === "youtu.be") {
     if (list) return { view: { name: "collection", id: list.startsWith("VL") ? list : `VL${list}` } };
     if (kind === "browse" && id) return { view: { name: "collection", id } };
+    const d = v ? await details(v) : undefined;
+    if (v && d) return { song: { id: v, ...d, thumb: `https://i.ytimg.com/vi/${v}/hqdefault.jpg` } };
+  } else if (url.host.endsWith("deezer.com") && kind === "track" && id) {
+    const d = await fetch(`https://api.deezer.com/track/${id}`).then((r) => r.json());
+    if (d?.title) return { song: asIs({ title: d.title, artist: d.contributors?.map((c: { name: string }) => c.name).join(", ") || d.artist?.name, album: d.album?.title, secs: d.duration, isrc: d.isrc, thumb: d.album?.cover_xl, explicit: d.explicit_lyrics }) };
+  } else if (url.host === "open.spotify.com" && kind === "track" && id) {
+    const e = script(await page(`https://open.spotify.com/embed/track/${id}`), "__NEXT_DATA__")?.props?.pageProps?.state?.data?.entity;
+    if (e?.name) return { song: asIs({ title: e.name, artist: e.artists?.map((a: { name: string }) => a.name).join(", ") ?? "", secs: Math.round(e.duration / 1000), id: `sp:${id}`, explicit: e.isExplicit }) };
+  } else if (url.host === "music.apple.com" && (kind === "song" || url.searchParams.get("i"))) {
+    const [a] = await itunes("lookup", { id: (kind === "song" ? url.pathname.split("/").pop() : url.searchParams.get("i"))!, country: url.pathname.match(/^\/([a-z]{2})\//)?.[1] ?? "us" }, true);
+    if (a?.trackName) return { song: asIs({ title: a.trackName, artist: a.artistName, album: a.collectionName, secs: Math.round(a.trackTimeMillis / 1000), thumb: a.artworkUrl100?.replace("100x100bb", "600x600bb"), explicit: a.trackExplicitness === "explicit" }) };
   } else if (url.host.endsWith("deezer.com") && id) {
     if (kind === "album") return { view: { name: "collection", id: `dz:album:${id}` } };
     if (kind === "playlist") return dzPlaylist(id);
@@ -323,8 +335,9 @@ export async function importLink(text: string) {
   notify({ text: "Reading Link…", sticky: true });
   try {
     const got = await readLink(text);
-    if (!got) return notify({ text: "Couldn’t Import That Link", detail: "Paste a playlist or album link from Spotify, Apple Music, Deezer or YouTube Music" });
+    if (!got) return notify({ text: "Couldn’t Open That Link", detail: "Paste a song, playlist or album link from Spotify, Apple Music, Deezer or YouTube" });
     if ("view" in got) return useStore.setState({ toast: undefined }), open(got.view);
+    if ("song" in got) return useStore.setState({ toast: undefined }), play([got.song], 0), covers([got.song], "now");
     if ("tracks" in got) return open({ name: "playlist", id: newPlaylist(got.tracks, undefined, got.name, got.cover) });
     return importRows(got.name, got.rows, got.cover);
   } catch (e) {

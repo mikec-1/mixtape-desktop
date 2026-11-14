@@ -3909,7 +3909,7 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
         const v = r && "view" in r ? r.view : undefined;
         // YouTube playlists come with their songs; a Deezer album just opens.
         const c = v?.name === "collection" && !v.id.startsWith("dz:") ? await ytCollection(v.id) : undefined;
-        const g: Got | undefined = !r ? undefined : c ? { name: c.title, cover: c.thumb, tracks: c.tracks } : "view" in r ? { name: "", view: r.view } : r;
+        const g: Got | undefined = !r ? undefined : c ? { name: c.title, cover: c.thumb, tracks: c.tracks } : "view" in r ? { name: "", view: r.view } : "song" in r ? { name: "", tracks: [r.song] } : r; // a song's link starts the playlist with it
         if (!live) return;
         setGot(g), setState(g ? "" : "failed");
         if (g?.name && !linked.typed.current) linked.setName(g.name);

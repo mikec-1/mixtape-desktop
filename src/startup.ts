@@ -74,7 +74,7 @@ const draw = (levels: number[]) => {
 // What shows beside the icon (Mac only): the song, or the line being sung, while it plays.
 function title() {
   const { queue, index } = useStore.getState(), t = queue[index], mode = useSettings.getState().menuBar;
-  if (!isMac || !t || audio.paused || (mode !== "song" && mode !== "lyrics")) return "";
+  if (!isMac || !t || (mode !== "song" && mode !== "lyrics")) return "";
   const text = (mode === "lyrics" && lyricNow()) || `${t.title} · ${t.artists.map((a) => a.name).join(", ")}`;
   return text.length > 36 ? `${text.slice(0, 35).trimEnd()}…` : text;
 }
@@ -115,26 +115,33 @@ async function makeTray(player: boolean) {
   const offBlur = bar?.onFocusChanged(({ payload }) => !payload && ((hid = Date.now()), void bar?.hide()));
   // Up to 30 a second, each frame drawn here and shown by lib.rs's dance (Tauri's set_icon stuttered and lost
   // clicks), and only when a bar moves a pixel, so the icon is left alone to take clicks as much as it can.
-  let said = "", dance: ReturnType<typeof setInterval> | undefined, busy = false, moving = false, levels = [...LOGO], drawn = "";
+  let said = "", dance: ReturnType<typeof setInterval> | undefined, busy = 0, moving = false, levels = [...LOGO], drawn = "";
+  // Paused, the song stays beside the bars a while; only after 5 minutes (or at quit) does it go.
+  let nap: ReturnType<typeof setTimeout> | undefined, napping = false;
   // Each part against its own last few seconds (the loudest and quietest it's been, easing back), so every
   // bar spans its whole height on the beat, even in a loud, flat master.
   const hi = LOGO.map(() => 0), lo = LOGO.map(() => 1);
   const beat = () => {
-    const s = moving ? spectrum() : [];
+    // Until the song's been heard (or if that failed), a gentle sway instead of flat bars that look frozen.
+    const heard = moving ? spectrum() : [], t = performance.now() / 1000;
+    const s = heard.some((v) => v > 0) ? heard : heard.map((_, i) => 0.5 + 0.35 * Math.sin(t * (2.1 + i * 0.7) + i * 1.9));
+    if (busy && Date.now() - busy > 1000) busy = 0; // a frame that never came back mustn't stop the rest
     const goal = s.length ? s.map((v, i) => ((hi[i] = Math.max(v, hi[i] - 0.01)), (lo[i] = Math.min(v, lo[i] + 0.01)), (v - lo[i]) / Math.max(hi[i] - lo[i], 0.25))) : LOGO;
     levels = levels.map((v, i) => v + (goal[i] - v) * (goal[i] > v ? 0.7 : 0.3)); // up fast, down gently
     // Back in the logo's shape after a pause: the logo itself again, and the icon left alone. Not while a frame is on its way, or it would land after.
     if (!moving && !busy && levels.every((v, i) => Math.abs(v - LOGO[i]) < 0.01)) return void (hold(), made.setIconWithAsTemplate(icon!, true));
     const key = levels.map((v) => Math.round(v * 36)).join();
     if (busy || key === drawn) return;
-    (busy = true), (drawn = key);
-    void draw(levels).convertToBlob().then((b) => b.arrayBuffer()).then((b) => dance && invoke("dance", { id: made.id, frame: [...new Uint8Array(b)] })).finally(() => (busy = false));
+    (busy = Date.now()), (drawn = key);
+    void draw(levels).convertToBlob().then((b) => b.arrayBuffer()).then((b) => dance && invoke("dance", { id: made.id, frame: [...new Uint8Array(b)] })).finally(() => (busy = 0));
   };
   const hold = () => (clearInterval(dance), (dance = undefined), (drawn = ""));
   const update = () => {
     const was = state;
     state = now();
-    const text = title();
+    if (!state.paused) clearTimeout(nap), (nap = undefined), (napping = false);
+    else if (!nap && !napping) nap = setTimeout(() => ((napping = true), (nap = undefined), (state = { ...state, key: "" }), update()), 5 * 60_000);
+    const text = napping ? "" : title();
     if (text !== said) void made.setTitle((said = text) && ` ${text}`);
     // Bars while playing, settling into the logo when not.
     moving = isMac && !state.paused && !useSettings.getState().reduceMotion;
@@ -145,7 +152,7 @@ async function makeTray(player: boolean) {
   };
   update();
   const offs = [useStore.subscribe(update), useLibrary.subscribe(update), useSettings.subscribe(update), subscribeAudio(update)];
-  stop = () => (offs.forEach((off) => off()), hold(), void offBlur?.then((off) => off()), void bar?.close(), (bar = undefined));
+  stop = () => (offs.forEach((off) => off()), hold(), clearTimeout(nap), void offBlur?.then((off) => off()), void bar?.close(), (bar = undefined));
   return made;
 }
 // There's an icon when you're signed in to an account that turned the menu bar player on, or closing the window leaves Mixtape playing (then just the menu).

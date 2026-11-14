@@ -69,7 +69,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
     ? {
         label: "block text-[13px] font-semibold text-white/70",
         field: "mt-1.5 h-12 w-full rounded-full bg-white/[0.08] px-5 text-[16px] outline-none ring-1 ring-white/10 transition-shadow placeholder:text-white/30 focus:ring-2 focus:ring-white disabled:opacity-50",
-        primary: "press h-12 w-full rounded-full bg-white text-[15px] font-bold text-black transition-colors hover:bg-white/90 disabled:opacity-50",
+        primary: "press h-12 w-full rounded-full bg-white text-[15px] font-semibold text-black transition-colors hover:bg-white/90 disabled:opacity-50",
         secondary: "press flex h-12 w-full items-center justify-center gap-2.5 rounded-full text-[15px] font-semibold ring-1 ring-white/25 transition-colors hover:bg-white/[0.08] disabled:opacity-50",
         link: "font-semibold text-white underline decoration-white/30 underline-offset-4 hover:decoration-white",
         quiet: "text-white/55",
@@ -85,7 +85,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
         error: "text-[#ff375f]",
       };
 
-  const heading = (text: string) => poster && <h1 className="mb-5 text-[clamp(48px,6vw,84px)] leading-[0.9] font-black tracking-[-0.05em] text-balance">{text}</h1>;
+  const heading = (text: string) => poster && <h1 className="mb-5 text-[clamp(48px,6vw,84px)] leading-[0.9] text-display tracking-[-0.035em] text-balance">{text}</h1>;
   const bad = error ? { "aria-invalid": true, "aria-describedby": "said" } : {};
   const said = (error || note) && <p id="said" role={error ? "alert" : "status"} className={`mt-4 text-sm font-medium ${error ? s.error : s.quiet}`}>{error || note}</p>;
   if (user && named === undefined) return <span role="status" aria-label="Loading" style={{ width: 24, height: 24 }} className="eq loader mx-auto text-white/50">{eqBars(24)}</span>;
@@ -161,7 +161,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
               autoComplete="one-time-code"
               placeholder="000000"
               name="code"
-              className={`${s.field} text-[22px] font-bold tracking-[0.35em] tabular-nums`}
+              className={`${s.field} text-[22px] font-semibold tracking-[0.35em] tabular-nums`}
             />
           </label>
           <button type="button" onClick={() => (setSent(undefined), setCode(""), to(byCode ? "code" : "up"))} className={`${s.quiet} mt-1 self-start text-sm hover:underline`}>Use a different email</button>

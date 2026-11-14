@@ -4,7 +4,6 @@ import { fetch } from "./http";
 import { collection, credits, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
 import { likeAll, newPlaylist, notify, open, plural, seeIt, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist } from "./deezer";
-import { wholePlaylist } from "./spotify";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
 export type CsvTrack = { title: string; artist: string; album?: string; secs?: number; isrc?: string; id?: string; thumb?: string; explicit?: boolean };
@@ -292,7 +291,7 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     if (kind === "album") return { view: { name: "collection", id: `dz:album:${id}` } };
     if (kind === "playlist") return dzPlaylist(id);
   } else if (url.host === "open.spotify.com" && id && (kind === "playlist" || kind === "album")) {
-    const [e, whole] = await Promise.all([page(`https://open.spotify.com/embed/${kind}/${id}`).then((h) => script(h, "__NEXT_DATA__")?.props?.pageProps?.state?.data?.entity), kind === "playlist" ? wholePlaylist(id) : undefined]);
+    const [e, whole] = await Promise.all([page(`https://open.spotify.com/embed/${kind}/${id}`).then((h) => script(h, "__NEXT_DATA__")?.props?.pageProps?.state?.data?.entity), kind === "playlist" ? import("./spotify").then((m) => m.wholePlaylist(id)) : undefined]); // loaded here: importing spotify.ts up top starts local.ts before store.ts is ready
     const cover = e?.coverArt?.sources?.[0]?.url ?? e?.visualIdentity?.image?.reduce((a: { maxWidth: number }, b: { maxWidth: number }) => (b.maxWidth > a.maxWidth ? b : a))?.url;
     if (e && whole?.length) return { name: e.name, cover, tracks: whole };
     if (e?.trackList?.length) return { name: e.name, cover, rows: e.trackList.map((t: { uri?: string; title: string; subtitle: string; duration: number }) => ({ title: t.title, artist: t.subtitle, album: kind === "album" ? e.name : undefined, secs: Math.round(t.duration / 1000), id: spotifyId(t.uri) && `sp:${spotifyId(t.uri)}` })) };

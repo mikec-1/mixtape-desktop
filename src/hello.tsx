@@ -16,11 +16,11 @@ export function Hello({ onSkip, leaving }: { onSkip?: () => void; leaving?: fals
         <div key={leaving ? leaving === "wait" ? "wait" : "hi" : "in"} className="my-auto animate-[rise_600ms_var(--ease-out)_both] py-8">
           {leaving === "wait" ? null : leaving ? (
             // A long name shrinks to fit its line (a black letter is about half as wide as it's tall), and breaks if it still can't.
-            <h1 style={name ? { fontSize: `min(clamp(48px,6vw,84px), ${185 / (name.length + 1)}cqi)` } : undefined} className="text-[clamp(48px,6vw,84px)] leading-[0.9] font-black tracking-[-0.05em] [overflow-wrap:anywhere]">{name ? `Hi, ${name}.` : "You’re in."}</h1>
+            <h1 style={name ? { fontSize: `min(clamp(48px,6vw,84px), ${185 / (name.length + 1)}cqi)` } : undefined} className="text-[clamp(48px,6vw,84px)] leading-[0.9] text-display tracking-[-0.035em] [overflow-wrap:anywhere]">{name ? `Hi, ${name}.` : "You’re in."}</h1>
           ) : canSignIn ? (
             <SignIn poster />
           ) : (
-            <h1 className="text-[clamp(48px,6vw,84px)] leading-[0.9] font-black tracking-[-0.05em]">All your music, free.</h1>
+            <h1 className="text-[clamp(48px,6vw,84px)] leading-[0.9] text-display tracking-[-0.035em]">All your music, free.</h1>
           )}
         </div>
         {!leaving && (

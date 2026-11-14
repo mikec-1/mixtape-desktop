@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronLeft, FileSpreadsheet, FolderPlus, Music2, Upload, type LucideIcon } from "lucide-react";
+import { Check, ChevronLeft, FileJson, FileSpreadsheet, FolderPlus, Link2, Upload, type LucideIcon } from "lucide-react";
 import { follow, useLibrary } from "./store";
-import { pickPlaylists } from "./import";
+import { importLink, isLink, pickPlaylists } from "./import";
 import { canSignIn, setProfile, useAccount } from "./account";
 import { addFolder, canHaveFiles, useLocal } from "./local";
-import { Dots, pickExport, restore, solid, SpotifyImport } from "./views";
+import { Dots, pickExport, restore, solid } from "./views";
 import { Hello } from "./hello";
 import { art, artist, findArtist, type SearchArtist } from "./yt";
 
@@ -14,7 +14,6 @@ import { art, artist, findArtist, type SearchArtist } from "./yt";
 export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boolean }) {
   const signedIn = useAccount((s) => !!s.user);
   const [step, setStep] = useState(preview || (canSignIn && !signedIn) ? 0 : 1);
-  const [spotify, setSpotify] = useState<"open" | "busy" | "done" | "cancelled" | "failed">(); // Spotify's import: its own page, then how it went
   const was = useRef(signedIn);
   useEffect(() => void (signedIn && !was.current && setStep((s) => Math.max(s, 1)), (was.current = signedIn)), [signedIn]);
   // The end says welcome, holds a moment, then fades into the app.
@@ -32,19 +31,15 @@ export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boo
   if (bye)
     return (
       <div data-tauri-drag-region className={`fixed inset-0 z-50 grid place-items-center bg-paper ${bye === "out" ? "animate-[fade_450ms_var(--ease-out)_reverse_both]" : ""}`}>
-        <h1 className="animate-[rise_600ms_var(--ease-out)_both] text-center text-[clamp(48px,7vw,96px)] leading-[0.9] font-black tracking-[-0.05em]">Welcome to <span className="text-brand">Mixtape</span>.</h1>
+        <h1 className="animate-[rise_600ms_var(--ease-out)_both] text-center text-[clamp(48px,7vw,96px)] leading-[0.9] text-display tracking-[-0.035em]">Welcome to <span className="text-brand">Mixtape</span>.</h1>
       </div>
     );
   return (
     <div role="dialog" aria-modal aria-label="Welcome" data-tauri-drag-region className="fixed inset-0 z-50 flex flex-col items-center overflow-x-hidden overflow-y-auto bg-paper px-8 pt-16 pb-10">
-      {(step > first || spotify === "open") && <button onClick={() => (spotify === "open" ? setSpotify(undefined) : setStep(step - 1))} aria-label="Back" className="press absolute top-12 left-6 grid size-9 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><ChevronLeft size={22} /></button>}
-      <div key={spotify === "open" ? "spotify" : step} className={`${spotify === "open" ? "" : "my-auto"} flex w-full max-w-3xl animate-enter flex-col items-center text-center`}>
-        {step === 1 && spotify === "open" ? (
-          <Step title="Import from Spotify" about={<>Sign in, then pick what you want to bring with you.<br />Everything is saved to your library.</>}>
-            <SpotifyImport inline={(job) => (setSpotify(job ? "busy" : undefined), void job?.then(setSpotify))} />
-          </Step>
-        ) : step === 1 ? (
-          <BringMusic spotify={spotify} onNext={() => setStep(2)} onSpotify={() => setSpotify("open")} />
+      {step > first && <button onClick={() => setStep(step - 1)} aria-label="Back" className="press absolute top-12 left-6 grid size-9 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><ChevronLeft size={22} /></button>}
+      <div key={step} className={`my-auto flex w-full max-w-3xl animate-enter flex-col items-center text-center`}>
+        {step === 1 ? (
+          <BringMusic onNext={() => setStep(2)} />
         ) : (
           <PickArtists onNext={finish} />
         )}
@@ -59,7 +54,7 @@ export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boo
 function Step({ title, about, children }: { title: string; about: ReactNode; children: ReactNode }) {
   return (
     <>
-      <h1 className="text-[clamp(40px,6vw,72px)] leading-[0.95] font-extrabold tracking-[-0.045em] text-balance">{title}</h1>
+      <h1 className="text-[clamp(40px,6vw,72px)] leading-[0.95] text-display tracking-[-0.035em] text-balance">{title}</h1>
       <p className="mt-3 mb-9 max-w-lg text-lg text-balance text-muted">{about}</p>
       {children}
     </>
@@ -197,7 +192,7 @@ function PickArtists({ onNext }: { onNext: () => void }) {
   grow.current = () => {
     if (growing.current) return;
     growing.current = true;
-    const l = live.current.shown, next = [...picked, ...l.filter((x): x is Pick => typeof x !== "string")].find((a) => !asked.current.has(a.id));
+    const l = live.current.shown, next = l.filter((x): x is Pick => typeof x !== "string").find((a) => !asked.current.has(a.id));
     void (next ? fansOf(next) : Promise.resolve(0)).then((n) => {
       if (n) return;
       const have = new Set(live.current.shown.map((a) => (typeof a === "string" ? a : a.name)));
@@ -206,17 +201,13 @@ function PickArtists({ onNext }: { onNext: () => void }) {
       if (more.length) setShown((l) => [...l, ...more]), bring(more);
     }).finally(() => (growing.current = false));
   };
-  // A genre flows in just out of sight on the right, and the river glides over to it. One you've had before: back to its artists.
+  // A genre swaps the whole river for its own artists, back at the start, popping in fresh. Fans of who's on it
+  // still come in at the end as you get there.
   const pickGenre = (x: string) => {
     if (x === genre) return;
-    const edge = go.current.at + (view.current?.clientWidth ?? 1000) + 500; // past where bubbles float, so they arrive settled
-    const names = shown.map((a) => (typeof a === "string" ? a : a.name)), have = new Set(names);
-    const more = GENRES[x].filter((n) => !have.has(n));
-    more.length -= more.length % 3;
-    const i = homes.findIndex((b) => b.x > edge), at = !more.length ? names.findIndex((n) => GENRES[x].includes(n)) : i < 0 ? shown.length : i;
-    setGenre(x);
-    if (more.length) setShown([...shown.slice(0, at), ...more, ...shown.slice(at)]);
-    Object.assign(go.current, { to: at < 0 ? undefined : at, speed: 0 });
+    bodies.current.clear(), (asked.current = new Set());
+    Object.assign(go.current, { at: 0, speed: 0, to: undefined, dir: 1 });
+    setGenre(x), setShown(GENRES[x]);
   };
   const toggle = (a: Pick) => (picked.some((p) => p.id === a.id) ? setPicked((p) => p.filter((x) => x.id !== a.id)) : (setPicked((p) => [...p, a]), void fansOf(a, a.id)));
   const next = () => (follow(picked), onNext());
@@ -239,20 +230,22 @@ function PickArtists({ onNext }: { onNext: () => void }) {
         onPointerUp={(e) => {
           const hit = g.moved ? undefined : (document.elementsFromPoint(e.clientX, e.clientY).find((n) => n instanceof HTMLButtonElement && view.current!.contains(n)) as HTMLButtonElement | undefined);
           Object.assign(g, { down: undefined, held: performance.now() + 1500 });
-          hit?.click(); // capture sends the click to the river, so pass it on to the bubble under the pointer
+          const a = hit && live.current.shown.find((x) => typeof x !== "string" && els.current.get(x.id) === hit);
+          if (a && typeof a !== "string") toggle(a); // capture sends the tap to the river, so it's passed on to the bubble under it
         }}
         onPointerCancel={() => (g.down = undefined)}
+        onLostPointerCapture={() => (g.down = undefined)} // a drag that never sees its pointer-up mustn't hold the river still
         className="mt-6 w-screen shrink-0 cursor-grab touch-pan-y overflow-hidden select-none [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)] active:cursor-grabbing"
         style={{ height: RIVER * z }}
       >
-        <div ref={track} className="relative h-full will-change-transform">
+        <div key={genre} ref={track} className="relative h-full will-change-transform">
           {shown.map((a, i) => {
             const real = typeof a !== "string", { key, r } = homes[i], b = bodies.current.get(key) ?? { ...homes[i], s: 1 }, name = real ? a.name : a, on = real && picked.some((p) => p.id === a.id);
             return (
               <button
                 key={key}
                 ref={(n) => void (n ? els.current.set(key, n) : els.current.delete(key))}
-                onClick={() => real && toggle(a)}
+                onClick={(e) => real && e.detail === 0 && toggle(a)} // the keyboard; a tap comes from the river's pointer-up
                 disabled={!real}
                 aria-pressed={on}
                 className="group absolute top-0 left-0 flex flex-col items-center outline-none disabled:cursor-default"
@@ -277,22 +270,30 @@ function PickArtists({ onNext }: { onNext: () => void }) {
   );
 }
 
-function BringMusic({ spotify, onNext, onSpotify }: { spotify?: string; onNext: () => void; onSpotify: () => void }) {
+function BringMusic({ onNext }: { onNext: () => void }) {
   const file = useRef<HTMLInputElement>(null);
   const songs = useLocal((s) => Object.keys(s.files).length);
   const [before] = useState(songs);
   const playlists = useLibrary((s) => s.playlists);
   // Each ticks from what its own import says came in, and adds up over several goes.
-  const [csv, setCsv] = useState<string[]>([]), [restored, setRestored] = useState(false), [folder, setFolder] = useState(false), [busy, setBusy] = useState<string>();
+  const [csv, setCsv] = useState<string[]>([]), [link, setLink] = useState(""), [linked, setLinked] = useState(0), [data, setData] = useState(false), [restored, setRestored] = useState(false), [folder, setFolder] = useState(false), [busy, setBusy] = useState<string>();
   const run = <T,>(key: string, job: () => Promise<T>, then: (r: T) => void) => () => busy !== key && (setBusy(key), void job().then(then).finally(() => setBusy((b) => (b === key ? undefined : b))));
   // Undo takes a playlist away, and with it its tick.
   const lists = playlists.filter((p) => csv.includes(p.id)).map((p) => p.name);
-  const added = songs - before, any = added > 0 || folder || lists.length > 0 || restored || spotify === "busy" || spotify === "done";
+  const added = songs - before, any = added > 0 || linked > 0 || data || folder || lists.length > 0 || restored;
   const many = (n: number, one: string) => `${n} ${one}${n > 1 ? "s" : ""}`;
   return (
-    <Step title="Bring your music" about="Your playlists and liked songs from another app, or the songs on this computer. You can add more any time.">
+    <Step title="Bring your music" about="Paste a playlist link, or bring your library from another app or this computer. You can add more any time.">
       <div className="grid w-full max-w-lg gap-3 text-left">
-        <Choice icon={Music2} title="Import from Spotify" busy={spotify === "busy"} detail={spotify === "busy" ? "Coming over now. You can carry on" : spotify === "done" ? "Your Spotify library is here" : spotify === "failed" ? "That didn’t work. Click to try again" : spotify === "cancelled" ? "Cancelled. Click to try again" : "Playlists, liked songs, albums and artists"} done={spotify === "done"} onClick={onSpotify} />
+        {/* A link comes in on Enter; what it made ticks it. */}
+        <label className={`flex items-center gap-4 rounded-2xl p-4 transition-colors focus-within:ring-2 focus-within:ring-accent ${linked ? "bg-accent/[0.09]" : "bg-ink/[0.05]"}`}>
+          <Chip icon={Link2} done={linked > 0} busy={busy === "link"} />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Paste a Link</span>
+            <input value={link} onChange={(e) => setLink(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && isLink(link) && run("link", () => { const had = playlists.length; return importLink(link).then(() => useLibrary.getState().playlists.length > had); }, (ok) => ok && (setLinked((n) => n + 1), setLink("")))()} placeholder={linked ? `${many(linked, "link")} brought in. Paste another` : "A playlist or album from Spotify, Apple Music, Deezer or YouTube"} aria-label="Playlist or album link" autoComplete="off" spellCheck={false} className="block w-full truncate bg-transparent text-sm outline-none placeholder:text-muted" />
+          </span>
+        </label>
+        {canHaveFiles && <Choice icon={FileJson} title="Import Spotify Data" busy={busy === "data"} detail={busy === "data" ? "Coming over now…" : data ? "Your Spotify library is here" : "The Playlist and Library files from Spotify’s data download"} done={data} onClick={run("data", () => import("./spotify").then((m) => m.pickSpotifyData()), (n) => n && setData(true))} />}
         {canHaveFiles && <Choice icon={FileSpreadsheet} title="Import Playlist Files" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : lists.length ? `${lists.length > 2 ? many(lists.length, "playlist") : lists.join(", ")} added. Click to add more` : "CSVs from Apple Music, Deezer or Exportify"} done={lists.length > 0} onClick={run("csv", pickPlaylists, (n) => setCsv((c) => [...c, ...n]))} />}
         {canHaveFiles && <Choice icon={FolderPlus} title="Add Your Music Folder" busy={busy === "folder"} detail={busy === "folder" ? "Looking for songs…" : added > 0 ? `${many(added, "song")} added to Local Files` : folder ? "In your Local Files" : "Its songs land in Local Files"} done={added > 0 || folder} onClick={run("folder", addFolder, (ok) => ok && setFolder(true))} />}
         <Choice icon={Upload} title="Restore an Export" busy={busy === "restore"} detail={busy === "restore" ? "Restoring…" : restored ? "Your library is back" : "Liked songs, playlists and more, from a file"} done={restored} onClick={run("restore", () => pickExport(file.current), (ok) => ok && setRestored(true))} />
@@ -306,14 +307,20 @@ function BringMusic({ spotify, onNext, onSpotify }: { spotify?: string; onNext: 
 function Choice({ icon: Icon, title, detail, done, busy, onClick }: { icon: LucideIcon; title: string; detail: string; done: boolean; busy?: boolean; onClick: () => void }) {
   return (
     <button onClick={onClick} aria-busy={busy} className={`press flex items-center gap-4 rounded-2xl p-4 text-left transition-colors ${done ? "bg-accent/[0.09] hover:bg-accent/[0.13]" : "bg-ink/[0.05] hover:bg-ink/[0.08]"}`}>
-      {/* Finishing one mounts the accent chip over the grey one, so it fills in and draws its tick. */}
-      <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-ink/[0.07]">
-        {done ? <span className="absolute inset-0 grid animate-done place-items-center rounded-full bg-accent text-paper"><Check size={20} strokeWidth={2.6} className="tick" /></span> : busy ? <Dots /> : <Icon size={20} />}
-      </span>
+      <Chip icon={Icon} done={done} busy={busy} />
       <span className="min-w-0">
         <span className="block font-semibold">{title}</span>
         <span className="block truncate text-sm text-muted">{detail}</span>
       </span>
     </button>
+  );
+}
+
+// Finishing one mounts the accent chip over the grey one, so it fills in and draws its tick.
+function Chip({ icon: Icon, done, busy }: { icon: LucideIcon; done: boolean; busy?: boolean }) {
+  return (
+    <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-ink/[0.07]">
+      {done ? <span className="absolute inset-0 grid animate-done place-items-center rounded-full bg-accent text-paper"><Check size={20} strokeWidth={2.6} className="tick" /></span> : busy ? <Dots /> : <Icon size={20} />}
+    </span>
   );
 }

@@ -260,7 +260,7 @@ export async function importSpotifyData(paths: string[]) {
   notify({ text: stopped ? "Import Cancelled" : "Imported from Spotify", detail: brought.join(", "), action: seeIt({ name: "library" }) });
 }
 
-export const pickSpotifyData = () => choose({ filters: [{ name: "Spotify Data", extensions: ["json"] }], multiple: true, title: "Import Spotify Data" }).then((ps) => ps?.length && importSpotifyData(ps), () => {});
+export const pickSpotifyData = () => choose({ filters: [{ name: "Spotify Data", extensions: ["json"] }], multiple: true, title: "Import Spotify Data" }).then((ps) => !!ps?.length && importSpotifyData(ps).then(() => true), () => false); // true once something came in
 
 export type Pick = { playlists: SpPlaylist[]; liked: boolean; albums: boolean; artists: boolean; recent: boolean };
 export async function importSpotify(pick: Pick): Promise<"done" | "cancelled" | "failed"> {

@@ -631,6 +631,23 @@ export function spectrum() {
   const l = beats.get(audio), f = Math.floor(audio.currentTime * 30);
   return l?.src === audio.src ? l.bands.map((b) => b[f] ?? 0) : [];
 }
+// The logo's six bars following the music: the menu bar's (startup.ts) and the playing song's (views.tsx Eq). Each
+// part against its own last few seconds (the loudest and quietest it's been, easing back), so every bar spans its
+// whole height on the beat, even in a loud, flat master; up fast, down gently. Until the song's been heard (or if
+// that failed), a gentle sway instead of bars that look frozen. Not moving, they settle back into the logo.
+// Call it 30 times a second.
+export const LOGO = [0.17, 0.5, 0.96, 0.32, 0.69, 0.25];
+export function follower() {
+  const hi = LOGO.map(() => 0), lo = LOGO.map(() => 1);
+  let levels = [...LOGO];
+  return (moving: boolean) => {
+    const heard = moving ? spectrum() : [], t = performance.now() / 1000;
+    const s = !moving ? [] : heard.some((v) => v > 0) ? heard : LOGO.map((_, i) => 0.5 + 0.35 * Math.sin(t * (2.1 + i * 0.7) + i * 1.9));
+    const goal = s.length ? s.map((v, i) => ((hi[i] = Math.max(v, hi[i] - 0.01)), (lo[i] = Math.min(v, lo[i] + 0.01)), (v - lo[i]) / Math.max(hi[i] - lo[i], 0.25))) : LOGO;
+    levels = levels.map((v, i) => v + (goal[i] - v) * (goal[i] > v ? 0.7 : 0.3));
+    return { levels, still: !moving && levels.every((v, i) => Math.abs(v - LOGO[i]) < 0.01) };
+  };
+}
 
 // A song file on this computer plays from disk through the asset protocol: no stream to fetch, and it
 // seeks like any file. A webview that won't stream that into a player (WebKitGTK, on Linux) gets the file

@@ -7,7 +7,7 @@ import { TrayIcon } from "@tauri-apps/api/tray";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow, monitorFromPoint, PhysicalPosition, type PhysicalSize } from "@tauri-apps/api/window";
 import { useAccount } from "./account";
-import { audio, cycleRepeat, fillUpNext, lyricNow, next, prev, spectrum, subscribeAudio, toggle, likedAs, toggleLike, toggleMini, toggleShuffle, useLibrary, useSettings, useStore } from "./store";
+import { audio, cycleRepeat, fillUpNext, lyricNow, next, prev, follower, LOGO, subscribeAudio, toggle, likedAs, toggleLike, toggleMini, toggleShuffle, useLibrary, useSettings, useStore } from "./store";
 
 // Settings → Startup, for the main window. Opened at login the window starts hidden (lib.rs), and shows
 // unless you'd rather it stayed in the background. Close to Tray hides the window on close, and keeps
@@ -61,7 +61,6 @@ function menu({ t, liked, shuffle, repeat, paused }: ReturnType<typeof now>) {
 // While something plays, the logo's six bars in the menu bar move with the music (bass on the left, treble
 // on the right), rising out of the logo when it starts and settling back into it on a pause, or hold still
 // with Reduce Motion. Drawn where the logo's are (icons/tray.png), black on clear: a template image the menu bar colours.
-const LOGO = [0.17, 0.5, 0.96, 0.32, 0.69, 0.25];
 const draw = (levels: number[]) => {
   const c = new OffscreenCanvas(44, 44), g = c.getContext("2d")!;
   levels.forEach((v, i) => {
@@ -116,20 +115,15 @@ async function makeTray(player: boolean) {
   // Up to 30 a second, each frame drawn here and shown by lib.rs's dance (Tauri's set_icon stuttered and lost
   // clicks), and only when a bar moves a pixel, so the icon is left alone to take clicks as much as it can.
   let said = "", dance: ReturnType<typeof setInterval> | undefined, busy = 0, moving = false, levels = [...LOGO], drawn = "";
+  const follow = follower();
   // Paused, the song stays beside the bars a while; only after 5 minutes (or at quit) does it go.
   let nap: ReturnType<typeof setTimeout> | undefined, napping = false;
-  // Each part against its own last few seconds (the loudest and quietest it's been, easing back), so every
-  // bar spans its whole height on the beat, even in a loud, flat master.
-  const hi = LOGO.map(() => 0), lo = LOGO.map(() => 1);
   const beat = () => {
-    // Until the song's been heard (or if that failed), a gentle sway instead of flat bars that look frozen.
-    const heard = moving ? spectrum() : [], t = performance.now() / 1000;
-    const s = heard.some((v) => v > 0) ? heard : heard.map((_, i) => 0.5 + 0.35 * Math.sin(t * (2.1 + i * 0.7) + i * 1.9));
     if (busy && Date.now() - busy > 1000) busy = 0; // a frame that never came back mustn't stop the rest
-    const goal = s.length ? s.map((v, i) => ((hi[i] = Math.max(v, hi[i] - 0.01)), (lo[i] = Math.min(v, lo[i] + 0.01)), (v - lo[i]) / Math.max(hi[i] - lo[i], 0.25))) : LOGO;
-    levels = levels.map((v, i) => v + (goal[i] - v) * (goal[i] > v ? 0.7 : 0.3)); // up fast, down gently
+    let still;
+    ({ levels, still } = follow(moving));
     // Back in the logo's shape after a pause: the logo itself again, and the icon left alone. Not while a frame is on its way, or it would land after.
-    if (!moving && !busy && levels.every((v, i) => Math.abs(v - LOGO[i]) < 0.01)) return void (hold(), made.setIconWithAsTemplate(icon!, true));
+    if (still && !busy) return void (hold(), made.setIconWithAsTemplate(icon!, true));
     const key = levels.map((v) => Math.round(v * 36)).join();
     if (busy || key === drawn) return;
     (busy = Date.now()), (drawn = key);

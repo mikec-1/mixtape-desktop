@@ -567,16 +567,9 @@ input[type="range"].knob::-webkit-slider-thumb {
     transform: translateX(var(--by));
   }
 }
-/* The playing list's bars: the logo's six, each on its own beat (Reduce Motion keeps them, like the simulator). */
+/* The playing list's bars: the logo's six, moved by views.tsx Eq with the music (Reduce Motion keeps them, like the simulator). */
 .eq { display: flex; width: 1rem; height: 1rem; flex-shrink: 0; align-items: center; }
 .eq > i { flex-shrink: 0; border-radius: 9999px; background: var(--color-brand); }
-.eq > i:nth-child(1) { animation: eqa 1.05s ease-in-out infinite; }
-.eq > i:nth-child(2) { animation: eqb 0.83s -0.2s ease-in-out infinite; }
-.eq > i:nth-child(3) { animation: eqa 1.27s -0.5s ease-in-out infinite; }
-.eq > i:nth-child(4) { animation: eqb 0.91s -0.35s ease-in-out infinite; }
-.eq > i:nth-child(5) { animation: eqa 1.13s -0.7s ease-in-out infinite; }
-.eq > i:nth-child(6) { animation: eqb 0.77s -0.1s ease-in-out infinite; }
-.eq.still > i { animation: none; }
 /* Loading: the same six bars breathing in a wave, in grey, so it reads as the logo at work. Shows after 300ms, so a quick load never flashes. */
 .eq.loader { animation: fade 0.2s 0.3s both; }
 .eq.loader > i { background: currentColor; animation: roll 1.2s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
@@ -588,8 +581,6 @@ input[type="range"].knob::-webkit-slider-thumb {
 .dots > i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; animation: breathe 0.9s var(--ease-out) infinite alternate; }
 .dots > i:nth-child(2) { animation-delay: -0.3s; } .dots > i:nth-child(3) { animation-delay: -0.6s; }
 @keyframes breathe { from { transform: scaleY(0.3); } to { transform: none; } }
-@keyframes eqa { 0%, 100% { transform: none; } 20% { transform: scaleY(0.42); } 45% { transform: scaleY(0.82); } 70% { transform: scaleY(0.3); } }
-@keyframes eqb { 0%, 100% { transform: none; } 25% { transform: scaleY(0.6); } 50% { transform: scaleY(0.34); } 75% { transform: scaleY(0.9); } }
 
 /* Artwork still loading, or none: a faint record on a see-through square, in the page's own shade. */
 .bg-disc,

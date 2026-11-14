@@ -3,13 +3,13 @@ import { inApp } from "./http";
 import { createPortal } from "react-dom";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { eqBars, Mark } from "./mark";
+import { bars, eqBars, Mark } from "./mark";
 export { Mark };
 import { type LucideIcon, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
-  likedAs, meantIt, shufflePlay, sleepIn, spectrum, skipped, sortPlaylist, keepUp, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleGenre, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
+  likedAs, meantIt, shufflePlay, sleepIn, spectrum, follower, skipped, sortPlaylist, keepUp, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleGenre, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type SortKey, type TrackSort, type View,
   hueOf,
@@ -708,15 +708,20 @@ function ShelfTitle(p: TitleProps) {
 const hideFromHome = (key: string, name: string) => (useSettings.setState((s) => ({ homeHidden: [...(s.homeHidden ?? []), key] })), notify({ text: "Removed from Home", detail: name, undo: () => (useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((x) => x !== key) })), useStore.setState({ toast: undefined })) }));
 // The logo's six bars: the wordmark's mark.
 // Loading, wherever there's nowhere better to show it: the logo's bars breathing in grey, after 300ms (index.css .loader).
-// The playing list's or song's bars. Paused, they glide from wherever they were back into the still logo.
+// The playing list's or song's bars: the menu bar's, following the music (store.ts follower), all moved together
+// 30 times a second. Paused, they settle back into the still logo.
+const eqs = new Set<HTMLSpanElement>(), follow = follower(), sixteen = bars(16);
+let eqTimer: ReturnType<typeof setInterval> | undefined, eqMoving = false;
+const eqTick = () => {
+  const { levels, still } = follow(eqMoving), w = sixteen[0].w, span = sixteen[5].x + w - sixteen[0].x;
+  for (const el of eqs) [...el.children].forEach((b, i) => ((b as HTMLElement).style.transform = still ? "" : `scaleY(${(w + (span - w) * levels[i]) / sixteen[i].h})`));
+  if (still || !eqs.size) (clearInterval(eqTimer), (eqTimer = undefined));
+};
 export function Eq({ paused }: { paused: boolean }) {
-  const ref = useRef<HTMLSpanElement>(null), was = useRef<string[]>([]);
-  if (paused && ref.current && !ref.current.classList.contains("still")) was.current = [...ref.current.children].map((b) => getComputedStyle(b).transform);
-  useLayoutEffect(() => {
-    if (paused && was.current.length) [...ref.current!.children].forEach((b, i) => b.animate([{ transform: was.current[i] }, { transform: "none" }], { duration: 450, easing: "ease-out" }));
-    was.current = [];
-  }, [paused]);
-  return <span ref={ref} role="img" aria-label={paused ? "Paused" : "Playing"} className={`eq ${paused ? "still" : ""}`}>{eqBars(16)}</span>;
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => { const el = ref.current!; eqs.add(el); return () => void eqs.delete(el); }, []);
+  useEffect(() => void ((eqMoving = !paused), eqTimer ?? (eqTimer = setInterval(eqTick, 1000 / 30))), [paused]);
+  return <span ref={ref} role="img" aria-label={paused ? "Paused" : "Playing"} className="eq">{eqBars(16)}</span>;
 }
 
 // The same, for the playing song's row: only this re-renders as the song plays, not the whole list.

@@ -751,3 +751,8 @@ input[type="range"].band::-webkit-slider-thumb { width: 14px; height: 14px; marg
 
 /* A song's download, as the Design Language's ring: a quarter arc running round a faint circle (views.tsx Badges). */
 .ring { border-radius: 50%; background: conic-gradient(currentColor 0 28%, color-mix(in srgb, currentColor 28%, transparent) 0); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
+
+/* Home's folding shelves (ShelfTitle): ⌄ shows on the shelf's hover, and a folded shelf keeps only its heading. */
+[data-fold] > .fold { opacity: 0; }
+section:hover [data-fold] > .fold, [data-fold] > .fold:focus-visible, section[data-folded] [data-fold] > .fold { opacity: 1; }
+section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }

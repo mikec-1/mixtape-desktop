@@ -686,10 +686,26 @@ const greeting = (h = new Date().getHours()) => (h < 5 ? "Good night" : h < 12 ?
 // more: classes that hide the ⌄ where the row already shows everything.
 // A shelf heading; big: Home's lead shelves, in display type.
 const BIG_TITLE = "text-[clamp(32px,4cqw,44px)] leading-none font-extrabold tracking-[-0.03em]";
-const ShelfTitle = ({ title, run, open, more = "", big }: { title: string; run?: () => void; open?: boolean; more?: string; big?: boolean }) =>
+type TitleProps = { title: string; run?: () => void; open?: boolean; more?: string; big?: boolean };
+const HeadTitle = ({ title, run, open, more = "", big }: TitleProps) =>
   !run ? <h2 className={big ? BIG_TITLE : "text-xl font-bold"}>{title}</h2>
   : open === undefined ? <button onClick={run} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}>{title}<ChevronRight size={big ? 28 : 20} className="text-muted" /></button>
   : <button onClick={run} aria-expanded={open} title={open ? "Show Less" : "Show More"} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}>{title}<ChevronRight size={big ? 28 : 20} className={`text-muted transition-transform duration-200 ${open ? "rotate-90" : ""} ${more}`} /></button>;
+// On Home a shelf folds away to its heading (⌄ beside it, on hover), and stays folded (settings homeFolded, by title).
+const Foldable = createContext(false);
+const foldShelf = (k: string) => useSettings.setState((s) => ({ homeFolded: s.homeFolded?.includes(k) ? s.homeFolded.filter((x) => x !== k) : [...(s.homeFolded ?? []), k] }));
+function ShelfTitle(p: TitleProps) {
+  const on = useContext(Foldable), closed = useSettings((s) => on && !!s.homeFolded?.includes(p.title)), ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => void ref.current?.closest("section")?.toggleAttribute("data-folded", closed), [closed]); // index.css hides the rest of the section
+  return !on ? <HeadTitle {...p} /> : (
+    <div ref={ref} data-fold className="flex items-center gap-1.5 justify-self-start">
+      <HeadTitle {...p} />
+      <button onClick={() => foldShelf(p.title)} aria-expanded={!closed} aria-label={`${closed ? "Show" : "Hide"} ${p.title}`} title={closed ? "Show" : "Hide"} className="fold press grid size-8 place-items-center rounded-full text-muted transition-[opacity,background-color] duration-150 hover:bg-ink/[0.07] hover:text-ink"><ChevronDown size={18} className={`transition-transform duration-200 ease-(--ease-out) ${closed ? "-rotate-90" : ""}`} /></button>
+    </div>
+  );
+}
+// Taking a mix or radio off Home (settings homeHidden, by its queue key), with Undo.
+const hideFromHome = (key: string, name: string) => (useSettings.setState((s) => ({ homeHidden: [...(s.homeHidden ?? []), key] })), notify({ text: "Removed from Home", detail: name, undo: () => (useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((x) => x !== key) })), useStore.setState({ toast: undefined })) }));
 // The logo's six bars: the wordmark's mark.
 // Loading, wherever there's nowhere better to show it: the logo's bars breathing in grey, after 300ms (index.css .loader).
 // The playing list's or song's bars. Paused, they glide from wherever they were back into the still logo.
@@ -739,6 +755,7 @@ export function Home() {
     history: ["History", HistoryIcon, "butter", "Everything you’ve played", () => open({ name: "history" })],
   };
   const order = useSettings((s) => s.homeDoors), keys = [...(order ?? []), "liked", "albums", local >= 0 ? "local" : "artists", "history", ...Object.keys(all)].filter((k, i, a) => all[k] && a.indexOf(k) === i);
+  const hidden = useSettings((s) => s.homeHidden), mixes = made?.mixes.filter((m) => !hidden?.includes(mixFrom(m.id))) ?? [];
   const shown = keys.slice(0, resume ? 3 : 4), dragged = useRef<string>(undefined);
   const setDoors = (list: string[]) => useSettings.setState({ homeDoors: list });
   const doorMenu = (k: string) => popup([{ text: "Show Instead", icon: ArrowLeftRight, items: keys.filter((x) => !shown.includes(x)).map((x) => ({ text: all[x][0], action: () => setDoors(keys.map((y) => (y === k ? x : y === x ? k : y))) })) }]);
@@ -751,10 +768,18 @@ export function Home() {
   return (
     <div className="animate-enter relative">
       <div aria-hidden className="home-glow" />
+      <Foldable.Provider value>
       <div className="relative grid gap-14 px-8 pt-14 pb-8">
         <div className="grid gap-3">
           <h1 className="text-display text-[clamp(56px,8cqw,80px)]! text-balance">{greeting()}{handle && <>, <span className="whitespace-nowrap">{handle}</span></>}</h1>
-          {t && t.week >= 60 && (
+          {/* A short week (under five plays) says only how it began; a real one counts it up. */}
+          {t?.first && t.weekPlays < 5 && (
+            <p className="text-[clamp(17px,1.8cqw,21px)] font-semibold tracking-[-0.01em] text-muted">
+              This week started with <button onClick={() => open({ name: "history" })} className="text-ink hover:underline">{t.first.title}</button>
+              {t.first.artists[0] && <> by <button onClick={() => goToArtist(t.first!.artists[0])} {...warm(t.first.artists[0])} className="text-ink hover:underline">{t.first.artists[0].name}</button></>}
+            </p>
+          )}
+          {t && t.weekPlays >= 5 && (
             <p className="text-[clamp(17px,1.8cqw,21px)] font-semibold tracking-[-0.01em] text-muted">
               <button onClick={() => open({ name: "history" })} className="text-ink hover:underline">{hm(t.week)}</button> of music this week
               {t.weekBy.length > 0 && <>, mostly {t.weekBy.map((a, i, all) => <Fragment key={a.name}>{i ? (i === all.length - 1 ? " and " : ", ") : ""}<button onClick={() => goToArtist(a)} {...warm(a)} className="text-ink hover:underline">{a.name}</button></Fragment>)}</>}
@@ -799,7 +824,7 @@ export function Home() {
             <p className="mt-2 max-w-[min(30ch,50cqw)] text-[14px] font-semibold">Play a few songs and this fills with mixes made for you.</p>
           </Band>
         )}
-        {made && made.mixes.length > 0 && <Shelf title="Made for you" count={made.mixes.length} big lead>{(grid) => <div className={grid}>{made.mixes.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
+        {mixes.length > 0 && <Shelf title="Made for you" count={mixes.length} big lead>{(grid) => <div className={grid}>{mixes.map((m) => <MixCard key={m.id} m={m} t={made!.taste} />)}</div>}</Shelf>}
         {t && <Radios t={t} />}
         {t && <Recommended t={t} />}
         {t && <Rotation t={t} />}
@@ -822,6 +847,7 @@ export function Home() {
         <Stats />
         <Genres title="Browse All" />
       </div>
+      </Foldable.Provider>
     </div>
   );
 }
@@ -829,7 +855,7 @@ const hm = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s
 
 // What Home makes from your last 90 days of plays: your week, what's on repeat, every song you played, and
 // your artists, most played first. Read once and kept ten minutes, so going back to Home is instant.
-type Taste = { week: number; weekBy: { name: string; id?: string }[]; repeat: Track[]; played: Set<string>; albums: Set<string>; rotation: [Track, number][]; most: Track[]; top: { name: string; id?: string; tracks: Track[] }[] };
+type Taste = { week: number; weekPlays: number; first?: Track; weekBy: { name: string; id?: string }[]; repeat: Track[]; played: Set<string>; albums: Set<string>; rotation: [Track, number][]; most: Track[]; top: { name: string; id?: string; tracks: Track[] }[] };
 let taste: { at: number; p: Promise<Taste> } | undefined;
 function readTaste() {
   if (taste && Date.now() - taste.at < 600e3) return taste.p; // ponytail: up to ten minutes old
@@ -837,7 +863,7 @@ function readTaste() {
   const repeat = new Map<string, [Track, number]>(), played = new Set<string>(), albums = new Set<string>(), last = new Map<string, [Track, number, number]>(), by = new Map<string, { name: string; id?: string; n: number; w: number; songs: Map<string, [Track, number]> }>();
   const bump = (m: Map<string, [Track, number]>, t: Track) => m.set(t.id, [t, (m.get(t.id)?.[1] ?? 0) + 1]);
   const most = (m: Map<string, [Track, number]>, min = 1) => [...m.values()].filter(([, n]) => n >= min).sort((a, b) => b[1] - a[1]).map(([t]) => t);
-  let secsWeek = 0;
+  let secsWeek = 0, weekPlays = 0, first: Track | undefined;
   const p = plays(({ t, at }) => {
     if (at < since) return false;
     played.add(t.id);
@@ -845,7 +871,7 @@ function readTaste() {
     const l = last.get(t.id);
     last.set(t.id, [t, l?.[1] ?? at, (l?.[2] ?? 0) + 1]); // newest play first, so the first seen is the latest
     if (at >= month) bump(repeat, t);
-    if (at >= week) secsWeek += secs(t.duration);
+    if (at >= week) (secsWeek += secs(t.duration), weekPlays++, (first = t)); // newest first, so the last seen is the week's first
     const a = t.artists[0], k = fold(a?.name);
     if (a) {
       const e = by.get(k) ?? { name: a.name, id: a.id, n: 0, w: 0, songs: new Map() };
@@ -856,7 +882,10 @@ function readTaste() {
     const artists = [...by.values()];
     return {
       week: secsWeek,
-      weekBy: artists.filter((a) => a.w).sort((a, b) => b.w - a.w).slice(0, 3).map(({ name, id }) => ({ name, id })),
+      weekPlays,
+      first,
+      // An artist counts as "mostly" with two plays or more and a fifth of the week's.
+      weekBy: artists.filter((a) => a.w >= 2 && a.w * 5 >= weekPlays).sort((a, b) => b.w - a.w).slice(0, 3).map(({ name, id }) => ({ name, id })),
       repeat: most(repeat, 3).slice(0, 30),
       played,
       albums,
@@ -896,8 +925,9 @@ function madeMixes(t: Taste, liked: Track[], g?: Genre): Mix[] {
     { id: "discover", name: "Discover", colour: "butter", about: "Songs you’ve never played, picked from the ones you play most. New ones each time.", tracks: [], seeds: (t.repeat.length ? t.repeat : t.top.map((a) => a.tracks[0])).slice(0, 3) },
     { id: "forgotten", name: "Forgotten Favourites", colour: "cobalt", about: "Liked songs you haven’t played in three months. A different few each day.", tracks: liked.filter((x) => !t.played.has(x.id)).sort((a, b) => daily(a.id) - daily(b.id)).slice(0, 30) },
   ];
-  // On Repeat needs ten, like old Mixtape's made lists: fewer isn't a mix.
-  return mixes.filter((m) => (m.id === "repeat" ? m.tracks.length >= 10 : m.tracks.length >= 3 || m.seeds?.length || m.fill));
+  // On Repeat needs ten, like old Mixtape's made lists: fewer isn't a mix. Release Radar and Discover wait for ten
+  // songs played, or one short listen makes them.
+  return mixes.filter((m) => (m.id === "repeat" ? m.tracks.length >= 10 : m.id === "radar" || m.id === "discover" ? t.played.size >= 10 : m.tracks.length >= 3 || m.seeds?.length || m.fill));
 }
 // Old Mixtape's "Made by Mixtape" smart playlists, kept up as you play. Each needs ten songs to show.
 // (Recently Added, On Repeat and Forgotten Favourites are already on Home.)
@@ -957,7 +987,7 @@ function MixCover({ m, tracks }: { m: Mix; tracks: Track[] }) {
       <svg viewBox="0 0 100 100" className="absolute inset-0 size-full" aria-hidden>
         <Wave from={mixFrom(m.id)} move={MOVES[m.id.replace(/-.*/, "")]}>{h.map((y, i) => <rect key={i} style={{ "--i": i, "--d": Math.abs(i - (h.length - 1) / 2), "--r": (i * 5 % 9) / 9 } as CSSProperties} x={x0 + i * 8.2} y={36 - y / 2} width={5} height={y} rx={2.5} fill="currentColor" />)}</Wave>
       </svg>
-      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-2 pt-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
+      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-3 pt-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
     </div>
   );
 }
@@ -970,7 +1000,7 @@ function MixCard({ m, t }: { m: Mix; t: Taste }) {
   mixNames[from] = m.name;
   const start = () => (here ? toggle() : void fillMix(m, t).then((l) => (l.length ? playList(l, from) : notify({ warn: true, text: "Go online to fill this mix" }))));
   return (
-    <div onContextMenu={(e) => (e.preventDefault(), popup([{ text: "Play", icon: Play, action: start }, radioItem(tracks, from)]))} className="group relative grid content-start gap-2.5">
+    <div onContextMenu={(e) => (e.preventDefault(), popup([{ text: "Play", icon: Play, action: start }, radioItem(tracks, from), { item: "Separator" }, { text: "Remove from Home", icon: EyeOff, action: () => hideFromHome(from, m.name) }]))} className="group relative grid content-start gap-2.5">
       <button onClick={() => open({ name: "mix", id: m.id })} aria-label={`Open ${m.name}`} className="hit" />
       <div className="pointer-events-none relative aspect-square overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
         <MixCover m={m} tracks={tracks} />
@@ -1190,8 +1220,9 @@ function Recommended({ t }: { t: Taste }) {
 function Radios({ t }: { t: Taste }) {
   const trending = useCharts("ZZ")?.[0]?.tracks, g = useAsync(() => (genre ??= genreFor(t)), [t]).data;
   const list: [string, Track[], { name: string; id?: string }?][] = [...(trending?.length ? [["Trending Radio", trending] as [string, Track[]]] : []), ...(g ? [[`${g.name} Radio`, g.tracks] as [string, Track[]]] : []), ...t.top.filter((a) => a.tracks.length).slice(0, 3).map((a): [string, Track[], { name: string; id?: string }] => [`${a.name} Radio`, a.tracks, a])];
-  if (!useOnline() || list.length < 2) return null;
-  return <Shelf title="Radios" count={list.length} big>{(grid) => <div className={grid}>{list.map(([name, tracks, by], i) => <RadioCard key={name} name={name} colour={GENRE_FUN[i + 2]} tracks={tracks} by={by} />)}</div>}</Shelf>;
+  const hidden = useSettings((s) => s.homeHidden), shown = list.filter(([name]) => !hidden?.includes(`radio:${name.replace(/ Radio$/, "")}`));
+  if (!useOnline() || list.length < 2 || !shown.length) return null;
+  return <Shelf title="Radios" count={shown.length} big>{(grid) => <div className={grid}>{shown.map(([name, tracks, by], i) => <RadioCard key={name} name={name} colour={GENRE_FUN[i + 2]} tracks={tracks} by={by} />)}</div>}</Shelf>;
 }
 
 // The radios Home showed, by their queue key, for their pages. ponytail: kept for this run only; a radio page
@@ -1215,7 +1246,7 @@ function RadioCover({ r: { name, colour, tracks, by } }: { r: RadioInfo }) {
     <div className="@container relative size-full bg-disc text-left text-white">
       <img src={art(photo, 600)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="absolute inset-0 size-full object-cover" />
       <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 via-45% to-transparent" />
-      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-2 pt-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>
+      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-3 pt-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>
     </div>
   ) : <MixCover m={{ id: `radio-${name}`, name, colour, about: "", tracks: [] }} tracks={tracks} />;
 }
@@ -1225,9 +1256,16 @@ function RadioCard(r: RadioInfo) {
   const from = `radio:${r.name.replace(/ Radio$/, "")}`; // the queue says "Next from: <name> Radio"
   radios[from] = r;
   const here = useStore((s) => s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
-  const start = () => (here ? toggle() : void radioFrom(r.tracks, from));
+  const start = () => (here ? toggle() : void radioFrom(r.tracks, from)), kept = useMade(from), look = { colour: r.colour, by: r.by };
+  const menu = () => popup([
+    { text: here && !paused ? "Pause" : "Play", icon: here && !paused ? Pause : Play, action: start },
+    ...(r.by ? [{ text: "Go to Artist", icon: UserRound, action: () => goToArtist(r.by as Artist) }] : []),
+    { text: kept ? "Open Saved Playlist" : "Save as Playlist", icon: kept ? ListMusic : Plus, action: () => (kept ? keepMade(from, r.name, [], look) : void radioList(r.tracks).then((l) => l.length && keepMade(from, r.name, l, look))) },
+    { item: "Separator" },
+    { text: "Remove from Home", icon: EyeOff, action: () => hideFromHome(from, r.name) },
+  ]);
   return (
-    <div onContextMenu={(e) => (e.preventDefault(), popup([{ text: "Play", icon: Play, action: start }]))} className="group relative aspect-square">
+    <div onContextMenu={(e) => (e.preventDefault(), menu())} className="group relative aspect-square">
       <button onClick={() => open({ name: "radio", id: from })} aria-label={`Open ${r.name}`} className="hit" />
       <div className="pointer-events-none relative size-full overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
         <RadioCover r={r} />

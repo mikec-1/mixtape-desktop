@@ -693,6 +693,7 @@ main:has(> [data-nav]) .rec-top { padding: 0 64px 0 108px; }
 /* Above the banner, its top row stretched up and blurred, so pulling past the top shows the photo's colours, not black. */
 .art-bleed { position: absolute; inset: -240px 0 auto; height: 264px; scale: 1.1 1; background-position: 50% 0; background-size: 100% 8000%; background-repeat: no-repeat; filter: blur(16px); pointer-events: none; }
 @keyframes settle { from { opacity: 0; scale: 1.04; } }
+.art-banner:not([data-placed]) { visibility: hidden; animation-play-state: paused; } /* until views.tsx Banner has it on the artist */
 @supports (animation-timeline: scroll()) {
   .art-banner { animation: settle 0.7s var(--ease-out) both, sink linear both; animation-timeline: auto, scroll(nearest); animation-range: normal, 0 900px; }
   @keyframes sink { to { translate: 0 300px; } }

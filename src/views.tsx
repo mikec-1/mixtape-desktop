@@ -2715,12 +2715,14 @@ function Banner({ src }: { src: string }) {
   const ref = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const img = ref.current!;
-    let s: number | undefined;
+    let s: number | undefined, found = false;
+    // It stays hidden until it's placed (index.css), then settles in, so it never shows centred and then slides over to the artist.
     const fit = () => {
       const { clientWidth: w, clientHeight: h, naturalWidth: nw, naturalHeight: nh } = img;
-      if (s === undefined || !nw || !w) return;
+      if (!found || !nw || !w) return;
+      img.dataset.placed = "";
       const shown = nw * Math.max(w / nw, h / nh); // the photo's width once it covers the header
-      if (shown - w < 1) return;
+      if (s === undefined || shown - w < 1) return;
       const box = img.parentElement!.getBoundingClientRect(), name = img.parentElement!.querySelector(".art-name"), songs = img.parentElement!.querySelector(".art-gl")?.getBoundingClientRect();
       const range = document.createRange();
       if (name) range.selectNodeContents(name);
@@ -2728,7 +2730,7 @@ function Banner({ src }: { src: string }) {
       const aim = Math.min((end + side) / 2, side - 0.15 * w); // never so near the songs that the artist slips under them
       img.style.objectPosition = `${Math.min(1, Math.max(0, (aim - s * shown) / (w - shown))) * 100}% 25%`;
     };
-    subjectX(src).then((x) => { s = x; fit(); });
+    subjectX(src).then((x) => { s = x; found = true; fit(); });
     img.addEventListener("load", fit);
     const ro = new ResizeObserver(fit); // the name rewraps as the window changes, so the space moves too
     ro.observe(img);

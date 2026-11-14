@@ -12,6 +12,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { addFiles, canHaveFiles, localTracks, useLocal } from "./local";
 import { create } from "zustand";
 import { importCsvPaths, importLink, isLink } from "./import";
+import { importSpotifyData } from "./spotify";
 import { art, beats, type Track } from "./yt";
 
 // A picture that can't load (offline, say) leaves its grey tile rather than WebKit's broken-image mark;
@@ -123,6 +124,7 @@ export default function App() {
     if (!canHaveFiles) return;
     const sort = (paths: string[]) => ({
       csv: paths.filter((p) => /\.csv$/i.test(p)),
+      data: paths.filter((p) => /\.json$/i.test(p)), // Spotify's data download
       // Folders (no extension; "Vol. 2" isn't one) are added whole, like Settings → Add Folder.
       songs: paths.filter((p) => /\.(mp3|m4a|aac|flac|wav|aiff?|ogg|oga|opus)$/i.test(p) || !/\.[a-z0-9]{1,5}$/i.test(p)),
     });
@@ -130,13 +132,14 @@ export default function App() {
       if (e.type === "over") return;
       if (e.type === "enter") {
         if (!e.paths.length) return; // a drag from inside the app (moving songs in a list), not files
-        const { csv, songs } = sort(e.paths);
-        return setDragging(csv.length ? (csv.length > 1 ? `Import ${csv.length} Playlists` : "Import Playlist") : songs.length ? "Add to Local Files" : "Can’t Open These");
+        const { csv, data, songs } = sort(e.paths);
+        return setDragging(data.length ? "Import Spotify Data" : csv.length ? (csv.length > 1 ? `Import ${csv.length} Playlists` : "Import Playlist") : songs.length ? "Add to Local Files" : "Can’t Open These");
       }
       setDragging(undefined);
       if (e.type !== "drop") return;
-      const { csv, songs } = sort(e.paths);
+      const { csv, data, songs } = sort(e.paths);
       if (songs.length) void addFiles(songs);
+      if (data.length) void importSpotifyData(data);
       void importCsvPaths(csv);
     });
     return () => void off.then((f) => f());

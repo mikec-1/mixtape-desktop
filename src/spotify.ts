@@ -1,3 +1,4 @@
+import { open as choose } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as appFetch, inApp } from "./http";
 import { create } from "zustand";
@@ -18,11 +19,16 @@ const PORT = 43821;
 // answers browsers directly, so no proxy.
 const REDIRECT = inApp ? `http://127.0.0.1:${PORT}/callback` : `${location.origin}/spotify/callback`;
 const fetch = inApp ? appFetch : globalThis.fetch;
-const SCOPES = "playlist-read-private playlist-read-collaborative user-library-read user-follow-read user-read-recently-played";
+// Asked for at sign-in: playlists, Liked Songs and albums. Followed artists and recent plays are asked for
+// only when you want them (Spotify can't add to a grant, only replace it, so what's held is asked again).
+const SCOPES = "playlist-read-private playlist-read-collaborative user-library-read";
+export const FOLLOW = "user-follow-read", HISTORY = "user-read-recently-played";
+// Whether Spotify gave this sign-in a scope. Unknown (signed in before scopes were kept) counts as yes.
+export const holds = (x: string, scope = useSpotify.getState().scope) => !scope || scope.split(" ").includes(x);
 
 // lastPlay: the newest play brought over, in ms. at: when this refresh token was handed out. linked: the
-// account it's kept with. paused: your plays stop coming into History (Settings → Linked Accounts).
-type Auth = { refresh?: string; access?: string; expires?: number; name?: string; lastPlay?: number; at?: number; linked?: string; paused?: boolean };
+// account it's kept with. paused: your plays stop coming into History (Settings → Linked Accounts). scope: what Spotify allowed.
+type Auth = { refresh?: string; scope?: string; access?: string; expires?: number; name?: string; lastPlay?: number; at?: number; linked?: string; paused?: boolean };
 export const useSpotify = create<Auth>()(persist(() => ({}), { name: "spotify", storage: createJSONStorage(() => idb) }));
 
 const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -39,15 +45,17 @@ async function grant(body: Record<string, string>) {
   }
   if (!r.ok) throw new Error(d.error_description ?? `Spotify answered ${r.status}`);
   const fresh = d.refresh_token && d.refresh_token !== useSpotify.getState().refresh;
-  useSpotify.setState((s) => ({ access: d.access_token, expires: Date.now() + d.expires_in * 1000 - 60_000, refresh: d.refresh_token ?? s.refresh, ...(fresh && { at: Date.now() }) }));
+  useSpotify.setState((s) => ({ access: d.access_token, expires: Date.now() + d.expires_in * 1000 - 60_000, refresh: d.refresh_token ?? s.refresh, scope: d.scope ?? s.scope, ...(fresh && { at: Date.now() }) }));
   if (fresh) void link().catch(() => {});
 }
 
-export async function connect() {
+export async function connect(extra: string[] = []) {
+  const held = useSpotify.getState().scope?.split(" ") ?? [];
+  const scope = [...new Set([...SCOPES.split(" "), ...held, ...extra])].join(" ");
   const verifier = random(), state = random();
   const popup = inApp ? undefined : openPopup();
   const challenge = b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  const url = `https://accounts.spotify.com/authorize?${new URLSearchParams({ client_id: CLIENT, response_type: "code", redirect_uri: REDIRECT, code_challenge_method: "S256", code_challenge: challenge, scope: SCOPES, state })}`;
+  const url = `https://accounts.spotify.com/authorize?${new URLSearchParams({ client_id: CLIENT, response_type: "code", redirect_uri: REDIRECT, code_challenge_method: "S256", code_challenge: challenge, scope, state })}`;
   let back: URLSearchParams;
   if (popup) back = await cameBack(popup, url);
   else {
@@ -62,7 +70,13 @@ export async function connect() {
     await grant({ grant_type: "authorization_code", code, redirect_uri: REDIRECT, code_verifier: verifier });
   });
   // Plays from before signing in come over with the import, if you pick them.
-  useSpotify.setState({ name: (await api("/me")).display_name, lastPlay: Date.now(), at: Date.now() });
+  // Spotify lets this app's sign-in in only for the accounts listed in its dashboard; anyone else gets a 403 that says
+  // "the user may not be registered". Other 403s keep Spotify's own reason, since they need a different fix.
+  const me = await api("/me").catch((e: Error) => {
+    disconnect();
+    throw /not be registered|not registered/i.test(e.message) ? new Error("This Spotify account isn’t on Mixtape’s tester list yet. Import a playlist by its link, or your Spotify data download, instead.") : e;
+  });
+  useSpotify.setState({ name: me.display_name, lastPlay: Date.now(), at: Date.now() });
   void link().catch(() => {});
 }
 // Web: opened on the click itself (later, the browser blocks it), then pointed at Spotify. Back on our own
@@ -94,13 +108,13 @@ async function link() {
   const user = useAccount.getState().user?.id;
   if (!user) return;
   const s = useSpotify.getState();
-  const [row] = await table<{ refresh_token: string; updated_at: string }[]>("spotify_connections?select=refresh_token,updated_at");
+  const [row] = await table<{ refresh_token: string; updated_at: string; scope?: string }[]>("spotify_connections?select=refresh_token,updated_at,scope");
   if (row && row.refresh_token !== s.refresh && (!s.refresh || Date.parse(row.updated_at) > (s.at ?? 0))) {
-    useSpotify.setState({ refresh: row.refresh_token, access: undefined, expires: 0, at: Date.parse(row.updated_at), linked: user });
+    useSpotify.setState({ refresh: row.refresh_token, scope: row.scope, access: undefined, expires: 0, at: Date.parse(row.updated_at), linked: user });
     if (!s.refresh) useSpotify.setState({ name: (await api("/me")).display_name });
   } else if (!row && s.linked === user) disconnect();
   else if (s.refresh && row?.refresh_token !== s.refresh) {
-    await table("spotify_connections", { method: "POST", headers: { prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id: user, refresh_token: s.refresh, scope: SCOPES, updated_at: new Date(s.at ?? Date.now()).toISOString() }) });
+    await table("spotify_connections", { method: "POST", headers: { prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id: user, refresh_token: s.refresh, scope: s.scope ?? `${SCOPES} ${FOLLOW} ${HISTORY}`, updated_at: new Date(s.at ?? Date.now()).toISOString() }) });
     useSpotify.setState({ linked: user });
   } else if (s.refresh && s.linked !== user) useSpotify.setState({ linked: user });
 }
@@ -149,6 +163,11 @@ const track = (t: SpTrack): Track => ({
   ...(t.explicit && { explicit: true as const }),
   ...(t.external_ids?.isrc && { isrc: t.external_ids.isrc }),
 });
+// Every song of a playlist you own or collaborate on (Spotify's March 2026 rules: /tracks is gone, and /items
+// refuses anyone else's). Needs you signed in; anyone else's comes from its page, the first 100.
+type Entry = { item?: SpTrack | null; track?: SpTrack | null };
+const songsOf = (id: string) => all<Entry>(`/playlists/${id}/items?limit=100`).then((es) => es.flatMap((e) => (real(e.item ?? e.track) ? [track((e.item ?? e.track)!)] : [])));
+export const wholePlaylist = (id: string) => (useSpotify.getState().refresh ? songsOf(id).catch(() => undefined) : Promise.resolve(undefined));
 // Spotify blanks a song it no longer has: no name, artist or length, only its cover. Those stay behind.
 const real = (t?: SpTrack | null): t is SpTrack => t?.type === "track" && !!t.name;
 const squash = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
@@ -156,8 +175,8 @@ const squash = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowe
 export type SpPlaylist = { id: string; name: string; images?: { url: string }[] | null; items?: { total: number }; tracks?: { total: number }; owner?: { id: string; display_name?: string } };
 // What there is to bring over, for the sheet to list.
 export async function contents() {
-  const [playlists, liked, albums, artists] = await Promise.all([all<SpPlaylist>("/me/playlists?limit=50"), api("/me/tracks?limit=1"), api("/me/albums?limit=1"), api("/me/following?type=artist&limit=1")]);
-  return { playlists, liked: liked.total as number, albums: albums.total as number, artists: artists.artists.total as number };
+  const [playlists, liked, albums, artists] = await Promise.all([all<SpPlaylist>("/me/playlists?limit=50"), api("/me/tracks?limit=1"), api("/me/albums?limit=1"), holds(FOLLOW) ? api("/me/following?type=artist&limit=1") : undefined]);
+  return { playlists, liked: liked.total as number, albums: albums.total as number, artists: artists?.artists.total as number | undefined };
 }
 
 // The last 50 plays (or those since after), put in History.
@@ -176,11 +195,14 @@ async function fromAccount(after = 0) {
   await addPlays(plays);
   if (plays.length) useSpotify.setState((s) => ({ lastPlay: Math.max(s.lastPlay ?? 0, ...plays.map((p) => p.at)) }));
 }
-// Turned back on: only plays from now on, so the paused ones stay out.
-export const syncPlays = (on: boolean) => useSpotify.setState({ paused: !on, ...(on && { lastPlay: Date.now() }) });
+// Turned back on: only plays from now on, so the paused ones stay out. The first time, Spotify asks for your plays.
+export const syncPlays = async (on: boolean) => {
+  if (on && !holds(HISTORY)) await connect([HISTORY]);
+  useSpotify.setState({ paused: !on, ...(on && { lastPlay: Date.now() }) });
+};
 const syncRecent = async () => {
   if (useAccount.getState().user) await link().catch(() => {});
-  if (!useSpotify.getState().refresh || useSpotify.getState().paused) return;
+  if (!useSpotify.getState().refresh || useSpotify.getState().paused || !holds(HISTORY)) return;
   if (useSpotify.getState().linked) await fromAccount(useSpotify.getState().lastPlay).catch(() => {});
   await recent(useSpotify.getState().lastPlay).catch(() => {});
 };
@@ -188,6 +210,57 @@ if ("__TAURI_INTERNALS__" in window) {
   setTimeout(() => (void syncRecent(), setInterval(syncRecent, 30 * 60_000)), 15_000);
   useAccount.subscribe((a, was) => a.user?.id !== was.user?.id && a.user && void syncRecent());
 }
+
+// Artists and albums by their exact name on YouTube Music; ones it doesn't have are left out.
+const findArtists = (names: string[], each: (done: number) => unknown, stopped: () => boolean) =>
+  pool(names, async (n) => (await searchKind(n, "artist").catch(() => [])).find((x) => squash(x.name) === squash(n)), each, stopped).then((f) => f.filter((a) => !!a));
+const findAlbums = (albums: { name: string; by: string; at?: number }[], each: (done: number) => unknown, stopped: () => boolean) =>
+  pool(albums, async (a) => {
+    const hit = (await searchKind(`${a.name} ${a.by}`, "album").catch(() => [])).find((x) => squash(bareTitle(x.title)) === squash(bareTitle(a.name)) && squash(x.by ?? "").includes(squash(a.by)));
+    return hit && { ...hit, ...(a.at && { at: a.at }) };
+  }, each, stopped).then((f): Album[] => f.filter((a) => !!a));
+const save = (got: Album[]) => useLibrary.setState((s) => ({ saved: [...got.filter((a) => !s.saved.some((x) => x.id === a.id)), ...s.saved] }));
+
+// Your whole library from Spotify's own data download (Account → Privacy → Download your data), with no
+// sign-in: Playlist1.json and on (every playlist, every song) and YourLibrary.json (liked songs, saved albums,
+// followed artists). Songs come over as they are, with Spotify's ids, so covers come from Spotify too.
+type DataSong = { trackName?: string; artistName?: string; albumName?: string; trackUri?: string };
+type DataFile = {
+  playlists?: { name: string; items?: { track?: DataSong | null }[] }[];
+  tracks?: { track: string; artist: string; album?: string; uri?: string }[];
+  albums?: { album: string; artist: string }[];
+  artists?: { name: string }[];
+};
+const row = (title: string, artist: string, album?: string, uri?: string) => ({ title, artist, album: album || undefined, ...(uri?.startsWith("spotify:track:") && { id: `sp:${uri.slice(14)}` }) });
+export function readSpotifyData(files: DataFile[]) {
+  const lists = files.flatMap((f) => f.playlists ?? []).map((p) => ({ name: p.name, rows: (p.items ?? []).flatMap(({ track: t }) => (t?.trackName && t.artistName ? [row(t.trackName, t.artistName, t.albumName, t.trackUri)] : [])) })).filter((p) => p.rows.length);
+  const lib = files.find((f) => f.tracks || f.albums || f.artists);
+  return { lists, liked: (lib?.tracks ?? []).map((t) => row(t.track, t.artist, t.album, t.uri)), albums: lib?.albums ?? [], artists: (lib?.artists ?? []).map((a) => a.name) };
+}
+if (import.meta.env.DEV) console.assert((({ lists, liked, albums, artists }) => lists.length === 1 && lists[0].rows.length === 1 && lists[0].rows[0].id === "sp:4uLU6hMCjMI75M1A2tKUQC" && liked[0].title === "B" && albums.length === 1 && artists[0] === "C")(readSpotifyData([{ playlists: [{ name: "P", items: [{ track: { trackName: "A", artistName: "X", trackUri: "spotify:track:4uLU6hMCjMI75M1A2tKUQC" } }, { track: null }] }, { name: "Empty", items: [] }] }, { tracks: [{ track: "B", artist: "Y" }], albums: [{ album: "Al", artist: "Z" }], artists: [{ name: "C" }] }])), "readSpotifyData");
+export async function importSpotifyData(paths: string[]) {
+  const files: DataFile[] = [];
+  for (const p of paths) await invoke<string>("read_text", { path: p }).then((t) => files.push(JSON.parse(t)), () => {});
+  const { lists, liked, albums, artists } = readSpotifyData(files);
+  if (!lists.length && !liked.length && !albums.length && !artists.length) return void notify({ text: "Nothing to Import", detail: "Pick Playlist1.json and YourLibrary.json from Spotify’s data download" });
+  let stopped = false;
+  const step = (text: string, of: number) => (done: number) => notify({ text, detail: `${done} of ${of}`, sticky: true, action: { label: "Cancel", run: () => (stopped = true) } });
+  const brought: string[] = [];
+  if (liked.length) importRows("Liked Songs", liked, undefined, true), brought.push(plural(liked.length, "liked song"));
+  for (const l of lists) importRows(l.name, l.rows);
+  if (lists.length) brought.push(plural(lists.length, "playlist"));
+  if (artists.length) {
+    const got = await findArtists(artists, step("Importing Artists…", artists.length), () => stopped);
+    follow(got), brought.push(plural(got.length, "artist"));
+  }
+  if (albums.length && !stopped) {
+    const got = await findAlbums(albums.map((a) => ({ name: a.album, by: a.artist })), step("Importing Albums…", albums.length), () => stopped);
+    save(got), brought.push(plural(got.length, "album"));
+  }
+  notify({ text: stopped ? "Import Cancelled" : "Imported from Spotify", detail: brought.join(", "), action: seeIt({ name: "library" }) });
+}
+
+export const pickSpotifyData = () => choose({ filters: [{ name: "Spotify Data", extensions: ["json"] }], multiple: true, title: "Import Spotify Data" }).then((ps) => ps?.length && importSpotifyData(ps), () => {});
 
 export type Pick = { playlists: SpPlaylist[]; liked: boolean; albums: boolean; artists: boolean; recent: boolean };
 export async function importSpotify(pick: Pick): Promise<"done" | "cancelled" | "failed"> {
@@ -210,13 +283,10 @@ export async function importSpotify(pick: Pick): Promise<"done" | "cancelled" | 
       useLibrary.setState((s) => ({ liked: [...liked.filter((t) => !likedAs(t, s.liked)), ...s.liked] }));
       (first ??= liked[0]?.thumb), brought.push(plural(liked.length, "liked song"));
     }
-    // Playlists you only follow can't be read through the API, so they're read from their page (the first 100
-    // songs) and matched like a CSV.
+    // A playlist neither address will read comes from its page (the first 100 songs), matched like a CSV.
     for (const p of pick.playlists) {
       say(`Importing ${p.name}…`, pic(p));
-      const songs = await all<{ item?: SpTrack | null; track?: SpTrack | null }>(`/playlists/${p.id}/items?limit=100`)
-        .then((es) => es.flatMap((e) => (real(e.item ?? e.track) ? [track((e.item ?? e.track)!)] : [])))
-        .catch(() => undefined);
+      const songs = await songsOf(p.id).catch(() => undefined);
       if (songs) songs.length && newPlaylist(songs, undefined, p.name, pic(p));
       else {
         const l = await readLink(`https://open.spotify.com/playlist/${p.id}`).catch(() => undefined);
@@ -224,27 +294,19 @@ export async function importSpotify(pick: Pick): Promise<"done" | "cancelled" | 
       }
     }
     if (pick.playlists.length) brought.push(plural(pick.playlists.length, "playlist"));
-    // Artists and albums by their exact name on YouTube Music; ones it doesn't have are left out.
     if (pick.artists) {
       const artists = await all<{ name: string } & Pics>("/me/following?type=artist&limit=50", "artists");
       const each = step("Importing Artists…", artists.length, pic(artists[0]));
       each(0);
-      const found = await pool(artists, async (a) => (await searchKind(a.name, "artist").catch(() => [])).find((x) => squash(x.name) === squash(a.name)), each, () => stopped);
-      const got = found.filter((a) => !!a);
+      const got = await findArtists(artists.map((a) => a.name), each, () => stopped);
       follow(got), brought.push(plural(got.length, "artist"));
     }
     if (pick.albums && !stopped) {
       const albums = (await all<{ added_at: string; album: { name: string; artists: { name: string }[] } & Pics }>("/me/albums?limit=50")).map((s) => ({ ...s.album, at: Date.parse(s.added_at) }));
       const each = step("Importing Albums…", albums.length, pic(albums[0]));
       each(0);
-      const found = await pool(albums, async (a) => {
-        const by = squash(a.artists[0]?.name ?? "");
-        const hit = (await searchKind(`${a.name} ${a.artists[0]?.name ?? ""}`, "album").catch(() => [])).find((x) => squash(bareTitle(x.title)) === squash(bareTitle(a.name)) && squash(x.by ?? "").includes(by));
-        return hit && { ...hit, at: a.at };
-      }, each, () => stopped);
-      const got: Album[] = found.filter((a) => !!a);
-      useLibrary.setState((s) => ({ saved: [...got.filter((a) => !s.saved.some((x) => x.id === a.id)), ...s.saved] }));
-      brought.push(plural(got.length, "album"));
+      const got = await findAlbums(albums.map((a) => ({ name: a.name, by: a.artists[0]?.name ?? "", at: a.at })), each, () => stopped);
+      save(got), brought.push(plural(got.length, "album"));
     }
     notify({ text: stopped ? "Import Cancelled" : "Imported from Spotify", detail: brought.join(", ") || undefined, thumb: first, action: brought.length ? seeIt({ name: "library" }) : undefined });
     return stopped ? "cancelled" : "done";

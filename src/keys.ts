@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { inApp } from "./http";
-import { back, seekBy, cycleRepeat, forward, go, newPlaylist, next, nudgeVolume, open, prev, toggle, toggleLike, toggleShuffle, useSettings, useStore } from "./store";
+import { back, seekBy, cycleRepeat, forward, go, next, nudgeVolume, prev, toggle, toggleLike, toggleShuffle, useSettings, useStore } from "./store";
 
 // Every shortcut, in one table: App.tsx runs them, Settings → Shortcuts lists them and remaps them
 // (useSettings keymap, by id; "" is none). Combos are "mod+" (⌘, Ctrl on Windows) and the key, lowercase.
@@ -42,7 +42,7 @@ export const KEYS: { id: string; label: string; combo: string; run: () => unknow
   { id: "home", label: "Home", combo: "mod+1", run: () => go("home") },
   { id: "searchTab", label: "Search tab", combo: "mod+2", run: () => searchTab(useStore.getState().stack[0].name === "search") },
   { id: "library", label: "Library", combo: "mod+3", run: () => go("library") },
-  { id: "new", label: "New playlist", combo: "mod+n", run: () => open({ name: "playlist", id: newPlaylist() }) },
+  { id: "new", label: "New playlist", combo: "mod+n", run: () => useStore.setState({ dialog: { kind: "new" } }) },
   { id: "settings", label: "Settings", combo: "mod+,", run: () => go("settings") },
   { id: "sidebar", label: "Show or hide the sidebar", combo: "mod+b", run: toggleSidebar },
   { id: "zoomIn", label: "Bigger", combo: "mod+=", run: () => zoomBy(1) },

@@ -132,6 +132,7 @@ export const recording = (t: Track) => (t.file ? t.id : (found[t.id] ?? t.id));
 export const foundWhenPlayed = (id: string) => /^(dz|sp|csv):/.test(id);
 // A song from your files is looked up the same way, for its radio.
 export function youtubeId(t: Track): Promise<string> {
+  if (!t.thumb) covers([t], "now");
   if (!(foundWhenPlayed(t.id) || t.file) || found[t.id]) return Promise.resolve(found[t.id] ?? t.id);
   if (!finding.has(t.id))
     finding.set(
@@ -235,16 +236,24 @@ async function coverNext() {
     if (tried.has(t.id)) continue;
     tried.add(t.id);
     // A call that failed (offline, the quota) is tried again next time the song is on screen.
+    // Songs from a Spotify link have no ISRC, so their cover is Spotify's own, from its oEmbed (no quota to queue behind).
+    if (!t.isrc) {
+      const o: { thumbnail_url?: string } | undefined = await fetch(`https://open.spotify.com/oembed?url=https://open.spotify.com/track/${t.id.slice(3)}`).then((r) => (r.ok ? r.json() : undefined)).catch(() => void tried.delete(t.id));
+      if (o?.thumbnail_url) got.set(t.id, { thumb: o.thumbnail_url }), save(soon ? 150 : 1500);
+      continue;
+    }
     const d: DzTrack | undefined = await get(`track/isrc:${t.isrc}`, 0, undefined, soon).catch(() => void tried.delete(t.id));
     if (d?.album?.cover_xl) got.set(t.id, { thumb: d.album.cover_xl, ...(!t.duration && d.duration && { duration: length(d.duration) }) }), save(soon ? 150 : 5000);
   }
   workers--;
 }
-export function covers(tracks: Track[], onScreen = false) {
-  const need = tracks.filter((t) => !t.thumb && !t.file && t.isrc && !tried.has(t.id));
-  if (onScreen) screen = need;
+// now: the song just played, ahead of everything.
+export function covers(tracks: Track[], onScreen: boolean | "now" = false) {
+  const need = tracks.filter((t) => !t.thumb && !t.file && (t.isrc || t.id.startsWith("sp:")) && !tried.has(t.id));
+  if (onScreen === "now") screen.unshift(...need);
+  else if (onScreen) screen = need;
   else rest.push(...need);
-  while (workers < 3 && (screen.length || rest.length)) void coverNext();
+  while (workers < 6 && (screen.length || rest.length)) void coverNext();
 }
 
 // Songs titled in Latin letters that were released in another script ("Lampochki" for "Лампочки"): labels

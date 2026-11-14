@@ -51,9 +51,10 @@ type State = {
 export type Dialog =
   | { kind: "edit"; key: string; title: string; artist: string; text: string; track?: Track }
   | { kind: "card"; track: Track; pick: number[] }
-  | { kind: "songs"; paths: string[]; editing?: boolean }
-  | { kind: "warn"; title: string; text: string; yes: string; then: () => void }
-  | { kind: "link" }
+  | { kind: "songs"; paths: string[]; editing?: boolean; again?: true } // again: songs already in, looked up afresh
+  | { kind: "warn"; title: string; text: string; yes: string; then: () => void; art?: ReactNode[] }
+  | { kind: "link"; youtube?: true }
+  | { kind: "new"; link?: string }
   | { kind: "spotify" }
   | { kind: "saved"; track: Track }
   | { kind: "update" }

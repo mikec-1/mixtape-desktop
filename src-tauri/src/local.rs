@@ -66,6 +66,20 @@ pub struct LocalLyrics {
     lrc: Option<String>,
 }
 
+// The clipboard's text, so the New Playlist sheet can offer a playlist link you've copied. Only a link is
+// kept (the rest of what you copied never reaches the page); nothing on Linux.
+#[tauri::command]
+pub async fn clipboard_link() -> String {
+    #[cfg(target_os = "macos")]
+    let out = std::process::Command::new("pbpaste").output();
+    #[cfg(windows)]
+    let out = { use std::os::windows::process::CommandExt; std::process::Command::new("powershell").args(["-NoProfile", "-Command", "Get-Clipboard"]).creation_flags(0x08000000).output() };
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let out: std::io::Result<std::process::Output> = Err(std::io::ErrorKind::Unsupported.into());
+    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    if text.starts_with("https://") && text.len() < 500 && !text.contains(char::is_whitespace) { text } else { String::new() }
+}
+
 /// A playlist file dropped on the window: the page gets its path, not its contents. Only a .csv, so the
 /// page can't read any file it names; one saved by Excel needn't be UTF-8.
 #[tauri::command]

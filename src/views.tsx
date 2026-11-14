@@ -5,7 +5,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { eqBars, Mark } from "./mark";
 export { Mark };
-import { type LucideIcon, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -25,8 +25,8 @@ import { Wall } from "./hello";
 import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, setRecording, showCombo } from "./keys";
 import { version } from "../package.json";
 import { clearDiscordRpc, lastfmAuthFinish, lastfmAuthStart, lastfmSignOut } from "./scrobble";
-import { importLink, importPlaylistFile, isLink, pickPlaylists, sameSong, songOf } from "./import";
-import { connect, contents, disconnect, importSpotify, syncPlays, useSpotify } from "./spotify";
+import { importLink, importRows, importYouTube, importPlaylistFile, isLink, pickPlaylists, readLink, sameSong, songOf } from "./import";
+import { connect, contents, disconnect, FOLLOW, HISTORY, holds, importSpotify, pickSpotifyData, syncPlays, useSpotify } from "./spotify";
 
 // An album from Deezer (artist pages) or YouTube Music (search, Home).
 const collection = (id: string) => (isDeezer(id) ? deezerAlbum(id) : ytCollection(id));
@@ -1633,7 +1633,7 @@ export function Library() {
           <button onClick={() => open({ name: "history" })} aria-label="History" title="History" className={round2}>
             <HistoryIcon size={18} />
           </button>
-          <button onClick={(e) => pick([{ text: "New Playlist", icon: Plus, action: () => open({ name: "playlist", id: newPlaylist() }) }, { text: "New Folder", icon: FolderPlus, action: () => open({ name: "folder", id: newFolder() }) }, { text: "Import from Link…", icon: Link, action: () => useStore.setState({ dialog: { kind: "link" } }) }, ...(canHaveFiles ? [{ text: "Import from Spotify…", icon: Import, action: () => useStore.setState({ dialog: { kind: "spotify" } }) }] : [])], e.currentTarget)} title="New Playlist or Folder" className="press flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper hover:opacity-85">
+          <button onClick={(e) => pick([{ text: "New Playlist…", icon: Plus, action: newSheet }, { text: "New Folder", icon: FolderPlus, action: () => open({ name: "folder", id: newFolder() }) }, { text: "Import from Link…", icon: Link, action: () => newSheet("") }, ...(canHaveFiles ? [{ text: "Import from Spotify…", icon: Import, action: () => useStore.setState({ dialog: { kind: "spotify" } }) }] : [])], e.currentTarget)} title="New Playlist or Folder" className="press flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper hover:opacity-85">
             <Plus size={16} strokeWidth={2.4} /> New
           </button>
         </div>
@@ -1971,6 +1971,9 @@ const madeLook = (p: Playlist) => p.look ?? { colour: GENRE_FUN[p.name.length % 
 export function PlaylistCover({ id, tracks, cover, small }: { id: string; tracks: Track[]; cover?: string; small?: boolean }) {
   // A saved mix or radio keeps its made cover.
   const made = useLibrary((l) => l.playlists.find((p) => p.id === id && p.made)), look = made && madeLook(made);
+  // One of yours made with a made cover (the New Playlist sheet) keeps it until you choose an image.
+  const own = useLibrary((l) => l.playlists.find((p) => p.id === id && !p.made && p.look));
+  if (own && !cover) return <MixCover m={{ id, name: own.name, colour: own.look!.colour, about: "", tracks: [] }} tracks={tracks} />;
   if (made && look && !cover) return made.made!.startsWith("radio:") ? <RadioCover r={{ name: made.name, colour: look.colour, tracks, by: look.by }} /> : <MixCover m={{ id: made.made!.slice(4), name: made.name, colour: look.colour, about: "", tracks: [] }} tracks={tracks} />;
   if (id === "liked")
     return (
@@ -3622,7 +3625,7 @@ function Modal({ label, onClose, className, children }: { label: string; onClose
 
 export function Dialogs() {
   const dialog = useStore((s) => s.dialog);
-  return dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
+  return dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
 }
 const closeDialog = () => useStore.setState({ dialog: undefined });
 
@@ -3753,18 +3756,143 @@ export const Band = ({ colour, className = "", children }: { colour: string; cla
   </div>
 );
 
-// A playlist or album from another app, by its link (import.ts importLink). Pasting one anywhere does the same.
-function LinkImport() {
-  const [text, setText] = useState("");
-  const go = () => isLink(text) && (closeDialog(), void importLink(text));
+// The New Playlist sheet, like Liner's: an empty playlist with a cover, name and description, or one from a link,
+// read before it comes in and named as you like. Each side keeps its own draft, so a copied link never ends up
+// in a playlist you started from scratch. link: open on the link side ("" for none yet).
+export const newSheet = (link?: string) => useStore.setState({ dialog: { kind: "new", link: typeof link === "string" ? link : undefined } });
+const SERVICES: [RegExp, string][] = [[/spotify/, "Spotify"], [/apple/, "Apple Music"], [/deezer/, "Deezer"], [/music\.youtube/, "YouTube Music"], [/youtube/, "YouTube"]];
+const SWATCHES = ["tomato", "bubblegum", "lilac", "sky", "cobalt", "butter", "lime"];
+type Got = { name: string; cover?: string; tracks?: Track[]; rows?: Parameters<typeof importRows>[1]; view?: View };
+// One side's playlist: its name, description and cover (an image, or a made one in tint). typed: you named it.
+function useDraft(tint: string) {
+  const [name, setName] = useState(""), [about, setAbout] = useState(""), [image, setImage] = useState<string>(), [colour, setColour] = useState(tint);
+  return { name, setName, about, setAbout, image, setImage, colour, setColour, typed: useRef(false) };
+}
+function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
+  const count = useLibrary((l) => l.playlists.length);
+  const [tab, setTab] = useState<"new" | "link">(d.link === undefined ? "new" : "link");
+  const fresh = useDraft(SWATCHES[count % SWATCHES.length]), linked = useDraft(SWATCHES[(count + 3) % SWATCHES.length]);
+  const cur = tab === "new" ? fresh : linked;
+  const [link, setLink] = useState(d.link ?? ""), [got, setGot] = useState<Got>(), [state, setState] = useState<"" | "reading" | "failed">("");
+  const [copied, setCopied] = useState(false); // the link came off the clipboard: the link tab gets a dot
+  const file = useRef<HTMLInputElement>(null);
+  const fallback = tab === "link" && got?.name ? got.name : `Playlist ${count + 1}`, service = SERVICES.find(([r]) => r.test(link))?.[1];
+  const choose = () => pickImage(file.current, (b) => coverFrom(b).then(cur.setImage, report));
+  // A copied playlist link waits on the link side (desktop only: the web asks before every read).
+  useEffect(() => void (d.link === undefined && canHaveFiles && invoke<string>("clipboard_link").then((t) => isLink(t) && (setLink(t), setCopied(true)), () => {})), []);
+  // Read the link a moment after you stop typing; what it holds names the playlist unless you already have.
+  useEffect(() => {
+    setGot(undefined);
+    if (!isLink(link)) return setState("");
+    let live = true;
+    setState("reading");
+    const t = setTimeout(async () => {
+      try {
+        const r = await readLink(link);
+        const v = r && "view" in r ? r.view : undefined;
+        // YouTube playlists come with their songs; a Deezer album just opens.
+        const c = v?.name === "collection" && !v.id.startsWith("dz:") ? await ytCollection(v.id) : undefined;
+        const g: Got | undefined = !r ? undefined : c ? { name: c.title, cover: c.thumb, tracks: c.tracks } : "view" in r ? { name: "", view: r.view } : r;
+        if (!live) return;
+        setGot(g), setState(g ? "" : "failed");
+        if (g?.name && !linked.typed.current) linked.setName(g.name);
+        linked.setImage(g?.cover);
+      } catch { live && setState("failed"); }
+    }, 300);
+    return () => (live = false, clearTimeout(t));
+  }, [link]);
+  const songs = got?.tracks?.length ?? got?.rows?.length ?? 0;
+  const ready = tab === "new" || !!got, wanted = useRef(false);
+  const go = () => {
+    // Enter while the link is still being read creates it as soon as it's in.
+    if (tab === "link" && state === "reading") return void (wanted.current = true);
+    if (!ready) return;
+    closeDialog();
+    if (tab === "link" && got?.view) return open(got.view);
+    const n = cur.name.trim() || fallback, from = tab === "link" ? got : undefined;
+    const id = from?.rows ? importRows(n, from.rows, cur.image)! : newPlaylist(from?.tracks ?? [], undefined, n, cur.image, undefined, cur.image ? undefined : { colour: cur.colour });
+    if (cur.about.trim()) describePlaylist(id, cur.about.trim());
+    open({ name: "playlist", id });
+  };
+  useEffect(() => void (got && wanted.current && ((wanted.current = false), go())), [got]);
+  useEffect(() => void (state === "failed" && (wanted.current = false)), [state]);
+  const tabBtn = (t: typeof tab, label: string, dot = false) => (
+    <button role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`press relative flex h-9 items-center gap-1.5 text-[13px] font-semibold transition-colors ${tab === t ? "text-ink" : "text-muted hover:text-ink"}`}>
+      {label}
+      {dot && <span aria-label="(a copied link)" className="size-1.5 rounded-full bg-accent" />}
+      {tab === t && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-ink" />}
+    </button>
+  );
+  const input = "w-full rounded-lg bg-ink/[0.06] px-3 outline-none placeholder:text-muted focus:ring-2 focus:ring-accent disabled:opacity-50";
+  // ⌘↩ makes it from the description too, where ↩ is a new line.
+  const fields = (
+    <>
+      <input autoFocus={tab === "new"} value={cur.name} onChange={(e) => ((cur.typed.current = true), cur.setName(e.target.value))} onKeyDown={(e) => e.key === "Enter" && go()} placeholder={fallback} aria-label="Name" maxLength={100} className={`${input} h-11 text-[17px] font-semibold`} />
+      <textarea value={cur.about} onChange={(e) => cur.setAbout(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.metaKey && go()} placeholder="Add a description" aria-label="Description" maxLength={300} className={`${input} mt-2 min-h-0 flex-1 resize-none py-2.5 text-[13px] leading-normal`} />
+    </>
+  );
   return (
-    <Modal label="Import from a Link" onClose={closeDialog} className="w-[440px] p-6">
-      <p className="text-lg leading-snug font-bold">Import from a Link</p>
-      <p className="mt-1.5 text-sm text-muted">A playlist or album from Spotify, Apple Music, Deezer or YouTube Music. Pasting a link anywhere in the app works too.</p>
-      <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder="https://open.spotify.com/playlist/…" aria-label="Link" autoComplete="off" spellCheck={false} className="mt-4 h-10 w-full rounded-lg bg-ink/[0.06] px-3 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
+    <Modal label="New Playlist" onClose={closeDialog} className="w-[560px]">
+      <div role="tablist" className="flex gap-5 border-b border-ink/10 px-5 pt-2">{tabBtn("new", "New Playlist")}{tabBtn("link", "From a Link", copied && tab !== "link")}</div>
+      <div className="flex gap-5 p-5">
+        {/* The cover: your image, the link's, or a made one in the colour you pick, with the name on it. */}
+        <div className="flex shrink-0 flex-col gap-3">
+          <button onClick={choose} aria-label="Choose Cover Image" title="Choose Cover Image" className="press group relative size-44 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg ring-1 shadow-black/25 ring-ink/10">
+            {cur.image ? <img src={cur.image} alt="" className="size-full object-cover" /> : <MixCover m={{ id: "new", name: cur.name.trim() || fallback, colour: cur.colour, about: "", tracks: [] }} tracks={tab === "link" ? (got?.tracks ?? []) : []} />}
+            <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100"><ImagePlus size={28} strokeWidth={1.75} /></span>
+          </button>
+          <input ref={file} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0]).then(cur.setImage, report), (e.target.value = ""))} />
+          {/* The link's own cover first, then the made cover's colours; a picked image rings none. */}
+          <div className="flex h-7 items-center justify-between px-1">
+            {tab === "link" && got?.cover && <button onClick={() => linked.setImage(got.cover)} aria-label="Playlist’s Cover" title="Playlist’s Cover" aria-pressed={cur.image === got.cover} className={`press size-4 shrink-0 overflow-hidden rounded-full ring-ink ring-offset-2 ring-offset-paper ${cur.image === got.cover ? "ring-2" : ""}`}><img src={got.cover} alt="" className="size-full object-cover" /></button>}
+            {SWATCHES.map((c) => <button key={c} onClick={() => (cur.setColour(c), cur.setImage(undefined))} aria-label={c} aria-pressed={!cur.image && cur.colour === c} style={{ background: `var(--color-${c})` }} className={`press size-4 shrink-0 rounded-full ring-ink ring-offset-2 ring-offset-paper ${!cur.image && cur.colour === c ? "ring-2" : ""}`} />)}
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {tab === "new" ? fields : (
+            <>
+              <input autoFocus value={link} onChange={(e) => setLink(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && go()} placeholder="Paste a Spotify, Apple Music, Deezer or YouTube link" aria-label="Link" autoComplete="off" spellCheck={false} className={`${input} h-10 text-ellipsis text-[13px]`} />
+              {/* What the link holds, before anything comes in: then name it as you like. */}
+              {got && !got.view ? (
+                <div key={link} className="mt-3 flex min-h-0 flex-1 animate-enter flex-col">
+                  {fields}
+                  <p className="mt-2 truncate text-[12px] text-muted">{plural(songs, "song")} from {service}{got.rows && service === "Spotify" && songs >= 90 && (useSpotify.getState().refresh ? " · Spotify only shares the first 100 of someone else’s playlist" : " · Sign in to Spotify in Settings for all of your own")}</p>
+                </div>
+              ) : (
+                <div aria-live="polite" className="mt-3 flex-1 text-[13px] leading-normal">
+                  {state === "reading" ? <p className="animate-pulse font-medium text-muted">Reading {service ?? "link"}…</p>
+                    : state === "failed" ? <p className="font-medium text-tomato-ink">Couldn’t read that link. Is it public?</p>
+                    : got?.view ? <p className="text-muted">A {service} album. It opens on its own page.</p>
+                    : <p className="text-muted text-pretty">A playlist or album. You’ll see what’s in it before it comes in, and can rename it or change its cover.</p>}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 px-5 pb-5">
+        <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold ring-1 ring-ink/15 transition-colors ring-inset hover:bg-ink/[0.05]">Cancel<kbd className={`${hint} text-[11px] font-medium text-muted`}>esc</kbd></button>
+        <button disabled={!ready && state !== "reading"} onClick={go} className="press flex h-9 items-center gap-2 rounded-lg bg-ink px-4 text-[13px] font-semibold text-paper transition-[opacity,filter] hover:brightness-125 disabled:opacity-40">{tab === "new" ? "Create" : got?.view ? "Open" : songs ? `Import ${plural(songs, "Song")}` : "Import"}<kbd aria-hidden className={`${hint} opacity-60`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
+      </div>
+    </Modal>
+  );
+}
+
+// A playlist or album from another app, by its link (import.ts importLink). Pasting one anywhere does the same.
+// youtube: Settings' YouTube import, which saves the playlist to your Library instead of opening it.
+function LinkImport({ youtube }: { youtube?: true }) {
+  const [text, setText] = useState("");
+  const ok = youtube ? /^https:\/\/((music|www|m)\.)?youtube\.com\/.*[?&]list=/.test(text.trim()) : isLink(text);
+  const go = () => ok && (closeDialog(), void (youtube ? importYouTube : importLink)(text));
+  const title = youtube ? "Import a YouTube Playlist" : "Import from a Link";
+  return (
+    <Modal label={title} onClose={closeDialog} className="w-[440px] p-6">
+      <p className="text-lg leading-snug font-bold">{title}</p>
+      <p className="mt-1.5 text-sm text-muted">{youtube ? "A playlist link from YouTube or YouTube Music. It's added to your Library as a playlist." : "A playlist or album from Spotify, Apple Music, Deezer or YouTube Music. Pasting a link anywhere in the app works too."}</p>
+      <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder={youtube ? "https://www.youtube.com/playlist?list=…" : "https://open.spotify.com/playlist/…"} aria-label="Link" autoComplete="off" spellCheck={false} className="mt-4 h-10 w-full rounded-lg bg-ink/[0.06] px-3 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
       <div className="mt-6 flex justify-end gap-2">
         <button onClick={closeDialog} className={quiet}>Cancel</button>
-        <button disabled={!isLink(text)} onClick={go} className={solid}>Import</button>
+        <button disabled={!ok} onClick={go} className={solid}>Import</button>
       </div>
     </Modal>
   );
@@ -3781,7 +3909,8 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
   const [busy, setBusy] = useState(false);
   const [off, setOff] = useState(() => new Set<string>()); // unticked: playlist ids, or liked, albums, artists, recent
   const say = (e: unknown) => setError(String(e instanceof Error ? e.message : e));
-  useEffect(() => void (name && contents().then(setLib, say)), [name]);
+  // Artists and recent plays need Spotify's OK first, so they start unticked until it's given.
+  useEffect(() => void (name && contents().then((l) => (setLib(l), setOff((o) => new Set([...o, ...(holds(FOLLOW) ? [] : ["artists"]), ...(holds(HISTORY) ? [] : ["recent"])]))), say)), [name]);
   const [choose, setChoose] = useState(false); // the welcome: every playlist comes unless you open the list
   const allLists = () => lib && setOff((o) => new Set(lib.playlists.every((p) => !o.has(p.id)) ? [...o, ...lib.playlists.map((p) => p.id)] : [...o].filter((id) => !lib.playlists.some((p) => p.id === id))));
   const tick = (id: string) => setOff((o) => (o.has(id) ? new Set([...o].filter((x) => x !== id)) : new Set([...o, id])));
@@ -3789,7 +3918,11 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
   const on = (id: string) => !off.has(id) && (id !== "recent" || history);
   const picked = lib ? lib.playlists.filter((p) => on(p.id)) : [];
   const any = !!lib && (picked.length > 0 || ["liked", "albums", "artists", "recent"].some(on));
-  const go = () => { if (!lib) return; const job = importSpotify({ playlists: picked, liked: on("liked"), albums: on("albums"), artists: on("artists"), recent: on("recent") }); inline ? inline(job) : closeDialog(); };
+  const go = async () => {
+    if (!lib) return;
+    const ask = [on("artists") && !holds(FOLLOW) && FOLLOW, on("recent") && !holds(HISTORY) && HISTORY].filter((x): x is string => !!x);
+    if (ask.length && !(await (setBusy(true), setError(""), connect(ask)).then(() => true, (e) => (say(e), false)).finally(() => setBusy(false)))) return;
+    const job = importSpotify({ playlists: picked, liked: on("liked"), albums: on("albums"), artists: on("artists"), recent: on("recent") }); inline ? inline(job) : closeDialog(); };
   // A plain function, not a component, so ticking one keeps its focus.
   const row = (id: string, cover: ReactNode, title: string, detail: string) => (
     <li key={id}>
@@ -3835,7 +3968,7 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
                 {big(LIKED, GLYPHS.liked, "Liked Songs", 0, { id: "liked", detail: plural(lib.liked, "song") })}
                 {lib.playlists.length > 0 && big(tint("d"), GLYPHS.playlists, "Playlists", 1, { id: "playlists", detail: picked.length === lib.playlists.length ? plural(picked.length, "playlist") : `${picked.length} of ${lib.playlists.length}`, sel: picked.length > 0, flip: allLists })}
                 {big(tint("b"), GLYPHS.albums, "Albums", 2, { id: "albums", detail: plural(lib.albums, "album") })}
-                {big(tint("c"), GLYPHS.artists, "Artists", 3, { id: "artists", detail: plural(lib.artists, "artist") })}
+                {big(tint("c"), GLYPHS.artists, "Artists", 3, { id: "artists", detail: lib.artists === undefined ? "Spotify asks first" : plural(lib.artists, "artist") })}
                 {big(tint("a"), GLYPHS.recent, "Recent Plays", 4, { id: "recent", detail: history ? "Last 50" : "History is off" })}
               </ul>
               {lib.playlists.length > 0 && <button onClick={() => setChoose(!choose)} className="mx-auto mt-4 flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">{choose ? "Done Choosing" : "Choose Playlists"}<ChevronDown size={15} className={`transition-transform duration-200 ${choose ? "rotate-180" : ""}`} /></button>}
@@ -3844,7 +3977,7 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
             <>
               {row("liked", tile(LIKED, <Heart size={16} className="fill-white" />), "Liked Songs", plural(lib.liked, "song"))}
               {row("albums", tile(tint("b"), <Disc3 size={18} />), "Albums", plural(lib.albums, "album"))}
-              {row("artists", tile(tint("c"), <UserCheck size={18} />), "Artists", plural(lib.artists, "artist"))}
+              {row("artists", tile(tint("c"), <UserCheck size={18} />), "Artists", lib.artists === undefined ? "Spotify asks first" : plural(lib.artists, "artist"))}
               {row("recent", tile(tint("a"), <HistoryIcon size={18} />), "Recent Plays", history ? "Your last 50 plays, into History" : "History is off in Settings")}
             </>
           )}
@@ -3869,7 +4002,7 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
         {name && <button onClick={() => (disconnect(), setLib(undefined))} className={quiet}>Sign Out</button>}
         <div className="ml-auto flex gap-2">
           <button onClick={close} className={quiet}>Cancel</button>
-          {name ? <button disabled={!any} onClick={go} className={solid}>Import</button> : <button disabled={busy} onClick={signIn} className={`${btn} bg-[#1ed760] text-black`}>{busy ? "Waiting for Spotify…" : "Sign In with Spotify"}</button>}
+          {name ? <button disabled={!any || busy} onClick={() => void go()} className={solid}>{busy ? "Waiting for Spotify…" : "Import"}</button> : <button disabled={busy} onClick={signIn} className={`${btn} bg-[#1ed760] text-black`}>{busy ? "Waiting for Spotify…" : "Sign In with Spotify"}</button>}
         </div>
       </footer>
     </>
@@ -4640,7 +4773,7 @@ function LinkedAccountsPane() {
             <button onClick={spSignIn} disabled={spBusy} className={inline}>{spBusy ? "Waiting for Spotify…" : "Connect…"}</button>
           )}
         </Row>
-        {sp.name && <Toggle icon={HistoryIcon} label="Bring Plays Into History" detail={history ? "What you play on Spotify shows up in History" : "History is off in Settings"} on={!sp.paused} onChange={syncPlays} />}
+        {sp.name && <Toggle icon={HistoryIcon} label="Bring Plays Into History" detail={history ? "What you play on Spotify shows up in History" : "History is off in Settings"} on={!sp.paused && holds(HISTORY, sp.scope)} onChange={(on) => void syncPlays(on).catch(report)} />}
       </Group>
       <Group title="Last.fm" footer="Connect your Last.fm account to scrobble what you play.">
         <Row icon={Radio} label="Account" detail={lastfmSessionKey ? `Scrobbling as ${lastfmUsername}` : lastfm.error ?? (lastfm.token ? "Allow Mixtape in your browser, then come back and click Done" : "Not connected")}>
@@ -5330,7 +5463,9 @@ function LibraryPane() {
       <Group title="Import">
         <Action icon={ArrowDownToLine} label="Import from Spotify…" detail="Your playlists, liked songs, albums and artists, all at once" onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} />
         <Action icon={FileSpreadsheet} label="Import a Playlist File…" detail="A CSV file from another service" onClick={() => (canHaveFiles ? void pickPlaylists() : csvFile.current?.click())} />
-        <Action icon={Link2} label="Import from a Link…" detail="A link to a playlist on another service" onClick={() => useStore.setState({ dialog: { kind: "link" } })} />
+        {canHaveFiles && <Action icon={FileSpreadsheet} label="Import Spotify Data…" detail="Your whole library, from Spotify’s Privacy settings → Download your data" onClick={() => void pickSpotifyData()} />}
+        <Action icon={Link2} label="Import from a Link…" detail="A link to a playlist on another service" onClick={() => newSheet("")} />
+        <Action icon={ListVideo} label="Import a YouTube Playlist…" detail="A playlist from YouTube or YouTube Music, added to your Library" onClick={() => useStore.setState({ dialog: { kind: "link", youtube: true } })} />
       </Group>
       <Group title="Back Up" footer="Everything in Your Library as one file, to keep or to move to another computer.">
         <Action icon={Download} label="Export Library" onClick={exportLibrary} />

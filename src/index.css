@@ -298,7 +298,8 @@
   display: block;
   padding-top: 0.08em;
 }
-.lyric[data-state] .bgv {
+.lyric[data-state] .bgv,
+.lyric[data-tail] .bgv {
   height: auto;
   opacity: 1;
   transform: none;

@@ -1,11 +1,11 @@
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
-import { art, beats, decoded, details, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, type Album, type Artist, type Quality, type Track } from "./yt";
+import { art, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, type Album, type Artist, type Quality, type Track } from "./yt";
 import { findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
@@ -44,6 +44,7 @@ type State = {
   update?: { version: string; notes?: string; run?: () => void; done?: true }; // a new version, at the top of the window (update.ts); no run while it downloads, done once it went in (What's New)
   more?: "finding" | "none"; // Autoplay looking for similar songs, or finding none
   held?: Track; // the song the player bar keeps showing while a new list's first song loads (Mixtape §8)
+  heard?: string[]; // songs this queue has actually played, so the Queue's Played leaves out the list's songs you started after
   passed?: Track[]; // songs this queue skipped because they aren't available, for the strip's View
 };
 // A modal over everything: the lyrics editor (for a song, by its key in lyrics.ts useMine; track when it's
@@ -69,7 +70,7 @@ export type Toast = { id: number; text: string; detail?: string; thumb?: string;
 export const useStore = create<State>()(
   persist(
     (): State => ({ stack: [{ name: "home" }], ahead: [], tabs: {}, query: "", queue: [], index: -1, added: 0, shuffle: false, shuffles: {}, repeat: "off", loading: false, error: "" }),
-    { name: "player", partialize: ({ queue, index, added, original, source, radio, shuffle, shuffles, repeat }) => ({ queue, index, added, original, source, radio, shuffle, shuffles, repeat }) },
+    { name: "player", partialize: ({ queue, index, added, original, source, radio, shuffle, shuffles, repeat, heard }) => ({ queue, index, added, original, source, radio, shuffle, shuffles, repeat, heard }) },
   ),
 );
 const { setState: set, getState: get } = useStore;
@@ -377,6 +378,8 @@ async function fillNext() {
   }
   filling--;
 }
+// A single that plays takes its release's artists too (yt.ts releaseArtists).
+const credit = (t: Track) => void releaseArtists(t).then((more) => more.length && patch(t.id, { artists: [...t.artists, ...more] }));
 // Changes songs wherever they're kept: your lists, the queue, recently played.
 export const patch = (id: string, p: Partial<Track>) => patchAll(new Map([[id, p]]));
 export function patchAll(ps: Map<string, Partial<Track>>) {
@@ -670,7 +673,7 @@ export function play(queue: Track[], index: number, from?: string, shuffle = fro
   if (from) touch(from);
   const original = shuffle ? queue : undefined;
   if (original) (queue = [queue[index], ...shuffled(queue.filter((_, i) => i !== index))]), (index = 0);
-  set({ queue, original, shuffle, added: 0, source: from, radio: from?.startsWith("radio:") || undefined, more: undefined, passed: undefined, held: get().queue[get().index] });
+  set({ queue, original, shuffle, added: 0, source: from, radio: from?.startsWith("radio:") || undefined, more: undefined, passed: undefined, heard: [], held: get().queue[get().index] });
   const loading = load(index); // sets index before its first await, which recommend() reads
   if (get().shuffle === "smart") void recommend();
   return loading;
@@ -724,7 +727,7 @@ async function load(index: number, start = 0, fade = 0) {
   void original([track]);
   void checkNames(track.artists.map((a) => a.name));
   // Skipping forward uses up the tracks you queued; going back leaves them to the old order. ponytail: added resets.
-  set((s) => ({ index, added: index > s.index ? Math.max(0, s.added - (index - s.index)) : 0, loading: true, error: "" }));
+  set((s) => ({ index, added: index > s.index ? Math.max(0, s.added - (index - s.index)) : 0, loading: true, error: "", heard: s.heard?.includes(track.id) ? s.heard : [...(s.heard ?? []), track.id] }));
   const old = audio;
   const buffered = ready?.id === track.id && !start;
   start ||= lead(track); // a song heard before starts where its sound does
@@ -743,7 +746,7 @@ async function load(index: number, start = 0, fade = 0) {
   setMediaSession(track);
   setAccent(art(track.thumb, 64));
   listened(start);
-  fill([track]);
+  fill([track]), credit(track);
   if (nextIndex(index, false) === get().queue.length && get().repeat === "off" && useSettings.getState().autoplay) extend(track); // autoplay
   try {
     if (buffered) await audio.play();

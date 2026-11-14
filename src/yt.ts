@@ -187,20 +187,31 @@ const toHits = (items: YTNodes.MusicResponsiveListItem[]): Hit[] =>
     : toTracks([x]).map((t) => ({ id: t.id, title: t.title, sub: [x.item_type === "video" ? "Video" : "Song", t.artists.map((a) => a.name).join(", ")].join(" • "), thumb: t.thumb, track: t })),
   );
 
+// YT Music sometimes credits a single's other artists only on its release ("BLACK": four on the song, four more on the single).
+// The release's artists the song is missing, each release asked once a launch.
+const releaseBy = new Map<string, Promise<Artist[]>>();
+export async function releaseArtists(t: Track): Promise<Artist[]> {
+  if (!t.albumId || t.album?.toLowerCase() !== t.title.toLowerCase()) return [];
+  if (!releaseBy.has(t.albumId)) releaseBy.set(t.albumId, collection(t.albumId).then((c) => c.by, () => []));
+  return (await releaseBy.get(t.albumId)!).filter((a) => !t.artists.some((b) => b.name.toLowerCase() === a.name.toLowerCase()));
+}
 export async function search(query: string) {
   const music = (await yt).music;
   const [songs, all] = await Promise.all([music.search(query, { type: "song" }), music.search(query)]);
   const card = all.contents?.firstOfType(YTNodes.MusicCardShelf);
   const linked = card?.subtitle.runs?.flatMap((r) => { const id = (r as { endpoint?: { payload?: { browseId?: string } } }).endpoint?.payload?.browseId; return id?.startsWith("UC") ? [{ name: r.text, id }] : []; }) ?? [];
   // Only the names on top (the top result's, the first songs'), so a page opened next isn't left waiting behind them.
-  await within(checkNames([...(card?.on_tap?.payload as { browseId?: string } | undefined)?.browseId?.startsWith("UC") ? [card!.title.toString()] : [], ...linked.map((a) => a.name), ...toTracks(searchItems(songs)).slice(0, 3).flatMap((t) => t.artists.map((a) => a.name))]));
-  const found = toTracks(searchItems(songs));
+  const first = toTracks(searchItems(songs)).slice(0, 4), more: Artist[][] = [];
+  await within(Promise.all([checkNames([...(card?.on_tap?.payload as { browseId?: string } | undefined)?.browseId?.startsWith("UC") ? [card!.title.toString()] : [], ...linked.map((a) => a.name), ...toTracks(searchItems(songs)).slice(0, 3).flatMap((t) => t.artists.map((a) => a.name))]), ...first.map((t, i) => releaseArtists(t).then((a) => (more[i] = a)))]));
+  const found = toTracks(searchItems(songs)).map((t, i) => (more[i]?.length ? { ...t, artists: [...t.artists, ...more[i]] } : t));
   // The "top result" card: an artist or album opens, a song or video plays. Its subtitle reads "Song • Drake • Views • 2:53".
   const { browseId, videoId } = (card?.on_tap?.payload ?? {}) as { browseId?: string; videoId?: string };
   const sub = card?.subtitle.toString().split(" • ").map(nameOf).join(" • ") ?? "";
   const thumb = card?.thumbnail?.contents?.[0]?.url;
+  // A video on top gives way to its released song from the songs list: the song's title in the video's, and its lead artist in the title or channel.
+  const said = bare(`${card?.title.toString()} ${sub}`), song = videoId && !found.some((t) => t.id === videoId) ? found.find((t) => said.includes(bare(t.title)) && said.includes(bare(t.artists[0]?.name ?? "\0"))) : undefined;
   const track: Track | undefined = videoId ? (found.find((t) => t.id === videoId) ?? { id: videoId, title: card!.title.toString(), artists: withUnlinked(linked.map((a) => ({ ...a, name: nameOf(a.name) })), artistLine(sub)), thumb, duration: sub.split(" • ").find((p) => /^\d+:\d\d/.test(p)) }) : undefined;
-  const top: Hit | undefined = card && (browseId || videoId) ? { id: (browseId ?? videoId)!, title: browseId?.startsWith("UC") ? nameOf(card.title.toString()) : card.title.toString(), sub, thumb, track } : undefined;
+  const top: Hit | undefined = song ? { id: song.id, title: song.title, sub: ["Song", ...song.artists.map((a) => a.name)].join(" • "), thumb: song.thumb, track: song } : card && (browseId || videoId) ? { id: (browseId ?? videoId)!, title: browseId?.startsWith("UC") ? nameOf(card.title.toString()) : card.title.toString(), sub, thumb, track } : undefined;
   return {
     top,
     songs: found,

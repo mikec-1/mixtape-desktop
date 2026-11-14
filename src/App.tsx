@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
-import { ROOTS, audio, back, forward, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useRecents, useSettings, useStore } from "./store";
+import { useOffline } from "./offline";
+import { ROOTS, audio, back, forward, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
@@ -306,7 +307,9 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   // Your playlists as the Library's Playlists tab lists them: Liked Songs and your pins on top, then in the Library's order.
   // Search and order for the playlists, as in Spotify's sidebar: the order is the Library's own.
   const [q, setQ] = useState(""), [finding, setFinding] = useState(false);
-  const recents = useRecents(), list = libraryItems(l, recents, librarySort, "playlists", q);
+  // Recently Played and Local Files too, as the Library's tiles.
+  const recents = useRecents(), played = useHistory((s) => s.recent.length), lists = useOffline((s) => s.lists);
+  const list = libraryItems(l, recents, librarySort, "playlists", q, local, lists, undefined, played >= 10 ? played : 0);
   const rowLook = (on: boolean) => `press flex h-14 w-full shrink-0 items-center gap-3 rounded-lg text-left text-ink ${on ? "bg-ink/[0.07]" : "hover:bg-ink/[0.04]"}`;
   // One of them, with its cover and, open, its name over what it is (and its pin), as the Library's list draws it.
   const entry = (i: Item, kid?: boolean, pad = "pr-2") => {

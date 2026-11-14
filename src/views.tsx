@@ -14,10 +14,10 @@ import {
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type TrackSort, type View,
   hueOf,
 } from "./store";
-import { asText, estimateWords, forgetLyrics, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
+import { asText, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
 import { albumByName, albumBySong, art, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, suggestions, useNames, type Album, type Hit, type Artist, type SearchArtist, type Track } from "./yt";
 import { album as deezerAlbum, covers as coversFor, findAgain, genreOf, isDeezer, genreArtists, original, releaseDates, topSongs as dzTop, tryAnother, useOriginals, withGuests } from "./deezer";
-import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, useLocal, useLocalTracks, type SongEdit } from "./local";
+import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, rescanAll, useLocal, useLocalTracks, type SongEdit } from "./local";
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
 import { canSignIn, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
 import { say, SignIn, useFree } from "./signin";
@@ -477,7 +477,7 @@ function tracksMenu(ts: Track[], playlist?: { id: string; at: number[] }) {
   popup([
     { text: "Play Next", icon: ListStart, action: () => enqueue(ts, true) },
     { text: "Add to Queue", icon: ListEnd, action: () => enqueue(ts, false) },
-    ...(files ? [{ text: "Edit Song Info…", icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: ts.map((t) => t.file!), editing: true } }) }] : []),
+    ...(files ? [{ text: "Edit Song Info…", icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: ts.map((t) => t.file!), editing: true } }) }, { text: `Review ${plural(ts.length, "Song")}…`, icon: ScanSearch, action: () => review(ts) }] : []),
     { item: "Separator" as const },
     allLiked ? { text: "Remove from Liked Songs", icon: HeartOff, action: () => unlike(ts) } : { text: "Add to Liked Songs", icon: Heart, action: () => likeAll(ts, true) },
     {
@@ -499,7 +499,7 @@ const albumMenu = (a: Album) =>
     { text: "Play", icon: Play, action: () => playCollection(a.id) },
     { text: "Play Next", icon: ListStart, action: () => collection(a.id).then((c) => enqueue(c.tracks, true), report) },
     { text: "Add to Queue", icon: ListEnd, action: () => collection(a.id).then((c) => enqueue(c.tracks, false), report) },
-    useLibrary.getState().saved.some((x) => x.id === a.id) ? { text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${a.title}” from your library?`, "Remove", () => toggleSave(a)) } : { text: "Add to Library", icon: CirclePlus, action: () => toggleSave(a) },
+    useLibrary.getState().saved.some((x) => x.id === a.id) ? { text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${a.title}” from Library?`, "Remove", () => toggleSave(a), "This will remove it from your Library.") } : { text: "Add to Library", icon: CirclePlus, action: () => toggleSave(a) },
   ]);
 
 const LIKED = "bg-linear-to-br from-[#ff375f] to-[#b80f3c]";
@@ -1213,7 +1213,7 @@ function RadioCover({ r: { name, colour, tracks, by } }: { r: RadioInfo }) {
     <div className="@container relative size-full bg-disc text-left text-white">
       <img src={art(photo, 600)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="absolute inset-0 size-full object-cover" />
       <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 via-45% to-transparent" />
-      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-2 font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>
+      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-2 pt-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>
     </div>
   ) : <MixCover m={{ id: `radio-${name}`, name, colour, about: "", tracks: [] }} tracks={tracks} />;
 }
@@ -1599,9 +1599,7 @@ export function Library() {
   const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const lists = useOffline((s) => s.lists);
   const items = useMemo(() => {
-    const all = libraryItems(library, recents, sort, filter, q, local, lists);
-    const tile = made && !hero && (!filter || filter === "playlists") && (!q || fold("Recently Played").includes(fold(q)));
-    return tile ? [recentItem(played.length), ...all] : all;
+    return libraryItems(library, recents, sort, filter, q, local, lists, undefined, made && !hero ? played.length : 0);
   }, [library, recents, sort, filter, q, hero, made, played.length, local, lists]);
   const songs = useMemo(() => (filter === "songs" ? sorted(library.liked, SONG_ORDER[sort]).filter((r) => !q || matches(r.t, q)) : []), [library.liked, filter, sort, q]);
   useEffect(() => void (filter === "songs" && fillIn(library.liked)), [filter, library.liked]);
@@ -1666,7 +1664,7 @@ export const LIBRARY_SORTS = [["recents", "Recents"], ["added", "Recently Added"
 // Songs order by the same setting, read for songs.
 const SONG_ORDER: Record<LibrarySort, TrackSort> = { recents: "custom", added: "custom", name: "title", creator: "artist" };
 const SONG_SORT_LABEL: Record<LibrarySort, string> = { recents: "Recently Added", added: "Recently Added", name: "Title", creator: "Artist" };
-const recentItem = (n: number): Item => ({ key: "recent", kind: "recent", id: "recent", title: "Recently Played", sub: `Made for you · ${count(n)}`, at: Infinity, creator: "Mixtape" });
+export const recentItem = (n: number): Item => ({ key: "recent", kind: "recent", id: "recent", title: "Recently Played", sub: `Made for you · ${count(n)}`, at: Date.now(), creator: "Mixtape" });
 const showRecent = (hideRecent: boolean) => useSettings.setState({ hideRecent });
 
 // Recently Played: the songs you played last, made for you. It opens History; close it and it's a tile.
@@ -1788,10 +1786,11 @@ const isAlbum = (id: string) => id.startsWith("MPRE") || id.startsWith("dz:album
 // local: how many songs Local Files has, or -1 when you've added no folders (and it isn't shown).
 // downloaded: the keys of what's downloaded (offline.ts).
 export const playlistItem = (p: LibraryData["playlists"][number], i: number): Item => ({ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist · ${p.made ? "Mixtape" : count(p.tracks.length)}`, at: p.at ?? i, creator: p.made ? "Mixtape" : "" });
-export function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}, folder?: string): Item[] {
+export function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}, folder?: string, played = 0): Item[] {
   const folders = new Set(l.folders.map((f) => f.id));
   const all: Item[] = [
     { key: "liked", kind: "liked", id: "liked", title: "Liked Songs", sub: `Playlist · ${count(l.liked.length)}`, at: Infinity, creator: "" },
+    ...(played ? [recentItem(played)] : []), // sorted like the rest, as just played
     ...(local >= 0 ? [{ key: "local", kind: "local" as const, id: "local", title: "Local Files", sub: `On this Mac · ${count(local)}`, at: 0, creator: "" }] : []),
     ...l.folders.map((f, i) => ({ key: libraryKey("folder", f.id), kind: "folder" as const, id: f.id, title: f.name, sub: `Folder · ${plural(l.playlists.filter((p) => p.folder === f.id).length, "playlist")}`, at: f.at ?? i, creator: "" })),
     ...l.playlists.map((p, i) => ({ ...playlistItem(p, i), folder: p.folder && folders.has(p.folder) ? p.folder : undefined })),
@@ -1800,7 +1799,7 @@ export function libraryItems(l: LibraryData, recents: Record<string, number>, so
     ...l.genres.map((g, i) => ({ key: libraryKey("genre", g.id), kind: "genre" as const, id: g.id, title: g.id, sub: "Genre", at: g.at ?? -i, creator: "" })),
   ];
   const kinds: Record<LibraryFilter, (i: Item) => boolean> = {
-    playlists: (i) => i.kind === "liked" || i.kind === "local" || i.kind === "folder" || i.kind === "playlist" || (i.kind === "album" && !isAlbum(i.id)),
+    playlists: (i) => i.kind === "liked" || i.kind === "recent" || i.kind === "local" || i.kind === "folder" || i.kind === "playlist" || (i.kind === "album" && !isAlbum(i.id)),
     albums: (i) => i.kind === "album" && isAlbum(i.id),
     artists: (i) => i.kind === "artist",
     genres: (i) => i.kind === "genre",
@@ -1822,6 +1821,9 @@ export function libraryItems(l: LibraryData, recents: Record<string, number>, so
 
 // The pinned mark: a filled pin in the brand colour, as Spotify marks pins in its green.
 export const PinMark = () => <Pin size={12} aria-label="Pinned" className="pointer-events-none shrink-0 fill-current text-brand-ink" />;
+
+// Each lookup service in a colour of its own, near its brand's; the badge's words say how sure it is.
+const SOURCE_COLOUR = { "Apple Music": "bg-bubblegum", "YouTube Music": "bg-tomato", Shazam: "bg-cobalt" } as const;
 
 // Items as a grid of covers or a list of rows. Playlists drag onto folders.
 function LibraryItems({ items, view, grid = "grid grid-cols-6 gap-x-4 gap-y-6 @min-[1200px]:grid-cols-8 @max-[760px]:grid-cols-4" }: { items: Item[]; view: "grid" | "list"; grid?: string }) {
@@ -1959,11 +1961,11 @@ export function itemMenu(i: Item) {
             ],
           },
           { text: "Duplicate", icon: Copy, action: () => void duplicatePlaylist(i.id) },
-          i.creator === "Mixtape" ? { text: "Remove from Library", icon: Trash2, action: () => warn(`Remove “${i.title}” from your Library?`, "Remove", () => deletePlaylist(i.id)) } : { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${i.title}”?`, "Delete", () => deletePlaylist(i.id)) },
+          i.creator === "Mixtape" ? { text: "Remove from Library", icon: Trash2, action: () => warn(`Remove “${i.title}” from Library?`, "Remove", () => deletePlaylist(i.id), "This will remove it from your Library.", [<ItemCover key="c" item={i} small />]) } : { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${i.title}” from Library?`, "Delete", () => deletePlaylist(i.id), "This will delete it from your Library.", [<ItemCover key="c" item={i} small />]) },
         ]
       : []),
-    ...(i.kind === "folder" ? [{ text: "Delete Folder", icon: Trash2, action: () => warn(`Delete “${i.title}”?`, "Delete", () => deleteFolder(i.id), "Its playlists stay in your library.") }] : []),
-    ...(i.kind === "album" ? [{ text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${i.title}” from your library?`, "Remove", () => toggleSave({ id: i.id, title: i.title })) }] : []),
+    ...(i.kind === "folder" ? [{ text: "Delete Folder", icon: Trash2, action: () => warn(`Delete “${i.title}”?`, "Delete", () => deleteFolder(i.id), "This will delete the folder. Its playlists stay in your Library.", [<ItemCover key="c" item={i} small />]) }] : []),
+    ...(i.kind === "album" ? [{ text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${i.title}” from Library?`, "Remove", () => toggleSave({ id: i.id, title: i.title }), "This will remove it from your Library.", [<ItemCover key="c" item={i} small />]) }] : []),
     ...(i.kind === "genre" ? [{ text: "Remove from Library", icon: CircleMinus, action: () => toggleGenre(i.id) }] : []),
     ...(i.kind === "artist" ? [{ text: "Unfollow", icon: UserMinus, action: () => toggleFollow({ id: i.id, name: i.title }) }] : []),
   ]);
@@ -2110,7 +2112,7 @@ export function PlaylistPage({ id }: { id: string }) {
           ]
         : []),
       { item: "Separator" as const },
-      playlist.made ? { text: "Remove from Library", icon: Trash2, action: () => warn(`Remove “${playlist.name}” from your Library?`, "Remove", () => (back(), deletePlaylist(id))) } : { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${playlist?.name}”?`, "Delete", () => (back(), deletePlaylist(id))) },
+      playlist.made ? { text: "Remove from Library", icon: Trash2, action: () => warn(`Remove “${playlist.name}” from Library?`, "Remove", () => (back(), deletePlaylist(id)), "This will remove it from your Library.") } : { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${playlist?.name}” from Library?`, "Delete", () => (back(), deletePlaylist(id)), "This will delete it from your Library.") },
     ]);
 
   return (
@@ -3224,7 +3226,7 @@ function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }
         </span>
       )}
       {timing && <BarPanel label="Lyrics Timing" at={timing} onClose={() => setTiming(undefined)} again={() => nudgeLyrics(track, null)}><TimingPanel track={track} /></BarPanel>}
-      {!track.file && <button onClick={(e) => setFrom(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Source" title="Lyrics Source" className={round}><BookText size={15} /></button>}
+      <button onClick={(e) => setFrom(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Source" title="Lyrics Source" className={round}><BookText size={15} /></button>
       {from && <BarPanel label="Lyrics Source" at={from} onClose={() => setFrom(undefined)}><SourcePanel track={track} lyrics={lyrics} /></BarPanel>}
       <button onClick={() => editLyrics(track)} aria-label="Edit Lyrics" title="Edit Lyrics" className={round}>
         <PencilLine size={15} />
@@ -3347,6 +3349,9 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
     const line = lines[at];
     const all = (sel: string) => [...el.querySelectorAll<HTMLElement>(sel)];
     const syl = all("[data-s]:not([data-c])"), chars = all("[data-c]"), lifts = all(".lw[data-g]"), letters = all(".lc"), bg = all("[data-b]");
+    const prev = lines[at - 1]?.bgWords?.length ? lines[at - 1] : undefined, tailEl = prev && root.querySelector<HTMLElement>(`[data-line="${at - 1}"]`);
+    const tail = tailEl ? [...tailEl.querySelectorAll<HTMLElement>("[data-b]")] : [], tailEnd = prev ? Math.max(...prev.bgWords!.map((w) => w.end ?? w.time + 1)) : 0;
+    root.querySelectorAll("[data-tail]").forEach((l) => l !== tailEl && l.removeAttribute("data-tail"));
     const gap = el.classList.contains("lyric-gap") && el.firstElementChild ? (el.firstElementChild as HTMLElement) : undefined;
     let frame = 0;
     const paint = () => {
@@ -3361,6 +3366,12 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
       if (line?.bgWords && bg.length) {
         const p = wordProgress(line.bgWords, lines, at, now);
         bg.forEach((s) => s.style.setProperty("--p", String(p[+s.dataset.b!])));
+      }
+      // The last line's backing vocals often run on into this one: they stay open and keep lighting till sung.
+      if (prev && tailEl) {
+        const p = wordProgress(prev.bgWords!, lines, at - 1, now);
+        tail.forEach((s) => s.style.setProperty("--p", String(p[+s.dataset.b!])));
+        tailEl.toggleAttribute("data-tail", now < tailEnd);
       }
       if (gap) breathe(gap, line.time, lines[at + 1].time, now, still);
       frame = audio.paused ? 0 : requestAnimationFrame(paint);
@@ -4047,6 +4058,8 @@ const GLYPHS = {
 // sensibly (local.ts guessTags), then the original song looked up (lookUp) for its artist, album, year,
 // genre and cover. Everything stays editable; Skip keeps the file's own tags. editing: opened again from a
 // song's menu, starting from what you saved, with no lookup.
+// Local songs looked up afresh in the review sheet, as when they came in; Skip keeps what they have.
+const review = (ts: Track[]) => ts.length && useStore.setState({ dialog: { kind: "songs", paths: ts.map((t) => t.file!), again: true } });
 function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
   const files = useLocal((s) => s.files);
   const [at, setAt] = useState(0);
@@ -4089,6 +4102,13 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
     look();
     return () => stop.current?.();
   }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Every song is looked up as the sheet opens, three at a time, so each is ready by the time you get to it.
+  useEffect(() => {
+    if (d.editing) return;
+    let i = 0;
+    const run = (): unknown => d.paths[i] && ask(d.paths[i++]).then(run, run);
+    for (let k = 0; k < 3; k++) run();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Edit Song Info shows what you saved; this looks the file up afresh, from its own tags and sound.
   const again = () => (asked.current.delete(path), look());
   const next = (save: boolean) => {
@@ -4098,7 +4118,7 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
     // Now another song: its YouTube match (for radio) and lyrics are found again as that.
     if (save && saved && (edit.title !== saved.title || edit.artist !== saved.artist || edit.feat !== saved.feat || edit.speed !== saved.speed)) findAgain([`file:${path}`]), lookAgain(fileTrack(file));
     if (at < d.paths.length - 1) return setAt(at + 1);
-    if (!d.editing) addedFiles(d.paths);
+    if (!d.editing && !d.again) addedFiles(d.paths);
     else notify({ text: "Changes Saved", detail: d.paths.length > 1 ? `${d.paths.length} songs` : edit.title });
     closeDialog();
   };
@@ -4110,7 +4130,7 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
       <header className="flex items-start gap-4 px-6 pt-5">
         <div className="min-w-0 flex-1">
           <h2 className="text-2xl font-bold tracking-tight">{d.editing ? "Edit Song Info" : "Review Song"}{d.paths.length > 1 && <span className="ml-2 text-base font-semibold text-muted">{at + 1} of {d.paths.length}</span>}</h2>
-          <p className="mt-0.5 text-muted">{d.editing ? "Fix anything that’s off. Only Mixtape changes, not the file." : "Check what we found before it’s added to your library."}</p>
+          <p className="mt-0.5 text-muted">{d.editing ? "Fix anything that’s off. Only Mixtape changes, not the file." : d.again ? "Check what we found. Skip keeps the song as it is." : "Check what we found before it’s added to your library."}</p>
         </div>
         <button onClick={closeDialog} aria-label="Close" className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]">
           <X size={16} />
@@ -4150,10 +4170,10 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
           </div>
         </div>
         <div className="mt-4">
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${looking || !found ? "bg-ink/[0.06] text-muted" : `text-on-colour ${found.sure ? "bg-lime" : found.note ? "bg-butter" : "bg-tomato"}`}`}>
-            {looking ? <><Loader size={14} className="" /> Looking it up…</> : found ? <><Music size={14} /> {found.source} · {found.sure ? "Good Match" : found.note ? "Check This" : "Best Guess"}</> : saved ? "Your saved info" : "Not found online · from the file"}
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${looking || !found ? "bg-ink/[0.06] text-muted" : `text-on-colour ${SOURCE_COLOUR[found.source]}`}`}>
+            {looking ? <><Loader size={14} className="" /> Looking it up…</> : found ? <><Music size={14} /> {found.source} · {found.sure ? "Good Match" : found.note ? (found.edit.speed ? "Edit of the Original" : "Different Length") : "Best Guess"}</> : saved ? "Your saved info" : "Not found online · from the file"}
           </span>
-          {!looking && found?.note && <span className="ml-2 text-sm text-muted">{found.note}</span>}
+          {!looking && found?.note && <span className="ml-3 inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-muted"><Clock3 size={14} /> {found.note}</span>}
           {d.editing && !looking && (
             <button onClick={again} className="press ml-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">
               <RefreshCw size={14} /> Look Up Again
@@ -5336,7 +5356,9 @@ export function SpeedPanel() {
 // so you can see which fits before you pick it. Automatic goes back to the best one found.
 function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics | null }) {
   const pin = useSource((s) => s.songs[songKey(track)]), [found, setFound] = useState<Partial<Record<LyricsSource, Lyrics | null>>>({}), [, tick] = useState(0);
-  useEffect(() => { for (const [id] of LYRIC_SOURCES) void peek(track, id).then((l) => setFound((f) => ({ ...f, [id]: l }))); }, [track]);
+  // A file's own lyrics (tags or a .lrc beside it) are the This File card, in Automatic's place.
+  const [own, setOwn] = useState<Lyrics | null>();
+  useEffect(() => { for (const [id] of LYRIC_SOURCES) void peek(track, id).then((l) => setFound((f) => ({ ...f, [id]: l }))); if (track.file) void fromFile(track.file).then((l) => setOwn(l ?? null)); }, [track]);
   useEffect(() => { let raf = 0; const go = () => (tick((n) => n + 1), (raf = requestAnimationFrame(go))); go(); return () => cancelAnimationFrame(raf); }, []);
   const pick = (id?: LyricsSource) => pin !== id && pickSource(track, id), now = audio.currentTime;
   const card = (on: boolean) => `press block w-full rounded-xl p-3 text-left transition-[background-color,box-shadow] duration-200 ${on ? "bg-accent/15 ring-1 ring-accent/60" : "bg-ink/[0.04] hover:bg-ink/[0.07]"}`;
@@ -5344,19 +5366,21 @@ function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics | null }
     <>
       <PanelHead title="Lyrics Source" detail={lyrics === undefined ? "Looking…" : lyrics ? `Showing ${lyrics.source === "you" ? "yours" : lyrics.source.replace(" Cloud Music", "")}` : "None found"}><button onClick={() => lookAgain(track)} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">Look Again</button></PanelHead>
       <div role="radiogroup" aria-label="Lyrics Source" className="grid grid-cols-[minmax(0,1fr)] gap-2">
-        <button role="radio" aria-checked={!pin} onClick={() => pick()} className={`${card(!pin)} flex items-center gap-3 py-2.5`}>
-          <Sparkles size={16} className={`shrink-0 ${pin ? "text-muted" : "text-accent"}`} />
-          <span className="min-w-0 flex-1 text-sm font-semibold">Automatic</span>
-        </button>
-        {LYRIC_SOURCES.map(([id, label]) => {
+        {!own && (
+          <button role="radio" aria-checked={!pin} onClick={() => pick()} className={`${card(!pin)} flex items-center gap-3 py-2.5`}>
+            <Sparkles size={16} className={`shrink-0 ${pin ? "text-muted" : "text-accent"}`} />
+            <span className="min-w-0 flex-1 text-sm font-semibold">Automatic</span>
+          </button>
+        )}
+        {([...(own ? [[undefined, "This File"]] : []), ...LYRIC_SOURCES] as [LyricsSource | undefined, string][]).map(([id, label]) => {
           // The one showing is the real thing (fitted to this song); the others as their source has them.
-          const l = lyrics?.source.startsWith(label) ? lyrics : found[id], at = l?.synced ? lineNow(l) : -1, line = l?.lines[Math.max(0, at)], next = l?.synced ? l.lines.slice(at + 1).find((x) => x.text.trim()) : l?.lines.find((x, i) => i > 0 && x.text.trim());
+          const l = !id ? (pin ? own : lyrics ?? own) : lyrics?.source.startsWith(label) ? lyrics : found[id], at = l?.synced ? lineNow(l) : -1, line = l?.lines[Math.max(0, at)], next = l?.synced ? l.lines.slice(at + 1).find((x) => x.text.trim()) : l?.lines.find((x, i) => i > 0 && x.text.trim());
           const kind = l === undefined ? "Looking…" : !l ? "None found" : l.instrumental ? "Instrumental" : l.lines.some((x) => x.words?.length) ? "Word by word" : l.synced ? "Line by line" : "Not timed";
           return (
-            <button key={id} role="radio" aria-checked={pin === id} disabled={l === null} onClick={() => pick(id)} className={`${card(pin === id)} disabled:pointer-events-none disabled:opacity-45`}>
+            <button key={label} role="radio" aria-checked={pin === id} disabled={l === null} onClick={() => pick(id)} className={`${card(pin === id)} disabled:pointer-events-none disabled:opacity-45`}>
               <span className="flex items-center gap-2 text-xs">
                 <span className="font-semibold">{label}</span>
-                {lyrics?.source.startsWith(label) && <span className="size-1.5 rounded-full bg-accent" title="Showing now" />}
+                {(id ? lyrics?.source.startsWith(label) : !pin) && <span className="size-1.5 rounded-full bg-accent" title="Showing now" />}
                 <span className={`ml-auto rounded-full px-2 py-0.5 font-medium ${kind === "Word by word" ? "bg-accent/20 text-accent" : "bg-ink/[0.06] text-muted"}`}>{kind}</span>
               </span>
               <span className="mt-2 block h-[46px] overflow-hidden">
@@ -5597,6 +5621,7 @@ function LocalFolders() {
     <Group title="Local Files" footer="Mixtape reads these folders and never writes to them. The songs it finds play from where they are, and the folders are read again each time Mixtape opens.">
       {folders.map((f) => (
         <Row key={f} icon={FolderIcon} label={name(f)} detail={<span title={f} className="block truncate">{f}</span>}>
+          <button onClick={() => void import("@tauri-apps/plugin-opener").then((o) => o.revealItemInDir(f)).catch((e) => notify({ text: "Couldn’t Show That Folder", detail: String(e) }))} aria-label={`Show ${name(f)} in ${isMac ? "Finder" : "Explorer"}`} title={`Show in ${isMac ? "Finder" : "Explorer"}`} className="press grid size-7 place-items-center rounded-full text-muted transition-colors hover:text-ink"><FolderOpen size={16} /></button>
           <button onClick={() => warn(`Remove the “${name(f)}” folder?`, "Remove", () => removeFolder(f), "Its songs leave your library. The files stay on your disk.")} aria-label={`Remove ${name(f)}`} title="Remove" className="press grid size-7 place-items-center rounded-full text-muted transition-colors hover:text-tomato-ink"><CircleMinus size={16} /></button>
         </Row>
       ))}
@@ -5604,7 +5629,7 @@ function LocalFolders() {
       {folders.length > 0 && (
         <>
           <Row icon={Music} label="Songs Found"><span className={shown}>{scanning ? "Scanning…" : songs.toLocaleString()}</span></Row>
-          <Action icon={RotateCw} label="Rescan Now" disabled={scanning} onClick={() => void rescan()} />
+          <Action icon={RotateCw} label="Rescan Now" disabled={scanning} onClick={() => void rescanAll()} />
         </>
       )}
     </Group>
@@ -5858,6 +5883,9 @@ export function QueuePanel() {
   const [over, setOver] = useState<number>();
   const mine = queue.slice(index + 1, index + 1 + added);
   const rest = queue.slice(index + 1 + added);
+  // Only songs this queue really played (a queue from before heard was kept shows them all), the last 100.
+  const heard = useStore((s) => s.heard);
+  const played = queue.slice(0, index).flatMap((t, i) => (!heard || heard.includes(t.id) ? [[t, i] as const] : [])).slice(-100);
   const fromName = sourceName(useStore((s) => s.source), queue, useLibrary());
   const isRadio = useStore((s) => s.radio), title = isRadio ? `${fromName ?? queue[0]?.title} Radio` : fromName; // as Spotify says "Next from: … Radio"
   // Songs from a CSV come without covers; the next few are looked up like a list's on screen.
@@ -5944,10 +5972,10 @@ export function QueuePanel() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto rounded-b-2xl px-2 pb-4">
         {/* The songs already played sit above, and the panel opens scrolled past them to Now Playing. */}
-        {index > 0 && (
+        {played.length > 0 && (
           <>
             <h3 className={heading}>Played</h3>
-            <ol className="opacity-60 hover:opacity-100">{queue.slice(Math.max(0, index - 100), index).map((t, i) => row(t, Math.max(0, index - 100) + i))}</ol>
+            <ol className="opacity-60 hover:opacity-100">{played.map(([t, i]) => row(t, i))}</ol>
           </>
         )}
         <h3 ref={(h) => void (h && !h.dataset.seen && ((h.dataset.seen = "1"), h.parentElement!.scrollTop = h.offsetTop - h.parentElement!.offsetTop - 8))} className={heading}>Now Playing</h3>

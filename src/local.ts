@@ -74,18 +74,26 @@ export async function addFolder() {
   const chosen = [picked ?? []].flat(), add = chosen.filter((f) => !useLocal.getState().folders.includes(f));
   if (!chosen.length) return false;
   if (!add.length) return notify({ text: "Already in Local Files", detail: `${plural(localTracks().length, "song")} there`, action: seeIt({ name: "local" }) }), true;
-  useLocal.setState((s) => ({ folders: [...s.folders, ...add] }));
-  await rescan();
-  notify({ text: "Folder Added", detail: `${plural(localTracks().length, "song")} in your Local Files`, action: seeIt({ name: "local" }) });
+  // Adding a folder again brings back songs taken out of it before.
+  useLocal.setState((s) => ({ folders: tidy([...s.folders, ...add]), skip: s.skip.filter((p) => !add.some((f) => inside(p, f))) }));
+  await scanned(add);
   return true;
+}
+// A folder goes straight in; the songs with weak tags (no artist or no artwork) wait behind Review on the toast.
+async function scanned(folders: string[]) {
+  const before = new Set(Object.keys(useLocal.getState().files));
+  await rescan();
+  const { files, edits } = useLocal.getState(), dirs = folders.filter((d) => !files[d]); // dropped songs aren't folders
+  if (!dirs.length) return;
+  const weak = Object.values(files).filter((f) => !before.has(f.path) && !edits[f.path] && dirs.some((d) => inside(f.path, d)) && (!f.artist || !f.cover)).map((f) => f.path);
+  notify({ text: "Folder Added", detail: `${plural(localTracks().length, "song")} in your Local Files`, action: weak.length ? { label: `Review ${plural(weak.length, "Song")}`, run: () => useStore.setState({ dialog: { kind: "songs", paths: weak } }) } : seeIt({ name: "local" }) });
 }
 // Songs dropped on the window: kept in Local Files like a folder of one.
 export async function addFiles(paths: string[]) {
-  useLocal.setState((s) => ({ folders: [...s.folders, ...paths.filter((p) => !s.folders.includes(p))], skip: s.skip.filter((p) => !paths.includes(p)) }));
-  await rescan();
+  useLocal.setState((s) => ({ folders: tidy([...s.folders, ...paths]), skip: s.skip.filter((p) => !paths.includes(p)) }));
+  await scanned(paths);
+  // Songs on their own get a look over first.
   const songs = paths.filter((p) => useLocal.getState().files[p]);
-  // A folder goes straight in; songs on their own get a look over first.
-  if (songs.length < paths.length) notify({ text: "Folder Added", detail: `${plural(localTracks().length, "song")} in your Local Files`, action: seeIt({ name: "local" }) });
   // More dropped while still looking over the last ones: they join the end of that list.
   if (songs.length) useStore.setState(({ dialog: d }) => ({ dialog: { kind: "songs", paths: [...new Set([...(d?.kind === "songs" && !d.editing ? d.paths : []), ...songs])] } }));
 }
@@ -93,19 +101,21 @@ export async function addFiles(paths: string[]) {
 // and the like, then kept only when the title's words are all in the result's and either artist's name
 // holds the other's. The title stays as yours ("ОТПУСТИ МЕНЯ slowed"); artist, album, year, genre and
 // cover come from the original, so the edit sits with that artist.
-const words = (s: string) => new Set(s.toLowerCase().replace(/\(\s*(?:feat|ft|with)\b[^)]*\)/g, "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1));
+// A "$" reads as an S, so Ke$ha is Kesha and A$AP is ASAP.
+const words = (s: string) => new Set(s.toLowerCase().replace(/\$/g, "s").replace(/\(\s*(?:feat|ft|with)\b[^)]*\)/g, "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1));
 const within = (a: Set<string>, b: Set<string>) => a.size > 0 && [...a].every((w) => b.has(w));
 const jaccard = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length / (new Set([...a, ...b]).size || 1);
 type Apple = { trackName: string; artistName: string; collectionName: string; releaseDate?: string; primaryGenreName?: string; artworkUrl100?: string; trackTimeMillis?: number };
 // note: what to check before taking it, shown by the confidence badge.
-export type Found = { edit: SongEdit; source: "Apple Music" | "YouTube Music" | "Shazam"; sure: boolean; note?: string };
+export type Found = { edit: SongEdit; source: "Apple Music" | "YouTube Music" | "Shazam"; sure: boolean; note?: string; version?: string };
 // The best of Apple's results for the song read this way round, if any is it.
 function apple(e: SongEdit, results: Apple[], secs?: number): Found | undefined {
   const t = words(stripVersion(e.title)), a = words(e.artist);
   const best = results
     .filter((x) => !/karaoke|tribute|made famous|instrumental/i.test(x.trackName) && within(t, words(stripVersion(x.trackName))) && (!a.size || within(a, words(x.artistName)) || within(words(x.artistName), a)))
-    .map((x) => ({ x, score: jaccard(t, words(stripVersion(x.trackName))) * 0.65 + (a.size ? jaccard(a, words(x.artistName)) : 0.5) * 0.35 }))
-    .sort((p, q) => q.score - p.score)[0];
+    .map((x) => ({ x, score: jaccard(t, words(stripVersion(x.trackName))) * 0.65 + (a.size ? jaccard(a, words(x.artistName)) : 0.5) * 0.35, exact: jaccard(words(e.title), words(x.trackName)) === 1 }))
+    // The release that's named just as yours ("… (Hardstyle Ultra Slowed)") beats its siblings, then the closest length.
+    .sort((p, q) => q.score - p.score || +q.exact - +p.exact || (secs ? Math.abs((p.x.trackTimeMillis ?? 0) / 1000 - secs) - Math.abs((q.x.trackTimeMillis ?? 0) / 1000 - secs) : 0))[0];
   if (!best || best.score < 0.25) return;
   const x = best.x, orig = (x.trackTimeMillis ?? 0) / 1000;
   // A file well off the original's length is likely sped up or slowed (or another cut), so it isn't sure and
@@ -120,7 +130,8 @@ function apple(e: SongEdit, results: Apple[], secs?: number): Found | undefined 
     source: "Apple Music",
     // A title alone ("lmao") matches too many songs to be sure of.
     sure: best.score >= 0.6 && a.size > 0 && !off,
-    ...(off && { note: `${Math.round(Math.abs(off))} s ${off < 0 ? "shorter" : "longer"} than the original. ${off < 0 ? "Sped up" : "Slowed"}?` }),
+    // Says what it did with the length: an edit named in the title takes the original's info; otherwise it may be another version.
+    ...(off && { note: `${Math.round(Math.abs(off))} s ${off < 0 ? "shorter" : "longer"} than ${speed ? "the original" : "Apple Music's"} (${clock(orig)})` }),
   };
 }
 // The first of YouTube Music's top songs with all the title's words and the artist (a lot of edits, and
@@ -139,11 +150,14 @@ const itunes = (path: string, q: Record<string, string>) => capped(fetch(`https:
 const stores = async (q: (country: string) => Promise<Row[]>) => (await Promise.all(STORES.map(q))).flat();
 // Mixtape's search: the title in all four stores, plus every song the artist has (found in GB first, then
 // US, AU, CA). Apple's text search leaves a lot out ("Mist" by EsDeeKid); the artist's catalogue has it.
-async function catalogue(e: SongEdit) {
+// ponytail: GB first and the other stores only on a miss, as Apple throttles bursts (and a throttled
+// request reads as nothing found, which picks the wrong release).
+async function catalogue(e: SongEdit, where = STORES.slice(0, 1)) {
+  const stores = async (q: (country: string) => Promise<Row[]>) => (await Promise.all(where.map(q))).flat();
   const title = stripVersion(e.title), artist = e.artist.trim() || title;
   const [named, ids] = await Promise.all([
     stores((country) => itunes("search", { term: title, media: "music", entity: "song", limit: "25", country })),
-    Promise.all(STORES.map((country) => itunes("search", { term: artist, entity: "musicArtist", limit: "5", country }))),
+    Promise.all(where.map((country) => itunes("search", { term: artist, entity: "musicArtist", limit: "5", country }))),
   ]);
   const id = ids.find((r) => r[0]?.artistId)?.[0].artistId;
   const theirs = id ? await stores((country) => itunes("lookup", { id: String(id), entity: "song", limit: "200", country })) : [];
@@ -152,6 +166,7 @@ async function catalogue(e: SongEdit) {
 }
 export async function lookUp(e: SongEdit, secs?: number): Promise<Found | undefined> {
   const [songs, ys] = await Promise.all([catalogue(e), capped(searchKind(`${stripVersion(e.artist)} ${stripVersion(e.title)}`.trim(), "song"), [])]);
+  if (!apple(e, songs)) songs.push(...(await catalogue(e, STORES.slice(1))));
   // "Song - Artist" is as common as "Artist - Song": a miss is looked up again the other way round.
   const flip = { ...e, title: e.artist, artist: e.title };
   const flipped = !apple(e, songs) && e.artist ? await catalogue(flip) : [];
@@ -185,7 +200,20 @@ export async function identify(path: string, e: SongEdit) {
   const hear = () => heard(path, e).catch(() => undefined), secs = useLocal.getState().files[path]?.duration;
   if (!e.artist) return wholeActs((await hear()) ?? (await lookUp(e, secs).catch(() => undefined)));
   const f = await lookUp(e, secs).catch(() => undefined);
-  return wholeActs(f?.sure ? f : ((await hear()) ?? f));
+  if (f?.sure) return wholeActs(f);
+  const h = await hear();
+  // Heard as someone's edit of the song found by name: that song, with the edit in its title (a slowed one's gives its speed).
+  const v = h?.version, title = stripVersion(e.title) !== e.title.replace(/\s+/g, " ").trim() || !v ? e.title : `${e.title} (${v})`;
+  // Only a slowed or sped-up one is looked up again (for its speed), and kept only from the same service, so a
+  // throttled second ask never trades Apple's album, year and cover for a YouTube guess.
+  if (v && f) {
+    const r = /Slowed|Sped/.test(v) ? await lookUp({ ...e, title }, secs).catch(() => undefined) : undefined;
+    return wholeActs(r?.source === f.source ? r : { ...f, edit: { ...f.edit, title } });
+  }
+  // The name lookup came back empty (Apple throttles bursts): asked again a moment later for the original, else an
+  // edit someone posted keeps your file's artist, and its own cover, not the poster's.
+  if (v && h && e.artist) return wholeActs((await new Promise((ok) => setTimeout(ok, 2000)).then(() => lookUp({ ...e, title }, secs)).catch(() => undefined)) ?? { ...h, edit: { ...h.edit, title, artist: e.artist, feat: e.feat, album: e.album, year: undefined, cover: e.cover } });
+  return wholeActs(h ?? f);
 }
 export const addedFiles = (paths: string[]) => {
   const t = fileTrack(useLocal.getState().files[paths[0]]);
@@ -197,19 +225,23 @@ export function removeFiles(paths: string[]) {
   const out = new Set(paths);
   const t = paths.length === 1 && useLocal.getState().files[paths[0]] && fileTrack(useLocal.getState().files[paths[0]]);
   useLocal.setState((s) => {
-    const folders = s.folders.filter((f) => !out.has(f));
     const drop = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([p]) => !out.has(p)));
-    return { folders, files: drop(s.files), edits: drop(s.edits), skip: [...s.skip, ...paths.filter((p) => folders.some((f) => inside(p, f)))] };
+    const files = drop(s.files);
+    // A folder whose last song goes goes with it, rather than staying with 0 songs found.
+    const folders = s.folders.filter((f) => !out.has(f) && Object.keys(files).some((p) => inside(p, f)));
+    return { folders, files, edits: drop(s.edits), skip: [...s.skip, ...paths.filter((p) => folders.some((f) => inside(p, f)))].filter((p) => folders.some((f) => inside(p, f))) };
   });
   forget(paths.map((p) => `file:${p}`));
   notify({ text: "Removed from Local Files", detail: t ? t.title : plural(paths.length, "song"), thumb: t ? t.thumb : undefined });
 }
+// No entry twice, and none inside another (a song dropped in from a folder you have, or a folder inside one).
+const tidy = (folders: string[]) => [...new Set(folders)].filter((f, _, all) => !all.some((g) => g !== f && inside(f, g)));
 const inside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`) || path.startsWith(`${folder}\\`);
 export function removeFolder(folder: string) {
   const before = Object.keys(useLocal.getState().files);
   useLocal.setState((s) => {
     const folders = s.folders.filter((f) => f !== folder);
-    return { folders, files: Object.fromEntries(Object.entries(s.files).filter(([p]) => folders.some((f) => inside(p, f)))) };
+    return { folders, skip: s.skip.filter((p) => !inside(p, folder)), files: Object.fromEntries(Object.entries(s.files).filter(([p]) => folders.some((f) => inside(p, f)))) };
   });
   const files = useLocal.getState().files;
   forget(before.filter((p) => !files[p]).map((p) => `file:${p}`));
@@ -219,13 +251,17 @@ export function removeFolder(folder: string) {
 // for while one runs, it runs once more after, so a folder added or removed meanwhile is seen.
 let last = Promise.resolve();
 let waiting: Promise<void> | undefined;
+// Rescan Now also brings back songs taken out of the folders before.
+export const rescanAll = () => (useLocal.setState({ skip: [] }), rescan());
 export const rescan = () => (waiting ??= last.then(() => ((waiting = undefined), (last = scan()))));
 async function scan() {
+  useLocal.setState((s) => ({ folders: tidy(s.folders) }));
   const { folders, files } = useLocal.getState();
   useLocal.setState({ scanning: true });
   try {
     const known = Object.fromEntries(Object.values(files).map((f) => [f.path, f.mtime]));
-    const r = await invoke<{ files: LocalFile[]; unchanged: string[] }>("scan_music", { folders, known });
+    const r = await invoke<{ files: LocalFile[]; unchanged: string[]; unreadable: string[] }>("scan_music", { folders, known });
+    if (r.unreadable.length) notify({ text: `Couldn’t Open ${r.unreadable.map((f) => f.split(/[\\/]/).filter(Boolean).at(-1)).join(", ")}`, detail: "It may have moved, or Mixtape needs access in System Settings → Privacy & Security → Files and Folders" });
     const next: Record<string, LocalFile> = {};
     for (const p of r.unchanged) if (files[p]) next[p] = files[p];
     for (const f of r.files) next[f.path] = f;

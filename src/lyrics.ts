@@ -438,20 +438,24 @@ export function pickSource(t: Track, from?: LyricsSource) {
 const peeks = new Map<string, Promise<Lyrics | null>>();
 export function peek(t: Track, from: LyricsSource) {
   const k = `${from}:${songKey(t)}`;
-  if (!peeks.has(k)) peeks.set(k, ({ apple, lrclib, netease } as const)[from](t).then((l) => l ?? null, () => (peeks.delete(k), null)));
+  const { as, fit } = original(t);
+  if (!peeks.has(k)) peeks.set(k, ({ apple, lrclib, netease } as const)[from](as).then((l) => fit(l) ?? null, () => (peeks.delete(k), null)));
   return peeks.get(k)!;
 }
 // A source that didn't answer (busy, slow, offline for a moment) is asked twice more before giving up, so
 // "no lyrics" means none were found, not that a source hiccuped.
 // A slowed or sped-up file (local.ts SongEdit) asks as the original, by its name and length, and stretches
 // what comes back to fit.
-async function find(t: Track): Promise<Lyrics | null> {
+function original(t: Track) {
   const e = t.file ? useLocal.getState().edits[t.file] : undefined, speed = e?.speed;
   const as = speed ? { ...t, title: stripVersion(t.title), duration: mmss((seconds(t.duration) ?? 0) * speed) } : t;
+  return { as, fit: <L extends Lyrics | null | undefined>(l: L) => (l && speed ? stretched(l, speed, e.lag ?? edges[t.id]?.from ?? 0) : l) as L };
+}
+async function find(t: Track): Promise<Lyrics | null> {
+  const { as, fit } = original(t);
   for (let i = 0; ; i++)
     try {
-      const l = await ask(as, pinned(t));
-      return l && speed ? stretched(l, speed, e.lag ?? edges[t.id]?.from ?? 0) : l;
+      return fit(await ask(as, pinned(t)));
     } catch (e) {
       if (i === 2) throw e;
       await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
@@ -475,7 +479,7 @@ async function ask(t: Track, pin?: LyricsSource): Promise<Lyrics | null> {
 // A song file's own lyrics (local.rs local_lyrics), ahead of every source: synced ones in its tags, then a
 // .lrc file beside it, then plain ones in its tags. Read each time, not kept: they're on disk already,
 // and you may have just fixed the .lrc.
-async function fromFile(path: string): Promise<Lyrics | undefined> {
+export async function fromFile(path: string): Promise<Lyrics | undefined> {
   const { embedded, lrc } = await invoke<{ embedded?: string; lrc?: string }>("local_lyrics", { path }).catch(() => ({ embedded: undefined, lrc: undefined }));
   const synced = (text?: string) => !!text && text.split(/\r?\n/).some((r) => STAMP.test(r));
   if (synced(embedded)) return { lines: tidy(parseLrc(embedded!)), synced: true, source: "the song’s file" };
@@ -507,7 +511,8 @@ export const keepLyrics = (t: Track) => stored(t).then(() => {}, () => {});
 // and duet sides; v3: Mixtape's matching; v4: no copies that can't fit the song).
 const missed = new Map<string, string>();
 async function stored(t: Track): Promise<Lyrics | null> {
-  const own = t.file ? await fromFile(t.file) : undefined;
+  // A source you picked beats the file's own lyrics; This File (no pick) puts them first.
+  const own = t.file && !pinned(t) ? await fromFile(t.file) : undefined;
   if (own) return own;
   const key = `lyrics:v4:${heard(t)}`, asked = songKey(t);
   const kept = await idbGet<{ at: number; lyrics: Lyrics | null; asked?: string }>(key).catch(() => undefined);

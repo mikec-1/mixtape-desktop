@@ -38,6 +38,8 @@ pub struct LocalFile {
 pub struct Scan {
     files: Vec<LocalFile>,
     unchanged: Vec<String>,
+    /// Folders that couldn't be opened (gone, or macOS hasn't let Mixtape in).
+    unreadable: Vec<String>,
 }
 
 /// The song files under these folders, read for their tags on as many threads as there are cores.
@@ -115,10 +117,13 @@ fn allow<R: Runtime>(app: &AppHandle<R>, folders: &[String]) {
 
 fn scan(folders: &[String], known: &HashMap<String, u64>, covers: &Path) -> Scan {
     let mut found = Vec::new();
+    let mut unreadable = Vec::new();
     for f in folders {
         let path = Path::new(f);
         if path.is_file() && is_audio(path) {
             found.push((f.clone(), mtime(path)));
+        } else if fs::read_dir(path).is_err() {
+            unreadable.push(f.clone());
         } else {
             walk(path, &mut found);
         }
@@ -134,7 +139,7 @@ fn scan(folders: &[String], known: &HashMap<String, u64>, covers: &Path) -> Scan
             .collect();
         jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
     });
-    Scan { files, unchanged: unchanged.into_iter().map(|(p, _)| p).collect() }
+    Scan { files, unchanged: unchanged.into_iter().map(|(p, _)| p).collect(), unreadable }
 }
 
 /// Song files under dir, with their modified times (ms). Hidden folders and folder links are passed over,

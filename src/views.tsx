@@ -414,13 +414,16 @@ function MenuList({ items: all, close, at }: { items: Entry[]; close: () => void
 type Entry = { icon?: LucideIcon; items?: Entry[]; [k: string]: unknown };
 
 // Anything that deletes asks first (Warning): what goes, and a red button that Return presses.
-export const warn = (title: string, yes: string, then: () => void, text = "") => useStore.setState({ dialog: { kind: "warn", title, text, yes, then } });
+// art: the cover of what's going, shown beside the question. Asked like Spotify: "Delete X from Library?", then "This will…".
+export const warn = (title: string, yes: string, then: () => void, text = "", art?: ReactNode[]) => useStore.setState({ dialog: { kind: "warn", title, text, yes, then, art } });
+const goneArt = (ts: Track[]) => ts.slice(0, 1).map((t) => <img key={t.id} src={art(t.thumb, 200)} alt="" className="size-full object-cover" />);
 const named = (ts: Track[]) => (ts.length === 1 ? `“${ts[0].title}”` : count(ts.length));
+const it = (ts: Track[]) => (ts.length === 1 ? "it" : "them");
 // The removals songs' menus and ⌘⌫ share.
-const unlike = (ts: Track[]) => warn(`Remove ${named(ts)} from Liked Songs?`, "Remove", () => likeAll(ts, false));
-const unlist = (id: string, at: number[], ts: Track[]) => warn(`Remove ${named(ts)} from “${useLibrary.getState().playlists.find((p) => p.id === id)?.name}”?`, "Remove", () => removeFromPlaylist(id, at));
-const unsave = (key: string) => warn(`Remove “${useOffline.getState().lists[key]?.title}” from Downloads?`, "Remove", () => removeDownload(key), "Its songs will stream again, so they need the internet.");
-const unfile = (ts: Track[]) => warn(`Remove ${named(ts)} from your library?`, "Remove", () => removeFiles(ts.map((t) => t.file!)), `${ts.length === 1 ? "The file stays" : "The files stay"} on your disk.`);
+const unlike = (ts: Track[]) => warn(`Remove ${named(ts)} from Liked Songs?`, "Remove", () => likeAll(ts, false), `This will remove ${it(ts)} from Liked Songs.`, goneArt(ts));
+const unlist = (id: string, at: number[], ts: Track[]) => warn(`Remove ${named(ts)} from Playlist?`, "Remove", () => removeFromPlaylist(id, at), `This will remove ${it(ts)} from “${useLibrary.getState().playlists.find((p) => p.id === id)?.name}”.`, goneArt(ts));
+const unsave = (key: string) => warn(`Remove “${useOffline.getState().lists[key]?.title}” from Downloads?`, "Remove", () => removeDownload(key), "This will delete its downloaded songs from this computer.");
+const unfile = (ts: Track[]) => warn(`Remove ${named(ts)} from Mixtape?`, "Remove", () => removeFiles(ts.map((t) => t.file!)), `This will remove ${it(ts)} from Mixtape. ${ts.length === 1 ? "The file stays" : "The files stay"} on your disk.`, goneArt(ts));
 
 // from: the row is in one of your playlists, or in the queue (an index into the whole queue).
 export function trackMenu(t: Track, from?: { playlist: string; index: number } | { queue: number }) {
@@ -952,7 +955,7 @@ function MixCover({ m, tracks }: { m: Mix; tracks: Track[] }) {
       <svg viewBox="0 0 100 100" className="absolute inset-0 size-full" aria-hidden>
         <Wave from={mixFrom(m.id)} move={MOVES[m.id.replace(/-.*/, "")]}>{h.map((y, i) => <rect key={i} style={{ "--i": i, "--d": Math.abs(i - (h.length - 1) / 2), "--r": (i * 5 % 9) / 9 } as CSSProperties} x={x0 + i * 8.2} y={36 - y / 2} width={5} height={y} rx={2.5} fill="currentColor" />)}</Wave>
       </svg>
-      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-2 font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
+      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-2 pt-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
     </div>
   );
 }
@@ -2348,7 +2351,10 @@ export function LocalPage() {
       actions={
         <>
           <ShuffleButton from="local" icon={24} className={shuffleGhost} />
-          <MoreButton menu={() => popup([{ text: "Add Folder…", icon: FolderPlus, action: () => void addFolder() }, { text: "Look for New Songs", icon: RefreshCw, action: () => void rescan() }])} />
+          {/* Out in the row, not behind More: the page's everyday jobs. The arrows turn while it looks. */}
+          <button onClick={() => void addFolder()} aria-label="Add Folder…" title="Add Folder…" className={ghost}><FolderPlus size={22} /></button>
+          {folders.length > 0 && <button onClick={() => void rescan()} disabled={scanning} aria-label="Look for New Songs" title="Look for New Songs" className={ghost}><RefreshCw size={21} className={scanning ? "animate-spin" : ""} /></button>}
+          {tracks.length > 0 && <button onClick={() => review(localTracks())} aria-label="Review All Songs…" title="Review All Songs…" className={ghost}><ScanSearch size={22} /></button>}
         </>
       }
       tools={
@@ -3441,7 +3447,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
               {words ? <LineWords {...words} /> : text}
               {l.bg && (
                 <span className="bgv">
-                  <span>{i === at && l.bgWords && (byWord || !canAlign) ? l.bgWords.map((w, j) => <span key={j} data-b={j} className="sung">{w.text}</span>) : l.bg}</span>
+                  <span>{(i === at || i === at - 1) && l.bgWords && (byWord || !canAlign) ? l.bgWords.map((w, j) => <span key={j} data-b={j} className="sung">{w.text}</span>) : l.bg}</span>
                 </span>
               )}
               {sub && <span dir="auto" className="mt-1 block text-[0.6em] leading-snug font-semibold opacity-80">{sub}</span>}
@@ -3629,15 +3635,21 @@ export function Dialogs() {
 }
 const closeDialog = () => useStore.setState({ dialog: undefined });
 
+// A shortcut follows the word, the pair centred by the key's even padding.
+const hint = "flex items-center font-sans";
 function Warning({ d }: { d: Extract<Dialog, { kind: "warn" }> }) {
   return (
-    <Modal label={d.title} onClose={closeDialog} className="w-[400px] p-6">
-      <p className="text-lg leading-snug font-bold text-balance">{d.title}</p>
-      {d.text && <p className="mt-1.5 text-sm text-muted">{d.text}</p>}
-      <div className="mt-6 flex justify-end gap-2">
-        <button onClick={closeDialog} className={quiet}>Cancel</button>
-        <button autoFocus onClick={() => (meantIt(), closeDialog(), d.then())} className={`${btn} bg-[#ff375f] text-white`}>{d.yes}</button>
+    // The question and its keys on the left, the cover of what's going on its own on the right.
+    <Modal label={d.title} onClose={closeDialog} className="w-[460px] !flex-row items-center gap-5 p-5">
+      <div className="flex min-w-0 flex-1 flex-col self-stretch">
+        <p className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">{d.title}</p>
+        {d.text && <p className="mt-1 text-[13px] leading-normal text-muted text-pretty">{d.text}</p>}
+        <div className="mt-auto flex gap-2 pt-5">
+          <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold ring-1 ring-ink/15 transition-colors ring-inset hover:bg-ink/[0.05]">Cancel<kbd className={`${hint} text-[11px] font-medium text-muted`}>esc</kbd></button>
+          <button autoFocus onClick={() => (meantIt(), closeDialog(), d.then())} className="press flex h-9 items-center gap-2 rounded-lg bg-tomato px-4 text-[13px] font-semibold text-white outline-offset-2 transition-[filter] hover:brightness-110">{d.yes}<kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
+        </div>
       </div>
+      {!!d.art?.length && <div aria-hidden className="size-28 shrink-0 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg ring-1 shadow-black/30 ring-ink/10">{d.art[0]}</div>}
     </Modal>
   );
 }

@@ -106,10 +106,15 @@ export async function heard(path: string, e: SongEdit): Promise<Found | undefine
   // How fast it runs, and where the original's start falls in the file: Shazam says how far into the original
   // the part it heard is. Lyrics are stretched by these (lyrics.ts). Over 30 s out, it took one chorus for another.
   const speed = edited ? 1 + skew : undefined, lag = speed && heardFrom(pcm.length) - (r.matches[0].offset ?? 0) / speed;
+  // What Shazam heard can itself be someone's edit of the song ("MIST (instrumental - slowed reverb)", "Die Young
+  // (Tik Tok Edit) [Remix]" by whoever posted it): not sure, and named, so the original found by name wins (local.ts identify).
+  // Named from a set list, never the uploader's words ("Tik Tok Edit [Remix]"): Slowed, Sped Up, Remix or Edit.
+  const version = stripVersion(t.title) === t.title.replace(/\s+/g, " ").trim() ? undefined : /sped|speed|nightcore/i.test(t.title) ? "Sped Up" : /slow/i.test(t.title) ? "Slowed" : /remix/i.test(t.title) ? "Remix" : "Edit";
   const title = !edited ? t.title : stripVersion(e.title) !== e.title.replace(/\s+/g, " ").trim() ? e.title : `${t.title} (${skew > 0 ? "Sped Up" : "Slowed"})`;
   return {
     edit: { ...e, title, artist: artist ?? e.artist, feat: feat.join(", "), album: meta("Album") ?? e.album, year: meta("Released"), genre: t.genres?.primary, cover: t.images?.coverarthq?.replace("400x400", "1000x1000"), isrc: edited ? undefined : t.isrc, speed, lag: lag && Math.abs(lag) < 30 ? lag : undefined },
     source: "Shazam",
-    sure: true,
+    sure: !version,
+    version,
   };
 }

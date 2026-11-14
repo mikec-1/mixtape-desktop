@@ -236,10 +236,13 @@ async function coverNext() {
     if (tried.has(t.id)) continue;
     tried.add(t.id);
     // A call that failed (offline, the quota) is tried again next time the song is on screen.
-    // Songs from a Spotify link have no ISRC, so their cover is Spotify's own, from its oEmbed (no quota to queue behind).
+    // Songs from a Spotify link have no ISRC (and no album, if the link's list didn't say), so their cover and album are
+    // Spotify's own, from the song's page: "Artist · Album · Song · Year" (no quota to queue behind).
     if (!t.isrc) {
-      const o: { thumbnail_url?: string } | undefined = await fetch(`https://open.spotify.com/oembed?url=https://open.spotify.com/track/${t.id.slice(3)}`).then((r) => (r.ok ? r.json() : undefined)).catch(() => void tried.delete(t.id));
-      if (o?.thumbnail_url) got.set(t.id, { thumb: o.thumbnail_url }), save(soon ? 150 : 1500);
+      const doc = await fetch(`https://open.spotify.com/track/${t.id.slice(3)}`, { headers: { "User-Agent": "Mozilla/5.0" } }).then((r) => (r.ok ? r.text() : undefined)).then((h) => (h ? new DOMParser().parseFromString(h, "text/html") : undefined)).catch(() => void tried.delete(t.id));
+      const meta = (p: string) => doc?.querySelector(`meta[property="${p}"]`)?.getAttribute("content") ?? undefined, about = meta("og:description")?.split(" · ");
+      const thumb = meta("og:image"), album = about?.length === 4 && about[2] === "Song" ? about[1] : undefined;
+      if (thumb || album) got.set(t.id, { ...(!t.thumb && thumb && { thumb }), ...(!t.album && album && { album }) }), save(soon ? 150 : 1500);
       continue;
     }
     const d: DzTrack | undefined = await get(`track/isrc:${t.isrc}`, 0, undefined, soon).catch(() => void tried.delete(t.id));
@@ -249,7 +252,7 @@ async function coverNext() {
 }
 // now: the song just played, ahead of everything.
 export function covers(tracks: Track[], onScreen: boolean | "now" = false) {
-  const need = tracks.filter((t) => !t.thumb && !t.file && (t.isrc || t.id.startsWith("sp:")) && !tried.has(t.id));
+  const need = tracks.filter((t) => (!t.thumb || (!t.album && t.id.startsWith("sp:"))) && !t.file && (t.isrc || t.id.startsWith("sp:")) && !tried.has(t.id));
   if (onScreen === "now") screen.unshift(...need);
   else if (onScreen) screen = need;
   else rest.push(...need);

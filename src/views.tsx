@@ -3383,9 +3383,18 @@ function LyricOptions({ extras: { can, on, to, loading, failed, retry } }: { ext
 function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }) {
   const by = useTiming((s) => (track ? s.songs[songKey(track)] ?? 0 : 0));
   const [timing, setTiming] = useState<DOMRect>(), [from, setFrom] = useState<DOMRect>();
+  const words = useSettings((s) => s.lyricsWords);
   if (!track) return null;
   return (
     <>
+      {/* Settings → Lyrics → Word by Word, here too, as two labelled halves: Words lights each word, Lines whole lines. */}
+      {lyrics?.synced && canAlign && (
+        <span role="group" aria-label="Lyrics Style" className="flex items-center rounded-full bg-white/15 p-0.5 text-sm font-semibold">
+          {([["Words", true], ["Lines", false]] as const).map(([name, on]) => (
+            <button key={name} onClick={() => useSettings.setState({ lyricsWords: on })} aria-pressed={words === on} title={on ? "Word by Word" : "Line by Line"} className={`press h-7 rounded-full px-3 transition-colors ${words === on ? "bg-white/25 text-white" : "text-white/55 hover:text-white"}`}>{name}</button>
+          ))}
+        </span>
+      )}
       {lyrics?.synced && (
         <span className="flex items-center rounded-full bg-white/15 text-sm font-semibold">
           <button onClick={() => nudgeLyrics(track, -0.25)} aria-label="Lyrics Earlier" title="Lyrics Earlier" className="press grid size-8 place-items-center rounded-full hover:bg-white/15">

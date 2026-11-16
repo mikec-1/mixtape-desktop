@@ -6,7 +6,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { audio, type LyricsSource, idb, idbDelete, idbGet, idbKeys, idbPut, notify, setLyricLine, songBytes, subscribeAudio, useOnline, useSettings, useStore } from "./store";
 import { latin } from "./import";
 import { recording as heard } from "./deezer";
-import { edges, stripVersion, type Track } from "./yt";
+import { collection, edges, searchKind, stripVersion, type Track } from "./yt";
 import { clock as mmss, useLocal } from "./local";
 import { version } from "../package.json";
 
@@ -18,8 +18,11 @@ export type Word = { time: number; end?: number; text: string };
 export type Line = { time: number; end?: number; text: string; words?: Word[]; bg?: string; bgWords?: Word[]; roman?: string; side?: "end" };
 // Unsynced lyrics have time 0 on every line, and "" between verses. source "you": your own (useMine).
 // slid: how far (s) the source's times were moved to fit this song (align). alt: another copy LRCLIB's
-// uploads disagreed with, which the song itself picks between (align).
-export type Lyrics = { lines: Line[]; synced: boolean; source: string; instrumental?: boolean; writers?: string; slid?: number; alt?: Line[] };
+// uploads disagreed with, which the song itself picks between (align). borrowed: a streamed slowed or sped-up
+// version's, BORROWED when they're its original's (twin), 0 when it has none; any other number is from an
+// older way of borrowing, and asked again.
+export type Lyrics = { lines: Line[]; synced: boolean; source: string; instrumental?: boolean; writers?: string; slid?: number; alt?: Line[]; borrowed?: number };
+const BORROWED = 2;
 
 // In the app requests go through Rust like YouTube's (yt.ts), so CORS never matters; a browser uses its own.
 const http = tauriFetch;
@@ -438,24 +441,52 @@ export function pickSource(t: Track, from?: LyricsSource) {
 const peeks = new Map<string, Promise<Lyrics | null>>();
 export function peek(t: Track, from: LyricsSource) {
   const k = `${from}:${songKey(t)}`;
-  const { as, fit } = original(t);
-  if (!peeks.has(k)) peeks.set(k, ({ apple, lrclib, netease } as const)[from](as).then((l) => fit(l) ?? null, () => (peeks.delete(k), null)));
+  if (!peeks.has(k)) peeks.set(k, original(t).then(({ as, fit }) => ({ apple, lrclib, netease } as const)[from](as).then((l) => fit(l) ?? null)).catch(() => (peeks.delete(k), null)));
   return peeks.get(k)!;
 }
 // A source that didn't answer (busy, slow, offline for a moment) is asked twice more before giving up, so
 // "no lyrics" means none were found, not that a source hiccuped.
 // A slowed or sped-up file (local.ts SongEdit) asks as the original, by its name and length, and stretches
 // what comes back to fit.
-function original(t: Track) {
-  const e = t.file ? useLocal.getState().edits[t.file] : undefined, speed = e?.speed;
-  const as = speed ? { ...t, title: stripVersion(t.title), duration: mmss((seconds(t.duration) ?? 0) * speed) } : t;
-  return { as, fit: <L extends Lyrics | null | undefined>(l: L) => (l && speed ? stretched(l, speed, e.lag ?? edges[t.id]?.from ?? 0) : l) as L };
+// A streamed slowed or sped-up version ("… (Hardstyle Slowed)") borrows the original's lyrics and is stretched by
+// how their lengths differ: the song with the same name minus those words, from its own release first, else
+// the top YouTube Music result by that name (by the same artist if there is one, as slowed uploads are often
+// someone else's). A length that's off by more than any slowed or sped-up edit is a different song, and asks as itself.
+const SPEED = /\s*\b(?:(?:super|ultra)\s+)?(?:slowed(?:\s*(?:\+|&|and)\s*reverb)?|sped\s*up|speed\s*up|nightcore)\b/gi;
+const sped = (t: Track) => !t.file && t.title.search(SPEED) >= 0;
+const twins = new Map<string, Promise<Track | undefined>>();
+const twin = (t: Track) => {
+  const plain = t.title.replace(SPEED, "").replace(/\(\s*\)|\[\s*\]|\s*[-–|]\s*$/g, "").replace(/\s+/g, " ").trim(), base = norm(plain), by = norm(t.artists[0]?.name ?? "");
+  const pick = (ts: Track[]) => ((xs) => xs.find((x) => norm(x.artists[0]?.name ?? "") === by) ?? xs[0])(ts.filter((x) => x.id !== t.id && norm(x.title) === base));
+  const k = `${t.albumId}|${base}|${by}`;
+  if (!twins.has(k)) twins.set(k, (async () => (t.albumId && pick((await collection(t.albumId).catch(() => undefined))?.tracks ?? [])) || pick(await searchKind(`${plain} ${t.artists[0]?.name ?? ""}`.trim(), "song")))().catch(() => (twins.delete(k), undefined)));
+  return twins.get(k)!;
+};
+async function original(t: Track) {
+  const e = t.file ? useLocal.getState().edits[t.file] : undefined;
+  if (e?.speed) {
+    const speed = e.speed, as = { ...t, title: stripVersion(t.title), duration: mmss((seconds(t.duration) ?? 0) * speed) };
+    return { as, fit: <L extends Lyrics | null | undefined>(l: L) => (l ? stretched(l, speed, e.lag ?? edges[t.id]?.from ?? 0) : l) as L };
+  }
+  const o = sped(t) ? await twin(t) : undefined, speed = o && (seconds(o.duration) ?? 0) / (seconds(t.duration) ?? 0);
+  // Borrowed lyrics are already fit to the original's recording, so the edit's own sound never moves them or
+// picks LRCLIB's other copy (useLyrics): a slowed mix is too far from what that hears to judge.
+  const mark = (borrowed: number) => <L extends Lyrics | null | undefined>(l: L) => (l && sped(t) ? { ...(borrowed ? stretched(l, speed!, 0) : l), alt: undefined, borrowed } : l) as L;
+  if (!o || !speed || speed < 0.6 || speed > 1.6) return { as: t, fit: mark(0) };
+  return { as: o, fit: mark(BORROWED), twin: o };
+}
+// The original's lyrics as it shows them, already moved to fit its own recording and with the words found in
+// it, so its slowed or sped-up version is as well timed as it is, and nothing's aligned again on the edit's sound.
+async function shown(o: Track) {
+  const l = await stored(o);
+  const kept = l?.synced ? await idbGet<{ words: (Word[] | null)[] }>(`words:v5:${heard(o)}:${hash(l.lines)}`).catch(() => undefined) : undefined;
+  return withWords(l, kept?.words);
 }
 async function find(t: Track): Promise<Lyrics | null> {
-  const { as, fit } = original(t);
+  const { as, fit, twin } = await original(t);
   for (let i = 0; ; i++)
     try {
-      return fit(await ask(as, pinned(t)));
+      return fit(twin && !pinned(t) ? await shown(twin) : await ask(as, pinned(t)));
     } catch (e) {
       if (i === 2) throw e;
       await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
@@ -514,9 +545,9 @@ async function stored(t: Track): Promise<Lyrics | null> {
   // A source you picked beats the file's own lyrics; This File (no pick) puts them first.
   const own = t.file && !pinned(t) ? await fromFile(t.file) : undefined;
   if (own) return own;
-  const key = `lyrics:v4:${heard(t)}`, asked = songKey(t);
+  const key = `lyrics:v4:${heard(t)}`, asked = songKey(t) + (sped(t) ? "~" : ""); // ~: a miss from before versions borrowed their original's is asked again
   const kept = await idbGet<{ at: number; lyrics: Lyrics | null; asked?: string }>(key).catch(() => undefined);
-  const pin = pinned(t), use = kept && (kept.lyrics ? (pin ? kept.lyrics.source === SOURCES[pin] : !off(kept.lyrics.source)) : kept.asked === asked && Date.now() - kept.at < 2 * 86_400_000);
+  const pin = pinned(t), use = kept && !(sped(t) && kept.lyrics && kept.lyrics.borrowed !== 0 && kept.lyrics.borrowed !== BORROWED) && (kept.lyrics ? (pin ? kept.lyrics.source === SOURCES[pin] : !off(kept.lyrics.source)) : kept.asked === asked && Date.now() - kept.at < 2 * 86_400_000);
   const lyrics = use ? kept.lyrics : await find(t);
   if (!use) idbPut(key, { at: Date.now(), lyrics, asked }).catch(() => {});
   if (!lyrics) missed.set(heard(t), asked);
@@ -695,7 +726,7 @@ export function useLyrics(t?: Track, words = false) {
   }, [fetched.failed]);
   const base = mine ? fromMine(mine) : fetched.value;
   // Aligned before the timing nudge, so nudging shifts the found words instead of looking again in the wrong place.
-  const want = useSettings((s) => s.lyricsWords) && words && !!t && !!base?.synced;
+  const want = useSettings((s) => s.lyricsWords) && words && !!t && !!base?.synced && base.borrowed !== BORROWED;
   const key = want ? `words:v5:${heard(t!)}:${hash(base!.lines)}` : undefined;
   const aligned = useResult(key, () => align(t!, base!, key!, !mine));
   const value = timed(withWords(base, aligned.value), by);

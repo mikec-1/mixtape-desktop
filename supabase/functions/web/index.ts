@@ -11,6 +11,9 @@ const sign = async (vid: string, exp: string) => btoa(String.fromCharCode(...new
 const same = (a: string, b: string) => a.length === b.length && [...a].reduce((d, c, i) => d | (c.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0;
 const resolver = () => ({ base: Deno.env.get("RESOLVER_URL")!.replace(/\/+$/, ""), auth: { Authorization: `Bearer ${Deno.env.get("RESOLVER_TOKEN")}` } });
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
+// Apple's charts change once a day but its feed hangs at times, so each is kept for an hour and the last good copy answers when Apple doesn't.
+// ponytail: per-instance memory, lost when the function sleeps; a table if that's not enough.
+const charts = new Map<string, { at: number; body: string; type: string }>();
 const DROP = ["host", "origin", "referer", "authorization", "apikey", "x-client-info", "cookie", "content-length"];
 
 Deno.serve(async (req) => {
@@ -48,6 +51,14 @@ Deno.serve(async (req) => {
   const target = q.get("u");
   const to = URL.canParse(target ?? "") ? new URL(target!) : null;
   if (!to || to.protocol !== "https:" || !HOSTS.test(to.hostname)) return new Response("not allowed", { status: 403, headers: cors });
+  const chart = to.hostname === "rss.marketingtools.apple.com" && req.method === "GET" ? charts.get(target!) : undefined;
+  if (chart && Date.now() - chart.at < 3600_000) return new Response(chart.body, { headers: { ...cors, "content-type": chart.type } });
+  if (to.hostname === "rss.marketingtools.apple.com" && req.method === "GET") {
+    const res = await fetch(target!, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(3000) }).catch(() => null);
+    if (res?.ok) { const body = await res.text(), type = res.headers.get("content-type") ?? "application/json"; charts.set(target!, { at: Date.now(), body, type }); return new Response(body, { headers: { ...cors, "content-type": type } }); }
+    if (chart) return new Response(chart.body, { headers: { ...cors, "content-type": chart.type } });
+    return new Response("Apple's chart didn't answer", { status: res?.status ?? 504, headers: cors });
+  }
   const headers = new Headers(req.headers);
   for (const h of DROP) headers.delete(h);
   // YouTube's pages fail from here for Chrome 152 and up, so every call goes out as one known browser, like the desktop app's.

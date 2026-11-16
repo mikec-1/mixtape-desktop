@@ -712,7 +712,7 @@ export async function hear(audio: HTMLAudioElement, data: ArrayBuffer | AudioBuf
 // YouTube serves fragmented (DASH) MP4, which WebKit can't play from a plain src, so feed it via MSE.
 // start resumes partway in (after a relaunch). autoplay false only buffers it (the next track, for gapless).
 // The browser build: a signed link to the song through the resolver (supabase/functions/web), which
-// <audio> streams itself. No bytes here, so no beat or word timings on the web.
+// <audio> streams itself; playAudio fetches it again for the beat.
 async function webAudio(id: string) {
   const { token } = await import("./account");
   const r = await globalThis.fetch(`${web}?play=${id}`, { headers: webHeaders(await token()) });
@@ -778,7 +778,9 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
     audio.src = url;
     audio.currentTime = start;
     if (autoplay) await audio.play();
-    return;
+    // <audio> streams it itself, so the song is fetched once more to read its beat: the seek line's waves and the dancing logo, as on desktop.
+    // ponytail: twice the song through the web function; the resolver could send the bars with the link if that egress shows.
+    return void globalThis.fetch(url).then((r) => r.arrayBuffer()).then((b) => hear(audio, b, key)).catch((e) => console.warn("Couldn't read the beat", e));
   }
   const ms = new MediaSource();
   audio.src = URL.createObjectURL(ms);

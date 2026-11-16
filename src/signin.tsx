@@ -29,7 +29,7 @@ export const say = (e: unknown) => {
 const out = (url: string) => ({ href: url, target: "_blank", rel: "noopener", onClick: (e: { preventDefault(): void }) => void (inApp && (e.preventDefault(), import("@tauri-apps/plugin-opener").then((o) => o.openUrl(url)))) });
 
 export function SignIn({ poster = false }: { poster?: boolean }) {
-  const [mode, setMode] = useState<Mode>("in");
+  const [mode, setMode] = useState<Mode>(() => (useAccount.getState().out === "up" ? "up" : "in"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);

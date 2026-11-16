@@ -5,7 +5,7 @@ import { ROOTS, audio, back, forward, notify, showLibrary, newFolder, newPlaylis
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
-import { handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
+import { canSignIn, handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -24,7 +24,7 @@ addEventListener("load", (e) => e.target instanceof HTMLImageElement && e.target
 // The welcome is for a new library: one that's already got things in it (from before it existed) skips it.
 // With accounts, the account decides once you're in (below): a new install's empty library says nothing about it.
 function firstLaunch() {
-  if (mustSignIn || localStorage.onboarded || !useLibrary.persist.hasHydrated()) return false; // not read yet: can't tell
+  if (canSignIn || localStorage.onboarded || !useLibrary.persist.hasHydrated()) return false; // not read yet: can't tell
   const l = useLibrary.getState();
   const fresh = !l.liked.length && !l.playlists.length && !l.saved.length && !l.followed.length && !useAccount.getState().user;
   if (!fresh) localStorage.onboarded = 1;
@@ -42,7 +42,8 @@ export default function App() {
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, [owner]);
-  // The app, signed out: sign in before anything else (and the website, signing the app in). Signed in without an
+  // The app, signed out: sign in before anything else (and the website, signing the app in, or when you asked to
+  // sign in: out). Signed in without an
   // @ yet (or still asking): pick one first, on the app and the website alike.
   const locked = useAccount((s) => ((mustSignIn || s.out) && !s.user) || (!!s.user && !s.profile?.handle && !s.named)) || !!handingOff();
   // An account that's never had the welcome gets it, even after a reload mid sign-in. One from before the
@@ -250,7 +251,7 @@ const resize = (w: number) => (w < 140 ? toggleSidebar(false) : useSettings.setS
 const fold = (part: "library" | "playlists") => useSettings.setState((s) => ({ folded: s.folded?.includes(part) ? s.folded.filter((f) => f !== part) : [...(s.folded ?? []), part] }));
 const twist = (id: string) => useSettings.setState((s) => ({ openFolders: s.openFolders?.includes(id) ? s.openFolders.filter((f) => f !== id) : [...(s.openFolders ?? []), id] }));
 // A Library row: the Library page shown one way (filter and order), as Spotify's sidebar links do.
-const make = [{ text: "New Playlist", icon: ListMusic, action: () => openView({ name: "playlist", id: newPlaylist() }) }, { text: "New Folder", icon: FolderIcon, action: () => openView({ name: "folder", id: newFolder() }) }];
+const make = [{ text: "New Playlist", icon: ListMusic, action: () => { const id = newPlaylist(); if (id) openView({ name: "playlist", id }); } }, { text: "New Folder", icon: FolderIcon, action: () => { const id = newFolder(); if (id) openView({ name: "folder", id }); } }];
 // Right-click on the sidebar's blank space, as in the simulator.
 const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([...make, { item: "Separator" as const }, { text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }, { text: useSettings.getState().sidebar ? "Hide Sidebar" : "Show Sidebar", icon: PanelLeftClose, action: () => toggleSidebar() }]));
 // Edit Sidebar: tick the rows that show and drag them into order, each group on its own. It opens the sidebar and Library.

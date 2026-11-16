@@ -60,7 +60,8 @@ export type Dialog =
   | { kind: "saved"; track: Track }
   | { kind: "update" }
   | { kind: "passed" }
-  | { kind: "delete" };
+  | { kind: "delete" }
+  | { kind: "join"; track?: Track }; // track: the song you tried to play, shown on the prompt
 // Feedback for a library change: what happened, to what, and a way back.
 // ms: how long it stays (a card with choices to make stays longer); actions: more than one button, drawn as
 // bare icons; for: a song it's about, so it goes once another plays.
@@ -173,7 +174,11 @@ export function seeIt(v: View) {
 // you removed from what went missing (account.ts).
 export let deliberate = 0;
 export const meantIt = () => void (deliberate = Date.now());
+// The website without an account: playing and changing the library ask you to sign up instead (account.ts sets guest).
+export const gate = { guest: () => false };
+export const needAccount = (track?: Track) => gate.guest() && (set({ dialog: { kind: "join", track } }), true);
 function change(text: string, about: { title?: string; thumb?: string } | undefined, fn: (s: Library) => Partial<Library>, undoable = true, see?: View) {
+  if (needAccount()) return;
   meantIt();
   const before = useLibrary.getState();
   const patch = fn(before);
@@ -253,6 +258,7 @@ export const toggleSave = (a: Album, on = !has(useLibrary.getState().saved, a.id
   change(on ? "Saved to Library" : "Removed from Library", a, (s) => ({ saved: toggleIn(s.saved, a) }), true, on ? { name: "collection", id: a.id } : undefined);
 // Several at once, quietly (the artists picked when you first open Mixtape).
 export const follow = (artists: Followed[]) =>
+  needAccount() ||
   lib((s) => ({ followed: [...artists.filter((a) => !has(s.followed, a.id)).map((a) => ({ ...a, at: Date.now() })), ...s.followed] }));
 export const toggleFollow = (a: Followed, on = !has(useLibrary.getState().followed, a.id)) =>
   change(on ? "Following" : "Unfollowed", { title: a.name, thumb: a.thumb }, (s) => ({ followed: toggleIn(s.followed, a) }), true, on ? { name: "artist", id: a.id } : undefined);
@@ -298,6 +304,7 @@ export function duplicatePlaylist(id: string) {
 }
 // An empty one opens straight onto its page, which says enough; one made from a song gets a toast.
 export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string, cover?: string, made?: string, look?: Playlist["look"]) {
+  if (needAccount()) return "";
   const p: Playlist = { id: crypto.randomUUID(), name: name || `Playlist ${useLibrary.getState().playlists.length + 1}`, tracks: tracks.map(entry), at: Date.now(), ...(folder && { folder }), ...(cover && { cover }), ...(made && { made }), ...(look && { look }) };
   if (tracks.length) change(`Added to ${p.name}`, tracks[0], (s) => ({ playlists: [...s.playlists, p] }), false, { name: "playlist", id: p.id });
   else lib((s) => ({ playlists: [...s.playlists, p] }));
@@ -316,6 +323,7 @@ export function copyPlaylist({ public: _, folder: __, ...p }: Playlist) {
 
 // Folders hold playlists (one level, as in Spotify's sidebar). Deleting one keeps its playlists.
 export function newFolder(playlists: string[] = []) {
+  if (needAccount()) return "";
   const f = { id: crypto.randomUUID(), name: `Folder ${useLibrary.getState().folders.length + 1}`, at: Date.now() };
   lib((s) => ({ folders: [...s.folders, f], playlists: s.playlists.map((p) => (playlists.includes(p.id) ? { ...p, folder: f.id } : p)) }));
   return f.id;
@@ -333,7 +341,7 @@ export function moveToFolder(id: string, folder?: string) {
 // What the Library page lists, by kind and id: "liked" and "local" are one of a kind.
 export type LibraryKind = "liked" | "local" | "playlist" | "folder" | "album" | "artist" | "genre";
 export const libraryKey = (kind: LibraryKind, id = "") => (id ? `${kind}:${id}` : kind);
-export const togglePin = (key: string) => lib((s) => ({ pinned: s.pinned.includes(key) ? s.pinned.filter((k) => k !== key) : [key, ...s.pinned] }));
+export const togglePin = (key: string) => needAccount() || lib((s) => ({ pinned: s.pinned.includes(key) ? s.pinned.filter((k) => k !== key) : [key, ...s.pinned] }));
 
 // Hiding a song, or every song by an artist. They stay where they are, dimmed, and play when you pick
 // them yourself; a queue moving on by itself passes over them.
@@ -687,7 +695,7 @@ async function playFile(el: HTMLAudioElement, path: string, start = 0, autoplay 
 // key of what it's from, for the Library's Recents order, and whose own Shuffle setting it plays with.
 // A song you pick plays even if it's hidden.
 export function play(queue: Track[], index: number, from?: string, shuffle = from ? (get().shuffles[from] ?? false) : get().shuffle) {
-  if (!queue[index]) return;
+  if (!queue[index] || needAccount(queue[index])) return;
   if (from) touch(from);
   const original = shuffle ? queue : undefined;
   if (original) (queue = [queue[index], ...shuffled(queue.filter((_, i) => i !== index))]), (index = 0);
@@ -740,7 +748,7 @@ let ramp = 0; // the crossfade's timer
 let ready: { id: string; el: HTMLAudioElement } | undefined; // the next track, buffered in the idle player
 async function load(index: number, start = 0, fade = 0) {
   const track = get().queue[index];
-  if (!track) return;
+  if (!track || needAccount(track)) return; // a queue left over from before you signed out resumes, skips and jumps here
   const me = ++latest;
   void original([track]);
   void checkNames(track.artists.map((a) => a.name));
@@ -985,6 +993,7 @@ export const cycleRepeat = () => set((s) => ({ repeat: s.repeat === "off" ? "all
 
 // Play Next goes straight after the current track; Add to Queue after what you've already queued.
 export function enqueue(tracks: Track[], soon: boolean) {
+  if (needAccount()) return;
   const { queue, index, added } = get();
   if (!queue[index]) return play(tracks, 0);
   const at = index + 1 + (soon ? 0 : added);

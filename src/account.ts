@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { GoTrueClient, User } from "@supabase/auth-js";
-import { artistKey, canAlign, clearHistory, deliberate, idbGet, idbPut, notify, open, plays, resetPlayer, seeIt, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
+import { artistKey, canAlign, clearHistory, deliberate, gate, idbGet, idbPut, notify, open, plays, resetPlayer, seeIt, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
 import { useMine, useTiming, type Mine } from "./lyrics";
 import { useLocal } from "./local";
 import { removeAllDownloads, useOffline } from "./offline";
@@ -19,14 +19,16 @@ const BASE = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const canSignIn = !!(BASE && KEY);
 export const inApp = "__TAURI_INTERNALS__" in window;
-// The app and the website won't open past sign-in without an account (when there are accounts to have).
-export const mustSignIn = canSignIn;
+// The app won't open past sign-in without an account (when there are accounts to have). The website opens
+// for anyone to look around, like Spotify's: playing or changing anything asks you to sign up (gate in store.ts).
+export const mustSignIn = canSignIn && inApp;
+gate.guest = () => canSignIn && !inApp && !useAccount.getState().user;
 
 // welcomed: this account has been through the welcome (Bring your music, Pick a few artists), on any computer.
 export type Profile = { name: string; handle?: string; avatar?: string; welcomed?: boolean };
 // named: whether this account has picked an @ yet (undefined: still asking). The app and the website ask for
 // one before anything else.
-type Account = { user?: { id: string; email?: string }; owner?: boolean; profile?: Profile; named?: boolean; out?: boolean; state: "idle" | "syncing" | "error"; synced?: number; error?: string };
+type Account = { user?: { id: string; email?: string }; owner?: boolean; profile?: Profile; named?: boolean; out?: boolean | "up"; state: "idle" | "syncing" | "error"; synced?: number; error?: string };
 export const useAccount = create<Account>()(persist((): Account => ({ state: "idle" }), { name: "account", partialize: ({ user, profile, synced }) => ({ user, profile, synced }) }));
 // The owner's account gets the developer tools: replaying the welcome (Settings → About, ⌘⇧O). The database
 // decides (supabase owners table), asked on each sign-in; anything that reaches the server checks there again.
@@ -210,14 +212,12 @@ export async function unsynced() {
 export async function signOut() {
   await (await auth()).signOut({ scope: "local" });
   signedOut(), wipe();
-  useAccount.setState({ out: !inApp });
   notify({ text: "Signed Out", detail: "Your library is safe in your account" });
 }
 export async function deleteAccount() {
   await rpc("delete_me", {}, await token());
   await (await auth()).signOut({ scope: "local" }).catch(() => {});
   signedOut(), wipe();
-  useAccount.setState({ out: !inApp });
   notify({ text: "Account Deleted", detail: `Nothing of it is left on ${here}` });
 }
 
@@ -235,8 +235,10 @@ function signedIn(user: User) {
   if (!profile?.handle && named === undefined) void table<{ handle: string }[]>(`handles?select=handle&user_id=eq.${user.id}`).then(([m]) => !!m, () => true).then((named) => useAccount.getState().user?.id === user.id && useAccount.setState({ named }));
   void token().then((t) => rpc<boolean>("am_owner", {}, t)).then((owner) => useAccount.setState({ owner }), () => {});
   if (watching && was?.id === user.id) return;
-  // Signing in opens on Home, wherever you were before.
-  useStore.setState({ stack: [{ name: "home" }], ahead: [], tabs: {}, sheet: undefined, pane: undefined });
+  // Signing in to the app opens on Home, wherever you were before. Not coming back signed in at launch, nor when
+  // a shared link is waiting behind the sign-in: that's what you came for. The website keeps the page you were on.
+  const link = /^(shared|profile)$/.test(useStore.getState().stack.at(-1)?.name ?? "");
+  if (was?.id !== user.id && inApp && !link) useStore.setState({ stack: [{ name: "home" }], ahead: [], tabs: {}, sheet: undefined, pane: undefined });
   // What's here belongs to whoever last signed in on this computer: signing out clears it, but a session that
   // ran out doesn't. Another account starts empty (wipe) and gets only its own; the old one's is still in that
   // account. A library from before any account goes up into the first one.

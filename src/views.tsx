@@ -456,7 +456,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
       text: "Add to Playlist",
       icon: ListPlus,
       items: [
-        { text: "New Playlist", icon: Plus, action: () => open({ name: "playlist", id: newPlaylist([t]) }) },
+        { text: "New Playlist", icon: Plus, action: () => { const id = newPlaylist([t]); if (id) open({ name: "playlist", id }); } },
         ...(playlists.length ? [{ item: "Separator" as const }] : []),
         ...playlists.map((p) => ({ text: p.name, icon: ListMusic, action: () => addToPlaylist(p.id, [t]) })),
       ],
@@ -484,7 +484,7 @@ function tracksMenu(ts: Track[], playlist?: { id: string; at: number[] }) {
       text: "Add to Playlist",
       icon: ListPlus,
       items: [
-        { text: "New Playlist", icon: Plus, action: () => open({ name: "playlist", id: newPlaylist(ts) }) },
+        { text: "New Playlist", icon: Plus, action: () => { const id = newPlaylist(ts); if (id) open({ name: "playlist", id }); } },
         ...(playlists.length ? [{ item: "Separator" as const }] : []),
         ...playlists.map((p) => ({ text: p.name, icon: ListMusic, action: () => addToPlaylist(p.id, ts) })),
       ],
@@ -1692,7 +1692,7 @@ export function Library() {
           <button onClick={() => open({ name: "history" })} aria-label="History" title="History" className={round2}>
             <HistoryIcon size={18} />
           </button>
-          <button onClick={(e) => pick([{ text: "New Playlist…", icon: Plus, action: newSheet }, { text: "New Folder", icon: FolderPlus, action: () => open({ name: "folder", id: newFolder() }) }, { text: "Import from Link…", icon: Link, action: () => newSheet("") }, ...(canHaveFiles ? [{ text: "Import from Spotify…", icon: Import, action: () => useStore.setState({ dialog: { kind: "spotify" } }) }] : [])], e.currentTarget)} title="New Playlist or Folder" className="press flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper hover:opacity-85">
+          <button onClick={(e) => pick([{ text: "New Playlist…", icon: Plus, action: newSheet }, { text: "New Folder", icon: FolderPlus, action: () => { const id = newFolder(); if (id) open({ name: "folder", id }); } }, { text: "Import from Link…", icon: Link, action: () => newSheet("") }, ...(canHaveFiles ? [{ text: "Import from Spotify…", icon: Import, action: () => useStore.setState({ dialog: { kind: "spotify" } }) }] : [])], e.currentTarget)} title="New Playlist or Folder" className="press flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper hover:opacity-85">
             <Plus size={16} strokeWidth={2.4} /> New
           </button>
         </div>
@@ -3744,8 +3744,9 @@ function Modal({ label, onClose, className, children }: { label: string; onClose
 }
 
 export function Dialogs() {
-  const dialog = useStore((s) => s.dialog);
-  return dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
+  const dialog = useStore((s) => s.dialog), guest = useAccount((s) => canSignIn && !inApp && !s.user);
+  // Importing needs an account, so on the website without one these ask you to sign up instead.
+  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
 }
 const closeDialog = () => useStore.setState({ dialog: undefined });
 
@@ -3764,6 +3765,39 @@ function Warning({ d }: { d: Extract<Dialog, { kind: "warn" }> }) {
         </div>
       </div>
       {!!d.art?.length && <div aria-hidden className="size-28 shrink-0 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg ring-1 shadow-black/30 ring-ink/10">{d.art[0]}</div>}
+    </Modal>
+  );
+}
+
+// The website without an account, as Spotify's: whatever needs one (playing, liking, playlists, imports) asks here.
+const join = (out: true | "up") => (closeDialog(), useAccount.setState({ out }));
+// The covers on the sign-in wall (the shipped ones before it's ever loaded), for a cover when there's no song's own.
+const wallCovers = (): string[] => { try { const c = JSON.parse(localStorage.wall ?? "null")?.covers; if (c?.length) return c; } catch {} return Array.from({ length: 19 }, (_, i) => `${import.meta.env.BASE_URL}wall/${i + 1}.jpg`); };
+function Join({ track }: { track?: Track }) {
+  // Settings → Account's card made tall: who and why up top, the song itself waiting in the middle (its cover locked,
+  // a player stopped at the start, its colours tinting the card), and what to do at the bottom.
+  const hero = useMemo(() => art(track?.thumb, 400) || wallCovers()[3], [track]);
+  return (
+    <Modal label="Sign up to start listening" onClose={closeDialog} className="w-full max-w-[380px] !bg-transparent !ring-0">
+      <div className={`${card} !mb-0 flex h-[540px] max-h-full flex-col`}>
+        <img src={hero} alt="" aria-hidden className="absolute inset-0 size-full scale-125 object-cover opacity-30 blur-3xl" />
+        <div className="relative p-7 pb-0">
+          <span className="flex items-center gap-1.5 text-[17px] font-extrabold tracking-[-0.02em] [font-stretch:87.5%]"><Mark size={20} className="fill-brand" />Mixtape</span>
+          <h2 className="mt-7 font-sans text-[40px] leading-[0.9] font-black tracking-[-0.04em] text-balance">{track ? `Sign up to play ${track.title}.` : "All your music, free."}</h2>
+          <p className="mt-3 text-[13px] text-white/60">Free, with no ads. Bring your library from anywhere.</p>
+        </div>
+        <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center">
+          <div className="relative size-[170px] overflow-hidden rounded-[14px] shadow-[0_24px_48px_-16px_rgb(0_0_0/0.9)] outline-1 -outline-offset-1 outline-white/10">
+            <img src={hero} alt="" className="size-full object-cover" />
+            <span className="absolute inset-0 grid place-items-center bg-black/30"><Lock size={28} strokeWidth={2.25} /></span>
+          </div>
+          {track?.duration && <div className="mt-4 flex w-[170px] items-center gap-2 text-[11px] text-white/40 tabular-nums">0:00<i className="h-1 flex-1 rounded-full bg-white/15" />{track.duration}</div>}
+        </div>
+        <div className="relative p-7 pt-0 text-center">
+          <button autoFocus onClick={() => join("up")} className="press h-11 w-full rounded-full bg-white text-[14px] font-bold text-black">Sign Up Free</button>
+          <p className="mt-4 text-[13px] text-white/60">Have an account? <button onClick={() => join(true)} className="press font-semibold text-white hover:underline">Log In</button></p>
+        </div>
+      </div>
     </Modal>
   );
 }
@@ -6532,7 +6566,7 @@ function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved" }> })
   const done = () => { if (picked.has("liked") !== liked) toggleLike(t); playlists.forEach((p) => picked.has(p.id) !== holds(p) && flip(p)); closeDialog(); };
   const [q, setQ] = useState("");
   const [name, setName] = useState<string>(); // set while naming a new playlist
-  const create = () => { const id = newPlaylist([t], undefined, name!.trim()); setFirst((f) => new Set([...f, id])); setPicked((f) => new Set([...f, id])); setName(undefined); };
+  const create = () => { const id = newPlaylist([t], undefined, name!.trim()); if (!id) return; setFirst((f) => new Set([...f, id])); setPicked((f) => new Set([...f, id])); setName(undefined); };
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), name === undefined ? closeDialog() : setName(undefined));
     addEventListener("keydown", key, true);

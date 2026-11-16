@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { canSignIn, inApp, mustSignIn, useAccount } from "./account";
 import { SignIn } from "./signin";
+import { useStore } from "./store";
 
 // The first thing a new library shows: sign in, or carry on without (on the web; the app needs an account,
 // so it has no skip and shows again whenever you're signed out). Behind it, a wall of what the world is
@@ -8,6 +9,8 @@ import { SignIn } from "./signin";
 // and fades into the app (App.tsx).
 export function Hello({ onSkip, leaving }: { onSkip?: () => void; leaving?: false | "wait" | "hi" | "out" }) {
   const name = useAccount((s) => s.profile?.name.split(" ")[0]);
+  // Opened from a shared link: what waits behind the sign-in, so the link doesn't seem to have gone nowhere.
+  const shared = useStore((s) => ({ shared: "playlist", profile: "profile" })[s.stack.at(-1)?.name as string]);
   return (
     <div data-tauri-drag-region className={`dark fixed inset-0 z-[100] overflow-hidden bg-[#0b0b0c] text-white [color-scheme:dark] [--color-ink:#fff] [--color-muted:rgb(255_255_255/0.55)] [--color-paper:#0b0b0c] ${leaving ? "pointer-events-none" : ""} ${leaving === "out" ? "animate-[fade_450ms_var(--ease-out)_reverse_both]" : ""}`}>
       <Wall />
@@ -25,7 +28,7 @@ export function Hello({ onSkip, leaving }: { onSkip?: () => void; leaving?: fals
         </div>
         {!leaving && (
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-white/50">
-            <p className="max-w-[36ch]">{!canSignIn ? `Your library stays ${inApp ? "on this computer" : "in this browser"}.` : mustSignIn ? "Your account keeps your library the same on every computer." : "An account keeps your library the same on every computer. It’s optional."}</p>
+            <p className="max-w-[36ch]">{shared && canSignIn ? <><b className="font-semibold text-white">Someone shared a {shared} with you.</b> Sign in and it opens.</> : !canSignIn ? `Your library stays ${inApp ? "on this computer" : "in this browser"}.` : mustSignIn ? "Your account keeps your library the same on every computer." : "A free account plays anything and keeps your library the same on every computer."}</p>
             {onSkip && <button onClick={onSkip} className="shrink-0 font-semibold text-white hover:underline">{canSignIn ? "Not now" : "Continue"}</button>}
           </div>
         )}

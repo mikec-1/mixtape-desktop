@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as choose } from "@tauri-apps/plugin-dialog";
 import { fetch, itunes } from "./http";
 import { collection, credits, details, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
-import { likeAll, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
+import { likeAll, needAccount, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist } from "./deezer";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
@@ -250,6 +250,7 @@ export async function pool<T, R>(items: T[], fn: (x: T) => Promise<R>, each: (do
   return out;
 }
 export async function importPlaylistFile(file: File) {
+  if (needAccount()) return;
   const rows = parsePlaylistCsv(await file.text());
   if (!rows.length) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} has no title and artist columns` });
   return importRows(file.name.replace(/\.[^.]+$/, "") || "Imported Playlist", rows);
@@ -332,6 +333,7 @@ export async function importYouTube(text: string) {
 }
 
 export async function importLink(text: string) {
+  if (needAccount()) return;
   notify({ text: "Reading Link…", sticky: true });
   try {
     const got = await readLink(text);

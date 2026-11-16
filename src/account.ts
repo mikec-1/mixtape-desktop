@@ -586,7 +586,13 @@ export async function exportAll() {
 if (canSignIn && (useAccount.getState().user || Object.keys(localStorage).some((k) => k.startsWith(STORAGE)) || /[?&]code=/.test(location.search) || handingOff())) setTimeout(() => void auth(), 0);
 const openLinked = () => {
   const view = fromLink(location.hash) ?? (inApp ? undefined : fromLink(location.pathname));
-  if (view) open(view), history.replaceState(null, "", "/" + location.search);
+  if (view) open(view), inApp && history.replaceState(null, "", "/" + location.search);
 };
+// On the web the address follows the page, so a shared playlist or a profile can be copied straight from the address bar; any other page is the bare site.
+if (!inApp) useStore.subscribe(({ stack }) => {
+  const v = stack.at(-1), link = v?.name === "shared" ? new URL(sharedLink(v.id)) : v?.name === "profile" ? new URL(profileLink(v.id)) : undefined;
+  const to = (link?.pathname ?? "/") + location.search + (link?.hash ?? "");
+  if (to !== location.pathname + location.search + location.hash) history.replaceState(null, "", to);
+});
 openLinked();
 addEventListener("hashchange", openLinked);

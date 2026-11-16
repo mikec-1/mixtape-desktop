@@ -6035,7 +6035,7 @@ export function QueuePanel() {
   const sizing = (on: boolean) => (setResizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""));
 
   return (
-    <aside aria-label="Queue" style={{ width }} className="relative flex shrink-0 animate-enter flex-col rounded-2xl bg-paper/70">
+    <aside aria-label="Queue" style={{ width }} className="relative flex shrink-0 animate-enter flex-col rounded-2xl bg-(--rail)">
       {/* Drag its left edge to resize, like the sidebar (App.tsx); arrows work too. */}
       <div
         role="separator"

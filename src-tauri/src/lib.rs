@@ -141,10 +141,10 @@ pub fn run() {
             // the config): only the webview's view redraws, so only its inset survives resizes.
             #[cfg(target_os = "macos")]
             let main = main.traffic_light_position(tauri::LogicalPosition::new(15.0, 24.0));
-            // The window itself is glass: Liquid Glass on macOS 26, the Sidebar material before it. The rail, the player
+            // The window itself is glass: clear Liquid Glass on macOS 26, the under-window material before it. The rail, the player
             // and the gaps let the desktop through, blurred; the page card stays solid (index.css, html.mac).
             #[cfg(target_os = "macos")]
-            let main = main.transparent(true).effects(tauri::utils::config::WindowEffectsConfig { effects: vec![tauri::window::Effect::LiquidGlassRegular, tauri::window::Effect::Sidebar], state: Some(tauri::window::EffectState::FollowsWindowActiveState), ..Default::default() });
+            let main = main.transparent(true).effects(tauri::utils::config::WindowEffectsConfig { effects: vec![tauri::window::Effect::LiquidGlassClear, tauri::window::Effect::UnderWindowBackground], state: Some(tauri::window::EffectState::FollowsWindowActiveState), ..Default::default() });
             // Files dropped on the window come to the page with their paths (App.tsx). Windows can't
             // have that and the page's own drag and drop together, so there it keeps the page's. It
             // draws its own title bar buttons too (App.tsx WindowButtons).

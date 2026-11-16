@@ -1299,28 +1299,28 @@ function Radios({ t }: { t: Taste }) {
 
 // The radios Home showed, by their queue key, for their pages. ponytail: kept for this run only; a radio page
 // opened after a restart says to open it from Home again.
-type RadioInfo = { name: string; colour: string; tracks: Track[]; by?: { name: string; id?: string }; start?: boolean };
+type RadioInfo = { name: string; colour: string; tracks: Track[]; by?: { name: string; id?: string } };
 const radios: Record<string, RadioInfo> = {};
-// Opens a radio's page (Home's own, if it showed one by that name). start: the page plays its first set when it comes.
-function tuneIn(name: string, tracks: Track[], by?: { name: string; id?: string }, start?: boolean) {
-  const id = `radio:${name}`, r = (radios[id] ??= { name: `${name} Radio`, colour: GENRE_FUN[name.length % GENRE_FUN.length], tracks, by });
-  r.start = start;
+// Opens a radio's page (Home's own, if it showed one by that name).
+function tuneIn(name: string, tracks: Track[], by?: { name: string; id?: string }) {
+  const id = `radio:${name}`;
+  radios[id] ??= { name: `${name} Radio`, colour: GENRE_FUN[name.length % GENRE_FUN.length], tracks, by };
   open({ name: "radio", id });
   return id;
 }
 
 // A radio's cover, as the Design Language's: an artist's is their photo, placed on them, with "<name> Radio" over a dark
-// fade at the bottom (on Home its name stops short of the corner Play comes up in); one with no photo (trending, a genre, an artist without one) is a made cover in its colour.
-function RadioCover({ r: { name, colour, tracks, by } }: { r: RadioInfo }) {
+// fade at the bottom (on Home its name stops short of the corner Play comes up in); one with no photo (trending, a genre, an artist without one) is a made cover in its colour. Bare (its own page, its name under it): the cover alone.
+function RadioCover({ r: { name, colour, tracks, by }, bare }: { r: RadioInfo; bare?: boolean }) {
   const photo = useAsync(() => (by ? (by.id?.startsWith("UC") ? Promise.resolve(by.id) : artistByName(by.name)).then((id) => (id ? loadArtist(id, by.name).page.then((p) => p.banner) : undefined)) : undefined), [by?.name]).data;
   const x = useAsync(() => (photo ? subjectX(photo) : undefined), [photo]).data;
   return photo ? (
     <div className="@container relative size-full bg-disc text-left text-white">
       <img src={art(photo, 600)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="absolute inset-0 size-full object-cover" />
-      <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 via-45% to-transparent" />
-      <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>
+      {!bare && <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 via-45% to-transparent" />}
+      {!bare && <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>}
     </div>
-  ) : <MixCover m={{ id: `radio-${name}`, name, colour, about: "", tracks: [] }} tracks={tracks} />;
+  ) : <MixCover m={{ id: `radio-${name}`, name: bare ? "" : name, colour, about: "", tracks: [] }} tracks={tracks} />;
 }
 
 // A radio on Home, like a mix: the cover opens its page, the orange button starts it (Pause, once it's playing).
@@ -1354,18 +1354,17 @@ function RadioCard(r: RadioInfo) {
 export function RadioPage({ id }: { id: string }) {
   const r = radios[id], here = useStore((s) => s.source === id && s.index >= 0), queue = useStore((s) => s.queue), index = useStore((s) => s.index);
   const fresh = useAsync(() => (r && !here ? radioList(r.tracks) : Promise.resolve([])), [id, here]).data;
-  useEffect(() => void (r?.start && fresh?.length && ((r.start = false), play(fresh, 0, id, false))), [fresh]);
   const [query, setQuery] = useState(""), q = query.trim(), kept = useMade(id);
   if (!r) return <p className="p-8 text-muted">Open this radio from Home again.</p>;
   const tracks = here ? queue.slice(index) : fresh ?? [], trail = here ? queue.slice(0, index).reverse() : [], all = [...trail.slice().reverse(), ...tracks];
   const find = (list: Track[]) => (q ? list.filter((t) => matches(t, q)) : list), shown = find(tracks), played = find(trail);
-  const who = [...new Set(r.tracks.map((x) => x.artists[0]?.name).filter(Boolean))].slice(0, 3);
+  const who = [...new Map(r.tracks.flatMap((x) => x.artists.slice(0, 1)).map((a) => [a.name, a])).values()].slice(0, 3);
   return (
     <Record
-      cover={<RadioCover r={r} />}
+      cover={<RadioCover r={r} bare />}
       name={r.name}
       title={<h1 className="rec-title">{r.name}</h1>}
-      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Songs like {who.join(", ") || "these"}. It keeps going, and it's new every time you start it.</p>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Songs like {who.length ? <span className="font-semibold text-ink/90 [&_button]:underline [&_button]:decoration-ink/30 [&_button]:underline-offset-2 [&_button:hover]:decoration-current"><Artists list={who} /></span> : "these"}. It keeps going, and it's new every time you start it.</p>}
       who={<ByMixtape />}
       meta={<MadeFor tracks={all} meta={here ? "Playing now" : tracks.length ? undefined : "Tuning in…"} />}
       tracks={tracks}
@@ -2928,7 +2927,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
     <div role="status" className="flex h-[300px] animate-pulse flex-col gap-3 px-3 pt-2"><span className="sr-only">Loading…</span>{[0, 1, 2, 3, 4].map((i) => <div key={i} className="flex items-center gap-3"><div className="size-11 rounded-md bg-disc" /><div className="flex flex-col gap-2"><div className="h-3 w-40 rounded-full bg-white/8" /><div className="h-3 w-24 rounded-full bg-white/5" /></div></div>)}</div>
   ) : (
     <div className={`art-songs ${all ? "open" : ""}`}>
-      <TrackList tracks={data.songs.slice(0, 10)} numbered header={false} noAlbum onPlay={(i) => play(data.songs, i, from)} />
+      <TrackList tracks={data.songs.slice(0, 10)} numbered header={false} onPlay={(i) => play(data.songs, i, from)} />
     </div>
   );
 
@@ -2961,7 +2960,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
               {followed ? <UserCheck size={24} /> : <UserPlus size={24} />} {followed ? "Following" : "Follow"}
             </button>
             <ShuffleButton from={from} icon={24} className={`shrink-0 ${shuffleGhost}`} />
-            <button onClick={() => tuneIn(data.name, data.songs, me, true)} disabled={!data.songs.length} aria-label="Artist Radio" title="Artist Radio" className={ghost}>
+            <button onClick={() => tuneIn(data.name, data.songs, me)} disabled={!data.songs.length} aria-label="Artist Radio" title="Artist Radio" className={ghost}>
               <Radio size={24} />
             </button>
             <MoreButton menu={() => popup([...(followed ? [{ text: useLibrary.getState().pinned.includes(from) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(from) ? PinOff : Pin, action: () => togglePin(from) }] : []), { text: blocked ? "Allow This Artist" : "Don’t Play This Artist", icon: blocked ? CircleCheck : Ban, action: () => toggleBlock(blocked ?? me) }])} />

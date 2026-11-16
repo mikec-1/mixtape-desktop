@@ -743,6 +743,8 @@ const FOUR = "grid grid-cols-4 gap-5 @min-[1200px]:grid-cols-5 @min-[1200px]:[&>
 // Your way in, on one screen: a greeting in the playing song's colour with your week in a line, big doors to
 // what you play from most, your lists as tiles, mixes made from your plays, moods, and new music around yours.
 // Your own parts are read from this computer, so they're there at once and offline; the rest fills in after.
+// Once the row is too narrow for Jump back in (300px) and every card (200px) side by side, Jump back in goes full width and the cards sit in a row under it, rather than squeezing until titles cut off. Indexed by card count; 4 means no Jump back in, where four cards go two by two.
+const STACK = ["", "@max-[580px]:grid-cols-1 @max-[580px]:[&>:first-child]:col-span-full", "@max-[800px]:grid-cols-2 @max-[800px]:[&>:first-child]:col-span-full", "@max-[1020px]:grid-cols-3 @max-[1020px]:[&>:first-child]:col-span-full", "@max-[960px]:grid-cols-2"];
 export function Home() {
   const l = useLibrary(), recents = useRecents();
   const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
@@ -850,7 +852,7 @@ export function Home() {
         </div>
         <NewComputer />
         <div ref={top} className="grid gap-4">
-          {resume || shown.length ? <div style={{ "--cols": !resume ? "repeat(4,minmax(0,1fr))" : shown.length < 3 ? `minmax(0,440px)${" minmax(0,calc((100% - 48px) / 4))".repeat(shown.length)}` : "minmax(0,440px) repeat(3,minmax(0,1fr))" /* a card is a quarter of the row, as in Made for you, and only shares the row's rest with Jump back in when all three are out */, "--narrow": `minmax(240px,1.4fr) repeat(${Math.max(shown.length, 1)},minmax(0,1fr))` /* narrower, everything shrinks together in one row rather than Jump back in going full width; only as many columns as cards, so two don't squeeze into quarters */ } as React.CSSProperties} data-flip className={`grid grid-cols-(--cols) gap-4 ${below ? "order-1" : ""} ${resume ? "@max-4xl:grid-cols-(--narrow)" : ""} @max-xl:grid-cols-2`}>
+          {resume || shown.length ? <div style={{ "--cols": !resume ? "repeat(4,minmax(0,1fr))" : shown.length < 3 ? `minmax(300px,440px)${" minmax(200px,calc((100% - 48px) / 4))".repeat(shown.length)}` : "minmax(300px,440px) repeat(3,minmax(200px,1fr))" /* a card is a quarter of the row, as in Made for you, and only shares the row's rest with Jump back in when all three are out; Jump back in gives way first */ } as React.CSSProperties} data-flip className={`grid grid-cols-(--cols) gap-4 ${below ? "order-1" : ""} ${STACK[resume ? shown.length : 4]} @max-xl:grid-cols-2`}>
             {resume && <Resume items={items} extra={[hideCard("resume", "Jump back in"), ...cardMenu]} hide={() => hideFromHome("door:resume", "Jump back in")} />}
             {shown.map((k) => (
               <div key={k} data-door={k} onContextMenu={(e) => (e.preventDefault(), doorMenu(k))} onPointerDown={grab(k)} onClickCapture={(e) => moved.current && (e.stopPropagation(), (moved.current = false))} className={`door group relative ${drag?.k === k ? "" : "transition-[translate] duration-300 ease-(--ease-out) hover:-translate-y-1"}`}>
@@ -1364,7 +1366,7 @@ export function RadioPage({ id }: { id: string }) {
       cover={<RadioCover r={r} bare />}
       name={r.name}
       title={<h1 className="rec-title">{r.name}</h1>}
-      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Songs like {who.length ? <span className="font-semibold text-ink/90 [&_button]:underline [&_button]:decoration-ink/30 [&_button]:underline-offset-2 [&_button:hover]:decoration-current"><Artists list={who} /></span> : "these"}. It keeps going, and it's new every time you start it.</p>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Songs like {who.length ? <span className="font-semibold text-ink/90 [&_[role=link]]:underline [&_[role=link]]:decoration-ink/30 [&_[role=link]]:underline-offset-2 [&_[role=link]:hover]:decoration-current"><Artists list={who} /></span> : "these"}. It keeps going, and it's new every time you start it.</p>}
       who={<ByMixtape />}
       meta={<MadeFor tracks={all} meta={here ? "Playing now" : tracks.length ? undefined : "Tuning in…"} />}
       tracks={tracks}
@@ -1511,7 +1513,7 @@ function Resume({ items, extra, hide }: { items: Item[]; extra: Entry[]; hide: (
           <img src={art(t.thumb, 200)} alt="" className="size-20 shrink-0 rounded-lg object-cover shadow-[0_10px_24px_-8px_rgb(0_0_0/0.6)] transition-transform duration-300 ease-out group-hover:scale-[1.04] @max-6xl:size-16" />
           <div className="grid min-w-0 flex-1 gap-1">
             <span className="pointer-events-auto flex min-w-0 text-[20px] leading-[1.2] font-extrabold tracking-[-0.02em]"><SongName t={t} /></span>
-            <span className="pointer-events-auto truncate text-[13px] text-on-colour/65 [&_button:hover]:text-on-colour"><Artists list={t.artists} /></span>
+            <span className="pointer-events-auto truncate text-[13px] text-on-colour/65 [&_[role=link]:hover]:text-on-colour"><Artists list={t.artists} /></span>
           </div>
           <button onClick={toggle} aria-label={paused ? "Play" : "Pause"} className="press pointer-events-auto relative grid size-12 shrink-0 place-items-center rounded-full bg-on-colour text-white shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5)] transition-transform duration-200 hover:scale-110">
             {paused ? <Play size={19} className="ml-0.5 fill-current" /> : <Pause size={19} className="fill-current" />}

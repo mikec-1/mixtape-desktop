@@ -691,15 +691,17 @@ const HeadTitle = ({ title, run, open, more = "", big }: TitleProps) =>
   !run ? <h2 className={big ? BIG_TITLE : "text-xl font-bold"}>{title}</h2>
   : open === undefined ? <button onClick={run} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}>{title}<ChevronRight size={big ? 28 : 20} className="text-muted" /></button>
   : <button onClick={run} aria-expanded={open} title={open ? "Show Less" : "Show More"} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}>{title}<ChevronRight size={big ? 28 : 20} className={`text-muted transition-transform duration-200 ${open ? "rotate-90" : ""} ${more}`} /></button>;
-// On Home a shelf folds away to its heading (⌄ beside it, on hover), and stays folded (settings homeFolded, by title).
+// On Home a shelf's one chevron shows or hides the whole shelf (an open one shows everything), and it stays as you left it
+// (settings homeFolded, by title). The title itself opens the full list, where there is one.
 const Foldable = createContext(false);
 const foldShelf = (k: string) => useSettings.setState((s) => ({ homeFolded: s.homeFolded?.includes(k) ? s.homeFolded.filter((x) => x !== k) : [...(s.homeFolded ?? []), k] }));
 function ShelfTitle(p: TitleProps) {
   const on = useContext(Foldable), closed = useSettings((s) => on && !!s.homeFolded?.includes(p.title)), ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => void ref.current?.closest("section")?.toggleAttribute("data-folded", closed), [closed]); // index.css hides the rest of the section
+  const type = p.big ? BIG_TITLE : "text-xl font-bold";
   return !on ? <HeadTitle {...p} /> : (
     <div ref={ref} data-fold className="flex items-center gap-1.5 justify-self-start">
-      <HeadTitle {...p} />
+      {p.run ? <button onClick={p.run} className={`press hover:underline ${type}`}>{p.title}</button> : <h2 className={type}>{p.title}</h2>}
       <button onClick={() => foldShelf(p.title)} aria-expanded={!closed} aria-label={`${closed ? "Show" : "Hide"} ${p.title}`} title={closed ? "Show" : "Hide"} className="fold press grid size-8 place-items-center rounded-full text-muted transition-[opacity,background-color] duration-150 hover:bg-ink/[0.07] hover:text-ink"><ChevronDown size={18} className={`transition-transform duration-200 ease-(--ease-out) ${closed ? "-rotate-90" : ""}`} /></button>
     </div>
   );
@@ -745,7 +747,7 @@ export function Home() {
   const l = useLibrary(), recents = useRecents();
   const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const hidden = useSettings((s) => s.homeHidden);
-  const resume = useStore((s) => !!s.queue[s.index]) && !hidden?.includes("door:resume"), recent = useHistory((s) => s.recent);
+  const queued = useStore((s) => !!s.queue[s.index]), resume = queued && !hidden?.includes("door:resume"), recent = useHistory((s) => s.recent);
   const made = useMixes(), t = made?.taste, handle = useAccount((s) => s.profile?.name?.trim());
   const items = libraryItems(l, recents, "recents", undefined, "", local);
   // The shelf under the cards, like old Mixtape's: the last two playlists or albums, then songs you played till it's two rows of four.
@@ -761,33 +763,75 @@ export function Home() {
     artists: ["Artists", MicVocal, "lime", plural(l.followed.length, "artist"), () => showLibrary("artists")],
     playlists: ["Playlists", ListMusic, "bubblegum", plural(l.playlists.length, "playlist"), () => showLibrary("playlists")],
     ...(local >= 0 && { local: ["On this Mac", HardDrive, "sky", count(local), () => open({ name: "local" })] as [string, LucideIcon, string, string, () => void] }),
-    added: ["Recently Added", ListPlus, "cobalt", "Newest first", () => open({ name: "added" })],
+    added: ["Recently Added", Plus, "cobalt", "Newest first", () => open({ name: "added" })],
     history: ["History", HistoryIcon, "butter", "Everything you’ve played", () => open({ name: "history" })],
   };
   const order = useSettings((s) => s.homeDoors), keys = [...(order ?? []), "liked", "albums", local >= 0 ? "local" : "artists", "history", ...Object.keys(all)].filter((k, i, a) => all[k] && a.indexOf(k) === i);
   const mixes = made?.mixes.filter((m) => !hidden?.includes(mixFrom(m.id))) ?? [];
-  // Cards right-clicked away (Hide Card, homeHidden as door:…) leave a gap rather than letting the next one in.
-  const shown = keys.slice(0, resume ? 3 : 4).filter((k) => !hidden?.includes(`door:${k}`)), dragged = useRef<string>(undefined);
+  // Cards right-clicked away (Hide Card, homeHidden as door:…) leave a gap rather than letting the next one in,
+  // Jump back in's included: its slot stays its own while something's queued. Add Card fills a gap.
+  const slots = keys.slice(0, queued ? 3 : 4), shown = slots.filter((k) => !hidden?.includes(`door:${k}`));
   const setDoors = (list: string[]) => useSettings.setState({ homeDoors: list });
-  // The other cards get a fresh shuffle of the fun palette each time you come Home, never the Jump back in card's colour.
+  // The other cards get a fresh shuffle of the fun palette each time you come Home, one colour per card so hiding,
+  // adding or moving one never repaints the rest; a card that would match the Jump back in card takes a spare.
   const playing = useCoverColour(useStore((s) => s.queue[s.index]));
   const [deal] = useState(() => FUN.map((c) => [Math.random(), c] as const).sort((a, b) => a[0] - b[0]).map(([, c]) => c));
-  const colours = deal.filter((c) => !resume || c !== playing);
-  const hiddenCards = ["resume", ...keys.slice(0, 4)].filter((k) => hidden?.includes(`door:${k}`));
-  const showCards = hiddenCards.length > 0 && { text: "Show Card", icon: Eye, items: hiddenCards.map((k) => ({ text: k === "resume" ? "Jump back in" : all[k][0], action: () => useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((x) => x !== `door:${k}`) })) })) };
+  const base = (k: string) => deal[Object.keys(all).indexOf(k) % deal.length];
+  const colourOf = (k: string) => (base(k) !== playing || !queued ? base(k) : deal.find((c) => c !== playing && !shown.some((x) => base(x) === c)) ?? base(k));
+  const unhide = (...ks: string[]) => useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((x) => !ks.some((k) => x === `door:${k}`)) }));
+  const gaps = [...(queued && !resume ? ["resume"] : []), ...slots.filter((k) => !shown.includes(k))];
+  // A card from past the slots goes into the first empty one.
+  const add = (x: string) => { const into = slots.includes(x) ? x : gaps.find((k) => k !== "resume")!; setDoors(keys.map((y) => (y === into ? x : y === x ? into : y))); unhide(x, into); };
+  const addCard = gaps.length > 0 && { text: "Add Card", icon: Plus, items: [...(gaps.includes("resume") ? [{ text: "Jump back in", action: () => unhide("resume") }] : []), ...(gaps.some((k) => k !== "resume") ? keys.filter((x) => !shown.includes(x)).map((x) => ({ text: all[x][0], action: () => add(x) })) : [])] };
+  // The cards sit above the recent plays, or below them (settings homeCardsBelow).
+  const below = useSettings((s) => !!s.homeCardsBelow), top = useRef<HTMLDivElement>(null);
+  const flip = quick.length + songs.length > 0 && (resume || shown.length > 0) && { text: below ? "Move Cards Above Recents" : "Move Cards Below Recents", icon: below ? ArrowUp : ArrowDown, action: () => useSettings.setState({ homeCardsBelow: !below }) };
+  const cardMenu = [...(addCard ? [addCard] : []), ...(flip ? [flip] : [])];
   const hideCard = (k: string, name: string) => ({ text: "Hide Card", icon: EyeOff, action: () => hideFromHome(`door:${k}`, name) });
-  const doorMenu = (k: string) => popup([hideCard(k, all[k][0]), ...(showCards ? [showCards] : []), { text: "Show Instead", icon: ArrowLeftRight, items: keys.filter((x) => !shown.includes(x)).map((x) => ({ text: all[x][0], action: () => (setDoors(keys.map((y) => (y === k ? x : y === x ? k : y))), useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((h) => h !== `door:${x}`) }))) })) }]);
-  const move = (k: string) => (e: React.DragEvent) => {
-    const from = dragged.current;
-    if (!from) return;
-    e.preventDefault();
-    if (from !== k) setDoors(keys.map((y) => (y === k ? from : y === from ? k : y)));
+  const doorMenu = (k: string) => popup([hideCard(k, all[k][0]), ...cardMenu, { text: "Show Instead", icon: ArrowLeftRight, items: keys.filter((x) => !shown.includes(x)).map((x) => ({ text: all[x][0], action: () => (setDoors(keys.map((y) => (y === k ? x : y === x ? k : y))), unhide(x)) })) }]);
+  // Dragging a card: it lifts off and follows the pointer, a dashed outline holds the slot it would land in, and the
+  // others slide aside (FLIP). Dragged past the middle of the recent plays, the cards move to the other side of them.
+  // Let go, and it settles into the outline.
+  const [drag, setDrag] = useState<{ k: string; x: number; y: number; dx: number; dy: number; w: number; h: number; land?: DOMRect }>();
+  const live = useRef({ keys, below }), moved = useRef(false), recentsEl = useRef<HTMLUListElement>(null), flipFrom = useRef<Map<Element, DOMRect>>(undefined);
+  live.current = { keys, below };
+  const snap = (sel: string) => (flipFrom.current = new Map([...document.querySelectorAll(sel)].map((el) => [el, el.getBoundingClientRect()])));
+  useLayoutEffect(() => {
+    const m = flipFrom.current;
+    flipFrom.current = undefined;
+    m?.forEach((r, el) => { const n = el.getBoundingClientRect(), dx = r.left - n.left, dy = r.top - n.top; if (el.isConnected && (dx || dy)) el.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { id: "flip", duration: 300, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }); });
+  });
+  const grab = (k: string) => (e: React.PointerEvent<HTMLElement>) => {
+    moved.current = false;
+    if (e.button || (e.target as Element).closest('[aria-label="Hide Card"]')) return;
+    const r = e.currentTarget.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+    const go = (ev: PointerEvent) => {
+      if (!moved.current && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      moved.current = true;
+      document.documentElement.classList.add("dragging");
+      setDrag({ k, x: ev.clientX, y: ev.clientY, dx: x0 - r.left, dy: y0 - r.top, w: r.width, h: r.height });
+      const { keys: ks, below: b } = live.current, still = (n: Element) => !n.getAnimations().some((a) => a.id === "flip"); // a card still sliding aside doesn't count yet
+      const over = document.elementsFromPoint(ev.clientX, ev.clientY).find((n) => n.hasAttribute("data-door") && still(n))?.getAttribute("data-door");
+      if (over && over !== k) return (snap("[data-door]"), setDoors([...ks.slice(0, ks.indexOf(over)).filter((x) => x !== k), ...(ks.indexOf(over) > ks.indexOf(k) ? [over, k] : [k, over]), ...ks.slice(ks.indexOf(over) + 1).filter((x) => x !== k)]));
+      const rec = recentsEl.current?.getBoundingClientRect();
+      if (rec && still(recentsEl.current!) && (ev.clientY > rec.top + rec.height / 2) !== b) (snap("[data-flip]"), useSettings.setState({ homeCardsBelow: !b }));
+    };
+    const end = () => {
+      removeEventListener("pointermove", go), removeEventListener("pointerup", end), removeEventListener("pointercancel", end);
+      if (!moved.current) return;
+      document.documentElement.classList.remove("dragging");
+      const land = document.querySelector(`[data-door="${k}"]`)?.getBoundingClientRect();
+      setDrag((d) => d && land && { ...d, land });
+      setTimeout(() => setDrag(undefined), 280);
+    };
+    addEventListener("pointermove", go), addEventListener("pointerup", end), addEventListener("pointercancel", end);
   };
+  const face = (k: string) => { const [name, Icon, , sub] = all[k]; return <><Icon size={28} data-move={k} /><span className="grid gap-1"><span className="text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span><span className="text-[13px] font-semibold opacity-70">{sub}</span></span></>; };
   return (
     <div className="animate-enter relative">
       <div aria-hidden className="home-glow" />
       <Foldable.Provider value>
-      <div className="relative grid gap-14 px-8 pt-14 pb-8">
+      <div onContextMenu={(e) => { if (!e.defaultPrevented && cardMenu.length && top.current && e.clientY < (top.current.nextElementSibling ?? top.current).getBoundingClientRect()[top.current.nextElementSibling ? "top" : "bottom"]) (e.preventDefault(), popup(cardMenu)); }} className="relative grid gap-14 px-8 pt-14 pb-8">
         <div className="grid gap-3">
           <h1 className="text-display text-[clamp(56px,8cqw,80px)]! text-balance">{greeting()}{handle && <>, <span className="whitespace-nowrap">{handle}</span></>}</h1>
           {/* A short week (under five plays) says only how it began; a real one counts it up. */}
@@ -805,21 +849,20 @@ export function Home() {
           )}
         </div>
         <NewComputer />
-        <div className="grid gap-4">
-          {resume || shown.length ? <div style={{ "--cols": [resume && "minmax(0,440px)", shown.length && `repeat(${shown.length},minmax(0,1fr))`].filter(Boolean).join(" ") } as React.CSSProperties} className={`grid grid-cols-(--cols) gap-4 ${resume ? "@max-4xl:grid-cols-3" : "@max-4xl:grid-cols-2"}`}>
-            {resume && <Resume items={items} extra={[hideCard("resume", "Jump back in"), ...(showCards ? [showCards] : [])]} />}
-            {shown.map((k, i) => [k, ...all[k], colours[i % colours.length]] as const).map(([k, name, Icon, , sub, run, colour]) => (
-              <button key={k} onClick={run} onContextMenu={(e) => (e.preventDefault(), doorMenu(k))} draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), (dragged.current = k))} onDragOver={move(k)} onDrop={(e) => e.preventDefault()} onDragEnd={() => (dragged.current = undefined)} style={{ background: `var(--color-${colour})` }} className="press grid h-48 content-between rounded-2xl p-5 text-left text-on-colour hover:brightness-[1.03]">
-                <Icon size={28} />
-                <span className="grid gap-1">
-                  <span className="text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span>
-                  <span className="text-[13px] font-semibold opacity-70">{sub}</span>
-                </span>
-              </button>
+        <div ref={top} className="grid gap-4">
+          {resume || shown.length ? <div style={{ "--cols": !resume ? "repeat(4,minmax(0,1fr))" : shown.length < 3 ? `minmax(0,440px)${" minmax(0,calc((100% - 48px) / 4))".repeat(shown.length)}` : "minmax(0,440px) repeat(3,minmax(0,1fr))" /* a card is a quarter of the row, as in Made for you, and only shares the row's rest with Jump back in when all three are out */, "--narrow": "minmax(240px,1.4fr) repeat(3,minmax(0,1fr))" /* narrower, everything shrinks together in one row rather than Jump back in going full width */ } as React.CSSProperties} data-flip className={`grid grid-cols-(--cols) gap-4 ${below ? "order-1" : ""} ${resume ? "@max-4xl:grid-cols-(--narrow)" : ""} @max-xl:grid-cols-2`}>
+            {resume && <Resume items={items} extra={[hideCard("resume", "Jump back in"), ...cardMenu]} hide={() => hideFromHome("door:resume", "Jump back in")} />}
+            {shown.map((k) => (
+              <div key={k} data-door={k} onContextMenu={(e) => (e.preventDefault(), doorMenu(k))} onPointerDown={grab(k)} onClickCapture={(e) => moved.current && (e.stopPropagation(), (moved.current = false))} className={`door group relative ${drag?.k === k ? "" : "transition-[translate] duration-300 ease-(--ease-out) hover:-translate-y-1"}`}>
+                {drag?.k === k ? <div className="h-48 rounded-2xl border-2 border-dashed border-ink/25 bg-ink/[0.04]" /> : <>
+                  <button onClick={all[k][4]} style={{ background: `var(--color-${colourOf(k)})` }} className="press grid h-48 w-full content-between rounded-2xl p-5 text-left text-on-colour transition-[box-shadow] duration-300 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">{face(k)}</button>
+                  <Unpin onClick={() => hideFromHome(`door:${k}`, all[k][0])} />
+                </>}
+              </div>
             ))}
-          </div> : hiddenCards.length > 0 && <button onClick={() => useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((x) => !x.startsWith("door:")) }))} className="justify-self-start text-[13px] font-semibold text-muted hover:text-ink">Show Hidden Cards</button>}
+          </div> : null}
           {quick.length + songs.length > 0 && (
-            <ul className="grid grid-cols-4 gap-2 @max-4xl:grid-cols-2">
+            <ul ref={recentsEl} data-flip className="grid grid-cols-4 gap-2 @max-4xl:grid-cols-2">
               {songs.map((x) => (
                 <li key={x.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [offShelf(x.id, x.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
                   <button onClick={() => play([x], 0)} aria-label={`Play ${x.title}`} className="hit" />
@@ -875,6 +918,7 @@ export function Home() {
         <Stats />
         <Genres title="Browse All" />
       </div>
+      {drag && createPortal(<div style={{ left: drag.land?.left ?? drag.x - drag.dx, top: drag.land?.top ?? drag.y - drag.dy, width: drag.w, height: drag.h, background: `var(--color-${colourOf(drag.k)})` }} className={`door-ghost pointer-events-none fixed z-50 grid content-between rounded-2xl p-5 text-on-colour ${drag.land ? "landing" : ""}`}>{face(drag.k)}</div>, document.body)}
       </Foldable.Provider>
     </div>
   );
@@ -1096,10 +1140,10 @@ export function MixPage({ id }: { id: string }) {
 // A shelf that fills one row and shows the rest in place with its heading's ›, only where there's more than a row.
 // big: FOUR's bigger cards; lead: a display heading too.
 function Shelf({ title, count, big, lead, children }: { title: string; count: number; big?: boolean; lead?: boolean; children: (grid: string) => ReactNode }) {
-  const [more, setMore] = useState(false), [narrow, mid, wide] = big ? [3, 4, 5] : [4, 6, 8];
+  const [asked, setMore] = useState(false), home = useContext(Foldable), more = home || asked, [narrow, mid, wide] = big ? [3, 4, 5] : [4, 6, 8]; // Home's shelves show everything
   return (
     <section className={`grid ${lead ? "gap-5" : big ? "gap-4" : "gap-3"}`}>
-      <ShelfTitle title={title} big={lead} {...(count > narrow && { run: () => setMore(!more), open: more, more: `${count <= mid ? "@min-[760px]:@max-[1200px]:hidden" : ""} ${count <= wide ? "@min-[1200px]:hidden" : ""}` })} />
+      <ShelfTitle title={title} big={lead} {...(count > narrow && !home && { run: () => setMore(!more), open: more, more: `${count <= mid ? "@min-[760px]:@max-[1200px]:hidden" : ""} ${count <= wide ? "@min-[1200px]:hidden" : ""}` })} />
       {children(more ? (big ? FOUR_ALL : ALL) : big ? FOUR : SIX)}
     </section>
   );
@@ -1443,20 +1487,26 @@ const coverColour = (t: Track) => {
   return nearest.get(src)!;
 };
 const useCoverColour = (t?: Track) => useAsync(() => (t ? coverColour(t) : undefined), [t?.thumb]).data ?? (t ? FUN[funAt(t.id)] : undefined);
-function Resume({ items, extra }: { items: Item[]; extra: Entry[] }) {
+// The ✕ a Home card shows on hover: a bare mark, so it never sits as a second filled shape beside Play.
+const Unpin = ({ onClick }: { onClick: () => void }) => (
+  <button onClick={onClick} aria-label="Hide Card" className="absolute top-3 right-3 grid size-7 place-items-center rounded-full text-on-colour opacity-0 transition-[opacity,background-color] duration-150 group-hover:opacity-60 hover:bg-on-colour/10 hover:opacity-100! focus-visible:opacity-100"><X size={16} strokeWidth={2.4} /></button>
+);
+
+function Resume({ items, extra, hide }: { items: Item[]; extra: Entry[]; hide: () => void }) {
   const queue = useStore((s) => s.queue), index = useStore((s) => s.index), source = useStore((s) => s.source);
   const { time, paused } = useAudio();
   const t = queue[index], colour = useCoverColour(t), item = items.find((i) => i.key === source), from = item?.title ?? sourceName(source, queue, useLibrary.getState());
   const left = Math.max(0, queue.slice(index).reduce((n, x) => n + secs(x.duration), 0) - time), next = queue[index + 1];
   const done = Math.min(1, (index + Math.min(1, time / (secs(t.duration) || 1))) / queue.length);
   return (
-    <div onContextMenu={(e) => (e.preventDefault(), item ? itemMenu(item, extra) : popup(extra))} style={{ background: `var(--color-${colour})` }} className="group relative isolate h-48 min-w-0 overflow-hidden rounded-2xl text-on-colour transition-[background] duration-500 @max-4xl:col-span-full">
+    <div onContextMenu={(e) => (e.preventDefault(), item ? itemMenu(item, extra) : popup(extra))} style={{ background: `var(--color-${colour})` }} className="group relative isolate h-48 min-w-0 overflow-hidden rounded-2xl text-on-colour transition-[background,translate,box-shadow] duration-500 [transition-duration:500ms,300ms,300ms] ease-(--ease-out) hover:-translate-y-1 hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)] @max-xl:col-span-full">
       <div className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(100deg,rgb(255_255_255/0.18),transparent_60%)] transition-opacity duration-200 group-hover:opacity-0" />
       <button onClick={() => useSettings.setState({ queue: true })} aria-label="Open Queue" className="hit" />
+      <Unpin onClick={hide} />
       <div className="pointer-events-none grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-3 p-5">
         <div className="flex items-baseline justify-between gap-3 text-[11px] font-semibold text-on-colour/65">
           <span className="truncate">Jump back in{from && <> · <span className="text-on-colour">{from}</span></>}</span>
-          {queue.length > 1 && <span className="shrink-0 tabular-nums">Song {index + 1} of {queue.length}</span>}
+          {queue.length > 1 && <span className="shrink-0 tabular-nums transition-opacity group-hover:opacity-0">Song {index + 1} of {queue.length}</span>}
         </div>
         <div className="flex min-w-0 items-center gap-4">
           <img src={art(t.thumb, 200)} alt="" className="size-20 shrink-0 rounded-lg object-cover shadow-[0_10px_24px_-8px_rgb(0_0_0/0.6)] transition-transform duration-300 ease-out group-hover:scale-[1.04] @max-6xl:size-16" />

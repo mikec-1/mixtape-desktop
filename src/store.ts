@@ -1133,6 +1133,8 @@ useSettings.subscribe((s, was) => {
 });
 const applySettings = (s: Settings, was?: Settings) => {
   document.documentElement.dataset.theme = s.theme; // index.css: color-scheme picks every token's light or dark value
+  // The Mac's glass window (and its menus) follow your theme too, not just the system's.
+  if (s.theme !== was?.theme && document.documentElement.classList.contains("mac")) void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().setTheme(s.theme === "system" ? null : s.theme));
   document.documentElement.dataset.motion = s.reduceMotion ? "reduce" : ""; // index.css, like the system's Reduce Motion
   if (s.zoom !== was?.zoom && "__TAURI_INTERNALS__" in window) void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) => getCurrentWebview().setZoom(s.zoom));
   if (s.artworkAccent !== was?.artworkAccent) setAccent(accentSrc);

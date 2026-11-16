@@ -22,6 +22,7 @@ try {
   else if (label === "mini") Root = (await import("./mini")).default;
   else if (label === "bar") Root = (await import("./bar")).default;
   else {
+    if (label !== false && /Mac/.test(navigator.userAgent)) document.documentElement.classList.add("mac"); // the glass window (index.css), set before the store reads it
     Root = (await import("./App")).default;
     if (label !== false) void import("./startup").catch(console.error); // never holds the window up
     if (label !== false && /Mac/.test(navigator.userAgent)) void import("./menubar").catch(console.error);

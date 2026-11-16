@@ -92,6 +92,19 @@
   transition: --accent-raw 0.5s ease;
   --glass: light-dark(rgb(255 255 255 / 0.55), rgb(38 38 42 / 0.6));
   --glass-edge: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.1));
+  --rail: color-mix(in oklab, var(--color-paper) 70%, transparent); /* the sidebar */
+  --chrome: var(--color-paper); /* the player bar */
+}
+/* The Mac window is Liquid Glass (lib.rs): the sidebar, the player and the gaps between the cards turn to tinted
+   glass over the desktop. The page and the queue stay solid paper. Reduce Transparency keeps the solid look. */
+@media not (prefers-reduced-transparency: reduce) {
+  html.mac {
+    --rail: light-dark(rgb(255 255 255 / 0.45), rgb(255 255 255 / 0.05));
+    --chrome: var(--rail);
+    & body {
+      background: transparent;
+    }
+  }
 }
 
 /* Frosted material for things that float on artwork (the About card, overlay buttons). */

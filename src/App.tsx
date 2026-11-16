@@ -350,7 +350,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     </button>
   );
   return (
-    <nav inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-2xl bg-paper/70 px-2.5 pt-3 pb-2.5 ${dragging ? "" : "transition-[width] duration-300 ease-drawer"}`}>
+    <nav inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-2xl bg-(--rail) px-2.5 pt-3 pb-2.5 ${dragging ? "" : "transition-[width] duration-300 ease-drawer"}`}>
       {/* The traffic lights' row (lib.rs puts them here); the wordmark sits at its end while the sidebar's open.
           Every row keeps the closed rail's place when it opens, and only gains its name. */}
       <div data-tauri-drag-region className={`flex h-7 shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>
@@ -481,7 +481,7 @@ function PlayerBar() {
   return (
     <div data-player className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-2xl ${open ? "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]" : ""}`}>
       {/* Over the sheet the card turns to a faint glass box, so it never vanishes or leaves a cream rim. */}
-      <div className={`absolute inset-0 -z-20 rounded-2xl transition-[background-color,box-shadow] duration-300 ease-out ${open ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-paper"}`} />
+      <div className={`absolute inset-0 -z-20 rounded-2xl transition-[background-color,box-shadow] duration-300 ease-out ${open ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-(--chrome)"}`} />
       {/* The artwork's colour washes the bar, strongest behind the artwork. */}
       <div className="absolute inset-0 -z-10 bg-linear-to-r from-accent/30 via-accent/12 to-accent/5 transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0 }} />
       {/* And fills it as the song plays: the artwork's colour follows the song, under a lighter trail running ahead at twice the speed. */}

@@ -8,6 +8,7 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 import { art, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, type Album, type Artist, type Quality, type Track } from "./yt";
 import { findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
+import { inApp } from "./http";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
 
 export type Root = "home" | "browse" | "search" | "library" | "settings";
@@ -526,6 +527,8 @@ export const useOnline = () => useSyncExternalStore(onlineChange, () => navigato
 // Two players, so the next track can buffer under this one (gapless) and fade in over it (crossfade).
 // audio is whichever is playing now; the other is idle, buffering, or fading out.
 const players = [new Audio(), new Audio()];
+// On the web the song streams from another site; without CORS mode the equalizer's Web Audio would get silence.
+if (!inApp) for (const p of players) p.crossOrigin = "anonymous";
 export let audio = players[0];
 const other = () => (audio === players[0] ? players[1] : players[0]);
 

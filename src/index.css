@@ -630,7 +630,7 @@ img[src=""] {
 }
 
 /* Album and playlist pages (views.tsx Record): the record on the left (cover, name, who, the controls), the songs
-   on the right. Albums and YouTube Music playlists add a cover-colour glow. On a narrow page the record folds into a header above the songs. */
+   on the right. Albums and YouTube Music playlists add a cover-colour glow. On a narrow page (under 760, so it stays beside the songs with the queue open) the record folds into a header above them. */
 .rec { position: relative; }
 .rec-grid { display: grid; grid-template-columns: var(--kw, clamp(240px, 26cqi, 320px)) minmax(0, 1fr); gap: clamp(40px, 5cqi, 80px); padding: 72px clamp(24px, 4cqi, 48px) 0; }
 /* The cover column is as tall as the songs or the visible page, whichever is shorter, with the cover centred
@@ -648,7 +648,7 @@ img[src=""] {
 .rec-songs { position: relative; z-index: 1; align-self: start; min-width: 0; }
 /* The tools sit in the top row, so they stop short of your picture there (16px in, 40px wide, then an 8px gap); on a narrow page they sit lower, by the list's edge. */
 .rec-tools { position: relative; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 4px; height: 44px; margin-top: -44px; padding-right: calc(64px - clamp(24px, 4cqi, 48px)); }
-@container (max-width: 1000px) {
+@container (max-width: 760px) {
   .rec-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 56px; }
   .rec-tools { padding-right: 0; }
   .rec-col { position: static; display: block; height: auto; }

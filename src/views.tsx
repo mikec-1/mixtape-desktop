@@ -6286,7 +6286,8 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
   // list of thousands scrolls smoothly; the rest is empty space as tall as they'd be. rowH: a row's height,
   // measured. Songs on screen without a cover get theirs first.
   const [[start, stop], setShown] = useState([0, 60]);
-  // slim: the page is under 760 wide, so the Album column gives its room to the title (as Spotify's does).
+  // slim: the list is under 680 wide (a narrow page, or songs beside the cover with the queue open), so the Album
+  // column gives its room to the title (as Spotify's does).
   const [slim, setSlim] = useState(false);
   const rowH = useRef(48);
   const now = useRef(tracks);
@@ -6296,7 +6297,7 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
     if (!page) return setShown([0, Infinity]);
     const update = () => {
       rowH.current = list.current?.querySelector("li")?.getBoundingClientRect().height || rowH.current;
-      setSlim(page.clientWidth < 760);
+      setSlim(list.current!.clientWidth < 680);
       const top = list.current!.getBoundingClientRect().top - page.getBoundingClientRect().top;
       const first = Math.max(0, Math.floor(-top / rowH.current)), last = Math.max(0, Math.ceil((page.clientHeight - top) / rowH.current));
       coversFor(now.current.slice(first, last), true);

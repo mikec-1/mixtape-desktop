@@ -5177,7 +5177,7 @@ function Slide({ icon: Icon, label, value, min, max, show, onChange }: { icon: L
 const SPEEDS = ["0.5", "0.75", "1", "1.25", "1.5", "1.75", "2"];
 
 function Playback() {
-  const { crossfade, autoplay, resumeQueue, pauseOnDevice, speed } = useSettings();
+  const { crossfade, autoplay, resumeQueue, pauseOnDevice, dropQueued, speed } = useSettings();
   const set = useSettings.setState;
   return (
     <>
@@ -5188,6 +5188,7 @@ function Playback() {
       <Group title="Queue">
         <Toggle icon={Endless} label="Autoplay" detail="When the queue runs out, keep going with songs like the ones you were playing" on={autoplay} onChange={(autoplay) => set({ autoplay })} />
         <Toggle icon={ListRestart} label="Resume Your Queue" detail="Mixtape opens with your last queue, paused where you left it" on={resumeQueue} onChange={(resumeQueue) => set({ resumeQueue })} />
+        <Toggle icon={ListX} label="Remove Queued Songs Once Played" detail="Songs you queue leave the queue after they play, so Back skips them" on={dropQueued} onChange={(dropQueued) => set({ dropQueued })} />
       </Group>
       <Group title="Devices">
         <Toggle icon={Headphones} label="Pause When Headphones Disconnect" detail="Pauses when an audio device is plugged in or out" on={pauseOnDevice} onChange={(pauseOnDevice) => set({ pauseOnDevice })} />

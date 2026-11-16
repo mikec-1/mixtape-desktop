@@ -44,6 +44,7 @@ type State = {
   update?: { version: string; notes?: string; run?: () => void; done?: true }; // a new version, at the top of the window (update.ts); no run while it downloads, done once it went in (What's New)
   more?: "finding" | "none"; // Autoplay looking for similar songs, or finding none
   held?: Track; // the song the player bar keeps showing while a new list's first song loads (Mixtape §8)
+  queuedNow?: true; // the song playing is one you queued, for Remove Queued Songs Once Played
   heard?: string[]; // songs this queue has actually played, so the Queue's Played leaves out the list's songs you started after
   passed?: Track[]; // songs this queue skipped because they aren't available, for the strip's View
 };
@@ -702,7 +703,7 @@ export function play(queue: Track[], index: number, from?: string, shuffle = fro
   if (from) touch(from);
   const original = shuffle ? queue : undefined;
   if (original) (queue = [queue[index], ...shuffled(queue.filter((_, i) => i !== index))]), (index = 0);
-  set({ queue, original, shuffle, added: 0, source: from, radio: from?.startsWith("radio:") || undefined, more: undefined, passed: undefined, heard: [], held: get().queue[get().index] });
+  set({ queue, original, shuffle, added: 0, queuedNow: undefined, source: from, radio: from?.startsWith("radio:") || undefined, more: undefined, passed: undefined, heard: [], held: get().queue[get().index] });
   const loading = load(index); // sets index before its first await, which recommend() reads
   if (get().shuffle === "smart") void recommend();
   return loading;
@@ -756,7 +757,12 @@ async function load(index: number, start = 0, fade = 0) {
   void original([track]);
   void checkNames(track.artists.map((a) => a.name));
   // Skipping forward uses up the tracks you queued; going back leaves them to the old order. ponytail: added resets.
-  set((s) => ({ index, added: index > s.index ? Math.max(0, s.added - (index - s.index)) : 0, loading: true, error: "", heard: s.heard?.includes(track.id) ? s.heard : [...(s.heard ?? []), track.id] }));
+  // With Remove Queued Songs Once Played on, moving on from a song you queued takes it out, as in Spotify.
+  set((s) => {
+    const drop = index > s.index && s.queuedNow && useSettings.getState().dropQueued && s.queue[s.index];
+    return { queue: drop ? s.queue.filter((_, i) => i !== s.index) : s.queue, index: drop ? index - 1 : index, queuedNow: index > s.index && index - s.index <= s.added ? true : undefined, added: index > s.index ? Math.max(0, s.added - (index - s.index)) : 0, loading: true, error: "", heard: s.heard?.includes(track.id) ? s.heard : [...(s.heard ?? []), track.id] };
+  });
+  index = get().index;
   const old = audio;
   const buffered = ready?.id === track.id && !start;
   start ||= lead(track); // a song heard before starts where its sound does
@@ -1092,7 +1098,7 @@ type Settings = {
   menuBar: "off" | "icon" | "song" | "lyrics"; // the menu bar (tray) player, and what shows beside its icon (Mac only)
   menuBarFor: string[]; // the accounts that turned it on; it only shows while one of them is signed in
   listenBrainzToken: string; lastfmSessionKey: string; lastfmUsername: string; discordRpc: boolean;
-  resumeQueue: boolean; pauseOnDevice: boolean; // Settings → Playback
+  resumeQueue: boolean; pauseOnDevice: boolean; dropQueued: boolean; // Settings → Playback
   autoUpdate: boolean; // Settings → About: small updates install as you quit (update.ts)
   crashReports: boolean; // Settings → Privacy: off until you turn it on (crash.ts)
   speed: number; // Settings → Playback, 0.5× to 2×
@@ -1118,7 +1124,7 @@ export const useSettings = create<Settings>()(
       autoplay: true, reduceMotion: false, zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
-      resumeQueue: true, pauseOnDevice: true, autoUpdate: true, crashReports: false, speed: 1, vinyl: false,
+      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, speed: 1, vinyl: false,
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
     { name: "settings", version: 2, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), eq: EQ_BANDS.map(() => 0), eqOn: false }) },

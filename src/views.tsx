@@ -711,7 +711,7 @@ const hideFromHome = (key: string, name: string) => (useSettings.setState((s) =>
 // The logo's six bars: the wordmark's mark.
 // Loading, wherever there's nowhere better to show it: the logo's bars breathing in grey, after 300ms (index.css .loader).
 // The playing list's or song's bars: the menu bar's, following the music (store.ts follower), all moved together
-// 30 times a second. Paused, they settle back into the still logo.
+// 30 times a second. Paused, or with Reduce Motion, they settle back into the still logo.
 const eqs = new Set<HTMLSpanElement>(), follow = follower(), sixteen = bars(16);
 let eqTimer: ReturnType<typeof setInterval> | undefined, eqMoving = false;
 const eqTick = () => {
@@ -720,9 +720,9 @@ const eqTick = () => {
   if (still || !eqs.size) (clearInterval(eqTimer), (eqTimer = undefined));
 };
 export function Eq({ paused }: { paused: boolean }) {
-  const ref = useRef<HTMLSpanElement>(null);
+  const ref = useRef<HTMLSpanElement>(null), still = useSettings((s) => s.reduceMotion) || matchMedia("(prefers-reduced-motion: reduce)").matches;
   useLayoutEffect(() => { const el = ref.current!; eqs.add(el); return () => void eqs.delete(el); }, []);
-  useEffect(() => void ((eqMoving = !paused), eqTimer ?? (eqTimer = setInterval(eqTick, 1000 / 30))), [paused]);
+  useEffect(() => void ((eqMoving = !paused && !still), eqTimer ?? (eqTimer = setInterval(eqTick, 1000 / 30))), [paused, still]);
   return <span ref={ref} role="img" aria-label={paused ? "Paused" : "Playing"} className="eq">{eqBars(16)}</span>;
 }
 

@@ -137,8 +137,8 @@ async function makeTray(player: boolean) {
     else if (!nap && !napping) nap = setTimeout(() => ((napping = true), (nap = undefined), (state = { ...state, key: "" }), update()), 5 * 60_000);
     const text = napping ? "" : title();
     if (text !== said) void made.setTitle((said = text) && ` ${text}`);
-    // Bars while playing, settling into the logo when not.
-    moving = isMac && !state.paused && !useSettings.getState().reduceMotion;
+    // Bars while playing, settling into the logo when not; still with Reduce Motion, like the playing bars in lists.
+    moving = isMac && !state.paused && !useSettings.getState().reduceMotion && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (moving && !dance) dance = setInterval(beat, 1000 / 30);
     if (state.key === was.key) return;
     void menu(state).then(async (m) => (await made.setMenu(m), void shown.close(), (shown = m)));

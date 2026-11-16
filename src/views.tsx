@@ -390,15 +390,15 @@ function MenuList({ items: all, close, at }: { items: Entry[]; close: () => void
   }, [at]);
   const long = at && !items.some((e) => e.items), fit = at?.[3]; // a submenu would be cut off by scrolling; a picker's menu is as wide as its button
   return (
-    <div ref={box} role="menu" data-menu={at ? "" : undefined} style={fit ? { minWidth: fit } : undefined} className={`${at ? "fixed animate-menu" : "absolute -top-1.5 left-full ml-1.5"} ${long ? "max-h-[min(26rem,calc(100vh-8px))] overflow-y-auto" : ""} ${fit ? "" : "min-w-40"} rounded-2xl bg-paper p-1.5 text-sm text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10`}>
+    <div ref={box} role="menu" data-menu={at ? "" : undefined} style={fit ? { minWidth: fit } : undefined} className={`${at ? "fixed animate-menu" : "absolute -top-1.5 left-full ml-1.5"} ${long ? "max-h-[min(26rem,calc(100vh-8px))] overflow-y-auto" : ""} ${fit ? "" : "min-w-40"} rounded-[11px] bg-paper p-1.5 text-sm text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10`}>
       {items.map((e, i) => {
         if (e.item === "Separator") return <div key={i} className="mx-2.5 my-1.5 h-px bg-ink/10" />;
         // A header can be a row too (who you are, opening your profile).
-        if (e.item === "Header") return e.action ? <div key={i}><button role="menuitem" onClick={() => (close(), (e.action as () => void)())} className="w-full rounded-lg px-2.5 py-2 text-left outline-none hover:bg-ink/[0.07] focus-visible:bg-ink/[0.07]">{e.node as ReactNode}</button></div> : <div key={i} className="px-2.5 pt-2 pb-1.5">{e.node as ReactNode}</div>;
+        if (e.item === "Header") return e.action ? <div key={i}><button role="menuitem" onClick={() => (close(), (e.action as () => void)())} className="w-full rounded-[5px] px-2.5 py-2 text-left outline-none hover:bg-ink/[0.07] focus-visible:bg-ink/[0.07]">{e.node as ReactNode}</button></div> : <div key={i} className="px-2.5 pt-2 pb-1.5">{e.node as ReactNode}</div>;
         const Icon = e.checked ? Check : e.icon, off = e.enabled === false, bad = e.icon === Trash2; // a delete reads red
         return (
           <div key={i} className="relative" onMouseEnter={() => setOpen(i)}>
-            <button role="menuitem" aria-checked={e.checked as boolean | undefined} disabled={off} onClick={() => (e.items ? setOpen(i) : (close(), (e.action as (() => void) | undefined)?.()))} className={`flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-left outline-none focus-visible:bg-ink/[0.07] enabled:hover:bg-ink/[0.07] disabled:opacity-40 ${bad ? "text-tomato-ink" : ""}`}>
+            <button role="menuitem" aria-checked={e.checked as boolean | undefined} disabled={off} onClick={() => (e.items ? setOpen(i) : (close(), (e.action as (() => void) | undefined)?.()))} className={`flex h-9 w-full items-center gap-3 rounded-[5px] px-2.5 text-left outline-none focus-visible:bg-ink/[0.07] enabled:hover:bg-ink/[0.07] disabled:opacity-40 ${bad ? "text-tomato-ink" : ""}`}>
               {Icon ? <Icon size={16} className={`shrink-0 ${bad ? "" : "text-muted"}`} /> : <span className="w-4 shrink-0" />}
               <span className="flex-1 truncate">{e.text as string}</span>
               {e.items && <ChevronRight size={14} className="text-muted" />}
@@ -3834,11 +3834,12 @@ const closeDialog = () => useStore.setState({ dialog: undefined });
 const hint = "flex items-center font-sans";
 function Warning({ d }: { d: Extract<Dialog, { kind: "warn" }> }) {
   return (
-    // The question and its keys on the left, the cover of what's going on its own on the right.
-    <Modal label={d.title} onClose={closeDialog} className="w-[460px] !flex-row items-center gap-5 p-5">
-      <div className="flex min-w-0 flex-1 flex-col self-stretch">
+    // The question and its keys on the left, the cover of what's going on its own on the right. The question and
+    // the keys set its width (240 to 460), and the explanation wraps to it, filling each line, rather than widening it.
+    <Modal label={d.title} onClose={closeDialog} className="max-w-[460px] !flex-row items-center gap-5 p-5">
+      <div className="flex min-w-[240px] flex-1 flex-col self-stretch">
         <p className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">{d.title}</p>
-        {d.text && <p className="mt-1 text-[13px] leading-normal text-muted text-pretty">{d.text}</p>}
+        {d.text && <p className="mt-1 w-0 min-w-full text-[13px] leading-normal text-muted">{d.text}</p>}
         <div className="mt-auto flex gap-2 pt-5">
           <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold ring-1 ring-ink/15 transition-colors ring-inset hover:bg-ink/[0.05]">Cancel<kbd className={`${hint} text-[11px] font-semibold text-muted`}>esc</kbd></button>
           <button autoFocus onClick={() => (meantIt(), closeDialog(), d.then())} className="press flex h-9 items-center gap-2 rounded-lg bg-tomato px-4 text-[13px] font-semibold text-white outline-offset-2 transition-[filter] hover:brightness-110">{d.yes}<kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
@@ -4785,7 +4786,7 @@ const toAccount = () => (go("settings", true), useStore.setState({ pane: "accoun
 // Your picture at the top right of every page, as Spotify's: your profile, account, Settings and signing out.
 export function ProfileButton() {
   const profile = useAccount((s) => s.profile), me = useAccount((s) => s.user?.id);
-  const email = useAccount((s) => s.user?.email);
+  const email = useAccount((s) => s.user?.email), priv = usePrivate((s) => s.on);
   // Who you are on top, opening your profile (your @, or your email until you pick one), then your pages, then Sign Out on its own, each group set apart by a line.
   const who = (
     <div className="flex max-w-56 items-center gap-3">
@@ -4797,10 +4798,22 @@ export function ProfileButton() {
     </div>
   );
   const line = { item: "Separator" as const };
-  const menu = (e: React.MouseEvent<HTMLElement>) => pick(me ? [{ item: "Header", node: who, action: () => open({ name: "profile", id: me }) }, line, { text: "Account", icon: UserCog, action: toAccount }, { text: "Settings", icon: SettingsIcon, action: () => go("settings") }, line, { text: "Sign Out", icon: LogOut, action: leave }] : [{ text: "Sign In…", icon: LogIn, action: toAccount }, line, { text: "Settings", icon: SettingsIcon, action: () => go("settings") }], e.currentTarget, true);
+  // As Spotify's: your History, a Private Session (ticked while on), help, and updates in the app, between Account and Settings.
+  const more = () => [
+    { text: "History", icon: HistoryIcon, action: () => open({ name: "history" }) },
+    { text: "Private Session", icon: EyeOff, checked: usePrivate.getState().on, action: () => (usePrivate.setState((s) => ({ on: !s.on })), notify(usePrivate.getState().on ? { text: "Private Session On", detail: "Nothing you play is kept, for 6 hours or until Mixtape quits" } : { text: "Private Session Off" })) },
+    { text: "Settings", icon: SettingsIcon, action: () => go("settings") },
+    { text: "Support", icon: LifeBuoy, items: [{ text: "Report a Problem", icon: LifeBuoy, action: () => openLink("https://github.com/mikec-1/mixtape-desktop/issues") }, { text: "Send Feedback…", icon: MessageSquare, action: () => void import("./crash").then((c) => c.feedback()) }] },
+    ...(canHaveFiles ? [{ text: "Check for Updates", icon: CloudDownload, action: () => void import("./update").then((u) => u.checkForUpdate()).then((text) => notify({ text }), () => notify({ text: "Couldn't check for updates. Try again later." })) }] : []),
+  ];
+  const menu = (e: React.MouseEvent<HTMLElement>) => pick(me ? [{ item: "Header", node: who, action: () => open({ name: "profile", id: me }) }, line, { text: "Account", icon: UserCog, action: toAccount }, ...more(), line, { text: "Sign Out", icon: LogOut, action: leave }] : [{ text: "Sign In…", icon: LogIn, action: toAccount }, line, ...more()], e.currentTarget, true);
+  // The website without an account: a Sign In pill where your picture goes, as Spotify's.
+  if (!me && canSignIn && !inApp) return <button onClick={() => useAccount.setState({ out: true })} className="press h-10 rounded-full bg-black/60 px-4 text-[14px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/75">Sign In</button>;
   return (
-    <button onClick={menu} aria-label={profile?.name ? `${profile.name}: Profile and Account` : "Profile and Account"} title={profile?.name || "Account"} className="press grid size-10 place-items-center rounded-full bg-black/60 backdrop-blur-md transition-colors hover:bg-black/75">
+    <button onClick={menu} aria-label={profile?.name ? `${profile.name}: Profile and Account` : "Profile and Account"} title={profile?.name || "Account"} className="press relative grid size-10 place-items-center rounded-full bg-black/60 backdrop-blur-md transition-colors hover:bg-black/75">
       {me ? <Avatar profile={profile} className="size-[34px] text-[14px]" /> : <UserRound size={20} className="text-white" />}
+      {/* While a Private Session is on, as Spotify's: a badge on your picture, there on every page. */}
+      {priv && <span className="absolute -right-0.5 -bottom-0.5 grid size-[18px] place-items-center rounded-full bg-[#0b0b0c] text-white ring-2 ring-paper"><EyeOff size={11} strokeWidth={2.5} /></span>}
     </button>
   );
 }
@@ -4860,7 +4873,8 @@ function AccountPane() {
               ) : (
                 <input autoFocus onFocus={(e) => e.target.select()} value={naming} onChange={(e) => setNaming(e.target.value)} onBlur={saveName} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" && (e.stopPropagation(), (keepName.current = true), e.currentTarget.blur()))} maxLength={40} placeholder="Your name" aria-label="Your name" name="profile-name" autoComplete="off" className="-ml-1.5 w-full rounded-lg bg-white/[0.08] px-1.5 font-sans text-[34px] leading-[1.1] font-black tracking-[-0.05em] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)] outline-none placeholder:text-white/40" />
               )}
-              <p className="truncate text-[13px] text-white/60">{profile?.handle && `@${profile.handle} · `}{user.email}</p>
+              {/* A long email goes onto its own line rather than being cut off. */}
+              <p className="text-[13px] text-white/60 [overflow-wrap:anywhere]">{profile?.handle && `@${profile.handle} · `}<span className="inline-block">{user.email}</span></p>
             </div>
           </div>
           <p className="mt-5 flex gap-4 text-[13px] text-white/60 tabular-nums">

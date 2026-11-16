@@ -268,14 +268,14 @@ const ordered = (g: "top" | "lib", saved: Order) => {
 };
 const blocks = (saved: Order) => { const mine = saved?.blocks?.filter((b) => BLOCKS.includes(b)) ?? []; return [...mine, ...BLOCKS.filter((b) => !mine.includes(b))]; };
 // Dropped on a row it goes where that row is (after it, coming from above); dropped on Library's name, first in Library.
-const moveRow = (from: string, g: "top" | "lib", on?: string) => useSettings.setState((s) => {
+const moveRow = (from: string, g: "top" | "lib", on?: string, after?: boolean) => useSettings.setState((s) => {
   const was = ordered(g, s.sidebarOrder), list = was.filter((x) => x !== from), other = ordered(g === "top" ? "lib" : "top", s.sidebarOrder).filter((x) => x !== from);
-  list.splice(on ? list.indexOf(on) + (was.includes(from) && was.indexOf(from) < was.indexOf(on) ? 1 : 0) : 0, 0, from);
+  list.splice(on ? list.indexOf(on) + (after ? 1 : 0) : 0, 0, from);
   return { sidebarOrder: { ...s.sidebarOrder, [g]: list, [g === "top" ? "lib" : "top"]: other } };
 });
-const moveBlock = (from: string, on: string) => useSettings.setState((s) => {
+const moveBlock = (from: string, on: string, after: boolean) => useSettings.setState((s) => {
   const was = blocks(s.sidebarOrder), list = was.filter((x) => x !== from);
-  list.splice(list.indexOf(on) + (was.indexOf(from) < was.indexOf(on) ? 1 : 0), 0, from);
+  list.splice(list.indexOf(on) + (after ? 1 : 0), 0, from);
   return { sidebarOrder: { ...s.sidebarOrder, blocks: list } };
 });
 const setHidden = (k: string, off: boolean) => useSettings.setState((s) => ({ sidebarHidden: off ? [...(s.sidebarHidden ?? []), k] : s.sidebarHidden?.filter((x) => x !== k) }));
@@ -293,17 +293,40 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   const at = (name: string, id?: string) => top?.name === name && (!id || ("id" in top && top.id === id));
   const row = (icon: LucideIcon, label: string, active: boolean, onClick: () => void, move?: string) => <SideButton move={move} icon={icon} label={label} active={active} open={open} onClick={onClick} />;
   const editing = useEditing((s) => s.on), hidden = useSettings((s) => s.sidebarHidden) ?? [], order = useSettings((s) => s.sidebarOrder);
-  const dragged = useRef<string>(undefined);
-  // Edit Sidebar's dragging: a row or a whole part (Library, Playlists) picked up, and what happens as it passes over
-  // a part: a part takes this one's place, a row goes where onRow puts it (a part that takes no rows leaves it be).
-  const grab = (k: string) => ({ draggable: true, onDragStart: (e: React.DragEvent) => ((e.dataTransfer.effectAllowed = "move"), (dragged.current = k)), onDrop: (e: React.DragEvent) => e.preventDefault(), onDragEnd: () => (dragged.current = undefined) });
-  const over = (part: string, onRow?: (from: string) => void) => (e: React.DragEvent) => {
-    const from = dragged.current;
-    if (!from || (!BLOCKS.includes(from) && !onRow)) return;
-    e.preventDefault();
-    if (BLOCKS.includes(from)) from !== part && moveBlock(from, part);
-    else onRow!(from);
-  };
+  const parts = useRef<HTMLDivElement>(null), [bar, setBar] = useState<number>();
+  // Edit Sidebar's dragging, by pointer (WebKit's own drag never reaches the page in the app): a row or a whole part
+  // (Library, Playlists) picked up, a bar where it would land, and it moves there when let go.
+  const grab = (k: string) => ({ "data-side": k, onPointerDown: (e: React.PointerEvent) => {
+    if (e.button) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    let moved = false, to: (() => void) | undefined;
+    const move = (e: PointerEvent) => {
+      if (!moved && Math.hypot(e.clientX - x0, e.clientY - y0) < 4) return;
+      moved = true, (to = undefined), document.documentElement.classList.add("dragging");
+      // Whatever's nearest the pointer, up or down, wherever it is across: past the last one, it goes last.
+      const py = e.clientY, near = (sel: string, span: (el: HTMLElement) => [number, number]) => [...parts.current!.querySelectorAll<HTMLElement>(sel)].map((el) => [el, ...span(el)] as const).sort((a, b) => Math.max(a[1] - py, py - a[2], 0) - Math.max(b[1] - py, py - b[2], 0))[0];
+      let y: number | undefined;
+      if (BLOCKS.includes(k)) {
+        // A part goes before or after the nearest part, by which half of it the pointer is in.
+        const [part, top, bottom] = near("[data-part]", (el) => [(el.firstElementChild ?? el).getBoundingClientRect().top, (el.lastElementChild ?? el).getBoundingClientRect().bottom]) ?? [], on = part?.dataset.part;
+        if (part && on && on !== k) { const after = py > (top! + bottom!) / 2; (y = after ? bottom : top), (to = () => moveBlock(k, on, after)); }
+      } else {
+        // A row goes above or below the nearest row; nearest Library's name, first in Library.
+        const [row, top, bottom] = near("[data-group], [data-side=library]", (el) => { const r = el.getBoundingClientRect(); return [r.top, r.bottom]; }) ?? [], on = row?.dataset.side;
+        if (row && on === "library") (y = bottom), (to = () => moveRow(k, "lib"));
+        else if (row && on && on !== k) { const after = py > (top! + bottom!) / 2; (y = after ? bottom : top), (to = () => moveRow(k, row.dataset.group as "top" | "lib", on, after)); }
+      }
+      const box = parts.current!;
+      setBar(y === undefined ? undefined : y - box.getBoundingClientRect().top + box.scrollTop);
+    };
+    const up = () => {
+      removeEventListener("pointermove", move), removeEventListener("pointerup", up), document.documentElement.classList.remove("dragging"), setBar(undefined), to?.();
+      // A drag isn't a click: the click that ends it doesn't tick the row.
+      const eat = (e: MouseEvent) => (e.stopPropagation(), e.preventDefault());
+      if (moved) (addEventListener("click", eat, true), setTimeout(() => removeEventListener("click", eat, true)));
+    };
+    addEventListener("pointermove", move), addEventListener("pointerup", up);
+  } });
   useEffect(() => { if (!editing) return; const esc = (e: KeyboardEvent) => e.key === "Escape" && useEditing.setState({ on: false }); addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, [editing]);
   const rows: Record<string, [LucideIcon, string, boolean, () => void, number?]> = {
     home: [House, "Home", root === "home" && !top, () => go("home")],
@@ -321,7 +344,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     const hide = () => (setHidden(k, true), notify({ text: `${label} hidden from the sidebar`, undo: () => setHidden(k, false) }));
     const menu = (e: React.MouseEvent) => (e.preventDefault(), e.stopPropagation(), popup([{ text: "Open", action: click }, ...(plays[k] ? [{ text: "Play", icon: Play, action: () => playList(plays[k](), k === "local" ? "local" : k) }] : []), { item: "Separator" as const }, { text: "Hide from Sidebar", icon: EyeOff, action: hide }, { text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }]));
     return editing ? (
-      <SideButton key={k} move={k} icon={icon} label={label} open={open} onClick={() => setHidden(k, !off)} count={count} tick={!off} extra={{ ...grab(k), onDragOver: over(g === "top" ? "top" : "library", (from) => from !== k && moveRow(from, g, k)), onContextMenu: menu }} />
+      <SideButton key={k} move={k} icon={icon} label={label} open={open} onClick={() => setHidden(k, !off)} count={count} tick={!off} extra={{ ...grab(k), "data-group": g, onContextMenu: menu }} />
     ) : (
       <SideButton key={k} move={k} icon={icon} label={label} active={active} open={open} onClick={click} count={count} extra={{ onContextMenu: menu }} />
     );
@@ -388,27 +411,27 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
         {open && <span>Search</span>}
         {open && <kbd className="ml-auto font-sans text-[11px] font-semibold">{onWindows ? "Ctrl K" : "⌘K"}</kbd>}
       </button>}
-      <div className="-mx-0.5 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-y-auto px-0.5 [scrollbar-width:none]">
+      <div ref={parts} className="relative -mx-0.5 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-y-auto px-0.5 [scrollbar-width:none]">
         {blocks(order).map((b) => [b, b === "top" ? nav("top") : undefined] as const).filter(([b, rows]) => b !== "top" || rows!.length).map(([b, rows], n) => {
           const line = n ? "mt-[25px] before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]" : ""; // a line between parts
-          if (b === "top") return <div key={b} className={`relative grid shrink-0 gap-0.5 ${line}`}>{rows}</div>;
+          if (b === "top") return <div key={b} data-part={b} className={`relative grid shrink-0 gap-0.5 ${line}`}>{rows}</div>;
           if (b === "library") return (
-            <Fragment key={b}>
+            <div key={b} data-part={b} className="contents">
               {/* Library is a row of its own; in the closed sidebar a line sits above it. */}
               <div className={`relative shrink-0 ${line}`}>
-                {editing ? <SideButton move="library" icon={LibraryIcon} label="Library" open={open} onClick={() => {}} extra={{ ...grab("library"), onDragOver: over("library", (from) => moveRow(from, "lib")) }} /> : row(LibraryIcon, "Library", onLibrary && !libraryFilter, () => showLibrary(), "library")}
+                {editing ? <SideButton move="library" icon={LibraryIcon} label="Library" open={open} onClick={() => {}} extra={grab("library")} /> : row(LibraryIcon, "Library", onLibrary && !libraryFilter, () => showLibrary(), "library")}
                 {open && !editing && <span className="absolute top-1/2 right-2 -translate-y-1/2">{foldButton("library", "Library")}</span>}
               </div>
               {(editing || !folded.includes("library")) && nav("lib")}
-            </Fragment>
+            </div>
           );
           return (
-            <Fragment key={b}>
+            <div key={b} data-part={b} className="contents">
         {/* Playlists is a row like Library: it opens the Library's Playlists tab, + makes a playlist or folder.
             The magnifier turns the row itself into a filter, its count of matches where the name was. */}
         {/* Filter and order show on hover, and the name stops short of the buttons rather than running under them. */}
         <div className={`group relative shrink-0 ${line} [&>button]:pr-[52px] hover:[&>button]:pr-[96px] focus-within:[&>button]:pr-[96px]`}>
-          {editing ? <SideButton move="playlists" icon={ListMusic} label="Playlists" open={open} onClick={() => {}} extra={{ ...grab("playlists"), onDragOver: over("playlists") }} /> : open && (finding || q) ? (
+          {editing ? <SideButton move="playlists" icon={ListMusic} label="Playlists" open={open} onClick={() => {}} extra={grab("playlists")} /> : open && (finding || q) ? (
             <label className="flex h-9 items-center gap-3 rounded-lg bg-ink/[0.07] pr-2 pl-1.5">
               <span className="grid w-11 shrink-0 place-items-center"><SearchIcon size={18} className="text-brand-ink" /></span>
               <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setFinding(false)} onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())} placeholder="Filter playlists" aria-label="Filter playlists" className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-muted" />
@@ -431,9 +454,10 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
         </div>
         {(editing || !folded.includes("playlists") || q) && list.map((i) => (i.kind === "folder" ? folder(i) : entry(i)))}
         {open && q && !list.length && <p className="py-2 pl-[56px] text-[13px] text-muted">Nothing called “{q}”.</p>}
-            </Fragment>
+            </div>
           );
         })}
+        {bar !== undefined && <span style={{ top: bar }} className="pointer-events-none absolute inset-x-2 h-0.5 -translate-y-1/2 rounded-full bg-brand" />}
       </div>
       {/* Closed, the sidebar button sits above Settings, so Settings stays on the bottom row either way. */}
       {editing ? <button onClick={() => useEditing.setState({ on: false })} className="press h-9 shrink-0 rounded-full bg-ink text-[14px] font-semibold text-paper">Done</button> : <div className={`flex shrink-0 gap-1 ${open ? "items-center" : "flex-col-reverse"}`}>
@@ -470,12 +494,12 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
 
 // A sidebar row: an orange icon, its name, and a count when it has one; closed, just the icon.
 // Editing, a tick box ends it, and a row that's off fades.
-// move: the icon's own little move on hover (index.css .side). A draggable one is a div: WebKit won't drag a button.
-function SideButton({ icon: Icon, label, active, open, onClick, count, tick, move, extra }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number; tick?: boolean; move?: string; extra?: React.HTMLAttributes<HTMLElement> & { draggable?: boolean } }) {
-  const Tag = extra?.draggable ? "div" : "button";
-  const keys = extra?.draggable ? { role: tick === undefined ? undefined : "checkbox", "aria-checked": tick, tabIndex: tick === undefined ? -1 : 0, onKeyDown: (e: React.KeyboardEvent) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), onClick()) } : { "aria-pressed": tick };
+// move: the icon's own little move on hover (index.css .side). One that drags is a div.
+function SideButton({ icon: Icon, label, active, open, onClick, count, tick, move, extra }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number; tick?: boolean; move?: string; extra?: React.HTMLAttributes<HTMLElement> & { [k: `data-${string}`]: string } }) {
+  const Tag = extra?.onPointerDown ? "div" : "button";
+  const keys = extra?.onPointerDown ? { role: tick === undefined ? undefined : "checkbox", "aria-checked": tick, tabIndex: tick === undefined ? -1 : 0, onKeyDown: (e: React.KeyboardEvent) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), onClick()) } : { "aria-pressed": tick };
   return (
-    <Tag {...extra} {...keys} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`side press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-1.5 text-[14px] font-semibold whitespace-nowrap ${extra?.draggable ? "cursor-grab active:cursor-grabbing" : ""} ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
+    <Tag {...extra} {...keys} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`side press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-1.5 text-[14px] font-semibold whitespace-nowrap ${extra?.onPointerDown ? "cursor-grab active:cursor-grabbing" : ""} ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
       <span className="grid w-11 shrink-0 place-items-center"><Icon size={20} data-move={move} className="text-brand-ink" /></span>
       {open && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
       {open && !!count && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{count}</em>}

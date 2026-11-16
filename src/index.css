@@ -98,7 +98,7 @@
 /* The Mac window is Liquid Glass (lib.rs): the sidebar, the player and the gaps between the cards turn to tinted
    glass over the desktop, and so does the queue (the sidebar's twin). The page stays solid paper. */
 html.mac {
-  --rail: light-dark(rgb(255 255 255 / 0.5), rgb(22 22 24 / 0.45)); /* a medium tint: the frost keeps text readable, the desktop's colour still comes through */
+  --rail: light-dark(rgb(255 255 255 / 0.6), rgb(22 22 24 / 0.55)); /* a medium tint: the frost keeps text readable, the desktop's colour still comes through */
   --chrome: var(--rail);
   & body {
     background: transparent;

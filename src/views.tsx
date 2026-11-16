@@ -426,7 +426,7 @@ const unsave = (key: string) => warn(`Remove “${useOffline.getState().lists[ke
 const unfile = (ts: Track[]) => warn(`Remove ${named(ts)} from Mixtape?`, "Remove", () => removeFiles(ts.map((t) => t.file!)), `This will remove ${it(ts)} from Mixtape. ${ts.length === 1 ? "The file stays" : "The files stay"} on your disk.`, goneArt(ts));
 
 // from: the row is in one of your playlists, or in the queue (an index into the whole queue).
-export function trackMenu(t: Track, from?: { playlist: string; index: number } | { queue: number }) {
+export function trackMenu(t: Track, from?: { playlist: string; index: number } | { queue: number }, extra: Entry[] = []) {
   const { liked, hidden } = useLibrary.getState(), playlists = useLibrary.getState().playlists.filter((p) => !p.made); // not saved mixes: they're Mixtape's
   const by = t.artists;
   const q = from && "queue" in from ? from.queue : -1;
@@ -466,6 +466,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
     ...(by.length ? [{ item: "Separator" as const }] : []),
     ...(by.length === 1 ? [{ text: `Go to ${by[0].name}`, icon: UserRound, action: () => goToArtist(by[0]) }] : by.length ? [{ text: "Go to Artist", icon: UserRound, items: by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []),
     ...(hasAlbum(t) ? [{ text: "Go to Album", icon: Disc3, action: () => goToAlbum(t) }] : []),
+    ...(extra.length ? [{ item: "Separator" as const }, ...extra] : []),
   ]);
 }
 
@@ -744,10 +745,15 @@ const FOUR = "grid grid-cols-4 gap-5 @min-[1200px]:grid-cols-5 @min-[1200px]:[&>
 export function Home() {
   const l = useLibrary(), recents = useRecents();
   const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
-  const resume = useStore((s) => !!s.queue[s.index]), recent = useHistory((s) => s.recent);
+  const hidden = useSettings((s) => s.homeHidden);
+  const resume = useStore((s) => !!s.queue[s.index]) && !hidden?.includes("door:resume"), recent = useHistory((s) => s.recent);
   const made = useMixes(), t = made?.taste, handle = useAccount((s) => s.profile?.name?.trim());
   const items = libraryItems(l, recents, "recents", undefined, "", local);
-  const quick = items.filter((i) => i.kind !== "liked" && i.kind !== "local").slice(0, 6);
+  // The shelf under the cards, like old Mixtape's: the last two playlists or albums, then songs you played till it's two rows of four.
+  // Hide from Home takes a tile off for good (homeHidden as tile:…); the next one moves up.
+  const kept = (k: string) => !hidden?.includes(`tile:${k}`), offShelf = (k: string, name: string) => ({ text: "Hide from Home", icon: EyeOff, action: () => hideFromHome(`tile:${k}`, name) });
+  const quick = items.filter((i) => i.kind !== "liked" && i.kind !== "local" && i.kind !== "recent" && kept(i.key)).slice(0, 2);
+  const songs = recent.filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i && kept(x.id)).slice(0, 8 - quick.length);
   const added = items.filter((i) => i.kind === "album" || i.kind === "playlist").sort((a, b) => b.at - a.at).slice(0, 8);
   // Every door you can put on Home; right-click one to show another instead, drag to reorder (settings homeDoors).
   const all: Record<string, [string, LucideIcon, string, string, () => void]> = {
@@ -760,10 +766,18 @@ export function Home() {
     history: ["History", HistoryIcon, "butter", "Everything you’ve played", () => open({ name: "history" })],
   };
   const order = useSettings((s) => s.homeDoors), keys = [...(order ?? []), "liked", "albums", local >= 0 ? "local" : "artists", "history", ...Object.keys(all)].filter((k, i, a) => all[k] && a.indexOf(k) === i);
-  const hidden = useSettings((s) => s.homeHidden), mixes = made?.mixes.filter((m) => !hidden?.includes(mixFrom(m.id))) ?? [];
-  const shown = keys.slice(0, resume ? 3 : 4), dragged = useRef<string>(undefined);
+  const mixes = made?.mixes.filter((m) => !hidden?.includes(mixFrom(m.id))) ?? [];
+  // Cards right-clicked away (Hide Card, homeHidden as door:…) leave a gap rather than letting the next one in.
+  const shown = keys.slice(0, resume ? 3 : 4).filter((k) => !hidden?.includes(`door:${k}`)), dragged = useRef<string>(undefined);
   const setDoors = (list: string[]) => useSettings.setState({ homeDoors: list });
-  const doorMenu = (k: string) => popup([{ text: "Show Instead", icon: ArrowLeftRight, items: keys.filter((x) => !shown.includes(x)).map((x) => ({ text: all[x][0], action: () => setDoors(keys.map((y) => (y === k ? x : y === x ? k : y))) })) }]);
+  // The other cards get a fresh shuffle of the fun palette each time you come Home, never the Jump back in card's colour.
+  const playing = useCoverColour(useStore((s) => s.queue[s.index]));
+  const [deal] = useState(() => FUN.map((c) => [Math.random(), c] as const).sort((a, b) => a[0] - b[0]).map(([, c]) => c));
+  const colours = deal.filter((c) => !resume || c !== playing);
+  const hiddenCards = ["resume", ...keys.slice(0, 4)].filter((k) => hidden?.includes(`door:${k}`));
+  const showCards = hiddenCards.length > 0 && { text: "Show Card", icon: Eye, items: hiddenCards.map((k) => ({ text: k === "resume" ? "Jump back in" : all[k][0], action: () => useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((x) => x !== `door:${k}`) })) })) };
+  const hideCard = (k: string, name: string) => ({ text: "Hide Card", icon: EyeOff, action: () => hideFromHome(`door:${k}`, name) });
+  const doorMenu = (k: string) => popup([hideCard(k, all[k][0]), ...(showCards ? [showCards] : []), { text: "Show Instead", icon: ArrowLeftRight, items: keys.filter((x) => !shown.includes(x)).map((x) => ({ text: all[x][0], action: () => (setDoors(keys.map((y) => (y === k ? x : y === x ? k : y))), useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((h) => h !== `door:${x}`) }))) })) }]);
   const move = (k: string) => (e: React.DragEvent) => {
     const from = dragged.current;
     if (!from) return;
@@ -793,9 +807,9 @@ export function Home() {
         </div>
         <NewComputer />
         <div className="grid gap-4">
-          <div className={`grid gap-4 ${resume ? "grid-cols-[2fr_1fr_1fr_1fr] @max-4xl:grid-cols-3" : "grid-cols-4 @max-4xl:grid-cols-2"}`}>
-            {resume && <Resume items={items} />}
-            {shown.map((k) => [k, ...all[k]] as const).map(([k, name, Icon, colour, sub, run]) => (
+          {resume || shown.length ? <div style={{ "--cols": [resume && "minmax(0,440px)", shown.length && `repeat(${shown.length},minmax(0,1fr))`].filter(Boolean).join(" ") } as React.CSSProperties} className={`grid grid-cols-(--cols) gap-4 ${resume ? "@max-4xl:grid-cols-3" : "@max-4xl:grid-cols-2"}`}>
+            {resume && <Resume items={items} extra={[hideCard("resume", "Jump back in"), ...(showCards ? [showCards] : [])]} />}
+            {shown.map((k, i) => [k, ...all[k], colours[i % colours.length]] as const).map(([k, name, Icon, , sub, run, colour]) => (
               <button key={k} onClick={run} onContextMenu={(e) => (e.preventDefault(), doorMenu(k))} draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), (dragged.current = k))} onDragOver={move(k)} onDrop={(e) => e.preventDefault()} onDragEnd={() => (dragged.current = undefined)} style={{ background: `var(--color-${colour})` }} className="press grid h-48 content-between rounded-2xl p-5 text-left text-on-colour hover:brightness-[1.03]">
                 <Icon size={28} />
                 <span className="grid gap-1">
@@ -804,11 +818,21 @@ export function Home() {
                 </span>
               </button>
             ))}
-          </div>
-          {quick.length > 0 && (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
+          </div> : hiddenCards.length > 0 && <button onClick={() => useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((x) => !x.startsWith("door:")) }))} className="justify-self-start text-[13px] font-semibold text-muted hover:text-ink">Show Hidden Cards</button>}
+          {quick.length + songs.length > 0 && (
+            <ul className="grid grid-cols-4 gap-2 @max-4xl:grid-cols-2">
+              {songs.map((x) => (
+                <li key={x.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [offShelf(x.id, x.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
+                  <button onClick={() => play([x], 0)} aria-label={`Play ${x.title}`} className="hit" />
+                  <img src={art(x.thumb, 104)} alt="" className="pointer-events-none size-[52px] shrink-0 bg-disc object-cover" />
+                  <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{x.title}</span>
+                  <span aria-hidden className="pointer-events-none mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100">
+                    <Play size={12} className="ml-px fill-current" />
+                  </span>
+                </li>
+              ))}
               {quick.map((item) => (
-                <li key={item.key} onContextMenu={(e) => (e.preventDefault(), itemMenu(item))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
+                <li key={item.key} onContextMenu={(e) => (e.preventDefault(), itemMenu(item, [offShelf(item.key, item.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
                   <button onClick={() => open(itemView(item))} aria-label={`Open ${item.title}`} className="hit" />
                   <div className={`pointer-events-none shrink-0 overflow-hidden bg-disc ${item.kind === "artist" ? "ml-1.5 size-10 rounded-full" : "size-[52px]"}`}><ItemCover item={item} /></div>
                   <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{item.title}</span>
@@ -1400,28 +1424,57 @@ const sourceName = (from: string | undefined, queue: Track[], l: LibraryData) =>
     : from.startsWith("artist:") ? l.followed.find((a) => a.id === id)?.name ?? queue[0]?.artists[0]?.name : undefined;
 };
 
-// The queue you were playing, to pick up again: its list, how far in you are, and how long's left.
-function Resume({ items }: { items: Item[] }) {
+// The queue you were playing, to pick up again, in its artwork's colour: where it's from and how far in you are,
+// the song you were on, a bar for the whole queue (the song you're on fills as it plays), and what's next.
+// The card opens the whole queue.
+// The Jump back in card wears the fun palette's colour nearest the cover's (by hue, then lightness); a grey cover
+// falls back to one picked from the song's id.
+const FUN_HSL: Record<string, [number, number]> = { tomato: [5, 0.6], bubblegum: [330, 0.77], butter: [47, 0.62], lime: [75, 0.62], sky: [211, 0.8], cobalt: [226, 0.68], lilac: [260, 0.83] };
+const nearest = new Map<string, Promise<string>>();
+const coverColour = (t: Track) => {
+  const src = art(t.thumb, 64);
+  if (!src) return Promise.resolve(FUN[funAt(t.id)]);
+  if (!nearest.has(src)) nearest.set(src, hueOf(src).then((c) => {
+    const [r, g, b] = (c?.match(/[\d.]+/g) ?? []).map(Number).map((x) => x / 255), max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    if (!c || d < 0.12) return FUN[funAt(t.id)];
+    const h = ((max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60 + 360) % 360, l = (max + max - d) / 2;
+    const far = ([ph, pl]: [number, number]) => Math.min(Math.abs(h - ph), 360 - Math.abs(h - ph)) + 60 * Math.abs(l - pl);
+    return Object.keys(FUN_HSL).reduce((a, k) => (far(FUN_HSL[k]) < far(FUN_HSL[a]) ? k : a));
+  }));
+  return nearest.get(src)!;
+};
+const useCoverColour = (t?: Track) => useAsync(() => (t ? coverColour(t) : undefined), [t?.thumb]).data ?? (t ? FUN[funAt(t.id)] : undefined);
+function Resume({ items, extra }: { items: Item[]; extra: Entry[] }) {
   const queue = useStore((s) => s.queue), index = useStore((s) => s.index), source = useStore((s) => s.source);
   const { time, paused } = useAudio();
-  const t = queue[index], item = items.find((i) => i.key === source), name = item?.title ?? sourceName(source, queue, useLibrary.getState()) ?? t.title;
-  const left = Math.max(0, queue.slice(index).reduce((n, x) => n + secs(x.duration), 0) - time);
+  const t = queue[index], colour = useCoverColour(t), item = items.find((i) => i.key === source), from = item?.title ?? sourceName(source, queue, useLibrary.getState());
+  const left = Math.max(0, queue.slice(index).reduce((n, x) => n + secs(x.duration), 0) - time), next = queue[index + 1];
+  const done = Math.min(1, (index + Math.min(1, time / (secs(t.duration) || 1))) / queue.length);
   return (
-    <div onContextMenu={(e) => item && (e.preventDefault(), itemMenu(item))} className="relative flex h-48 items-center gap-5 rounded-2xl bg-[color-mix(in_srgb,var(--color-lilac)_26%,var(--color-paper))] p-5 @max-4xl:col-span-full">
+    <div onContextMenu={(e) => (e.preventDefault(), item ? itemMenu(item, extra) : popup(extra))} style={{ background: `var(--color-${colour})` }} className="group relative isolate h-48 min-w-0 overflow-hidden rounded-2xl text-on-colour transition-[background] duration-500 @max-4xl:col-span-full">
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(100deg,rgb(255_255_255/0.18),transparent_60%)] transition-opacity duration-200 group-hover:opacity-0" />
       <button onClick={() => useSettings.setState({ queue: true })} aria-label="Open Queue" className="hit" />
-      <div className="pointer-events-none size-38 shrink-0 @max-6xl:size-28 overflow-hidden rounded-lg bg-disc">{item ? <ItemCover item={item} /> : <img src={art(t.thumb, 400)} alt="" className="size-full object-cover" />}</div>
-      <div className="pointer-events-none grid h-full min-w-0 flex-1 content-between">
-        <div className="grid gap-1.5">
-          <span className="text-[11px] font-semibold text-muted">Pick up where you left off</span>
-          <span className="truncate text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span>
-          <span className="truncate text-[13px] text-muted">Song {index + 1} of {queue.length} · {t.title}</span>
+      <div className="pointer-events-none grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-3 p-5">
+        <div className="flex items-baseline justify-between gap-3 text-[11px] font-semibold text-on-colour/65">
+          <span className="truncate">Jump back in{from && <> · <span className="text-on-colour">{from}</span></>}</span>
+          {queue.length > 1 && <span className="shrink-0 tabular-nums">Song {index + 1} of {queue.length}</span>}
         </div>
-        <div className="flex items-center gap-3">
-          <button onClick={toggle} aria-label={paused ? "Play" : "Pause"} className="press pointer-events-auto relative grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white">
-            {paused ? <Play size={18} className="ml-0.5 fill-current" /> : <Pause size={18} className="fill-current" />}
+        <div className="flex min-w-0 items-center gap-4">
+          <img src={art(t.thumb, 200)} alt="" className="size-20 shrink-0 rounded-lg object-cover shadow-[0_10px_24px_-8px_rgb(0_0_0/0.6)] transition-transform duration-300 ease-out group-hover:scale-[1.04] @max-6xl:size-16" />
+          <div className="grid min-w-0 flex-1 gap-1">
+            <span className="pointer-events-auto flex min-w-0 text-[20px] leading-[1.2] font-extrabold tracking-[-0.02em]"><SongName t={t} /></span>
+            <span className="pointer-events-auto truncate text-[13px] text-on-colour/65 [&_button:hover]:text-on-colour"><Artists list={t.artists} /></span>
+          </div>
+          <button onClick={toggle} aria-label={paused ? "Play" : "Pause"} className="press pointer-events-auto relative grid size-12 shrink-0 place-items-center rounded-full bg-on-colour text-white shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5)] transition-transform duration-200 hover:scale-110">
+            {paused ? <Play size={19} className="ml-0.5 fill-current" /> : <Pause size={19} className="fill-current" />}
           </button>
-          <span className="h-1 flex-1 overflow-hidden rounded-full bg-ink/[0.12]"><span className="block h-full rounded-full bg-ink" style={{ width: `${((index + 1) / queue.length) * 100}%` }} /></span>
-          <span className="shrink-0 text-[11px] font-semibold text-muted">{left >= 3600 ? `${Math.floor(left / 3600)}h ${Math.floor((left % 3600) / 60)}m left` : `${Math.ceil(left / 60)}m left`}</span>
+        </div>
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="h-1 overflow-hidden rounded-full bg-on-colour/15"><div style={{ width: `${done * 100}%` }} className="h-full rounded-full bg-on-colour" /></div>
+          <div className="flex items-baseline justify-between gap-3 text-[11px] font-semibold text-on-colour/65">
+            <span className="truncate">{next ? <>Next · <span className="text-on-colour">{next.title}</span></> : "Last song in the queue"}</span>
+            <span className="shrink-0 tabular-nums">{left >= 3600 ? `${Math.floor(left / 3600)}h ${Math.floor((left % 3600) / 60)}m left` : `${Math.max(1, Math.ceil(left / 60))}m left`}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -1997,7 +2050,7 @@ function FolderCover({ id }: { id: string }) {
 }
 
 // Right-click on a library item.
-export function itemMenu(i: Item) {
+export function itemMenu(i: Item, extra: Entry[] = []) {
   const l = useLibrary.getState();
   const pinned = l.pinned.includes(i.key);
   const folder = l.playlists.find((p) => p.id === i.id)?.folder;
@@ -2026,6 +2079,7 @@ export function itemMenu(i: Item) {
     ...(i.kind === "album" ? [{ text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${i.title}” from Library?`, "Remove", () => toggleSave({ id: i.id, title: i.title }), "This will remove it from your Library.", [<ItemCover key="c" item={i} small />]) }] : []),
     ...(i.kind === "genre" ? [{ text: "Remove from Library", icon: CircleMinus, action: () => toggleGenre(i.id) }] : []),
     ...(i.kind === "artist" ? [{ text: "Unfollow", icon: UserMinus, action: () => toggleFollow({ id: i.id, name: i.title }) }] : []),
+    ...(extra.length ? [{ item: "Separator" as const }, ...extra] : []),
   ]);
 }
 

@@ -2132,6 +2132,7 @@ export function PlaylistPage({ id }: { id: string }) {
   const pinned = useLibrary((s) => s.pinned.includes(id === "liked" ? "liked" : libraryKey("playlist", id)));
   const folder = useLibrary((s) => s.folders.find((f) => f.id === playlist?.folder));
   const signedIn = useAccount((s) => !!s.user);
+  const me = useAccount((s) => s.profile), meId = useAccount((s) => s.user?.id);
   const file = useRef<HTMLInputElement>(null);
   const chooseCover = () => pickImage(file.current, (b) => coverFrom(b).then((c) => setCover(id, c)));
   const [query, setQuery] = useState("");
@@ -2170,7 +2171,7 @@ export function PlaylistPage({ id }: { id: string }) {
         ? [
             { item: "Separator" as const },
             { text: "Copy Link", icon: Link, action: () => (playlist.public || setPublic(id, true), copyLink(playlistLink(id), playlist.public ? undefined : "Anyone with it can see this playlist")) },
-            ...(playlist.public ? [{ text: "Make Private", icon: Lock, action: () => setPublic(id, false) }] : []),
+            playlist.public ? { text: "Make Private", icon: Lock, action: () => setPublic(id, false) } : { text: "Make Public", icon: Globe, action: () => setPublic(id, true) },
           ]
         : []),
       { item: "Separator" as const },
@@ -2195,7 +2196,7 @@ export function PlaylistPage({ id }: { id: string }) {
       }
       name={playlist?.name ?? "Liked Songs"}
       title={playlist && !playlist.made ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title">{playlist?.name ?? "Liked Songs"}</h1>}
-      who={playlist?.made && <ByMixtape />}
+      who={playlist?.made ? <ByMixtape /> : me && <Owner profile={me} id={meId} />}
       about={
         playlist && !playlist.made && (
           <input
@@ -2209,7 +2210,7 @@ export function PlaylistPage({ id }: { id: string }) {
           />
         )
       }
-      meta={playlist?.made ? <MadeFor tracks={tracks} /> : [folder?.name ?? (playlist ? (playlist.public && signedIn ? "Public Playlist" : "Playlist") : "Library"), count(tracks.length)].join(" · ")}
+      meta={playlist?.made ? <MadeFor tracks={tracks} /> : <>{playlist && signedIn && <><Seen on={!!playlist.public} /> · </>}{[folder?.name ?? (playlist ? "" : "Library"), count(tracks.length)].filter(Boolean).join(" · ")}</>}
       tracks={shown}
       from={from}
       actions={
@@ -2279,7 +2280,7 @@ export function SharedPage({ id }: { id: string }) {
   if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this playlist. Check your connection and try again.</p>;
   if (!data) return <PageLoader />;
   const p = data.playlist;
-  const owner = id.split("/")[0];
+  const owner = (data.at ?? id).split("/")[0];
   const q = query.trim();
   const shown = sorted(q ? p.tracks.filter((t) => matches(t, q)) : p.tracks, order).map((r) => r.t);
 
@@ -2289,12 +2290,8 @@ export function SharedPage({ id }: { id: string }) {
       name={p.name}
       title={<h1 className="rec-title">{p.name}</h1>}
       about={p.about && <Blurb text={p.about} />}
-      who={
-        <button onClick={() => open({ name: "profile", id: owner })} className="flex min-w-0 items-center gap-2 hover:underline">
-          <Avatar profile={data.owner} className="size-6 text-[11px]" /> <span className="truncate">{data.owner.name || "Someone"}</span>
-        </button>
-      }
-      meta={["Public Playlist", count(p.tracks.length)].join(" · ")}
+      who={<Owner profile={data.owner} id={owner} />}
+      meta={<><Seen on /> · {count(p.tracks.length)}</>}
       tracks={shown}
       actions={
         <>
@@ -2310,6 +2307,18 @@ export function SharedPage({ id }: { id: string }) {
   );
 }
 
+// Whose playlist it is, as Spotify shows it under the title: their picture and name, opening their profile.
+function Owner({ profile, id }: { profile: Profile; id?: string }) {
+  return (
+    <button onClick={() => id && open({ name: "profile", id: profile.handle ? `@${profile.handle}` : id })} className="flex min-w-0 items-center gap-2 hover:underline">
+      <Avatar profile={profile} className="size-6 text-[11px]" /> <span className="truncate">{profile.name || "Someone"}</span>
+    </button>
+  );
+}
+
+// Who can open a playlist: anyone with the link, or only you.
+const Seen = ({ on }: { on: boolean }) => <span className="inline-flex items-center gap-1 align-[-2px]">{on ? <Globe size={13} strokeWidth={2.2} /> : <Lock size={13} strokeWidth={2.2} />}{on ? "Public" : "Private"}</span>;
+
 // A picture, or the first letter of the name on a palette colour picked from the name.
 function Avatar({ profile, className }: { profile?: Profile; className: string }) {
   if (profile?.avatar) return <img src={profile.avatar} alt="" className={`shrink-0 rounded-full bg-ink/[0.06] object-cover ${className}`} />;
@@ -2319,7 +2328,7 @@ function Avatar({ profile, className }: { profile?: Profile; className: string }
 // Someone's profile: their name and picture, and the playlists they've made public.
 export function ProfilePage({ id }: { id: string }) {
   const online = useOnline();
-  const mine = useAccount((s) => s.user?.id === id);
+  const mine = useAccount((s) => s.user?.id === id || (!!s.profile?.handle && id === `@${s.profile.handle}`));
   const synced = useAccount((s) => (mine ? s.synced : 0)); // your own: as it is after each sync
   const { data, error } = useAsync(() => (canSignIn ? publicProfile(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online, synced]);
   const pic = data?.profile.avatar, { data: hue } = useAsync(() => (pic ? hueOf(pic) : Promise.resolve(undefined)), [pic]);
@@ -2339,7 +2348,7 @@ export function ProfilePage({ id }: { id: string }) {
           <h1 className={title(name)}>{name}</h1>
           <div className="mt-2 text-white/75">{data.profile.handle && <span className="font-semibold text-white">@{data.profile.handle} · </span>}{plural(data.playlists.length, "public playlist")}</div>
           <div className="mt-5 flex gap-2">
-            <button onClick={() => copyLink(profileLink(id))} className={onBand}><Link size={16} /> Copy Link</button>
+            <button onClick={() => copyLink(profileLink(id, data.profile.handle))} className={onBand}><Link size={16} /> Copy Link</button>
             {mine && <button onClick={() => (go("settings", true), useStore.setState({ pane: "account" }))} className={onBand}>Edit Profile</button>}
           </div>
         </div>

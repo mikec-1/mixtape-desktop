@@ -11,7 +11,8 @@ const env = process.env, sha = env.WORKERS_CI_COMMIT_SHA || env.CF_PAGES_COMMIT_
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [react(), tailwindcss()],
+  // onnxruntime's own copy of its runtime isn't shipped: align.ts loads it from the CDN.
+  plugins: [react(), tailwindcss(), { name: "no-ort-wasm", generateBundle: (_: unknown, out: Record<string, unknown>) => { for (const f in out) if (/ort-wasm.*\.wasm$/.test(f)) delete out[f]; } }],
   define: { __BUILD__: JSON.stringify(sha.trim().slice(0, 7)) },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

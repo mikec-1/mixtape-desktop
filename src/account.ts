@@ -7,6 +7,7 @@ import { useMine, useTiming, type Mine } from "./lyrics";
 import { useLocal } from "./local";
 import { removeAllDownloads, useOffline } from "./offline";
 import { useVersions } from "./deezer";
+import { fromCode, toCode } from "./short";
 
 // Accounts: the desktop app needs one; the web works without. Signed in, your library syncs between your
 // devices through Supabase (supabase/migrations: one table of items and a sync function; docs/accounts.md
@@ -539,20 +540,29 @@ function check() {
 // Sharing: a public playlist's link, and your profile's (with your public playlists). Anyone with one can
 // open it, signed in or not. A link opens the web build (VITE_SHARE_URL) when there is one; either way,
 // pasted into Search it opens in Mixtape.
-const SHARE = import.meta.env.VITE_SHARE_URL?.replace(/\/$/, "") ?? (inApp ? undefined : location.origin + location.pathname.replace(/\/$/, ""));
-const linkTo = (path: string) => (SHARE ? `${SHARE}/#/${path}` : `mixtape:${path}`);
-export const sharedLink = (id: string) => linkTo(`list/${id}`); // id: "<owner>/<playlist>"
+const SHARE = import.meta.env.VITE_SHARE_URL?.replace(/\/$/, "") ?? (inApp ? undefined : location.origin);
+const linkTo = (path: string) => (SHARE ? `${SHARE}/${path}` : `mixtape:${path}`);
+// A playlist's is short (/p/<code>, short.ts); a profile's is its @handle, or its id until it has one.
+// Older links (#/list/<owner>/<playlist>, #/u/<id>) still open.
+export const sharedLink = (id: string) => (id.startsWith("~") ? linkTo(`p/${id.slice(1)}`) : /^[0-9a-f-]{36}$/.test(id.split("/")[1]) ? linkTo(`p/${toCode(id.split("/")[1])}`) : SHARE ? `${SHARE}/#/list/${id}` : `mixtape:list/${id}`); // id: "<owner>/<playlist>", or "~<code>"
 export const playlistLink = (id: string) => sharedLink(`${useAccount.getState().user?.id}/${id}`);
-export const profileLink = (user = useAccount.getState().user?.id) => linkTo(`u/${user}`);
+export const profileLink = (user?: string, handle = user ? undefined : useAccount.getState().profile?.handle) => linkTo(handle ? `@${handle}` : user?.startsWith("@") ? user : `u/${user ?? useAccount.getState().user?.id}`);
+// Only Mixtape's own links: a YouTube channel's /@name isn't someone here.
+const OURS = new RegExp(`(?:^/|#/|mixtape:|${(SHARE ? new URL(SHARE).host : "mixtaped.tech").replace(/^www\./, "").replace(/\./g, "\\.")}/)(?:list/([0-9a-f-]{36})/([\\w-]+)|u/([0-9a-f-]{36})|p/([0-9A-Za-z]{11})(?![\\w-])|@([a-z0-9_.]{3,24})(?![\\w.-]))`, "i");
 export function fromLink(text: string): View | undefined {
-  const m = /(?:#\/|mixtape:)(list|u)\/([0-9a-f-]{36})(?:\/([\w-]+))?/i.exec(text);
-  if (m?.[1] === "list" && m[3]) return { name: "shared", id: `${m[2]}/${m[3]}` };
-  if (m?.[1] === "u") return { name: "profile", id: m[2] };
+  const m = OURS.exec(text);
+  if (m?.[1]) return { name: "shared", id: `${m[1]}/${m[2]}` };
+  if (m?.[3]) return { name: "profile", id: m[3] };
+  if (m?.[4]) return { name: "shared", id: `~${m[4]}` };
+  if (m?.[5]) return { name: "profile", id: `@${m[5].toLowerCase()}` };
 }
-export type Shared = { playlist: Playlist; owner: Profile };
+export type Shared = { playlist: Playlist; owner: Profile; at?: string }; // at: its full id, when opened by its code
 export type PublicProfile = { profile: Profile; playlists: { id: string; name: string; about?: string; cover?: string; count: number; thumbs: (string | null)[] }[] };
-export const sharedPlaylist = (id: string) => rpc<Shared | null>("shared_playlist", { owner: id.split("/")[0], list: id.split("/")[1] });
-export const publicProfile = (user: string) => rpc<PublicProfile | null>("public_profile", { owner: user });
+export const sharedPlaylist = (id: string) => (id.startsWith("~") ? (fromCode(id.slice(1)) ? rpc<Shared | null>("shared_by_prefix", { prefix: fromCode(id.slice(1)) }) : Promise.resolve(null)) : rpc<Shared | null>("shared_playlist", { owner: id.split("/")[0], list: id.split("/")[1] }));
+export const publicProfile = async (user: string) => {
+  if (user.startsWith("@")) user = (await call<{ user_id: string }[]>(`handles?select=user_id&handle=eq.${encodeURIComponent(user.slice(1))}`, {}))[0]?.user_id;
+  return user ? rpc<PublicProfile | null>("public_profile", { owner: user }) : null;
+};
 
 // Everything Mixtape keeps about you, as one file: library, your lyrics, history, settings, profile.
 // Settings → Library → Restore takes it back.
@@ -573,8 +583,8 @@ export async function exportAll() {
 // the web build is opened with opens, and so does one followed in a tab that's already open.
 if (canSignIn && (useAccount.getState().user || Object.keys(localStorage).some((k) => k.startsWith(STORAGE)) || /[?&]code=/.test(location.search) || handingOff())) setTimeout(() => void auth(), 0);
 const openLinked = () => {
-  const view = fromLink(location.hash);
-  if (view) open(view), history.replaceState(null, "", location.pathname + location.search);
+  const view = fromLink(location.hash) ?? (inApp ? undefined : fromLink(location.pathname));
+  if (view) open(view), history.replaceState(null, "", "/" + location.search);
 };
 openLinked();
 addEventListener("hashchange", openLinked);

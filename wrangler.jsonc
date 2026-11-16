@@ -1,0 +1,10 @@
+// The web build at mixtaped.tech, as Cloudflare deploys it from this repo: the app's files (an unknown
+// path gets the app, which opens what it's for), with worker/index.ts first on shared links for their previews.
+{
+  "name": "mixtape-desktop",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/p/*", "/@*"] },
+  // Supabase's address and public key are set in Cloudflare (Variables and Secrets), and kept on deploy.
+  "keep_vars": true
+}

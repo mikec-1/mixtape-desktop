@@ -3,6 +3,9 @@
 // there is one, about 4x faster than the browser's single CPU thread. align.rs says how it works and why each number
 // is what it is. The model is fetched the first time and kept in the browser's cache.
 import * as ort from "onnxruntime-web/webgpu";
+// Its runtime (a 25 MB file, over what Cloudflare will host) comes from the CDN too, at the version installed;
+// vite.config.ts leaves it out of the build.
+ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ort.env.versions.web}/dist/`;
 
 const MODEL = "https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/main/onnx/model_quantized.onnx";
 const RATE = 16000, BLANK = 0, SPACE = 4, LETTERS = "ETAONIHSRDLUMWCFGYPBVK'XJQZ", WORST = -6, LEAD = 0.5, PAUSE = 0.5, AFTER_PAUSE = 0.15, GAP = 1, FRAME = 0.02, SLIDE = 8, BETTER = 1;

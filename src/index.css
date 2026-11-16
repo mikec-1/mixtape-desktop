@@ -758,10 +758,25 @@ input[type="range"].band::-webkit-slider-thumb { width: 14px; height: 14px; marg
 /* Discover: each bar flickers at its own tempo, like something catching your eye. */
 .wave[data-move="spark"] > * { --move: wavebar calc(0.35s + var(--r) * 0.5s) ease-in-out infinite alternate; --at: calc(var(--r) * -1s); }
 /* Forgotten Favourites: a slow fade rolling out from the middle, like something half remembered. */
-.wave[data-move="fade"] > * { --move: fade 2.6s ease-in-out infinite; --at: calc(var(--d) * 220ms); }
-@keyframes fade { 50% { transform: scaleY(0.6); opacity: 0.4; } }
+.wave[data-move="fade"] > * { --move: dim 2.6s ease-in-out infinite; --at: calc(var(--d) * 220ms - 2.6s); }
+@keyframes dim { 50% { transform: scaleY(0.6); opacity: 0.4; } }
 /* An artist's mix: two waves meeting in the middle, them and the artists like them. */
 .wave[data-move="meet"] > * { --move: wavebar 0.8s var(--ease-out) infinite alternate; --at: calc(var(--d) * 130ms - 2s); }
+
+/* The genres (views.tsx GENRE_WAVES). Electronic: every bar pumps together on the beat. */
+.wave[data-move="pulse"] > * { --move: kick 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) infinite; --at: 0s; }
+/* Rock: chugging in pairs. */
+.wave[data-move="chug"] > * { --move: kick 0.4s ease-out infinite; --at: calc(round(down, var(--i) / 2, 1) * -100ms); }
+/* R&B: a slow, smooth breath rolling across. */
+.wave[data-move="glide"] > * { --move: wavebar 1.4s ease-in-out infinite alternate; --at: calc(var(--i) * -200ms); }
+/* Classical: a slow swell moving through the orchestra. */
+.wave[data-move="swell"] > * { --move: dim 1.6s ease-in-out infinite; --at: calc(var(--i) * 90ms - 2s); }
+/* Country: rolling hills, moving along. Delays are all negative so it starts the moment you hover. */
+.wave[data-move="roll"] > * { --move: wavebar 0.9s ease-in-out infinite alternate; --at: calc(var(--i) * 140ms - 3s); }
+/* K-Pop: every other bar in step, like a formation. */
+.wave[data-move="snap"] > * { --move: kick 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) infinite; --at: calc(var(--o) * -250ms); }
+/* Metal: a fast tremolo, each bar on its own. */
+.wave[data-move="shred"] > * { --move: wavebar calc(0.24s + var(--r) * 0.16s) ease-in-out infinite alternate; --at: calc(var(--r) * -1s); }
 
 /* A song's download, as the Design Language's ring: a quarter arc running round a faint circle (views.tsx Badges). */
 .ring { border-radius: 50%; background: conic-gradient(currentColor 0 28%, color-mix(in srgb, currentColor 28%, transparent) 0); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }

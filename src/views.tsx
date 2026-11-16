@@ -67,14 +67,14 @@ const genres = [
   ["Latin", "#1e3264"],
 ] as const;
 
-// Each tile's picture, as on Spotify: the cover of the top trending song, the newest release, or a genre's
-// first hit. Kept for a week, so Search and Browse open without asking again.
+// Charts' and New Releases' tile pictures, as on Spotify: the cover of the top trending song and the newest
+// release (a genre's tile has its made cover). Kept for a week, so Search and Browse open without asking again.
 const tileArt = async () => {
-  const names = ["Charts", "New Releases", ...genres.map(([g]) => g)];
+  const names = ["Charts", "New Releases"];
   const kept = await idbGet<{ at: number; art: Record<string, string> }>("browse-art").catch(() => undefined);
   // A genre new since the week's pictures were kept (Country) gets one without waiting out the week.
   if (kept && Date.now() - kept.at < 7 * 864e5 && names.every((n) => n in kept.art)) return kept.art;
-  const cover = (n: string) => (n === "Charts" ? charts().then((s) => s[0]?.tracks[0]?.thumb) : n === "New Releases" ? newReleases().then((a) => a[0]?.thumb) : searchKind(`${n} hits`, "song").then((t) => t[0]?.thumb));
+  const cover = (n: string) => (n === "Charts" ? charts().then((s) => s[0]?.tracks[0]?.thumb) : newReleases().then((a) => a[0]?.thumb));
   const art = Object.fromEntries((await Promise.all(names.map(async (n) => [n, await cover(n).catch(() => undefined)] as const))).filter(([, t]) => t));
   if (Object.keys(art).length) void idbPut("browse-art", { at: Date.now(), art });
   return art as Record<string, string>;
@@ -125,7 +125,6 @@ export function Search() {
     if (view) useStore.setState({ query: "" }), open(view);
   }, [query]);
   const go = (q: string) => (useStore.setState({ query: q }), setTerm(q), setTyping(false), addRecentSearch({ id: q.toLowerCase(), kind: "query", title: q }));
-  const tileImages = useAsync(() => (term ? undefined : tileArt()), [!term]).data;
   const choose = (o: Hit | string) => (typeof o === "string" ? go(o) : (setTyping(false), openHit(o)));
   // A song picked from results plays alone, then its radio (Mixtape §9), not the rest of the results.
   const playFrom = (list: Track[]) => (i: number) => (rememberTrack(list[i]), startRadio(list[i]));
@@ -266,7 +265,7 @@ export function Search() {
             <ShelfTitle title="Browse" open={opened.includes("browse")} run={flip("browse")} />
             <div className={`grid grid-cols-4 gap-4 @max-[760px]:grid-cols-3 ${opened.includes("browse") ? "" : "@max-[760px]:[&>:nth-child(4)]:hidden"}`}>
               {genres.slice(0, opened.includes("browse") ? undefined : 4).map(([g], i) => (
-                <Tile key={g} name={g} colour={GENRE_FUN[i]} under={GENRE_FUN[(i + 3) % GENRE_FUN.length]} thumb={tileImages?.[g]} run={() => open({ name: "genre", id: g })} />
+                <Tile key={g} name={g} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
               ))}
             </div>
           </section>
@@ -1008,15 +1007,15 @@ function Wave({ from, move, children }: { from?: string; move?: string; children
 // How each made cover's bars move (index.css .wave). On Repeat and anything unnamed keep the travelling wave.
 const MOVES: Record<string, string> = { radar: "sweep", genre: "kick", discover: "spark", forgotten: "fade", artist: "meet" };
 const SHAPE = [14, 24, 34, 20, 38, 26, 16, 30, 12];
-function MixCover({ m, tracks }: { m: Mix; tracks: Track[] }) {
+function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id) }: { m: Mix; tracks: Track[]; shape?: number[]; from?: string }) {
   const list = tracks.slice(0, 9).map((x) => secs(x.duration)), lo = Math.min(...list), hi = Math.max(...list);
-  const h = list.length >= 5 ? list.map((s) => 12 + 28 * ((s - lo) / (hi - lo || 1))) : SHAPE, x0 = 50 - (h.length * 8.2 - 3.2) / 2;
+  const h = list.length >= 5 ? list.map((s) => 12 + 28 * ((s - lo) / (hi - lo || 1))) : shape, x0 = 50 - (h.length * 8.2 - 3.2) / 2;
   return (
     <div style={{ background: `var(--color-${m.colour})` }} className="@container relative size-full text-on-colour">
       <svg viewBox="0 0 100 100" className="absolute inset-0 size-full" aria-hidden>
-        <Wave from={mixFrom(m.id)} move={MOVES[m.id.replace(/-.*/, "")]}>{h.map((y, i) => <rect key={i} style={{ "--i": i, "--d": Math.abs(i - (h.length - 1) / 2), "--r": (i * 5 % 9) / 9 } as CSSProperties} x={x0 + i * 8.2} y={36 - y / 2} width={5} height={y} rx={2.5} fill="currentColor" />)}</Wave>
+        <Wave from={from} move={MOVES[m.id.replace(/-.*/, "")]}>{h.map((y, i) => <rect key={i} style={{ "--i": i, "--d": Math.abs(i - (h.length - 1) / 2), "--r": (i * 5 % 9) / 9 } as CSSProperties} x={x0 + i * 8.2} y={36 - y / 2} width={5} height={y} rx={2.5} fill="currentColor" />)}</Wave>
       </svg>
-      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-3 pt-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
+      <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
     </div>
   );
 }
@@ -1275,7 +1274,7 @@ function RadioCover({ r: { name, colour, tracks, by } }: { r: RadioInfo }) {
     <div className="@container relative size-full bg-disc text-left text-white">
       <img src={art(photo, 600)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="absolute inset-0 size-full object-cover" />
       <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 via-45% to-transparent" />
-      <span className="cover-name absolute inset-x-[9%] bottom-[8%] line-clamp-3 pt-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>
+      <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>
     </div>
   ) : <MixCover m={{ id: `radio-${name}`, name, colour, about: "", tracks: [] }} tracks={tracks} />;
 }
@@ -1484,14 +1483,17 @@ function Resume({ items, extra }: { items: Item[]; extra: Entry[] }) {
 // Each genre tile's colour, and its picture's backing three along.
 const GENRE_FUN = ["bubblegum", "tomato", "lilac", "sky", "cobalt", "butter", "lime", "tomato", "bubblegum", "sky", "lilac", "butter"];
 
-// A big coloured tile with its picture tipped into the corner: Charts, New Releases and each genre.
-function Tile({ name, colour, under, thumb, run, className = "aspect-[16/10]" }: { name: string; colour: string; under: string; thumb?: string; run: () => void; className?: string }) {
+// A big coloured tile with its picture tipped into the corner: Charts, New Releases and each genre (its made cover,
+// whose bars kick while hovered).
+function Tile({ name, colour, under, thumb, genre, run, className = "aspect-[16/10]" }: { name: string; colour: string; under: string; thumb?: string; genre?: string; run: () => void; className?: string }) {
   return (
-    <button onClick={run} style={{ background: `var(--color-${colour})` }} className={`press relative flex items-start overflow-hidden rounded-2xl p-4 text-left text-xl font-extrabold tracking-[-0.01em] text-on-colour hover:brightness-[1.03] ${className}`}>
+    <button onClick={run} style={{ background: `var(--color-${colour})` }} className={`group press relative flex items-start overflow-hidden rounded-2xl p-4 text-left text-xl font-extrabold tracking-[-0.01em] text-on-colour hover:brightness-[1.03] ${className}`}>
       <span className="relative z-10">{name}</span>
-      <span style={{ background: `var(--color-${under})` }} className="absolute -right-[6%] -bottom-[6%] aspect-square w-[44%] rotate-[25deg] overflow-hidden rounded-lg shadow-[0_8px_20px_-6px_rgb(0_0_0/0.4)]">
-        {thumb && <img src={art(thumb, 300)} alt="" className="size-full object-cover" />}
-      </span>
+      {genre ? <span className="absolute inset-0"><GenreCover id={genre} colour={colour} wide /></span> : (
+        <span style={{ background: `var(--color-${under})` }} className="absolute -right-[6%] -bottom-[6%] aspect-square w-[44%] rotate-[25deg] overflow-hidden rounded-lg shadow-[0_8px_20px_-6px_rgb(0_0_0/0.4)]">
+          {thumb && <img src={art(thumb, 300)} alt="" className="size-full object-cover" />}
+        </span>
+      )}
     </button>
   );
 }
@@ -1528,13 +1530,12 @@ function Trending({ title }: { title: string }) {
 }
 // The genres as tiles, each searching for its hits: Browse's Genres, Home's Browse All.
 function Genres({ title }: { title: string }) {
-  const thumbs = useAsync(tileArt, []).data ?? {};
   return (
     <section className="grid gap-3">
       <ShelfTitle title={title} />
       <div className="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2">
         {genres.map(([g], i) => (
-          <Tile key={g} name={g} colour={GENRE_FUN[i]} under={GENRE_FUN[(i + 3) % GENRE_FUN.length]} thumb={thumbs[g]} run={() => open({ name: "genre", id: g })} />
+          <Tile key={g} name={g} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
         ))}
       </div>
     </section>
@@ -2017,16 +2018,34 @@ export function ItemCover({ item, small }: { item: Item; small?: boolean }) {
   if (item.kind === "genre") return <GenreCover id={item.id} small={small} />;
   return <img src={art(l.saved.find((a) => a.id === item.id)?.thumb, 400)} alt="" loading="lazy" className="size-full object-cover" />;
 }
-// A saved genre: its Browse tile made square, the name over its colour and its picture tipped into the corner.
-let tileArtKept: ReturnType<typeof tileArt> | undefined;
-function GenreCover({ id, small }: { id: string; small?: boolean }) {
-  const thumb = useAsync(() => (tileArtKept ??= tileArt()), []).data?.[id], i = genres.findIndex(([g]) => g === id);
+// Each genre's bars are its rhythm (heights 0–10, w how much of its slot a bar fills: fewer, wider bars for slower
+// genres), and they move its way while hovered or playing (index.css .wave).
+const GENRE_WAVES: Record<string, { h: number[]; w: number; move: string }> = {
+  Pop: { h: [3, 4, 5, 7, 9, 10, 9, 7, 5, 4, 3], w: 0.6, move: "meet" }, // builds to the chorus and back
+  "Hip-Hop": { h: [10, 3, 6, 3, 10, 3, 6, 3, 10], w: 0.62, move: "kick" }, // boom, bap
+  Rock: { h: [8, 8, 4, 9, 9, 4, 8, 8], w: 0.78, move: "chug" }, // power chords, two at a time
+  Indie: { h: [5, 7, 4, 8, 6, 9, 5, 7, 3], w: 0.58, move: "" }, // a little lopsided
+  Electronic: { h: [8, 8, 8, 8, 8, 8, 8, 8], w: 0.7, move: "pulse" }, // four on the floor
+  "R&B": { h: [4, 6, 8, 9, 8, 6, 4], w: 0.7, move: "glide" }, // a slow, smooth arch
+  Jazz: { h: [6, 2, 8, 3, 1, 9, 4, 2, 7, 5], w: 0.55, move: "spark" }, // off the beat
+  Classical: { h: [1, 1, 2, 2, 3, 3, 4, 5, 6, 7, 8, 10, 7, 4], w: 0.5, move: "swell" }, // a crescendo
+  "K-Pop": { h: [9, 4, 9, 4, 9, 4, 9, 4, 9], w: 0.55, move: "snap" }, // in formation
+  Country: { h: [4, 6, 5, 3, 5, 7, 5, 3, 4, 6], w: 0.62, move: "roll" }, // rolling hills
+  Metal: { h: [10, 7, 10, 9, 6, 10, 8, 10, 7, 9, 10, 8, 10, 6, 9, 10], w: 0.5, move: "shred" }, // dense and jagged
+  Latin: { h: [10, 2, 2, 10, 2, 2, 10, 2, 2, 2, 10, 2, 10, 2, 2, 2], w: 0.55, move: "sweep" }, // the 3-2 clave
+};
+// A genre's made cover: its bars on its tile's colour, with its name in the corner (not when small). Wide is a Browse
+// tile: bars across the whole tile, under the name. Bare is just the bars as a meter standing on the bottom edge, for
+// the genre page's header (the Design Language's header bars: kind A, the cover carried on).
+function GenreCover({ id, small, bare, wide, colour }: { id: string; small?: boolean; bare?: boolean; wide?: boolean; colour?: string }) {
+  const i = Math.max(0, genres.findIndex(([g]) => g === id)), { h, w, move } = GENRE_WAVES[id] ?? GENRE_WAVES.Indie;
+  const W = wide || bare ? 160 : 100, pad = bare ? 0 : wide ? 9 : 14, slot = (W - 2 * pad) / h.length, mid = wide ? 62 : 36, tall = bare ? 9 : wide ? 4.6 : 3;
   return (
-    <div style={{ background: `var(--color-${GENRE_FUN[i] ?? "sky"})` }} className="@container relative size-full overflow-hidden">
-      {!small && <span className="relative z-10 block p-[9%] text-[15cqw] leading-none font-extrabold tracking-[-0.02em] text-on-colour">{id}</span>}
-      <span style={{ background: `var(--color-${GENRE_FUN[(i + 3) % GENRE_FUN.length]})` }} className={`absolute aspect-square rotate-[25deg] overflow-hidden rounded-[8%] shadow-[0_8px_20px_-6px_rgb(0_0_0/0.4)] ${small ? "-right-[10%] -bottom-[10%] w-[80%]" : "-right-[8%] -bottom-[8%] w-[62%]"}`}>
-        {thumb && <img src={art(thumb, 300)} alt="" className="size-full object-cover" />}
-      </span>
+    <div style={{ background: bare ? undefined : `var(--color-${colour ?? GENRE_FUN[i]})` }} className="@container relative size-full text-on-colour">
+      <svg viewBox={`0 0 ${W} 100`} preserveAspectRatio={bare ? "xMaxYMax meet" : "xMidYMid slice"} className="absolute inset-0 size-full" aria-hidden>
+        <Wave from={`genre:${id}`} move={move || undefined}>{h.map((v, j) => { const y = 6 + v * tall; return <rect key={j} style={{ "--i": j, "--d": Math.abs(j - (h.length - 1) / 2), "--r": (j * 5 % 9) / 9, "--o": j % 2, transformOrigin: bare ? "bottom" : undefined } as CSSProperties} x={pad + j * slot + slot * (1 - w) / 2} y={bare ? 100 - y : mid - y / 2} width={slot * w} height={bare ? y + slot : y} rx={slot * w / 2} fill="currentColor" />; })}</Wave>
+      </svg>
+      {!small && !bare && !wide && <span className="absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{id}</span>}
     </div>
   );
 }
@@ -3063,26 +3082,24 @@ export function ChartsPage() {
 }
 
 // A genre's page, from YouTube Music's own one: its songs, playlists and albums under a hero in its tile's colour,
-// with three of its covers fanned out as on the tile, and its popular artists from Deezer's chart (as old Mixtape's).
+// with its bars beside the name as on its tile, and its popular artists from Deezer's chart (as old Mixtape's).
 // Its songs save as a playlist that remembers the genre, like a mix.
 const genresKept: Record<string, ReturnType<typeof genrePage>> = {};
 export function GenrePage({ id }: { id: string }) {
   const { data, error } = useAsync(() => (genresKept[id] ??= genrePage(id).catch((e) => (delete genresKept[id], Promise.reject(e)))), [id]);
   const artists = useAsync(() => genreArtists(id).catch(() => []), [id]).data ?? [];
   const i = genres.findIndex(([g]) => g === id), colour = GENRE_FUN[i] ?? "sky", from = `genre:${id}`, songs = data?.find((s) => s.tracks.length)?.tracks ?? [];
-  const fan = [...new Set(songs.map((t) => t.thumb).filter(Boolean))].slice(0, 3).reverse(), saved = useLibrary((l) => l.genres.some((g) => g.id === id));
+  const saved = useLibrary((l) => l.genres.some((g) => g.id === id));
   return (
     <div className="animate-enter">
-      <div style={{ background: `linear-gradient(var(--color-${colour}), transparent)` }} className="relative overflow-hidden px-8 pt-24 pb-8">
-        {/* Kept inside the header, tilt and all: the covers are 70% of its height, between its top and bottom margins. */}
-        <div className="pointer-events-none absolute top-14 right-[5%] bottom-12 w-[34%] @max-[760px]:hidden">
-          {fan.map((src, n) => (
-            <img key={src} src={art(src, 400)} alt="" style={{ rotate: `${[14, -6, 4][n]}deg`, translate: `${[-62, -30, 0][n]}% ${[10, 4, 0][n]}%`, background: `var(--color-${GENRE_FUN[(i + 3) % GENRE_FUN.length]})` }} className="absolute top-[12%] right-0 aspect-square h-[70%] rounded-xl object-cover shadow-[0_18px_40px_-12px_rgb(0_0_0/0.55)]" />
-          ))}
-        </div>
+      {/* Its tile's colour fading into the page, and its bars standing on the bottom, fading with it, clear of the sides
+          and never under the name (they go when the window is too narrow). Hovering anywhere on the header plays them. */}
+      <div style={{ background: `linear-gradient(var(--color-${colour}), transparent)` }} className="group relative overflow-hidden px-8 pt-24 pb-8">
+        <div className="absolute right-[5%] bottom-0 h-[85%] w-[44%] [mask-image:linear-gradient(black_30%,transparent)] @max-[760px]:hidden"><GenreCover id={id} bare /></div>
         <div className="relative">
           <h1 className="text-[clamp(56px,9cqw,120px)] leading-[0.9] font-extrabold tracking-[-0.045em]">{id}</h1>
-          {artists.length > 2 && <p className="mt-4 max-w-[46ch] text-[15px] font-medium text-ink/80">{artists.slice(0, 3).map((a) => a.name).join(", ")} and more</p>}
+          {/* Its line is kept while the artists load, so the header doesn't grow and push the page down. */}
+          <p className="mt-4 min-h-lh max-w-[46ch] text-[15px] font-medium text-ink/80">{artists.length > 2 && `${artists.slice(0, 3).map((a) => a.name).join(", ")} and more`}</p>
           {!(data && !songs.length) && (
             <div className="mt-7 flex items-center gap-1">
               <PlayButton tracks={songs} from={from} />

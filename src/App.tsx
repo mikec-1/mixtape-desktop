@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { useOffline } from "./offline";
 import { ROOTS, audio, back, forward, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
@@ -254,14 +254,33 @@ const twist = (id: string) => useSettings.setState((s) => ({ openFolders: s.open
 const make = [{ text: "New Playlist", icon: ListMusic, action: () => { const id = newPlaylist(); if (id) openView({ name: "playlist", id }); } }, { text: "New Folder", icon: FolderIcon, action: () => { const id = newFolder(); if (id) openView({ name: "folder", id }); } }];
 // Right-click on the sidebar's blank space, as in the simulator.
 const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([...make, { item: "Separator" as const }, { text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }, { text: useSettings.getState().sidebar ? "Hide Sidebar" : "Show Sidebar", icon: PanelLeftClose, action: () => toggleSidebar() }]));
-// Edit Sidebar: tick the rows that show and drag them into order, each group on its own. It opens the sidebar and Library.
+// Edit Sidebar: tick the rows that show and drag them anywhere, into the top group or Library, and drag Library and
+// Playlists by their names above or below the rest. It opens the sidebar and Library.
 const useEditing = create(() => ({ on: false }));
 const editSidebar = () => (useEditing.setState({ on: true }), useSettings.setState((s) => ({ sidebar: true, folded: s.folded?.filter((f) => f !== "library") })));
-const GROUPS = { top: ["home", "browse", "history"], lib: ["added", "albums", "artists", "local"] };
-const ordered = (g: "top" | "lib", saved = useSettings.getState().sidebarOrder?.[g] ?? []) => [...saved.filter((k) => GROUPS[g].includes(k)), ...GROUPS[g].filter((k) => !saved.includes(k))];
+const GROUPS = { top: ["home", "browse", "history"], lib: ["liked", "added", "albums", "artists", "local"] };
+const ROWS = [...GROUPS.top, ...GROUPS.lib], BLOCKS = ["top", "library", "playlists"];
+type Order = Partial<Record<"top" | "lib" | "blocks", string[]>> | undefined;
+// A row sits in whichever group you dragged it to, and a row that's never been moved in its own.
+const ordered = (g: "top" | "lib", saved: Order) => {
+  const mine = saved?.[g]?.filter((k) => ROWS.includes(k)) ?? [], theirs = saved?.[g === "top" ? "lib" : "top"] ?? [];
+  return [...mine, ...GROUPS[g].filter((k) => !mine.includes(k) && !theirs.includes(k))];
+};
+const blocks = (saved: Order) => { const mine = saved?.blocks?.filter((b) => BLOCKS.includes(b)) ?? []; return [...mine, ...BLOCKS.filter((b) => !mine.includes(b))]; };
+// Dropped on a row it goes where that row is (after it, coming from above); dropped on Library's name, first in Library.
+const moveRow = (from: string, g: "top" | "lib", on?: string) => useSettings.setState((s) => {
+  const was = ordered(g, s.sidebarOrder), list = was.filter((x) => x !== from), other = ordered(g === "top" ? "lib" : "top", s.sidebarOrder).filter((x) => x !== from);
+  list.splice(on ? list.indexOf(on) + (was.includes(from) && was.indexOf(from) < was.indexOf(on) ? 1 : 0) : 0, 0, from);
+  return { sidebarOrder: { ...s.sidebarOrder, [g]: list, [g === "top" ? "lib" : "top"]: other } };
+});
+const moveBlock = (from: string, on: string) => useSettings.setState((s) => {
+  const was = blocks(s.sidebarOrder), list = was.filter((x) => x !== from);
+  list.splice(list.indexOf(on) + (was.indexOf(from) < was.indexOf(on) ? 1 : 0), 0, from);
+  return { sidebarOrder: { ...s.sidebarOrder, blocks: list } };
+});
 const setHidden = (k: string, off: boolean) => useSettings.setState((s) => ({ sidebarHidden: off ? [...(s.sidebarHidden ?? []), k] : s.sidebarHidden?.filter((x) => x !== k) }));
 // Your own songs play from the row's menu, as from their page.
-const plays: Record<string, () => Track[]> = { added: addedTracks, local: localTracks };
+const plays: Record<string, () => Track[]> = { liked: () => useLibrary.getState().liked, added: addedTracks, local: localTracks };
 
 // The sidebar, as the Mixtape simulator draws it: one scrolling list from Home down to the last playlist.
 function Sidebar({ root, open, width, inert }: { root: string; open: boolean; width: number; inert: boolean }) {
@@ -272,37 +291,39 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   const l = useLibrary(), local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const onLibrary = root === "library" && !top;
   const at = (name: string, id?: string) => top?.name === name && (!id || ("id" in top && top.id === id));
-  const row = (icon: LucideIcon, label: string, active: boolean, onClick: () => void, count?: number) => <SideButton icon={icon} label={label} active={active} open={open} onClick={onClick} count={count} />;
+  const row = (icon: LucideIcon, label: string, active: boolean, onClick: () => void, move?: string) => <SideButton move={move} icon={icon} label={label} active={active} open={open} onClick={onClick} />;
   const editing = useEditing((s) => s.on), hidden = useSettings((s) => s.sidebarHidden) ?? [], order = useSettings((s) => s.sidebarOrder);
   const dragged = useRef<string>(undefined);
+  // Edit Sidebar's dragging: a row or a whole part (Library, Playlists) picked up, and what happens as it passes over
+  // a part: a part takes this one's place, a row goes where onRow puts it (a part that takes no rows leaves it be).
+  const grab = (k: string) => ({ draggable: true, onDragStart: (e: React.DragEvent) => ((e.dataTransfer.effectAllowed = "move"), (dragged.current = k)), onDrop: (e: React.DragEvent) => e.preventDefault(), onDragEnd: () => (dragged.current = undefined) });
+  const over = (part: string, onRow?: (from: string) => void) => (e: React.DragEvent) => {
+    const from = dragged.current;
+    if (!from || (!BLOCKS.includes(from) && !onRow)) return;
+    e.preventDefault();
+    if (BLOCKS.includes(from)) from !== part && moveBlock(from, part);
+    else onRow!(from);
+  };
   useEffect(() => { if (!editing) return; const esc = (e: KeyboardEvent) => e.key === "Escape" && useEditing.setState({ on: false }); addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, [editing]);
   const rows: Record<string, [LucideIcon, string, boolean, () => void, number?]> = {
     home: [House, "Home", root === "home" && !top, () => go("home")],
     browse: [Compass, "Browse", root === "browse" && !top, () => go("browse")],
     history: [Clock, "History", at("history"), () => openView({ name: "history" })],
+    liked: [Heart, "Liked Songs", at("playlist", "liked"), () => openView({ name: "playlist", id: "liked" }), l.liked.length],
     added: [Plus, "Recently Added", at("added"), () => openView({ name: "added" })],
     albums: [Disc3, "Albums", onLibrary && libraryFilter === "albums", () => showLibrary("albums"), l.saved.length],
     artists: [MicVocal, "Artists", onLibrary && libraryFilter === "artists", () => showLibrary("artists"), l.followed.length],
     local: [HardDrive, onWindows ? "On this PC" : "On this Mac", at("local"), () => openView({ name: "local" }), local],
   };
   // A row of the sidebar's own: right-click to open, play, hide it or edit the sidebar; editing, a click ticks it and a drag moves it.
-  const nav = (g: "top" | "lib") => ordered(g, order?.[g]).filter((k) => (k !== "local" || local >= 0) && (editing || !hidden.includes(k))).map((k) => {
+  const nav = (g: "top" | "lib") => ordered(g, order).filter((k) => (k !== "local" || local >= 0) && (editing || !hidden.includes(k))).map((k) => {
     const [icon, label, active, click, count] = rows[k], off = hidden.includes(k);
     const hide = () => (setHidden(k, true), notify({ text: `${label} hidden from the sidebar`, undo: () => setHidden(k, false) }));
     const menu = (e: React.MouseEvent) => (e.preventDefault(), e.stopPropagation(), popup([{ text: "Open", action: click }, ...(plays[k] ? [{ text: "Play", icon: Play, action: () => playList(plays[k](), k === "local" ? "local" : k) }] : []), { item: "Separator" as const }, { text: "Hide from Sidebar", icon: EyeOff, action: hide }, { text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }]));
-    const move = (e: React.DragEvent) => {
-      const from = dragged.current;
-      if (!from || !GROUPS[g].includes(from)) return;
-      e.preventDefault();
-      if (from === k) return;
-      const list = ordered(g, order?.[g]).filter((x) => x !== from);
-      list.splice(list.indexOf(k) + (ordered(g, order?.[g]).indexOf(from) < ordered(g, order?.[g]).indexOf(k) ? 1 : 0), 0, from);
-      useSettings.setState((s) => ({ sidebarOrder: { ...s.sidebarOrder, [g]: list } }));
-    };
     return editing ? (
-      <SideButton key={k} icon={icon} label={label} open={open} onClick={() => setHidden(k, !off)} count={count} tick={!off} extra={{ draggable: true, onDragStart: (e) => ((e.dataTransfer.effectAllowed = "move"), (dragged.current = k)), onDragOver: move, onDrop: (e) => e.preventDefault(), onDragEnd: () => (dragged.current = undefined), onContextMenu: menu }} />
+      <SideButton key={k} move={k} icon={icon} label={label} open={open} onClick={() => setHidden(k, !off)} count={count} tick={!off} extra={{ ...grab(k), onDragOver: over(g === "top" ? "top" : "library", (from) => from !== k && moveRow(from, g, k)), onContextMenu: menu }} />
     ) : (
-      <SideButton key={k} icon={icon} label={label} active={active} open={open} onClick={click} count={count} extra={{ onContextMenu: menu }} />
+      <SideButton key={k} move={k} icon={icon} label={label} active={active} open={open} onClick={click} count={count} extra={{ onContextMenu: menu }} />
     );
   });
   // Your playlists as the Library's Playlists tab lists them: Liked Songs and your pins on top, then in the Library's order.
@@ -310,13 +331,13 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   const [q, setQ] = useState(""), [finding, setFinding] = useState(false);
   // Recently Played and Local Files too, as the Library's tiles.
   const recents = useRecents(), played = useHistory((s) => s.recent.length), lists = useOffline((s) => s.lists);
-  const list = libraryItems(l, recents, librarySort, "playlists", q, local, lists, undefined, played >= 10 ? played : 0);
+  const list = libraryItems(l, recents, librarySort, "playlists", q, local, lists, undefined, played >= 10 ? played : 0).filter((i) => !(i.kind === "liked" || i.kind === "local") || hidden.includes(i.kind) || l.pinned.includes(i.key)); // Liked Songs and On this Mac have rows of their own, so they list here too only while pinned
   const rowLook = (on: boolean) => `press flex h-14 w-full shrink-0 items-center gap-3 rounded-lg text-left text-ink ${on ? "bg-ink/[0.07]" : "hover:bg-ink/[0.04]"}`;
   // One of them, with its cover and, open, its name over what it is (and its pin), as the Library's list draws it.
   const entry = (i: Item, kid?: boolean, pad = "pr-2") => {
     const view = itemView(i), here = at(view.name, "id" in view ? view.id : undefined);
     return (
-      <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i))} aria-label={open ? undefined : i.title} title={open ? undefined : i.title} aria-current={here ? "page" : undefined} className={`${rowLook(here)} ${open && kid ? "pl-5" : "pl-1.5"} ${open ? pad : ""}`}>
+      <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i))} aria-label={open ? undefined : i.title} title={open ? undefined : i.title} aria-current={here ? "page" : undefined} className={`side ${rowLook(here)} ${open && kid ? "pl-5" : "pl-1.5"} ${open ? pad : ""}`}>
         <span className="size-11 shrink-0 overflow-hidden rounded-md bg-disc"><ItemCover item={i} small /></span>
         {open && (
           <span className="grid min-w-0 flex-1 gap-0.5">
@@ -368,22 +389,26 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
         {open && <kbd className="ml-auto font-sans text-[11px] font-semibold">{onWindows ? "Ctrl K" : "⌘K"}</kbd>}
       </button>}
       <div className="-mx-0.5 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-y-auto px-0.5 [scrollbar-width:none]">
-        {nav("top")}
-        {/* Library is a row of its own; in the closed sidebar a line sits above it. */}
-        <div className="relative mt-[25px] shrink-0 before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]">
-          {row(LibraryIcon, "Library", onLibrary && !libraryFilter, () => showLibrary())}
-          {open && <span className="absolute top-1/2 right-2 -translate-y-1/2">{foldButton("library", "Library")}</span>}
-        </div>
-        {!folded.includes("library") && (
-          <>
-            {nav("lib")}
-          </>
-        )}
+        {blocks(order).map((b) => [b, b === "top" ? nav("top") : undefined] as const).filter(([b, rows]) => b !== "top" || rows!.length).map(([b, rows], n) => {
+          const line = n ? "mt-[25px] before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]" : ""; // a line between parts
+          if (b === "top") return <div key={b} className={`relative grid shrink-0 gap-0.5 ${line}`}>{rows}</div>;
+          if (b === "library") return (
+            <Fragment key={b}>
+              {/* Library is a row of its own; in the closed sidebar a line sits above it. */}
+              <div className={`relative shrink-0 ${line}`}>
+                {editing ? <SideButton move="library" icon={LibraryIcon} label="Library" open={open} onClick={() => {}} extra={{ ...grab("library"), onDragOver: over("library", (from) => moveRow(from, "lib")) }} /> : row(LibraryIcon, "Library", onLibrary && !libraryFilter, () => showLibrary(), "library")}
+                {open && !editing && <span className="absolute top-1/2 right-2 -translate-y-1/2">{foldButton("library", "Library")}</span>}
+              </div>
+              {(editing || !folded.includes("library")) && nav("lib")}
+            </Fragment>
+          );
+          return (
+            <Fragment key={b}>
         {/* Playlists is a row like Library: it opens the Library's Playlists tab, + makes a playlist or folder.
             The magnifier turns the row itself into a filter, its count of matches where the name was. */}
         {/* Filter and order show on hover, and the name stops short of the buttons rather than running under them. */}
-        <div className="group relative mt-[25px] shrink-0 before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08] [&>button]:pr-[52px] hover:[&>button]:pr-[96px] focus-within:[&>button]:pr-[96px]">
-          {open && (finding || q) ? (
+        <div className={`group relative shrink-0 ${line} [&>button]:pr-[52px] hover:[&>button]:pr-[96px] focus-within:[&>button]:pr-[96px]`}>
+          {editing ? <SideButton move="playlists" icon={ListMusic} label="Playlists" open={open} onClick={() => {}} extra={{ ...grab("playlists"), onDragOver: over("playlists") }} /> : open && (finding || q) ? (
             <label className="flex h-9 items-center gap-3 rounded-lg bg-ink/[0.07] pr-2 pl-1.5">
               <span className="grid w-11 shrink-0 place-items-center"><SearchIcon size={18} className="text-brand-ink" /></span>
               <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setFinding(false)} onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())} placeholder="Filter playlists" aria-label="Filter playlists" className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-muted" />
@@ -392,7 +417,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
             </label>
           ) : (
             <>
-              {row(ListMusic, "Playlists", onLibrary && libraryFilter === "playlists", () => showLibrary("playlists"))}
+              {row(ListMusic, "Playlists", onLibrary && libraryFilter === "playlists", () => showLibrary("playlists"), "playlists")}
               {open && (
                 <span className="absolute top-1/2 right-2 flex -translate-y-1/2 gap-1">
                   <button onClick={() => setFinding(true)} aria-label="Filter playlists" title="Filter playlists" className="press hidden group-focus-within:grid group-hover:grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><SearchIcon size={14} /></button>
@@ -404,12 +429,15 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
             </>
           )}
         </div>
-        {(!folded.includes("playlists") || q) && list.map((i) => (i.kind === "folder" ? folder(i) : entry(i)))}
+        {(editing || !folded.includes("playlists") || q) && list.map((i) => (i.kind === "folder" ? folder(i) : entry(i)))}
         {open && q && !list.length && <p className="py-2 pl-[56px] text-[13px] text-muted">Nothing called “{q}”.</p>}
+            </Fragment>
+          );
+        })}
       </div>
       {/* Closed, the sidebar button sits above Settings, so Settings stays on the bottom row either way. */}
       {editing ? <button onClick={() => useEditing.setState({ on: false })} className="press h-9 shrink-0 rounded-full bg-ink text-[14px] font-semibold text-paper">Done</button> : <div className={`flex shrink-0 gap-1 ${open ? "items-center" : "flex-col-reverse"}`}>
-        <div className="min-w-0 flex-1">{row(SettingsIcon, "Settings", root === "settings", () => go("settings"))}</div>
+        <div className="min-w-0 flex-1">{row(SettingsIcon, "Settings", root === "settings", () => go("settings"), "settings")}</div>
         <button onClick={() => toggleSidebar()} aria-label={open ? "Hide Sidebar" : "Show Sidebar"} title={open ? "Hide Sidebar" : "Show Sidebar"} className={`press grid h-9 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.04] hover:text-ink ${open ? "w-9" : "w-full"}`}>
           <PanelLeftClose size={18} className={open ? "" : "-scale-x-100"} />
         </button>
@@ -442,14 +470,17 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
 
 // A sidebar row: an orange icon, its name, and a count when it has one; closed, just the icon.
 // Editing, a tick box ends it, and a row that's off fades.
-function SideButton({ icon: Icon, label, active, open, onClick, count, tick, extra }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number; tick?: boolean; extra?: React.ButtonHTMLAttributes<HTMLButtonElement> }) {
+// move: the icon's own little move on hover (index.css .side). A draggable one is a div: WebKit won't drag a button.
+function SideButton({ icon: Icon, label, active, open, onClick, count, tick, move, extra }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number; tick?: boolean; move?: string; extra?: React.HTMLAttributes<HTMLElement> & { draggable?: boolean } }) {
+  const Tag = extra?.draggable ? "div" : "button";
+  const keys = extra?.draggable ? { role: tick === undefined ? undefined : "checkbox", "aria-checked": tick, tabIndex: tick === undefined ? -1 : 0, onKeyDown: (e: React.KeyboardEvent) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), onClick()) } : { "aria-pressed": tick };
   return (
-    <button {...extra} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} aria-pressed={tick} className={`press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-1.5 text-[14px] font-semibold whitespace-nowrap ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
-      <span className="grid w-11 shrink-0 place-items-center"><Icon size={20} className="text-brand-ink" /></span>
+    <Tag {...extra} {...keys} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`side press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-1.5 text-[14px] font-semibold whitespace-nowrap ${extra?.draggable ? "cursor-grab active:cursor-grabbing" : ""} ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
+      <span className="grid w-11 shrink-0 place-items-center"><Icon size={20} data-move={move} className="text-brand-ink" /></span>
       {open && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
       {open && !!count && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{count}</em>}
       {open && tick !== undefined && <span className={`grid size-[18px] shrink-0 place-items-center rounded-[5px] ${tick ? "bg-ink text-paper" : "text-transparent ring-[1.5px] ring-muted ring-inset"}`}><Check size={12} strokeWidth={3} /></span>}
-    </button>
+    </Tag>
   );
 }
 

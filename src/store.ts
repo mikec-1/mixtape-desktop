@@ -143,11 +143,14 @@ export type Followed = { id: string; name: string; thumb?: string; at?: number }
 // pinned holds library keys (libraryKey), newest pin first. hidden songs and blocked artists are
 // skipped wherever a queue moves on by itself, and left out of radio.
 export type Library = { liked: Track[]; saved: Album[]; playlists: Playlist[]; followed: Followed[]; folders: Folder[]; pinned: string[]; hidden: Track[]; blocked: (Artist & { at?: number })[]; genres: { id: string; at?: number }[] };
-const empty = (): Library => ({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: ["liked"], hidden: [], blocked: [], genres: [] });
+const empty = (): Library => ({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: ["liked", "local"], hidden: [], blocked: [], genres: [] });
 // Spotify songs it had blanked (spotify.ts real) came over nameless before that was caught; they're dropped on load.
 const blank = (t: Track) => t.id.startsWith("sp:") && !t.title;
-// Version 1 pins Liked Songs for libraries made before it was pinned by default.
-export const useLibrary = create<Library>()(persist(empty, { name: "library", storage: createJSONStorage(() => idb), version: 1, migrate: (s) => ({ ...(s as Library), pinned: ["liked", ...((s as Library).pinned ?? []).filter((k) => k !== "liked")] }), merge: (saved, now) => {
+// Version 1 pins Liked Songs for libraries made before it was pinned by default, and version 2 Local Files.
+export const useLibrary = create<Library>()(persist(empty, { name: "library", storage: createJSONStorage(() => idb), version: 2, migrate: (s, v) => {
+  const pinned = (s as Library).pinned ?? [], liked = v < 1 ? ["liked", ...pinned.filter((k) => k !== "liked")] : pinned;
+  return { ...(s as Library), pinned: liked.includes("local") ? liked : [...liked.slice(0, liked.indexOf("liked") + 1), "local", ...liked.slice(liked.indexOf("liked") + 1)] };
+}, merge: (saved, now) => {
   const s = { ...now, ...(saved as Partial<Library>) };
   return { ...s, liked: s.liked.filter((t) => !blank(t)), playlists: s.playlists.map((p) => (p.tracks.some(blank) ? { ...p, tracks: p.tracks.filter((t) => !blank(t)) } : p)) };
 } }));
@@ -1080,7 +1083,7 @@ export type LibrarySort = "recents" | "added" | "name" | "creator";
 export const TRACK_COLS: [number, number, number] = [5, 3, 2];
 export type LibraryFilter = "playlists" | "albums" | "artists" | "genres" | "songs" | "downloaded";
 type Settings = {
-  theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib", string[]>>; queue: boolean; queueWidth: number; coverWidth?: number;
+  theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib" | "blocks", string[]>>; queue: boolean; queueWidth: number; coverWidth?: number;
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean;
   libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; homeDoors?: string[]; homeHidden?: string[]; homeFolded?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];

@@ -2041,7 +2041,7 @@ export function PlaylistCover({ id, tracks, cover, small }: { id: string; tracks
   if (id === "liked")
     return (
       <div className={`grid size-full place-items-center ${LIKED}`}>
-        <Heart className="size-[36%] fill-white text-white" strokeWidth={0} />
+        <Heart data-move="liked" className="size-[36%] fill-white text-white" strokeWidth={0} />
       </div>
     );
   if (cover) return <img src={cover} alt="" className="size-full object-cover" />;

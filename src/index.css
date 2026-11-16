@@ -96,8 +96,9 @@
   --chrome: var(--color-paper); /* the player bar */
 }
 /* The Mac window is Liquid Glass (lib.rs): the sidebar, the player and the gaps between the cards turn to tinted
-   glass over the desktop, and so does the queue (the sidebar's twin). The page stays solid paper. */
-html.mac {
+   glass over the desktop, and so does the queue (the sidebar's twin). The page stays solid paper. Settings can turn it off
+   (store.ts drops .glass), and then the solid page hides the window's glass. */
+html.mac.glass {
   --rail: light-dark(rgb(255 255 255 / 0.6), rgb(22 22 24 / 0.55)); /* a medium tint: the frost keeps text readable, the desktop's colour still comes through */
   --chrome: var(--rail);
   & body {
@@ -106,7 +107,7 @@ html.mac {
 }
 /* Where WebKit knows Reduce Transparency, keep the solid look (macOS turns the glass solid itself anyway). */
 @media (prefers-reduced-transparency: reduce) {
-  html.mac {
+  html.mac.glass {
     --rail: color-mix(in oklab, var(--color-paper) 70%, transparent);
     --chrome: var(--color-paper);
     & body {

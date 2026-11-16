@@ -5,7 +5,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { bars, eqBars, Mark } from "./mark";
 export { Mark };
-import { type LucideIcon, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, Layers, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -4955,9 +4955,14 @@ function Appearance() {
           <Look label="From Artwork" on={artworkAccent} onPick={() => set({ artworkAccent: true })}><Mini tint="var(--color-cobalt)" cover="linear-gradient(135deg, var(--color-sky), var(--color-cobalt))" /></Look>
         </Looks>
       </Group>
+      {document.documentElement.classList.contains("mac") && <Group title="Window" footer="Glass lets your desktop show through the sidebar, queue and player bar, frosted. The page itself stays solid.">
+        <Looks label="Window" cols="grid-cols-2">
+          <Look label="Solid" on={glass === false} onPick={() => set({ glass: false })}><Mini /></Look>
+          <Look label="Glass" on={glass !== false} onPick={() => set({ glass: true })}><Mini glass /></Look>
+        </Looks>
+      </Group>}
       <Group title="Interface">
         <Toggle icon={WandSparkles} label="Reduce Motion" detail="Things fade in place instead of sliding. Off, Mixtape follows the system’s setting" on={reduceMotion} onChange={(reduceMotion) => set({ reduceMotion })} />
-        {document.documentElement.classList.contains("mac") && <Toggle icon={Layers} label="Glass" detail="The sidebar, queue and player bar let your desktop show through, frosted" on={glass !== false} onChange={(glass) => set({ glass })} />}
         {canHaveFiles && <Pick icon={ZoomIn} label="Size" detail="Makes everything in the window bigger or smaller" value={zoom} options={ZOOMS.map((z) => [z, `${Math.round(z * 100)}%`])} onPick={(zoom) => set({ zoom })} />}
       </Group>
     </>
@@ -5048,10 +5053,10 @@ function Look({ label, on, onPick, shape = "aspect-[16/10]", children }: { label
 
 // Mixtape in miniature: the rail, a playlist with its cover, bold title and Play, and the player bar.
 // Its greys are light-dark(), so a color-scheme here repaints it; tint stands in for the accent.
-function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(135deg, var(--color-lilac), var(--color-bubblegum))" }: { scheme?: "light" | "dark"; tint?: string; cover?: string }) {
+function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(135deg, var(--color-lilac), var(--color-bubblegum))", glass }: { scheme?: "light" | "dark"; tint?: string; cover?: string; glass?: boolean }) {
   const dim = "rounded-full bg-[light-dark(#dcdedd,#2a2c2b)]", ink = "bg-[light-dark(#161616,#f2f2f2)]";
   return (
-    <div style={{ colorScheme: scheme }} className="absolute inset-0 flex flex-col gap-[5px] bg-[light-dark(#e3e5e4,#060707)] p-[6px] pt-[5px]">
+    <div style={{ colorScheme: scheme, background: glass ? "linear-gradient(light-dark(rgb(255 255 255/0.6),rgb(22 22 24/0.55))), linear-gradient(135deg, var(--color-sky), var(--color-bubblegum) 55%, var(--color-cobalt))" : undefined }} className="absolute inset-0 flex flex-col gap-[5px] bg-[light-dark(#e3e5e4,#060707)] p-[6px] pt-[5px]">
       <div className="flex gap-[3px] pl-[1px]">{["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} className="size-[4px] rounded-full" style={{ background: c }} />)}</div>
       <div className="flex min-h-0 flex-1 gap-[5px]">
         <div className="flex w-[7%] flex-col items-center gap-[4px] pt-[2px]">{[0, 1, 2].map((i) => <i key={i} className={`aspect-square w-full rounded-[2px] ${i ? "bg-[light-dark(#d0d2d1,#262827)]" : ink}`} />)}</div>

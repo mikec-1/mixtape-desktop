@@ -826,7 +826,7 @@ export function Home() {
     };
     addEventListener("pointermove", go), addEventListener("pointerup", end), addEventListener("pointercancel", end);
   };
-  const face = (k: string) => { const [name, Icon, , sub] = all[k]; return <><Icon size={28} data-move={k} /><span className="grid gap-1"><span className="text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span><span className="text-[13px] font-semibold opacity-70">{sub}</span></span></>; };
+  const face = (k: string) => { const [name, Icon, , sub] = all[k]; return <><Icon size={28} data-move={k} /><span className="grid min-w-0 gap-1"><span className="truncate pb-0.5 text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span><span className="truncate text-[13px] font-semibold opacity-70">{sub}</span></span></>; };
   return (
     <div className="animate-enter relative">
       <div aria-hidden className="home-glow" />
@@ -850,7 +850,7 @@ export function Home() {
         </div>
         <NewComputer />
         <div ref={top} className="grid gap-4">
-          {resume || shown.length ? <div style={{ "--cols": !resume ? "repeat(4,minmax(0,1fr))" : shown.length < 3 ? `minmax(0,440px)${" minmax(0,calc((100% - 48px) / 4))".repeat(shown.length)}` : "minmax(0,440px) repeat(3,minmax(0,1fr))" /* a card is a quarter of the row, as in Made for you, and only shares the row's rest with Jump back in when all three are out */, "--narrow": "minmax(240px,1.4fr) repeat(3,minmax(0,1fr))" /* narrower, everything shrinks together in one row rather than Jump back in going full width */ } as React.CSSProperties} data-flip className={`grid grid-cols-(--cols) gap-4 ${below ? "order-1" : ""} ${resume ? "@max-4xl:grid-cols-(--narrow)" : ""} @max-xl:grid-cols-2`}>
+          {resume || shown.length ? <div style={{ "--cols": !resume ? "repeat(4,minmax(0,1fr))" : shown.length < 3 ? `minmax(0,440px)${" minmax(0,calc((100% - 48px) / 4))".repeat(shown.length)}` : "minmax(0,440px) repeat(3,minmax(0,1fr))" /* a card is a quarter of the row, as in Made for you, and only shares the row's rest with Jump back in when all three are out */, "--narrow": `minmax(240px,1.4fr) repeat(${Math.max(shown.length, 1)},minmax(0,1fr))` /* narrower, everything shrinks together in one row rather than Jump back in going full width; only as many columns as cards, so two don't squeeze into quarters */ } as React.CSSProperties} data-flip className={`grid grid-cols-(--cols) gap-4 ${below ? "order-1" : ""} ${resume ? "@max-4xl:grid-cols-(--narrow)" : ""} @max-xl:grid-cols-2`}>
             {resume && <Resume items={items} extra={[hideCard("resume", "Jump back in"), ...cardMenu]} hide={() => hideFromHome("door:resume", "Jump back in")} />}
             {shown.map((k) => (
               <div key={k} data-door={k} onContextMenu={(e) => (e.preventDefault(), doorMenu(k))} onPointerDown={grab(k)} onClickCapture={(e) => moved.current && (e.stopPropagation(), (moved.current = false))} className={`door group relative ${drag?.k === k ? "" : "transition-[translate] duration-300 ease-(--ease-out) hover:-translate-y-1"}`}>
@@ -6143,13 +6143,14 @@ export function Badges({ t }: { t: Track }) {
 
 // Each artist their own link, with commas between. One YT Music didn't link finds its page by search.
 // tab: -1 inside a song list, which is one Tab stop (its rows' menus reach the same places).
+// Spans, not buttons: a button can't be cut short, so a name that didn't fit vanished whole behind the "…".
 export function Artists({ list, tab }: { list: Track["artists"]; tab?: number }) {
   return list.map((a, i) => (
     <Fragment key={i}>
       {i > 0 && ", "}
-      <button onClick={(e) => (e.stopPropagation(), goToArtist(a))} {...warm(a)} tabIndex={tab} className="relative hover:text-ink hover:underline">
+      <span role="link" onClick={(e) => (e.stopPropagation(), goToArtist(a))} onKeyDown={(e) => e.key === "Enter" && (e.stopPropagation(), goToArtist(a))} {...warm(a)} tabIndex={tab ?? 0} className="relative cursor-default hover:text-ink hover:underline">
         {a.name}
-      </button>
+      </span>
     </Fragment>
   ));
 }

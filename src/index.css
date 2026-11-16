@@ -840,3 +840,5 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 @keyframes door-lift { from { rotate: 0deg; scale: 1; box-shadow: 0 0 0 transparent; } }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; }
 .dragging .door:hover { translate: none; }
+/* Sidebar row names that are too long fade out at the edge rather than ending in "…"; text that fits never reaches the fade. */
+.clip { overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }

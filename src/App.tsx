@@ -341,8 +341,8 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
         <span className="size-11 shrink-0 overflow-hidden rounded-md bg-disc"><ItemCover item={i} small /></span>
         {open && (
           <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className={`truncate text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>
-            <span className="flex min-w-0 items-center gap-1 text-[12px] text-muted">{l.pinned.includes(i.key) && <PinMark />}<span className="truncate">{i.sub}</span></span>
+            <span className={`clip text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>
+            <span className="flex min-w-0 items-center gap-1 text-[12px] text-muted">{l.pinned.includes(i.key) && <PinMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" · ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0· ${x}` : x}</span>)}</span></span>
           </span>
         )}
         {open && source === i.key && <Eq paused={paused} />}

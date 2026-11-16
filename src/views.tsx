@@ -95,6 +95,13 @@ let lastTab: keyof typeof TABS = "all";
 const kept = new Map<string, unknown>();
 const keep = <T,>(key: string, v: T) => (kept.set(key, v), kept.size > 50 && kept.delete(kept.keys().next().value!), v);
 type Found = Awaited<ReturnType<typeof search>>;
+// A pasted song link (YouTube, Spotify, Apple Music, Deezer) finds that very song rather than words matching the link; a playlist's or album's link opens it.
+async function searchOrLink(q: string): Promise<Found> {
+  const r = isLink(q) ? await readLink(q).catch(() => undefined) : undefined;
+  if (r && "view" in r) open(r.view);
+  if (r && "song" in r) return { top: { id: r.song.id, title: r.song.title, sub: ["Song", r.song.artists.map((a) => a.name).join(", ")].join(" • "), thumb: r.song.thumb, track: r.song }, songs: [r.song], albums: [], artists: [], playlists: [] };
+  return r && "view" in r ? { top: undefined, songs: [], albums: [], artists: [], playlists: [] } : search(q);
+}
 type Items = (Track & Album & SearchArtist)[];
 
 export function Search() {
@@ -113,11 +120,11 @@ export function Search() {
   const ok = term && !fromLink(term);
   const key = `${tab}:${term}`;
   // Tagged with its pill: the last pill's results stay up while the next one's load, and aren't its kind.
-  const { data, error, loading } = useAsync(() => (ok && !kept.has(key) ? (tab === "all" ? search(term) : tab === "songs" ? searchSongs(term) : searchKind(term, KINDS[tab])).then((v) => ({ tab, v: keep(key, v) })) : undefined), [key, online]);
+  const { data, error, loading } = useAsync(() => (ok && !kept.has(key) ? (tab === "all" ? searchOrLink(term) : tab === "songs" ? searchSongs(term) : searchKind(term, KINDS[tab])).then((v) => ({ tab, v: keep(key, v) })) : undefined), [key, online]);
   const shown = kept.get(key) ?? (data?.tab === tab ? data.v : undefined);
   const all = tab === "all" ? (shown as Found | undefined) : undefined;
   const list = tab !== "all" ? (shown as Items | undefined) : undefined;
-  const sugs = useAsync(() => (typing && query.trim() ? suggestions(query) : undefined), [typing && query]).data;
+  const sugs = useAsync(() => (typing && query.trim() && !isLink(query) ? suggestions(query) : undefined), [typing && query]).data;
   const options: (Hit | string)[] = typing && sugs ? [...sugs.hits.slice(0, 3), ...sugs.text.slice(0, 6)] : [];
   // A Mixtape link pasted in opens what it's for.
   useEffect(() => {
@@ -149,6 +156,8 @@ export function Search() {
   // A typed search that led to a card you opened (typed "drake", opened Drake) shows only as the card.
   const things = recents.filter((r) => r.kind !== "query"), queries = recents.filter((r) => r.kind === "query" && !things.some((x) => x.title.toLowerCase() === r.id));
   const forget = (id: string) => useRecentSearches.setState((s) => ({ items: s.items.filter((x) => x.id !== id) }));
+  // A searched link is remembered as the song it found, not as the link.
+  useEffect(() => void (isLink(term) && top?.track && recents.some((r) => r.id === term.toLowerCase()) && (forget(term.toLowerCase()), rememberTrack(top.track))), [top]);
   // The albums of the songs you played last, one card each.
   const played = useHistory((s) => s.recent);
   const playedAlbums = useMemo(() => [...new Map(played.filter((t) => t.albumId).map((t) => [t.albumId!, { id: t.albumId!, title: t.album ?? t.title, by: t.artists.map((a) => a.name).join(", "), thumb: t.thumb }])).values()], [played]);

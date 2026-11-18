@@ -5152,10 +5152,11 @@ function Appearance() {
           <Look label="From Artwork" on={artworkAccent} onPick={() => set({ artworkAccent: true })}><Mini tint="var(--color-cobalt)" cover="linear-gradient(135deg, var(--color-sky), var(--color-cobalt))" /></Look>
         </Looks>
       </Group>
-      {document.documentElement.classList.contains("mac") && <Group title="Window" footer="Glass lets your desktop show through the sidebar, queue and player bar, frosted. The page itself stays solid.">
-        <Looks label="Window" cols="grid-cols-2">
+      {document.documentElement.classList.contains("mac") && <Group title="Window" footer="Glass lets your desktop show through the sidebar, queue and player bar, frosted. Liquid Glass makes them floating panes of macOS's own glass, which catch the light at their edges and bend what's behind them (macOS 26 and later). The page itself stays solid.">
+        <Looks label="Window" cols="grid-cols-3">
           <Look label="Solid" on={glass === false} onPick={() => set({ glass: false })}><Mini /></Look>
-          <Look label="Glass" on={glass !== false} onPick={() => set({ glass: true })}><Mini glass /></Look>
+          <Look label="Glass" on={glass === true || glass === undefined} onPick={() => set({ glass: true })}><Mini glass /></Look>
+          <Look label="Liquid Glass" on={glass === "liquid"} onPick={() => set({ glass: "liquid" })}><Mini glass="liquid" /></Look>
         </Looks>
       </Group>}
       <Group title="Interface">
@@ -5250,13 +5251,15 @@ function Look({ label, on, onPick, shape = "aspect-[16/10]", children }: { label
 
 // Mixtape in miniature: the rail, a playlist with its cover, bold title and Play, and the player bar.
 // Its greys are light-dark(), so a color-scheme here repaints it; tint stands in for the accent.
-function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(135deg, var(--color-lilac), var(--color-bubblegum))", glass }: { scheme?: "light" | "dark"; tint?: string; cover?: string; glass?: boolean }) {
+function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(135deg, var(--color-lilac), var(--color-bubblegum))", glass }: { scheme?: "light" | "dark"; tint?: string; cover?: string; glass?: boolean | "liquid" }) {
+  // Liquid Glass: the sidebar and the player as their own raised panes, each lit along its top edge.
+  const pane = glass === "liquid" ? "rounded-[4px] bg-[light-dark(rgb(255_255_255/0.45),rgb(255_255_255/0.1))] shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_2px_6px_-2px_rgb(0_0_0/0.35)]" : "";
   const dim = "rounded-full bg-[light-dark(#dcdedd,#2a2c2b)]", ink = "bg-[light-dark(#161616,#f2f2f2)]";
   return (
-    <div style={{ colorScheme: scheme, background: glass ? "linear-gradient(light-dark(rgb(255 255 255/0.6),rgb(22 22 24/0.55))), linear-gradient(135deg, var(--color-sky), var(--color-bubblegum) 55%, var(--color-cobalt))" : undefined }} className="absolute inset-0 flex flex-col gap-[5px] bg-[light-dark(#e3e5e4,#060707)] p-[6px] pt-[5px]">
+    <div style={{ colorScheme: scheme, background: glass ? `linear-gradient(light-dark(rgb(255 255 255/${glass === "liquid" ? 0.3 : 0.6}),rgb(22 22 24/0.55))), linear-gradient(135deg, var(--color-sky), var(--color-bubblegum) 55%, var(--color-cobalt))` : undefined }} className="absolute inset-0 flex flex-col gap-[5px] bg-[light-dark(#e3e5e4,#060707)] p-[6px] pt-[5px]">
       <div className="flex gap-[3px] pl-[1px]">{["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} className="size-[4px] rounded-full" style={{ background: c }} />)}</div>
       <div className="flex min-h-0 flex-1 gap-[5px]">
-        <div className="flex w-[7%] flex-col items-center gap-[4px] pt-[2px]">{[0, 1, 2].map((i) => <i key={i} className={`aspect-square w-full rounded-[2px] ${i ? "bg-[light-dark(#d0d2d1,#262827)]" : ink}`} />)}</div>
+        <div className={`flex w-[7%] flex-col items-center gap-[4px] pt-[2px] ${pane && `${pane} w-[9%] p-[2px]`}`}>{[0, 1, 2].map((i) => <i key={i} className={`aspect-square w-full rounded-[2px] ${i ? "bg-[light-dark(#d0d2d1,#262827)]" : ink}`} />)}</div>
         <div className="flex min-w-0 flex-1 flex-col gap-[5px] overflow-hidden rounded-[5px] bg-[light-dark(#fff,#131514)] p-[7px]">
           <div className="flex items-end gap-[6px]">
             <i className="aspect-square w-[28%] shrink-0 rounded-[3px] shadow-[0_2px_6px_rgb(0_0_0/0.15)]" style={{ background: cover }} />
@@ -5269,7 +5272,7 @@ function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(13
           {[68, 50, 60].map((w) => <div key={w} className="flex items-center gap-[4px]"><i className={`size-[6px] shrink-0 rounded-[1.5px] ${dim}`} /><i className={`h-[3px] ${dim}`} style={{ width: `${w}%` }} /></div>)}
         </div>
       </div>
-      <div className="flex h-[14%] items-center gap-[5px]">
+      <div className={`flex h-[14%] items-center gap-[5px] ${pane && `${pane} p-[2px]`}`}>
         <i className="aspect-square h-full rounded-[2px]" style={{ background: cover }} />
         <div className="flex w-[22%] flex-col gap-[3px]"><i className="h-[3px] rounded-full bg-[light-dark(#9a9c9b,#8a8c8b)]" /><i className={`h-[3px] w-2/3 ${dim}`} /></div>
         <div className="flex flex-1 flex-col items-center gap-[3px]"><i className={`size-[7px] rounded-full ${ink}`} /><i className={`h-[2px] w-4/5 ${dim}`} style={{ backgroundImage: `linear-gradient(90deg, ${tint} 40%, transparent 40%)` }} /></div>
@@ -6240,7 +6243,7 @@ export function QueuePanel() {
   const sizing = (on: boolean) => (setResizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""));
 
   return (
-    <aside aria-label="Queue" style={{ width }} className="relative flex shrink-0 animate-enter flex-col rounded-2xl bg-(--rail)">
+    <aside aria-label="Queue" data-liquid="1" style={{ width }} className="relative flex shrink-0 animate-enter flex-col rounded-2xl bg-(--rail)">
       {/* Drag its left edge to resize, like the sidebar (App.tsx); arrows work too. */}
       <div
         role="separator"

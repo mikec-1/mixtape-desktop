@@ -105,9 +105,35 @@ html.mac.glass {
     background: transparent;
   }
 }
+/* Liquid Glass (App.tsx useLiquid): macOS's own glass panels sit behind the sidebar, the queue and the player bar, which go clear
+   over them, with the rim light, lensing and depth only the real thing has. Things floating on the page get the same recipe in
+   CSS: a light-catching top rim, a hairline edge, a soft lifted shadow, and a brighter press. */
+html.mac.glass.liquid {
+  --rail: transparent;
+  --chrome: transparent;
+  --glass: light-dark(rgb(255 255 255 / 0.3), rgb(40 40 46 / 0.35));
+  --glass-edge: light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.16));
+  & .glass, & [data-nav] > button {
+    backdrop-filter: blur(12px) saturate(1.9) brightness(1.04);
+    box-shadow: inset 0 1px 0.5px -0.5px rgb(255 255 255 / 0.75), inset 0 -1px 1px -0.5px rgb(255 255 255 / 0.18), inset 0 0 0 0.5px var(--glass-edge), 0 8px 24px -10px rgb(0 0 0 / 0.35);
+    transition: scale 0.2s var(--ease-out, ease-out), filter 0.2s ease-out, background-color 0.2s ease-out;
+    &:active { scale: 0.95; filter: brightness(1.12); }
+  }
+  /* Back and Forward: dark glass with a white glyph, readable over cream pages and artist photos alike. */
+  & [data-nav] > button { background: rgb(20 20 24 / 0.32); &:hover:not(:disabled) { background: rgb(20 20 24 / 0.45); } }
+  /* Apple's scroll edge: the page softens under the floating Back and Forward, instead of a hard line. */
+  & main > [data-tauri-drag-region] { backdrop-filter: blur(6px); mask-image: linear-gradient(black 40%, transparent); }
+  /* The content card is glass too, with a light veil so lists and lyrics stay readable over the wallpaper. */
+  & main { background: light-dark(rgb(255 255 255 / 0.4), rgb(0 0 0 / 0.35)); }
+  /* The window itself is clear, so the gaps get a solid dark backing cut around the panes (App.tsx sets --gaps). */
+  & body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: light-dark(rgb(232 232 236), rgb(18 18 20)); clip-path: var(--gaps); }
+}
+@media (prefers-contrast: more) {
+  html.mac.glass.liquid :is(.glass, [data-nav] > button) { box-shadow: inset 0 0 0 1px currentColor; }
+}
 /* Where WebKit knows Reduce Transparency, keep the solid look (macOS turns the glass solid itself anyway). */
 @media (prefers-reduced-transparency: reduce) {
-  html.mac.glass {
+  html.mac.glass, html.mac.glass.liquid {
     --rail: color-mix(in oklab, var(--color-paper) 70%, transparent);
     --chrome: var(--color-paper);
     & body {

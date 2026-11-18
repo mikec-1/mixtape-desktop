@@ -1096,7 +1096,7 @@ type Settings = {
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean;
   libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; homeDoors?: string[]; homeHidden?: string[]; homeCardsBelow?: boolean; homeFolded?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
-  autoplay: boolean; reduceMotion: boolean; glass?: boolean; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
+  autoplay: boolean; reduceMotion: boolean; glass?: boolean | "liquid"; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
   keymap: Record<string, string>; loginHidden: boolean; closeToTray: boolean; country: string;
   menuBar: "off" | "icon" | "song" | "lyrics"; // the menu bar (tray) player, and what shows beside its icon (Mac only)
   menuBarFor: string[]; // the accounts that turned it on; it only shows while one of them is signed in
@@ -1158,6 +1158,7 @@ const applySettings = (s: Settings, was?: Settings) => {
   if (s.theme !== was?.theme && document.documentElement.classList.contains("mac")) void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().setTheme(s.theme === "system" ? null : s.theme));
   document.documentElement.dataset.motion = s.reduceMotion ? "reduce" : ""; // index.css, like the system's Reduce Motion
   document.documentElement.classList.toggle("glass", s.glass !== false); // index.css: the Mac's glass window, on unless you turn it off
+  document.documentElement.classList.toggle("liquid", s.glass === "liquid"); // index.css and App.tsx: macOS's own glass panels behind the sidebar, queue and player
   if (s.zoom !== was?.zoom && "__TAURI_INTERNALS__" in window) void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) => getCurrentWebview().setZoom(s.zoom));
   if (s.artworkAccent !== was?.artworkAccent) setAccent(accentSrc);
   if (s.normalize !== was?.normalize) players.forEach(level);

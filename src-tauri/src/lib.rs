@@ -23,6 +23,73 @@ fn can_align() -> bool {
     cfg!(not(all(target_os = "macos", target_arch = "x86_64")))
 }
 
+/// Settings → Appearance → Liquid Glass: macOS 26's own glass (NSGlassEffectView) as separate panels under the page, one per
+/// [x, y, width, height, corner radius, anchor] the page sends in its pixels: the sidebar (anchor 0, left), the queue (1, right)
+/// and the player bar (2, bottom). They sit in one glass container behind the web view, which is clear over them. An empty list
+/// takes them away. False where macOS has no Liquid Glass (before 26), so the page keeps its CSS glass.
+#[tauri::command]
+fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 6]>, zoom: f64) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::runtime::AnyClass;
+        let (Some(_), Some(_)) = (AnyClass::get(c"NSGlassEffectView"), AnyClass::get(c"NSGlassEffectContainerView")) else { return false };
+        let _ = window.with_webview(move |w| unsafe {
+            use objc2::{msg_send, runtime::AnyObject};
+            use objc2_app_kit::NSAutoresizingMaskOptions as M;
+            use objc2_foundation::{NSPoint, NSRect, NSSize};
+            let id = objc2_foundation::NSString::from_str("mixtape.liquid"); // to find our container again
+            let web = &*(w.inner() as *const AnyObject);
+            let parent: *mut AnyObject = msg_send![web, superview];
+            let Some(parent) = parent.as_ref() else { return };
+            let bounds: NSRect = msg_send![parent, bounds];
+            let flipped: bool = msg_send![parent, isFlipped];
+            let place = |glass: &AnyObject, [x, y, wd, h, r, _]: [f64; 6]| {
+                let (x, y, wd, h) = (x * zoom, y * zoom, wd * zoom, h * zoom);
+                let _: () = msg_send![glass, setFrame: NSRect::new(NSPoint::new(x, if flipped { y } else { bounds.size.height - y - h }), NSSize::new(wd, h))];
+                let _: () = msg_send![glass, setCornerRadius: r * zoom];
+            };
+            let views: &objc2_foundation::NSArray<AnyObject> = msg_send![parent, subviews];
+            for v in views.to_vec() {
+                let vid: *mut objc2_foundation::NSString = msg_send![&*v, identifier];
+                if !vid.as_ref().is_some_and(|v| v == &*id) { continue }
+                // The same panels moved (the sidebar opening, the window resizing): move them, rather than build new glass every frame.
+                let content: &AnyObject = msg_send![&*v, contentView];
+                let had: &objc2_foundation::NSArray<AnyObject> = msg_send![content, subviews];
+                if had.len() == panels.len() { for (g, p) in had.to_vec().iter().zip(&panels) { place(g, *p) } return }
+                let _: () = msg_send![&*v, removeFromSuperview];
+            }
+            if panels.is_empty() { return }
+            let box_: *mut AnyObject = msg_send![AnyClass::get(c"NSGlassEffectContainerView").unwrap(), alloc];
+            let box_: *mut AnyObject = msg_send![box_, initWithFrame: bounds];
+            let box_ = &*box_;
+            let _: () = msg_send![box_, setAutoresizingMask: M::ViewWidthSizable | M::ViewHeightSizable];
+            let _: () = msg_send![box_, setSpacing: 0.0f64]; // separate panes, not one melted shape
+            let content: *mut AnyObject = msg_send![AnyClass::get(c"NSView").unwrap(), alloc];
+            let content: *mut AnyObject = msg_send![content, initWithFrame: bounds];
+            let _: () = msg_send![content, setAutoresizingMask: M::ViewWidthSizable | M::ViewHeightSizable];
+            let _: () = msg_send![box_, setContentView: content];
+            for p in panels {
+                let anchor = p[5];
+                let glass: *mut AnyObject = msg_send![AnyClass::get(c"NSGlassEffectView").unwrap(), alloc];
+                let glass: *mut AnyObject = msg_send![glass, initWithFrame: bounds];
+                place(&*glass, p);
+                // Pinned the way the page lays them out, so they follow a live window resize before the page re-measures.
+                let mask = match anchor as u8 { 3 => M::ViewWidthSizable | M::ViewHeightSizable, 0 => M::ViewHeightSizable | M::ViewMaxXMargin, 1 => M::ViewHeightSizable | M::ViewMinXMargin, _ => M::ViewWidthSizable | if flipped { M::ViewMinYMargin } else { M::ViewMaxYMargin } };
+                let _: () = msg_send![glass, setAutoresizingMask: mask];
+                let _: () = msg_send![content, addSubview: glass];
+                let _: () = msg_send![glass, release];
+            }
+            let _: () = msg_send![content, release];
+            let _: () = msg_send![box_, setIdentifier: &*id];
+            let _: () = msg_send![parent, addSubview: box_, positioned: -1isize, relativeTo: web]; // NSWindowBelow the page
+            let _: () = msg_send![box_, release];
+        });
+        true
+    }
+    #[cfg(not(target_os = "macos"))]
+    { let _ = (window, panels, zoom); false }
+}
+
 #[tauri::command]
 fn float(window: tauri::WebviewWindow) {
     #[cfg(target_os = "macos")]
@@ -129,7 +196,7 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             let _ = webview;
         })
-        .invoke_handler(tauri::generate_handler![float, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
+        .invoke_handler(tauri::generate_handler![float, liquid, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
         .setup(|app| {
             // Built here rather than from config alone so downloads (Settings → Export) save to Downloads;
             // WKWebView cancels them without a handler.

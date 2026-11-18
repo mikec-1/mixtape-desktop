@@ -29,7 +29,7 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: pnpm install --frozen-lockfile
-      # The release text is the tag's message (written at release time: Patch notes / Minor release / Major release, then what changed).
+      # The release text is the tag's message, written at release time as Valve writes CS2 patch notes: "Mixtape vX.Y.Z Update", then [ SECTION ] lists.
       - id: notes
         shell: bash
         run: |

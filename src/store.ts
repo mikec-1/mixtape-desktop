@@ -319,9 +319,9 @@ export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string
 // Public: anyone with its link can see it and play it (account.ts playlistLink).
 export const setPublic = (id: string, on: boolean) =>
   change(on ? "Playlist Is Public" : "Playlist Is Private", { title: on ? "Anyone with its link can see it" : playlist(id)?.name }, edit(id, () => ({ public: on || undefined })));
-// Someone's shared playlist, as one of yours.
-export function copyPlaylist({ public: _, folder: __, ...p }: Playlist) {
-  const copy = { ...p, id: crypto.randomUUID(), at: Date.now() };
+// Someone's shared playlist, as one of yours. made: "shared:<owner>/<playlist>", so it's saved once and counts as a save.
+export function copyPlaylist({ public: _, folder: __, ...p }: Playlist, made?: string) {
+  const copy = { ...p, id: crypto.randomUUID(), at: Date.now(), ...(made && { made }) };
   change("Saved to Your Library", { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: [...s.playlists, copy] }), true, { name: "playlist", id: copy.id });
   return copy.id;
 }

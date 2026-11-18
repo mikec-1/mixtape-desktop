@@ -2426,7 +2426,7 @@ export function SharedPage({ id }: { id: string }) {
   if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this playlist. Check your connection and try again.</p>;
   if (!data) return <PageLoader />;
   const p = data.playlist;
-  const owner = (data.at ?? id).split("/")[0];
+  const owner = (data.at ?? id).split("/")[0], saved = data.savers ?? [];
   const q = query.trim();
   const shown = sorted(q ? p.tracks.filter((t) => matches(t, q)) : p.tracks, order).map((r) => r.t);
 
@@ -2437,12 +2437,12 @@ export function SharedPage({ id }: { id: string }) {
       title={<h1 className="rec-title">{p.name}</h1>}
       about={p.about && <Blurb text={p.about} />}
       who={<Owner profile={data.owner} id={owner} />}
-      meta={<><Seen on /> · {count(p.tracks.length)}</>}
+      meta={<><Seen on /> · {count(p.tracks.length)}{saved.length > 0 && <> · <Savers who={saved} /></>}</>}
       tracks={shown}
       actions={
         <>
           <ShuffleButton icon={24} className={shuffleGhost} />
-          <button onClick={() => copyPlaylist(p)} aria-label="Save a Copy" title="Save a Copy" className={ghost}><Ring on={false}><Plus size={16} strokeWidth={2.6} /></Ring></button>
+          <SaveCopy p={p} made={`shared:${data.at ?? id}`} />
           <MoreButton menu={() => popup([radioItem(shown), { text: "Copy Link", icon: Link, action: () => copyLink(sharedLink(id)) }])} />
         </>
       }
@@ -2450,6 +2450,27 @@ export function SharedPage({ id }: { id: string }) {
     >
       {p.tracks.length ? shown.length ? <TrackList tracks={shown} numbered order={order} onOrder={setOrder} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p> : <div className="px-3"><Empty text="Nothing in it yet. Find a song and add it from its ⋯ menu." action={findSongs} /></div>}
     </Record>
+  );
+}
+
+// Saving someone's playlist keeps one copy: once saved, the ✓ opens it, as SaveMade does for a mix.
+function SaveCopy({ p, made }: { p: Playlist; made: string }) {
+  const kept = useMade(made), label = kept ? "Open Saved Playlist" : "Save a Copy";
+  return (
+    <button onClick={() => (kept ? open({ name: "playlist", id: kept }) : copyPlaylist(p, made))} aria-pressed={!!kept} aria-label={label} title={label} className={ghost}>
+      <Ring on={!!kept}>{kept ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
+    </button>
+  );
+}
+
+// How many saved a playlist, with their faces; clicking lists them, each opening their profile.
+function Savers({ who }: { who: (Profile & { id: string })[] }) {
+  const menu = () => popup(who.map((s) => ({ item: "Header", node: <span className="flex items-center gap-2.5"><Avatar profile={s} className="size-7 text-xs" /><span className="min-w-0"><span className="block truncate font-semibold">{s.name || "Someone"}</span>{s.handle && <span className="block truncate text-xs text-muted">@{s.handle}</span>}</span></span>, action: () => open({ name: "profile", id: s.handle ? `@${s.handle}` : s.id }) })));
+  return (
+    <button onClick={menu} title={who.map((s) => s.name || "Someone").join(", ")} className="inline-flex items-center gap-1.5 align-middle hover:underline">
+      <span className="flex -space-x-1.5">{who.slice(0, 3).map((s) => <Avatar key={s.id} profile={s} className="size-4 text-[8px] ring-1 ring-ink/10" />)}</span>
+      {plural(who.length, "save")}
+    </button>
   );
 }
 

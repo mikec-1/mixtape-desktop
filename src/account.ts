@@ -558,7 +558,7 @@ export function fromLink(text: string): View | undefined {
   if (m?.[4]) return { name: "shared", id: `~${m[4]}` };
   if (m?.[5]) return { name: "profile", id: `@${m[5].toLowerCase()}` };
 }
-export type Shared = { playlist: Playlist; owner: Profile; at?: string }; // at: its full id, when opened by its code
+export type Shared = { playlist: Playlist; owner: Profile; at?: string; savers?: (Profile & { id: string })[] }; // at: its full id; savers: who saved a copy, newest first
 export type PublicProfile = { profile: Profile; playlists: { id: string; name: string; about?: string; cover?: string; count: number; thumbs: (string | null)[] }[] };
 // "@handle" to the account's id; an id stays as it is.
 const userId = async (user: string) => (user.startsWith("@") ? (await call<{ user_id: string }[]>(`handles?select=user_id&handle=eq.${encodeURIComponent(user.slice(1))}`, {}))[0]?.user_id : user);

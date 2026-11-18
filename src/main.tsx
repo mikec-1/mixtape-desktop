@@ -35,8 +35,9 @@ try {
     await Promise.race([read, new Promise((r) => setTimeout(r, 1000))]);
   }
 } catch (e) {
-  // Never a blank window: say what went wrong.
+  // Never a blank window: say what went wrong. On the web, a page opened before a deploy asks for files that are gone: reload once for the new ones.
   console.error(e);
+  if (/dynamically imported module|Importing a module script failed/.test(String(e)) && Date.now() - +(sessionStorage.reloaded ?? 0) > 1e4) (sessionStorage.reloaded = Date.now()), location.reload(); // not again within 10s, so it never loops
   Root = () => <Broken error={e} />;
 }
 

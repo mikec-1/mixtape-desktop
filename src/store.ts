@@ -1,3 +1,4 @@
+import type { Profile } from "./account";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -137,7 +138,7 @@ export const idb: StateStorage = {
 
 // about, cover (a data URL of the image you picked, or a link to an imported playlist's own) and sort (how its page lists the songs) are yours to
 // set; folder is the folder it's in. public: anyone with its link can see it (account.ts).
-export type Playlist = { id: string; name: string; tracks: Track[]; about?: string; cover?: string; folder?: string; sort?: TrackSort; public?: boolean; at?: number; made?: string; look?: { colour: string; by?: { name: string; id?: string } } }; // made: the mix or radio it was saved from; look: its cover's colour and the radio's artist, to keep its cover
+export type Playlist = { id: string; name: string; tracks: Track[]; about?: string; cover?: string; folder?: string; sort?: TrackSort; public?: boolean; at?: number; made?: string; saved?: { at: string; by: Profile }; look?: { colour: string; by?: { name: string; id?: string } } }; // made: the mix or radio it was saved from; look: its cover's colour and the radio's artist, to keep its cover
 export type SortKey = "custom" | "title" | "artist" | "album" | "added" | "duration";
 export type TrackSort = SortKey | `-${SortKey}`; // "-": the other way round, from a column header clicked again
 export type Folder = { id: string; name: string; at?: number };
@@ -319,9 +320,9 @@ export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string
 // Public: anyone with its link can see it and play it (account.ts playlistLink).
 export const setPublic = (id: string, on: boolean) =>
   change(on ? "Playlist Is Public" : "Playlist Is Private", { title: on ? "Anyone with its link can see it" : playlist(id)?.name }, edit(id, () => ({ public: on || undefined })));
-// Someone's shared playlist, as one of yours. made: "shared:<owner>/<playlist>", so it's saved once and counts as a save.
-export function copyPlaylist({ public: _, folder: __, ...p }: Playlist, made?: string) {
-  const copy = { ...p, id: crypto.randomUUID(), at: Date.now(), ...(made && { made }) };
+// Someone's shared playlist, as one of yours. saved: its "<owner>/<playlist>" and owner, so it's saved once, counts as a save and shows whose it is.
+export function copyPlaylist({ public: _, folder: __, ...p }: Playlist, saved?: Playlist["saved"]) {
+  const copy = { ...p, id: crypto.randomUUID(), at: Date.now(), ...(saved && { saved }) };
   change("Saved to Your Library", { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: [...s.playlists, copy] }), true, { name: "playlist", id: copy.id });
   return copy.id;
 }

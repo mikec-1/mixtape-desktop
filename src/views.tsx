@@ -2342,7 +2342,7 @@ export function PlaylistPage({ id }: { id: string }) {
       }
       name={playlist?.name ?? "Liked Songs"}
       title={playlist && !playlist.made ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title">{playlist?.name ?? "Liked Songs"}</h1>}
-      who={playlist?.made ? <ByMixtape /> : me && <Owner profile={me} id={meId} />}
+      who={playlist?.made ? <ByMixtape /> : playlist?.saved ? <Owner profile={playlist.saved.by} id={playlist.saved.at.split("/")[0]} /> : me && <Owner profile={me} id={meId} />}
       about={
         playlist && !playlist.made && (
           <input
@@ -2442,7 +2442,7 @@ export function SharedPage({ id }: { id: string }) {
       actions={
         <>
           <ShuffleButton icon={24} className={shuffleGhost} />
-          <SaveCopy p={p} made={`shared:${data.at ?? id}`} />
+          <SaveCopy p={p} saved={{ at: data.at ?? id, by: data.owner }} />
           <MoreButton menu={() => popup([radioItem(shown), { text: "Copy Link", icon: Link, action: () => copyLink(sharedLink(id)) }])} />
         </>
       }
@@ -2454,10 +2454,10 @@ export function SharedPage({ id }: { id: string }) {
 }
 
 // Saving someone's playlist keeps one copy: once saved, the ✓ opens it, as SaveMade does for a mix.
-function SaveCopy({ p, made }: { p: Playlist; made: string }) {
-  const kept = useMade(made), label = kept ? "Open Saved Playlist" : "Save a Copy";
+function SaveCopy({ p, saved }: { p: Playlist; saved: NonNullable<Playlist["saved"]> }) {
+  const kept = useLibrary((l) => l.playlists.find((x) => x.saved?.at === saved.at)?.id), label = kept ? "Open Saved Playlist" : "Save a Copy";
   return (
-    <button onClick={() => (kept ? open({ name: "playlist", id: kept }) : copyPlaylist(p, made))} aria-pressed={!!kept} aria-label={label} title={label} className={ghost}>
+    <button onClick={() => (kept ? open({ name: "playlist", id: kept }) : copyPlaylist(p, saved))} aria-pressed={!!kept} aria-label={label} title={label} className={ghost}>
       <Ring on={!!kept}>{kept ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
     </button>
   );

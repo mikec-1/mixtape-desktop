@@ -80,15 +80,9 @@ export const useStore = create<State>()(
 const { setState: set, getState: get } = useStore;
 
 export const open = (view: View) => {
-  const key = viewKey(view);
-  if (key) touch(key); // opening something counts as using it, for the Library's Recents order
   set((s) => ({ stack: [...s.stack, view], ahead: [], sheet: undefined }));
 };
 // The library key of a page's subject (libraryKey), if it can be in your library.
-export const viewKey = (v: View) =>
-  !("id" in v) ? (v.name === "local" ? libraryKey("local") : undefined)
-  : v.name === "shared" || v.name === "profile" || v.name === "discography" || v.name === "mix" || v.name === "radio" || v.name === "likedBy" ? undefined
-  : v.name === "collection" ? libraryKey("album", v.id) : v.id === "liked" ? libraryKey("liked") : libraryKey(v.name, v.id);
 export const back = () => set((s) => (s.stack.length > 1 ? { stack: s.stack.slice(0, -1), ahead: [s.stack.at(-1)!, ...s.ahead] } : s));
 export const forward = () => set((s) => (s.ahead.length ? { stack: [...s.stack, s.ahead[0]], ahead: s.ahead.slice(1) } : s));
 // A sidebar tab comes back as you left it (a search's artist page stays open); going to the tab you're on, or
@@ -197,6 +191,8 @@ const has = (list: { id: string }[], id: string) => list.some((x) => x.id === id
 const orphan = (src?: string, l = useLibrary.getState()) => (src === "liked" ? !l.liked.length : !!src?.startsWith("playlist:") && !has(l.playlists, src.slice(9)));
 const toggleIn = <T extends { id: string }>(list: T[], x: T) => (has(list, x.id) ? list.filter((y) => y.id !== x.id) : [{ ...x, at: Date.now() }, ...list]);
 const playlist = (id: string) => useLibrary.getState().playlists.find((p) => p.id === id);
+// Changing one yourself moves it up the Library's Recents (as playing does; opening doesn't). Syncs use edit, so they don't.
+const mine = (id: string, fn: (p: Playlist) => Partial<Playlist>) => (touch(libraryKey("playlist", id)), edit(id, fn));
 const edit = (id: string, fn: (p: Playlist) => Partial<Playlist>) => (s: Library) => ({ playlists: s.playlists.map((p) => (p.id === id ? { ...p, ...fn(p) } : p)) });
 // A song as a list keeps it: without what only the queue cares about.
 const entry = ({ rec: _, ...t }: Track): Track => ({ ...t, at: Date.now() });
@@ -215,11 +211,13 @@ export function likedAs(t: Track, liked = useLibrary.getState().liked) {
 export const toggleLike = (t: Track) => {
   const mine = likedAs(t);
   if (!mine) void original([t]);
+  touch(libraryKey("liked"));
   change(mine ? "Removed from Liked Songs" : "Added to Liked Songs", t, (s) => ({ liked: mine ? s.liked.filter((x) => x !== mine) : [entry(t), ...s.liked] }), true, mine ? undefined : { name: "playlist", id: "liked" });
 };
 // Several picked in a list: all in, or all out, with one Undo.
 export const likeAll = (ts: Track[], on: boolean) => (
   on && void original(ts),
+  touch(libraryKey("liked")),
   change(on ? "Added to Liked Songs" : "Removed from Liked Songs", { title: plural(ts.length, "song"), thumb: ts[0]?.thumb }, (s) => {
     const mine = new Set(ts.map((t) => likedAs(t, s.liked)));
     return { liked: on ? [...ts.filter((t) => !likedAs(t, s.liked)).map(entry), ...s.liked] : s.liked.filter((x) => !mine.has(x)) };
@@ -273,19 +271,19 @@ export const toggleGenre = (id: string, on = !has(useLibrary.getState().genres, 
   change(on ? "Saved to Library" : "Removed from Library", { title: id }, (s) => ({ genres: toggleIn(s.genres, { id }) }), true, on ? { name: "genre", id } : undefined);
 export const addToPlaylist = (id: string, tracks: Track[]) => (
   void original(tracks),
-  change(`Added to ${playlist(id)?.name}`, tracks[0], edit(id, (p) => ({ tracks: [...p.tracks, ...tracks.map(entry)] })), true, { name: "playlist", id }));
+  change(`Added to ${playlist(id)?.name}`, tracks[0], mine(id, (p) => ({ tracks: [...p.tracks, ...tracks.map(entry)] })), true, { name: "playlist", id }));
 export const removeFromPlaylist = (id: string, at: number[]) =>
-  change(`Removed from ${playlist(id)?.name}`, at.length > 1 ? { title: plural(at.length, "song"), thumb: playlist(id)?.tracks[at[0]]?.thumb } : playlist(id)?.tracks[at[0]], edit(id, (p) => ({ tracks: p.tracks.filter((_, i) => !at.includes(i)) })));
+  change(`Removed from ${playlist(id)?.name}`, at.length > 1 ? { title: plural(at.length, "song"), thumb: playlist(id)?.tracks[at[0]]?.thumb } : playlist(id)?.tracks[at[0]], mine(id, (p) => ({ tracks: p.tracks.filter((_, i) => !at.includes(i)) })));
 // Rows picked together move together, in their order, to either side of the one they're dropped on.
 export const movePlaylistTrack = (id: string, from: number[], to: number) =>
-  lib(edit(id, (p) => {
+  lib(mine(id, (p) => {
     if (from.includes(to)) return {};
     const rest = p.tracks.filter((_, i) => !from.includes(i));
     const at = rest.indexOf(p.tracks[to]) + (from[0] < to ? 1 : 0);
     return { tracks: [...rest.slice(0, at), ...from.map((i) => p.tracks[i]), ...rest.slice(at)] };
   }));
-export const renamePlaylist = (id: string, name: string) => lib(edit(id, () => ({ name })));
-export const describePlaylist = (id: string, about: string) => lib(edit(id, () => ({ about })));
+export const renamePlaylist = (id: string, name: string) => lib(mine(id, () => ({ name })));
+export const describePlaylist = (id: string, about: string) => lib(mine(id, () => ({ about })));
 // A saved mix follows the live one: its songs become the mix's songs now (only when they changed, so nothing syncs for nothing).
 export const followSaved = (id: string, { name, about, cover, tracks }: Playlist) => {
   const p = playlist(id), now = { name, about, cover, tracks };
@@ -293,7 +291,7 @@ export const followSaved = (id: string, { name, about, cover, tracks }: Playlist
 };
 export const keepUp = (id: string, tracks: Track[]) => playlist(id)?.tracks.map((t) => t.id).join() === tracks.map((t) => t.id).join() || lib(edit(id, () => ({ tracks })));
 export const sortPlaylist = (id: string, sort: TrackSort) => lib(edit(id, () => ({ sort })));
-export const setCover = (id: string, cover?: string) => change(cover ? "Cover Changed" : "Cover Removed", { title: playlist(id)?.name, thumb: cover }, edit(id, () => ({ cover })));
+export const setCover = (id: string, cover?: string) => change(cover ? "Cover Changed" : "Cover Removed", { title: playlist(id)?.name, thumb: cover }, mine(id, () => ({ cover })));
 // Settings → Danger Zone. Both come back with Undo on the toast.
 export const deleteAllPlaylists = () => change("Playlists Deleted", undefined, (s) => ({ playlists: [], folders: [], pinned: s.pinned.filter((k) => !/^(playlist|folder):/.test(k)) }));
 export const clearLibrary = () => change("Library Cleared", undefined, () => ({ ...empty() }));
@@ -323,7 +321,7 @@ export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string
 
 // Public: anyone with its link can see it and play it (account.ts playlistLink).
 export const setPublic = (id: string, on: boolean) =>
-  change(on ? "Playlist Is Public" : "Playlist Is Private", { title: on ? "Anyone with its link can see it" : playlist(id)?.name }, edit(id, () => ({ public: on || undefined })));
+  change(on ? "Playlist Is Public" : "Playlist Is Private", { title: on ? "Anyone with its link can see it" : playlist(id)?.name }, mine(id, () => ({ public: on || undefined })));
 // Someone's shared playlist in your Library, as Spotify saves one: it follows theirs (follow) and can't be changed, only
 // duplicated. saved: its "<owner>/<playlist>" and owner, so it's saved once, counts as a save and shows whose it is.
 export function copyPlaylist({ public: _, folder: __, ...p }: Playlist, saved?: Playlist["saved"]) {

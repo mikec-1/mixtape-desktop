@@ -49,6 +49,16 @@ fn float(window: tauri::WebviewWindow) {
         ns.setStyleMask(ns.styleMask() | NSWindowStyleMask::NonactivatingPanel);
         ns.setCollectionBehavior(ns.collectionBehavior() | NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary);
         ns.setHidesOnDeactivate(false);
+        // Clips the window to the page's 18px card, so its shadow follows the rounded corners instead of a square box.
+        use objc2::msg_send;
+        let view: *mut AnyObject = msg_send![ns, contentView];
+        let _: () = msg_send![view, setWantsLayer: true];
+        let layer: *mut AnyObject = msg_send![view, layer];
+        if !layer.is_null() {
+            let _: () = msg_send![layer, setCornerRadius: 18.0f64];
+            let _: () = msg_send![layer, setMasksToBounds: true];
+        }
+        ns.invalidateShadow();
     }
     #[cfg(not(target_os = "macos"))]
     let _ = window;
@@ -62,7 +72,14 @@ fn sink(window: &tauri::Window) {
         let Some(at) = floated.iter().position(|(label, _)| label == window.label()) else { return };
         let (_, own) = floated.remove(at);
         if let Ok(ptr) = window.ns_window() {
-            unsafe { objc2::ffi::object_setClass(ptr.cast(), own as *const objc2::runtime::AnyClass) };
+            // Only while it's still our panel: if macOS swapped in its own subclass since (it does to watch a window),
+            // swapping back would strip what it's watching and abort the same way.
+            // ponytail: then it stays a panel as it closes; the crash report on that Mac would say if that's enough.
+            unsafe {
+                if objc2::runtime::AnyClass::get(c"MixtapeMiniPanel").is_some_and(|c| std::ptr::eq(objc2::ffi::object_getClass(ptr.cast()), c)) {
+                    objc2::ffi::object_setClass(ptr.cast(), own as *const objc2::runtime::AnyClass);
+                }
+            }
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -162,6 +179,13 @@ pub fn run() {
                 })
                 .build()?;
             Ok(())
+        })
+        // A reload (Vite reloads every page the first time it bundles a new dependency, as on a fresh clone) swaps the
+        // page under a floated window too, so it's put back first; the new page floats it again.
+        .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Started {
+                sink(&webview.window());
+            }
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {

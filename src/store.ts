@@ -18,7 +18,7 @@ export type View =
   | { name: Root | "history" | "recent" | "added" | "local" | "charts" | "releases" | "wrapped" | "mixtape" | "ytmusic" }
   | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile" | "mix" | "radio" | "genre"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
   | { name: "discography"; id: string; params?: string; artist?: string }
-  | { name: "likedBy"; id: string; thumb?: string; old?: boolean }; // id: the artist's name
+  | { name: "likedBy"; id: string; thumb?: string; old?: boolean; saved?: boolean }; // id: the artist's name; saved: their songs in your playlists instead
 
 type State = {
   stack: View[];
@@ -1092,7 +1092,7 @@ type Settings = {
   theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib" | "blocks", string[]>>; queue: boolean; queueWidth: number; coverWidth?: number;
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean;
-  libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; homeDoors?: string[]; homeHidden?: string[]; homeCardsBelow?: boolean; homeFolded?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
+  libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; savedFlat?: boolean; homeDoors?: string[]; homeHidden?: string[]; homeCardsBelow?: boolean; homeFolded?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
   autoplay: boolean; reduceMotion: boolean; glass?: boolean; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
   keymap: Record<string, string>; loginHidden: boolean; closeToTray: boolean; country: string;
   menuBar: "off" | "icon" | "song" | "lyrics"; // the menu bar (tray) player, and what shows beside its icon (Mac only)
@@ -1334,9 +1334,12 @@ if ("__TAURI_INTERNALS__" in window) {
   useLibrary.subscribe(share);
   void listen<Remote>("remote", ({ payload: [c, arg] }) => (remote[c] as (a?: unknown) => unknown)(arg));
 }
+// The same sizes as mini.tsx (which only imports types from here, so it never builds a second player).
+const miniSize = { more: [380, 140], minimal: [320, 64] } as const;
 export async function toggleMini() {
   const mini = await WebviewWindow.getByLabel("mini");
   if (mini) return mini.close();
-  // Borderless and transparent: mini.tsx draws the rounded card and its own close button.
-  new WebviewWindow("mini", { title: "Mixtape", width: 380, height: 140, resizable: false, alwaysOnTop: true, visibleOnAllWorkspaces: true, decorations: false, transparent: true, shadow: true });
+  // Borderless and transparent: mini.tsx draws the rounded card and its own close button, at the size it was left (Minimal or More).
+  const [width, height] = miniSize[localStorage.miniLook === "minimal" ? "minimal" : "more"];
+  new WebviewWindow("mini", { title: "Mixtape", width, height, resizable: false, alwaysOnTop: true, visibleOnAllWorkspaces: true, decorations: false, transparent: true, shadow: true });
 }

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
+import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { Maximize2, Minimize2, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import type { MiniState, Remote } from "./store";
 import { art } from "./yt";
 
@@ -17,6 +17,8 @@ root.style.background = document.body.style.background = "transparent";
 // apps' full-screen spaces.
 const win = getCurrentWindow();
 void invoke("float");
+// Minimal or More, picked with the button by the close button and kept for next time; store.ts toggleMini opens it at that size.
+const sizes = { more: [380, 140], minimal: [320, 64] } as const;
 const fmt = (s = NaN) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "–:––");
 
 export default function Mini() {
@@ -29,9 +31,34 @@ export default function Mini() {
   useEffect(() => {
     if (s?.accent) root.style.setProperty("--accent-raw", s.accent);
   }, [s?.accent]);
+  const [look, setLook] = useState<keyof typeof sizes>(localStorage.miniLook === "minimal" ? "minimal" : "more");
+  const flip = () => {
+    const next = look === "more" ? "minimal" : "more";
+    localStorage.miniLook = next;
+    setLook(next);
+    void win.setSize(new LogicalSize(sizes[next][0], sizes[next][1]));
+  };
   const t = s?.track;
   const playing = s?.paused === false;
   const side = "press grid size-9 place-items-center rounded-full text-ink/75 hover:text-ink";
+  const hover = "press grid size-6 place-items-center rounded-full bg-ink/10 text-ink/70 hover:bg-ink/20 hover:text-ink";
+  const play = (
+    <button onClick={() => send("toggle")} aria-label={s?.loading ? "Loading…" : playing ? "Pause" : "Play"} className="press grid size-10 shrink-0 place-items-center rounded-full bg-accent text-paper">
+      {s?.loading ? <span aria-label="Loading" className="dots"><i /><i /><i /></span> : playing ? <Pause size={17} className="fill-current" /> : <Play size={17} className="ml-0.5 fill-current" />}
+    </button>
+  );
+  const progress = s?.duration ? (s.time / s.duration) * 100 : 0;
+  const words = (
+    <>
+      <div data-tauri-drag-region className="truncate text-[15px] leading-tight font-bold">{t?.title ?? "Nothing playing"}</div>
+      {/* The line being sung, in place of the artist, when the song has synced lyrics. */}
+      {s?.line ? (
+        <div key={s.line} data-tauri-drag-region className="animate-enter truncate text-[13px] font-semibold text-accent">{s.line}</div>
+      ) : (
+        <div data-tauri-drag-region className="truncate text-[13px] text-muted">{t ? t.artists.map((a) => a.name).join(", ") : "Pick something in Mixtape"}</div>
+      )}
+    </>
+  );
   return (
     <div
       data-tauri-drag-region
@@ -41,34 +68,41 @@ export default function Mini() {
       <div className={`pointer-events-none aspect-square h-full shrink-0 ${t?.thumb ? "" : "ring-1 ring-ink/15 ring-inset"}`}>
         {t?.thumb && <img src={art(t.thumb, 300)} alt="" className="size-full object-cover" />}
       </div>
+      {look === "minimal" ? (
+        <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1 pr-3 pl-3">
+          <div data-tauri-drag-region className="min-w-0 flex-1">{words}</div>
+          {play}
+          <button onClick={() => send("next")} aria-label="Next" className={side}><SkipForward size={18} className="fill-current" /></button>
+          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-ink/10"><div className="h-full bg-accent" style={{ width: `${progress}%` }} /></div>
+        </div>
+      ) : (
       <div data-tauri-drag-region className="flex min-w-0 flex-1 flex-col justify-between py-3 pr-4 pl-4">
         <div data-tauri-drag-region className="min-w-0 pr-5">
-          <div data-tauri-drag-region className="truncate text-[15px] leading-tight font-bold">{t?.title ?? "Nothing playing"}</div>
-          {/* The line being sung, in place of the artist, when the song has synced lyrics. */}
-          {s?.line ? (
-            <div key={s.line} data-tauri-drag-region className="animate-enter truncate text-[13px] font-semibold text-accent">{s.line}</div>
-          ) : (
-            <div data-tauri-drag-region className="truncate text-[13px] text-muted">{t ? t.artists.map((a) => a.name).join(", ") : "Pick something in Mixtape"}</div>
-          )}
+          {words}
         </div>
         <div className="flex items-center justify-center gap-3">
           <button onClick={() => send("prev")} aria-label="Previous" className={side}><SkipBack size={18} className="fill-current" /></button>
-          <button onClick={() => send("toggle")} aria-label={s?.loading ? "Loading…" : playing ? "Pause" : "Play"} className="press grid size-10 place-items-center rounded-full bg-accent text-paper">
-            {s?.loading ? <span aria-label="Loading" className="dots"><i /><i /><i /></span> : playing ? <Pause size={17} className="fill-current" /> : <Play size={17} className="ml-0.5 fill-current" />}
-          </button>
+          {play}
           <button onClick={() => send("next")} aria-label="Next" className={side}><SkipForward size={18} className="fill-current" /></button>
         </div>
         <div className="flex items-center gap-2 text-[11px] text-muted tabular-nums">
           <span className="w-7 text-right">{fmt(s?.time)}</span>
           <div className="h-[3px] flex-1 overflow-hidden rounded-full bg-ink/15">
-            <div className="h-full rounded-full bg-accent" style={{ width: `${s?.duration ? (s.time / s.duration) * 100 : 0}%` }} />
+            <div className="h-full rounded-full bg-accent" style={{ width: `${progress}%` }} />
           </div>
           <span className="w-7">{fmt(s?.duration)}</span>
         </div>
       </div>
-      <button onClick={() => void win.close()} aria-label="Close Mini Player" className="press absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-ink/10 text-ink/70 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-ink/20 hover:text-ink focus-visible:opacity-100">
-        <X size={13} strokeWidth={2.5} />
-      </button>
+      )}
+      {/* Over the cover in Minimal, where the right side is all buttons. */}
+      <div className={`absolute flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 has-focus-visible:opacity-100 ${look === "minimal" ? "top-1.5 left-1.5" : "top-2 right-2"}`}>
+        <button onClick={flip} aria-label={look === "more" ? "Minimal" : "More"} title={look === "more" ? "Minimal" : "More"} className={hover}>
+          {look === "more" ? <Minimize2 size={12} strokeWidth={2.5} /> : <Maximize2 size={12} strokeWidth={2.5} />}
+        </button>
+        <button onClick={() => void win.close()} aria-label="Close Mini Player" className={hover}>
+          <X size={13} strokeWidth={2.5} />
+        </button>
+      </div>
     </div>
   );
 }

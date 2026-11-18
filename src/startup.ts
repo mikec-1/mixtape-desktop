@@ -149,11 +149,11 @@ async function makeTray(player: boolean) {
   stop = () => (offs.forEach((off) => off()), hold(), clearTimeout(nap), void offBlur?.then((off) => off()), void bar?.close(), (bar = undefined));
   return made;
 }
-// There's an icon when you're signed in to an account that turned the menu bar player on, or closing the window leaves Mixtape playing (then just the menu).
+// There's an icon when the account signed in (or this computer, signed out) turned the menu bar player on, or closing the window leaves Mixtape playing (then just the menu).
 let made = "";
 const applyTray = () => {
-  const { menuBar, menuBarFor, closeToTray } = useSettings.getState(), id = useAccount.getState().user?.id;
-  const want = menuBar !== "off" && !!id && menuBarFor.includes(id) ? "player" : closeToTray ? "menu" : "";
+  const { menuBar, menuBarFor, closeToTray } = useSettings.getState(), id = useAccount.getState().user?.id ?? "local";
+  const want = menuBar !== "off" && menuBarFor.includes(id) ? "player" : closeToTray ? "menu" : "";
   if (want === made) return;
   if (tray) stop?.(), void tray.then((t) => t.close()), (tray = undefined);
   if ((made = want)) tray = makeTray(want === "player");

@@ -28,7 +28,8 @@ gate.guest = () => canSignIn && !inApp && !useAccount.getState().user;
 export type Profile = { name: string; handle?: string; avatar?: string; welcomed?: boolean };
 // named: whether this account has picked an @ yet (undefined: still asking). The app and the website ask for
 // one before anything else.
-type Account = { user?: { id: string; email?: string }; owner?: boolean; profile?: Profile; named?: boolean; out?: boolean | "up"; state: "idle" | "syncing" | "error"; synced?: number; error?: string };
+// checkup: why this sign-in has to show it's you with an emailed code first (checkup() in supabase/migrations).
+type Account = { user?: { id: string; email?: string }; owner?: boolean; checkup?: string; profile?: Profile; named?: boolean; out?: boolean | "up"; state: "idle" | "syncing" | "error"; synced?: number; error?: string };
 export const useAccount = create<Account>()(persist((): Account => ({ state: "idle" }), { name: "account", partialize: ({ user, profile, synced }) => ({ user, profile, synced }) }));
 // The owner's account gets the developer tools: replaying the welcome (Settings → About, ⌘⇧O). The database
 // decides (supabase owners table), asked on each sign-in; anything that reaches the server checks there again.
@@ -67,6 +68,7 @@ export async function enterCode(email: string, token: string) {
 // then it says so, and signing in works once the link in the email is opened.
 export async function signInWithPassword(email: string, password: string) {
   const { error } = await (await auth()).signInWithPassword({ email, password });
+  if (error?.code === "invalid_credentials") void rpc("sign_in_failed", { addr: email }).catch(() => {}); // a few of these and the next sign-in asks for a code
   if (error) throw error;
 }
 export async function signUp(email: string, password: string) {
@@ -234,7 +236,11 @@ function signedIn(user: User) {
   const { profile, named } = useAccount.getState();
   if (!profile?.handle && named === undefined) void table<{ handle: string }[]>(`handles?select=handle&user_id=eq.${user.id}`).then(([m]) => !!m, () => true).then((named) => useAccount.getState().user?.id === user.id && useAccount.setState({ named }));
   void token().then((t) => rpc<boolean>("am_owner", {}, t)).then((owner) => useAccount.setState({ owner }), () => {});
-  if (watching && was?.id === user.id) return;
+  if (watching && was?.id === user.id && !useAccount.getState().checkup) return;
+  // A security checkup first, once per sign-in: until it's passed nothing loads or syncs (and the server won't either).
+  void checkup().then((pass) => pass && useAccount.getState().user?.id === user.id && start(user, was));
+}
+function start(user: User, was: Account["user"]) {
   // Signing in to the app opens on Home, wherever you were before. Not coming back signed in at launch, nor when
   // a shared link is waiting behind the sign-in: that's what you came for. The website keeps the page you were on.
   const link = /^(shared|profile)$/.test(useStore.getState().stack.at(-1)?.name ?? "");
@@ -251,6 +257,22 @@ function signedIn(user: User) {
     void syncNow().then(checkHandle, () => {});
   });
 }
+// The server notes this device (a random id kept here) and where you are, and says why it wants a code, if it does.
+// Not reaching it (offline, or no checkups on the server yet) lets you in: the server still holds sync back if one's owed (SV003).
+async function checkup() {
+  const why = await rpc<string | null>("checkup", { device: (localStorage.device ??= crypto.randomUUID()) }, await token()).catch(() => null);
+  useAccount.setState({ checkup: why ?? undefined });
+  if (why) void sendCheckCode().catch(() => {}); // a code from a minute ago still works if this one's held back
+  return !why;
+}
+// The code is Supabase's sign-in code; entering it (enterCode) signs you in again with it, which clears the checkup.
+export async function sendCheckCode() {
+  const email = useAccount.getState().user?.email;
+  if (!email) throw new Error("This account has no email to send a code to");
+  const { error } = await (await auth()).signInWithOtp({ email, options: { shouldCreateUser: false } });
+  if (error) throw error;
+}
+export const cancelCheckup = async () => void (await (await auth()).signOut({ scope: "local" })); // ends this sign-in on the server too; SIGNED_OUT clears the rest
 // Loaded late: spotify.ts needs this file first.
 const dropSpotify = () => void import("./spotify").then((s) => s.useSpotify.setState({}, true));
 // Everything one account leaves here, back to a new install's: library, lyrics, player and queue, history,
@@ -268,7 +290,7 @@ function signedOut() {
   seen.clear();
   clearTimeout(soon);
   void idbPut("sync", undefined);
-  useAccount.setState({ user: undefined, owner: undefined, profile: undefined, named: undefined, synced: undefined, state: "idle", error: undefined });
+  useAccount.setState({ user: undefined, checkup: undefined, owner: undefined, profile: undefined, named: undefined, synced: undefined, state: "idle", error: undefined });
 }
 export async function token() {
   const { data, error } = await (await auth()).getSession();
@@ -513,6 +535,8 @@ export function syncNow(): Promise<void> {
         saveMeta(), (again = true);
         notify({ text: "Your Library Was Restored", detail: "Songs went missing on this computer, so they came back from your account", action: seeIt({ name: "library" }) });
       }
+      // This sign-in still owes its checkup: ask for the code.
+      else if ((e as { code?: string }).code === "SV003") void checkup();
       else useAccount.setState({ state: "error", error: e instanceof Error ? e.message : String(e) });
     } finally {
       running = undefined;

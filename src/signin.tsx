@@ -1,7 +1,7 @@
 import { eqBars } from "./mark";
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { claimHandle, cleanHandle, handleFree, setProfile, cancelBrowserSignIn, enterCode, handBack, handingOff, resendSignUp, sendCode, signInInBrowser, signInWith, signInWithPassword, signOut, signUp, useAccount, viaBrowser, inApp, legal } from "./account";
+import { cancelCheckup, sendCheckCode, claimHandle, cleanHandle, handleFree, setProfile, cancelBrowserSignIn, enterCode, handBack, handingOff, resendSignUp, sendCode, signInInBrowser, signInWith, signInWithPassword, signOut, signUp, useAccount, viaBrowser, inApp, legal } from "./account";
 
 // Signing in: email and password, or Google. Making an account then asks for the
 // 6-digit code Supabase emails to confirm the address ({{ .Token }} in its "Confirm signup" template).
@@ -45,6 +45,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
   const [note, setNote] = useState("");
   const { user } = useAccount();
   const named = useAccount((s) => (s.profile?.handle ? true : s.named)); // picked an @ yet (undefined: still asking)
+  const check = useAccount((s) => s.checkup);
   const run = (what: string, fn: () => Promise<unknown>) => {
     if (handingOff() && ["password", "code", "email", "google"].includes(what)) sessionStorage.justIn = 1; // kept through Google's round trip
     setBusy(what), setError(""), setNote("");
@@ -52,10 +53,10 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
   };
   // Signed in just now, for the app: straight back to it. Already signed in here, you confirm the account first.
   useEffect(() => {
-    if (!sessionStorage.justIn || !handingOff() || !user || !named) return;
+    if (!sessionStorage.justIn || !handingOff() || !user || !named || check) return;
     delete sessionStorage.justIn;
     run("back", handBack);
-  }, [user?.id, named]);
+  }, [user?.id, named, check]);
   const to = (m: Mode) => (setMode(m), setError(""), setNote(""));
   // Once per code: pasting or autofill can also submit the form, and a second check of a used code fails after the first signed you in.
   const checked = useRef("");
@@ -88,6 +89,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
   const heading = (text: string) => poster && <h1 className="mb-5 text-[clamp(48px,6vw,84px)] leading-[0.9] text-display tracking-[-0.035em] text-balance">{text}</h1>;
   const bad = error ? { "aria-invalid": true, "aria-describedby": "said" } : {};
   const said = (error || note) && <p id="said" role={error ? "alert" : "status"} className={`mt-4 text-sm font-medium ${error ? s.error : s.quiet}`}>{error || note}</p>;
+  if (user && check) return <Checkup s={s} heading={heading} why={check} email={user.email ?? ""} />;
   if (user && named === undefined) return <span role="status" aria-label="Loading" style={{ width: 24, height: 24 }} className="eq loader mx-auto text-white/50">{eqBars(24)}</span>;
   if (user && !named) return <NameYourself s={s} heading={heading} />;
   if (viaBrowser)
@@ -221,6 +223,42 @@ function NameYourself({ s, heading }: { s: Styles; heading: (t: string) => React
         <NameFields s={s} name={name} setName={setName} handle={handle} setHandle={setHandle} free={free} autoFocus />
         <button disabled={!ok || busy} className={`${s.primary} mt-2`}>{busy ? "One moment…" : "Continue"}</button>
         {error && <p role="alert" className={`text-sm font-medium ${s.error}`}>{error}</p>}
+      </div>
+    </form>
+  );
+}
+
+// A security checkup (checkup() in supabase/migrations): this sign-in shows it's you with the code we emailed.
+const WHY: Record<string, string> = {
+  device: "You’re signing in on a new device.",
+  place: "You’re signing in from somewhere new.",
+  country: "You’re signing in from a new country.",
+  attempts: "There were a few wrong password tries on your account.",
+  gap: "It’s been a while since you last signed in.",
+  random: "Every now and then, we check it’s really you.",
+};
+function Checkup({ s, heading, why, email }: { s: Styles & { link: string }; heading: (t: string) => React.ReactNode; why: string; email: string }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [wait, setWait] = useState(30); // one went out as this opened
+  useEffect(() => void (wait && setTimeout(() => setWait(wait - 1), 1000)), [wait]);
+  const verify = (c: string) => !busy && (setBusy(true), setError(""), enterCode(email, c).catch((e) => (setCode(""), setBusy(false), setError(say(e))))); // done: the new sign-in clears the checkup and this goes
+  const resend = () => (setError(""), setNote(""), sendCheckCode().then(() => (setWait(30), setNote("Sent a new code.")), (e) => setError(say(e))));
+  return (
+    <form onSubmit={(e) => (e.preventDefault(), code.length === 6 && verify(code))} className="w-full max-w-sm">
+      {heading("Confirm it’s you")}
+      <p className={`mb-8 text-[17px] text-balance ${s.quiet}`}>{WHY[why] ?? "We just need to check it’s you."} To keep your account safe, enter the code we emailed to <span className="font-semibold text-current">{email}</span>.</p>
+      <label className={s.label}>
+        6-digit code
+        <input value={code} onChange={(e) => { const c = e.target.value.replace(/\D/g, "").slice(0, 6); setCode(c); if (c.length === 6) verify(c); }} readOnly={busy} autoFocus inputMode="numeric" autoComplete="one-time-code" placeholder="000000" name="code" {...(error && { "aria-invalid": true, "aria-describedby": "said" })} className={`${s.field} text-[22px] font-semibold tracking-[0.35em] tabular-nums`} />
+      </label>
+      <button disabled={busy || code.length < 6} className={`${s.primary} mt-5`}>{busy ? "Checking…" : "Continue"}</button>
+      {(error || note) && <p id="said" role={error ? "alert" : "status"} className={`mt-4 text-sm font-medium ${error ? s.error : s.quiet}`}>{error || note}</p>}
+      <div className={`mt-6 flex flex-col gap-2 text-sm ${s.quiet}`}>
+        <p>No email? Check your spam, or {wait ? <span>send a new code in {wait}s</span> : <button type="button" onClick={resend} className={s.link}>send a new code</button>}</p>
+        <p>Not you? <button type="button" onClick={() => void cancelCheckup()} className={s.link}>Cancel sign-in</button></p>
       </div>
     </form>
   );

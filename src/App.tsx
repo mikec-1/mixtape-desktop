@@ -46,7 +46,7 @@ export default function App() {
   // The app, signed out: sign in before anything else (and the website, signing the app in, or when you asked to
   // sign in: out). Signed in without an
   // @ yet (or still asking): pick one first, on the app and the website alike.
-  const locked = useAccount((s) => ((mustSignIn || s.out) && !s.user) || (!!s.user && !s.profile?.handle && !s.named)) || !!handingOff();
+  const locked = useAccount((s) => ((mustSignIn || s.out) && !s.user) || (!!s.user && ((!s.profile?.handle && !s.named) || !!s.checkup))) || !!handingOff();
   // An account that's never had the welcome gets it, even after a reload mid sign-in. One from before the
   // welcome (it already has a library) is marked done instead. Not by this browser's onboarded flag: that
   // belongs to whoever used it before. Waits for the profile so it never syncs a blank name.

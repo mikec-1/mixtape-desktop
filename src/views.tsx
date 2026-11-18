@@ -395,6 +395,7 @@ function MenuList({ items: all, close, at }: { items: Entry[]; close: () => void
         if (e.item === "Separator") return <div key={i} className="mx-2.5 my-1.5 h-px bg-ink/10" />;
         // A header can be a row too (who you are, opening your profile).
         if (e.item === "Header") return e.action ? <div key={i}><button role="menuitem" onClick={() => (close(), (e.action as () => void)())} className="w-full rounded-[5px] px-2.5 py-2 text-left outline-none hover:bg-ink/[0.07] focus-visible:bg-ink/[0.07]">{e.node as ReactNode}</button></div> : <div key={i} className="px-2.5 pt-2 pb-1.5">{e.node as ReactNode}</div>;
+        if (e.item === "Name") return <NameRow key={i} make={e.make as (n: string) => void} close={close} />;
         const Icon = e.checked ? Check : e.icon, off = e.enabled === false, bad = e.icon === Trash2; // a delete reads red
         return (
           <div key={i} className="relative" onMouseEnter={() => setOpen(i)}>
@@ -411,6 +412,18 @@ function MenuList({ items: all, close, at }: { items: Entry[]; close: () => void
   );
 }
 type Entry = { icon?: LucideIcon; items?: Entry[]; [k: string]: unknown };
+// Add to Playlist's New Playlist: the row turns into a name box (like Saved In's), and Return or Create makes it.
+function NameRow({ make, close }: { make: (n: string) => void; close: () => void }) {
+  const [name, setName] = useState<string>();
+  if (name === undefined) return <div><button role="menuitem" onClick={() => setName("")} className="flex h-9 w-full items-center gap-3 rounded-[5px] px-2.5 text-left outline-none focus-visible:bg-ink/[0.07] hover:bg-ink/[0.07]"><Plus size={16} className="shrink-0 text-muted" /><span className="flex-1 truncate">New Playlist</span></button></div>;
+  return (
+    <form onSubmit={(e) => (e.preventDefault(), name.trim() && (close(), make(name.trim())))} onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()} className="flex h-9 items-center gap-3 rounded-[5px] pr-1.5 pl-2.5">
+      <Plus size={16} className="shrink-0 text-muted" />
+      <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Playlist name" aria-label="New playlist name" autoComplete="off" spellCheck={false} className="w-24 min-w-0 flex-1 bg-transparent caret-accent outline-none placeholder:text-muted" />
+      <button disabled={!name.trim()} className="press text-xs font-semibold text-accent transition-colors disabled:text-muted/50">Create</button>
+    </form>
+  );
+}
 
 // Anything that deletes asks first (Warning): what goes, and a red button that Return presses.
 // art: the cover of what's going, shown beside the question. Asked like Spotify: "Delete X from Library?", then "This will…".
@@ -455,7 +468,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
       text: "Add to Playlist",
       icon: ListPlus,
       items: [
-        { text: "New Playlist", icon: Plus, action: () => { const id = newPlaylist([t]); if (id) open({ name: "playlist", id }); } },
+        { item: "Name", make: (n: string) => newPlaylist([t], undefined, n) },
         ...(playlists.length ? [{ item: "Separator" as const }] : []),
         ...playlists.map((p) => ({ text: p.name, icon: ListMusic, action: () => addToPlaylist(p.id, [t]) })),
       ],
@@ -484,7 +497,7 @@ function tracksMenu(ts: Track[], playlist?: { id: string; at: number[] }) {
       text: "Add to Playlist",
       icon: ListPlus,
       items: [
-        { text: "New Playlist", icon: Plus, action: () => { const id = newPlaylist(ts); if (id) open({ name: "playlist", id }); } },
+        { item: "Name", make: (n: string) => newPlaylist(ts, undefined, n) },
         ...(playlists.length ? [{ item: "Separator" as const }] : []),
         ...playlists.map((p) => ({ text: p.name, icon: ListMusic, action: () => addToPlaylist(p.id, ts) })),
       ],
@@ -2916,7 +2929,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   // Your own files credited to them: edits, remixes, songs that aren't on YouTube.
   const files = useLocalTracks();
   const yours = data ? files.filter((t) => t.artists.some((a) => a.name.toLowerCase() === data.name.toLowerCase())) : [];
-  const liked = useLikedBy(data?.name);
+  const liked = useLikedBy(data?.name), saved = useSavedBy(data?.name);
   if (lost && !id) return <p title={lost} className="px-8 pt-20 text-muted">Couldn’t find {by} on YouTube Music.</p>;
   if (error && !data) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t load this artist. Go back and try again.</p>;
   if (!data) return <PageLoader />;
@@ -2953,6 +2966,12 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
             <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true })} disabled={!liked.length} className={`press flex w-fit items-center gap-1.5 text-[14px] font-semibold ${liked.length ? "text-ink/95" : "text-ink/70"}`}>
               <Heart size={14} aria-hidden className="fill-current" /> {liked.length ? `${liked.length} liked song${liked.length === 1 ? "" : "s"}` : "No liked songs yet"}{liked.length > 0 && <ChevronRight size={12} aria-hidden strokeWidth={3} />}
             </button>
+            {/* Under it, how many of their songs are in your playlists, opening them the same way. */}
+            {saved.length > 0 && (
+              <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true, saved: true })} className="press -mt-2 flex w-fit items-center gap-1.5 text-[14px] font-semibold text-ink/95">
+                <ListMusic size={14} aria-hidden /> {saved.length} song{saved.length === 1 ? "" : "s"} in your playlists<ChevronRight size={12} aria-hidden strokeWidth={3} />
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-1">
             <PlayButton tracks={data.songs} from={from} />
@@ -3045,18 +3064,29 @@ const useLikedBy = (name = "") => {
   const liked = useLibrary((s) => s.liked), n = name.toLowerCase();
   return useMemo(() => (n ? liked.filter((t) => t.artists.some((a) => a.name.toLowerCase() === n)) : []), [liked, n]);
 };
-export function LikedByPage({ artist, thumb, old }: { artist: string; thumb?: string; old?: boolean }) {
-  const tracks = useLikedBy(artist), from = libraryKey("liked");
+// Songs by an artist in each of your playlists (groups, which can share songs), and all of them each once (songs).
+const useSavedIn = (name = "") => {
+  const playlists = useLibrary((s) => s.playlists), n = name.toLowerCase();
+  return useMemo(() => {
+    const groups = n ? playlists.map((p) => ({ p, tracks: p.tracks.filter((t) => t.artists.some((a) => a.name.toLowerCase() === n)) })).filter((g) => g.tracks.length) : [];
+    return { groups, songs: [...new Map(groups.flatMap((g) => g.tracks).map((t) => [t.id, t])).values()] };
+  }, [playlists, n]);
+};
+const useSavedBy = (name = "") => useSavedIn(name).songs;
+export function LikedByPage({ artist, thumb, old, saved }: { artist: string; thumb?: string; old?: boolean; saved?: boolean }) {
+  const liked = useLikedBy(artist), inPlaylists = useSavedIn(artist), flat = useSettings((s) => !!s.savedFlat);
+  const tracks = saved ? inPlaylists.songs : liked, from = saved ? undefined : libraryKey("liked");
+  const seg = (on: boolean) => `press grid h-[30px] w-9 place-items-center rounded-full transition-colors ${on ? "bg-ink text-paper" : "text-muted hover:text-ink"}`;
   // As old Mixtape's "Liked Songs by <artist>": their photo in a circle with a heart, then the name, count and Play.
   if (old) return (
     <div className="flex animate-enter flex-col gap-6 px-8 pt-20 pb-10">
       <header className="flex items-center gap-[18px]">
         <span className="relative size-[120px] shrink-0">
           {thumb || tracks[0] ? <img src={thumb ?? art(tracks[0].thumb, 240)} alt="" className="size-full rounded-full object-cover" /> : <span className="grid size-full place-items-center rounded-full bg-disc"><User size={36} className="text-muted" /></span>}
-          <span className="absolute right-0 bottom-0 grid place-items-center rounded-full bg-paper p-1.5"><Heart size={18} aria-hidden className="fill-accent text-accent" /></span>
+          <span className="absolute right-0 bottom-0 grid place-items-center rounded-full bg-paper p-1.5">{saved ? <ListMusic size={18} aria-hidden className="text-accent" /> : <Heart size={18} aria-hidden className="fill-accent text-accent" />}</span>
         </span>
         <div className="flex flex-col items-start gap-2">
-          <span className="text-[12px] font-semibold text-muted">Liked Songs</span>
+          <span className="text-[12px] font-semibold text-muted">{saved ? "In Your Playlists" : "Liked Songs"}</span>
           <h1 className="line-clamp-2 text-[28px] leading-tight font-bold">By {artist}</h1>
           <span className="text-[12px] text-muted">{count(tracks.length)}</span>
           {tracks.length > 0 && (
@@ -3066,7 +3096,24 @@ export function LikedByPage({ artist, thumb, old }: { artist: string; thumb?: st
           )}
         </div>
       </header>
-      {tracks.length ? <TrackList tracks={tracks} from={from} header={false} /> : <p className="text-muted">You haven’t liked any songs by {artist} yet.</p>}
+      {saved && tracks.length > 0 && (
+        // By playlist, each under a small header (a song in two playlists shows in both), or one full list with each song once.
+        <div role="radiogroup" aria-label="View" className="-mb-3 flex gap-0.5 self-end rounded-full bg-ink/[0.09] p-[3px]">
+          <button role="radio" aria-checked={!flat} onClick={() => useSettings.setState({ savedFlat: false })} aria-label="By Playlist" title="By Playlist" className={seg(!flat)}><ListMusic size={16} /></button>
+          <button role="radio" aria-checked={flat} onClick={() => useSettings.setState({ savedFlat: true })} aria-label="All Songs" title="All Songs" className={seg(flat)}><List size={17} /></button>
+        </div>
+      )}
+      {saved && !flat && tracks.length ? (
+        inPlaylists.groups.map(({ p, tracks }) => (
+          <section key={p.id} className="flex flex-col gap-1">
+            <button onClick={() => open({ name: "playlist", id: p.id })} className="press flex w-fit items-baseline gap-2 px-3 text-left">
+              <span className="text-[15px] font-bold hover:underline">{p.name}</span>
+              <span className="text-[12px] text-muted">{count(tracks.length)}</span>
+            </button>
+            <TrackList tracks={tracks} from={libraryKey("playlist", p.id)} header={false} />
+          </section>
+        ))
+      ) : tracks.length ? <TrackList tracks={tracks} from={from} header={false} /> : <p className="text-muted">{saved ? `None of your playlists have songs by ${artist} yet.` : `You haven’t liked any songs by ${artist} yet.`}</p>}
     </div>
   );
   return (
@@ -6022,10 +6069,11 @@ function Privacy() {
 }
 
 function Startup() {
-  const { loginHidden, closeToTray, menuBarFor } = useSettings(), id = useAccount((a) => a.user?.id);
+  // Signed out, it's kept for this computer ("local"), so it works before you have an account.
+  const { loginHidden, closeToTray, menuBarFor } = useSettings(), id = useAccount((a) => a.user?.id) ?? "local";
   // On for this account only: picking a mode turns it on for whoever is signed in, Off turns it off for them.
-  const menuBar = id && menuBarFor.includes(id) ? useSettings.getState().menuBar : "off";
-  const setMenuBar = (m: typeof menuBar) => id && set({ menuBar: m === "off" ? useSettings.getState().menuBar : m, menuBarFor: m === "off" ? menuBarFor.filter((u) => u !== id) : [...new Set([...menuBarFor, id])] });
+  const menuBar = menuBarFor.includes(id) ? useSettings.getState().menuBar : "off";
+  const setMenuBar = (m: typeof menuBar) => set({ menuBar: m === "off" ? useSettings.getState().menuBar : m, menuBarFor: m === "off" ? menuBarFor.filter((u) => u !== id) : [...new Set([...menuBarFor, id])] });
   const set = useSettings.setState;
   const [login, setLogin] = useState<boolean>();
   useEffect(() => void import("@tauri-apps/plugin-autostart").then((a) => a.isEnabled()).then(setLogin, () => setLogin(false)), []);
@@ -6038,14 +6086,14 @@ function Startup() {
         <Toggle icon={Power} label="Open at Login" detail="Mixtape starts when you log in" on={!!login} onChange={toggleLogin} />
         <Toggle icon={PanelTopClose} label="Open in the Background" detail="At login, the window stays hidden until you click Mixtape. Works with Open at Login" on={loginHidden} onChange={(loginHidden) => set({ loginHidden })} />
       </Group>
-      {id && isMac && (
+      {isMac && (
         <Group title="Menu Bar Player" footer="Click the icon for the player and a search that plays anything. The song or its lyrics show beside the icon only while something’s playing.">
           <Pick icon={PanelTopClose} label="Show in the Menu Bar" value={menuBar} options={[["off", "Off"], ["icon", "Icon"], ["song", "Song"], ["lyrics", "Lyrics"]]} onPick={setMenuBar} />
           <div className="py-3.5"><div className="relative aspect-[16/7] overflow-hidden rounded-[9px] shadow-[0_0_0_1px_rgb(128_128_128/0.25)]"><MenuBarMock mode={menuBar} /></div></div>
         </Group>
       )}
       <Group title={isMac ? "Menu Bar" : "Tray"}>
-        {!id || isMac ? null : (
+        {isMac ? null : (
           <Toggle icon={PanelBottom} label="Tray Player" detail="Click the tray icon for the player and a search that plays anything" on={menuBar !== "off"} onChange={(on) => setMenuBar(on ? (useSettings.getState().menuBar === "off" ? "icon" : useSettings.getState().menuBar) : "off")} />
         )}
         <Toggle icon={AppWindow} label={isMac ? "Keep in the Menu Bar" : "Close to Tray"} detail={`Closing the window keeps Mixtape playing, with its icon in the ${isMac ? "menu bar" : "tray"}. Off, closing it quits`} on={closeToTray} onChange={(closeToTray) => set({ closeToTray })} />

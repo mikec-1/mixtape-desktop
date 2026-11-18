@@ -560,9 +560,16 @@ export function fromLink(text: string): View | undefined {
 }
 export type Shared = { playlist: Playlist; owner: Profile; at?: string }; // at: its full id, when opened by its code
 export type PublicProfile = { profile: Profile; playlists: { id: string; name: string; about?: string; cover?: string; count: number; thumbs: (string | null)[] }[] };
-export const sharedPlaylist = (id: string) => (id.startsWith("~") ? (fromCode(id.slice(1)) ? rpc<Shared | null>("shared_by_prefix", { prefix: fromCode(id.slice(1)) }) : Promise.resolve(null)) : rpc<Shared | null>("shared_playlist", { owner: id.split("/")[0], list: id.split("/")[1] }));
-export const publicProfile = async (user: string) => {
-  if (user.startsWith("@")) user = (await call<{ user_id: string }[]>(`handles?select=user_id&handle=eq.${encodeURIComponent(user.slice(1))}`, {}))[0]?.user_id;
+// "@handle" to the account's id; an id stays as it is.
+const userId = async (user: string) => (user.startsWith("@") ? (await call<{ user_id: string }[]>(`handles?select=user_id&handle=eq.${encodeURIComponent(user.slice(1))}`, {}))[0]?.user_id : user);
+// A playlist opened from a profile page is "@handle/<playlist>", so the owner is looked up first.
+export const sharedPlaylist = async (id: string) => {
+  if (id.startsWith("~")) return fromCode(id.slice(1)) ? rpc<Shared | null>("shared_by_prefix", { prefix: fromCode(id.slice(1)) }) : null;
+  const [who, list] = id.split("/"), owner = await userId(who);
+  return owner ? rpc<Shared | null>("shared_playlist", { owner, list }) : null;
+};
+export const publicProfile = async (who: string) => {
+  const user = await userId(who);
   return user ? rpc<PublicProfile | null>("public_profile", { owner: user }) : null;
 };
 

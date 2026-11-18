@@ -2425,7 +2425,7 @@ export function SharedPage({ id }: { id: string }) {
   const online = useOnline();
   const { data, error } = useAsync(() => (canSignIn ? sharedPlaylist(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online]);
   const at = data?.at ?? id, kept = useLibrary((l) => l.playlists.find((x) => x.saved?.at === at)?.id);
-  const me = useAccount((s) => s.user && { ...s.profile, name: s.profile?.name ?? "", id: s.user.id });
+  const meId = useAccount((s) => s.user?.id), profile = useAccount((s) => s.profile), me = meId ? { ...profile, name: profile?.name ?? "", id: meId } : undefined; // picked apart: a new object from the selector would redraw forever
   const [query, setQuery] = useState(""), [order, setOrder] = useState<TrackSort>("custom");
   if (data === null) return <p className="px-8 pt-20 text-muted">This playlist isn’t shared any more.</p>;
   if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this playlist. Check your connection and try again.</p>;

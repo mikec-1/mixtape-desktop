@@ -8,6 +8,7 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 import { art, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, type Album, type Artist, type Quality, type Track } from "./yt";
 import { findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
+import { inApp } from "./http";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
 
 export type Root = "home" | "browse" | "search" | "library" | "settings";
@@ -526,6 +527,8 @@ export const useOnline = () => useSyncExternalStore(onlineChange, () => navigato
 // Two players, so the next track can buffer under this one (gapless) and fade in over it (crossfade).
 // audio is whichever is playing now; the other is idle, buffering, or fading out.
 const players = [new Audio(), new Audio()];
+// On the web the song streams from another site; without CORS mode the equalizer's Web Audio would get silence.
+if (!inApp) for (const p of players) p.crossOrigin = "anonymous";
 export let audio = players[0];
 const other = () => (audio === players[0] ? players[1] : players[0]);
 
@@ -1093,7 +1096,7 @@ type Settings = {
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean;
   libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; savedFlat?: boolean; homeDoors?: string[]; homeHidden?: string[]; homeCardsBelow?: boolean; homeFolded?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
-  autoplay: boolean; reduceMotion: boolean; glass?: boolean; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
+  autoplay: boolean; reduceMotion: boolean; glass?: boolean | "liquid"; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
   keymap: Record<string, string>; loginHidden: boolean; closeToTray: boolean; country: string;
   menuBar: "off" | "icon" | "song" | "lyrics"; // the menu bar (tray) player, and what shows beside its icon (Mac only)
   menuBarFor: string[]; // the accounts that turned it on; it only shows while one of them is signed in
@@ -1155,6 +1158,7 @@ const applySettings = (s: Settings, was?: Settings) => {
   if (s.theme !== was?.theme && document.documentElement.classList.contains("mac")) void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().setTheme(s.theme === "system" ? null : s.theme));
   document.documentElement.dataset.motion = s.reduceMotion ? "reduce" : ""; // index.css, like the system's Reduce Motion
   document.documentElement.classList.toggle("glass", s.glass !== false); // index.css: the Mac's glass window, on unless you turn it off
+  document.documentElement.classList.toggle("liquid", s.glass === "liquid"); // index.css and App.tsx: macOS's own glass panels behind the sidebar, queue and player
   if (s.zoom !== was?.zoom && "__TAURI_INTERNALS__" in window) void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) => getCurrentWebview().setZoom(s.zoom));
   if (s.artworkAccent !== was?.artworkAccent) setAccent(accentSrc);
   if (s.normalize !== was?.normalize) players.forEach(level);

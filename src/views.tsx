@@ -95,6 +95,13 @@ let lastTab: keyof typeof TABS = "all";
 const kept = new Map<string, unknown>();
 const keep = <T,>(key: string, v: T) => (kept.set(key, v), kept.size > 50 && kept.delete(kept.keys().next().value!), v);
 type Found = Awaited<ReturnType<typeof search>>;
+// A pasted song link (YouTube, Spotify, Apple Music, Deezer) finds that very song rather than words matching the link; a playlist's or album's link opens it.
+async function searchOrLink(q: string): Promise<Found> {
+  const r = isLink(q) ? await readLink(q).catch(() => undefined) : undefined;
+  if (r && "view" in r) open(r.view);
+  if (r && "song" in r) return { top: { id: r.song.id, title: r.song.title, sub: ["Song", r.song.artists.map((a) => a.name).join(", ")].join(" • "), thumb: r.song.thumb, track: r.song }, songs: [r.song], albums: [], artists: [], playlists: [] };
+  return r && "view" in r ? { top: undefined, songs: [], albums: [], artists: [], playlists: [] } : search(q);
+}
 type Items = (Track & Album & SearchArtist)[];
 
 export function Search() {
@@ -113,11 +120,11 @@ export function Search() {
   const ok = term && !fromLink(term);
   const key = `${tab}:${term}`;
   // Tagged with its pill: the last pill's results stay up while the next one's load, and aren't its kind.
-  const { data, error, loading } = useAsync(() => (ok && !kept.has(key) ? (tab === "all" ? search(term) : tab === "songs" ? searchSongs(term) : searchKind(term, KINDS[tab])).then((v) => ({ tab, v: keep(key, v) })) : undefined), [key, online]);
+  const { data, error, loading } = useAsync(() => (ok && !kept.has(key) ? (tab === "all" ? searchOrLink(term) : tab === "songs" ? searchSongs(term) : searchKind(term, KINDS[tab])).then((v) => ({ tab, v: keep(key, v) })) : undefined), [key, online]);
   const shown = kept.get(key) ?? (data?.tab === tab ? data.v : undefined);
   const all = tab === "all" ? (shown as Found | undefined) : undefined;
   const list = tab !== "all" ? (shown as Items | undefined) : undefined;
-  const sugs = useAsync(() => (typing && query.trim() ? suggestions(query) : undefined), [typing && query]).data;
+  const sugs = useAsync(() => (typing && query.trim() && !isLink(query) ? suggestions(query) : undefined), [typing && query]).data;
   const options: (Hit | string)[] = typing && sugs ? [...sugs.hits.slice(0, 3), ...sugs.text.slice(0, 6)] : [];
   // A Mixtape link pasted in opens what it's for.
   useEffect(() => {
@@ -149,6 +156,8 @@ export function Search() {
   // A typed search that led to a card you opened (typed "drake", opened Drake) shows only as the card.
   const things = recents.filter((r) => r.kind !== "query"), queries = recents.filter((r) => r.kind === "query" && !things.some((x) => x.title.toLowerCase() === r.id));
   const forget = (id: string) => useRecentSearches.setState((s) => ({ items: s.items.filter((x) => x.id !== id) }));
+  // A searched link is remembered as the song it found, not as the link.
+  useEffect(() => void (isLink(term) && top?.track && recents.some((r) => r.id === term.toLowerCase()) && (forget(term.toLowerCase()), rememberTrack(top.track))), [top]);
   // The albums of the songs you played last, one card each.
   const played = useHistory((s) => s.recent);
   const playedAlbums = useMemo(() => [...new Map(played.filter((t) => t.albumId).map((t) => [t.albumId!, { id: t.albumId!, title: t.album ?? t.title, by: t.artists.map((a) => a.name).join(", "), thumb: t.thumb }])).values()], [played]);
@@ -756,6 +765,8 @@ const FOUR = "grid grid-cols-4 gap-5 @min-[1200px]:grid-cols-5 @min-[1200px]:[&>
 // Your way in, on one screen: a greeting in the playing song's colour with your week in a line, big doors to
 // what you play from most, your lists as tiles, mixes made from your plays, moods, and new music around yours.
 // Your own parts are read from this computer, so they're there at once and offline; the rest fills in after.
+// Once the row is too narrow for Jump back in (300px) and every card (200px) side by side, Jump back in goes full width and the cards sit in a row under it, rather than squeezing until titles cut off. Indexed by card count; 4 means no Jump back in, where four cards go two by two.
+const STACK = ["", "@max-[580px]:grid-cols-1 @max-[580px]:[&>:first-child]:col-span-full", "@max-[800px]:grid-cols-2 @max-[800px]:[&>:first-child]:col-span-full", "@max-[1020px]:grid-cols-3 @max-[1020px]:[&>:first-child]:col-span-full", "@max-[960px]:grid-cols-2"];
 export function Home() {
   const l = useLibrary(), recents = useRecents();
   const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
@@ -839,7 +850,7 @@ export function Home() {
     };
     addEventListener("pointermove", go), addEventListener("pointerup", end), addEventListener("pointercancel", end);
   };
-  const face = (k: string) => { const [name, Icon, , sub] = all[k]; return <><Icon size={28} data-move={k} /><span className="grid gap-1"><span className="text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span><span className="text-[13px] font-semibold opacity-70">{sub}</span></span></>; };
+  const face = (k: string) => { const [name, Icon, , sub] = all[k]; return <><Icon size={28} data-move={k} /><span className="grid min-w-0 gap-1"><span className="truncate pb-0.5 text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span><span className="truncate text-[13px] font-semibold opacity-70">{sub}</span></span></>; };
   return (
     <div className="animate-enter relative">
       <div aria-hidden className="home-glow" />
@@ -863,7 +874,7 @@ export function Home() {
         </div>
         <NewComputer />
         <div ref={top} className="grid gap-4">
-          {resume || shown.length ? <div style={{ "--cols": !resume ? "repeat(4,minmax(0,1fr))" : shown.length < 3 ? `minmax(0,440px)${" minmax(0,calc((100% - 48px) / 4))".repeat(shown.length)}` : "minmax(0,440px) repeat(3,minmax(0,1fr))" /* a card is a quarter of the row, as in Made for you, and only shares the row's rest with Jump back in when all three are out */, "--narrow": "minmax(240px,1.4fr) repeat(3,minmax(0,1fr))" /* narrower, everything shrinks together in one row rather than Jump back in going full width */ } as React.CSSProperties} data-flip className={`grid grid-cols-(--cols) gap-4 ${below ? "order-1" : ""} ${resume ? "@max-4xl:grid-cols-(--narrow)" : ""} @max-xl:grid-cols-2`}>
+          {resume || shown.length ? <div style={{ "--cols": !resume ? "repeat(4,minmax(0,1fr))" : shown.length < 3 ? `minmax(300px,440px)${" minmax(200px,calc((100% - 48px) / 4))".repeat(shown.length)}` : "minmax(300px,440px) repeat(3,minmax(200px,1fr))" /* a card is a quarter of the row, as in Made for you, and only shares the row's rest with Jump back in when all three are out; Jump back in gives way first */ } as React.CSSProperties} data-flip className={`grid grid-cols-(--cols) gap-4 ${below ? "order-1" : ""} ${STACK[resume ? shown.length : 4]} @max-xl:grid-cols-2`}>
             {resume && <Resume items={items} extra={[hideCard("resume", "Jump back in"), ...cardMenu]} hide={() => hideFromHome("door:resume", "Jump back in")} />}
             {shown.map((k) => (
               <div key={k} data-door={k} onContextMenu={(e) => (e.preventDefault(), doorMenu(k))} onPointerDown={grab(k)} onClickCapture={(e) => moved.current && (e.stopPropagation(), (moved.current = false))} className={`door group relative ${drag?.k === k ? "" : "transition-[translate] duration-300 ease-(--ease-out) hover:-translate-y-1"}`}>
@@ -1377,7 +1388,7 @@ export function RadioPage({ id }: { id: string }) {
       cover={<RadioCover r={r} bare />}
       name={r.name}
       title={<h1 className="rec-title">{r.name}</h1>}
-      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Songs like {who.length ? <span className="font-semibold text-ink/90 [&_button]:underline [&_button]:decoration-ink/30 [&_button]:underline-offset-2 [&_button:hover]:decoration-current"><Artists list={who} /></span> : "these"}. It keeps going, and it's new every time you start it.</p>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Songs like {who.length ? <span className="font-semibold text-ink/90 [&_[role=link]]:underline [&_[role=link]]:decoration-ink/30 [&_[role=link]]:underline-offset-2 [&_[role=link]:hover]:decoration-current"><Artists list={who} /></span> : "these"}. It keeps going, and it's new every time you start it.</p>}
       who={<ByMixtape />}
       meta={<MadeFor tracks={all} meta={here ? "Playing now" : tracks.length ? undefined : "Tuning in…"} />}
       tracks={tracks}
@@ -1524,7 +1535,7 @@ function Resume({ items, extra, hide }: { items: Item[]; extra: Entry[]; hide: (
           <img src={art(t.thumb, 200)} alt="" className="size-20 shrink-0 rounded-lg object-cover shadow-[0_10px_24px_-8px_rgb(0_0_0/0.6)] transition-transform duration-300 ease-out group-hover:scale-[1.04] @max-6xl:size-16" />
           <div className="grid min-w-0 flex-1 gap-1">
             <span className="pointer-events-auto flex min-w-0 text-[20px] leading-[1.2] font-extrabold tracking-[-0.02em]"><SongName t={t} /></span>
-            <span className="pointer-events-auto truncate text-[13px] text-on-colour/65 [&_button:hover]:text-on-colour"><Artists list={t.artists} /></span>
+            <span className="pointer-events-auto truncate text-[13px] text-on-colour/65 [&_[role=link]:hover]:text-on-colour"><Artists list={t.artists} /></span>
           </div>
           <button onClick={toggle} aria-label={paused ? "Play" : "Pause"} className="press pointer-events-auto relative grid size-12 shrink-0 place-items-center rounded-full bg-on-colour text-white shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5)] transition-transform duration-200 hover:scale-110">
             {paused ? <Play size={19} className="ml-0.5 fill-current" /> : <Pause size={19} className="fill-current" />}
@@ -5188,10 +5199,11 @@ function Appearance() {
           <Look label="From Artwork" on={artworkAccent} onPick={() => set({ artworkAccent: true })}><Mini tint="var(--color-cobalt)" cover="linear-gradient(135deg, var(--color-sky), var(--color-cobalt))" /></Look>
         </Looks>
       </Group>
-      {document.documentElement.classList.contains("mac") && <Group title="Window" footer="Glass lets your desktop show through the sidebar, queue and player bar, frosted. The page itself stays solid.">
-        <Looks label="Window" cols="grid-cols-2">
+      {document.documentElement.classList.contains("mac") && <Group title="Window" footer="Glass lets your desktop show through the sidebar, queue and player bar, frosted. Liquid Glass makes them floating panes of macOS's own glass, which catch the light at their edges and bend what's behind them (macOS 26 and later). The page itself stays solid.">
+        <Looks label="Window" cols="grid-cols-3">
           <Look label="Solid" on={glass === false} onPick={() => set({ glass: false })}><Mini /></Look>
-          <Look label="Glass" on={glass !== false} onPick={() => set({ glass: true })}><Mini glass /></Look>
+          <Look label="Glass" on={glass === true || glass === undefined} onPick={() => set({ glass: true })}><Mini glass /></Look>
+          <Look label="Liquid Glass" on={glass === "liquid"} onPick={() => set({ glass: "liquid" })}><Mini glass="liquid" /></Look>
         </Looks>
       </Group>}
       <Group title="Interface">
@@ -5286,13 +5298,15 @@ function Look({ label, on, onPick, shape = "aspect-[16/10]", children }: { label
 
 // Mixtape in miniature: the rail, a playlist with its cover, bold title and Play, and the player bar.
 // Its greys are light-dark(), so a color-scheme here repaints it; tint stands in for the accent.
-function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(135deg, var(--color-lilac), var(--color-bubblegum))", glass }: { scheme?: "light" | "dark"; tint?: string; cover?: string; glass?: boolean }) {
+function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(135deg, var(--color-lilac), var(--color-bubblegum))", glass }: { scheme?: "light" | "dark"; tint?: string; cover?: string; glass?: boolean | "liquid" }) {
+  // Liquid Glass: the sidebar and the player as their own raised panes, each lit along its top edge.
+  const pane = glass === "liquid" ? "rounded-[4px] bg-[light-dark(rgb(255_255_255/0.45),rgb(255_255_255/0.1))] shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_2px_6px_-2px_rgb(0_0_0/0.35)]" : "";
   const dim = "rounded-full bg-[light-dark(#dcdedd,#2a2c2b)]", ink = "bg-[light-dark(#161616,#f2f2f2)]";
   return (
-    <div style={{ colorScheme: scheme, background: glass ? "linear-gradient(light-dark(rgb(255 255 255/0.6),rgb(22 22 24/0.55))), linear-gradient(135deg, var(--color-sky), var(--color-bubblegum) 55%, var(--color-cobalt))" : undefined }} className="absolute inset-0 flex flex-col gap-[5px] bg-[light-dark(#e3e5e4,#060707)] p-[6px] pt-[5px]">
+    <div style={{ colorScheme: scheme, background: glass ? `linear-gradient(light-dark(rgb(255 255 255/${glass === "liquid" ? 0.3 : 0.6}),rgb(22 22 24/0.55))), linear-gradient(135deg, var(--color-sky), var(--color-bubblegum) 55%, var(--color-cobalt))` : undefined }} className="absolute inset-0 flex flex-col gap-[5px] bg-[light-dark(#e3e5e4,#060707)] p-[6px] pt-[5px]">
       <div className="flex gap-[3px] pl-[1px]">{["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} className="size-[4px] rounded-full" style={{ background: c }} />)}</div>
       <div className="flex min-h-0 flex-1 gap-[5px]">
-        <div className="flex w-[7%] flex-col items-center gap-[4px] pt-[2px]">{[0, 1, 2].map((i) => <i key={i} className={`aspect-square w-full rounded-[2px] ${i ? "bg-[light-dark(#d0d2d1,#262827)]" : ink}`} />)}</div>
+        <div className={`flex w-[7%] flex-col items-center gap-[4px] pt-[2px] ${pane && `${pane} w-[9%] p-[2px]`}`}>{[0, 1, 2].map((i) => <i key={i} className={`aspect-square w-full rounded-[2px] ${i ? "bg-[light-dark(#d0d2d1,#262827)]" : ink}`} />)}</div>
         <div className="flex min-w-0 flex-1 flex-col gap-[5px] overflow-hidden rounded-[5px] bg-[light-dark(#fff,#131514)] p-[7px]">
           <div className="flex items-end gap-[6px]">
             <i className="aspect-square w-[28%] shrink-0 rounded-[3px] shadow-[0_2px_6px_rgb(0_0_0/0.15)]" style={{ background: cover }} />
@@ -5305,7 +5319,7 @@ function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(13
           {[68, 50, 60].map((w) => <div key={w} className="flex items-center gap-[4px]"><i className={`size-[6px] shrink-0 rounded-[1.5px] ${dim}`} /><i className={`h-[3px] ${dim}`} style={{ width: `${w}%` }} /></div>)}
         </div>
       </div>
-      <div className="flex h-[14%] items-center gap-[5px]">
+      <div className={`flex h-[14%] items-center gap-[5px] ${pane && `${pane} p-[2px]`}`}>
         <i className="aspect-square h-full rounded-[2px]" style={{ background: cover }} />
         <div className="flex w-[22%] flex-col gap-[3px]"><i className="h-[3px] rounded-full bg-[light-dark(#9a9c9b,#8a8c8b)]" /><i className={`h-[3px] w-2/3 ${dim}`} /></div>
         <div className="flex flex-1 flex-col items-center gap-[3px]"><i className={`size-[7px] rounded-full ${ink}`} /><i className={`h-[2px] w-4/5 ${dim}`} style={{ backgroundImage: `linear-gradient(90deg, ${tint} 40%, transparent 40%)` }} /></div>
@@ -6191,13 +6205,14 @@ export function Badges({ t }: { t: Track }) {
 
 // Each artist their own link, with commas between. One YT Music didn't link finds its page by search.
 // tab: -1 inside a song list, which is one Tab stop (its rows' menus reach the same places).
+// Spans, not buttons: a button can't be cut short, so a name that didn't fit vanished whole behind the "…".
 export function Artists({ list, tab }: { list: Track["artists"]; tab?: number }) {
   return list.map((a, i) => (
     <Fragment key={i}>
       {i > 0 && ", "}
-      <button onClick={(e) => (e.stopPropagation(), goToArtist(a))} {...warm(a)} tabIndex={tab} className="relative hover:text-ink hover:underline">
+      <span role="link" onClick={(e) => (e.stopPropagation(), goToArtist(a))} onKeyDown={(e) => e.key === "Enter" && (e.stopPropagation(), goToArtist(a))} {...warm(a)} tabIndex={tab ?? 0} className="relative cursor-default hover:text-ink hover:underline">
         {a.name}
-      </button>
+      </span>
     </Fragment>
   ));
 }
@@ -6276,7 +6291,7 @@ export function QueuePanel() {
   const sizing = (on: boolean) => (setResizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""));
 
   return (
-    <aside aria-label="Queue" style={{ width }} className="relative flex shrink-0 animate-enter flex-col rounded-2xl bg-(--rail)">
+    <aside aria-label="Queue" data-liquid="1" style={{ width }} className="relative flex shrink-0 animate-enter flex-col rounded-2xl bg-(--rail)">
       {/* Drag its left edge to resize, like the sidebar (App.tsx); arrows work too. */}
       <div
         role="separator"

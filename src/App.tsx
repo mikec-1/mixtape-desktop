@@ -9,7 +9,8 @@ import { canSignIn, handingOff, mustSignIn, publicProfile, setProfile, useAccoun
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Effect, EffectState, getCurrentWindow } from "@tauri-apps/api/window";
+import { invoke } from "@tauri-apps/api/core";
 import { addFiles, canHaveFiles, localTracks, useLocal } from "./local";
 import { create } from "zustand";
 import { importCsvPaths, importLink, isLink } from "./import";
@@ -147,6 +148,8 @@ export default function App() {
     return () => void off.then((f) => f());
   }, []);
 
+  useLiquid();
+
   return (
     // The sidebar, one big page card and the queue side by side, the player under all three. The gaps drag the window.
     // The toast sits at the bottom of the page card. The welcome goes over all of it.
@@ -154,7 +157,7 @@ export default function App() {
     <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-2 p-2 ${onWindows ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-2">
         <Sidebar root={root} open={open} width={width} inert={covered} />
-        <main inert={covered} className="[container-type:size] relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-paper">
+        <main inert={covered} data-liquid="3" className="[container-type:size] relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-paper">
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position. */}
           {ROOTS.flatMap((tab) => (tab === root ? stack : (tabs[tab]?.stack ?? [])).map((view, i, list) => (
@@ -201,6 +204,32 @@ export default function App() {
     {onWindows && <WindowButtons />}
     </>
   );
+}
+
+// Settings → Appearance → Liquid Glass: macOS 26's own glass panels (lib.rs liquid) sit behind the sidebar, queue and player bar,
+// which turn clear over them (index.css). The window has no effect of its own, so the panes bend the desktop, and the gaps between them go solid dark (--gaps).
+// Before macOS 26 it falls back to Glass.
+let wasLiquid = false;
+const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent);
+function useLiquid() {
+  const liquid = useSettings((s) => s.glass === "liquid"), zoom = useSettings((s) => s.zoom), queue = useSettings((s) => s.queue);
+  useEffect(() => {
+    if (!onMac) return;
+    if (liquid || wasLiquid) void getCurrentWindow().setEffects({ effects: liquid ? [] : [Effect.LiquidGlassRegular, Effect.Sidebar], state: EffectState.FollowsWindowActiveState }); // lib.rs starts it as glass
+    wasLiquid = liquid;
+    if (!liquid) return void invoke("liquid", { panels: [], zoom });
+    let frame = 0;
+    const hole = ([x, y, w, h]: number[], r = 16) => `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+    const send = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => {
+      const panels = [...document.querySelectorAll<HTMLElement>("[data-liquid]")].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, 16, +el.dataset.liquid!]; });
+      document.documentElement.style.setProperty("--gaps", `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0Z${panels.map((p) => hole(p)).join("")}")`); // everything but the panes
+      void invoke<boolean>("liquid", { zoom, panels }).then((ok) => ok || useSettings.setState({ glass: true }));
+    }); };
+    const watch = new ResizeObserver(send);
+    document.querySelectorAll("[data-liquid]").forEach((el) => watch.observe(el));
+    addEventListener("resize", send);
+    return () => { watch.disconnect(); removeEventListener("resize", send); cancelAnimationFrame(frame); };
+  }, [liquid, zoom, queue]);
 }
 
 // Windows has no title bar here (lib.rs), so its three buttons sit in the strip above the cards, drawn in
@@ -395,7 +424,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     </button>
   );
   return (
-    <nav inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-2xl bg-(--rail) px-2.5 pt-3 pb-2.5 ${dragging ? "" : "transition-[width] duration-300 ease-drawer"}`}>
+    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-2xl bg-(--rail) px-2.5 pt-3 pb-2.5 ${dragging ? "" : "transition-[width] duration-300 ease-drawer"}`}>
       {/* The traffic lights' row (lib.rs puts them here); the wordmark sits at its end while the sidebar's open.
           Every row keeps the closed rail's place when it opens, and only gains its name. */}
       <div data-tauri-drag-region className={`flex h-7 shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>
@@ -535,7 +564,7 @@ function PlayerBar() {
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
   // tightens up and lets go of the volume slider (mute and ⌘↑/↓ stay).
   return (
-    <div data-player className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-2xl ${open ? "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]" : ""}`}>
+    <div data-player data-liquid="2" className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-2xl ${open ? "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]" : ""}`}>
       {/* Over the sheet the card turns to a faint glass box, so it never vanishes or leaves a cream rim. */}
       <div className={`absolute inset-0 -z-20 rounded-2xl transition-[background-color,box-shadow] duration-300 ease-out ${open ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-(--chrome)"}`} />
       {/* The artwork's colour washes the bar, strongest behind the artwork. */}

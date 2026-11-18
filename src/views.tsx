@@ -8,7 +8,7 @@ export { Mark };
 import { type LucideIcon, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
-  copyPlaylist, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
+  copyPlaylist, followSaved, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
   likedAs, meantIt, shufflePlay, sleepIn, spectrum, follower, skipped, sortPlaylist, keepUp, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleGenre, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type SortKey, type TrackSort, type View,
@@ -448,7 +448,7 @@ const unfile = (ts: Track[]) => warn(`Remove ${named(ts)} from Mixtape?`, "Remov
 
 // from: the row is in one of your playlists, or in the queue (an index into the whole queue).
 export function trackMenu(t: Track, from?: { playlist: string; index: number } | { queue: number }, extra: Entry[] = []) {
-  const { liked, hidden } = useLibrary.getState(), playlists = useLibrary.getState().playlists.filter((p) => !p.made); // not saved mixes: they're Mixtape's
+  const { liked, hidden } = useLibrary.getState(), playlists = useLibrary.getState().playlists.filter((p) => !p.made && !p.saved); // not saved mixes or others' playlists: not yours to add to
   const by = t.artists;
   const q = from && "queue" in from ? from.queue : -1;
   const { index, queue } = useStore.getState();
@@ -493,7 +493,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
 
 // Several songs picked in a list at once: what applies to all of them. at: their places in a playlist.
 function tracksMenu(ts: Track[], playlist?: { id: string; at: number[] }) {
-  const { liked } = useLibrary.getState(), playlists = useLibrary.getState().playlists.filter((p) => !p.made); // a saved mix is Mixtape's: songs aren't added to it
+  const { liked } = useLibrary.getState(), playlists = useLibrary.getState().playlists.filter((p) => !p.made && !p.saved); // a saved mix or someone's playlist: songs aren't added to it
   const allLiked = ts.every((t) => likedAs(t, liked));
   const files = ts.every((t) => t.file);
   popup([
@@ -2274,6 +2274,7 @@ function PlaylistSearch({ value, onChange, label }: { value: string; onChange: (
 export function PlaylistPage({ id }: { id: string }) {
   const liked = useLibrary((s) => s.liked);
   const playlist = useLibrary((s) => s.playlists.find((p) => p.id === id));
+  const fixed = !!(playlist?.made || playlist?.saved); // a saved mix, or someone's playlist you saved: not yours to change
   const likedSort = useSettings((s) => s.likedSort);
   const pinned = useLibrary((s) => s.pinned.includes(id === "liked" ? "liked" : libraryKey("playlist", id)));
   const folder = useLibrary((s) => s.folders.find((f) => f.id === playlist?.folder));
@@ -2299,8 +2300,8 @@ export function PlaylistPage({ id }: { id: string }) {
       { item: "Separator" as const },
       { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) },
       // A saved mix or radio is Mixtape's: its cover and name stay; Duplicate makes one of your own.
-      ...(playlist.made ? [] : [{ text: "Choose Cover Image…", icon: ImagePlus, action: chooseCover }]),
-      ...(playlist?.cover ? [{ text: "Remove Cover Image", icon: ImageOff, action: () => warn("Remove the cover image?", "Remove", () => setCover(id)) }] : []),
+      ...(fixed ? [] : [{ text: "Choose Cover Image…", icon: ImagePlus, action: chooseCover }]),
+      ...(playlist?.cover && !fixed ? [{ text: "Remove Cover Image", icon: ImageOff, action: () => warn("Remove the cover image?", "Remove", () => setCover(id)) }] : []),
       { item: "Separator" as const },
       {
         text: "Move to Folder",
@@ -2313,7 +2314,8 @@ export function PlaylistPage({ id }: { id: string }) {
       },
       { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: duplicatePlaylist(id)! }) },
       // Sharing needs an account: the link is to your copy on the server.
-      ...(playlist && signedIn
+      ...(playlist.saved ? [{ item: "Separator" as const }, { text: "Copy Link", icon: Link, action: () => copyLink(sharedLink(playlist.saved!.at)) }] : []),
+      ...(playlist && signedIn && !playlist.saved
         ? [
             { item: "Separator" as const },
             { text: "Copy Link", icon: Link, action: () => (playlist.public || setPublic(id, true), copyLink(playlistLink(id), playlist.public ? undefined : "Anyone with it can see this playlist")) },
@@ -2321,15 +2323,16 @@ export function PlaylistPage({ id }: { id: string }) {
           ]
         : []),
       { item: "Separator" as const },
-      playlist.made ? { text: "Remove from Library", icon: Trash2, action: () => warn(`Remove “${playlist.name}” from Library?`, "Remove", () => (back(), deletePlaylist(id)), "This will remove it from your Library.") } : { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${playlist?.name}” from Library?`, "Delete", () => (back(), deletePlaylist(id)), "This will delete it from your Library.") },
+      fixed ? { text: "Remove from Library", icon: Trash2, action: () => warn(`Remove “${playlist.name}” from Library?`, "Remove", () => (back(), deletePlaylist(id)), "This will remove it from your Library.") } : { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${playlist?.name}” from Library?`, "Delete", () => (back(), deletePlaylist(id)), "This will delete it from your Library.") },
     ]);
 
   return (
     <>
     {playlist?.made?.startsWith("mix:") && <FollowMix id={id} mix={playlist.made.slice(4)} />}
+    {playlist?.saved && <FollowSaved id={id} at={playlist.saved.at} />}
     <Record
       cover={
-        playlist && !playlist.made ? (
+        playlist && !fixed ? (
           <button onClick={chooseCover} aria-label="Choose Cover Image" title="Choose Cover Image" className="group/cover relative block size-full">
             <PlaylistCover id={id} tracks={tracks} cover={playlist.cover} />
             <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100">
@@ -2341,10 +2344,10 @@ export function PlaylistPage({ id }: { id: string }) {
         )
       }
       name={playlist?.name ?? "Liked Songs"}
-      title={playlist && !playlist.made ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title">{playlist?.name ?? "Liked Songs"}</h1>}
+      title={playlist && !fixed ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title">{playlist?.name ?? "Liked Songs"}</h1>}
       who={playlist?.made ? <ByMixtape /> : playlist?.saved ? <Owner profile={playlist.saved.by} id={playlist.saved.at.split("/")[0]} /> : me && <Owner profile={me} id={meId} />}
       about={
-        playlist && !playlist.made && (
+        playlist?.saved ? playlist.about && <Blurb text={playlist.about} /> : playlist && !playlist.made && (
           <input
             value={playlist.about ?? ""}
             onChange={(e) => describePlaylist(id, e.target.value)}
@@ -2356,7 +2359,7 @@ export function PlaylistPage({ id }: { id: string }) {
           />
         )
       }
-      meta={playlist?.made ? <MadeFor tracks={tracks} /> : <>{playlist && signedIn && <><Seen on={!!playlist.public} /> · </>}{[folder?.name ?? (playlist ? "" : "Library"), count(tracks.length)].filter(Boolean).join(" · ")}</>}
+      meta={playlist?.made ? <MadeFor tracks={tracks} /> : playlist?.saved ? count(tracks.length) : <>{playlist && signedIn && <><Seen on={!!playlist.public} /> · </>}{[folder?.name ?? (playlist ? "" : "Library"), count(tracks.length)].filter(Boolean).join(" · ")}</>}
       tracks={shown}
       from={from}
       actions={
@@ -2380,14 +2383,14 @@ export function PlaylistPage({ id }: { id: string }) {
         shown.length ? (
           <TrackList
             tracks={shown}
-            playlist={playlist?.made ? undefined : playlist?.id} // a saved mix is Mixtape's: its songs aren't moved or removed
+            playlist={fixed ? undefined : playlist?.id} // a saved mix is Mixtape's: its songs aren't moved or removed
             origin={rows.map((r) => r.i)}
             from={from}
             added
             numbered
             order={sort}
             onOrder={(s) => (playlist ? sortPlaylist(id, s) : useSettings.setState({ likedSort: s }))}
-            onMove={playlist && !playlist.made && sort === "custom" && !query.trim() ? (a, b) => movePlaylistTrack(id, a, b) : undefined}
+            onMove={playlist && !fixed && sort === "custom" && !query.trim() ? (a, b) => movePlaylistTrack(id, a, b) : undefined}
           />
         ) : (
           <p className="px-3 py-8 text-muted">No songs match “{query.trim()}”.</p>
@@ -2421,12 +2424,14 @@ const copyLink = (link: string, detail = link) => navigator.clipboard.writeText(
 export function SharedPage({ id }: { id: string }) {
   const online = useOnline();
   const { data, error } = useAsync(() => (canSignIn ? sharedPlaylist(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online]);
+  const at = data?.at ?? id, kept = useLibrary((l) => l.playlists.find((x) => x.saved?.at === at)?.id);
+  const me = useAccount((s) => s.user && { ...s.profile, name: s.profile?.name ?? "", id: s.user.id });
   const [query, setQuery] = useState(""), [order, setOrder] = useState<TrackSort>("custom");
   if (data === null) return <p className="px-8 pt-20 text-muted">This playlist isn’t shared any more.</p>;
   if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this playlist. Check your connection and try again.</p>;
   if (!data) return <PageLoader />;
   const p = data.playlist;
-  const owner = (data.at ?? id).split("/")[0], saved = data.savers ?? [];
+  const owner = (data.at ?? id).split("/")[0], saved = savers(data.savers ?? [], kept, me);
   const q = query.trim();
   const shown = sorted(q ? p.tracks.filter((t) => matches(t, q)) : p.tracks, order).map((r) => r.t);
 
@@ -2442,7 +2447,7 @@ export function SharedPage({ id }: { id: string }) {
       actions={
         <>
           <ShuffleButton icon={24} className={shuffleGhost} />
-          <SaveCopy p={p} saved={{ at: data.at ?? id, by: data.owner }} />
+          <SaveCopy p={p} kept={kept} saved={{ at, by: data.owner }} />
           <MoreButton menu={() => popup([radioItem(shown), { text: "Copy Link", icon: Link, action: () => copyLink(sharedLink(id)) }])} />
         </>
       }
@@ -2453,11 +2458,17 @@ export function SharedPage({ id }: { id: string }) {
   );
 }
 
-// Saving someone's playlist keeps one copy: once saved, the ✓ opens it, as SaveMade does for a mix.
-function SaveCopy({ p, saved }: { p: Playlist; saved: NonNullable<Playlist["saved"]> }) {
-  const kept = useLibrary((l) => l.playlists.find((x) => x.saved?.at === saved.at)?.id), label = kept ? "Open Saved Playlist" : "Save a Copy";
+// The save count as you see it: you're in it the moment you save it and gone when you remove it, before the server knows.
+const savers = (all: (Profile & { id: string })[], kept: string | undefined, me?: (Profile & { id: string }) | null) => {
+  const rest = all.filter((s) => s.id !== me?.id);
+  return kept && me ? [me, ...rest] : rest;
+};
+
+// Saving someone's playlist puts it in your Library once, as Spotify's ✓: clicking it again removes it (asked first).
+function SaveCopy({ p, kept, saved }: { p: Playlist; kept?: string; saved: NonNullable<Playlist["saved"]> }) {
+  const label = kept ? "Remove from Your Library" : "Save to Your Library";
   return (
-    <button onClick={() => (kept ? open({ name: "playlist", id: kept }) : copyPlaylist(p, saved))} aria-pressed={!!kept} aria-label={label} title={label} className={ghost}>
+    <button onClick={() => (kept ? warn(`Remove “${p.name}” from Library?`, "Remove", () => deletePlaylist(kept), "This will remove it from your Library.") : copyPlaylist(p, saved))} aria-pressed={!!kept} aria-label={label} title={label} className={ghost}>
       <Ring on={!!kept}>{kept ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
     </button>
   );
@@ -2472,6 +2483,12 @@ function Savers({ who }: { who: (Profile & { id: string })[] }) {
       {plural(who.length, "save")}
     </button>
   );
+}
+
+// A playlist you saved follows its owner's while you look at it; one they stopped sharing keeps its last songs.
+function FollowSaved({ id, at }: { id: string; at: string }) {
+  useEffect(() => void (navigator.onLine && sharedPlaylist(at).then((d) => d && followSaved(id, d.playlist), () => {})), [id, at]);
+  return null;
 }
 
 // Whose playlist it is, as Spotify shows it under the title: their picture and name, opening their profile.
@@ -6804,7 +6821,7 @@ function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved" }> })
   const found = (name: string) => name.toLowerCase().includes(q.trim().toLowerCase());
   // Most recently changed first (the last song added, or when it was made), fixed at open like the sections.
   const [order] = useState(() => playlists.map((p) => [p.id, p.tracks.reduce((n, x) => Math.max(n, x.at ?? 0), p.at ?? 0)] as const).sort((a, b) => b[1] - a[1]).map(([id]) => id));
-  const shown = playlists.filter((p) => !p.made && found(p.name)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const shown = playlists.filter((p) => !p.made && !p.saved && found(p.name)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const flip = (p: (typeof playlists)[number]) => (holds(p) ? removeFromPlaylist(p.id, p.tracks.flatMap((x, i) => (sameSong(x, t) ? [i] : []))) : addToPlaylist(p.id, [t]));
   const row = (key: string, cover: ReactNode, name: string, detail: string, on: boolean, press?: () => void) => (
     <li key={key}>

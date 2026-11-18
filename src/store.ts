@@ -287,6 +287,10 @@ export const movePlaylistTrack = (id: string, from: number[], to: number) =>
 export const renamePlaylist = (id: string, name: string) => lib(edit(id, () => ({ name })));
 export const describePlaylist = (id: string, about: string) => lib(edit(id, () => ({ about })));
 // A saved mix follows the live one: its songs become the mix's songs now (only when they changed, so nothing syncs for nothing).
+export const followSaved = (id: string, { name, about, cover, tracks }: Playlist) => {
+  const p = playlist(id), now = { name, about, cover, tracks };
+  if (p && JSON.stringify(now) !== JSON.stringify({ name: p.name, about: p.about, cover: p.cover, tracks: p.tracks })) lib(edit(id, () => now));
+};
 export const keepUp = (id: string, tracks: Track[]) => playlist(id)?.tracks.map((t) => t.id).join() === tracks.map((t) => t.id).join() || lib(edit(id, () => ({ tracks })));
 export const sortPlaylist = (id: string, sort: TrackSort) => lib(edit(id, () => ({ sort })));
 export const setCover = (id: string, cover?: string) => change(cover ? "Cover Changed" : "Cover Removed", { title: playlist(id)?.name, thumb: cover }, edit(id, () => ({ cover })));
@@ -301,7 +305,7 @@ export function deletePlaylist(id: string) {
 export function duplicatePlaylist(id: string) {
   const p = playlist(id);
   if (!p) return;
-  const copy = { ...p, id: crypto.randomUUID(), name: `${p.name} Copy`, at: Date.now() };
+  const { saved: _, ...own } = p, copy = { ...own, id: crypto.randomUUID(), name: `${p.name} Copy`, at: Date.now() }; // a duplicate is yours to change
   change("Playlist Duplicated", { title: copy.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => {
     const at = s.playlists.findIndex((x) => x.id === id);
     return { playlists: [...s.playlists.slice(0, at + 1), copy, ...s.playlists.slice(at + 1)] };
@@ -320,7 +324,8 @@ export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string
 // Public: anyone with its link can see it and play it (account.ts playlistLink).
 export const setPublic = (id: string, on: boolean) =>
   change(on ? "Playlist Is Public" : "Playlist Is Private", { title: on ? "Anyone with its link can see it" : playlist(id)?.name }, edit(id, () => ({ public: on || undefined })));
-// Someone's shared playlist, as one of yours. saved: its "<owner>/<playlist>" and owner, so it's saved once, counts as a save and shows whose it is.
+// Someone's shared playlist in your Library, as Spotify saves one: it follows theirs (follow) and can't be changed, only
+// duplicated. saved: its "<owner>/<playlist>" and owner, so it's saved once, counts as a save and shows whose it is.
 export function copyPlaylist({ public: _, folder: __, ...p }: Playlist, saved?: Playlist["saved"]) {
   const copy = { ...p, id: crypto.randomUUID(), at: Date.now(), ...(saved && { saved }) };
   change("Saved to Your Library", { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: [...s.playlists, copy] }), true, { name: "playlist", id: copy.id });

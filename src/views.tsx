@@ -3010,14 +3010,14 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
               </div>
             )}
             <h1 ref={head} className="art-name">{data.name}</h1>
-            {(data.listeners || data.subscribers) && <p className="sys text-[14px] font-medium tabular-nums text-ink/80">{[data.listeners && `${data.listeners} monthly listeners`, data.subscribers && `${data.subscribers} subscribers`].filter(Boolean).join(" · ")}</p>}
+            {(data.listeners || data.subscribers) && <p className="sys text-[14px] font-semibold tabular-nums">{[data.listeners && `${data.listeners} monthly listeners`, data.subscribers && `${data.subscribers} subscribers`].filter(Boolean).join(" · ")}</p>}
             {/* Old Mixtape's line under the name: a heart and how many of their songs you've liked, opening them. */}
-            <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true })} disabled={!liked.length} className={`press flex w-fit items-center gap-1.5 text-[14px] font-semibold ${liked.length ? "text-ink/95" : "text-ink/70"}`}>
+            <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true })} disabled={!liked.length} className={`press flex w-fit items-center gap-1.5 text-[14px] font-semibold ${liked.length ? "" : "text-ink/80"}`}>
               <Heart size={14} aria-hidden className="fill-current" /> {liked.length ? `${liked.length} liked song${liked.length === 1 ? "" : "s"}` : "No liked songs yet"}{liked.length > 0 && <ChevronRight size={12} aria-hidden strokeWidth={3} />}
             </button>
             {/* Under it, how many of their songs are in your playlists, opening them the same way. */}
             {saved.length > 0 && (
-              <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true, saved: true })} className="press -mt-2 flex w-fit items-center gap-1.5 text-[14px] font-semibold text-ink/95">
+              <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true, saved: true })} className="press -mt-2 flex w-fit items-center gap-1.5 text-[14px] font-semibold">
                 <ListMusic size={14} aria-hidden /> {saved.length} song{saved.length === 1 ? "" : "s"} in your playlists<ChevronRight size={12} aria-hidden strokeWidth={3} />
               </button>
             )}

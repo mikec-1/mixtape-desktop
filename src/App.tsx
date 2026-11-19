@@ -154,6 +154,7 @@ export default function App() {
     // The sidebar, one big page card and the queue side by side, the player under all three. The gaps drag the window.
     // The toast sits at the bottom of the page card. The welcome goes over all of it.
     <>
+    <div id="gaps" />
     <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-2 p-2 ${onWindows ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-2">
         <Sidebar root={root} open={open} width={width} inert={covered} />
@@ -207,29 +208,30 @@ export default function App() {
 }
 
 // Settings → Appearance → Liquid Glass: macOS 26's own glass panels (lib.rs liquid) sit behind the sidebar, queue and player bar,
-// which turn clear over them (index.css). The window has no effect of its own, so the panes bend the desktop, and the gaps between them go solid dark (--gaps).
+// which turn clear over them (index.css). The window has no effect of its own, so the panes bend the desktop, and the gaps between them go solid dark (lib.rs, in #gaps' colour).
 // Before macOS 26 it falls back to Glass.
 let wasLiquid = false;
 const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent);
 function useLiquid() {
-  const liquid = useSettings((s) => s.glass === "liquid"), zoom = useSettings((s) => s.zoom), queue = useSettings((s) => s.queue);
+  const liquid = useSettings((s) => s.glass === "liquid"), zoom = useSettings((s) => s.zoom), queue = useSettings((s) => s.queue), theme = useSettings((s) => s.theme);
   useEffect(() => {
     if (!onMac) return;
     if (liquid || wasLiquid) void getCurrentWindow().setEffects({ effects: liquid ? [] : [Effect.LiquidGlassRegular, Effect.Sidebar], state: EffectState.FollowsWindowActiveState }); // lib.rs starts it as glass
     wasLiquid = liquid;
     if (!liquid) return void invoke("liquid", { panels: [], zoom });
-    let frame = 0;
-    const hole = ([x, y, w, h]: number[], r = 16) => `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
-    const send = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => {
+    // Measured and sent in the same frame the page lays out (ResizeObserver runs before paint), so the panes keep up with a sidebar being dragged.
+    const send = () => {
       const panels = [...document.querySelectorAll<HTMLElement>("[data-liquid]")].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, 16, +el.dataset.liquid!]; });
-      document.documentElement.style.setProperty("--gaps", `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0Z${panels.map((p) => hole(p)).join("")}")`); // everything but the panes
-      void invoke<boolean>("liquid", { zoom, panels }).then((ok) => ok || useSettings.setState({ glass: true }));
-    }); };
+      const css = getComputedStyle(document.getElementById("gaps")!), rgba = (c: string) => { const [r, g, b, a = 1] = c.match(/[\d.]+/g)!.map(Number); return [r / 255, g / 255, b / 255, a]; };
+      // The gaps' colour and the content card's veil, light or dark.
+      void invoke<boolean>("liquid", { zoom, panels, back: rgba(css.backgroundColor), veil: rgba(css.color) }).then((ok) => ok || useSettings.setState({ glass: true }));
+    };
     const watch = new ResizeObserver(send);
     document.querySelectorAll("[data-liquid]").forEach((el) => watch.observe(el));
-    addEventListener("resize", send);
-    return () => { watch.disconnect(); removeEventListener("resize", send); cancelAnimationFrame(frame); };
-  }, [liquid, zoom, queue]);
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    addEventListener("resize", send); dark.addEventListener("change", send);
+    return () => { watch.disconnect(); removeEventListener("resize", send); dark.removeEventListener("change", send); };
+  }, [liquid, zoom, queue, theme]);
 }
 
 // Windows has no title bar here (lib.rs), so its three buttons sit in the strip above the cards, drawn in
@@ -314,7 +316,7 @@ const plays: Record<string, () => Track[]> = { liked: () => useLibrary.getState(
 // The sidebar, as the Mixtape simulator draws it: one scrolling list from Home down to the last playlist.
 function Sidebar({ root, open, width, inert }: { root: string; open: boolean; width: number; inert: boolean }) {
   const [dragging, setDragging] = useState(false);
-  const drag = (on: boolean) => (setDragging(on), (document.documentElement.style.cursor = on ? "col-resize" : ""));
+  const drag = (on: boolean) => (setDragging(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
   const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = useAudio().paused;
   const { libraryFilter, librarySort, folded = [], openFolders = [] } = useSettings();
   const l = useLibrary(), local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));

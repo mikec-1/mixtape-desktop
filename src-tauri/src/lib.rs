@@ -28,16 +28,20 @@ fn can_align() -> bool {
 /// and the player bar (2, bottom). They sit in one glass container behind the web view, which is clear over them. An empty list
 /// takes them away. False where macOS has no Liquid Glass (before 26), so the page keeps its CSS glass.
 #[tauri::command]
-fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 6]>, zoom: f64) -> bool {
+fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 6]>, zoom: f64, back: Option<[f64; 4]>, veil: Option<[f64; 4]>) -> bool {
     #[cfg(target_os = "macos")]
     {
         use objc2::runtime::AnyClass;
         let (Some(_), Some(_)) = (AnyClass::get(c"NSGlassEffectView"), AnyClass::get(c"NSGlassEffectContainerView")) else { return false };
         let _ = window.with_webview(move |w| unsafe {
-            use objc2::{msg_send, runtime::AnyObject};
+            use objc2::{msg_send, rc::Retained, runtime::AnyObject};
             use objc2_app_kit::NSAutoresizingMaskOptions as M;
+            use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+            use objc2_core_graphics::{CGColor, CGMutablePath};
             use objc2_foundation::{NSPoint, NSRect, NSSize};
+            use objc2_quartz_core::{kCAFillRuleEvenOdd, CAShapeLayer};
             let id = objc2_foundation::NSString::from_str("mixtape.liquid"); // to find our container again
+            let back_id = objc2_foundation::NSString::from_str("mixtape.liquid.back");
             let web = &*(w.inner() as *const AnyObject);
             let parent: *mut AnyObject = msg_send![web, superview];
             let Some(parent) = parent.as_ref() else { return };
@@ -48,46 +52,95 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 6]>, zoom: f64) -> boo
                 let _: () = msg_send![glass, setFrame: NSRect::new(NSPoint::new(x, if flipped { y } else { bounds.size.height - y - h }), NSSize::new(wd, h))];
                 let _: () = msg_send![glass, setCornerRadius: r * zoom];
             };
-            let views: &objc2_foundation::NSArray<AnyObject> = msg_send![parent, subviews];
-            for v in views.to_vec() {
-                let vid: *mut objc2_foundation::NSString = msg_send![&*v, identifier];
-                if !vid.as_ref().is_some_and(|v| v == &*id) { continue }
-                // The same panels moved (the sidebar opening, the window resizing): move them, rather than build new glass every frame.
-                let content: &AnyObject = msg_send![&*v, contentView];
-                let had: &objc2_foundation::NSArray<AnyObject> = msg_send![content, subviews];
-                if had.len() == panels.len() { for (g, p) in had.to_vec().iter().zip(&panels) { place(g, *p) } return }
-                let _: () = msg_send![&*v, removeFromSuperview];
-            }
-            if panels.is_empty() { return }
-            let box_: *mut AnyObject = msg_send![AnyClass::get(c"NSGlassEffectContainerView").unwrap(), alloc];
-            let box_: *mut AnyObject = msg_send![box_, initWithFrame: bounds];
-            let box_ = &*box_;
-            let _: () = msg_send![box_, setAutoresizingMask: M::ViewWidthSizable | M::ViewHeightSizable];
-            let _: () = msg_send![box_, setSpacing: 0.0f64]; // separate panes, not one melted shape
-            let content: *mut AnyObject = msg_send![AnyClass::get(c"NSView").unwrap(), alloc];
-            let content: *mut AnyObject = msg_send![content, initWithFrame: bounds];
-            let _: () = msg_send![content, setAutoresizingMask: M::ViewWidthSizable | M::ViewHeightSizable];
-            let _: () = msg_send![box_, setContentView: content];
-            for p in panels {
-                let anchor = p[5];
-                let glass: *mut AnyObject = msg_send![AnyClass::get(c"NSGlassEffectView").unwrap(), alloc];
-                let glass: *mut AnyObject = msg_send![glass, initWithFrame: bounds];
-                place(&*glass, p);
-                // Pinned the way the page lays them out, so they follow a live window resize before the page re-measures.
-                let mask = match anchor as u8 { 3 => M::ViewWidthSizable | M::ViewHeightSizable, 0 => M::ViewHeightSizable | M::ViewMaxXMargin, 1 => M::ViewHeightSizable | M::ViewMinXMargin, _ => M::ViewWidthSizable | if flipped { M::ViewMinYMargin } else { M::ViewMaxYMargin } };
-                let _: () = msg_send![glass, setAutoresizingMask: mask];
-                let _: () = msg_send![content, addSubview: glass];
-                let _: () = msg_send![glass, release];
-            }
-            let _: () = msg_send![content, release];
-            let _: () = msg_send![box_, setIdentifier: &*id];
-            let _: () = msg_send![parent, addSubview: box_, positioned: -1isize, relativeTo: web]; // NSWindowBelow the page
-            let _: () = msg_send![box_, release];
+            // The gaps' solid backing and the content card's veil, drawn here rather than by the page: they move in the same frame
+            // as the panes, so nothing behind the window flashes through an edge while a sidebar is dragged.
+            let cut = |view: &AnyObject| {
+                let layer: *mut CAShapeLayer = msg_send![view, layer];
+                let Some(layer) = layer.as_ref() else { return };
+                let path = CGMutablePath::new();
+                let card = CGMutablePath::new();
+                CGMutablePath::add_rect(Some(&path), std::ptr::null(), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(bounds.size.width, bounds.size.height)));
+                for &[x, y, wd, h, r, anchor] in &panels {
+                    let (x, y, wd, h) = (x * zoom, y * zoom, wd * zoom, h * zoom);
+                    let r = (r * zoom).min(wd / 2.0).min(h / 2.0).max(0.0);
+                    let rect = CGRect::new(CGPoint::new(x, bounds.size.height - y - h), CGSize::new(wd, h));
+                    CGMutablePath::add_rounded_rect(Some(&path), std::ptr::null(), rect, r, r);
+                    if anchor as u8 == 3 { CGMutablePath::add_rounded_rect(Some(&card), std::ptr::null(), rect, r, r) }
+                }
+                let [r, g, b, a] = back.unwrap_or([18.0 / 255.0, 18.0 / 255.0, 20.0 / 255.0, 1.0]);
+                layer.setPath(Some(&path));
+                layer.setFillColor(Some(&CGColor::new_srgb(r, g, b, a)));
+                let shade = match layer.sublayers().and_then(|s| s.firstObject()) { Some(l) => Retained::cast_unchecked::<CAShapeLayer>(l), None => { let l = CAShapeLayer::new(); layer.addSublayer(&l); l } };
+                let [r, g, b, a] = veil.unwrap_or([0.0, 0.0, 0.0, 0.35]);
+                shade.setPath(Some(&card));
+                shade.setFillColor(Some(&CGColor::new_srgb(r, g, b, a)));
+            };
+            // Everything moves at once with animation off, so a drag doesn't leave anything easing behind.
+            let ca = AnyClass::get(c"CATransaction").unwrap();
+            let _: () = msg_send![ca, begin];
+            let _: () = msg_send![ca, setDisableActions: true];
+            (|| {
+                let views: &objc2_foundation::NSArray<AnyObject> = msg_send![parent, subviews];
+                let (mut glass, mut backing) = (None, None);
+                for v in views.to_vec() {
+                    let vid: *mut objc2_foundation::NSString = msg_send![&*v, identifier];
+                    match vid.as_ref() { Some(i) if i == &*id => glass = Some(v), Some(i) if i == &*back_id => backing = Some(v), _ => {} }
+                }
+                if let Some(v) = glass {
+                    // The same panels moved (the sidebar opening, the window resizing): move them, rather than build new glass every frame (that flickers).
+                    let content: &AnyObject = msg_send![&*v, contentView];
+                    let had: &objc2_foundation::NSArray<AnyObject> = msg_send![content, subviews];
+                    if had.len() == panels.len() && backing.is_some() {
+                        for (g, p) in had.to_vec().iter().zip(&panels) { place(g, *p) }
+                        return cut(&backing.unwrap());
+                    }
+                    let _: () = msg_send![&*v, removeFromSuperview];
+                }
+                if let Some(b) = backing { let _: () = msg_send![&*b, removeFromSuperview]; }
+                if panels.is_empty() { return }
+                let box_: *mut AnyObject = msg_send![AnyClass::get(c"NSGlassEffectContainerView").unwrap(), alloc];
+                let box_: *mut AnyObject = msg_send![box_, initWithFrame: bounds];
+                let box_ = &*box_;
+                let _: () = msg_send![box_, setAutoresizingMask: M::ViewWidthSizable | M::ViewHeightSizable];
+                let _: () = msg_send![box_, setSpacing: 0.0f64]; // separate panes, not one melted shape
+                let content: *mut AnyObject = msg_send![AnyClass::get(c"NSView").unwrap(), alloc];
+                let content: *mut AnyObject = msg_send![content, initWithFrame: bounds];
+                let _: () = msg_send![content, setAutoresizingMask: M::ViewWidthSizable | M::ViewHeightSizable];
+                let _: () = msg_send![box_, setContentView: content];
+                for &p in &panels {
+                    let anchor = p[5];
+                    let glass: *mut AnyObject = msg_send![AnyClass::get(c"NSGlassEffectView").unwrap(), alloc];
+                    let glass: *mut AnyObject = msg_send![glass, initWithFrame: bounds];
+                    place(&*glass, p);
+                    // Pinned the way the page lays them out, so they follow a live window resize before the page re-measures.
+                    let mask = match anchor as u8 { 3 => M::ViewWidthSizable | M::ViewHeightSizable, 0 => M::ViewHeightSizable | M::ViewMaxXMargin, 1 => M::ViewHeightSizable | M::ViewMinXMargin, _ => M::ViewWidthSizable | if flipped { M::ViewMinYMargin } else { M::ViewMaxYMargin } };
+                    let _: () = msg_send![glass, setAutoresizingMask: mask];
+                    let _: () = msg_send![content, addSubview: glass];
+                    let _: () = msg_send![glass, release];
+                }
+                let _: () = msg_send![content, release];
+                let _: () = msg_send![box_, setIdentifier: &*id];
+                let _: () = msg_send![parent, addSubview: box_, positioned: -1isize, relativeTo: web]; // NSWindowBelow the page
+                let _: () = msg_send![box_, release];
+                // The backing sits over the glass (so the panes don't bend its edges) and under the page. Its own layer, not drawn by AppKit.
+                let shade: *mut AnyObject = msg_send![AnyClass::get(c"NSView").unwrap(), alloc];
+                let shade: *mut AnyObject = msg_send![shade, initWithFrame: bounds];
+                let _: () = msg_send![shade, setLayer: &*CAShapeLayer::new()];
+                let _: () = msg_send![shade, setWantsLayer: true];
+                let _: () = msg_send![shade, setAutoresizingMask: M::ViewWidthSizable | M::ViewHeightSizable];
+                let _: () = msg_send![shade, setIdentifier: &*back_id];
+                let layer: &CAShapeLayer = msg_send![shade, layer];
+                layer.setFillRule(kCAFillRuleEvenOdd);
+                cut(&*shade);
+                let _: () = msg_send![parent, addSubview: shade, positioned: -1isize, relativeTo: web];
+                let _: () = msg_send![shade, release];
+            })();
+            let _: () = msg_send![ca, commit];
         });
         true
     }
     #[cfg(not(target_os = "macos"))]
-    { let _ = (window, panels, zoom); false }
+    { let _ = (window, panels, zoom, back, veil); false }
 }
 
 #[tauri::command]

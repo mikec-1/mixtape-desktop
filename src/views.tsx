@@ -542,7 +542,7 @@ function Record({ cover, glow, name, title, who, about, meta, tracks, from, acti
   const width = useSettings((s) => s.coverWidth);
   const [sizing, setSizing] = useState(false);
   const size = (w?: number) => useSettings.setState({ coverWidth: w && Math.round(Math.min(440, Math.max(200, w))) });
-  const drag = (on: boolean) => (setSizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""));
+  const drag = (on: boolean) => (setSizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
   return (
     <div className="rec animate-enter" style={width ? ({ "--kw": `${width}px` } as CSSProperties) : undefined}>
       <GlassBar watch={head} name={name} tracks={tracks} from={from} />
@@ -6332,7 +6332,7 @@ export function QueuePanel() {
   const heading = "px-3 pt-5 pb-1.5 text-sm font-bold";
   const width = useSettings((s) => s.queueWidth);
   const [resizing, setResizing] = useState(false);
-  const sizing = (on: boolean) => (setResizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""));
+  const sizing = (on: boolean) => (setResizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
 
   return (
     <aside aria-label="Queue" data-liquid="1" style={{ width }} className="relative flex shrink-0 animate-enter flex-col rounded-2xl bg-(--rail)">

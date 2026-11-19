@@ -1487,7 +1487,13 @@ const sourceName = (from: string | undefined, queue: Track[], l: LibraryData) =>
   const id = from?.slice(from.indexOf(":") + 1);
   return !from ? undefined : from === "liked" ? "Liked Songs" : from === "recent" ? "Recently Played" : from === "added" ? "Recently Added" : from === "local" ? "Local Files" : from.startsWith("radio:") || from.startsWith("genre:") ? id : from.startsWith("mix:") ? mixNames[from] ?? from.slice(from.indexOf(":") + 1) : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
     : from.startsWith("folder:") ? l.folders.find((f) => f.id === id)?.name : from.startsWith("album:") ? l.saved.find((a) => a.id === id)?.title ?? queue[0]?.album
-    : from.startsWith("artist:") ? l.followed.find((a) => a.id === id)?.name ?? queue[0]?.artists[0]?.name : undefined;
+    : from.startsWith("artist:") ? l.followed.find((a) => a.id === id)?.name ?? mostCredited(queue) : undefined;
+};
+// An artist page's songs all credit that artist, but not always first (BLACK is Bantu Nation's, with Jazeek): the name on the most of them.
+const mostCredited = (queue: Track[]) => {
+  const n = new Map<string, number>();
+  for (const t of queue) for (const a of t.artists) n.set(a.name, (n.get(a.name) ?? 0) + 1);
+  return [...n].reduce<[string, number] | undefined>((best, x) => (!best || x[1] > best[1] ? x : best), undefined)?.[0];
 };
 
 // The queue you were playing, to pick up again, in its artwork's colour: where it's from and how far in you are,

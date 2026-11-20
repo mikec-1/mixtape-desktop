@@ -5275,7 +5275,7 @@ function Appearance() {
           <Look label="From Artwork" on={artworkAccent} onPick={() => set({ artworkAccent: true })}><Mini tint="var(--color-cobalt)" cover="linear-gradient(135deg, var(--color-sky), var(--color-cobalt))" /></Look>
         </Looks>
       </Group>
-      {document.documentElement.classList.contains("mac") && <Group title="Window" footer="Glass lets your desktop show through the sidebar, queue and player bar, frosted. Liquid Glass makes them floating panes of macOS's own glass, which catch the light at their edges and bend what's behind them (macOS 26 and later). The page itself stays solid.">
+      {document.documentElement.classList.contains("mac") && <Group title="Window" footer="Solid keeps the whole window opaque. Glass lets your desktop show through the sidebar, queue and player bar, frosted. Liquid Glass turns them into floating panes of macOS’s own glass (macOS 26 or later).">
         <Looks label="Window" cols="grid-cols-3">
           <Look label="Solid" on={glass === false} onPick={() => set({ glass: false })}><Mini /></Look>
           <Look label="Glass" on={glass === true || glass === undefined} onPick={() => set({ glass: true })}><Mini glass /></Look>
@@ -5375,15 +5375,21 @@ function Look({ label, on, onPick, shape = "aspect-[16/10]", children }: { label
 // Mixtape in miniature: the rail, a playlist with its cover, bold title and Play, and the player bar.
 // Its greys are light-dark(), so a color-scheme here repaints it; tint stands in for the accent.
 function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(135deg, var(--color-lilac), var(--color-bubblegum))", glass }: { scheme?: "light" | "dark"; tint?: string; cover?: string; glass?: boolean | "liquid" }) {
-  // Liquid Glass: the sidebar and the player as their own raised panes, each lit along its top edge.
-  const pane = glass === "liquid" ? "rounded-[4px] bg-[light-dark(rgb(255_255_255/0.45),rgb(255_255_255/0.1))] shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_2px_6px_-2px_rgb(0_0_0/0.35)]" : "";
+  // Drawn the way the app draws each window (index.css html.mac.glass). Glass: the whole window frosts the desktop, the
+  // sidebar and player a shade darker, the page solid. Liquid Glass: solid gaps, and the sidebar, page and player are each
+  // a clear pane over the desktop, rimmed with light, the page under a veil so it stays readable.
+  const liquid = glass === "liquid", rail = glass === true ? "bg-[light-dark(rgb(255_255_255/0.6),rgb(22_22_24/0.55))]" : "";
+  const lens = liquid ? "relative isolate [clip-path:inset(0_round_4px)] shadow-[inset_0_0.5px_0_rgb(255_255_255/0.75),inset_0_0_0_0.5px_rgb(255_255_255/0.2)]" : "";
+  const see = liquid && <Desktop className="blur-[1.5px] saturate-[1.8] brightness-105" />;
   const dim = "rounded-full bg-[light-dark(#dcdedd,#2a2c2b)]", ink = "bg-[light-dark(#161616,#f2f2f2)]";
   return (
-    <div style={{ colorScheme: scheme, background: glass ? `linear-gradient(light-dark(rgb(255 255 255/${glass === "liquid" ? 0.3 : 0.6}),rgb(22 22 24/0.55))), linear-gradient(135deg, var(--color-sky), var(--color-bubblegum) 55%, var(--color-cobalt))` : undefined }} className="absolute inset-0 flex flex-col gap-[5px] bg-[light-dark(#e3e5e4,#060707)] p-[6px] pt-[5px]">
+    <div style={{ colorScheme: scheme }} className={`absolute inset-0 isolate flex [transform:translateZ(0)] flex-col gap-[5px] p-[6px] pt-[5px] ${liquid ? "bg-[light-dark(#e8e8ec,#121214)]" : glass ? "" : "bg-[light-dark(#e3e5e4,#060707)]"}`}>
+      {glass === true && <><Desktop /><i aria-hidden className="absolute inset-0 -z-10 bg-[light-dark(rgb(255_255_255/0.3),rgb(20_20_22/0.35))] backdrop-blur-[6px] backdrop-saturate-150" /></>}
       <div className="flex gap-[3px] pl-[1px]">{["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} className="size-[4px] rounded-full" style={{ background: c }} />)}</div>
       <div className="flex min-h-0 flex-1 gap-[5px]">
-        <div className={`flex w-[7%] flex-col items-center gap-[4px] pt-[2px] ${pane && `${pane} w-[9%] p-[2px]`}`}>{[0, 1, 2].map((i) => <i key={i} className={`aspect-square w-full rounded-[2px] ${i ? "bg-[light-dark(#d0d2d1,#262827)]" : ink}`} />)}</div>
-        <div className="flex min-w-0 flex-1 flex-col gap-[5px] overflow-hidden rounded-[5px] bg-[light-dark(#fff,#131514)] p-[7px]">
+        <div className={`flex w-[7%] flex-col items-center gap-[4px] pt-[2px] ${rail} ${glass ? "w-[9%] rounded-[4px] p-[2px]" : ""} ${lens}`}>{see}{[0, 1, 2].map((i) => <i key={i} className={`aspect-square w-full rounded-[2px] ${i ? "bg-[light-dark(#d0d2d1,#262827)]" : ink}`} />)}</div>
+        <div className={`flex min-w-0 flex-1 flex-col gap-[5px] overflow-hidden rounded-[5px] p-[7px] ${liquid ? lens : "bg-[light-dark(#fff,#131514)]"}`}>
+          {see}{liquid && <i aria-hidden className="absolute inset-0 -z-[5] bg-[light-dark(rgb(255_255_255/0.4),rgb(0_0_0/0.35))]" />}
           <div className="flex items-end gap-[6px]">
             <i className="aspect-square w-[28%] shrink-0 rounded-[3px] shadow-[0_2px_6px_rgb(0_0_0/0.15)]" style={{ background: cover }} />
             <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
@@ -5395,7 +5401,8 @@ function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(13
           {[68, 50, 60].map((w) => <div key={w} className="flex items-center gap-[4px]"><i className={`size-[6px] shrink-0 rounded-[1.5px] ${dim}`} /><i className={`h-[3px] ${dim}`} style={{ width: `${w}%` }} /></div>)}
         </div>
       </div>
-      <div className={`flex h-[14%] items-center gap-[5px] ${pane && `${pane} p-[2px]`}`}>
+      <div className={`flex h-[14%] items-center gap-[5px] ${glass ? `${rail} ${lens} rounded-[4px] p-[2px]` : ""}`}>
+        {see}
         <i className="aspect-square h-full rounded-[2px]" style={{ background: cover }} />
         <div className="flex w-[22%] flex-col gap-[3px]"><i className="h-[3px] rounded-full bg-[light-dark(#9a9c9b,#8a8c8b)]" /><i className={`h-[3px] w-2/3 ${dim}`} /></div>
         <div className="flex flex-1 flex-col items-center gap-[3px]"><i className={`size-[7px] rounded-full ${ink}`} /><i className={`h-[2px] w-4/5 ${dim}`} style={{ backgroundImage: `linear-gradient(90deg, ${tint} 40%, transparent 40%)` }} /></div>
@@ -5404,6 +5411,15 @@ function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(13
     </div>
   );
 }
+
+// The desktop behind the glass previews: a wallpaper, a Finder window and a sun. Fixed, so a copy inside any pane lines up
+// with the rest (Mini's transform makes it the frame).
+const Desktop = ({ className = "" }: { className?: string }) => (
+  <div aria-hidden className={`fixed inset-0 -z-20 bg-[radial-gradient(60%_70%_at_0%_100%,#ff8a3d,transparent),radial-gradient(70%_80%_at_100%_0%,#7b61ff,transparent),linear-gradient(160deg,#1d3a8a,#4a1f6b)] ${className}`}>
+    <div className="absolute top-[22%] left-[4%] h-[46%] w-[52%] rounded-[4px] bg-[#f4f4f2] p-[6px] shadow-[0_4px_10px_rgb(0_0_0/0.3)]">{[80, 55, 70, 40, 62].map((w) => <i key={w} className="mb-[4px] block h-[3px] rounded-full bg-[#2a2a2a]" style={{ width: `${w}%` }} />)}</div>
+    <i className="absolute right-[16%] -bottom-[14%] size-[34%] rounded-full bg-[#ffd23d]" />
+  </div>
+);
 
 // A Mac's menu bar over a wallpaper, with Mixtape's item drawn the way each choice draws it, and the
 // player hanging open under it. Off leaves the bar without it.

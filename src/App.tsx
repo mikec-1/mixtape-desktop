@@ -155,8 +155,8 @@ export default function App() {
     // The toast sits at the bottom of the page card. The welcome goes over all of it.
     <>
     <div id="gaps" />
-    <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-2 p-2 ${onWindows ? "pt-8" : ""}`}>
-      <div className="flex min-h-0 flex-1 gap-2">
+    <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] ${onWindows ? "pt-8" : ""}`}>
+      <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))]">
         <Sidebar root={root} open={open} width={width} inert={covered} />
         <main inert={covered} data-liquid="3" className="[container-type:size] relative min-h-0 flex-1 overflow-hidden rounded-(--frame) bg-paper">
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
@@ -440,10 +440,10 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     </button>
   );
   return (
-    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-3 pb-2.5 ${open ? "px-2.5" : "px-[13px]"} ${dragging ? "" : "transition-[width,padding] duration-300 ease-drawer"}`}>
+    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : `max(${RAIL}px, ${RAIL}px / var(--z))` }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-[calc(12px/var(--z))] pb-2.5 ${open ? "px-2.5" : "px-[calc((max(82px,82px/var(--z))-56px)/2)]"} ${dragging ? "" : "transition-[width,padding] duration-300 ease-drawer in-[.zooming]:transition-none"}`}>
       {/* The traffic lights' row (lib.rs puts them here); the wordmark sits at its end while the sidebar's open.
           Every row keeps the closed rail's place when it opens, and only gains its name. */}
-      <div data-tauri-drag-region className={`flex h-7 shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>
+      <div data-tauri-drag-region className={`flex h-[calc(28px/var(--z))] shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>
         {open && (
           <span className="pointer-events-none flex items-center gap-1.5 text-[17px] font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">
             <Mark size={20} className="fill-brand" />

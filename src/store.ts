@@ -1181,6 +1181,9 @@ const applySettings = (s: Settings, was?: Settings) => {
     // The page's blurs pause while it re-lays out (index.css .zooming): over the see-through Liquid Glass window each would sample the desktop again and flash dark.
     document.documentElement.classList.add("zooming"), clearTimeout(zooming), (zooming = window.setTimeout(() => document.documentElement.classList.remove("zooming"), 400));
     void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) => getCurrentWebview().setZoom(s.zoom));
+    // The Mac frame's sizes (index.css --z) follow in the resize the new zoom causes, which comes in the same frame as its layout:
+    // set any sooner or later, the sidebar drew one frame at the old sizes and jumped.
+    zoomTo = s.zoom;
   }
   if (s.artworkAccent !== was?.artworkAccent) setAccent(accentSrc);
   if (s.normalize !== was?.normalize) players.forEach(level);
@@ -1225,7 +1228,9 @@ const decode = (data: Awaited<ReturnType<typeof fetchCached>>) => (whole() && da
 // The EQ changed: the song is rendered again and the new sound takes over from the old in the idle player,
 // in a quick crossfade from the same moment, so the song never stops. The song buffered next is let go so it
 // loads the same way.
-let retune: ReturnType<typeof setTimeout> | undefined, tuning = 0, zooming = 0;
+let retune: ReturnType<typeof setTimeout> | undefined, tuning = 0, zooming = 0, zoomTo = 1;
+// The first zoom loads the webview module first and can land after the 400ms, so .zooming lasts until 400ms after the zoom's own resize.
+addEventListener("resize", () => (document.documentElement.style.setProperty("--z", String(zoomTo)), document.documentElement.classList.contains("zooming") && (clearTimeout(zooming), (zooming = window.setTimeout(() => document.documentElement.classList.remove("zooming"), 400)))));
 async function reopen() {
   ready = undefined;
   const t = get().queue[get().index], from = audio, to = other(), me = ++tuning;

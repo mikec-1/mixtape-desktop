@@ -95,9 +95,12 @@
   --rail: color-mix(in oklab, var(--color-paper) 70%, transparent); /* the sidebar */
   --chrome: var(--color-paper); /* the player bar */
   --frame: 16px; /* the sidebar, page, queue and player cards */
+  --z: 1; /* the zoom, only on the Mac (store.ts): see html.mac */
 }
 /* Concentric with the Mac window's 26pt corner (lib.rs gives it a toolbar for that) across the 8px gap. */
-html.mac { --frame: 18px; }
+/* The window's frame (its gaps, corners, and the rail's width and top row round the traffic lights) stays the same size at every zoom,
+   as the window's own corner and buttons do; only what's inside zooms. */
+html.mac { --frame: calc(18px / var(--z)); }
 /* The Mac window is Liquid Glass (lib.rs): the sidebar, the player and the gaps between the cards turn to tinted
    glass over the desktop, and so does the queue (the sidebar's twin). The page stays solid paper. Settings can turn it off
    (store.ts drops .glass), and then the solid page hides the window's glass. */

@@ -456,7 +456,8 @@ export function peek(t: Track, from: LyricsSource, again?: boolean) {
 // the top YouTube Music result by that name (by the same artist if there is one, as slowed uploads are often
 // someone else's). A length that's off by more than any slowed or sped-up edit is a different song, and asks as itself.
 const SPEED = /\s*\b(?:(?:super|ultra)\s+)?(?:slowed(?:\s*(?:\+|&|and)\s*reverb)?|sped\s*up|speed\s*up|nightcore)\b/gi;
-const sped = (t: Track) => !t.file && t.title.search(SPEED) >= 0;
+// A local file counts too unless its song info already says its speed (original() stretches those itself).
+const sped = (t: Track) => !(t.file && useLocal.getState().edits[t.file]?.speed) && t.title.search(SPEED) >= 0;
 const twins = new Map<string, Promise<Track | undefined>>();
 const twin = (t: Track) => {
   const plain = t.title.replace(SPEED, "").replace(/\(\s*\)|\[\s*\]|\s*[-–|]\s*$/g, "").replace(/\s+/g, " ").trim(), base = norm(plain), by = norm(t.artists[0]?.name ?? "");

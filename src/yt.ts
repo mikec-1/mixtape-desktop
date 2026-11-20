@@ -129,11 +129,18 @@ const explicit = (badges?: Iterable<unknown> | null) =>
 // A song's plays as YouTube Music last showed them ("308M plays" in a search row), by id, to rank search by.
 const playsOf = new Map<string, number>();
 const notePlays = (id: string, text = "") => { const m = /^([\d.]+)([KMB]?) plays?$/i.exec(text.trim()); if (m) playsOf.set(id, +m[1] * ({ K: 1e3, M: 1e6, B: 1e9 }[m[2].toUpperCase()] ?? 1)); };
-const toTracks = (items: YTNodes.MusicResponsiveListItem[] = []): Track[] =>
+// YT Music often credits only the main artist and names the rest in the title ("CONNECTED (feat. reezy)"): like Spotify,
+// they move to the artists, after the credited ones.
+const FEAT = /\s*[([]\s*(?:feat|ft|featuring)\b\.?\s+([^)\]]+)[)\]]/i;
+function featured<T extends { title: string; artists: Artist[] }>(t: T): T {
+  const m = FEAT.exec(t.title), have = new Set(t.artists.map((a) => a.name.toLowerCase()));
+  return m ? { ...t, title: t.title.replace(FEAT, "").trim(), artists: [...t.artists, ...credits(m[1]).filter((n) => !have.has(n.toLowerCase())).map((name) => ({ name: nameOf(name) }))] } : t;
+}
+const toTracks = (items: YTNodes.MusicResponsiveListItem[] = [], feat = featured): Track[] =>
   items.flatMap((s) =>
     // Search and chart lists mix in artists and albums; only songs and videos play.
     (s.id && notePlays(s.id, s.flex_columns?.[2]?.title?.text), s.id) && (s.item_type === "song" || s.item_type === "video" || s.item_type === "non_music_track" || !s.item_type)
-      ? [{
+      ? [feat({
           id: s.id,
           title: s.title ?? "",
           // Videos have authors.
@@ -143,7 +150,7 @@ const toTracks = (items: YTNodes.MusicResponsiveListItem[] = []): Track[] =>
           thumb: s.thumbnails?.[0]?.url,
           duration: s.duration?.text,
           ...explicit(s.badges),
-        }]
+        })]
       : [],
   );
 
@@ -172,7 +179,7 @@ const toArtists = (items: Item[] = []): SearchArtist[] =>
 
 // An artist page's Videos shelf: cards, without lengths.
 const toVideos = (items: YTNodes.MusicTwoRowItem[] = []): Track[] =>
-  items.flatMap((v) => (v.id ? [{ id: v.id, title: v.title.toString(), artists: (v.artists ?? (v.author ? [v.author] : [])).map((a) => ({ name: nameOf(a.name), id: a.channel_id })), thumb: v.thumbnail[0]?.url }] : []));
+  items.flatMap((v) => (v.id ? [featured({ id: v.id, title: v.title.toString(), artists: (v.artists ?? (v.author ? [v.author] : [])).map((a) => ({ name: nameOf(a.name), id: a.channel_id })), thumb: v.thumbnail[0]?.url })] : []));
 
 // A search reply's list, and one shelf (Albums, Artists…) of an "all kinds" reply.
 const searchItems = (r: YTMusic.Search) => r.contents?.filterType(YTNodes.MusicShelf).flatMap((x) => x.contents.filterType(YTNodes.MusicResponsiveListItem)) ?? [];
@@ -231,7 +238,7 @@ export async function search(query: string) {
   // A song on top gives way to the most played match when that has ten times its plays ("friends": 502K against 308M).
   const said = bare(`${card?.title.toString()} ${sub}`), is = (t: Track) => said.includes(bare(t.title)) && said.includes(bare(t.artists[0]?.name ?? "\0"));
   const song = videoId && found[0] && found[0].id !== videoId && (playsOf.get(found[0].id) ?? 0) > 10 * (playsOf.get(videoId) ?? 0) ? found[0] : videoId && !found.some((t) => t.id === videoId) ? found.find(is) : undefined;
-  const track: Track | undefined = videoId ? (found.find((t) => t.id === videoId) ?? { id: videoId, title: card!.title.toString(), artists: withUnlinked(linked.map((a) => ({ ...a, name: nameOf(a.name) })), artistLine(sub)), thumb, duration: sub.split(" • ").find((p) => /^\d+:\d\d/.test(p)) }) : undefined;
+  const track: Track | undefined = videoId ? (found.find((t) => t.id === videoId) ?? featured({ id: videoId, title: card!.title.toString(), artists: withUnlinked(linked.map((a) => ({ ...a, name: nameOf(a.name) })), artistLine(sub)), thumb, duration: sub.split(" • ").find((p) => /^\d+:\d\d/.test(p)) })) : undefined;
   const top: Hit | undefined = song ? { id: song.id, title: song.title, sub: ["Song", ...song.artists.map((a) => a.name)].join(" • "), thumb: song.thumb, track: song } : card && (browseId || videoId) ? { id: (browseId ?? videoId)!, title: browseId?.startsWith("UC") ? nameOf(card.title.toString()) : card.title.toString(), sub, thumb, track } : undefined;
   return {
     top,
@@ -501,7 +508,7 @@ export async function collection(id: string): Promise<Collection> {
   let tracks: Track[];
   if (album) {
     // Album tracks carry neither artwork nor artists; both come from the header.
-    tracks = toTracks(album.contents?.filterType(YTNodes.MusicResponsiveListItem)).map((t) => ({ ...t, artists: t.artists.length ? t.artists : by, album: header?.title.text, albumId: id, thumb }));
+    tracks = toTracks(album.contents?.filterType(YTNodes.MusicResponsiveListItem), (t) => t).map((t) => featured({ ...t, artists: t.artists.length ? t.artists : by, album: header?.title.text, albumId: id, thumb }));
   } else {
     // ponytail: first 5 pages (~500 tracks); page in on scroll if huge playlists matter.
     let p = page as Awaited<ReturnType<typeof music.getPlaylist>>;
@@ -594,7 +601,7 @@ export async function radio(id: string): Promise<Track[]> {
     .map((v) => (v.is(YTNodes.PlaylistPanelVideoWrapper) ? v.primary : v))
     .flatMap((v) =>
       v?.is(YTNodes.PlaylistPanelVideo) && (v.video_id === id || (v.album && stripVersion(v.title.toString()) === v.title.toString().replace(/\s+/g, " ").trim()))
-        ? [{
+        ? [featured({
             id: v.video_id,
             title: v.title.toString(),
             artists: withUnlinked(v.artists?.map((a) => ({ name: a.name, id: a.channel_id })) ?? [], artistLine(v.author)),
@@ -603,7 +610,7 @@ export async function radio(id: string): Promise<Track[]> {
             thumb: v.thumbnail[0]?.url,
             duration: v.duration.text,
             ...explicit(v.badges),
-          }]
+          })]
         : [],
     );
 }
@@ -619,7 +626,7 @@ export async function details(id: string) {
     if (!me) continue;
     const album = me.album ?? all.find((x) => x.album)?.album;
     const artists = withUnlinked(me.artists?.map((x) => ({ name: x.name, id: x.channel_id })) ?? [], artistLine(me.author));
-    return { title: me.title.toString(), album: album?.name, albumId: album?.id, duration: me.duration?.text || undefined, artists };
+    return featured({ title: me.title.toString(), album: album?.name, albumId: album?.id, duration: me.duration?.text || undefined, artists });
   }
 }
 

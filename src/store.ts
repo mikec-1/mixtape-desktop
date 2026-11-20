@@ -1383,5 +1383,5 @@ export async function toggleMini() {
   const look = localStorage.miniLook === "minimal" ? "minimal" : "more", { min, max } = miniLimits[look];
   let [width, height]: readonly number[] = miniSize[look];
   try { [width, height] = JSON.parse(localStorage[`mini-${look}`]) ?? [width, height]; } catch { /* the usual size */ }
-  new WebviewWindow("mini", { title: "Mixtape", width, height, minWidth: min[0], minHeight: min[1], maxWidth: max[0], maxHeight: max[1], resizable: true, alwaysOnTop: true, visibleOnAllWorkspaces: true, decorations: false, transparent: true, shadow: true });
+  new WebviewWindow("mini", { title: "Mixtape", width, height, minWidth: min[0], minHeight: min[1], maxWidth: max[0], maxHeight: max[1], resizable: true, alwaysOnTop: true, visibleOnAllWorkspaces: true, decorations: false, transparent: true, shadow: true, visible: false, focus: false }); // mini.tsx shows it once it's a panel
 }

@@ -16,7 +16,9 @@ root.style.background = document.body.style.background = "transparent";
 // Always on top (store.ts toggleMini), and a panel (lib.rs float) so that includes other
 // apps' full-screen spaces.
 const win = getCurrentWindow();
-void invoke("float");
+// It opens hidden (store.ts toggleMini) and shows only once it's a panel: float swaps the window's class, and anything macOS
+// started watching on the old class before that (the Touch Bar watches the focused window) crashes the app when it stops.
+void invoke("float").then(() => win.show()).then(() => win.setFocus());
 // Minimal or More, picked with the button by the close button and kept for next time; store.ts toggleMini opens it at that size.
 // Its edges and corners drag it bigger or smaller, within limits (the same as store.ts's), and each look keeps the size you left it.
 const sizes = { more: [380, 140], minimal: [320, 64] } as const;

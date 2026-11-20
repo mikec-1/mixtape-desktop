@@ -16,7 +16,7 @@ import {
 } from "./store";
 import { asText, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
 import { albumByName, albumBySong, art, asSongs, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
-import { album as deezerAlbum, covers as coversFor, findAgain, genreOf, isDeezer, genreArtists, original, releaseDates, topSongs as dzTop, tryAnother, useOriginals, withGuests } from "./deezer";
+import { album as deezerAlbum, covers as coversFor, findAgain, genreOf, isDeezer, genreArtists, original, releaseDates, topSongs as dzTop, tryAnother, useOriginals, withGuests, known, youtubeId } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, rescanAll, useLocal, useLocalTracks, type SongEdit } from "./local";
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
 import { canSignIn, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
@@ -691,7 +691,24 @@ function DownloadButton({ id, about, tracks }: { id: string; about: () => Parame
 }
 
 // A page still loading: the logo's bars breathing in the middle (after 300ms, so a quick one never flashes).
-const PageLoader = () => <div className="grid h-[min(70vh,600px)] place-items-center"><Loader size={40} /></div>;
+const PageLoader = ({ say }: { say?: string }) => <div className="grid h-[min(70vh,600px)] place-items-center"><Waiting size={40} say={say ? [say] : []} /></div>;
+// After a page's own lines, a few of these in a new order each time, so a long wait doesn't read the same twice.
+const WAIT_LINES = ["Flipping through the crates…", "Rewinding the tape…", "Dusting off the vinyl…", "Untangling the headphones…", "Checking the B-sides…", "Asking the DJ nicely…", "Skipping the long intros…", "Tuning the guitar…"];
+// The loader with a line under it saying what's going on, fading in with it, then stepping on every few seconds and
+// staying on the last, so a slow load never looks stuck.
+function Waiting({ size, say }: { size: number; say: string[] }) {
+  const [lines] = useState(() => [...say, ...WAIT_LINES.map((l) => [Math.random(), l] as const).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, l]) => l), "Almost there…", "YouTube Music is taking its time…"]), [n, setN] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setN((i) => Math.min(i + 1, lines.length - 1)), 3500);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="flex flex-col items-center gap-4">
+      <Loader size={size} />
+      <p key={n} aria-live="polite" className={`h-5 text-sm text-muted ${n ? "animate-enter" : "[animation:fade_0.2s_0.3s_both]"}`}>{lines[n]}</p>
+    </div>
+  );
+}
 const Skeleton = ({ className }: { className: string }) => (
   <div role="status" className={`animate-pulse bg-ink/[0.07] ${className}`}>
     <span className="sr-only">Loading…</span>
@@ -1050,19 +1067,26 @@ function fillMix(m: Mix, t: Taste) {
   if (!m.seeds?.length) return filled.get(m.id) ?? Promise.resolve(m.tracks);
   let p = filled.get(m.id);
   if (!p) {
-    filled.set(m.id, (p = Promise.all(m.seeds.map((s) => radio(s.id).catch(() => [] as Track[]))).then((lists) => {
+    filled.set(m.id, (p = Promise.all(m.seeds.map((s) => youtubeId(s).then(radio).catch(() => [] as Track[]))).then((lists) => {
       if (!lists.some((l) => l.length)) filled.delete(m.id); // offline or failed: try again next time
-      const seen = new Set([...m.tracks.map((x) => x.id), ...(m.id === "discover" ? [...t.played, ...useLibrary.getState().liked.map((x) => x.id)] : [])]);
+      const seen = new Set([...m.tracks.map((x) => x.id), ...(m.id === "discover" ? [...t.played, ...useLibrary.getState().liked.map((x) => x.id)].flatMap((id) => [id, known(id) ?? id]) : [])]); // an imported song's YouTube one too
       const fresh = lists.flatMap((l) => l.map((x, i) => [i, x] as const)).sort((a, b) => a[0] - b[0]).flatMap(([, x]) => (seen.has(x.id) || skipped(x) ? [] : (seen.add(x.id), [x])));
       return m.id === "discover" ? fresh.slice(0, 30) : [...m.tracks.flatMap((x, i) => (fresh[i] ? [x, fresh[i]] : [x])), ...fresh.slice(m.tracks.length)].slice(0, 40);
     })));
   }
   return p;
 }
-function useMixTracks(m?: Mix, t?: Taste) {
-  const online = useOnline();
-  return useAsync(() => (m && t && online ? fillMix(m, t) : undefined), [m, t, online]).data ?? m?.tracks ?? [];
+// done: the fill came back (empty, if YouTube Music didn't answer). again: bump it to try again.
+function useMixFill(m?: Mix, t?: Taste, again = 0) {
+  const online = useOnline(), r = useAsync(() => (m && t && online ? fillMix(m, t) : undefined), [m, t, online, again]);
+  return { tracks: r.data ?? m?.tracks ?? [], done: !r.loading && (!!r.data || !!r.error) };
 }
+const useMixTracks = (m?: Mix, t?: Taste) => useMixFill(m, t).tracks;
+// What a mix's page says while it's filling, past the first few seconds.
+const MIX_SAYS: Record<string, string[]> = {
+  radar: ["Checking your artists for new drops…", "Unboxing their newest releases…"],
+  discover: ["Digging past what you already know…", "Hunting for your next favourite…"],
+};
 const mixFrom = (id: string) => `mix:${id}`;
 const mixNames: Record<string, string> = {}; // for "Pick up where you left off"
 
@@ -1142,7 +1166,7 @@ function FollowMix({ id, mix }: { id: string; mix: string }) {
 // A mix's own page, like Recently Played's.
 export function MixPage({ id }: { id: string }) {
   const made = useMixes(), m = [...(made?.mixes ?? []), ...(made?.smart ?? [])].find((x) => x.id === id);
-  const tracks = useMixTracks(m, made?.taste), from = mixFrom(id);
+  const [again, setAgain] = useState(0), { tracks, done } = useMixFill(m, made?.taste, again), from = mixFrom(id);
   useFollow(m, tracks, useMade(from));
   if (!made) return null;
   if (!m) return <p className="p-8 text-muted">This mix is empty for now. Play a few more songs and it comes back.</p>;
@@ -1158,7 +1182,16 @@ export function MixPage({ id }: { id: string }) {
       from={from}
       actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><SaveMade from={from} name={m.name} tracks={tracks} look={{ colour: m.colour }} /><MoreButton menu={() => popup(listItems(tracks, from))} /></>}
     >
-      {tracks.length ? <TrackList tracks={tracks} from={from} numbered /> : <div className="grid place-items-center py-16"><Loader size={32} /></div>}
+      {tracks.length ? (
+        <TrackList tracks={tracks} from={from} numbered />
+      ) : done ? (
+        <div className="flex flex-col items-center gap-4 py-16 text-center">
+          <p className="text-muted">{m.name} didn’t come through this time.</p>
+          <button onClick={() => setAgain((n) => n + 1)} className="press h-9 rounded-full bg-ink/[0.07] px-4 text-sm font-semibold hover:bg-ink/[0.12]">Try Again</button>
+        </div>
+      ) : (
+        <div className="grid place-items-center py-16"><Waiting size={32} say={MIX_SAYS[id] ?? ["Mixing your favourites with new finds…"]} /></div>
+      )}
     </Record>
   );
 }
@@ -1293,7 +1326,7 @@ function Recommended({ t }: { t: Taste }) {
   const online = useOnline(), by = t.top.slice(0, 2), key = by.map((a) => a.name).join();
   const list = useAsync(() => {
     if (!online || !by.length) return undefined;
-    if (!recs.has(key)) recs.set(key, Promise.all(by.flatMap((a) => a.tracks.slice(0, 2)).map((x) => radio(x.id).catch(() => [] as Track[]))).then((ls) => {
+    if (!recs.has(key)) recs.set(key, Promise.all(by.flatMap((a) => a.tracks.slice(0, 2)).map((x) => youtubeId(x).then(radio).catch(() => [] as Track[]))).then((ls) => {
       const seen = new Set(t.played), out = ls.flatMap((l) => l.map((x, i) => [i, x] as const)).sort((a, b) => a[0] - b[0]).flatMap(([, x]) => (seen.has(x.id) || skipped(x) ? [] : (seen.add(x.id), [x])));
       if (!out.length) recs.delete(key);
       return out;
@@ -1404,7 +1437,7 @@ export function RadioPage({ id }: { id: string }) {
       }
       tools={all.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Radio" />}
     >
-      {tracks.length ? (shown.length || played.length ? shown.length > 0 && <TrackList tracks={shown} from={id} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p>) : fresh ? <p className="py-16 text-center text-muted">No radio for this one.</p> : <div className="grid place-items-center py-16"><Loader size={32} /></div>}
+      {tracks.length ? (shown.length || played.length ? shown.length > 0 && <TrackList tracks={shown} from={id} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p>) : fresh ? <p className="py-16 text-center text-muted">No radio for this one.</p> : <div className="grid place-items-center py-16"><Waiting size={32} say={[`Tuning in to ${r.name}…`, "Picking songs with the same energy…"]} /></div>}
       {played.length > 0 && <><h3 className="mt-8 mb-2 px-2 text-[20px] font-bold">Played</h3><TrackList tracks={played} from={id} onPlay={(i) => play(played, i, id)} header={false} /></>}
     </Record>
   );
@@ -1740,7 +1773,7 @@ export function CollectionPage({ id }: { id: string }) {
   const saved = useLibrary((s) => s.saved.some((a) => a.id === id));
   const [query, setQuery] = useState(""), [order, setOrder] = useState<TrackSort>("custom");
   if (!data && error) return <p className="px-8 pt-20 text-muted">Couldn’t open this. Go back and try again.</p>;
-  if (!data) return <PageLoader />;
+  if (!data) return <PageLoader say="Sliding the record out of its sleeve…" />;
   const album = isAlbum(id);
   const q = query.trim();
   const shown = sorted(q ? data.tracks.filter((t) => matches(t, q)) : data.tracks, order).map((r) => r.t);
@@ -2436,7 +2469,7 @@ export function SharedPage({ id }: { id: string }) {
   const [query, setQuery] = useState(""), [order, setOrder] = useState<TrackSort>("custom");
   if (data === null) return <p className="px-8 pt-20 text-muted">This playlist isn’t shared any more.</p>;
   if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this playlist. Check your connection and try again.</p>;
-  if (!data) return <PageLoader />;
+  if (!data) return <PageLoader say="Fetching the tracklist…" />;
   const p = data.playlist;
   const owner = (data.at ?? id).split("/")[0], saved = savers(data.savers ?? [], kept, me);
   const q = query.trim();
@@ -2525,7 +2558,7 @@ export function ProfilePage({ id }: { id: string }) {
   const pic = data?.profile.avatar, { data: hue } = useAsync(() => (pic ? hueOf(pic) : Promise.resolve(undefined)), [pic]);
   if (data === null) return <p className="px-8 pt-20 text-muted">There’s no Mixtape profile here any more.</p>;
   if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this profile. Check your connection and try again.</p>;
-  if (!data) return <PageLoader />;
+  if (!data) return <PageLoader say="Knocking on their door…" />;
   const name = data.profile.name || "Mixtape Listener", onBand = `${btn} bg-white/15 text-white hover:bg-white/25`;
   // The picture's hue, deepened so white sits on it; no picture (or one that can't be read): the name's colour.
   const band = hue ? `color-mix(in oklab, ${hue} 50%, #000)` : MAST[FUN[funAt(name)]];
@@ -2988,7 +3021,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const liked = useLikedBy(data?.name), saved = useSavedBy(data?.name);
   if (lost && !id) return <p title={lost} className="px-8 pt-20 text-muted">Couldn’t find {by} on YouTube Music.</p>;
   if (error && !data) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t load this artist. Go back and try again.</p>;
-  if (!data) return <PageLoader />;
+  if (!data) return <PageLoader say="Calling the artist on stage…" />;
   const me = { id: followed?.id ?? id, name: data.name };
   const from = libraryKey("artist", me.id);
 

@@ -71,6 +71,15 @@ fn drag(window: tauri::WebviewWindow) {
     let _ = window;
 }
 
+/// Whether this Mac has Liquid Glass (macOS 26 or later), so Settings only offers it there.
+#[tauri::command]
+fn can_liquid() -> bool {
+    #[cfg(target_os = "macos")]
+    return objc2::runtime::AnyClass::get(c"NSGlassEffectView").is_some() && objc2::runtime::AnyClass::get(c"NSGlassEffectContainerView").is_some();
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
 #[tauri::command]
 fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, width: f64, back: Option<[f64; 4]>, veil: Option<[f64; 4]>) -> bool {
     #[cfg(target_os = "macos")]
@@ -360,7 +369,7 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             let _ = webview;
         })
-        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
+        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
         .setup(|app| {
             // Built here rather than from config alone so downloads (Settings → Export) save to Downloads;
             // WKWebView cancels them without a handler.

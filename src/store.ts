@@ -1161,6 +1161,9 @@ export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 // Intel Macs can't time words from the song (lib.rs can_align), so they highlight whole lines like Spotify:
 // lyricsWords stays off there and Settings → Lyrics hides its switch.
 export let canAlign = true;
+// Liquid Glass needs macOS 26 (lib.rs can_liquid): before that Settings hides it, and a Mac that had it falls back to Glass.
+export let canLiquid = false;
+if ("__TAURI_INTERNALS__" in window) void invoke<boolean>("can_liquid").then((ok) => { canLiquid = ok; if (!ok && useSettings.getState().glass === "liquid") useSettings.setState({ glass: true }); }, () => {});
 if ("__TAURI_INTERNALS__" in window) void invoke<boolean>("can_align").then((ok) => { canAlign = ok; if (!ok) useSettings.setState({ lyricsWords: false }); }, () => {});
 // Every preference back to how it started; Last.fm and ListenBrainz stay signed in.
 export function resetSettings() {

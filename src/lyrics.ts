@@ -437,11 +437,11 @@ export function pickSource(t: Track, from?: LyricsSource) {
   useSource.setState((s) => { const songs = { ...s.songs }; if (from) songs[songKey(t)] = from; else delete songs[songKey(t)]; return { songs }; });
   lookAgain(t);
 }
-// The Source panel's look at each source on its own, kept for the session. null: it has none.
+// The Source panel's look at each source on its own, kept for the session (again: ask it afresh). null: it has none.
 const peeks = new Map<string, Promise<Lyrics | null>>();
-export function peek(t: Track, from: LyricsSource) {
+export function peek(t: Track, from: LyricsSource, again?: boolean) {
   const k = `${from}:${songKey(t)}`;
-  if (!peeks.has(k)) peeks.set(k, original(t).then(({ as, fit }) => ({ apple, lrclib, netease } as const)[from](as).then((l) => fit(l) ?? null)).catch(() => (peeks.delete(k), null)));
+  if (again || !peeks.has(k)) peeks.set(k, original(t).then(({ as, fit }) => ({ apple, lrclib, netease } as const)[from](as).then((l) => fit(l) ?? null)).catch(() => (peeks.delete(k), null)));
   return peeks.get(k)!;
 }
 // A source that didn't answer (busy, slow, offline for a moment) is asked twice more before giving up, so

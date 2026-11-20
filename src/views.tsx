@@ -3595,7 +3595,7 @@ function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }
       )}
       {timing && <BarPanel label="Lyrics Timing" at={timing} onClose={() => setTiming(undefined)} again={() => nudgeLyrics(track, null)}><TimingPanel track={track} /></BarPanel>}
       <button onClick={(e) => setFrom(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Source" title="Lyrics Source" className={round}><BookText size={15} /></button>
-      {from && <BarPanel label="Lyrics Source" at={from} onClose={() => setFrom(undefined)}><SourcePanel track={track} lyrics={lyrics} /></BarPanel>}
+      {from && <BarPanel label="Lyrics Source" at={from} onClose={() => setFrom(undefined)}><SourcePanel key={songKey(track)} track={track} lyrics={lyrics} /></BarPanel>}
       <button onClick={() => editLyrics(track)} aria-label="Edit Lyrics" title="Edit Lyrics" className={round}>
         <PencilLine size={15} />
       </button>
@@ -5781,17 +5781,27 @@ export function SpeedPanel() {
 // Where this song's lyrics come from: the best one found (Automatic), or one source picked for it alone.
 // Each source as a card playing this moment's line from its own lyrics, word by word where it times words,
 // so you can see which fits before you pick it. Automatic goes back to the best one found.
+// It starts over for each song (keyed by it), so a skip never shows the last song's cards or answers.
 function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics | null }) {
   const pin = useSource((s) => s.songs[songKey(track)]), [found, setFound] = useState<Partial<Record<LyricsSource, Lyrics | null>>>({}), [, tick] = useState(0);
   // A file's own lyrics (tags or a .lrc beside it) are the This File card, in Automatic's place.
   const [own, setOwn] = useState<Lyrics | null>();
-  useEffect(() => { for (const [id] of LYRIC_SOURCES) void peek(track, id).then((l) => setFound((f) => ({ ...f, [id]: l }))); if (track.file) void fromFile(track.file).then((l) => setOwn(l ?? null)); }, [track]);
+  // Look Again asks every source afresh for its card only, the one showing too; the lyrics on screen stay put.
+  // Each card looks for at least a second, so a quick "none" doesn't flash past.
+  const [asking, setAsking] = useState(false);
+  const look = (again?: boolean) => {
+    const until = again ? Date.now() + 1000 : 0;
+    if (again) setFound({}), setAsking(true);
+    for (const [id] of LYRIC_SOURCES) void peek(track, id, again).then((l) => setTimeout(() => setFound((f) => ({ ...f, [id]: l })), Math.max(0, until - Date.now())));
+    if (track.file) void fromFile(track.file).then((l) => setOwn(l ?? null));
+  };
+  useEffect(() => look(), [track]);
   useEffect(() => { let raf = 0; const go = () => (tick((n) => n + 1), (raf = requestAnimationFrame(go))); go(); return () => cancelAnimationFrame(raf); }, []);
   const pick = (id?: LyricsSource) => pin !== id && pickSource(track, id), now = audio.currentTime;
   const card = (on: boolean) => `press block w-full rounded-xl p-3 text-left transition-[background-color,box-shadow] duration-200 ${on ? "bg-accent/15 ring-1 ring-accent/60" : "bg-ink/[0.04] hover:bg-ink/[0.07]"}`;
   return (
     <>
-      <PanelHead title="Lyrics Source" detail={lyrics === undefined ? "Looking…" : lyrics ? `Showing ${lyrics.source === "you" ? "yours" : lyrics.source.replace(" Cloud Music", "")}` : "None found"}><button onClick={() => lookAgain(track)} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">Look Again</button></PanelHead>
+      <PanelHead title="Lyrics Source" detail={lyrics === undefined ? "Looking…" : lyrics ? `Showing ${lyrics.source === "you" ? "yours" : lyrics.source.replace(" Cloud Music", "")}` : "None found"}><button onClick={() => look(true)} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">Look Again</button></PanelHead>
       <div role="radiogroup" aria-label="Lyrics Source" className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {!own && (
           <button role="radio" aria-checked={!pin} onClick={() => pick()} className={`${card(!pin)} flex items-center gap-3 py-2.5`}>
@@ -5801,7 +5811,7 @@ function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics | null }
         )}
         {([...(own ? [[undefined, "This File"]] : []), ...LYRIC_SOURCES] as [LyricsSource | undefined, string][]).map(([id, label]) => {
           // The one showing is the real thing (fitted to this song); the others as their source has them.
-          const l = !id ? (pin ? own : lyrics ?? own) : lyrics?.source.startsWith(label) ? lyrics : found[id], at = l?.synced ? lineNow(l) : -1, line = l?.lines[Math.max(0, at)], next = l?.synced ? l.lines.slice(at + 1).find((x) => x.text.trim()) : l?.lines.find((x, i) => i > 0 && x.text.trim());
+          const l = !id ? (pin ? own : lyrics ?? own) : lyrics?.source.startsWith(label) && !(asking && found[id] === undefined) ? lyrics : found[id], at = l?.synced ? lineNow(l) : -1, line = l?.lines[Math.max(0, at)], next = l?.synced ? l.lines.slice(at + 1).find((x) => x.text.trim()) : l?.lines.find((x, i) => i > 0 && x.text.trim());
           const kind = l === undefined ? "Looking…" : !l ? "None found" : l.instrumental ? "Instrumental" : l.lines.some((x) => x.words?.length) ? "Word by word" : l.synced ? "Line by line" : "Not timed";
           return (
             <button key={label} role="radio" aria-checked={pin === id} disabled={l === null} onClick={() => pick(id)} className={`${card(pin === id)} disabled:pointer-events-none disabled:opacity-45`}>

@@ -6359,13 +6359,14 @@ export function QueuePanel() {
           {t.rec && <span className="min-w-0 shrink-[999] truncate font-semibold text-accent">&nbsp;· Recommended</span>}
         </div>
       </div>
+      {/* Only laid out on hover or focus, so at rest the title runs to the row's end. */}
       {i !== index && (
-        <>
-          <button onClick={() => removeFromQueue(i)} aria-label={`Remove ${t.title} from queue`} className="press relative grid size-7 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100">
+        <div className="hidden shrink-0 items-center gap-3 group-focus-within:flex group-hover:flex">
+          <button onClick={() => removeFromQueue(i)} aria-label={`Remove ${t.title} from queue`} className="press relative grid size-7 place-items-center rounded-full text-muted hover:text-ink">
             <X size={16} />
           </button>
-          <GripVertical size={16} aria-hidden className="relative -mr-1.5 shrink-0 cursor-grab text-muted opacity-0 group-hover:opacity-100" />
-        </>
+          <GripVertical size={16} aria-hidden className="relative -mr-1.5 shrink-0 cursor-grab text-muted" />
+        </div>
       )}
     </li>
   );
@@ -6386,7 +6387,7 @@ export function QueuePanel() {
         aria-valuemax={QUEUE_MAX}
         tabIndex={0}
         onPointerDown={(e) => e.button === 0 && (e.currentTarget.setPointerCapture(e.pointerId), sizing(true))}
-        onPointerMove={(e) => resizing && resizeQueue(e.currentTarget.parentElement!.getBoundingClientRect().right - e.clientX)}
+        onPointerMove={(e) => { if (!resizing) return; const w = e.currentTarget.parentElement!.getBoundingClientRect().right - e.clientX; w < 200 ? (sizing(false), useSettings.setState({ queue: false })) : resizeQueue(w); }} // dragged to the far right, it shuts, like the sidebar to the far left
         onLostPointerCapture={() => sizing(false)}
         onKeyDown={(e) => {
           const by = { ArrowLeft: 16, ArrowRight: -16 }[e.key];

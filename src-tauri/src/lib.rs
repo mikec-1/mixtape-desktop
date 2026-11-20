@@ -50,7 +50,9 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 6]>, zoom: f64, back: 
             let place = |glass: &AnyObject, [x, y, wd, h, r, _]: [f64; 6]| {
                 let (x, y, wd, h) = (x * zoom, y * zoom, wd * zoom, h * zoom);
                 let _: () = msg_send![glass, setFrame: NSRect::new(NSPoint::new(x, if flipped { y } else { bounds.size.height - y - h }), NSSize::new(wd, h))];
-                let _: () = msg_send![glass, setCornerRadius: r * zoom];
+                // Only when it changed: setting it again redraws the glass, which flickers over a busy window behind ours on every frame of a drag.
+                let was: f64 = msg_send![glass, cornerRadius];
+                if was != r * zoom { let _: () = msg_send![glass, setCornerRadius: r * zoom]; }
             };
             // The gaps' solid backing and the content card's veil, drawn here rather than by the page: they move in the same frame
             // as the panes, so nothing behind the window flashes through an edge while a sidebar is dragged.

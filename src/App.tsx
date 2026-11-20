@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { useOffline } from "./offline";
 import { ROOTS, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
@@ -203,6 +203,7 @@ export default function App() {
     {/* Outside the frame, which goes inert under the welcome, so its buttons still answer there. */}
     <Toast />
     <Tip />
+    <ZoomLevel />
     <WebMenu />
     {(locked || leaving) && <Hello leaving={leaving} onSkip={mustSignIn || handingOff() ? undefined : () => useAccount.setState({ out: false })} />}
     {onWindows && <WindowButtons />}
@@ -216,13 +217,13 @@ export default function App() {
 let wasLiquid = false;
 const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent);
 function useLiquid() {
-  const liquid = useSettings((s) => s.glass === "liquid"), zoom = useSettings((s) => s.zoom), queue = useSettings((s) => s.queue), theme = useSettings((s) => s.theme);
+  const liquid = useSettings((s) => s.glass === "liquid"), queue = useSettings((s) => s.queue), theme = useSettings((s) => s.theme);
   // Before paint, so a pane that just opened (the queue) gets its glass on the frame it first shows.
   useLayoutEffect(() => {
     if (!onMac) return;
     if (liquid || wasLiquid) void getCurrentWindow().setEffects({ effects: liquid ? [] : [Effect.LiquidGlassRegular, Effect.Sidebar], state: EffectState.FollowsWindowActiveState }); // lib.rs starts it as glass
     wasLiquid = liquid;
-    if (!liquid) return void invoke("liquid", { panels: [], zoom });
+    if (!liquid) return void invoke("liquid", { panels: [], zoom: 1, width: 0 });
     // Measured and sent in the same frame the page lays out (ResizeObserver runs before paint), so the panes keep up with a sidebar being dragged.
     const send = () => {
       // Always the same four slots, an empty one for a pane that's shut (the queue): a new count makes lib.rs build all the glass again, which flickers.
@@ -234,7 +235,8 @@ function useLiquid() {
       for (const p of panels) p.push(...(!held || p[5] == 2 || !p[2] ? [p[0], p[2]] : p[5] == 0 ? [p[0], R - p[0]] : p[5] == 1 ? [L, p[0] + p[2] - L] : [L, R - L]));
       const css = getComputedStyle(document.getElementById("gaps")!), rgba = (c: string) => { const [r, g, b, a = 1] = c.match(/[\d.]+/g)!.map(Number); return [r / 255, g / 255, b / 255, a]; };
       // The gaps' colour and the content card's veil, light or dark.
-      void invoke<boolean>("liquid", { zoom, panels, back: rgba(css.backgroundColor), veil: rgba(css.color) }).then((ok) => ok || useSettings.setState({ glass: true }));
+      // The page width goes with them, measured in the same layout, so lib.rs can skip panels measured before a new zoom laid out: that happens a moment after the setting changes, and the ResizeObserver sends then.
+      void invoke<boolean>("liquid", { zoom: useSettings.getState().zoom, width: innerWidth, panels, back: rgba(css.backgroundColor), veil: rgba(css.color) }).then((ok) => ok || useSettings.setState({ glass: true }));
     };
     const watch = new ResizeObserver(send);
     document.querySelectorAll("[data-liquid]").forEach((el) => watch.observe(el));
@@ -243,7 +245,7 @@ function useLiquid() {
     drag.observe(document.documentElement, { attributeFilter: ["class"] });
     dark.addEventListener("change", send); // no window resize listener: the panes resize with the window, so the ResizeObserver already sends, and a second send each frame slowed a window being tiled
     return () => { watch.disconnect(); drag.disconnect(); dark.removeEventListener("change", send); };
-  }, [liquid, zoom, queue, theme]);
+  }, [liquid, queue, theme]);
 }
 
 // Windows has no title bar here (lib.rs), so its three buttons sit in the strip above the cards, drawn in
@@ -785,6 +787,19 @@ function UpdateNotice() {
 // the player bar. Stays mounted so it can fade out and so screen readers hear each one; holds still while the
 // pointer or focus is on it. No close button: it goes by itself.
 // Tooltips: every title= shows as our own label instead of the browser's. It waits 500ms, then comes straight away while moving between controls.
+// Like a browser, and old Mixtape: changing the size shows the new percent just under the top bar for a moment.
+// Solid, not frosted: in the see-through Liquid Glass window a blur samples the app behind and flickers (index.css).
+function ZoomLevel() {
+  const [zoom, setZoom] = useState<number>(), [on, setOn] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const off = useSettings.subscribe((s, was) => s.zoom !== was.zoom && (setZoom(s.zoom), setOn(true), clearTimeout(timer), (timer = window.setTimeout(() => setOn(false), 1500))));
+    return () => (off(), clearTimeout(timer));
+  }, []);
+  const Icon = !zoom || zoom === 1 ? Undo2 : zoom > 1 ? ZoomIn : ZoomOut;
+  return <div role="status" className={`pointer-events-none fixed top-[68px] left-1/2 z-[200] flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-raised px-3.5 py-1.5 text-[12px] font-semibold text-ink tabular-nums shadow-[0_8px_24px_-8px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(255_255_255/0.12)] transition-[opacity,scale] duration-200 ease-out ${on ? "scale-100 opacity-100" : "scale-[0.92] opacity-0"}`}>{zoom && <><Icon size={13} strokeWidth={2.25} aria-hidden />{zoom === 1 ? "Zoom reset" : `${Math.round(zoom * 100)}%`}</>}</div>;
+}
+
 function Tip() {
   const [tip, setTip] = useState<{ text: string; x: number; y: number; at: string }>();
   useEffect(() => {

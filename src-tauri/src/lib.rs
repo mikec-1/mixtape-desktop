@@ -15,6 +15,7 @@ mod subject;
 /// Its own class is kept to put back before it closes (sink): WebKit unregisters its observers of the
 /// window as the page goes, and under another class that throws, which aborts the app.
 #[cfg(target_os = "macos")]
+static LIQUID_ZOOM: std::sync::Mutex<f64> = std::sync::Mutex::new(0.0); // the zoom the Liquid Glass panes were last built at
 static FLOATED: std::sync::Mutex<Vec<(String, usize)>> = std::sync::Mutex::new(Vec::new());
 
 /// Whether this build times lyrics' words from the song (align.rs): not on Intel Macs, which ort has no build for.
@@ -71,11 +72,12 @@ fn drag(window: tauri::WebviewWindow) {
 }
 
 #[tauri::command]
-fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, back: Option<[f64; 4]>, veil: Option<[f64; 4]>) -> bool {
+fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, width: f64, back: Option<[f64; 4]>, veil: Option<[f64; 4]>) -> bool {
     #[cfg(target_os = "macos")]
     {
         use objc2::runtime::AnyClass;
         let (Some(_), Some(_)) = (AnyClass::get(c"NSGlassEffectView"), AnyClass::get(c"NSGlassEffectContainerView")) else { return false };
+        let win = window.clone();
         let _ = window.with_webview(move |w| unsafe {
             use objc2::{msg_send, rc::Retained, runtime::AnyObject};
             use objc2_app_kit::NSAutoresizingMaskOptions as M;
@@ -90,6 +92,14 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, back: 
             let Some(parent) = parent.as_ref() else { return };
             let bounds: NSRect = msg_send![parent, bounds];
             let flipped: bool = msg_send![parent, isFlipped];
+            // Panels measured before the page laid out at this zoom would land in the wrong place for a frame: skip them, it sends again once it has.
+            // (The exact zoom, not one worked out from the width: a rounded width gave a slightly different one each time, and resizing the glass flickers.)
+            if width > 0.0 && (bounds.size.width / width - zoom).abs() > 0.02 { return }
+            // A new zoom resizes every pane at once, and resized glass shows a flat frame (a flicker over the windows behind), so it gets fresh
+            // glass instead, built under the old, which goes a moment later once the new has drawn.
+            let rezoomed = { let mut z = LIQUID_ZOOM.lock().unwrap(); let was = std::mem::replace(&mut *z, zoom); was != 0.0 && was != zoom };
+            let old_id = objc2_foundation::NSString::from_str("mixtape.liquid.old");
+            let mut under = None;
             // Each pane is a rounded clip (the pane's own shape) round its glass, which spans the pane's reach (rx, rw): while a sidebar or
             // the queue is dragged that's everywhere its edge could go, so the glass keeps one size. Resizing glass makes it sample the window
             // behind ours again, which shows a flat frame each time, a flicker over a busy window like Claude's.
@@ -148,11 +158,30 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, back: 
                     // The same panels moved (the sidebar opening, the window resizing): move them, rather than build new glass every frame (that flickers).
                     let content: &AnyObject = msg_send![&*v, contentView];
                     let had: &objc2_foundation::NSArray<AnyObject> = msg_send![content, subviews];
-                    if had.len() == panels.len() && backing.is_some() {
+                    if had.len() == panels.len() && backing.is_some() && !rezoomed {
                         for (g, p) in had.to_vec().iter().zip(&panels) { place(g, *p) }
                         return cut(&backing.unwrap());
                     }
-                    let _: () = msg_send![&*v, removeFromSuperview];
+                    if rezoomed && !panels.is_empty() {
+                        let _: () = msg_send![&*v, setIdentifier: &*old_id];
+                        under = Some(v);
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(150));
+                            let _ = win.with_webview(|w| {
+                                let web = &*(w.inner() as *const AnyObject);
+                                let parent: *mut AnyObject = msg_send![web, superview];
+                                let Some(parent) = parent.as_ref() else { return };
+                                let views: &objc2_foundation::NSArray<AnyObject> = msg_send![parent, subviews];
+                                let old_id = objc2_foundation::NSString::from_str("mixtape.liquid.old");
+                                for v in views.to_vec() {
+                                    let vid: *mut objc2_foundation::NSString = msg_send![&*v, identifier];
+                                    if vid.as_ref().is_some_and(|i| i == &*old_id) { let _: () = msg_send![&*v, removeFromSuperview]; }
+                                }
+                            });
+                        });
+                    } else {
+                        let _: () = msg_send![&*v, removeFromSuperview];
+                    }
                 }
                 if let Some(b) = backing { let _: () = msg_send![&*b, removeFromSuperview]; }
                 if panels.is_empty() { return }
@@ -185,7 +214,7 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, back: 
                 }
                 let _: () = msg_send![content, release];
                 let _: () = msg_send![box_, setIdentifier: &*id];
-                let _: () = msg_send![parent, addSubview: box_, positioned: -1isize, relativeTo: web]; // NSWindowBelow the page
+                let _: () = msg_send![parent, addSubview: box_, positioned: -1isize, relativeTo: under.as_deref().unwrap_or(web)]; // NSWindowBelow the page (and the old glass, while it's still there)
                 let _: () = msg_send![box_, release];
                 // The backing sits over the glass (so the panes don't bend its edges) and under the page. Its own layer, not drawn by AppKit.
                 let shade: *mut AnyObject = msg_send![AnyClass::get(c"NSView").unwrap(), alloc];
@@ -205,7 +234,7 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, back: 
         true
     }
     #[cfg(not(target_os = "macos"))]
-    { let _ = (window, panels, zoom, back, veil); false }
+    { let _ = (window, panels, zoom, width, back, veil); false }
 }
 
 #[tauri::command]

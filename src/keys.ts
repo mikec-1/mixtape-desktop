@@ -14,11 +14,11 @@ export const findSearch = () => {
   else if (el) el.click();
   else searchTab();
 };
-export const ZOOMS = [0.9, 1, 1.1, 1.25];
-const zoomBy = (step: number) => useSettings.setState((s) => {
-  const i = ZOOMS.indexOf(s.zoom);
-  return { zoom: ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i < 0 ? 1 : i) + step))] };
-});
+// Old Mixtape's steps, 70% to 150%.
+export const ZOOMS = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5];
+// The step nearest a size saved under the old steps (125%).
+export const zoomStep = (zoom: number) => ZOOMS.reduce((a, b) => (Math.abs(b - zoom) < Math.abs(a - zoom) ? b : a));
+const zoomBy = (step: number) => useSettings.setState((s) => ({ zoom: ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(zoomStep(s.zoom)) + step))] }));
 const toggleSidebar = () => useSettings.setState((s) => ({ sidebar: !s.sidebar }));
 
 export const KEYS: { id: string; label: string; combo: string; run: () => unknown }[] = [

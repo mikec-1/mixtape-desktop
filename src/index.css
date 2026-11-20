@@ -136,8 +136,8 @@ html.mac.glass.liquid {
   & main[data-bar] > [data-pages] { mask-image: linear-gradient(transparent 64px, black 96px); }
   /* The sidebar and queue get a hairline edge, so they read apart from the gaps even over a dark window or wallpaper. */
   & :is([data-liquid="0"], [data-liquid="1"]) { box-shadow: inset 0 0 0 1px var(--glass-edge); }
-  /* While something is dragged or a sidebar resized, the page's blurs stop: each frame would blur again what's under them. The native panes keep theirs. */
-  &:is(.dragging, .resizing) :is(.glass, [data-nav] > button) { -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; }
+  /* While something is dragged, a sidebar resized or the page zoomed, the page's blurs stop: each frame would blur again what's under them. The native panes keep theirs. */
+  &:is(.dragging, .resizing, .zooming) :is(.glass, [data-nav] > button) { -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; }
 }
 /* The window itself is clear, so the gaps get a solid backing in this colour, drawn natively around the panes (lib.rs) so it moves with them on the same frame. */
 #gaps { display: none; background: light-dark(rgb(232 232 236), rgb(18 18 20)); color: light-dark(rgb(255 255 255 / 0.4), rgb(0 0 0 / 0.35)); }

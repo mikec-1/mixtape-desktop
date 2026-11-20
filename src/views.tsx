@@ -22,7 +22,7 @@ import { canDownload, download, downloadedSize, listTracks, progress, removeAllD
 import { canSignIn, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
 import { say, SignIn, useFree } from "./signin";
 import { Wall } from "./hello";
-import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, setRecording, showCombo } from "./keys";
+import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, zoomStep, setRecording, showCombo } from "./keys";
 import { version } from "../package.json";
 import { clearDiscordRpc, lastfmAuthFinish, lastfmAuthStart, lastfmSignOut } from "./scrobble";
 import { importLink, importRows, importYouTube, importPlaylistFile, isLink, pickPlaylists, readLink, sameSong, songOf } from "./import";
@@ -5284,7 +5284,7 @@ function Appearance() {
       </Group>}
       <Group title="Interface">
         <Toggle icon={WandSparkles} label="Reduce Motion" detail="Things fade in place instead of sliding. Off, Mixtape follows the system’s setting" on={reduceMotion} onChange={(reduceMotion) => set({ reduceMotion })} />
-        {canHaveFiles && <Pick icon={ZoomIn} label="Size" detail="Makes everything in the window bigger or smaller" value={zoom} options={ZOOMS.map((z) => [z, `${Math.round(z * 100)}%`])} onPick={(zoom) => set({ zoom })} />}
+        {canHaveFiles && <Choose icon={ZoomIn} label="Size" detail="Makes everything in the window bigger or smaller" value={String(zoomStep(zoom))} options={ZOOMS.map((z) => [String(z), `${Math.round(z * 100)}%`] as const)} onPick={(z) => set({ zoom: Number(z) })} />}
       </Group>
     </>
   );

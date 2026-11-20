@@ -217,14 +217,16 @@ let wasLiquid = false;
 const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent);
 function useLiquid() {
   const liquid = useSettings((s) => s.glass === "liquid"), zoom = useSettings((s) => s.zoom), queue = useSettings((s) => s.queue), theme = useSettings((s) => s.theme);
-  useEffect(() => {
+  // Before paint, so a pane that just opened (the queue) gets its glass on the frame it first shows.
+  useLayoutEffect(() => {
     if (!onMac) return;
     if (liquid || wasLiquid) void getCurrentWindow().setEffects({ effects: liquid ? [] : [Effect.LiquidGlassRegular, Effect.Sidebar], state: EffectState.FollowsWindowActiveState }); // lib.rs starts it as glass
     wasLiquid = liquid;
     if (!liquid) return void invoke("liquid", { panels: [], zoom });
     // Measured and sent in the same frame the page lays out (ResizeObserver runs before paint), so the panes keep up with a sidebar being dragged.
     const send = () => {
-      const panels = [...document.querySelectorAll<HTMLElement>("[data-liquid]")].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, parseFloat(getComputedStyle(el).borderTopLeftRadius), +el.dataset.liquid!]; });
+      // Always the same four slots, an empty one for a pane that's shut (the queue): a new count makes lib.rs build all the glass again, which flickers.
+      const panels = [0, 1, 2, 3].map((i) => { const el = document.querySelector<HTMLElement>(`[data-liquid="${i}"]`), r = el?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height, parseFloat(getComputedStyle(el!).borderTopLeftRadius), i] : [0, 0, 0, 0, 0, i]; });
       const css = getComputedStyle(document.getElementById("gaps")!), rgba = (c: string) => { const [r, g, b, a = 1] = c.match(/[\d.]+/g)!.map(Number); return [r / 255, g / 255, b / 255, a]; };
       // The gaps' colour and the content card's veil, light or dark.
       void invoke<boolean>("liquid", { zoom, panels, back: rgba(css.backgroundColor), veil: rgba(css.color) }).then((ok) => ok || useSettings.setState({ glass: true }));

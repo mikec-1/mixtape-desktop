@@ -241,8 +241,8 @@ function useLiquid() {
     const dark = matchMedia("(prefers-color-scheme: dark)");
     const drag = new MutationObserver(send); // a drag starting or ending (.resizing)
     drag.observe(document.documentElement, { attributeFilter: ["class"] });
-    addEventListener("resize", send); dark.addEventListener("change", send);
-    return () => { watch.disconnect(); drag.disconnect(); removeEventListener("resize", send); dark.removeEventListener("change", send); };
+    dark.addEventListener("change", send); // no window resize listener: the panes resize with the window, so the ResizeObserver already sends, and a second send each frame slowed a window being tiled
+    return () => { watch.disconnect(); drag.disconnect(); dark.removeEventListener("change", send); };
   }, [liquid, zoom, queue, theme]);
 }
 

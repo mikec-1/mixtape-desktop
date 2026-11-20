@@ -29,6 +29,7 @@ fn can_align() -> bool {
 /// takes them away. False where macOS has no Liquid Glass (before 26), so the page keeps its CSS glass.
 /// Moves the window with the mouse until it's let go, in place of macOS's own window drag: while macOS drags a window, Liquid Glass
 /// behind ours samples only the desktop (its colours flash through), where moving it ourselves keeps the windows behind in the glass.
+/// At a screen's edge macOS takes over again, so dragging there still tiles the window.
 #[tauri::command]
 fn drag(window: tauri::WebviewWindow) {
     #[cfg(target_os = "macos")]
@@ -49,9 +50,20 @@ fn drag(window: tauri::WebviewWindow) {
             let e: *mut AnyObject = msg_send![ns, nextEventMatchingMask: (1u64 << 2) | (1u64 << 6), untilDate: never, inMode: &*mode, dequeue: true];
             let Some(e) = e.as_ref() else { break };
             let p: NSPoint = msg_send![event, mouseLocation];
-            let _: () = msg_send![ns, setFrameOrigin: NSPoint::new(frame.origin.x + p.x - start.x, frame.origin.y + p.y - start.y)];
             let kind: usize = msg_send![e, type];
             if kind == 2 { break }
+            // The screen under the mouse: at its edges (or with Option held) macOS takes the drag over, so it can tile the window.
+            let screens: &objc2_foundation::NSArray<AnyObject> = msg_send![AnyClass::get(c"NSScreen").unwrap(), screens];
+            let Some(screen) = screens.to_vec().into_iter().find(|s| { let f: NSRect = msg_send![&**s, frame]; p.x >= f.origin.x && p.x < f.origin.x + f.size.width && p.y >= f.origin.y && p.y < f.origin.y + f.size.height }) else { continue };
+            let (f, top): (NSRect, NSRect) = (msg_send![&*screen, frame], msg_send![&*screen, visibleFrame]);
+            let option: usize = msg_send![e, modifierFlags];
+            if p.x <= f.origin.x + 1.0 || p.x >= f.origin.x + f.size.width - 2.0 || p.y >= (top.origin.y + top.size.height).min(f.origin.y + f.size.height - 2.0) || option & (1 << 19) != 0 {
+                let _: () = msg_send![ns, performWindowDragWithEvent: e];
+                break;
+            }
+            // Never up under the menu bar.
+            let y = (frame.origin.y + p.y - start.y).min(top.origin.y + top.size.height - frame.size.height);
+            let _: () = msg_send![ns, setFrameOrigin: NSPoint::new(frame.origin.x + p.x - start.x, y)];
         }
     });
     #[cfg(not(target_os = "macos"))]

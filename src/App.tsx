@@ -158,7 +158,7 @@ export default function App() {
     <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-2 p-2 ${onWindows ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-2">
         <Sidebar root={root} open={open} width={width} inert={covered} />
-        <main inert={covered} data-liquid="3" className="[container-type:size] relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-paper">
+        <main inert={covered} data-liquid="3" className="[container-type:size] relative min-h-0 flex-1 overflow-hidden rounded-(--frame) bg-paper">
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position. */}
           {ROOTS.flatMap((tab) => (tab === root ? stack : (tabs[tab]?.stack ?? [])).map((view, i, list) => (
@@ -180,7 +180,7 @@ export default function App() {
           </div>
           {/* Files over the window: the card dims and an ink outline shows where they land. */}
           {dragging && (
-            <div className="pointer-events-none absolute inset-0 z-40 grid animate-[fade_0.15s_ease-out] place-items-center rounded-2xl bg-paper/70 ring-2 ring-ink ring-inset">
+            <div className="pointer-events-none absolute inset-0 z-40 grid animate-[fade_0.15s_ease-out] place-items-center rounded-(--frame) bg-paper/70 ring-2 ring-ink ring-inset">
               <div className="flex animate-enter items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-[15px] font-semibold text-paper">
                 {dragging.startsWith("Import") ? <ListMusic size={18} /> : dragging.startsWith("Add") ? <Music size={18} /> : <X size={18} />} {dragging}
               </div>
@@ -221,7 +221,7 @@ function useLiquid() {
     if (!liquid) return void invoke("liquid", { panels: [], zoom });
     // Measured and sent in the same frame the page lays out (ResizeObserver runs before paint), so the panes keep up with a sidebar being dragged.
     const send = () => {
-      const panels = [...document.querySelectorAll<HTMLElement>("[data-liquid]")].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, 16, +el.dataset.liquid!]; });
+      const panels = [...document.querySelectorAll<HTMLElement>("[data-liquid]")].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, parseFloat(getComputedStyle(el).borderTopLeftRadius), +el.dataset.liquid!]; });
       const css = getComputedStyle(document.getElementById("gaps")!), rgba = (c: string) => { const [r, g, b, a = 1] = c.match(/[\d.]+/g)!.map(Number); return [r / 255, g / 255, b / 255, a]; };
       // The gaps' colour and the content card's veil, light or dark.
       void invoke<boolean>("liquid", { zoom, panels, back: rgba(css.backgroundColor), veil: rgba(css.color) }).then((ok) => ok || useSettings.setState({ glass: true }));
@@ -426,7 +426,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     </button>
   );
   return (
-    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-2xl bg-(--rail) px-2.5 pt-3 pb-2.5 ${dragging ? "" : "transition-[width] duration-300 ease-drawer"}`}>
+    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) px-2.5 pt-3 pb-2.5 ${dragging ? "" : "transition-[width] duration-300 ease-drawer"}`}>
       {/* The traffic lights' row (lib.rs puts them here); the wordmark sits at its end while the sidebar's open.
           Every row keeps the closed rail's place when it opens, and only gains its name. */}
       <div data-tauri-drag-region className={`flex h-7 shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>
@@ -566,13 +566,13 @@ function PlayerBar() {
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
   // tightens up and lets go of the volume slider (mute and ⌘↑/↓ stay).
   return (
-    <div data-player data-liquid="2" className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-2xl ${open ? "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]" : ""}`}>
+    <div data-player data-liquid="2" className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-(--frame) ${open ? "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]" : ""}`}>
       {/* Over the sheet the card turns to a faint glass box, so it never vanishes or leaves a cream rim. */}
-      <div className={`absolute inset-0 -z-20 rounded-2xl transition-[background-color,box-shadow] duration-300 ease-out ${open ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-(--chrome)"}`} />
+      <div className={`absolute inset-0 -z-20 rounded-(--frame) transition-[background-color,box-shadow] duration-300 ease-out ${open ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-(--chrome)"}`} />
       {/* The artwork's colour washes the bar, strongest behind the artwork. */}
       <div className="absolute inset-0 -z-10 bg-linear-to-r from-accent/30 via-accent/12 to-accent/5 transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0 }} />
       {/* And fills it as the song plays: the artwork's colour follows the song, under a lighter trail running ahead at twice the speed. */}
-      <div className="absolute inset-0 -z-10 rounded-2xl transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0, background: ((p) => `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`)(duration ? (time / duration) * 100 : 0) }} />
+      <div className="absolute inset-0 -z-10 rounded-(--frame) transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0, background: ((p) => `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`)(duration ? (time / duration) * 100 : 0) }} />
       <div className="grid grid-cols-[minmax(14rem,1fr)_minmax(0,1.4fr)_minmax(14rem,1fr)] items-center gap-4 py-2.5 pr-3 pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
         <div onContextMenu={(e) => track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
           <button onClick={() => toggleSheet("playing")} aria-label="Now Playing" className={`press size-12 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>

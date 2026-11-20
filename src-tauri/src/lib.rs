@@ -273,11 +273,6 @@ pub fn run() {
             let main = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
                 .on_download(|_, _| true)
                 .visible(!std::env::args().any(|a| a == "--login"));
-            // Apple's own buttons, centred in the 76px rail card that sits 8px in (App.tsx RAIL), as far from its top as its side: the
-            // three span ~62pt on macOS 26. Set on the webview, not the window (trafficLightPosition in
-            // the config): only the webview's view redraws, so only its inset survives resizes.
-            #[cfg(target_os = "macos")]
-            let main = main.traffic_light_position(tauri::LogicalPosition::new(15.0, 24.0));
             // The window itself is glass: frosted Liquid Glass on macOS 26, the Sidebar material before it. The rail, the player
             // and the gaps let the desktop's colour through, blurred; the page card stays solid (index.css, html.mac).
             #[cfg(target_os = "macos")]
@@ -287,7 +282,17 @@ pub fn run() {
             // draws its own title bar buttons too (App.tsx WindowButtons).
             #[cfg(windows)]
             let main = main.disable_drag_drop_handler().decorations(false);
-            main.build()?;
+            let main = main.build()?;
+            // An empty, invisible toolbar, only so macOS rounds the window at 26pt like Finder's: the cards inside (index.css --frame)
+            // are drawn concentric with it. macOS places Apple's buttons for it too, 19pt in from the corner, in the rail card's top.
+            #[cfg(target_os = "macos")]
+            unsafe {
+                use objc2::{msg_send, rc::Retained, runtime::{AnyClass, AnyObject}};
+                let ns = &*(main.ns_window()? as *const AnyObject);
+                let bar: Retained<AnyObject> = msg_send![AnyClass::get(c"NSToolbar").unwrap(), new];
+                let _: () = msg_send![ns, setToolbar: &*bar];
+                let _: () = msg_send![ns, setToolbarStyle: 3isize]; // NSWindowToolbarStyleUnified
+            }
             // YouTube's BotGuard only issues real integrity tokens on www.youtube.com, so PO tokens are
             // minted in a hidden window there; robots.txt is the lightest page on that origin.
             WebviewWindowBuilder::new(app, "potoken", WebviewUrl::External("https://www.youtube.com/robots.txt".parse()?))

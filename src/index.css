@@ -94,7 +94,10 @@
   --glass-edge: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.1));
   --rail: color-mix(in oklab, var(--color-paper) 70%, transparent); /* the sidebar */
   --chrome: var(--color-paper); /* the player bar */
+  --frame: 16px; /* the sidebar, page, queue and player cards */
 }
+/* Concentric with the Mac window's 26pt corner (lib.rs gives it a toolbar for that) across the 8px gap. */
+html.mac { --frame: 18px; }
 /* The Mac window is Liquid Glass (lib.rs): the sidebar, the player and the gaps between the cards turn to tinted
    glass over the desktop, and so does the queue (the sidebar's twin). The page stays solid paper. Settings can turn it off
    (store.ts drops .glass), and then the solid page hides the window's glass. */

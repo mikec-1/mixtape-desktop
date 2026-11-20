@@ -782,11 +782,14 @@ input[type="range"].band::-webkit-slider-thumb { width: 14px; height: 14px; marg
     radial-gradient(45% 364px at 88% 240px, oklch(from var(--accent-raw) 0.64 min(c, 0.19) calc(h + 45) / 0.24), transparent 72%);
 }
 /* A made cover's bars (views.tsx Wave): still, until hovered or what they stand for plays; then they
-   breathe, each a beat after the one before. */
+   breathe, each a beat after the one before. Each move is the same as ever, but it starts from the top: the leading bar
+   moves the moment you hover and the rest follow in turn, never caught midway or sitting out a pause first. */
 .wave > * { transform-box: fill-box; transform-origin: center; }
-.group:hover .wave > *, .wave[data-on] > * { animation: var(--move, wavebar 0.8s var(--ease-out) infinite alternate); animation-delay: var(--at, calc(var(--i, 0) * -130ms)); }
-/* Every made cover moves its own way (views.tsx MOVES). --d is a bar's distance from the middle, --r a fixed odd number per bar. */
-@keyframes wavebar { from { transform: scaleY(0.45); } }
+.group:hover .wave > *, .wave[data-on] > * { animation: var(--move, wavebar-out 1.6s var(--ease-out) infinite); animation-delay: var(--at, calc((var(--n) - 1 - var(--i, 0)) * 130ms - 440ms)); }
+/* Every made cover moves its own way (views.tsx MOVES). --d is a bar's distance from the middle, --r a fixed odd number per bar, --n how many bars.
+   A dip down and back. wavebar-out eases down slowly and springs back up (the 440ms skips its slow start). */
+@keyframes wavebar { 50% { transform: scaleY(0.45); } }
+@keyframes wavebar-out { 0% { transform: none; animation-timing-function: cubic-bezier(0.68, 0, 0.77, 0); } 50% { transform: scaleY(0.45); } }
 /* Release Radar: a beam sweeps across and each bar flares as it passes, then a beat of quiet. */
 .wave[data-move="sweep"] > * { --move: ping 1.8s var(--ease-out) infinite; --at: calc(var(--i) * 80ms); }
 @keyframes ping { 8% { transform: scaleY(1.3); } 30% { transform: scaleY(0.55); } 50% { transform: none; } }
@@ -794,27 +797,33 @@ input[type="range"].band::-webkit-slider-thumb { width: 14px; height: 14px; marg
 .wave[data-move="kick"] > * { --move: kick 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) infinite; --at: calc(var(--d) * 50ms); }
 @keyframes kick { 35% { transform: scaleY(0.4); } }
 /* Discover: each bar flickers at its own tempo, like something catching your eye. */
-.wave[data-move="spark"] > * { --move: wavebar calc(0.35s + var(--r) * 0.5s) ease-in-out infinite alternate; --at: calc(var(--r) * -1s); }
+.wave[data-move="spark"] > * { --move: wavebar calc(0.7s + var(--r) * 1s) ease-in-out infinite; --at: calc(var(--r) * 300ms); }
 /* Forgotten Favourites: a slow fade rolling out from the middle, like something half remembered. */
-.wave[data-move="fade"] > * { --move: dim 2.6s ease-in-out infinite; --at: calc(var(--d) * 220ms - 2.6s); }
+.wave[data-move="fade"] > * { --move: dim 2.6s ease-in-out infinite; --at: calc(var(--d) * 220ms); }
 @keyframes dim { 50% { transform: scaleY(0.6); opacity: 0.4; } }
-/* An artist's mix: two waves meeting in the middle, them and the artists like them. */
-.wave[data-move="meet"] > * { --move: wavebar 0.8s var(--ease-out) infinite alternate; --at: calc(var(--d) * 130ms - 2s); }
+/* Your three artist mixes, one wave each (views.tsx ARTIST_MOVES). The first comes in from both edges and meets in the middle. */
+.wave[data-move="close"] > * { --move: wavebar-out 1.6s var(--ease-out) infinite; --at: calc(((var(--n) - 1) / 2 - var(--d)) * 130ms - 440ms); }
+/* The second runs left to right, the way On Repeat runs right to left. */
+.wave[data-move="run"] > * { --move: wavebar-out 1.4s var(--ease-out) infinite; --at: calc(var(--i) * 110ms - 440ms); }
+/* The third weaves: every other bar left to right, then the ones in between. */
+.wave[data-move="weave"] > * { --move: wavebar-out 1.8s var(--ease-out) infinite; --at: calc((round(down, var(--i) / 2, 1) + mod(var(--i), 2) * round(up, var(--n) / 2, 1)) * 110ms - 440ms); }
+/* Pop: two waves meeting in the middle. */
+.wave[data-move="meet"] > * { --move: wavebar-out 1.6s var(--ease-out) infinite; --at: calc(var(--d) * 130ms - 440ms); }
 
 /* The genres (views.tsx GENRE_WAVES). Electronic: every bar pumps together on the beat. */
 .wave[data-move="pulse"] > * { --move: kick 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) infinite; --at: 0s; }
 /* Rock: chugging in pairs. */
-.wave[data-move="chug"] > * { --move: kick 0.4s ease-out infinite; --at: calc(round(down, var(--i) / 2, 1) * -100ms); }
+.wave[data-move="chug"] > * { --move: kick 0.4s ease-out infinite; --at: calc((round(down, (var(--n) - 1) / 2, 1) - round(down, var(--i) / 2, 1)) * 100ms); }
 /* R&B: a slow, smooth breath rolling across. */
-.wave[data-move="glide"] > * { --move: wavebar 1.4s ease-in-out infinite alternate; --at: calc(var(--i) * -200ms); }
+.wave[data-move="glide"] > * { --move: wavebar 2.8s ease-in-out infinite; --at: calc((var(--n) - 1 - var(--i)) * 200ms); }
 /* Classical: a slow swell moving through the orchestra. */
-.wave[data-move="swell"] > * { --move: dim 1.6s ease-in-out infinite; --at: calc(var(--i) * 90ms - 2s); }
-/* Country: rolling hills, moving along. Delays are all negative so it starts the moment you hover. */
-.wave[data-move="roll"] > * { --move: wavebar 0.9s ease-in-out infinite alternate; --at: calc(var(--i) * 140ms - 3s); }
+.wave[data-move="swell"] > * { --move: dim 1.6s ease-in-out infinite; --at: calc(var(--i) * 90ms); }
+/* Country: rolling hills, moving along. */
+.wave[data-move="roll"] > * { --move: wavebar 1.8s ease-in-out infinite; --at: calc(var(--i) * 140ms); }
 /* K-Pop: every other bar in step, like a formation. */
-.wave[data-move="snap"] > * { --move: kick 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) infinite; --at: calc(var(--o) * -250ms); }
+.wave[data-move="snap"] > * { --move: kick 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) infinite; --at: calc((1 - var(--o)) * 250ms); }
 /* Metal: a fast tremolo, each bar on its own. */
-.wave[data-move="shred"] > * { --move: wavebar calc(0.24s + var(--r) * 0.16s) ease-in-out infinite alternate; --at: calc(var(--r) * -1s); }
+.wave[data-move="shred"] > * { --move: wavebar calc(0.48s + var(--r) * 0.32s) ease-in-out infinite; --at: calc(var(--r) * 200ms); }
 
 /* A song's download, as the Design Language's ring: a quarter arc running round a faint circle (views.tsx Badges). */
 .ring { border-radius: 50%; background: conic-gradient(currentColor 0 28%, color-mix(in srgb, currentColor 28%, transparent) 0); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }

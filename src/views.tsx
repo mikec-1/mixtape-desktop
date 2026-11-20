@@ -1067,13 +1067,13 @@ const mixNames: Record<string, string> = {}; // for "Pick up where you left off"
 // Bars that breathe while hovered (in a .group), or while what they stand for is playing (index.css .wave).
 function Wave({ from, move, children }: { from?: string; move?: string; children: ReactNode }) {
   const on = useStore((s) => !!from && s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
-  return <g className="wave" data-move={move} data-on={(on && !paused) || undefined}>{children}</g>;
+  return <g className="wave" style={{ "--n": Children.count(children) } as CSSProperties} data-move={move} data-on={(on && !paused) || undefined}>{children}</g>;
 }
 
 // A mix's made cover, as the Design Language's: black bars on the mix's colour, centred like the logo's, one per
 // song and as tall as it is long next to the others, and the name in the bottom-left corner. Before it has songs, a set shape.
 // How each made cover's bars move (index.css .wave). On Repeat and anything unnamed keep the travelling wave.
-const MOVES: Record<string, string> = { radar: "sweep", genre: "kick", discover: "spark", forgotten: "fade", artist: "meet" };
+const MOVES: Record<string, string> = { radar: "sweep", genre: "kick", discover: "spark", forgotten: "fade" }, ARTIST_MOVES: Record<string, string> = { lilac: "close", lime: "run", sky: "weave" };
 const SHAPE = [14, 24, 34, 20, 38, 26, 16, 30, 12];
 function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id) }: { m: Mix; tracks: Track[]; shape?: number[]; from?: string }) {
   const list = tracks.slice(0, 9).map((x) => secs(x.duration)), lo = Math.min(...list), hi = Math.max(...list);
@@ -1081,7 +1081,7 @@ function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id) }: { m: Mix; 
   return (
     <div style={{ background: `var(--color-${m.colour})` }} className="@container relative size-full text-on-colour">
       <svg viewBox="0 0 100 100" className="absolute inset-0 size-full" aria-hidden>
-        <Wave from={from} move={MOVES[m.id.replace(/-.*/, "")]}>{h.map((y, i) => <rect key={i} style={{ "--i": i, "--d": Math.abs(i - (h.length - 1) / 2), "--r": (i * 5 % 9) / 9 } as CSSProperties} x={x0 + i * 8.2} y={36 - y / 2} width={5} height={y} rx={2.5} fill="currentColor" />)}</Wave>
+        <Wave from={from} move={m.id.startsWith("artist-") ? ARTIST_MOVES[m.colour] : MOVES[m.id.replace(/-.*/, "")]}>{h.map((y, i) => <rect key={i} style={{ "--i": i, "--d": Math.abs(i - (h.length - 1) / 2), "--r": (i * 5 % 9) / 9 } as CSSProperties} x={x0 + i * 8.2} y={36 - y / 2} width={5} height={y} rx={2.5} fill="currentColor" />)}</Wave>
       </svg>
       <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
     </div>

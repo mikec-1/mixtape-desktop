@@ -227,6 +227,11 @@ function useLiquid() {
     const send = () => {
       // Always the same four slots, an empty one for a pane that's shut (the queue): a new count makes lib.rs build all the glass again, which flickers.
       const panels = [0, 1, 2, 3].map((i) => { const el = document.querySelector<HTMLElement>(`[data-liquid="${i}"]`), r = el?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height, parseFloat(getComputedStyle(el!).borderTopLeftRadius), i] : [0, 0, 0, 0, 0, i]; });
+      // Mid-drag of a sidebar or the queue, each pane's glass reaches everywhere its moving edge could go (lib.rs clips it to the pane), so it never
+      // changes size: resized glass samples the window behind again and shows a flat frame, a flicker over a busy app behind ours.
+      const row = [0, 1, 3].map((i) => panels[i]).filter((p) => p[2]), L = Math.min(...row.map((p) => p[0])), R = Math.max(...row.map((p) => p[0] + p[2]));
+      const held = document.documentElement.classList.contains("resizing");
+      for (const p of panels) p.push(...(!held || p[5] == 2 || !p[2] ? [p[0], p[2]] : p[5] == 0 ? [p[0], R - p[0]] : p[5] == 1 ? [L, p[0] + p[2] - L] : [L, R - L]));
       const css = getComputedStyle(document.getElementById("gaps")!), rgba = (c: string) => { const [r, g, b, a = 1] = c.match(/[\d.]+/g)!.map(Number); return [r / 255, g / 255, b / 255, a]; };
       // The gaps' colour and the content card's veil, light or dark.
       void invoke<boolean>("liquid", { zoom, panels, back: rgba(css.backgroundColor), veil: rgba(css.color) }).then((ok) => ok || useSettings.setState({ glass: true }));
@@ -234,8 +239,10 @@ function useLiquid() {
     const watch = new ResizeObserver(send);
     document.querySelectorAll("[data-liquid]").forEach((el) => watch.observe(el));
     const dark = matchMedia("(prefers-color-scheme: dark)");
+    const drag = new MutationObserver(send); // a drag starting or ending (.resizing)
+    drag.observe(document.documentElement, { attributeFilter: ["class"] });
     addEventListener("resize", send); dark.addEventListener("change", send);
-    return () => { watch.disconnect(); removeEventListener("resize", send); dark.removeEventListener("change", send); };
+    return () => { watch.disconnect(); drag.disconnect(); removeEventListener("resize", send); dark.removeEventListener("change", send); };
   }, [liquid, zoom, queue, theme]);
 }
 

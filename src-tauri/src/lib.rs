@@ -24,11 +24,11 @@ fn can_align() -> bool {
 }
 
 /// Settings → Appearance → Liquid Glass: macOS 26's own glass (NSGlassEffectView) as separate panels under the page, one per
-/// [x, y, width, height, corner radius, anchor] the page sends in its pixels: the sidebar (anchor 0, left), the queue (1, right)
+/// [x, y, width, height, corner radius, anchor, reach x, reach width] the page sends in its pixels: the sidebar (anchor 0, left), the queue (1, right)
 /// and the player bar (2, bottom). They sit in one glass container behind the web view, which is clear over them. An empty list
 /// takes them away. False where macOS has no Liquid Glass (before 26), so the page keeps its CSS glass.
 #[tauri::command]
-fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 6]>, zoom: f64, back: Option<[f64; 4]>, veil: Option<[f64; 4]>) -> bool {
+fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, back: Option<[f64; 4]>, veil: Option<[f64; 4]>) -> bool {
     #[cfg(target_os = "macos")]
     {
         use objc2::runtime::AnyClass;
@@ -47,9 +47,22 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 6]>, zoom: f64, back: 
             let Some(parent) = parent.as_ref() else { return };
             let bounds: NSRect = msg_send![parent, bounds];
             let flipped: bool = msg_send![parent, isFlipped];
-            let place = |glass: &AnyObject, [x, y, wd, h, r, _]: [f64; 6]| {
-                let (x, y, wd, h) = (x * zoom, y * zoom, wd * zoom, h * zoom);
-                let _: () = msg_send![glass, setFrame: NSRect::new(NSPoint::new(x, if flipped { y } else { bounds.size.height - y - h }), NSSize::new(wd, h))];
+            // Each pane is a rounded clip (the pane's own shape) round its glass, which spans the pane's reach (rx, rw): while a sidebar or
+            // the queue is dragged that's everywhere its edge could go, so the glass keeps one size. Resizing glass makes it sample the window
+            // behind ours again, which shows a flat frame each time, a flicker over a busy window like Claude's.
+            let place = |clip: &AnyObject, [x, y, wd, h, r, _, rx, rw]: [f64; 8]| {
+                let (x, y, wd, h, rx, rw) = (x * zoom, y * zoom, wd * zoom, h * zoom, rx * zoom, rw * zoom);
+                let to = NSRect::new(NSPoint::new(x, if flipped { y } else { bounds.size.height - y - h }), NSSize::new(wd, h));
+                let at: NSRect = msg_send![clip, frame];
+                if at != to { let _: () = msg_send![clip, setFrame: to]; }
+                let layer: *mut AnyObject = msg_send![clip, layer];
+                if let Some(layer) = layer.as_ref() { let _: () = msg_send![layer, setCornerRadius: r * zoom]; let _: () = msg_send![layer, setMasksToBounds: rx != x || rw != wd]; } // clipped only mid-drag, so at rest the glass's own corners show
+                let subs: &objc2_foundation::NSArray<AnyObject> = msg_send![clip, subviews];
+                let Some(glass) = subs.firstObject() else { return };
+                let glass = &*glass;
+                let to = NSRect::new(NSPoint::new(rx - x, 0.0), NSSize::new(rw, h));
+                let at: NSRect = msg_send![glass, frame];
+                if at != to { let _: () = msg_send![glass, setFrame: to]; } // a pane that didn't move isn't redrawn
                 // Only when it changed: setting it again redraws the glass, which flickers over a busy window behind ours on every frame of a drag.
                 let was: f64 = msg_send![glass, cornerRadius];
                 if was != r * zoom { let _: () = msg_send![glass, setCornerRadius: r * zoom]; }
@@ -62,7 +75,7 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 6]>, zoom: f64, back: 
                 let path = CGMutablePath::new();
                 let card = CGMutablePath::new();
                 CGMutablePath::add_rect(Some(&path), std::ptr::null(), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(bounds.size.width, bounds.size.height)));
-                for &[x, y, wd, h, r, anchor] in &panels {
+                for &[x, y, wd, h, r, anchor, ..] in &panels {
                     let (x, y, wd, h) = (x * zoom, y * zoom, wd * zoom, h * zoom);
                     let r = (r * zoom).min(wd / 2.0).min(h / 2.0).max(0.0);
                     let rect = CGRect::new(CGPoint::new(x, bounds.size.height - y - h), CGSize::new(wd, h));
@@ -100,6 +113,7 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 6]>, zoom: f64, back: 
                 }
                 if let Some(b) = backing { let _: () = msg_send![&*b, removeFromSuperview]; }
                 if panels.is_empty() { return }
+                // In one glass container, which keeps the glass filled in while the window comes on screen (switching desktops).
                 let box_: *mut AnyObject = msg_send![AnyClass::get(c"NSGlassEffectContainerView").unwrap(), alloc];
                 let box_: *mut AnyObject = msg_send![box_, initWithFrame: bounds];
                 let box_ = &*box_;
@@ -113,12 +127,18 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 6]>, zoom: f64, back: 
                     let anchor = p[5];
                     let glass: *mut AnyObject = msg_send![AnyClass::get(c"NSGlassEffectView").unwrap(), alloc];
                     let glass: *mut AnyObject = msg_send![glass, initWithFrame: bounds];
-                    place(&*glass, p);
+                    let _: () = msg_send![glass, setAutoresizingMask: M::ViewWidthSizable | M::ViewHeightSizable];
+                    let clip: *mut AnyObject = msg_send![AnyClass::get(c"NSView").unwrap(), alloc];
+                    let clip: *mut AnyObject = msg_send![clip, initWithFrame: bounds];
+                    let _: () = msg_send![clip, setWantsLayer: true];
+                    let _: () = msg_send![clip, addSubview: glass];
+                    let _: () = msg_send![glass, release];
+                    place(&*clip, p);
                     // Pinned the way the page lays them out, so they follow a live window resize before the page re-measures.
                     let mask = match anchor as u8 { 3 => M::ViewWidthSizable | M::ViewHeightSizable, 0 => M::ViewHeightSizable | M::ViewMaxXMargin, 1 => M::ViewHeightSizable | M::ViewMinXMargin, _ => M::ViewWidthSizable | if flipped { M::ViewMinYMargin } else { M::ViewMaxYMargin } };
-                    let _: () = msg_send![glass, setAutoresizingMask: mask];
-                    let _: () = msg_send![content, addSubview: glass];
-                    let _: () = msg_send![glass, release];
+                    let _: () = msg_send![clip, setAutoresizingMask: mask];
+                    let _: () = msg_send![content, addSubview: clip];
+                    let _: () = msg_send![clip, release];
                 }
                 let _: () = msg_send![content, release];
                 let _: () = msg_send![box_, setIdentifier: &*id];

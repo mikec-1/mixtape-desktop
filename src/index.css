@@ -691,12 +691,13 @@ img[src=""] {
   .rec-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 56px; }
   .rec-tools { padding-right: 0; }
   .rec-col { position: static; display: block; height: auto; }
-  .rec-side { position: static; grid-template-columns: clamp(140px, 22cqi, 200px) minmax(0, 1fr); grid-template-rows: 1fr auto; column-gap: 28px; row-gap: 20px; align-items: end; text-align: left; }
-  .rec-cover { grid-row: span 2; }
+  /* Cover and name side by side, the name's lines sitting within the cover's height; Play and the rest on a row of their own below. */
+  .rec-side { position: static; grid-template-columns: clamp(160px, 30cqi, 232px) minmax(0, 1fr); column-gap: 28px; row-gap: 24px; align-items: end; text-align: left; }
+  .rec-act { grid-column: 1 / -1; }
   .rec-grip { display: none; }
   .rec-who, .rec-act { justify-content: flex-start; }
   .rec-act { margin-top: 0; }
-  .rec-title { font-family: var(--font-display); font-size: clamp(32px, 6cqi, 52px); }
+  .rec-title { font-family: var(--font-display); font-size: clamp(28px, 4.8cqi, 44px); }
 }
 /* The glow blooms in from the cover on opening; scrolling, it trails up slowly, swells and turns, so the cover's colours shift under the songs. */
 /* It starts 240px above the page and fades in over them, so as it trails down there is never a hard top edge. */

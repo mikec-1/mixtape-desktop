@@ -159,6 +159,13 @@ export const useLibrary = create<Library>()(persist(empty, { name: "library", st
   return { ...s, liked: s.liked.filter((t) => !blank(t)), playlists: s.playlists.map((p) => (p.tracks.some(blank) ? { ...p, tracks: p.tracks.filter((t) => !blank(t)) } : p)) };
 } }));
 const lib = useLibrary.setState;
+// A deleted playlist's or folder's pages leave every tab's history, so Back and Forward never land on one.
+useLibrary.subscribe((l, was) => {
+  if (l.playlists === was.playlists && l.folders === was.folders) return;
+  const live = (v: View) => (v.name === "playlist" ? v.id === "liked" || l.playlists.some((p) => p.id === v.id) : v.name !== "folder" || l.folders.some((f) => f.id === v.id));
+  const keep = (h: { stack: View[]; ahead: View[] }) => ({ stack: h.stack.filter(live), ahead: h.ahead.filter(live) });
+  useStore.setState((s) => ({ ...keep(s), tabs: Object.fromEntries(Object.entries(s.tabs).map(([k, h]) => [k, h && keep(h)])) }));
+});
 let toasts = 0;
 // A sticky toast stays until replaced; one with the same text updates in place (import progress).
 export const notify = (t: Omit<Toast, "id">) => {

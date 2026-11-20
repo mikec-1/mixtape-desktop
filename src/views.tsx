@@ -446,9 +446,15 @@ const unlist = (id: string, at: number[], ts: Track[]) => warn(`Remove ${named(t
 const unsave = (key: string) => warn(`Remove “${useOffline.getState().lists[key]?.title}” from Downloads?`, "Remove", () => removeDownload(key), "This will delete its downloaded songs from this computer.");
 const unfile = (ts: Track[]) => warn(`Remove ${named(ts)} from Mixtape?`, "Remove", () => removeFiles(ts.map((t) => t.file!)), `This will remove ${it(ts)} from Mixtape. ${ts.length === 1 ? "The file stays" : "The files stay"} on your disk.`, goneArt(ts));
 
+// Add to Playlist: a new one, or one of yours (not a saved mix or someone's playlist), but the one they're from.
+function toPlaylist(ts: Track[], but?: string): Entry {
+  const playlists = useLibrary.getState().playlists.filter((p) => !p.made && !p.saved && p.id !== but);
+  return { text: "Add to Playlist", icon: ListPlus, items: [{ item: "Name", make: (n: string) => newPlaylist(ts, undefined, n) }, ...(playlists.length ? [{ item: "Separator" as const }] : []), ...playlists.map((p) => ({ text: p.name, icon: ListMusic, action: () => addToPlaylist(p.id, ts) }))] };
+}
+
 // from: the row is in one of your playlists, or in the queue (an index into the whole queue).
 export function trackMenu(t: Track, from?: { playlist: string; index: number } | { queue: number }, extra: Entry[] = []) {
-  const { liked, hidden } = useLibrary.getState(), playlists = useLibrary.getState().playlists.filter((p) => !p.made && !p.saved); // not saved mixes or others' playlists: not yours to add to
+  const { liked, hidden } = useLibrary.getState();
   const by = t.artists;
   const q = from && "queue" in from ? from.queue : -1;
   const { index, queue } = useStore.getState();
@@ -473,15 +479,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
     { text: "Edit Lyrics…", icon: MicVocal, action: () => editLyrics(t) },
     { item: "Separator" as const },
     likedAs(t, liked) ? { text: "Remove from Liked Songs", icon: HeartOff, action: () => unlike([t]) } : { text: "Add to Liked Songs", icon: Heart, action: () => toggleLike(t) },
-    {
-      text: "Add to Playlist",
-      icon: ListPlus,
-      items: [
-        { item: "Name", make: (n: string) => newPlaylist([t], undefined, n) },
-        ...(playlists.length ? [{ item: "Separator" as const }] : []),
-        ...playlists.map((p) => ({ text: p.name, icon: ListMusic, action: () => addToPlaylist(p.id, [t]) })),
-      ],
-    },
+    toPlaylist([t]),
     ...(from && "playlist" in from ? [{ text: "Remove from This Playlist", icon: ListMinus, action: () => unlist(from.playlist, [from.index], [t]) }] : []),
     { text: hidden.some((x) => x.id === t.id) ? "Unhide Song" : "Hide Song", icon: hidden.some((x) => x.id === t.id) ? Eye : EyeOff, action: () => toggleHide(t) },
     ...(by.length ? [{ item: "Separator" as const }] : []),
@@ -493,7 +491,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
 
 // Several songs picked in a list at once: what applies to all of them. at: their places in a playlist.
 function tracksMenu(ts: Track[], playlist?: { id: string; at: number[] }) {
-  const { liked } = useLibrary.getState(), playlists = useLibrary.getState().playlists.filter((p) => !p.made && !p.saved); // a saved mix or someone's playlist: songs aren't added to it
+  const { liked } = useLibrary.getState();
   const allLiked = ts.every((t) => likedAs(t, liked));
   const files = ts.every((t) => t.file);
   popup([
@@ -502,15 +500,7 @@ function tracksMenu(ts: Track[], playlist?: { id: string; at: number[] }) {
     ...(files ? [{ text: "Edit Song Info…", icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: ts.map((t) => t.file!), editing: true } }) }, { text: `Review ${plural(ts.length, "Song")}…`, icon: ScanSearch, action: () => review(ts) }] : []),
     { item: "Separator" as const },
     allLiked ? { text: "Remove from Liked Songs", icon: HeartOff, action: () => unlike(ts) } : { text: "Add to Liked Songs", icon: Heart, action: () => likeAll(ts, true) },
-    {
-      text: "Add to Playlist",
-      icon: ListPlus,
-      items: [
-        { item: "Name", make: (n: string) => newPlaylist(ts, undefined, n) },
-        ...(playlists.length ? [{ item: "Separator" as const }] : []),
-        ...playlists.map((p) => ({ text: p.name, icon: ListMusic, action: () => addToPlaylist(p.id, ts) })),
-      ],
-    },
+    toPlaylist(ts),
     ...(playlist ? [{ text: "Remove from This Playlist", icon: ListMinus, action: () => unlist(playlist.id, playlist.at, ts) }] : []),
     ...(files ? [{ text: "Remove from Mixtape", icon: Trash2, action: () => unfile(ts) }] : []),
   ]);
@@ -644,6 +634,10 @@ const ghost = "press grid size-10 shrink-0 place-items-center rounded-full text-
 const Ring = ({ on, children }: { on: boolean; children: ReactNode }) => <span className={`grid size-[26px] place-items-center rounded-full ${on ? "bg-brand text-white" : "border-2 border-current"}`}>{children}</span>;
 const MoreButton = ({ menu }: { menu: () => void }) => <button onClick={menu} aria-label="More" title="More" aria-haspopup="menu" className={ghost}><Ellipsis size={24} /></button>;
 const radioItem = (tracks: Track[], from?: string) => ({ text: "Start Radio", icon: Radio, action: () => radioFrom(tracks, from) });
+// What every list's ⋯ menu starts with, as in Spotify and Apple Music. but: a playlist of yours, left out of Add to Playlist.
+const listItems = (tracks: Track[], from?: string, but?: string): Entry[] => (tracks.length ? [{ text: "Play Next", icon: ListStart, action: () => enqueue(tracks, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(tracks, false) }, radioItem(tracks, from), { item: "Separator" }, toPlaylist(tracks, but)] : []);
+// Its page on YouTube Music (an artist, an album or a playlist there), for Copy Link.
+const ytLink = (id: string) => (!id || isDeezer(id) ? undefined : /^(MPRE|UC)/.test(id) ? `https://music.youtube.com/browse/${id}` : `https://music.youtube.com/playlist?list=${id.replace(/^VL/, "")}`);
 // Play turns to Pause only on the list that started the queue, not on every list holding the song.
 // Shuffle is a switch, as in Spotify (Off, On, Smart), and each list has its own; with it on, Play starts on a random song.
 export const playList = (tracks: Track[], from?: string) => ((from ? useStore.getState().shuffles[from] : useStore.getState().shuffle) ? shufflePlay(tracks, from) : play(tracks, firstPlayable(tracks), from));
@@ -1162,7 +1156,7 @@ export function MixPage({ id }: { id: string }) {
       meta={<MadeFor tracks={tracks} />}
       tracks={tracks}
       from={from}
-      actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><SaveMade from={from} name={m.name} tracks={tracks} look={{ colour: m.colour }} /><MoreButton menu={() => popup([radioItem(tracks, from)])} /></>}
+      actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><SaveMade from={from} name={m.name} tracks={tracks} look={{ colour: m.colour }} /><MoreButton menu={() => popup(listItems(tracks, from))} /></>}
     >
       {tracks.length ? <TrackList tracks={tracks} from={from} numbered /> : <div className="grid place-items-center py-16"><Loader size={32} /></div>}
     </Record>
@@ -1329,8 +1323,7 @@ function Radios({ t }: { t: Taste }) {
   return <Shelf title="Radios" count={shown.length} big>{(grid) => <div className={grid}>{shown.map(([name, tracks, by], i) => <RadioCard key={name} name={name} colour={GENRE_FUN[i + 2]} tracks={tracks} by={by} />)}</div>}</Shelf>;
 }
 
-// The radios Home showed, by their queue key, for their pages. ponytail: kept for this run only; a radio page
-// opened after a restart says to open it from Home again.
+// The radios Home showed, by their queue key, for their pages. ponytail: kept for this run only, like the history that opens them.
 type RadioInfo = { name: string; colour: string; tracks: Track[]; by?: { name: string; id?: string } };
 const radios: Record<string, RadioInfo> = {};
 // Opens a radio's page (Home's own, if it showed one by that name).
@@ -1387,7 +1380,7 @@ export function RadioPage({ id }: { id: string }) {
   const r = radios[id], here = useStore((s) => s.source === id && s.index >= 0), queue = useStore((s) => s.queue), index = useStore((s) => s.index);
   const fresh = useAsync(() => (r && !here ? radioList(r.tracks) : Promise.resolve([])), [id, here]).data;
   const [query, setQuery] = useState(""), q = query.trim(), kept = useMade(id);
-  if (!r) return <p className="p-8 text-muted">Open this radio from Home again.</p>;
+  if (!r) return null;
   const tracks = here ? queue.slice(index) : fresh ?? [], trail = here ? queue.slice(0, index).reverse() : [], all = [...trail.slice().reverse(), ...tracks];
   const find = (list: Track[]) => (q ? list.filter((t) => matches(t, q)) : list), shown = find(tracks), played = find(trail);
   const who = [...new Map(r.tracks.flatMap((x) => x.artists.slice(0, 1)).map((a) => [a.name, a])).values()].slice(0, 3);
@@ -1406,7 +1399,7 @@ export function RadioPage({ id }: { id: string }) {
           <ShuffleButton from={id} icon={24} className={shuffleGhost} />
           <SaveMade from={id} name={r.name} tracks={all} look={{ colour: r.colour, by: r.by }} />
           <DownloadButton id={id} about={() => ({ title: r.name, thumb: all[0]?.thumb, collection: { title: r.name, by: [], meta: [], tracks: all } })} tracks={all} />
-          <MoreButton menu={() => popup([{ text: "Play Next", icon: ListStart, action: () => enqueue(tracks, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(tracks, false) }, { text: kept ? "Open Saved Playlist" : "Save as Playlist", icon: kept ? ListMusic : Plus, action: () => keepMade(id, r.name, all, { colour: r.colour, by: r.by }) }])} />
+          <MoreButton menu={() => popup([{ text: "Play Next", icon: ListStart, action: () => enqueue(tracks, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(tracks, false) }, { item: "Separator" }, toPlaylist(all), { text: kept ? "Open Saved Playlist" : "Save as Playlist", icon: kept ? ListMusic : Plus, action: () => keepMade(id, r.name, all, { colour: r.colour, by: r.by }) }])} />
         </>
       }
       tools={all.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Radio" />}
@@ -1773,7 +1766,7 @@ export function CollectionPage({ id }: { id: string }) {
             <Ring on={saved}>{saved ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
           </button>
           <DownloadButton id={from} about={() => (!saved && save(), { title: data.title, thumb: data.thumb, collection: data })} tracks={data.tracks} />
-          <MoreButton menu={() => popup([radioItem(shown, from), { text: "Play Next", icon: ListStart, action: () => enqueue(shown, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(shown, false) }])} />
+          <MoreButton menu={() => popup([...listItems(shown, from), saved ? { text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${data.title}” from Library?`, "Remove", save, "This will remove it from your Library.") } : { text: "Add to Library", icon: CirclePlus, action: save }, { item: "Separator" }, ...(data.by.length === 1 ? [{ text: `Go to ${data.by[0].name}`, icon: UserRound, action: () => goToArtist(data.by[0]) }] : data.by.length ? [{ text: "Go to Artist", icon: UserRound, items: data.by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []), ...(ytLink(id) ? [{ text: "Copy Link", icon: Link, action: () => copyLink(ytLink(id)!) }] : [])])} />
         </>
       }
       tools={data.tracks.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label={album ? "Search in Album" : "Search in Playlist"} />}
@@ -1938,7 +1931,7 @@ export function AddedPage() {
       meta={<MadeFor tracks={tracks} />}
       tracks={shown}
       from="added"
-      actions={<><ShuffleButton from="added" icon={24} className={shuffleGhost} /><MoreButton menu={() => popup([radioItem(shown, "added")])} /></>}
+      actions={<><ShuffleButton from="added" icon={24} className={shuffleGhost} /><MoreButton menu={() => popup(listItems(shown, "added"))} /></>}
       tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Recently Added" />}
     >
       {shown.length ? <TrackList tracks={shown} from="added" numbered /> : <p className="px-3 text-muted">{query.trim() ? "No songs match." : "Songs you like, put in a playlist or add from disk show up here."}</p>}
@@ -1965,7 +1958,7 @@ export function RecentPage() {
         <>
           <ShuffleButton from="recent" icon={24} className={shuffleGhost} />
           <DownloadButton id="recent" about={() => ({ title: "Recently Played", thumb: tracks[0]?.thumb })} tracks={tracks} />
-          <MoreButton menu={() => popup([radioItem(shown, "recent")])} />
+          <MoreButton menu={() => popup(listItems(shown, "recent"))} />
         </>
       }
       tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Recently Played" />}
@@ -2305,12 +2298,12 @@ export function PlaylistPage({ id }: { id: string }) {
     const q = query.trim();
     return q ? list.filter((r) => matches(r.t, q)) : list;
   }, [tracks, sort, query]);
-  if (id !== "liked" && !playlist) return <p className="px-8 pt-20 text-muted">This playlist was deleted.</p>;
+  if (id !== "liked" && !playlist) return null; // never shown: a deleted playlist leaves the history (store.ts)
   const from = playlist ? libraryKey("playlist", id) : "liked";
   const shown = rows.map((r) => r.t);
   const more = () =>
-    popup(!playlist ? [radioItem(shown, from), { item: "Separator" as const }, { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) }, { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: newPlaylist(sorted(tracks, sort).map((r) => r.t), undefined, "Liked Songs Copy") }) }] : [
-      radioItem(shown, from),
+    popup(!playlist ? [...listItems(shown, from), { item: "Separator" as const }, { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) }, { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: newPlaylist(sorted(tracks, sort).map((r) => r.t), undefined, "Liked Songs Copy") }) }] : [
+      ...listItems(shown, from, id),
       { item: "Separator" as const },
       { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) },
       // A saved mix or radio is Mixtape's: its cover and name stay; Duplicate makes one of your own.
@@ -2462,7 +2455,7 @@ export function SharedPage({ id }: { id: string }) {
         <>
           <ShuffleButton icon={24} className={shuffleGhost} />
           <SaveCopy p={p} kept={kept} saved={{ at, by: data.owner }} />
-          <MoreButton menu={() => popup([radioItem(shown), { text: "Copy Link", icon: Link, action: () => copyLink(sharedLink(id)) }])} />
+          <MoreButton menu={() => popup([...listItems(shown), { item: "Separator" }, { text: "Copy Link", icon: Link, action: () => copyLink(sharedLink(id)) }])} />
         </>
       }
       tools={p.tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Playlist" />}
@@ -2581,7 +2574,7 @@ export function FolderPage({ id }: { id: string }) {
   const playlists = useLibrary((s) => s.playlists);
   const view = useSettings((s) => s.libraryView);
   const items = useMemo(() => playlists.flatMap((p, i): Item[] => (p.folder === id ? [{ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist · ${count(p.tracks.length)}`, at: p.at ?? i, creator: "" }] : [])), [playlists, id]);
-  if (!folder) return <p className="px-8 pt-20 text-muted">This folder was deleted.</p>;
+  if (!folder) return null; // never shown: a deleted folder leaves the history (store.ts)
   const tracks = playlists.filter((p) => p.folder === id).flatMap((p) => p.tracks);
   const key = libraryKey("folder", id);
   return (
@@ -2595,7 +2588,7 @@ export function FolderPage({ id }: { id: string }) {
       actions={
         <>
           <ShuffleButton from={key} icon={24} className={shuffleGhost} />
-          <MoreButton menu={() => popup([radioItem(tracks, key), { item: "Separator" }, { text: useLibrary.getState().pinned.includes(key) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(key) ? PinOff : Pin, action: () => togglePin(key) }, { text: "New Playlist in Folder", icon: Plus, action: () => open({ name: "playlist", id: newPlaylist([], id) }) }, { item: "Separator" }, { text: "Delete Folder", icon: Trash2, action: () => warn(`Delete “${folder.name}”?`, "Delete", () => (back(), deleteFolder(id)), "Its playlists stay in your library.") }])} />
+          <MoreButton menu={() => popup([...listItems(tracks, key), { item: "Separator" }, { text: useLibrary.getState().pinned.includes(key) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(key) ? PinOff : Pin, action: () => togglePin(key) }, { text: "New Playlist in Folder", icon: Plus, action: () => open({ name: "playlist", id: newPlaylist([], id) }) }, { item: "Separator" }, { text: "Delete Folder", icon: Trash2, action: () => warn(`Delete “${folder.name}”?`, "Delete", () => (back(), deleteFolder(id)), "Its playlists stay in your library.") }])} />
         </>
       }
     >
@@ -3045,7 +3038,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
             <button onClick={() => tuneIn(data.name, data.songs, me)} disabled={!data.songs.length} aria-label="Artist Radio" title="Artist Radio" className={ghost}>
               <Radio size={24} />
             </button>
-            <MoreButton menu={() => popup([...(followed ? [{ text: useLibrary.getState().pinned.includes(from) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(from) ? PinOff : Pin, action: () => togglePin(from) }] : []), { text: blocked ? "Allow This Artist" : "Don’t Play This Artist", icon: blocked ? CircleCheck : Ban, action: () => toggleBlock(blocked ?? me) }])} />
+            <MoreButton menu={() => popup([...(data.songs.length ? [{ text: "Play Next", icon: ListStart, action: () => enqueue(data.songs, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(data.songs, false) }, { text: "Go to Artist Radio", icon: Radio, action: () => tuneIn(data.name, data.songs, me) }, { item: "Separator" as const }] : []), { text: followed ? "Unfollow" : "Follow", icon: followed ? UserMinus : UserPlus, action: () => toggleFollow(followed ?? { ...me, thumb: data.banner }) }, ...(followed ? [{ text: useLibrary.getState().pinned.includes(from) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(from) ? PinOff : Pin, action: () => togglePin(from) }] : []), { text: blocked ? "Allow This Artist" : "Don’t Play This Artist", icon: blocked ? CircleCheck : Ban, action: () => toggleBlock(blocked ?? me) }, ...(ytLink(me.id) ? [{ item: "Separator" as const }, { text: "Copy Link", icon: Link, action: () => copyLink(ytLink(me.id)!) }] : [])])} />
           </div>
           {blocked && <p className="text-sm font-semibold text-muted">You won’t hear {data.name}: their songs are skipped and left out of radio.</p>}
         </div>
@@ -3189,7 +3182,7 @@ export function LikedByPage({ artist, thumb, old, saved }: { artist: string; thu
       meta={count(tracks.length)}
       tracks={tracks}
       from={from}
-      actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><MoreButton menu={() => popup([radioItem(tracks, from)])} /></>}
+      actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><MoreButton menu={() => popup(listItems(tracks, from))} /></>}
     >
       {tracks.length ? <TrackList tracks={tracks} from={from} numbered /> : <p className="px-3 text-muted">Songs by {artist} you like show up here.</p>}
     </Record>
@@ -3266,7 +3259,7 @@ export function GenrePage({ id }: { id: string }) {
               <button onClick={() => toggleGenre(id)} aria-pressed={saved} aria-label={saved ? "Remove from Library" : "Save to Library"} title={saved ? "Remove from Library" : "Save to Library"} className={ghost}>
                 <Ring on={saved}>{saved ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
               </button>
-              <MoreButton menu={() => popup([{ text: "Play Next", icon: ListStart, action: () => enqueue(songs, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(songs, false) }, radioItem(songs, from), saved ? { text: "Remove from Library", icon: CircleMinus, action: () => toggleGenre(id) } : { text: "Save to Library", icon: CirclePlus, action: () => toggleGenre(id) }])} />
+              <MoreButton menu={() => popup([...listItems(songs, from), saved ? { text: "Remove from Library", icon: CircleMinus, action: () => toggleGenre(id) } : { text: "Save to Library", icon: CirclePlus, action: () => toggleGenre(id) }])} />
             </div>
           )}
         </div>

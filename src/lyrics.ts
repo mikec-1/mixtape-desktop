@@ -786,13 +786,29 @@ useStore.subscribe((s, was) => {
   if (s.index !== was.index || s.queue !== was.queue) for (const t of [s.queue[s.index], s.queue[s.index + 1]]) if (t) fetchOnce(`lyrics:${heard(t)}`, () => stored(t));
 });
 
-// The mini player shows the line being sung (store.ts sends it along), unless Settings turned that off:
-// "" between lines, undefined when the song has no synced lyrics.
-setLyricLine(() => {
-  const { queue, index } = useStore.getState();
+// The mini player and menu bar player show it too (store.ts sends it along).
+setLyricLine(lyricPart);
+
+// The line being sung ("" between lines, undefined without synced lyrics, or with Settings' peek off). Where there's
+// room for only max letters (the menu bar, the mini player), a longer line shows in parts cut between words, each while
+// it's sung: by the words' own times where the source has them, else spread over the line by length.
+export function lyricPart(max = Infinity) {
+  const { queue, index } = useStore.getState(), now = audio.currentTime;
   const l = queue[index] && useSettings.getState().lyricsPeek ? lyricsNow(queue[index]) : undefined;
-  return l?.synced ? (l.lines[lineAt(l.lines, audio.currentTime)]?.text ?? "") : undefined;
-});
+  if (!l?.synced) return undefined;
+  const i = lineAt(l.lines, now), line = l.lines[i], text = line?.text ?? "";
+  if (text.length <= max) return text;
+  const size = text.length / Math.ceil(text.length / max), parts = [""];
+  for (const w of text.split(/\s+/)) {
+    const p = parts.at(-1)!;
+    if (p && (p.length + 1 + w.length > max || p.length >= size)) parts.push(w);
+    else parts[parts.length - 1] = p ? `${p} ${w}` : w;
+  }
+  const end = line.end ?? l.lines[i + 1]?.time ?? line.time + 4;
+  const sung = line.words?.length ? line.words.filter((w) => w.time <= now).reduce((n, w) => n + w.text.length, 0) : ((now - line.time) / Math.max(end - line.time, 0.1)) * text.length;
+  let at = 0;
+  return parts.find((p) => (at += p.length + 1) > sung) ?? parts.at(-1)!;
+}
 
 const lineAt = (lines: Line[], now: number) => {
   let i = -1;

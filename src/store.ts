@@ -1325,14 +1325,14 @@ if (restored) setMediaSession(restored), setAccent(art(restored.thumb, 64));
 // The mini player (mini.tsx) and the menu bar player (bar.tsx) are windows of their own with no audio:
 // this window sends them what's playing and runs the buttons they press (remote).
 // line is the lyric being sung ("" between lines) when the song has synced lyrics (lyrics.ts sets lyricLine).
-export type MiniState = ReturnType<typeof read> & { track?: Track; loading: boolean; accent: string; line?: string; liked: boolean; index: number; next: Track[] } & Pick<State, "shuffle" | "repeat" | "sleep">;
-let lyricLine: () => string | undefined = () => undefined;
+export type MiniState = ReturnType<typeof read> & { track?: Track; loading: boolean; accent: string; line?: string; part?: string; calm: boolean; liked: boolean; index: number; next: Track[] } & Pick<State, "shuffle" | "repeat" | "sleep">;
+let lyricLine: (max?: number) => string | undefined = () => undefined;
+let miniFit = Infinity; // letters the mini player has room for (its fit), so it gets the line in parts that fit
 export const setLyricLine = (fn: typeof lyricLine) => void (lyricLine = fn);
-export const lyricNow = () => lyricLine();
 const share = () => {
   const { queue, index, loading, shuffle, repeat, sleep } = get();
   const t = queue[index];
-  const state: MiniState = { ...snapshot, track: t, loading, accent: document.documentElement.style.getPropertyValue("--accent-raw"), line: lyricLine(), liked: !!t && !!likedAs(t), index, next: queue.slice(index + 1, index + 6), shuffle, repeat, sleep };
+  const state: MiniState = { ...snapshot, track: t, loading, accent: document.documentElement.style.getPropertyValue("--accent-raw"), line: lyricLine(), part: lyricLine(miniFit), calm: calm(), liked: !!t && !!likedAs(t), index, next: queue.slice(index + 1, index + 6), shuffle, repeat, sleep };
   for (const to of ["mini", "bar"]) void emitTo(to, "player", state);
 };
 const main = () => void WebviewWindow.getByLabel("main").then((w) => w?.show().then(() => w.setFocus()));
@@ -1355,6 +1355,7 @@ const remote = {
   play: ({ t, soon }: { t: Track; soon?: boolean }) => (soon ? enqueue([t], true) : startRadio(t)),
   // To a page of the app (the song's album or artist), or just the window.
   show: (view?: View) => (main(), view && open(view)),
+  fit: (n: number) => ((miniFit = n), share()),
   sheet: (sheet: "playing" | "lyrics") => (main(), set({ sheet })),
   quit: () => void WebviewWindow.getByLabel("main").then((w) => w?.destroy()), // lib.rs exits once main is gone
 };
@@ -1365,12 +1366,16 @@ if ("__TAURI_INTERNALS__" in window) {
   useLibrary.subscribe(share);
   void listen<Remote>("remote", ({ payload: [c, arg] }) => (remote[c] as (a?: unknown) => unknown)(arg));
 }
-// The same sizes as mini.tsx (which only imports types from here, so it never builds a second player).
+// The same sizes as mini.tsx (which only imports types from here, so it never builds a second player), or the size you dragged it to.
 const miniSize = { more: [380, 140], minimal: [320, 64] } as const;
 export async function toggleMini() {
   const mini = await WebviewWindow.getByLabel("mini");
+  useSettings.subscribe(share), onSysCalm(share); // Reduce Motion reaches the other windows too
   if (mini) return mini.close();
   // Borderless and transparent: mini.tsx draws the rounded card and its own close button, at the size it was left (Minimal or More).
-  const [width, height] = miniSize[localStorage.miniLook === "minimal" ? "minimal" : "more"];
-  new WebviewWindow("mini", { title: "Mixtape", width, height, resizable: false, alwaysOnTop: true, visibleOnAllWorkspaces: true, decorations: false, transparent: true, shadow: true });
+  const look = localStorage.miniLook === "minimal" ? "minimal" : "more", { min, max } = miniLimits[look];
+  let [width, height]: readonly number[] = miniSize[look];
+  try { [width, height] = JSON.parse(localStorage[`mini-${look}`]) ?? [width, height]; } catch { /* the usual size */ }
+  new WebviewWindow("mini", { title: "Mixtape", width, height, minWidth: min[0], minHeight: min[1], maxWidth: max[0], maxHeight: max[1], resizable: true, alwaysOnTop: true, visibleOnAllWorkspaces: true, decorations: false, transparent: true, shadow: true });
+const miniLimits = { more: { min: [300, 120], max: [720, 260] }, minimal: { min: [240, 56], max: [640, 96] } } as const;
 }

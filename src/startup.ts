@@ -7,7 +7,8 @@ import { TrayIcon } from "@tauri-apps/api/tray";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow, monitorFromPoint, PhysicalPosition, type PhysicalSize } from "@tauri-apps/api/window";
 import { useAccount } from "./account";
-import { audio, cycleRepeat, fillUpNext, lyricNow, next, prev, follower, LOGO, subscribeAudio, toggle, likedAs, toggleLike, toggleMini, toggleShuffle, useLibrary, useSettings, useStore } from "./store";
+import { lyricPart } from "./lyrics";
+import { audio, cycleRepeat, onSysCalm, fillUpNext, next, prev, follower, calm, LOGO, subscribeAudio, toggle, likedAs, toggleLike, toggleMini, toggleShuffle, useLibrary, useSettings, useStore } from "./store";
 
 // Settings → Startup, for the main window. Opened at login the window starts hidden (lib.rs), and shows
 // unless you'd rather it stayed in the background. Close to Tray hides the window on close, and keeps
@@ -59,8 +60,8 @@ function menu({ t, liked, shuffle, repeat, paused }: ReturnType<typeof now>) {
 }
 
 // While something plays, the logo's six bars in the menu bar move with the music (bass on the left, treble
-// on the right), rising out of the logo when it starts and settling back into it on a pause, or hold still
-// with Reduce Motion. Drawn where the logo's are (icons/tray.png), black on clear: a template image the menu bar colours.
+// on the right), rising out of the logo when it starts and settling back into it on a pause, or holding still
+// with Reduce Motion (Settings → Appearance). Drawn where the logo's are (icons/tray.png), black on clear: a template image the menu bar colours.
 const draw = (levels: number[]) => {
   const c = new OffscreenCanvas(44, 44), g = c.getContext("2d")!;
   levels.forEach((v, i) => {
@@ -74,7 +75,9 @@ const draw = (levels: number[]) => {
 function title() {
   const { queue, index } = useStore.getState(), t = queue[index], mode = useSettings.getState().menuBar;
   if (!isMac || !t || (mode !== "song" && mode !== "lyrics")) return "";
-  const text = (mode === "lyrics" && lyricNow()) || `${t.title} · ${t.artists.map((a) => a.name).join(", ")}`;
+  const line = mode === "lyrics" && lyricPart(34); // a long line comes in parts as it's sung, never cut off
+  if (line) return line;
+  const text = `${t.title} · ${t.artists.map((a) => a.name).join(", ")}`;
   return text.length > 36 ? `${text.slice(0, 35).trimEnd()}…` : text;
 }
 
@@ -137,15 +140,15 @@ async function makeTray(player: boolean) {
     else if (!nap && !napping) nap = setTimeout(() => ((napping = true), (nap = undefined), (state = { ...state, key: "" }), update()), 5 * 60_000);
     const text = napping ? "" : title();
     if (text !== said) void made.setTitle((said = text) && ` ${text}`);
-    // Bars while playing, settling into the logo when not; still with Reduce Motion, like the playing bars in lists.
-    moving = isMac && !state.paused && !useSettings.getState().reduceMotion && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Bars while playing, settling into the logo when not or with Reduce Motion, like the playing bars in lists.
+    moving = isMac && !state.paused && !calm();
     if (moving && !dance) dance = setInterval(beat, 1000 / 30);
     if (state.key === was.key) return;
     void menu(state).then(async (m) => (await made.setMenu(m), void shown.close(), (shown = m)));
     void made.setTooltip(state.t ? `${state.t.title} · ${state.t.artists.map((a) => a.name).join(", ")}` : "Mixtape");
   };
   update();
-  const offs = [useStore.subscribe(update), useLibrary.subscribe(update), useSettings.subscribe(update), subscribeAudio(update)];
+  const offs = [useStore.subscribe(update), useLibrary.subscribe(update), useSettings.subscribe(update), subscribeAudio(update), onSysCalm(update)];
   stop = () => (offs.forEach((off) => off()), hold(), clearTimeout(nap), void offBlur?.then((off) => off()), void bar?.close(), (bar = undefined));
   return made;
 }

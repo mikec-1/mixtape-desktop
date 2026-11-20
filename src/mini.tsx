@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
-import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { getCurrentWindow, LogicalSize, PhysicalSize } from "@tauri-apps/api/window";
 import { Maximize2, Minimize2, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import type { MiniState, Remote } from "./store";
 import { art } from "./yt";
@@ -18,13 +18,17 @@ root.style.background = document.body.style.background = "transparent";
 const win = getCurrentWindow();
 void invoke("float");
 // Minimal or More, picked with the button by the close button and kept for next time; store.ts toggleMini opens it at that size.
+// Its edges and corners drag it bigger or smaller, within limits (the same as store.ts's), and each look keeps the size you left it.
 const sizes = { more: [380, 140], minimal: [320, 64] } as const;
+const limits = { more: { min: [300, 120], max: [720, 260] }, minimal: { min: [240, 56], max: [640, 96] } } as const;
+const saved = (look: keyof typeof sizes): readonly number[] => { try { return JSON.parse(localStorage[`mini-${look}`]) ?? sizes[look]; } catch { return sizes[look]; } };
+const fill = (v: number, max: number) => ({ "--p": `${(v / max) * 100 || 0}%` }) as CSSProperties;
 const fmt = (s = NaN) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "–:––");
 
 export default function Mini() {
   const [s, setS] = useState<MiniState>();
   useEffect(() => {
-    const off = listen<MiniState>("player", (e) => setS(e.payload));
+    const off = listen<MiniState>("player", (e) => (setS(e.payload), (document.documentElement.dataset.motion = e.payload.calm ? "reduce" : ""))) /* Reduce Motion, as the main window has it (index.css) */;
     send("ready");
     return () => void off.then((f) => f());
   }, []);
@@ -33,11 +37,44 @@ export default function Mini() {
   }, [s?.accent]);
   const [look, setLook] = useState<keyof typeof sizes>(localStorage.miniLook === "minimal" ? "minimal" : "more");
   const flip = () => {
-    const next = look === "more" ? "minimal" : "more";
+    const next = look === "more" ? "minimal" : "more", { min, max } = limits[next], [w, h] = saved(next);
     localStorage.miniLook = next;
     setLook(next);
-    void win.setSize(new LogicalSize(sizes[next][0], sizes[next][1]));
+    // Limits wide enough for both while it changes, so neither look's size is clamped by the other's.
+    void win.setMinSize(new LogicalSize(Math.min(min[0], limits[look].min[0]), Math.min(min[1], limits[look].min[1])))
+      .then(() => win.setMaxSize(new LogicalSize(Math.max(max[0], limits[look].max[0]), Math.max(max[1], limits[look].max[1]))))
+      .then(() => win.setSize(new LogicalSize(w, h)))
+      .then(() => win.setMinSize(new LogicalSize(min[0], min[1]))).then(() => win.setMaxSize(new LogicalSize(max[0], max[1])));
   };
+  // The size you drag it to, kept for this look.
+  useEffect(() => {
+    const off = win.onResized(({ payload }: { payload: PhysicalSize }) => void win.scaleFactor().then((k) => (localStorage[`mini-${look}`] = JSON.stringify([Math.round(payload.width / k), Math.round(payload.height / k)]))));
+    return () => void off.then((f) => f());
+  }, [look]);
+  // How many letters of the line being sung fit, so a long one comes in parts as it's sung (lyrics.ts lyricPart).
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => send("fit", Math.max(12, Math.floor(el.clientWidth / 7.4))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [look]);
+  // Dragging or clicking along the bar, or ← and →, move through the song; space plays and pauses.
+  const [seeking, setSeeking] = useState<number>();
+  const time = seeking ?? s?.time ?? 0;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement && e.target.type === "range") return; // the bar takes its own arrows
+      if (e.key === " ") e.preventDefault(), send("toggle");
+      else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && s?.duration) e.preventDefault(), send("seek", Math.min(s.duration, Math.max(0, s.time + (e.key === "ArrowLeft" ? -5 : 5))));
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [s?.time, s?.duration]);
+  const scrub = (className: string) => (
+    <input type="range" aria-label="Seek" min={0} max={s?.duration || 0} step={0.1} value={time} disabled={!s?.duration} onChange={(e) => (setSeeking(+e.target.value), send("seek", +e.target.value))} onPointerUp={() => setSeeking(undefined)} style={fill(time, s?.duration ?? 0)} className={className} />
+  );
   const t = s?.track;
   const playing = s?.paused === false;
   const side = "press grid size-9 place-items-center rounded-full text-ink/75 hover:text-ink";
@@ -47,17 +84,16 @@ export default function Mini() {
       {s?.loading ? <span aria-label="Loading" className="dots"><i /><i /><i /></span> : playing ? <Pause size={17} className="fill-current" /> : <Play size={17} className="ml-0.5 fill-current" />}
     </button>
   );
-  const progress = s?.duration ? (s.time / s.duration) * 100 : 0;
   const words = (
-    <>
+    <div ref={box} data-tauri-drag-region className="min-w-0">
       <div data-tauri-drag-region className="truncate text-[15px] leading-tight font-bold">{t?.title ?? "Nothing playing"}</div>
       {/* The line being sung, in place of the artist, when the song has synced lyrics. */}
       {s?.line ? (
-        <div key={s.line} data-tauri-drag-region className="animate-enter truncate text-[13px] font-semibold text-accent">{s.line}</div>
+        <div key={s.part} data-tauri-drag-region className="animate-enter truncate text-[13px] font-semibold text-accent">{s.part || s.line}</div>
       ) : (
         <div data-tauri-drag-region className="truncate text-[13px] text-muted">{t ? t.artists.map((a) => a.name).join(", ") : "Pick something in Mixtape"}</div>
       )}
-    </>
+    </div>
   );
   return (
     <div
@@ -73,11 +109,12 @@ export default function Mini() {
           <div data-tauri-drag-region className="min-w-0 flex-1">{words}</div>
           {play}
           <button onClick={() => send("next")} aria-label="Next" className={side}><SkipForward size={18} className="fill-current" /></button>
-          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-ink/10"><div className="h-full bg-accent" style={{ width: `${progress}%` }} /></div>
+          {scrub("absolute inset-x-0 -bottom-[6.5px] w-full")}
         </div>
       ) : (
       <div data-tauri-drag-region className="flex min-w-0 flex-1 flex-col justify-between py-3 pr-4 pl-4">
-        <div data-tauri-drag-region className="min-w-0 pr-5">
+        {/* Clear of the buttons in the corner. */}
+        <div data-tauri-drag-region className="min-w-0 pr-12">
           {words}
         </div>
         <div className="flex items-center justify-center gap-3">
@@ -86,10 +123,8 @@ export default function Mini() {
           <button onClick={() => send("next")} aria-label="Next" className={side}><SkipForward size={18} className="fill-current" /></button>
         </div>
         <div className="flex items-center gap-2 text-[11px] text-muted tabular-nums">
-          <span className="w-7 text-right">{fmt(s?.time)}</span>
-          <div className="h-[3px] flex-1 overflow-hidden rounded-full bg-ink/15">
-            <div className="h-full rounded-full bg-accent" style={{ width: `${progress}%` }} />
-          </div>
+          <span className="w-7 text-right">{fmt(time)}</span>
+          {scrub("min-w-0 flex-1")}
           <span className="w-7">{fmt(s?.duration)}</span>
         </div>
       </div>

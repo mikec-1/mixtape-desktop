@@ -26,6 +26,8 @@ type State = {
   stack: View[];
   ahead: View[]; // what Back left, for Forward
   tabs: Partial<Record<Root, { stack: View[]; ahead: View[] }>>; // the other sidebar tabs' pages, as you left them
+  trail?: Root[]; // the tabs you came from, so Back goes back to one as a browser would, once this tab's pages run out
+  next?: Root[]; // the tabs Back left, for Forward
   sheet?: "playing" | "lyrics"; // the full-screen sheet over everything but the player bar: Now Playing, or just the lyrics
   dialog?: Dialog;
   pane?: string; // the Settings pane showing
@@ -80,17 +82,22 @@ export const useStore = create<State>()(
 const { setState: set, getState: get } = useStore;
 
 export const open = (view: View) => {
-  set((s) => ({ stack: [...s.stack, view], ahead: [], sheet: undefined }));
+  set((s) => ({ stack: [...s.stack, view], ahead: [], next: [], sheet: undefined }));
 };
 // The library key of a page's subject (libraryKey), if it can be in your library.
-export const back = () => set((s) => (s.stack.length > 1 ? { stack: s.stack.slice(0, -1), ahead: [s.stack.at(-1)!, ...s.ahead] } : s));
-export const forward = () => set((s) => (s.ahead.length ? { stack: [...s.stack, s.ahead[0]], ahead: s.ahead.slice(1) } : s));
-// A sidebar tab comes back as you left it (a search's artist page stays open); going to the tab you're on, or
-// top, takes it back to its start, keeping what you'd searched for.
-export const go = (name: Root, top = false) => set((s) => {
+// Back and Forward work as in a browser: through this tab's pages first, then to the tab you came from (as you left it) and on.
+export const back = () => set((s) => (s.stack.length > 1 ? { stack: s.stack.slice(0, -1), ahead: [s.stack.at(-1)!, ...s.ahead] } : s.trail?.length ? { ...to(s, s.trail.at(-1)!), trail: s.trail.slice(0, -1), next: [s.stack[0].name as Root, ...(s.next ?? [])] } : s));
+export const forward = () => set((s) => (s.ahead.length ? { stack: [...s.stack, s.ahead[0]], ahead: s.ahead.slice(1) } : s.next?.length ? { ...to(s, s.next[0]), trail: [...(s.trail ?? []), s.stack[0].name as Root], next: s.next.slice(1) } : s));
+export const canBack = (s: State) => s.stack.length > 1 || !!s.trail?.length;
+export const canForward = (s: State) => s.ahead.length > 0 || !!s.next?.length;
+// Switches to a tab as you left it, or at its start.
+const to = (s: State, name: Root, top = false) => {
   const now = s.stack[0].name as Root, was = now === name || top ? undefined : s.tabs[name];
   return { tabs: { ...s.tabs, [now]: { stack: s.stack, ahead: s.ahead }, [name]: undefined }, stack: was?.stack ?? [{ name }], ahead: was?.ahead ?? [], sheet: undefined };
-});
+};
+// A sidebar tab comes back as you left it (a search's artist page stays open); going to the tab you're on, or
+// top, takes it back to its start, keeping what you'd searched for.
+export const go = (name: Root, top = false) => set((s) => ({ ...to(s, name, top), ...(s.stack[0].name !== name && { trail: [...(s.trail ?? []), s.stack[0].name as Root], next: [] }) }));
 // The Library at its start, filtered and ordered (the sidebar's Albums, Artists and Recently Added, and Home's doors).
 export const showLibrary = (libraryFilter?: "albums" | "artists" | "playlists", librarySort?: "added") => (useSettings.setState({ libraryFilter, ...(librarySort && { librarySort }) }), go("library", true));
 // Opens that sheet, or closes it if it's the one showing.

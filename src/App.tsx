@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { useOffline } from "./offline";
-import { ROOTS, audio, back, forward, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
+import { ROOTS, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, recording, searchTab } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
@@ -80,7 +80,7 @@ export default function App() {
     }, () => {});
     return () => clearTimeout(t);
   }, [locked]);
-  const stack = useStore((s) => s.stack), ahead = useStore((s) => s.ahead.length);
+  const stack = useStore((s) => s.stack), backable = useStore(canBack), forwardable = useStore(canForward);
   const tabs = useStore((s) => s.tabs);
   const covered = useStore((s) => !!s.sheet || !!s.dialog); // the sheet or a dialog is over the page
   const root = stack[0].name;
@@ -170,7 +170,7 @@ export default function App() {
           )))}
           {/* Back and Forward at the top left and your picture at the top right, as Spotify's: always there, over every page. */}
           <div data-nav className="pointer-events-none absolute inset-x-4 top-4 z-30 flex items-center gap-2 [&>*]:pointer-events-auto">
-            {([[back, stack.length > 1, ChevronLeft, "Back"], [forward, ahead > 0, ChevronRight, "Forward"]] as const).map(([go, can, Icon, label]) => (
+            {([[back, backable, ChevronLeft, "Back"], [forward, forwardable, ChevronRight, "Forward"]] as const).map(([go, can, Icon, label]) => (
               <button key={label} onClick={go} disabled={!can} aria-label={label} title={label} className="press grid size-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition-[background-color,opacity] hover:bg-black/75 disabled:opacity-40 disabled:hover:bg-black/60">
                 <Icon size={20} strokeWidth={2.4} className={label === "Back" ? "-ml-0.5" : "ml-0.5"} />
               </button>

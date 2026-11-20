@@ -244,7 +244,7 @@ function start(user: User, was: Account["user"]) {
   // Signing in to the app opens on Home, wherever you were before. Not coming back signed in at launch, nor when
   // a shared link is waiting behind the sign-in: that's what you came for. The website keeps the page you were on.
   const link = /^(shared|profile)$/.test(useStore.getState().stack.at(-1)?.name ?? "");
-  if (was?.id !== user.id && inApp && !link) useStore.setState({ stack: [{ name: "home" }], ahead: [], tabs: {}, sheet: undefined, pane: undefined });
+  if (was?.id !== user.id && inApp && !link) useStore.setState({ stack: [{ name: "home" }], ahead: [], tabs: {}, trail: [], next: [], sheet: undefined, pane: undefined });
   // What's here belongs to whoever last signed in on this computer: signing out clears it, but a session that
   // ran out doesn't. Another account starts empty (wipe) and gets only its own; the old one's is still in that
   // account. A library from before any account goes up into the first one.

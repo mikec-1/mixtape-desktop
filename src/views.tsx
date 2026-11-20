@@ -536,7 +536,7 @@ const title = (text?: string) => `${TITLE} ${titleSize(text)}`;
 
 // Every album and playlist page (index.css .rec): the record on the left (cover, name, who, what, the controls),
 // the songs on the right. Albums and YouTube Music playlists pass glow for a wash of the cover's colours.
-// Once the name scrolls away, a glass bar with Play and the name slides down. tools: search and order, over the songs.
+// Once the big Play scrolls away (so there is only ever one on screen), a glass bar with Play and the name slides down. tools: search and order, over the songs.
 function Record({ cover, glow, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
   const head = useRef<HTMLDivElement>(null);
   const width = useSettings((s) => s.coverWidth);
@@ -552,7 +552,7 @@ function Record({ cover, glow, name, title, who, about, meta, tracks, from, acti
         <aside className="rec-side">
           <div className="rec-cover">{cover}</div>
           <div className="grid min-w-0 gap-2.5">
-            <div ref={head}>{title}</div>
+            <div>{title}</div>
             {/* What's under the name is in the Mac's own type, as in the library's cards. */}
             <div className="sys grid gap-2.5 [&_p]:text-[14px]">
               {about}
@@ -560,7 +560,7 @@ function Record({ cover, glow, name, title, who, about, meta, tracks, from, acti
               <p className="text-muted tabular-nums">{meta}</p>
             </div>
           </div>
-          <div className="rec-act">
+          <div ref={head} className="rec-act">
             <PlayButton tracks={tracks} from={from} />
             {actions}
           </div>
@@ -593,19 +593,27 @@ function Record({ cover, glow, name, title, who, about, meta, tracks, from, acti
   );
 }
 
-// The glass bar along the top of a record or artist: Play and the name, once the page's own name scrolls under it.
+// The glass bar along the top of a record or artist: Play and the name, once the page's own name scrolls under it. It sits on
+// the page card rather than in the scrolling page, so in Liquid Glass the page can fade out under it (index.css); only while its page shows.
 function GlassBar({ watch, name, tracks, from }: { watch: RefObject<HTMLElement | null>; name: string; tracks: Track[]; from?: string }) {
-  const [stuck, setStuck] = useState(false);
+  const [stuck, setStuck] = useState(false), [main, setMain] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 80), { root: watch.current!.closest(".overflow-y-auto"), rootMargin: "-64px 0px 0px 0px" });
+    const page = watch.current!.closest<HTMLElement>(".overflow-y-auto")!, shown = () => setMain(page.hidden ? null : page.closest("main"));
+    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 80), { root: page, rootMargin: "-64px 0px 0px 0px" });
+    const mo = new MutationObserver(shown);
     io.observe(watch.current!);
-    return () => io.disconnect();
+    mo.observe(page, { attributes: true, attributeFilter: ["hidden"] });
+    shown();
+    return () => (io.disconnect(), mo.disconnect());
   }, []);
-  return (
+  // Tells the card a bar is up, so the page fades out under it (index.css; WebKit wouldn't match a :has() for it).
+  useEffect(() => { main?.toggleAttribute("data-bar", stuck); return () => main?.removeAttribute("data-bar"); }, [main, stuck]);
+  return main && createPortal(
     <div data-tauri-drag-region className={`rec-top ${stuck ? "on" : ""}`}>
       <PlayButton tracks={tracks} from={from} small />
       <b className="min-w-0 truncate text-[17px] font-bold tracking-[-0.015em]">{name}</b>
-    </div>
+    </div>,
+    main,
   );
 }
 
@@ -2961,7 +2969,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const data = shown && now ? { ...shown, name: now } : shown;
   const [all, setAll] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const head = useRef<HTMLHeadingElement>(null);
+  const head = useRef<HTMLHeadingElement>(null), act = useRef<HTMLDivElement>(null);
   // A name whose longest word won't fit its column shrinks until it does, rather than breaking mid-word.
   useEffect(() => {
     const h = head.current, text = h?.firstChild;
@@ -3002,7 +3010,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   return (
     // The bar sits outside the page-tall box, or it would stop sticking once that box scrolls away.
     <>
-    <GlassBar watch={head} name={data.name} tracks={data.songs} from={from} />
+    <GlassBar watch={act} name={data.name} tracks={data.songs} from={from} />
     {/* As tall as the page, so the header can be too; the rest runs on below it. */}
     <div className="relative h-full animate-enter">
       {/* The banner fills the top; the name and buttons sit at its foot, Popular Songs on glass beside them (above them in a narrow window). */}
@@ -3028,7 +3036,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1">
+          <div ref={act} className="flex items-center gap-1">
             <PlayButton tracks={data.songs} from={from} />
             <button onClick={() => toggleFollow(followed ?? { ...me, thumb: data.banner })} aria-pressed={!!followed} className="press flex h-10 items-center gap-2 px-2 text-[13px] font-semibold whitespace-nowrap text-ink/80 transition-colors hover:text-ink">
               {followed ? <UserCheck size={24} /> : <UserPlus size={24} />} {followed ? "Following" : "Follow"}
@@ -6449,7 +6457,7 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
   const now = useRef(tracks);
   now.current = tracks;
   useLayoutEffect(() => {
-    const page = list.current?.closest<HTMLElement>("main > div, [data-scroller]");
+    const page = list.current?.closest<HTMLElement>("[data-pages] > div, [data-scroller]");
     if (!page) return setShown([0, Infinity]);
     const update = () => {
       rowH.current = list.current?.querySelector("li")?.getBoundingClientRect().height || rowH.current;
@@ -6468,7 +6476,7 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
   }, []);
   // Row i brought into view, drawn or not.
   const reveal = (i: number) => {
-    const page = list.current?.closest<HTMLElement>("main > div, [data-scroller]"), o = list.current?.getBoundingClientRect();
+    const page = list.current?.closest<HTMLElement>("[data-pages] > div, [data-scroller]"), o = list.current?.getBoundingClientRect();
     if (!page || !o) return;
     const p = page.getBoundingClientRect(), top = o.top + i * rowH.current - p.top;
     page.scrollTop += top < 0 ? top : Math.max(0, top + rowH.current - p.height);
@@ -6488,7 +6496,7 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
       if (row && list.current?.contains(row)) setSel(run(anchor.current, (lead.current = +row.dataset.i!)));
     };
     const away = (e: PointerEvent) => {
-      const t = e.target as Element, page = list.current?.closest<HTMLElement>("main > div, [data-scroller]");
+      const t = e.target as Element, page = list.current?.closest<HTMLElement>("[data-pages] > div, [data-scroller]");
       if (list.current?.contains(t) || t.closest?.("[role=menu]")) return;
       // Empty space on this list's page, level with it or below it (and below no later list): a box.
       const empty = e.button === 0 && page?.contains(t) && !t.closest("button, a, input, textarea, select, li, [role=separator]") && [...page.querySelectorAll("ol[data-rows]")].filter((o) => o.getBoundingClientRect().top <= e.clientY).pop() === list.current;

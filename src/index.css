@@ -124,14 +124,20 @@ html.mac.glass.liquid {
   }
   /* Back and Forward: dark glass with a white glyph, readable over cream pages and artist photos alike. */
   & [data-nav] > button { background: rgb(20 20 24 / 0.32); &:hover:not(:disabled) { background: rgb(20 20 24 / 0.45); } }
-  /* Apple's scroll edge: the page softens under the floating Back and Forward, instead of a hard line. */
-  & main > [data-tauri-drag-region] { backdrop-filter: blur(6px); mask-image: linear-gradient(black 40%, transparent); }
+  /* Apple's scroll edge: the page softens under the floating Back and Forward, instead of a hard line. A deeper veil, not a blur:
+     in this see-through window a blur samples the app behind, and flickers each time that app redraws. */
+  & main > [data-tauri-drag-region]:not(.rec-top) { background: linear-gradient(light-dark(rgb(255 255 255 / 0.4), rgb(0 0 0 / 0.35)) 40%, transparent); }
   /* The content card is glass too, with a light veil so lists and lyrics stay readable over the wallpaper: drawn natively with the backing (#gaps' color). */
   & main { background: transparent; }
+  /* A page's slim bar (.rec-top) is the card's own glass and veil: a blur here would only sample the app behind (and flicker),
+     so the page fades out under the bar instead, and the scroll edge steps aside. */
+  & .rec-top { background: none; backdrop-filter: none; box-shadow: none; }
+  & main[data-bar] > [data-tauri-drag-region]:not(.rec-top) { background: none; }
+  & main[data-bar] > [data-pages] { mask-image: linear-gradient(transparent 64px, black 96px); }
   /* The sidebar and queue get a hairline edge, so they read apart from the gaps even over a dark window or wallpaper. */
   & :is([data-liquid="0"], [data-liquid="1"]) { box-shadow: inset 0 0 0 1px var(--glass-edge); }
   /* While something is dragged or a sidebar resized, the page's blurs stop: each frame would blur again what's under them. The native panes keep theirs. */
-  &:is(.dragging, .resizing) :is(.glass, [data-nav] > button, main > [data-tauri-drag-region]) { -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; }
+  &:is(.dragging, .resizing) :is(.glass, [data-nav] > button) { -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; }
 }
 /* The window itself is clear, so the gaps get a solid backing in this colour, drawn natively around the panes (lib.rs) so it moves with them on the same frame. */
 #gaps { display: none; background: light-dark(rgb(232 232 236), rgb(18 18 20)); color: light-dark(rgb(255 255 255 / 0.4), rgb(0 0 0 / 0.35)); }
@@ -706,10 +712,10 @@ img[src=""] {
 @media (prefers-reduced-motion: reduce) { .rec-glow, .rec-glow > * { animation: none; } }
 :root[data-motion="reduce"] :is(.rec-glow, .rec-glow > *) { animation: none; }
 /* Once the big title scrolls away, a slim glass bar with Play and the name slides down at the top. */
-.rec-top { position: sticky; top: 0; z-index: 25; height: 64px; margin-bottom: -64px; display: flex; align-items: center; gap: 12px; padding: 0 24px 0 64px; background: color-mix(in oklab, var(--color-paper) 72%, transparent); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 1px 0 color-mix(in oklab, var(--color-ink) 10%, transparent); opacity: 0; visibility: hidden; translate: 0 -8px; transition: opacity 0.2s var(--ease-out), translate 0.2s var(--ease-out), visibility 0s 0.2s; }
+.rec-top { position: absolute; inset: 0 0 auto; z-index: 25; height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 24px 0 64px; background: color-mix(in oklab, var(--color-paper) 72%, transparent); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 1px 0 color-mix(in oklab, var(--color-ink) 10%, transparent); opacity: 0; visibility: hidden; translate: 0 -8px; transition: opacity 0.2s var(--ease-out), translate 0.2s var(--ease-out), visibility 0s 0.2s; }
 .rec-top.on { opacity: 1; visibility: visible; translate: 0 0; transition: opacity 0.2s var(--ease-out), translate 0.2s var(--ease-out), visibility 0s; }
 /* Clear of the Back pill when there is one (the 64px start fits the window corner alone). */
-main:has(> [data-nav]) .rec-top { padding: 0 64px 0 108px; }
+main:has(> [data-nav]) .rec-top { padding: 4px 64px 0 108px; } /* 4px down: its Play sits on the Back pill's centre line */
 /* The handle beside the cover: a short pill, brighter on hover; drag it to resize every page's cover. */
 .rec-grip { position: absolute; top: 0; right: calc(clamp(40px, 5cqi, 80px) / -2 - 10px); width: 20px; height: var(--kw, clamp(240px, 26cqi, 320px)); cursor: col-resize; touch-action: none; outline: none; }
 .rec-grip::after { content: ""; position: absolute; top: 50%; left: 7px; width: 6px; height: 56px; border-radius: 99px; background: var(--color-muted); opacity: 0.45; transform: translateY(-50%); transition: opacity 0.15s, height 0.2s cubic-bezier(0.2, 0, 0, 1); }

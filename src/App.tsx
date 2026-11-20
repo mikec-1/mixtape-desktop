@@ -160,7 +160,9 @@ export default function App() {
         <Sidebar root={root} open={open} width={width} inert={covered} />
         <main inert={covered} data-liquid="3" className="[container-type:size] relative min-h-0 flex-1 overflow-hidden rounded-(--frame) bg-paper">
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
-          {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position. */}
+          {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position.
+              They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
+          <div data-pages className="absolute inset-0">
           {ROOTS.flatMap((tab) => (tab === root ? stack : (tabs[tab]?.stack ?? [])).map((view, i, list) => (
             <div key={tab + i + view.name + ("id" in view ? view.id : "")} hidden={tab !== root || i !== list.length - 1} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
               {"id" in view ? (
@@ -168,6 +170,7 @@ export default function App() {
               ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
             </div>
           )))}
+          </div>
           {/* Back and Forward at the top left and your picture at the top right, as Spotify's: always there, over every page. */}
           <div data-nav className="pointer-events-none absolute inset-x-4 top-4 z-30 flex items-center gap-2 [&>*]:pointer-events-auto">
             {([[back, backable, ChevronLeft, "Back"], [forward, forwardable, ChevronRight, "Forward"]] as const).map(([go, can, Icon, label]) => (

@@ -289,7 +289,7 @@ let autoFolded = false;
 const narrow = matchMedia("(max-width: 919px)");
 narrow.addEventListener("change", () => (narrow.matches ? useSettings.getState().sidebar && ((autoFolded = true), toggleSidebar(false)) : autoFolded && ((autoFolded = false), toggleSidebar(true))));
 // Dragged narrower than 140 it snaps shut to the rail, like Spotify's.
-const resize = (w: number) => (w < 140 ? toggleSidebar(false) : useSettings.setState({ sidebar: true, sidebarWidth: Math.round(Math.min(360, Math.max(180, w))) }));
+const resize = (w: number) => (w < 140 ? toggleSidebar(false) : useSettings.setState({ sidebar: true, sidebarWidth: Math.round(Math.min(360, Math.max(200, w))) }));
 
 const fold = (part: "library" | "playlists") => useSettings.setState((s) => ({ folded: s.folded?.includes(part) ? s.folded.filter((f) => f !== part) : [...(s.folded ?? []), part] }));
 const twist = (id: string) => useSettings.setState((s) => ({ openFolders: s.openFolders?.includes(id) ? s.openFolders.filter((f) => f !== id) : [...(s.openFolders ?? []), id] }));
@@ -403,7 +403,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   const entry = (i: Item, kid?: boolean, pad = "pr-2") => {
     const view = itemView(i), here = at(view.name, "id" in view ? view.id : undefined);
     return (
-      <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i))} aria-label={open ? undefined : i.title} title={open ? undefined : i.title} aria-current={here ? "page" : undefined} className={`side ${rowLook(here)} ${open && kid ? "pl-5" : "pl-1.5"} ${open ? pad : ""}`}>
+      <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i))} aria-label={open ? undefined : i.title} title={open ? undefined : i.title} aria-current={here ? "page" : undefined} {...(open && fullName)} className={`side ${rowLook(here)} ${open && kid ? "pl-5" : "pl-1.5"} ${open ? pad : ""}`}>
         <span className="size-11 shrink-0 overflow-hidden rounded-md bg-disc"><ItemCover item={i} small /></span>
         {open && (
           <span className="grid min-w-0 flex-1 gap-0.5">
@@ -438,7 +438,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     </button>
   );
   return (
-    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-3 pb-2.5 ${open ? "px-2.5" : "px-[13px]"} ${dragging ? "" : "transition-[width,padding] duration-300 ease-drawer"}`}>
+    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`@container relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-3 pb-2.5 ${open ? "px-2.5" : "px-[13px]"} ${dragging ? "" : "transition-[width,padding] duration-300 ease-drawer"}`}>
       {/* The traffic lights' row (lib.rs puts them here); the wordmark sits at its end while the sidebar's open.
           Every row keeps the closed rail's place when it opens, and only gains its name. */}
       <div data-tauri-drag-region className={`flex h-7 shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>
@@ -535,6 +535,13 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   );
 }
 
+// A name cut short gets the whole of it as a tooltip, on hover or keyboard focus (Tip reads the title).
+const fullName = { onPointerEnter: named, onFocus: named };
+function named(e: React.SyntheticEvent<HTMLElement>) {
+  const s = e.currentTarget.querySelector<HTMLElement>(".clip, .truncate");
+  e.currentTarget.title = s && s.scrollWidth > s.clientWidth ? s.textContent! : "";
+}
+
 // A sidebar row: an orange icon, its name, and a count when it has one; closed, just the icon.
 // Editing, a tick box ends it, and a row that's off fades.
 // move: the icon's own little move on hover (index.css .side). One that drags is a div.
@@ -542,10 +549,10 @@ function SideButton({ icon: Icon, label, active, open, onClick, count, tick, mov
   const Tag = extra?.onPointerDown ? "div" : "button";
   const keys = extra?.onPointerDown ? { role: tick === undefined ? undefined : "checkbox", "aria-checked": tick, tabIndex: tick === undefined ? -1 : 0, onKeyDown: (e: React.KeyboardEvent) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), onClick()) } : { "aria-pressed": tick };
   return (
-    <Tag {...extra} {...keys} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`side press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-1.5 text-[14px] font-semibold whitespace-nowrap ${extra?.onPointerDown ? "cursor-grab active:cursor-grabbing" : ""} ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
+    <Tag {...extra} {...keys} {...(open && fullName)} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`side press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-1.5 text-[14px] font-semibold whitespace-nowrap ${extra?.onPointerDown ? "cursor-grab active:cursor-grabbing" : ""} ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
       <span className="grid w-11 shrink-0 place-items-center"><Icon size={20} data-move={move} className="text-brand-ink" /></span>
       {open && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
-      {open && !!count && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{count}</em>}
+      {open && !!count && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums @max-[200px]:hidden">{count}</em>}
       {open && tick !== undefined && <span className={`grid size-[18px] shrink-0 place-items-center rounded-[5px] ${tick ? "bg-ink text-paper" : "text-transparent ring-[1.5px] ring-muted ring-inset"}`}><Check size={12} strokeWidth={3} /></span>}
     </Tag>
   );
@@ -806,10 +813,16 @@ function Tip() {
       if (Date.now() < warm) show(); else timer = window.setTimeout(show, 500);
     };
     const out = (e: PointerEvent) => !e.relatedTarget && drop();
+    // Tabbing to a control shows its tip straight away, so keyboard users get it too.
+    const focus = (e: FocusEvent) => {
+      const t = e.target as HTMLElement;
+      drop();
+      if (t.title && t.matches(":focus-visible")) el = t, t.dataset.tip = t.title, t.removeAttribute("title"), show();
+    };
     // Only a scroll that moves the control: the lyrics scroll on their own all the time.
     const scroll = (e: Event) => el && (e.target as Node).contains?.(el) && drop();
-    addEventListener("pointerover", over), addEventListener("pointerout", out), addEventListener("pointerdown", drop, true), addEventListener("keydown", drop, true), addEventListener("scroll", scroll, true), addEventListener("blur", drop);
-    return () => { drop(); removeEventListener("pointerover", over), removeEventListener("pointerout", out), removeEventListener("pointerdown", drop, true), removeEventListener("keydown", drop, true), removeEventListener("scroll", scroll, true), removeEventListener("blur", drop); };
+    addEventListener("pointerover", over), addEventListener("pointerout", out), addEventListener("pointerdown", drop, true), addEventListener("keydown", drop, true), addEventListener("scroll", scroll, true), addEventListener("blur", drop), addEventListener("focusin", focus), addEventListener("focusout", drop);
+    return () => { drop(); removeEventListener("pointerover", over), removeEventListener("pointerout", out), removeEventListener("pointerdown", drop, true), removeEventListener("keydown", drop, true), removeEventListener("scroll", scroll, true), removeEventListener("blur", drop), removeEventListener("focusin", focus), removeEventListener("focusout", drop); };
   }, []);
   if (!tip) return null;
   return <div role="tooltip" style={{ left: tip.x, top: tip.y }} className={`pointer-events-none fixed z-[200] max-w-64 truncate rounded-md bg-ink px-2 py-1 text-[12px] font-semibold text-paper shadow-[0_6px_16px_-6px_rgb(0_0_0/0.35)] ${tip.at}`}>{tip.text}</div>;

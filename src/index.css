@@ -896,4 +896,6 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; }
 .dragging .door:hover { translate: none; }
 /* Sidebar row names that are too long fade out at the edge rather than ending in "…"; text that fits never reaches the fade. */
-.clip { overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+/* Fades only a name that runs over: the scroll timeline exists only when there's something to scroll, so a name that fits keeps its last letters (without scroll timelines it always fades, as before). */
+.clip { overflow: hidden; white-space: nowrap; --fade: 0px; mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent); animation: clip-fade linear both; animation-timeline: scroll(self inline); }
+@keyframes clip-fade { from, to { --fade: 20px; } }

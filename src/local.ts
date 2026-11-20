@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { appCacheDir } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
 import { fetch } from "./http";
 import { create } from "zustand";
@@ -259,7 +260,9 @@ async function scan() {
   const { folders, files } = useLocal.getState();
   useLocal.setState({ scanning: true });
   try {
-    const known = Object.fromEntries(Object.values(files).map((f) => [f.path, f.mtime]));
+    // A cover saved somewhere else (the app's id changed, or its cache moved) is read from the file again.
+    const dir = await appCacheDir().catch(() => "");
+    const known = Object.fromEntries(Object.values(files).filter((f) => !f.cover || f.cover.startsWith(dir)).map((f) => [f.path, f.mtime]));
     const r = await invoke<{ files: LocalFile[]; unchanged: string[]; unreadable: string[] }>("scan_music", { folders, known });
     if (r.unreadable.length) notify({ text: `Couldn’t Open ${r.unreadable.map((f) => f.split(/[\\/]/).filter(Boolean).at(-1)).join(", ")}`, detail: "It may have moved, or Mixtape needs access in System Settings → Privacy & Security → Files and Folders" });
     const next: Record<string, LocalFile> = {};

@@ -1114,7 +1114,7 @@ type Settings = {
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean;
   libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; homeDoors?: string[]; homeHidden?: string[]; homeCardsBelow?: boolean; homeFolded?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
-  autoplay: boolean; reduceMotion: boolean; glass?: boolean | "liquid"; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
+  autoplay: boolean; reduceMotion: "system" | "on" | "off"; glass?: boolean | "liquid"; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
   keymap: Record<string, string>; loginHidden: boolean; closeToTray: boolean; country: string;
   menuBar: "off" | "icon" | "song" | "lyrics"; // the menu bar (tray) player, and what shows beside its icon (Mac only)
   menuBarFor: string[]; // the accounts that turned it on; it only shows while one of them is signed in
@@ -1142,13 +1142,14 @@ export const useSettings = create<Settings>()(
       quality: "high", ahead: 1, browse: true, normalize: true, crossfade: 0, eq: EQ_BANDS.map(() => 0), eqOn: false,
       lyricsPeek: true, lyricsWords: true, lyricsTranslate: false, lyricsRomanise: false, translateTo: "", lyricsStill: false, lyricsDrift: true,
       libraryView: "grid", librarySort: "recents", likedSort: "custom", localSort: "custom", trackCols: TRACK_COLS,
-      autoplay: true, reduceMotion: false, zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
+      autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
       resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, speed: 1, vinyl: false,
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
-    { name: "settings", version: 2, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), eq: EQ_BANDS.map(() => 0), eqOn: false }) },
+    // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off.
+    { name: "settings", version: 3, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), ...(v < 2 && { eq: EQ_BANDS.map(() => 0), eqOn: false }), reduceMotion: (s as { reduceMotion: unknown }).reduceMotion === true ? "on" : "system" }) },
   ),
 );
 // Both players keep your speed from song to song (a new song resets playbackRate to the default), pitch kept
@@ -1170,11 +1171,16 @@ export function resetSettings() {
 useSettings.subscribe((s, was) => {
   if (was?.discordRpc && !s.discordRpc) clearDiscordRpc();
 });
+// Reduce Motion: yours, or the system's when you leave it on System.
+export const sysCalm = matchMedia("(prefers-reduced-motion: reduce)");
+export const onSysCalm = (f: () => void) => (sysCalm.addEventListener("change", f), () => sysCalm.removeEventListener("change", f));
+export const calm = (s = useSettings.getState()) => s.reduceMotion === "on" || (s.reduceMotion === "system" && sysCalm.matches);
+sysCalm.addEventListener("change", () => applySettings(useSettings.getState()));
 const applySettings = (s: Settings, was?: Settings) => {
   document.documentElement.dataset.theme = s.theme; // index.css: color-scheme picks every token's light or dark value
   // The Mac's glass window (and its menus) follow your theme too, not just the system's.
   if (s.theme !== was?.theme && document.documentElement.classList.contains("mac")) void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().setTheme(s.theme === "system" ? null : s.theme));
-  document.documentElement.dataset.motion = s.reduceMotion ? "reduce" : ""; // index.css, like the system's Reduce Motion
+  document.documentElement.dataset.motion = calm() ? "reduce" : ""; // index.css: the only switch it reads, so On and Off win over the system
   document.documentElement.classList.toggle("glass", s.glass !== false); // index.css: the Mac's glass window, on unless you turn it off
   document.documentElement.classList.toggle("liquid", s.glass === "liquid"); // index.css and App.tsx: macOS's own glass panels behind the sidebar, queue and player
   if (s.zoom !== was?.zoom && "__TAURI_INTERNALS__" in window) {
@@ -1349,13 +1355,13 @@ const remote = {
   ready: share, toggle, next, prev, jump, shuffle: toggleShuffle, repeat: cycleRepeat, mini: () => void toggleMini(), find,
   like: () => void (get().queue[get().index] && toggleLike(get().queue[get().index])),
   seek: seekTo,
+  fit: (n: number) => ((miniFit = n), share()),
   volume: setVolume, mute: setMuted,
   sleep: (m?: number | "track") => sleepIn(m),
   // Play Now starts a radio from the song, as Start Radio does; soon puts it next instead.
   play: ({ t, soon }: { t: Track; soon?: boolean }) => (soon ? enqueue([t], true) : startRadio(t)),
   // To a page of the app (the song's album or artist), or just the window.
   show: (view?: View) => (main(), view && open(view)),
-  fit: (n: number) => ((miniFit = n), share()),
   sheet: (sheet: "playing" | "lyrics") => (main(), set({ sheet })),
   quit: () => void WebviewWindow.getByLabel("main").then((w) => w?.destroy()), // lib.rs exits once main is gone
 };
@@ -1364,18 +1370,18 @@ if ("__TAURI_INTERNALS__" in window) {
   listeners.add(share);
   useStore.subscribe(share);
   useLibrary.subscribe(share);
+  useSettings.subscribe(share), onSysCalm(share); // Reduce Motion reaches the other windows too
   void listen<Remote>("remote", ({ payload: [c, arg] }) => (remote[c] as (a?: unknown) => unknown)(arg));
 }
 // The same sizes as mini.tsx (which only imports types from here, so it never builds a second player), or the size you dragged it to.
 const miniSize = { more: [380, 140], minimal: [320, 64] } as const;
+const miniLimits = { more: { min: [300, 120], max: [720, 260] }, minimal: { min: [240, 56], max: [640, 96] } } as const;
 export async function toggleMini() {
   const mini = await WebviewWindow.getByLabel("mini");
-  useSettings.subscribe(share), onSysCalm(share); // Reduce Motion reaches the other windows too
   if (mini) return mini.close();
   // Borderless and transparent: mini.tsx draws the rounded card and its own close button, at the size it was left (Minimal or More).
   const look = localStorage.miniLook === "minimal" ? "minimal" : "more", { min, max } = miniLimits[look];
   let [width, height]: readonly number[] = miniSize[look];
   try { [width, height] = JSON.parse(localStorage[`mini-${look}`]) ?? [width, height]; } catch { /* the usual size */ }
   new WebviewWindow("mini", { title: "Mixtape", width, height, minWidth: min[0], minHeight: min[1], maxWidth: max[0], maxHeight: max[1], resizable: true, alwaysOnTop: true, visibleOnAllWorkspaces: true, decorations: false, transparent: true, shadow: true });
-const miniLimits = { more: { min: [300, 120], max: [720, 260] }, minimal: { min: [240, 56], max: [640, 96] } } as const;
 }

@@ -7,7 +7,7 @@ import { bars, eqBars, Mark } from "./mark";
 export { Mark };
 import { type LucideIcon, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
-  EQ_BANDS, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
+  EQ_BANDS, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
   likedAs, meantIt, shufflePlay, sleepIn, spectrum, follower, skipped, sortPlaylist, keepUp, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleGenre, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
@@ -755,7 +755,7 @@ const hideFromHome = (key: string, name: string) => (useSettings.setState((s) =>
 // The logo's six bars: the wordmark's mark.
 // Loading, wherever there's nowhere better to show it: the logo's bars breathing in grey, after 300ms (index.css .loader).
 // The playing list's or song's bars: the menu bar's, following the music (store.ts follower), all moved together
-// 30 times a second. Paused, or with Reduce Motion, they settle back into the still logo.
+// 30 times a second. Paused, or with Reduce Motion (Settings → Appearance), they settle back into the still logo.
 const eqs = new Set<HTMLSpanElement>(), follow = follower(), sixteen = bars(16);
 let eqTimer: ReturnType<typeof setInterval> | undefined, eqMoving = false;
 const eqTick = () => {
@@ -764,9 +764,9 @@ const eqTick = () => {
   if (still || !eqs.size) (clearInterval(eqTimer), (eqTimer = undefined));
 };
 export function Eq({ paused }: { paused: boolean }) {
-  const ref = useRef<HTMLSpanElement>(null), still = useSettings((s) => s.reduceMotion) || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ref = useRef<HTMLSpanElement>(null), still = useSettings(calm), sys = useSyncExternalStore(onSysCalm, () => sysCalm.matches);
   useLayoutEffect(() => { const el = ref.current!; eqs.add(el); return () => void eqs.delete(el); }, []);
-  useEffect(() => void ((eqMoving = !paused && !still), eqTimer ?? (eqTimer = setInterval(eqTick, 1000 / 30))), [paused, still]);
+  useEffect(() => void ((eqMoving = !paused && !still), eqTimer ?? (eqTimer = setInterval(eqTick, 1000 / 30))), [paused, still, sys]);
   return <span ref={ref} role="img" aria-label={paused ? "Paused" : "Playing"} className="eq">{eqBars(16)}</span>;
 }
 
@@ -4862,7 +4862,7 @@ export async function restore(file: File) {
 // In the Design Language's order. tint is the palette colour of the icon's chip (About's is grey); find: extra words the search matches.
 const PANES: { id: string; tint: string; label: string; icon: LucideIcon; about: string; find: string; view: () => ReactNode }[] = [
   { id: "account", tint: "lilac", label: "Account", icon: UserRound, about: "Your profile, sync and public playlists.", find: "sign in sync profile public delete export", view: AccountPane },
-  { id: "appearance", tint: "butter", label: "Appearance", icon: Sun, about: "Theme, colour and size.", find: "theme dark light colour color accent artwork motion zoom size reset", view: Appearance },
+  { id: "appearance", tint: "butter", label: "Appearance", icon: Sun, about: "Theme, colour, size and the menu bar player.", find: "theme dark light colour color accent artwork motion zoom size reset menu bar player lyrics icon", view: Appearance },
   { id: "playback", tint: "lime", label: "Playback", icon: Play, about: "What plays next, and when.", find: "autoplay queue resume startup crossfade headphones device speed", view: Playback },
   { id: "audio", tint: "bubblegum", label: "Audio", icon: SlidersHorizontal, about: "Streaming quality, volume and the equalizer.", find: "quality data saver fetch ahead prefetch preload browsing hover normalise normalize loudness eq equalizer bass treble", view: AudioPane },
   { id: "lyrics", tint: "lilac", label: "Lyrics", icon: MicVocal, about: "Where lyrics come from and how they move.", find: "translate romanise word by word sources player bar", view: LyricsPane },
@@ -4870,7 +4870,7 @@ const PANES: { id: string; tint: string; label: string; icon: LucideIcon; about:
   { id: "storage", tint: "cobalt", label: "Storage", icon: HardDrive, about: "What’s kept on this computer, and the room it takes.", find: "cache downloads offline space clear lyrics size disk", view: Storage },
   { id: "privacy", tint: "bubblegum", label: "Privacy", icon: Shield, about: "Your listening history, and what’s kept.", find: "private session history wrapped clear crash reports", view: Privacy },
   { id: "linked", tint: "lime", label: "Linked Accounts", icon: Link2, about: "Spotify, scrobbling and your Discord status.", find: "spotify sync plays history last.fm lastfm listenbrainz discord scrobble", view: LinkedAccountsPane },
-  ...(canHaveFiles ? [{ id: "startup", tint: "butter", label: "Startup", icon: Power, about: "Opening at login, the tray and the menu bar.", find: "login tray menu bar background close", view: Startup }] : []),
+  ...(canHaveFiles ? [{ id: "startup", tint: "butter", label: "Startup", icon: Power, about: "Opening at login, and the menu bar or tray.", find: "login tray menu bar background close", view: Startup }] : []),
   { id: "shortcuts", tint: "tomato", label: "Shortcuts", icon: Command, about: "Keyboard shortcuts, and changing them.", find: "keys keyboard hotkeys", view: Shortcuts },
   { id: "about", tint: "", label: "About", icon: Info, about: "The version, and what it’s built on.", find: "version licences licenses welcome github updates", view: About },
   { id: "danger", tint: "tomato", label: "Danger Zone", icon: TriangleAlert, about: "Starting over, in part or in full. Everything asks first.", find: "reset defaults delete playlists clear library history wipe", view: DangerZone },
@@ -5293,9 +5293,10 @@ function Appearance() {
         </Looks>
       </Group>}
       <Group title="Interface">
-        <Toggle icon={WandSparkles} label="Reduce Motion" detail="Things fade in place instead of sliding. Off, Mixtape follows the system’s setting" on={reduceMotion} onChange={(reduceMotion) => set({ reduceMotion })} />
+        <Pick icon={WandSparkles} label="Reduce Motion" detail="On, things fade in place instead of sliding. System follows your computer’s setting" value={reduceMotion} options={[["system", "System"], ["on", "On"], ["off", "Off"]]} onPick={(reduceMotion) => set({ reduceMotion })} />
         {canHaveFiles && <Choose icon={ZoomIn} label="Size" detail="Makes everything in the window bigger or smaller" value={String(zoomStep(zoom))} options={ZOOMS.map((z) => [String(z), `${Math.round(z * 100)}%`] as const)} onPick={(z) => set({ zoom: Number(z) })} />}
       </Group>
+      {canHaveFiles && /Mac/.test(navigator.userAgent) && <MenuBarPlayer />}
     </>
   );
 }
@@ -6195,12 +6196,28 @@ function Privacy() {
   );
 }
 
+// The menu bar (or tray) player's setting. Signed out, it's kept for this computer ("local"), so it works before you have an account.
+// On for this account only: picking a mode turns it on for whoever is signed in, Off turns it off for them.
+function useMenuBar() {
+  const { menuBar: mode, menuBarFor } = useSettings(), id = useAccount((a) => a.user?.id) ?? "local";
+  const menuBar = menuBarFor.includes(id) ? mode : "off";
+  const setMenuBar = (m: typeof menuBar) => useSettings.setState({ menuBar: m === "off" ? mode : m, menuBarFor: m === "off" ? menuBarFor.filter((u) => u !== id) : [...new Set([...menuBarFor, id])] });
+  return [menuBar, setMenuBar] as const;
+}
+
+// In Appearance on a Mac: how the menu bar player looks, with a preview.
+function MenuBarPlayer() {
+  const [menuBar, setMenuBar] = useMenuBar();
+  return (
+    <Group title="Menu Bar Player" footer="Click the icon for the player and a search that plays anything. The song or its lyrics show beside the icon only while something’s playing.">
+      <Pick icon={PanelTopClose} label="Show in the Menu Bar" value={menuBar} options={[["off", "Off"], ["icon", "Icon"], ["song", "Song"], ["lyrics", "Lyrics"]]} onPick={setMenuBar} />
+      <div className="py-3.5"><div className="relative aspect-[16/7] overflow-hidden rounded-[9px] shadow-[0_0_0_1px_rgb(128_128_128/0.25)]"><MenuBarMock mode={menuBar} /></div></div>
+    </Group>
+  );
+}
+
 function Startup() {
-  // Signed out, it's kept for this computer ("local"), so it works before you have an account.
-  const { loginHidden, closeToTray, menuBarFor } = useSettings(), id = useAccount((a) => a.user?.id) ?? "local";
-  // On for this account only: picking a mode turns it on for whoever is signed in, Off turns it off for them.
-  const menuBar = menuBarFor.includes(id) ? useSettings.getState().menuBar : "off";
-  const setMenuBar = (m: typeof menuBar) => set({ menuBar: m === "off" ? useSettings.getState().menuBar : m, menuBarFor: m === "off" ? menuBarFor.filter((u) => u !== id) : [...new Set([...menuBarFor, id])] });
+  const { loginHidden, closeToTray } = useSettings(), [menuBar, setMenuBar] = useMenuBar();
   const set = useSettings.setState;
   const [login, setLogin] = useState<boolean>();
   useEffect(() => void import("@tauri-apps/plugin-autostart").then((a) => a.isEnabled()).then(setLogin, () => setLogin(false)), []);
@@ -6213,12 +6230,6 @@ function Startup() {
         <Toggle icon={Power} label="Open at Login" detail="Mixtape starts when you log in" on={!!login} onChange={toggleLogin} />
         <Toggle icon={PanelTopClose} label="Open in the Background" detail="At login, the window stays hidden until you click Mixtape. Works with Open at Login" on={loginHidden} onChange={(loginHidden) => set({ loginHidden })} />
       </Group>
-      {isMac && (
-        <Group title="Menu Bar Player" footer="Click the icon for the player and a search that plays anything. The song or its lyrics show beside the icon only while something’s playing.">
-          <Pick icon={PanelTopClose} label="Show in the Menu Bar" value={menuBar} options={[["off", "Off"], ["icon", "Icon"], ["song", "Song"], ["lyrics", "Lyrics"]]} onPick={setMenuBar} />
-          <div className="py-3.5"><div className="relative aspect-[16/7] overflow-hidden rounded-[9px] shadow-[0_0_0_1px_rgb(128_128_128/0.25)]"><MenuBarMock mode={menuBar} /></div></div>
-        </Group>
-      )}
       <Group title={isMac ? "Menu Bar" : "Tray"}>
         {isMac ? null : (
           <Toggle icon={PanelBottom} label="Tray Player" detail="Click the tray icon for the player and a search that plays anything" on={menuBar !== "off"} onChange={(on) => setMenuBar(on ? (useSettings.getState().menuBar === "off" ? "icon" : useSettings.getState().menuBar) : "off")} />

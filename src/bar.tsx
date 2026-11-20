@@ -74,7 +74,7 @@ export default function Bar() {
   const swipe = useRef({ x: 0, at: 0 });
   useEffect(() => {
     const offs = [
-      listen<MiniState>("player", (e) => setS(e.payload)),
+      listen<MiniState>("player", (e) => (setS(e.payload), (document.documentElement.dataset.motion = e.payload.calm ? "reduce" : ""))) /* Reduce Motion, as the main window has it (index.css) */,
       listen<NonNullable<typeof found>>("found", (e) => setFound(e.payload)),
       // Opened: ready to type into, with the last search picked to type over.
       win.onFocusChanged(({ payload }) => payload && input.current?.select()),

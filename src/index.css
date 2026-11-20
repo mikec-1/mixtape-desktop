@@ -548,27 +548,8 @@ input[type="range"].knob::-webkit-slider-thumb {
   opacity: 1;
 }
 
-/* Reduced motion: things still fade and recolour, nothing travels. Not the lyrics, which looked broken
-   without their motion: they have their own switch (Reduce Lyric Motion, below). */
-@media (prefers-reduced-motion: reduce) {
-  :not(.lyrics, .lyrics *),
-  :not(.lyrics *)::before,
-  :not(.lyrics *)::after {
-    transition-property: opacity, color, background-color, --accent-raw !important;
-  }
-  @keyframes enter {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes menu {
-    from { opacity: 0; }
-  }
-  .slide {
-    white-space: normal;
-  }
-}
-/* Settings → Appearance → Reduce Motion: the same, whatever the system says. */
+/* Reduce Motion (Settings → Appearance; store.ts sets data-motion from it, or from the system's on System): things still fade and
+   recolour, nothing travels. Not the lyrics, which looked broken without their motion: they have their own switch (Reduce Lyric Motion). */
 :root[data-motion="reduce"] .slide {
   white-space: normal;
 }
@@ -713,7 +694,6 @@ img[src=""] {
 @keyframes drift { to { transform: translateY(675px); opacity: 0.75; } }
 @keyframes swell { to { scale: 1.3; rotate: 40deg; } }
 @keyframes bloom { from { opacity: 0; transform: scale(0.8); } }
-@media (prefers-reduced-motion: reduce) { .rec-glow, .rec-glow > * { animation: none; } }
 :root[data-motion="reduce"] :is(.rec-glow, .rec-glow > *) { animation: none; }
 /* Once the big title scrolls away, a slim glass bar with Play and the name slides down at the top. */
 .rec-top { position: absolute; inset: 0 0 auto; z-index: 25; height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 24px 0 64px; background: color-mix(in oklab, var(--color-paper) 72%, transparent); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 1px 0 color-mix(in oklab, var(--color-ink) 10%, transparent); opacity: 0; visibility: hidden; translate: 0 -8px; transition: opacity 0.2s var(--ease-out), translate 0.2s var(--ease-out), visibility 0s 0.2s; }
@@ -769,7 +749,6 @@ main:has(> [data-nav]) .rec-top { padding: 4px 64px 0 108px; } /* 4px down: its 
   .art-banner { animation: settle 0.7s var(--ease-out) both, sink linear both; animation-timeline: auto, scroll(nearest); animation-range: normal, 0 900px; }
   @keyframes sink { to { translate: 0 300px; } }
 }
-@media (prefers-reduced-motion: reduce) { .art-banner { animation: none; } }
 :root[data-motion="reduce"] .art-banner { animation: none; }
 
 /* The system font (SF on a Mac), for the artists under a song's name. */
@@ -873,6 +852,7 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
     :is(.side, .door):hover [data-move="playlists"] > :nth-child(5) { animation-delay: 0.16s; }
     :is(.side, .door):hover [data-move="settings"] { animation: side-gear 0.7s var(--ease-out); }
     :is(.side, .door):hover [data-move="liked"] { animation: side-beat 0.8s var(--ease-out); }
+    :is(.side, .door):hover [data-move="search"] { transform-origin: 10px 10px; animation: side-scan 0.8s var(--ease-out); } /* the lens sweeps left and right, looking */
   }
 @keyframes side-squash { 15% { scale: 1.08 0.9; } 40% { scale: 0.96 1.05; } }
 @keyframes side-house { 30% { translate: 0 -2.5px; rotate: -6deg; } 55% { translate: 0 0; rotate: 0deg; scale: 1.06 0.94; } 75% { scale: 1; } }
@@ -882,6 +862,7 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 @keyframes side-rewind { 40% { rotate: -25deg; } 75% { rotate: 6deg; } }
 @keyframes side-twirl { 65% { rotate: 200deg; scale: 1.2; } to { rotate: 180deg; } } /* eases in, so it winds up rather than jumping */
 @keyframes side-spin { to { rotate: 360deg; } }
+@keyframes side-scan { 25% { translate: -2px -1px; rotate: -10deg; } 55% { translate: 2px -1px; rotate: 8deg; } 80% { translate: 0 0; rotate: -2deg; } }
 @keyframes side-sing { 20% { rotate: -16deg; } 45% { rotate: 10deg; } 70% { rotate: -6deg; } }
 @keyframes side-beat { 15% { scale: 1.22; } 30% { scale: 1; } 45% { scale: 1.12; } 60% { scale: 1; } }
 @keyframes side-hop { 30% { translate: 0 -4px; scale: 0.96 1.05; } 55% { translate: 0 0; scale: 1.1 0.88; } 75% { scale: 0.97 1.03; } }

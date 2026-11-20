@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { canSignIn, inApp, mustSignIn, useAccount } from "./account";
 import { SignIn } from "./signin";
-import { useStore } from "./store";
+import { calm as calmNow, useStore } from "./store";
 
 // The first thing a new library shows: sign in, or carry on without (on the web; the app needs an account,
 // so it has no skip and shows again whenever you're signed out). Behind it, a wall of what the world is
@@ -58,7 +58,6 @@ const kept = (): { at: number; covers: string[] } | undefined => { try { return 
 // For a network that blocks Apple (a university's, say) on a first launch: a recent chart's covers, shipped in public/wall.
 const SHIPPED = Array.from({ length: 19 }, (_, i) => `${import.meta.env.BASE_URL}wall/${i + 1}.jpg`);
 const COLS = 5;
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches; // Reduce Motion: still drifting, a bit slower
 
 // mine: your own covers instead (Settings → Account), when there are enough to fill it.
 export function Wall({ mine }: { mine?: string[] }) {
@@ -88,7 +87,7 @@ export function Wall({ mine }: { mine?: string[] }) {
     <div aria-hidden className="pointer-events-none absolute -inset-y-1/4 right-0 flex w-[min(78%,1100px)] -rotate-6 scale-125 gap-4 opacity-90">
       {cols.map((col, i) => (
         // Each column twice over, so sliding it by half loops without a seam; neighbours go opposite ways.
-        <div key={i} className="flex h-max flex-1 flex-col self-start animate-[wall_linear_infinite]" style={{ animationDuration: `${(32 + i * 6) * (calm ? 1.6 : 1)}s`, animationDirection: i % 2 ? "reverse" : "normal" }}>
+        <div key={i} className="flex h-max flex-1 flex-col self-start animate-[wall_linear_infinite]" style={{ animationDuration: `${(32 + i * 6) * (calmNow() ? 1.6 : 1)}s`, animationDirection: i % 2 ? "reverse" : "normal" }}>
           {[...col, ...col].map((src, j) => (
             <span key={j} className="mb-4 aspect-square w-full shrink-0 overflow-hidden rounded-xl outline-1 -outline-offset-1 outline-white/10">
               {src && <img src={src} alt="" loading="lazy" decoding="async" onLoad={(e) => ((seen.current = true), (e.currentTarget.style.opacity = "1"))} onError={(e) => !SHIPPED.includes(src) && (e.currentTarget.src = SHIPPED[(i * 7 + j) % SHIPPED.length])} className="size-full object-cover opacity-0 transition-opacity duration-700" />}

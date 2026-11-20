@@ -5001,7 +5001,15 @@ export function ProfileButton() {
   );
 }
 function AccountPane() {
-  const { user, profile, state, synced, error } = useAccount();
+  const { user, profile, state: now, synced, error } = useAccount();
+  // A quick sync on its own (most are, and coming back to the app starts one) shows nothing: "Syncing…" only once one runs past 400ms.
+  // Sync Now shows it at once. Either way it stays 800ms after, so it never flashes up for a split second.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (now === "syncing" && !slow) { const t = setTimeout(() => setSlow(true), 400); return () => clearTimeout(t); }
+    if (now !== "syncing" && slow) { const t = setTimeout(() => setSlow(false), 800); return () => clearTimeout(t); }
+  }, [now, slow]);
+  const state = slow ? "syncing" : now === "syncing" ? "idle" : now;
   const online = useOnline();
   const playlists = useLibrary((s) => s.playlists), liked = useLibrary((s) => s.liked);
   const mine = useMemo(() => [...new Set([...playlists.flatMap((p) => p.tracks), ...liked].map((t) => t.thumb).filter(Boolean))].slice(0, 60).map((u) => art(u, 200)!), [playlists, liked]);
@@ -5073,7 +5081,7 @@ function AccountPane() {
       </div>
       <Group>
         <HandleRow />
-        <Row icon={Cloud} label="Library Sync" detail={<span className="flex items-center gap-1.5"><span className={`size-1.5 shrink-0 rounded-full ${dot}`} />{status}</span>}><button onClick={() => void syncNow()} disabled={state === "syncing" || !online} className={inline}>Sync Now</button></Row>
+        <Row icon={Cloud} label="Library Sync" detail={<span className="flex items-center gap-1.5"><span className={`size-1.5 shrink-0 rounded-full ${dot}`} />{status}</span>}><button onClick={() => (setSlow(true), void syncNow())} disabled={slow || !online} className={inline}>Sync Now</button></Row>
       </Group>
       <SignInGroup />
       <PublicPlaylists />

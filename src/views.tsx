@@ -473,6 +473,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
     ...(t.file
       ? [
           { text: "Edit Song Info…", icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: [t.file!], editing: true } }) },
+          showFiles([t.file!]),
           { text: "Remove from Mixtape", icon: Trash2, action: () => unfile([t]) },
         ]
       : []),
@@ -497,7 +498,7 @@ function tracksMenu(ts: Track[], playlist?: { id: string; at: number[] }) {
   popup([
     { text: "Play Next", icon: ListStart, action: () => enqueue(ts, true) },
     { text: "Add to Queue", icon: ListEnd, action: () => enqueue(ts, false) },
-    ...(files ? [{ text: "Edit Song Info…", icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: ts.map((t) => t.file!), editing: true } }) }, { text: `Review ${plural(ts.length, "Song")}…`, icon: ScanSearch, action: () => review(ts) }] : []),
+    ...(files ? [{ text: "Edit Song Info…", icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: ts.map((t) => t.file!), editing: true } }) }, { text: `Review ${plural(ts.length, "Song")}…`, icon: ScanSearch, action: () => review(ts) }, showFiles(ts.map((t) => t.file!))] : []),
     { item: "Separator" as const },
     allLiked ? { text: "Remove from Liked Songs", icon: HeartOff, action: () => unlike(ts) } : { text: "Add to Liked Songs", icon: Heart, action: () => likeAll(ts, true) },
     toPlaylist(ts),
@@ -4825,6 +4826,8 @@ function wrap(ctx: CanvasRenderingContext2D, s: string, w: number) {
 }
 
 const isMac = /Mac/.test(navigator.userAgent);
+// Local songs' files, selected in Finder (Explorer on Windows).
+const showFiles = (paths: string[]) => ({ text: `Show in ${isMac ? "Finder" : "Explorer"}`, icon: FolderOpen, action: () => void import("@tauri-apps/plugin-opener").then((o) => o.revealItemInDir(paths)).catch((e) => notify({ text: "Couldn’t Show That File", detail: String(e) })) });
 const mod = isMac ? "⌘" : "Ctrl+";
 
 // The file comes from anywhere, so check its shape before it replaces the library. Exports from before

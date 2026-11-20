@@ -4146,12 +4146,15 @@ function Passed() {
 // What's in a new version (its release notes, from the tag's message in release.yml), as the Design Language's
 // sheet: a lilac band with the logo whole on its right, then the changes. Later keeps the note at the top of
 // the window till the next launch.
-const bullet = /^[-*•]\s+/;
+const bullet = /^[-*•]\s+/, section = /^\[\s*(.+?)\s*\]$/;
 function UpdateNotes() {
   const update = useStore((s) => s.update);
   if (!update?.run && !update?.done) return null;
   const run = update.run, lines = (update.notes ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
-  const changes = lines.some((l) => bullet.test(l)) ? lines.filter((l) => bullet.test(l)).map((l) => l.replace(bullet, "")) : lines; // the tag's "Patch notes" title line repeats the heading
+  // Grouped under the tag's [ SECTION ] lines, as in Steam's patch notes. Other lines (the "Mixtape vX Update" title) repeat the heading.
+  const groups: { title?: string; items: string[] }[] = [];
+  if (!lines.some((l) => bullet.test(l))) groups.push({ items: lines });
+  else for (const l of lines) section.test(l) ? groups.push({ title: l.replace(section, "$1"), items: [] }) : bullet.test(l) && (groups.at(-1) ?? groups[groups.push({ items: [] }) - 1]).items.push(l.replace(bullet, ""));
   const done = () => useStore.setState({ dialog: undefined, update: undefined });
   return (
     <Modal label={`Mixtape ${update.version}`} onClose={closeDialog} className="w-[420px]">
@@ -4159,7 +4162,14 @@ function UpdateNotes() {
         <b className="block max-w-[9ch] text-[34px] leading-[0.95] font-display font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">What’s new in {update.version.split(".").slice(0, 2).join(".")}</b>
       </Band>
       <div className="grid min-h-0 gap-5 px-5 pt-[18px] pb-5 text-[14px]">
-        <ul className="grid min-h-0 list-disc gap-1.5 overflow-y-auto pl-[18px] text-muted">{changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
+        <div className="grid min-h-0 gap-4 overflow-y-auto">
+          {groups.filter((g) => g.items.length).map((g, i) => (
+            <section key={i} className="grid gap-1.5">
+              {g.title && <h3 className="text-[11px] font-semibold tracking-[0.08em] text-ink uppercase">{g.title}</h3>}
+              <ul className="grid list-disc gap-1.5 pl-[18px] text-muted">{g.items.map((c, j) => <li key={j}>{c}</li>)}</ul>
+            </section>
+          ))}
+        </div>
         <div className="flex justify-end gap-2">
           {run ? <>
           <button onClick={done} className={`${btn} text-muted hover:text-ink`}>Later</button>

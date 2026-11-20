@@ -268,8 +268,8 @@ function WindowButtons() {
   );
 }
 
-// Wide enough to hold the traffic lights (lib.rs) inside the card; px-4 centres the icons in it.
-const RAIL = 76;
+// Wide enough that the traffic lights (lib.rs) sit as far from the card's right edge as from its top and left; the folded rail's wider padding keeps the icons centred in it.
+const RAIL = 82;
 const toggleSidebar = (sidebar = !useSettings.getState().sidebar) => useSettings.setState({ sidebar });
 // As in Spotify, a window dragged narrower than 920 folds the sidebar to the rail, which gives a song list room
 // for its Album column again; dragged wider, a sidebar folded this way opens back up.
@@ -426,7 +426,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     </button>
   );
   return (
-    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) px-2.5 pt-3 pb-2.5 ${dragging ? "" : "transition-[width] duration-300 ease-drawer"}`}>
+    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : RAIL }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-3 pb-2.5 ${open ? "px-2.5" : "px-[13px]"} ${dragging ? "" : "transition-[width,padding] duration-300 ease-drawer"}`}>
       {/* The traffic lights' row (lib.rs puts them here); the wordmark sits at its end while the sidebar's open.
           Every row keeps the closed rail's place when it opens, and only gains its name. */}
       <div data-tauri-drag-region className={`flex h-7 shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>

@@ -14,7 +14,7 @@ import {
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type SortKey, type TrackSort, type View,
   hueOf,
 } from "./store";
-import { asText, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
+import { asText, BORROWED, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
 import { albumByName, albumBySong, art, asSongs, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
 import { album as deezerAlbum, covers as coversFor, findAgain, genreOf, isDeezer, genreArtists, original, releaseDates, topSongs as dzTop, tryAnother, useOriginals, withGuests, known, youtubeId } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, rescanAll, useLocal, useLocalTracks, type SongEdit } from "./local";
@@ -3573,7 +3573,8 @@ function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }
   return (
     <>
       {/* Settings → Lyrics → Word by Word, here too, as two labelled halves: Words lights each word, Lines whole lines. */}
-      {lyrics?.synced && canAlign && (
+      {/* Borrowed lyrics without words (a slowed version whose original has none) can only show lines. */}
+      {lyrics?.synced && canAlign && (lyrics.borrowed !== BORROWED || lyrics.lines.some((x) => x.words?.length)) && (
         <span role="group" aria-label="Lyrics Style" className="flex items-center rounded-full bg-white/15 p-0.5 text-sm font-semibold">
           {([["Words", true], ["Lines", false]] as const).map(([name, on]) => (
             <button key={name} onClick={() => useSettings.setState({ lyricsWords: on })} aria-pressed={words === on} title={on ? "Word by Word" : "Line by Line"} className={`press h-7 rounded-full px-3 transition-colors ${words === on ? "bg-white/25 text-white" : "text-white/55 hover:text-white"}`}>{name}</button>
@@ -5812,7 +5813,8 @@ function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics | null }
         {([...(own ? [[undefined, "This File"]] : []), ...LYRIC_SOURCES] as [LyricsSource | undefined, string][]).map(([id, label]) => {
           // The one showing is the real thing (fitted to this song); the others as their source has them.
           const l = !id ? (pin ? own : lyrics ?? own) : lyrics?.source.startsWith(label) && !(asking && found[id] === undefined) ? lyrics : found[id], at = l?.synced ? lineNow(l) : -1, line = l?.lines[Math.max(0, at)], next = l?.synced ? l.lines.slice(at + 1).find((x) => x.text.trim()) : l?.lines.find((x, i) => i > 0 && x.text.trim());
-          const kind = l === undefined ? "Looking…" : !l ? "None found" : l.instrumental ? "Instrumental" : l.lines.some((x) => x.words?.length) ? "Word by word" : l.synced ? "Line by line" : "Not timed";
+          // Its badge says how the source times them, not the words the app found in the song for the one showing.
+          const k = (id && found[id]) || l, kind = l === undefined ? "Looking…" : !l ? "None found" : l.instrumental ? "Instrumental" : k?.lines.some((x) => x.words?.length) ? "Word by word" : l.synced ? "Line by line" : "Not timed";
           return (
             <button key={label} role="radio" aria-checked={pin === id} disabled={l === null} onClick={() => pick(id)} className={`${card(pin === id)} disabled:pointer-events-none disabled:opacity-45`}>
               <span className="flex items-center gap-2 text-xs">

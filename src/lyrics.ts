@@ -22,7 +22,7 @@ export type Line = { time: number; end?: number; text: string; words?: Word[]; b
 // version's, BORROWED when they're its original's (twin), 0 when it has none; any other number is from an
 // older way of borrowing, and asked again.
 export type Lyrics = { lines: Line[]; synced: boolean; source: string; instrumental?: boolean; writers?: string; slid?: number; alt?: Line[]; borrowed?: number };
-const BORROWED = 2;
+export const BORROWED = 2;
 
 // In the app requests go through Rust like YouTube's (yt.ts), so CORS never matters; a browser uses its own.
 const http = tauriFetch;
@@ -364,6 +364,9 @@ export function parseTtml(xml: string): Lyrics | undefined {
   const lines: Line[] = [];
   for (const p of doc.getElementsByTagName("p")) {
     const main = syllables(p.childNodes);
+    // Some copies say they're timed by the word but time a whole line (or phrase) as one span: those lines
+    // count as timed by the line, so the word finder times their words.
+    if (main.words.some((w) => /\S\s+\S/.test(w.text.trim()))) (main.loose = main.words.map((w) => w.text).join("")), (main.words = []);
     const time = clock(p.getAttribute("begin")) ?? main.words[0]?.time;
     if (time === undefined) continue;
     const key = attr(p, "itunes:key", NS.itunes, NS.lrc);
@@ -529,7 +532,7 @@ export const forgetLyrics = () => idbDelete("lyrics:");
 export function lookAgain(t: Track) {
   const key = `lyrics:${heard(t)}`;
   put(key, {});
-  idbDelete(`lyrics:v4:${heard(t)}`).catch(() => {}).then(() => stored(t)).then((value) => put(key, { value }), () => put(key, { failed: true }));
+  idbDelete(`lyrics:v5:${heard(t)}`).catch(() => {}).then(() => stored(t)).then((value) => put(key, { value }), () => put(key, { failed: true }));
 }
 
 export const keepLyrics = (t: Track) => stored(t).then(() => {}, () => {});
@@ -539,13 +542,14 @@ export const keepLyrics = (t: Track) => stored(t).then(() => {}, () => {});
 // was asked with: a recording heard under YouTube's Latin "Bla Bla" first finds "Бла Бла" when a song
 // carrying that name plays it (missed, read by useLyrics). ponytail: never pruned (a few KB a song); bump
 // the version when a source is added, or what's read from one changes (v2: Apple's backing-vocal timings
-// and duet sides; v3: Mixtape's matching; v4: no copies that can't fit the song).
+// and duet sides; v3: Mixtape's matching; v4: no copies that can't fit the song;
+// v5: a span holding several words isn't a word).
 const missed = new Map<string, string>();
 async function stored(t: Track): Promise<Lyrics | null> {
   // A source you picked beats the file's own lyrics; This File (no pick) puts them first.
   const own = t.file && !pinned(t) ? await fromFile(t.file) : undefined;
   if (own) return own;
-  const key = `lyrics:v4:${heard(t)}`, asked = songKey(t) + (sped(t) ? "~" : ""); // ~: a miss from before versions borrowed their original's is asked again
+  const key = `lyrics:v5:${heard(t)}`, asked = songKey(t) + (sped(t) ? "~" : ""); // ~: a miss from before versions borrowed their original's is asked again
   const kept = await idbGet<{ at: number; lyrics: Lyrics | null; asked?: string }>(key).catch(() => undefined);
   const pin = pinned(t), use = kept && !(sped(t) && kept.lyrics && kept.lyrics.borrowed !== 0 && kept.lyrics.borrowed !== BORROWED) && (kept.lyrics ? (pin ? kept.lyrics.source === SOURCES[pin] : !off(kept.lyrics.source)) : kept.asked === asked && Date.now() - kept.at < 2 * 86_400_000);
   const lyrics = use ? kept.lyrics : await find(t);
@@ -655,6 +659,13 @@ const alignHere = (pcm: Float32Array, lines: unknown, alt?: unknown) => new Prom
   answers.set(++asked, (r) => (r.ok ? ok(r.ok) : no(new Error(r.error))));
   worker.postMessage({ id: asked, pcm, lines, alt }, [pcm.buffer]);
 });
+// The song at 16 kHz mono, what the model hears.
+async function hearable(t: Track) {
+  const buf = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await songBytes(t));
+  const pcm = new Float32Array(buf.length);
+  for (let c = 0; c < buf.numberOfChannels; c++) buf.getChannelData(c).forEach((v, i) => (pcm[i] += v / buf.numberOfChannels));
+  return pcm;
+}
 async function align(t: Track, l: Lyrics, key: string, fetched: boolean): Promise<(Word[] | null)[]> {
   const kept = await idbGet<{ by: number; words: (Word[] | null)[] }>(key).catch(() => undefined);
   if (kept) return slide(t, l, kept, fetched);
@@ -667,10 +678,7 @@ async function align(t: Track, l: Lyrics, key: string, fetched: boolean): Promis
   const shown = job(l.lines), other = fetched && l.alt ? job(l.alt) : undefined;
   let use = l, { want, parts } = shown, out = l.lines.map((): Word[] | null => null), by = 0;
   if (want.length) {
-    // 16 kHz mono, what the model hears.
-    const buf = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await songBytes(t));
-    const pcm = new Float32Array(buf.length);
-    for (let c = 0; c < buf.numberOfChannels; c++) buf.getChannelData(c).forEach((v, i) => (pcm[i] += v / buf.numberOfChannels));
+    const pcm = await hearable(t);
     const [slid, got, alt] = "__TAURI_INTERNALS__" in window
       ? await invoke<Aligned>("align_words", new Uint8Array(pcm.buffer), { headers: { "x-lines": JSON.stringify(shown.send), ...(other?.want.length && { "x-alt": JSON.stringify(other.send) }) } })
       : await alignHere(pcm, shown.send, other?.want.length ? other.send : undefined);
@@ -680,7 +688,7 @@ async function align(t: Track, l: Lyrics, key: string, fetched: boolean): Promis
       use = { ...l, lines: l.alt!, alt: undefined };
       out = use.lines.map(() => null);
       key = `words:v5:${heard(t)}:${hash(use.lines)}`;
-      idbPut(`lyrics:v4:${heard(t)}`, { at: Date.now(), lyrics: use }).catch(() => {});
+      idbPut(`lyrics:v5:${heard(t)}`, { at: Date.now(), lyrics: use }).catch(() => {});
       put(`lyrics:${heard(t)}`, { value: use });
     }
     want.forEach((i, k) => (out[i] = got[k]?.map(([time, end], j) => ({ time, end, text: parts[k][j] })) ?? null));
@@ -696,9 +704,37 @@ async function slide(t: Track, l: Lyrics, { by, words }: { by: number; words: (W
   if (!by || !fetched) return words;
   const moved = { ...timed(l, by), slid: (l.slid ?? 0) + by, alt: undefined };
   await idbPut(`words:v5:${heard(t)}:${hash(moved.lines)}`, { by: 0, words: words.map((w) => w?.map((x) => ({ ...x, time: x.time + by, end: x.end! + by })) ?? null) }).catch(() => {});
-  idbPut(`lyrics:v4:${heard(t)}`, { at: Date.now(), lyrics: moved }).catch(() => {});
+  idbPut(`lyrics:v5:${heard(t)}`, { at: Date.now(), lyrics: moved }).catch(() => {});
   put(`lyrics:${heard(t)}`, { value: moved });
   return words;
+}
+// Apple Music and LRCLIB both timing the words (Automatic picks Apple's first): the word finder listens to the
+// song, and whichever copy's word times sit closer to where it hears those words is the song's lyrics from then
+// on. Judged once a song (the verdict kept under key), only on the lyrics view with Words on.
+async function judge(t: Track, a: Lyrics, key: string) {
+  const kept = await idbGet<boolean>(key).catch(() => undefined);
+  if (kept === false) return false;
+  const b = await peek(t, "lrclib");
+  if (!b?.synced || !b.lines.some((x) => x.words?.length)) return false;
+  let won: boolean | undefined = kept;
+  if (won === undefined) {
+    const pcm = await hearable(t), [ae, an] = await drift(pcm, a.lines), [be, bn] = await drift(pcm, b.lines);
+    // ponytail: a 50 ms margin and 20 words each; tune if close calls flip the wrong way.
+    won = an >= 20 && bn >= 20 && be / bn < ae / an - 0.05;
+    idbPut(key, won).catch(() => {});
+  }
+  if (won) idbPut(`lyrics:v5:${heard(t)}`, { at: Date.now(), lyrics: b }).catch(() => {}), put(`lyrics:${heard(t)}`, { value: b });
+  return won;
+}
+// How far (s, summed) a copy's word times sit from where the model hears those words in its own lines, and how many
+// words. Both copies get slid onto the song as a whole afterwards, so only how well the words line up counts.
+async function drift(pcm: Float32Array, lines: Line[]): Promise<[number, number]> {
+  const ls = lines.flatMap((x, i) => (x.words?.length && SPELLED.test(x.text) ? [{ x, end: Math.min(x.end ?? lines[i + 1]?.time ?? Infinity, x.time + 12) }] : []));
+  const send = ls.map(({ x, end }) => ({ start: x.time, end, words: x.words!.map((w) => letters(w.text)) }));
+  const [, got] = "__TAURI_INTERNALS__" in window ? await invoke<Aligned>("align_words", new Uint8Array(pcm.buffer), { headers: { "x-lines": JSON.stringify(send) } }) : await alignHere(pcm.slice(), send);
+  let sum = 0, n = 0;
+  ls.forEach(({ x }, k) => got[k]?.forEach(([time], j) => x.words![j] && ((sum += Math.abs(x.words![j].time - time)), n++)));
+  return [sum, n];
 }
 const worded = new WeakMap<Lyrics, { words: (Word[] | null)[]; l: Lyrics }>();
 function withWords<L extends Lyrics | null | undefined>(l: L, words?: (Word[] | null)[]): L {
@@ -729,6 +765,8 @@ export function useLyrics(t?: Track, words = false) {
   const want = useSettings((s) => s.lyricsWords) && words && !!t && !!base?.synced && base.borrowed !== BORROWED;
   const key = want ? `words:v5:${heard(t!)}:${hash(base!.lines)}` : undefined;
   const aligned = useResult(key, () => align(t!, base!, key!, !mine));
+  const rival = want && !mine && base!.source === SOURCES.apple && !pinned(t!) && !sped(t!) ? `judge:v1:${heard(t!)}` : undefined;
+  useResult(rival, () => judge(t!, base!, rival!));
   const value = timed(withWords(base, aligned.value), by);
   // timing: the words are still being found (the song has to download first), so nothing guesses at them meanwhile.
   return mine ? { value, loading: false, timing: aligned.loading, retry: () => {} } : { ...fetched, value, timing: aligned.loading };

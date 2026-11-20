@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type C
 import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { useOffline } from "./offline";
 import { ROOTS, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
-import { actionFor, comboFrom, recording, searchTab } from "./keys";
+import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { canSignIn, handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
@@ -282,7 +282,7 @@ function WindowButtons() {
   );
 }
 
-// Wide enough that the traffic lights (lib.rs) sit as far from the card's right edge as from its top and left; the folded rail's wider padding keeps the icons centred in it.
+// Wide enough that the traffic lights (lib.rs) sit as far from the card's right edge as from its top and left; the rows' 9px inset centres the icons in it, open or folded, so nothing moves as it folds.
 const RAIL = 82;
 const toggleSidebar = (sidebar = !useSettings.getState().sidebar) => useSettings.setState({ sidebar });
 // As in Spotify, a window dragged narrower than 920 folds the sidebar to the rail, which gives a song list room
@@ -405,7 +405,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   const entry = (i: Item, kid?: boolean, pad = "pr-2") => {
     const view = itemView(i), here = at(view.name, "id" in view ? view.id : undefined);
     return (
-      <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i))} aria-label={open ? undefined : i.title} title={open ? undefined : i.title} aria-current={here ? "page" : undefined} {...(open && fullName)} className={`side ${rowLook(here)} ${open && kid ? "pl-5" : "pl-1.5"} ${open ? pad : ""}`}>
+      <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i))} aria-label={open ? undefined : i.title} title={open ? undefined : i.title} aria-current={here ? "page" : undefined} {...(open && fullName)} className={`side ${rowLook(here)} ${open && kid ? "pl-5" : "pl-[9px]"} ${open ? pad : ""}`}>
         <span className="size-11 shrink-0 overflow-hidden rounded-md bg-disc"><ItemCover item={i} small /></span>
         {open && (
           <span className="grid min-w-0 flex-1 gap-0.5">
@@ -440,7 +440,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     </button>
   );
   return (
-    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : `max(${RAIL}px, ${RAIL}px / var(--z))` }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-[calc(12px/var(--z))] pb-2.5 ${open ? "px-2.5" : "px-[calc((max(82px,82px/var(--z))-56px)/2)]"} ${dragging ? "" : "transition-[width,padding] duration-300 ease-drawer in-[.zooming]:transition-none"}`}>
+    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : `max(${RAIL}px, ${RAIL}px / var(--z))` }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-[calc(12px/var(--z))] pb-2.5 ${open ? "px-2.5" : "px-[calc((max(82px,82px/var(--z))-62px)/2)]"} ${dragging ? "" : "transition-[width,padding] duration-300 ease-drawer in-[.zooming]:transition-none"}`}>
       {/* The traffic lights' row (lib.rs puts them here); the wordmark sits at its end while the sidebar's open.
           Every row keeps the closed rail's place when it opens, and only gains its name. */}
       <div data-tauri-drag-region className={`flex h-[calc(28px/var(--z))] shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>
@@ -451,11 +451,8 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
           </span>
         )}
       </div>
-      {editing ? <p className="mb-2 flex h-8 shrink-0 items-center px-2 text-[12px] text-muted">Tick what shows. Drag to reorder.</p> : <button onClick={() => searchTab(root === "search")} aria-label="Search" title={open ? undefined : "Search"} className={`press mb-2 flex h-8 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] text-[13px] text-muted hover:bg-ink/[0.12] pl-5 ${open ? "pr-2.5" : ""}`}>
-        <SearchIcon size={16} className="shrink-0" />
-        {open && <span>Search</span>}
-        {open && <kbd className="ml-auto font-sans text-[11px] font-semibold">{onWindows ? "Ctrl K" : "⌘K"}</kbd>}
-      </button>}
+      {/* Search is the first row, a sidebar row like the rest, with its shortcut beside it. */}
+      {editing ? <p className="mb-0.5 flex h-9 shrink-0 items-center px-2 text-[12px] text-muted">Tick what shows. Drag to reorder.</p> : <div className="mb-0.5 shrink-0"><SideButton move="search" icon={SearchIcon} label="Search" active={root === "search"} open={open} onClick={() => searchTab(root === "search")} kbd={comboOf("search") && showCombo(comboOf("search"))} /></div>}
       <div ref={parts} className="relative -mx-0.5 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-y-auto px-0.5 [scrollbar-width:none]">
         {blocks(order).map((b) => [b, b === "top" ? nav("top") : undefined] as const).filter(([b, rows]) => b !== "top" || rows!.length).map(([b, rows], n) => {
           const line = n ? "mt-[25px] before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]" : ""; // a line between parts
@@ -477,7 +474,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
         {/* Filter and order show on hover, and the name stops short of the buttons rather than running under them. */}
         <div className={`group relative shrink-0 ${line} [&>button]:pr-[52px] hover:[&>button]:pr-[96px] focus-within:[&>button]:pr-[96px]`}>
           {editing ? <SideButton move="playlists" icon={ListMusic} label="Playlists" open={open} onClick={() => {}} extra={grab("playlists")} /> : open && (finding || q) ? (
-            <label className="flex h-9 items-center gap-3 rounded-lg bg-ink/[0.07] pr-2 pl-1.5">
+            <label className="flex h-9 items-center gap-3 rounded-lg bg-ink/[0.07] pr-2 pl-[9px]">
               <span className="grid w-11 shrink-0 place-items-center"><SearchIcon size={18} className="text-brand-ink" /></span>
               <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setFinding(false)} onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())} placeholder="Filter playlists" aria-label="Filter playlists" className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-muted" />
               {q && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{list.length}</em>}
@@ -498,7 +495,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
           )}
         </div>
         {(editing || !folded.includes("playlists") || q) && list.map((i) => (i.kind === "folder" ? folder(i) : entry(i)))}
-        {open && q && !list.length && <p className="py-2 pl-[56px] text-[13px] text-muted">Nothing called “{q}”.</p>}
+        {open && q && !list.length && <p className="py-2 pl-[59px] text-[13px] text-muted">Nothing called “{q}”.</p>}
             </div>
           );
         })}
@@ -547,13 +544,14 @@ function named(e: React.SyntheticEvent<HTMLElement>) {
 // A sidebar row: an orange icon, its name, and a count when it has one; closed, just the icon.
 // Editing, a tick box ends it, and a row that's off fades.
 // move: the icon's own little move on hover (index.css .side). One that drags is a div.
-function SideButton({ icon: Icon, label, active, open, onClick, count, tick, move, extra }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number; tick?: boolean; move?: string; extra?: React.HTMLAttributes<HTMLElement> & { [k: `data-${string}`]: string } }) {
+function SideButton({ icon: Icon, label, active, open, onClick, count, tick, move, kbd, extra }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number; tick?: boolean; move?: string; kbd?: string; extra?: React.HTMLAttributes<HTMLElement> & { [k: `data-${string}`]: string } }) {
   const Tag = extra?.onPointerDown ? "div" : "button";
   const keys = extra?.onPointerDown ? { role: tick === undefined ? undefined : "checkbox", "aria-checked": tick, tabIndex: tick === undefined ? -1 : 0, onKeyDown: (e: React.KeyboardEvent) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), onClick()) } : { "aria-pressed": tick };
   return (
-    <Tag {...extra} {...keys} {...(open && fullName)} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`side press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-1.5 text-[14px] font-semibold whitespace-nowrap ${extra?.onPointerDown ? "cursor-grab active:cursor-grabbing" : ""} ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
+    <Tag {...extra} {...keys} {...(open && fullName)} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`side press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-[9px] text-[14px] font-semibold whitespace-nowrap ${extra?.onPointerDown ? "cursor-grab active:cursor-grabbing" : ""} ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
       <span className="grid w-11 shrink-0 place-items-center"><Icon size={20} data-move={move} className="text-brand-ink" /></span>
       {open && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
+      {open && kbd && <kbd className="font-sans text-[11px] font-semibold text-muted">{kbd}</kbd>}
       {open && !!count && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{count}</em>}
       {open && tick !== undefined && <span className={`grid size-[18px] shrink-0 place-items-center rounded-[5px] ${tick ? "bg-ink text-paper" : "text-transparent ring-[1.5px] ring-muted ring-inset"}`}><Check size={12} strokeWidth={3} /></span>}
     </Tag>

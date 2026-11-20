@@ -270,12 +270,19 @@ export async function searchYouTube(query: string): Promise<Track[]> {
   }));
 }
 
+// A song and its music video are one song here (Mixtape plays no video): the video gives way to the song, and a
+// video with no song beside it shows as a song.
+const oneEach = (hs: Hit[]) => {
+  const same = (a: Track, b: Track) => bare(a.title) === bare(b.title) && a.artists.some((x) => b.artists.some((y) => bare(x.name) === bare(y.name)));
+  const video = (h: Hit) => h.sub.startsWith("Video");
+  return hs.filter((h) => !(video(h) && hs.some((o) => !video(o) && o.track && same(o.track, h.track!)))).map((h) => (video(h) ? { ...h, sub: h.sub.replace(/^Video/, "Song") } : h));
+};
 // What the search box suggests as you type: a few artists, albums and songs, then completed searches.
 export async function suggestions(query: string): Promise<{ hits: Hit[]; text: string[] }> {
   const sections = await (await yt).music.getSearchSuggestions(query).catch(() => []);
   const all = sections.flatMap((s) => [...s.contents]);
   return {
-    hits: toHits(all.filter((c): c is YTNodes.MusicResponsiveListItem => c.is(YTNodes.MusicResponsiveListItem))),
+    hits: oneEach(toHits(all.filter((c): c is YTNodes.MusicResponsiveListItem => c.is(YTNodes.MusicResponsiveListItem)))),
     text: [...new Set(all.flatMap((c) => (c.is(YTNodes.SearchSuggestion) ? [c.suggestion.toString()] : [])))],
   };
 }

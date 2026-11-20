@@ -4,9 +4,9 @@ import { back, seekBy, cycleRepeat, forward, go, next, nudgeVolume, prev, toggle
 
 // Every shortcut, in one table: App.tsx runs them, Settings → Shortcuts lists them and remaps them
 // (useSettings keymap, by id; "" is none). Combos are "mod+" (⌘, Ctrl on Windows) and the key, lowercase.
-// The Search tab's start, its field ready to type in (⌘K). top false: the tab as you left it (the sidebar's Search).
+// The Search tab's start, its field ready to type in (⌘F). top false: the tab as you left it (the sidebar's Search).
 export const searchTab = (top = true) => (go("search", top), requestAnimationFrame(() => document.querySelector<HTMLInputElement>("input[name=q]")?.select()));
-// Find on this page if it has a search field (or its button), else the Search tab (⌘F, as in Spotify).
+// Find on this page if it has a search field (or its button), else the Search tab (⌘K).
 export const findSearch = () => {
   // Every page in the stack stays mounted: the one showing is the one with a layout box.
   const el = [...document.querySelectorAll<HTMLElement>("[data-find]")].find((x) => x.offsetParent);
@@ -35,8 +35,8 @@ export const KEYS: { id: string; label: string; combo: string; run: () => unknow
     const { queue, index } = useStore.getState();
     if (queue[index]) toggleLike(queue[index]);
   } },
-  { id: "search", label: "Search", combo: "mod+k", run: () => searchTab() },
-  { id: "find", label: "Find on This Page", combo: "mod+f", run: findSearch },
+  { id: "search", label: "Search", combo: "mod+f", run: () => searchTab() },
+  { id: "find", label: "Find on This Page", combo: "mod+k", run: findSearch },
   { id: "goBack", label: "Go back", combo: "mod+[", run: back },
   { id: "goForward", label: "Go forward", combo: "mod+]", run: forward },
   { id: "home", label: "Home", combo: "mod+1", run: () => go("home") },

@@ -92,6 +92,8 @@ const openHit = (h: Hit) =>
 // The pill picked last and each search's results, so coming back to Search, or to a pill, draws at once.
 // ponytail: in memory for this launch only, the last 50.
 let lastTab: keyof typeof TABS = "all";
+// A song played from the suggestions is what you were searching for, so it's that search's top result.
+const picked = new Map<string, Hit>();
 const kept = new Map<string, unknown>();
 const keep = <T,>(key: string, v: T) => (kept.set(key, v), kept.size > 50 && kept.delete(kept.keys().next().value!), v);
 type Found = Awaited<ReturnType<typeof search>>;
@@ -132,11 +134,11 @@ export function Search() {
     if (view) useStore.setState({ query: "" }), open(view);
   }, [query]);
   const go = (q: string) => (useStore.setState({ query: q }), setTerm(q), setTyping(false), addRecentSearch({ id: q.toLowerCase(), kind: "query", title: q }));
-  const choose = (o: Hit | string) => (typeof o === "string" ? go(o) : (setTyping(false), openHit(o)));
+  const choose = (o: Hit | string) => (typeof o === "string" ? go(o) : (setTyping(false), o.track && query.trim() && picked.set(query.trim(), o), openHit(o)));
   // A song picked from results plays alone, then its radio (Mixtape §9), not the rest of the results.
   const playFrom = (list: Track[]) => (i: number) => (rememberTrack(list[i]), startRadio(list[i]));
   const more = (t: keyof typeof TABS) => () => (document.querySelector("main > div")?.scrollTo({ top: 0 }), setTab(t));
-  const top = all?.top;
+  const top = picked.get(term) ?? all?.top;
   // The top 3 songs start fetching, one after another so the queue's own fetches still get through: almost every pick.
   const first = (all ? [top?.track, ...all.songs] : tab === "songs" ? (list as Track[] | undefined) ?? [] : []).filter((t): t is Track => !!t).slice(0, 3);
   useEffect(() => {

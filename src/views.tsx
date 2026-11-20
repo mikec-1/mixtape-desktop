@@ -5056,8 +5056,8 @@ function AccountPane() {
               ) : (
                 <input autoFocus onFocus={(e) => e.target.select()} value={naming} onChange={(e) => setNaming(e.target.value)} onBlur={saveName} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" && (e.stopPropagation(), (keepName.current = true), e.currentTarget.blur()))} maxLength={40} placeholder="Your name" aria-label="Your name" name="profile-name" autoComplete="off" className="-ml-1.5 w-full rounded-lg bg-white/[0.08] px-1.5 font-sans text-[34px] leading-[1.1] font-black tracking-[-0.05em] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)] outline-none placeholder:text-white/40" />
               )}
-              {/* A long email goes onto its own line rather than being cut off. */}
-              <p className="text-[13px] text-white/60 [overflow-wrap:anywhere]">{profile?.handle && `@${profile.handle} · `}<span className="inline-block">{user.email}</span></p>
+              {/* A long email goes onto its own line rather than being cut off, and the dot between them, hanging off its left edge, is clipped away there. */}
+              <p className="flex flex-wrap overflow-hidden text-[13px] text-white/60">{profile?.handle && <span className="mr-4">@{profile.handle}</span>}<span className={`min-w-0 [overflow-wrap:anywhere] ${profile?.handle ? "relative -ml-4 pl-4 before:absolute before:left-0 before:w-4 before:text-center before:content-['·']" : ""}`}>{user.email}</span></p>
             </div>
           </div>
           <p className="mt-5 flex gap-4 text-[13px] text-white/60 tabular-nums">

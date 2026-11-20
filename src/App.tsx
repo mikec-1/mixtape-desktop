@@ -258,7 +258,7 @@ if ("__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent)) {
     if (!drags(e)) return;
     const twice = e.timeStamp - last.at < 500 && Math.abs(e.screenX - last.x) + Math.abs(e.screenY - last.y) < 6;
     last = twice ? { at: -1e9, x: 0, y: 0 } : { at: e.timeStamp, x: e.screenX, y: e.screenY };
-    if (twice) (e.preventDefault(), e.stopImmediatePropagation(), void getCurrentWindow().toggleMaximize());
+    e.preventDefault(), e.stopImmediatePropagation(), void (twice ? getCurrentWindow().toggleMaximize() : invoke("drag")); // lib.rs drag, not Tauri's macOS drag
   }, true);
   // Should Tauri's double-click ever fire, it would zoom straight back.
   addEventListener("mouseup", (e) => drags(e) && e.detail === 2 && e.stopImmediatePropagation(), true);

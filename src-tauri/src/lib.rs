@@ -27,6 +27,37 @@ fn can_align() -> bool {
 /// [x, y, width, height, corner radius, anchor, reach x, reach width] the page sends in its pixels: the sidebar (anchor 0, left), the queue (1, right)
 /// and the player bar (2, bottom). They sit in one glass container behind the web view, which is clear over them. An empty list
 /// takes them away. False where macOS has no Liquid Glass (before 26), so the page keeps its CSS glass.
+/// Moves the window with the mouse until it's let go, in place of macOS's own window drag: while macOS drags a window, Liquid Glass
+/// behind ours samples only the desktop (its colours flash through), where moving it ourselves keeps the windows behind in the glass.
+#[tauri::command]
+fn drag(window: tauri::WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    let _ = window.clone().run_on_main_thread(move || unsafe {
+        use objc2::{msg_send, runtime::{AnyClass, AnyObject}};
+        use objc2_foundation::{NSPoint, NSRect};
+        let Ok(ns) = window.ns_window() else { return };
+        let ns = &*(ns as *const AnyObject);
+        let event = AnyClass::get(c"NSEvent").unwrap();
+        let held: usize = msg_send![event, pressedMouseButtons];
+        if held & 1 == 0 { return } // already let go before this ran
+        let start: NSPoint = msg_send![event, mouseLocation];
+        let frame: NSRect = msg_send![ns, frame];
+        let mode = objc2_foundation::NSString::from_str("NSEventTrackingRunLoopMode");
+        let never: *mut AnyObject = msg_send![AnyClass::get(c"NSDate").unwrap(), distantFuture];
+        loop {
+            // Left mouse up (2) or dragged (6).
+            let e: *mut AnyObject = msg_send![ns, nextEventMatchingMask: (1u64 << 2) | (1u64 << 6), untilDate: never, inMode: &*mode, dequeue: true];
+            let Some(e) = e.as_ref() else { break };
+            let p: NSPoint = msg_send![event, mouseLocation];
+            let _: () = msg_send![ns, setFrameOrigin: NSPoint::new(frame.origin.x + p.x - start.x, frame.origin.y + p.y - start.y)];
+            let kind: usize = msg_send![e, type];
+            if kind == 2 { break }
+        }
+    });
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+}
+
 #[tauri::command]
 fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, back: Option<[f64; 4]>, veil: Option<[f64; 4]>) -> bool {
     #[cfg(target_os = "macos")]
@@ -288,7 +319,7 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             let _ = webview;
         })
-        .invoke_handler(tauri::generate_handler![float, liquid, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
+        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
         .setup(|app| {
             // Built here rather than from config alone so downloads (Settings → Export) save to Downloads;
             // WKWebView cancels them without a handler.

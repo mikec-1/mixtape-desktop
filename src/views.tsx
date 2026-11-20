@@ -3087,18 +3087,6 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
       </header>
 
       <div className="px-8 pb-10">
-        {/* Two takes on the same thing, side by side for now: old Mixtape's line above opens its Liked Songs page, and Spotify's card opens a playlist-style one. */}
-        {liked.length > 0 && (
-          <Section title="You Liked">
-            <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner })} className="press group flex items-center gap-5 text-left">
-              <span className="relative size-28 shrink-0">
-                <img src={data.banner ?? art(liked[0].thumb, 240)} alt="" className="size-full rounded-full object-cover transition-[filter] group-hover:brightness-90" />
-                <span className="absolute right-0.5 bottom-0.5 grid size-8 place-items-center rounded-full bg-paper"><Heart size={18} aria-hidden className="fill-accent text-accent" /></span>
-              </span>
-              <span className="grid gap-1"><b className="text-[17px] font-bold">{count(liked.length)}</b><span className="text-[14px] text-muted">By {data.name}</span></span>
-            </button>
-          </Section>
-        )}
         {yours.length > 0 && (
           <Section title="In Your Files">
             <TrackList tracks={yours} header={false} from="local" />
@@ -3163,19 +3151,20 @@ const useSavedIn = (name = "") => {
 };
 const useSavedBy = (name = "") => useSavedIn(name).songs;
 export function LikedByPage({ artist, thumb, old, saved }: { artist: string; thumb?: string; old?: boolean; saved?: boolean }) {
-  const liked = useLikedBy(artist), inPlaylists = useSavedIn(artist), flat = useSettings((s) => !!s.savedFlat);
-  const tracks = saved ? inPlaylists.songs : liked, from = saved ? undefined : libraryKey("liked");
-  const seg = (on: boolean) => `press grid h-[30px] w-9 place-items-center rounded-full transition-colors ${on ? "bg-ink text-paper" : "text-muted hover:text-ink"}`;
+  const liked = useLikedBy(artist), { groups, songs } = useSavedIn(artist);
+  // In Your Playlists: each song once, or only the ones in the playlist picked above the list (which then plays as that playlist).
+  const [only, setOnly] = useState<string>(), group = saved ? groups.find((g) => g.p.id === only) : undefined;
+  const all = saved ? songs : liked, tracks = group?.tracks ?? all, from = saved ? group && libraryKey("playlist", group.p.id) : libraryKey("liked");
   // As old Mixtape's "Liked Songs by <artist>": their photo in a circle with a heart, then the name, count and Play.
-  if (old) return (
+  if (old && !saved) return (
     <div className="flex animate-enter flex-col gap-6 px-8 pt-20 pb-10">
       <header className="flex items-center gap-[18px]">
         <span className="relative size-[120px] shrink-0">
           {thumb || tracks[0] ? <img src={thumb ?? art(tracks[0].thumb, 240)} alt="" className="size-full rounded-full object-cover" /> : <span className="grid size-full place-items-center rounded-full bg-disc"><User size={36} className="text-muted" /></span>}
-          <span className="absolute right-0 bottom-0 grid place-items-center rounded-full bg-paper p-1.5">{saved ? <ListMusic size={18} aria-hidden className="text-accent" /> : <Heart size={18} aria-hidden className="fill-accent text-accent" />}</span>
+          <span className="absolute right-0 bottom-0 grid place-items-center rounded-full bg-paper p-1.5"><Heart size={18} aria-hidden className="fill-accent text-accent" /></span>
         </span>
         <div className="flex flex-col items-start gap-2">
-          <span className="text-[12px] font-semibold text-muted">{saved ? "In Your Playlists" : "Liked Songs"}</span>
+          <span className="text-[12px] font-semibold text-muted">Liked Songs</span>
           <h1 className="line-clamp-2 text-[28px] leading-tight font-bold">By {artist}</h1>
           <span className="text-[12px] text-muted">{count(tracks.length)}</span>
           {tracks.length > 0 && (
@@ -3185,39 +3174,44 @@ export function LikedByPage({ artist, thumb, old, saved }: { artist: string; thu
           )}
         </div>
       </header>
-      {saved && tracks.length > 0 && (
-        // By playlist, each under a small header (a song in two playlists shows in both), or one full list with each song once.
-        <div role="radiogroup" aria-label="View" className="-mb-3 flex gap-0.5 self-end rounded-full bg-ink/[0.09] p-[3px]">
-          <button role="radio" aria-checked={!flat} onClick={() => useSettings.setState({ savedFlat: false })} aria-label="By Playlist" title="By Playlist" className={seg(!flat)}><ListMusic size={16} /></button>
-          <button role="radio" aria-checked={flat} onClick={() => useSettings.setState({ savedFlat: true })} aria-label="All Songs" title="All Songs" className={seg(flat)}><List size={17} /></button>
-        </div>
-      )}
-      {saved && !flat && tracks.length ? (
-        inPlaylists.groups.map(({ p, tracks }) => (
-          <section key={p.id} className="flex flex-col gap-1">
-            <button onClick={() => open({ name: "playlist", id: p.id })} className="press flex w-fit items-baseline gap-2 px-3 text-left">
-              <span className="text-[15px] font-bold hover:underline">{p.name}</span>
-              <span className="text-[12px] text-muted">{count(tracks.length)}</span>
-            </button>
-            <TrackList tracks={tracks} from={libraryKey("playlist", p.id)} header={false} />
-          </section>
-        ))
-      ) : tracks.length ? <TrackList tracks={tracks} from={from} header={false} /> : <p className="text-muted">{saved ? `None of your playlists have songs by ${artist} yet.` : `You haven’t liked any songs by ${artist} yet.`}</p>}
+      {tracks.length ? <TrackList tracks={tracks} from={from} header={false} /> : <p className="text-muted">You haven’t liked any songs by {artist} yet.</p>}
     </div>
   );
   return (
     <Record
-      cover={<img src={thumb ?? art(tracks[0]?.thumb, 400)} alt="" className="size-full object-cover" />}
-      name="You Liked"
-      title={<h1 className="rec-title">You Liked</h1>}
-      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Every song by {artist} you’ve liked.</p>}
+      cover={<img src={thumb ?? art(all[0]?.thumb, 400)} alt="" className="size-full object-cover" />}
+      glow={thumb ?? all[0]?.thumb}
+      name={saved ? "In Your Playlists" : "You Liked"}
+      title={<h1 className="rec-title">{saved ? "In Your Playlists" : "You Liked"}</h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{saved ? `Every song by ${artist} you’ve put in a playlist.` : `Every song by ${artist} you’ve liked.`}</p>}
       who={<button onClick={() => open({ name: "artist", id: "", by: artist })} className="truncate hover:underline">{artist}</button>}
-      meta={count(tracks.length)}
+      meta={saved ? `${count(songs.length)} in ${groups.length} playlist${groups.length === 1 ? "" : "s"}` : count(tracks.length)}
       tracks={tracks}
       from={from}
       actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><MoreButton menu={() => popup(listItems(tracks, from))} /></>}
     >
-      {tracks.length ? <TrackList tracks={tracks} from={from} numbered /> : <p className="px-3 text-muted">Songs by {artist} you like show up here.</p>}
+      {/* Spotify's filter pills, as the Library's: All, then a pill per playlist (most songs first); a playlist's name opens it from its own menu. */}
+      {saved && groups.length > 1 && (
+        <div role="radiogroup" aria-label="Playlist" className={`${TABS_TRACK} mb-4 ml-3`}>
+          {[undefined, ...[...groups].sort((a, b) => b.tracks.length - a.tracks.length)].map((g) => (
+            <button key={g?.p.id ?? ""} role="radio" aria-checked={only === g?.p.id} onClick={() => setOnly(g?.p.id)} onContextMenu={g && ((e) => (e.preventDefault(), popup([{ text: "Go to Playlist", icon: ListMusic, action: () => open({ name: "playlist", id: g.p.id }) }])))} className={tabButton(only === g?.p.id)}>
+              {g ? g.p.name : "All"} <span className="ml-0.5 tabular-nums opacity-60">{g ? g.tracks.length : songs.length}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {/* The picked playlist (or the only one): its cover and name, opening it, so you can see where these songs live. */}
+      {saved && (group ?? (groups.length === 1 ? groups[0] : undefined)) && ((g) => (
+        <button onClick={() => open({ name: "playlist", id: g.p.id })} className="press group mb-3 flex w-full items-center gap-3 rounded-lg p-2 pl-3 text-left transition-colors hover:bg-ink/[0.05]">
+          <span className="size-12 shrink-0 overflow-hidden rounded-[5px] shadow-[0_4px_12px_rgb(0_0_0/0.22)]"><PlaylistCover id={g.p.id} tracks={g.p.tracks} cover={g.p.cover} small /></span>
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <b className="truncate text-[15px] font-semibold">{g.p.name}</b>
+            <span className="text-[13px] text-muted tabular-nums">{g.tracks.length} of {count(g.p.tracks.length)}</span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1 pr-2 text-[13px] font-semibold text-muted transition-colors group-hover:text-ink">Open Playlist <ChevronRight size={14} aria-hidden strokeWidth={2.5} /></span>
+        </button>
+      ))(group ?? groups[0])}
+      {tracks.length ? <TrackList tracks={tracks} from={from} numbered /> : <p className="px-3 text-muted">{saved ? `Songs by ${artist} in your playlists show up here.` : `Songs by ${artist} you like show up here.`}</p>}
     </Record>
   );
 }

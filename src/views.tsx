@@ -637,7 +637,8 @@ const ghost = "press grid size-10 shrink-0 place-items-center rounded-full text-
 // Save and Download: a ring, then once done the app's orange disc with a white mark, the same size so nothing jumps.
 const Ring = ({ on, children }: { on: boolean; children: ReactNode }) => <span className={`grid size-[26px] place-items-center rounded-full ${on ? "bg-brand text-white" : "border-2 border-current"}`}>{children}</span>;
 const MoreButton = ({ menu }: { menu: () => void }) => <button onClick={menu} aria-label="More" title="More" aria-haspopup="menu" className={ghost}><Ellipsis size={24} /></button>;
-const radioItem = (tracks: Track[], from?: string) => ({ text: "Start Radio", icon: Radio, action: () => radioFrom(tracks, from) });
+// It opens the radio's page, "<list> Radio", as Spotify does.
+const radioItem = (tracks: Track[], from?: string) => ({ text: "Start Radio", icon: Radio, action: () => void radioFrom(tracks, tuneIn(sourceName(from, tracks, useLibrary.getState()) ?? tracks[0]?.title ?? "Song", tracks)) });
 // What every list's ⋯ menu starts with, as in Spotify and Apple Music. but: a playlist of yours, left out of Add to Playlist.
 const listItems = (tracks: Track[], from?: string, but?: string): Entry[] => (tracks.length ? [{ text: "Play Next", icon: ListStart, action: () => enqueue(tracks, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(tracks, false) }, radioItem(tracks, from), { item: "Separator" }, toPlaylist(tracks, but)] : []);
 // Its page on YouTube Music (an artist, an album or a playlist there), for Copy Link.
@@ -1414,7 +1415,9 @@ function RadioCard(r: RadioInfo) {
 // A radio's own page. It never stays the same: while it plays, it's the live queue (what's on and what's next,
 // refilled as it goes) with what it already played under Played; otherwise a fresh set each time you open it.
 export function RadioPage({ id }: { id: string }) {
-  const r = radios[id], here = useStore((s) => s.source === id && s.index >= 0), queue = useStore((s) => s.queue), index = useStore((s) => s.index);
+  const here = useStore((s) => s.source === id && s.index >= 0), queue = useStore((s) => s.queue), index = useStore((s) => s.index);
+  // After a relaunch only the queue knows the radio that's playing.
+  const r = radios[id] ?? (here ? (radios[id] = { name: `${id.slice(6)} Radio`, colour: GENRE_FUN[id.length % GENRE_FUN.length], tracks: queue }) : undefined);
   const fresh = useAsync(() => (r && !here ? radioList(r.tracks) : Promise.resolve([])), [id, here]).data;
   const [query, setQuery] = useState(""), q = query.trim(), kept = useMade(id);
   if (!r) return null;
@@ -6468,7 +6471,7 @@ export function QueuePanel() {
   // Only songs this queue really played (a queue from before heard was kept shows them all), the last 100.
   const heard = useStore((s) => s.heard);
   const played = queue.slice(0, index).flatMap((t, i) => (!heard || heard.includes(t.id) ? [[t, i] as const] : [])).slice(-100);
-  const fromName = sourceName(useStore((s) => s.source), queue, useLibrary());
+  const source = useStore((s) => s.source), fromName = sourceName(source, queue, useLibrary());
   const isRadio = useStore((s) => s.radio), title = isRadio ? `${fromName ?? queue[0]?.title} Radio` : fromName; // as Spotify says "Next from: … Radio"
   // Songs from a CSV come without covers; the next few are looked up like a list's on screen.
   useEffect(() => coversFor(queue.slice(index, index + 30), true), [queue, index]);
@@ -6569,7 +6572,7 @@ export function QueuePanel() {
             <ol>{mine.map((t, i) => row(t, index + 1 + i))}</ol>
           </>
         )}
-        {(next.length > 0 || !auto.length) && <h3 className={`${heading} truncate`}>{title && next.length ? `Next from: ${title}` : "Next Up"}</h3>}
+        {(next.length > 0 || !auto.length) && <h3 className={`${heading} truncate`}>{title && next.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">Next from: {title}</button> : `Next from: ${title}`) : "Next Up"}</h3>}
         {/* The next hundred, so a queue of thousands opens at once. */}
         {next.length ? <ol>{next.slice(0, 100).map((t, i) => row(t, index + 1 + added + i))}</ol> : !auto.length && <p className="px-3 text-sm text-muted">{ends}</p>}
         {next.length > 100 && <p className="px-3 pt-2 text-sm text-muted">{plural(next.length - 100, "more song")}</p>}

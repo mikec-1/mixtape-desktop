@@ -3,8 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { fetch as appFetch, inApp } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { land, table, useAccount } from "./account";
-import { addPlays, begin, follow, idb, likedAs, newPlaylist, notify, plural, seeIt, useLibrary, useSettings, type Play } from "./store";
+import { land, mergeList, table, useAccount } from "./account";
+import { addPlays, begin, follow, idb, likedAs, newPlaylist, notify, plural, seeIt, setTwin, useLibrary, useSettings, type Play } from "./store";
 import { bareTitle, importRows, matches, pool, readLink, rowOf, songOf } from "./import";
 import { length } from "./deezer";
 import { parseSecs, searchKind, type Album, type Track } from "./yt";
@@ -218,7 +218,8 @@ const syncRecent = async () => {
   await recent(useSpotify.getState().lastPlay).catch(() => {});
 };
 if ("__TAURI_INTERNALS__" in window) {
-  setTimeout(() => (void syncRecent(), setInterval(syncRecent, 30 * 60_000)), 15_000);
+  const sync = () => void syncRecent().then(() => syncLinked().catch(() => {}));
+  setTimeout(() => (sync(), setInterval(sync, 30 * 60_000)), 15_000);
   useAccount.subscribe((a, was) => a.user?.id !== was.user?.id && a.user && void syncRecent());
 }
 
@@ -309,7 +310,8 @@ export async function importSpotify(pick: Pick): Promise<"done" | "cancelled" | 
     for (const p of pick.playlists) {
       say(`Importing ${p.name}…`, pic(p));
       const songs = await songsOf(p.id).catch(() => undefined);
-      if (songs) songs.length && newPlaylist(songs, undefined, p.name, pic(p));
+      // Yours or one you collaborate on: it stays linked, so what's added there later comes here too.
+      if (songs) songs.length && setTwin(newPlaylist(songs, undefined, p.name, pic(p)), { spotify: { id: p.id, pull: true, base: songs.map(songOf) } });
       else {
         const l = await readLink(`https://open.spotify.com/playlist/${p.id}`).catch(() => undefined);
         if (l && "rows" in l && l.rows.length) importRows(p.name, l.rows, pic(p));
@@ -365,11 +367,40 @@ export async function missingLikes(liked: Track[], each: (done: number) => unkno
   const p = await plan(liked.filter((t) => !ids.has(t.id) && !keys.has(songOf(t))), each);
   return p.filter((m) => !m.hits[0] || !ids.has(m.hits[0].id));
 }
-// The new playlist (private), filled 100 at a time; its link on Spotify back.
-export async function sendPlaylist(name: string, uris: string[]) {
+// The new playlist (private), filled 100 at a time; its link on Spotify back. It stays linked to the one here,
+// with syncing off until you turn it on (its ⋯ menu), since what you left out would be sent then.
+export async function sendPlaylist(from: string, name: string, songs: Track[]) {
   const p = await api("/me/playlists", { method: "POST", body: { name, public: false } });
-  for (let i = 0; i < uris.length; i += 100) await api(`/playlists/${p.id}/items`, { method: "POST", body: { uris: uris.slice(i, i + 100) } });
+  await add(p.id, songs.map(uri));
+  setTwin(from, { spotify: { id: p.id, base: songs.map(songOf) } });
   return p.external_urls?.spotify as string | undefined;
+}
+const add = async (id: string, uris: string[]) => { for (let i = 0; i < uris.length; i += 100) await api(`/playlists/${id}/items`, { method: "POST", body: { uris: uris.slice(i, i + 100) } }); };
+
+// Linked playlists, at launch and every half hour: both sides merged three ways since the last sync (what
+// either added stays, what either took out goes). Pull takes the result here; push sends it there, songs from
+// elsewhere looked up first (one Spotify doesn't have stays here only).
+// ponytail: a song Spotify doesn't have is searched again each sync; remember misses if that gets slow.
+export async function syncLinked(only?: string) {
+  if (!useSpotify.getState().refresh) return;
+  for (const { id } of useLibrary.getState().playlists.filter((p) => p.spotify && (p.spotify.pull || p.spotify.push) && (!only || p.id === only))) {
+    const there = await songsOf(useLibrary.getState().playlists.find((p) => p.id === id)!.spotify!.id).catch(() => undefined);
+    const p = useLibrary.getState().playlists.find((p) => p.id === id); // as it is now, after the wait
+    if (!there || !p?.spotify) continue;
+    const l = p.spotify, key = (x: Track | string) => (typeof x === "string" ? x : songOf(x));
+    const merged = mergeList<Track | string>(l.base, p.tracks, there, true, key) as Track[]; // base's keys never come out
+    let now = there;
+    if (l.push && canWrite()) {
+      const want = new Set(merged.map(songOf)), had = new Set(there.map(songOf));
+      const gone = there.filter((t) => !want.has(songOf(t)));
+      const found = (await plan(merged.filter((t) => !had.has(songOf(t))), () => {})).flatMap((m) => m.hits.slice(0, 1));
+      if (gone.length) await api(`/playlists/${l.id}/items`, { method: "DELETE", body: { items: [...new Set(gone.map(uri))].map((u) => ({ uri: u })) } }).catch(() => {});
+      await add(l.id, found.map(uri)).catch(() => {});
+      now = [...there.filter((t) => want.has(songOf(t))), ...found];
+    }
+    const changed = l.pull && merged.map(songOf).join() !== p.tracks.map(songOf).join();
+    setTwin(id, { spotify: { ...l, base: now.map(songOf) }, ...(changed && { tracks: merged }) });
+  }
 }
 // Into your Liked Songs, 40 at a time (Spotify's 2026 /me/library takes uris, comma-separated).
 export async function sendLikes(uris: string[]) {

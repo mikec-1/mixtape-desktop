@@ -140,7 +140,7 @@ export const idb: StateStorage = {
 
 // about, cover (a data URL of the image you picked, or a link to an imported playlist's own) and sort (how its page lists the songs) are yours to
 // set; folder is the folder it's in. public: anyone with its link can see it (account.ts).
-export type Playlist = { id: string; name: string; tracks: Track[]; about?: string; cover?: string; folder?: string; sort?: TrackSort; public?: boolean; at?: number; made?: string; saved?: { at: string; by: Profile }; look?: { colour: string; by?: { name: string; id?: string } } }; // made: the mix or radio it was saved from; look: its cover's colour and the radio's artist, to keep its cover
+export type Playlist = { id: string; name: string; tracks: Track[]; about?: string; cover?: string; folder?: string; sort?: TrackSort; public?: boolean; at?: number; made?: string; saved?: { at: string; by: Profile }; look?: { colour: string; by?: { name: string; id?: string } }; spotify?: SpotifyLink }; // made: the mix or radio it was saved from; look: its cover's colour and the radio's artist, to keep its cover
 export type SortKey = "custom" | "title" | "artist" | "album" | "added" | "duration";
 export type TrackSort = SortKey | `-${SortKey}`; // "-": the other way round, from a column header clicked again
 export type Folder = { id: string; name: string; at?: number };
@@ -326,6 +326,10 @@ export function duplicatePlaylist(id: string) {
   return copy.id;
 }
 // An empty one opens straight onto its page, which says enough; one made from a song gets a toast.
+// Its twin on Spotify (spotify.ts syncLinked). pull: changes there come here; push: changes here go there; both:
+// merged. base: the songs (songOf keys) Spotify had after the last sync, to tell an add from a removal.
+export type SpotifyLink = { id: string; pull?: true; push?: true; base: string[] };
+export const setTwin = (id: string, p: { spotify?: SpotifyLink; tracks?: Track[] }) => lib(mine(id, () => p));
 export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string, cover?: string, made?: string, look?: Playlist["look"]) {
   if (needAccount()) return "";
   const p: Playlist = { id: crypto.randomUUID(), name: name || `Playlist ${useLibrary.getState().playlists.length + 1}`, tracks: tracks.map(entry), at: Date.now(), ...(folder && { folder }), ...(cover && { cover }), ...(made && { made }), ...(look && { look }) };

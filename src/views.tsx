@@ -13,7 +13,7 @@ import {
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type SortKey, type TrackSort, type View,
   hueOf,
-  begin, undoRun, useImports,
+  begin, undoRun, useImports, setTwin,
 } from "./store";
 import { asText, BORROWED, useGenius, type Note, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
 import { albumByName, albumBySong, art, asSongs, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, useYtMusic, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
@@ -27,7 +27,7 @@ import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, zoomStep, setRecordin
 import { version } from "../package.json";
 import { clearDiscordRpc, lastfmAuthFinish, lastfmAuthStart, lastfmSignOut } from "./scrobble";
 import { importLink, importRows, importYouTube, importYouTubeMusic, importPlaylistFile, isLink, pickPlaylists, readLink, sameSong, songOf } from "./import";
-import { canWrite, connect, contents, disconnect, FOLLOW, HISTORY, holds, importSpotify, missingLikes, pickSpotifyData, plan, sendLikes, sendPlaylist, syncPlays, uri, useSpotify, WRITE, type Match } from "./spotify";
+import { canWrite, connect, contents, disconnect, FOLLOW, HISTORY, holds, importSpotify, missingLikes, pickSpotifyData, plan, sendLikes, sendPlaylist, syncLinked, syncPlays, uri, useSpotify, WRITE, type Match } from "./spotify";
 
 // An album from Deezer (artist pages) or YouTube Music (search, Home).
 const collection = (id: string) => (isDeezer(id) ? deezerAlbum(id) : ytCollection(id));
@@ -2341,6 +2341,8 @@ export function PlaylistPage({ id }: { id: string }) {
   if (id !== "liked" && !playlist) return null; // never shown: a deleted playlist leaves the history (store.ts)
   const from = playlist ? libraryKey("playlist", id) : "liked";
   const shown = rows.map((r) => r.t);
+  // Turning a direction on syncs at once; sending asks Spotify for its OK the first time.
+  const twin = (c: { pull?: true; push?: true }) => void (c.push && !canWrite() ? connect([WRITE]) : Promise.resolve()).then(() => (setTwin(id, { spotify: { ...playlist!.spotify!, ...c } }), syncLinked(id))).then(() => (c.pull || c.push) && notify({ text: "Synced with Spotify", detail: playlist!.name }), report);
   const more = () =>
     popup(!playlist ? [...listItems(shown, from), { item: "Separator" as const }, { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) }, { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: newPlaylist(sorted(tracks, sort).map((r) => r.t), undefined, "Liked Songs Copy") }) }, { text: "Add to Spotify Likes…", icon: ArrowUpRight, action: () => useStore.setState({ dialog: { kind: "export" } }) }] : [
       ...listItems(shown, from, id),
@@ -2360,7 +2362,12 @@ export function PlaylistPage({ id }: { id: string }) {
         ],
       },
       { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: duplicatePlaylist(id)! }) },
-      { text: "Send to Spotify…", icon: ArrowUpRight, action: () => useStore.setState({ dialog: { kind: "export", id } }) },
+      playlist.spotify ? { text: "Spotify Sync", icon: RefreshCw, items: [
+          { text: "Get Changes from Spotify", checked: !!playlist.spotify.pull, action: () => twin({ pull: playlist.spotify!.pull ? undefined : true }) },
+          { text: "Send Changes to Spotify", checked: !!playlist.spotify.push, action: () => twin({ push: playlist.spotify!.push ? undefined : true }) },
+          { item: "Separator" as const },
+          { text: "Unlink from Spotify", action: () => setTwin(id, { spotify: undefined }) },
+        ] } : { text: "Send to Spotify…", icon: ArrowUpRight, action: () => useStore.setState({ dialog: { kind: "export", id } }) },
       // Sharing needs an account: the link is to your copy on the server.
       ...(playlist.saved ? [{ item: "Separator" as const }, { text: "Copy Link", icon: Link, action: () => copyLink(sharedLink(playlist.saved!.at)) }] : []),
       ...(playlist && signedIn && !playlist.saved
@@ -4562,7 +4569,7 @@ function SpotifyExport({ id }: { id?: string }) {
   const go = async () => {
     setBusy(true), setError("");
     try {
-      const link = playlist ? await sendPlaylist(name.trim() || playlist.name, sent.map(uri)) : (await sendLikes(sent.map(uri)), "https://open.spotify.com/collection/tracks");
+      const link = playlist ? await sendPlaylist(playlist.id, name.trim() || playlist.name, sent) : (await sendLikes(sent.map(uri)), "https://open.spotify.com/collection/tracks");
       closeDialog();
       notify({ text: playlist ? `Sent “${name.trim() || playlist.name}” to Spotify` : "Added to Your Spotify Likes", detail: plural(sent.length, "song"), thumb: sent[0]?.thumb, action: link ? { label: "Open in Spotify", run: () => openLink(link) } : undefined });
     } catch (e) { say(e) } finally { setBusy(false) }

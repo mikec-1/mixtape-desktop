@@ -6681,6 +6681,13 @@ export function QueuePanel() {
             <ol>{auto.slice(0, 100 - next.length).map((t, i) => row(t, index + 1 + added + next.length + i))}</ol>
           </>
         )}
+        {/* Repeat All: where the list goes round, and the songs it starts over with. */}
+        {repeat === "all" && index > 0 && next.length + auto.length < 100 && (
+          <>
+            <h3 className={`${heading} flex items-center gap-2 text-muted`}><RotateCw size={14} aria-hidden />Playing Again</h3>
+            <ol className="opacity-60 hover:opacity-100">{queue.slice(0, Math.min(index, 100 - next.length - auto.length)).map((t, i) => row(t, i))}</ol>
+          </>
+        )}
       </div>
     </aside>
   );

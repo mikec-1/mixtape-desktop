@@ -1062,12 +1062,14 @@ export function enqueue(tracks: Track[], soon: boolean) {
   notify({ text: soon ? "Playing Next" : "Added to Queue", detail: tracks.length > 1 ? plural(tracks.length, "song") : tracks[0]?.title, thumb: tracks[0]?.thumb, action: useSettings.getState().queue ? undefined : { label: "View", run: () => (set({ toast: undefined }), useSettings.setState({ queue: true })) } });
   prefetch();
 }
-// Indexes are into the whole queue; Up Next only offers ones after the current track.
+// Indexes are into the whole queue; Up Next only offers ones after the current track. A song dropped in another
+// lane joins it: into Next in Queue it counts as queued, into Autoplay it's one of its songs (views.tsx QueuePanel).
 export const moveInQueue = (from: number, to: number) =>
   set((s) => {
-    const queue = [...s.queue];
-    queue.splice(to, 0, ...queue.splice(from, 1));
-    return { queue };
+    const queue = [...s.queue], mine = (i: number) => i > s.index && i <= s.index + s.added;
+    const { auto, ...t } = queue.splice(from, 1)[0];
+    queue.splice(to, 0, s.queue[to]?.auto && !mine(to) ? { ...t, auto: true } : t);
+    return { queue, added: s.added + +mine(to) - +mine(from) };
   });
 export const removeFromQueue = (i: number) => set((s) => ({ queue: s.queue.filter((_, j) => j !== i), index: i < s.index ? s.index - 1 : s.index, added: i > s.index && i <= s.index + s.added ? Math.max(0, s.added - 1) : s.added })); // a played song taken out keeps the same one playing
 export function clearQueue() {

@@ -875,7 +875,9 @@ const withToken: typeof globalThis.fetch = async (input, init) => {
   if (!a || !String(input instanceof Request ? input.url : input).includes("/youtubei/")) return asMe(input, init);
   const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
   headers.set("authorization", `Bearer ${await bearer(a)}`), headers.set("x-goog-request-time", String(Math.floor(Date.now() / 1000)));
-  return asMe(input, { ...init, headers });
+  // A token's calls go to music.youtube.com, as YouTube Music's own site sends them; www.youtube.com answers them 400.
+  const url = (input instanceof Request ? input.url : String(input)).replace("://www.youtube.com/", "://music.youtube.com/");
+  return asMe(url, { method: input instanceof Request ? input.method : undefined, ...init, headers });
 };
 // No player: it only reads your library, and YouTube answers the player page 400 from music.youtube.com.
 const me = () => (mine ??= useYtMusic.getState().auth ? Innertube.create({ fetch: withToken, retrieve_player: false }) : Innertube.create({ fetch: fetchAs("https://www.youtube.com"), cookie: useYtMusic.getState().cookie, retrieve_player: false }));

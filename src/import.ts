@@ -399,7 +399,9 @@ export async function importYouTubeMusic() {
     run.done("YouTube Music Library"), notify({ text: "Imported from YouTube Music", detail: brought.join(", "), action: seeIt({ name: "library" }) });
   } catch (e) {
     run.done("YouTube Music Library"); // what came before it failed stays, and can be undone
-    notify({ text: "Couldn’t Import from YouTube Music", detail: String(e instanceof Error ? e.message : e) });
+    // YouTube's own reason, when it gave one, says more than the status code.
+    const why = (() => { try { return JSON.parse((e as { info?: string }).info ?? "").error.message as string; } catch { return undefined; } })();
+    notify({ text: "Couldn’t Import from YouTube Music", detail: why ?? String(e instanceof Error ? e.message : e) });
   }
 }
 

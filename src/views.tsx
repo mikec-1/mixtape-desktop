@@ -5,7 +5,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { bars, eqBars, Mark } from "./mark";
 export { Mark };
-import { type LucideIcon, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, ArrowRight, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -16,7 +16,7 @@ import {
   begin, undoRun, useImports, setTwin,
 } from "./store";
 import { asText, BORROWED, useGenius, type Note, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
-import { albumByName, albumBySong, art, asSongs, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, useYtMusic, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
+import { albumByName, albumBySong, art, asSongs, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, useYtMusic, ytClient, ytSignIn, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
 import { album as deezerAlbum, covers as coversFor, findAgain, genreOf, isDeezer, genreArtists, original, releaseDates, topSongs as dzTop, tryAnother, useOriginals, withGuests, known, youtubeId } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, rescanAll, useLocal, useLocalTracks, type SongEdit } from "./local";
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
@@ -4098,7 +4098,7 @@ function Modal({ label, onClose, className, children }: { label: string; onClose
 export function Dialogs() {
   const dialog = useStore((s) => s.dialog), guest = useAccount((s) => canSignIn && !inApp && !s.user);
   // Importing needs an account, so on the website without one these ask you to sign up instead.
-  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|export)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
+  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|export)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
 }
 const closeDialog = () => useStore.setState({ dialog: undefined });
 
@@ -4149,6 +4149,85 @@ function Join({ track }: { track?: Track }) {
         <div className="relative p-7 pt-0 text-center">
           <button autoFocus onClick={() => join("up")} className="press h-11 w-full rounded-full bg-white text-[14px] font-bold text-black">Sign Up Free</button>
           <p className="mt-4 text-[13px] text-white/60">Have an account? <button onClick={() => join(true)} className="press font-semibold text-white hover:underline">Log In</button></p>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// Connecting YouTube Music, a flow of its own: Mixtape and YouTube Music side by side with the link running between
+// them, the code in big tiles, and three steps with arrows. One click copies the code and opens Google's page in your
+// own browser (passkeys work there); coming back to Mixtape moves you on to Allow, and once Google says yes the link
+// goes solid and your library is a click away.
+function YtConnect() {
+  const [got, setGot] = useState<{ code: string; url: string }>(), [step, setStep] = useState(0), [copied, setCopied] = useState(false);
+  const [state, setState] = useState<"wait" | "done" | "failed">("wait"), [error, setError] = useState(""), [round, setRound] = useState(0);
+  useEffect(() => {
+    let quit = false;
+    setGot(undefined), setStep(0), setState("wait"), setError("");
+    ytSignIn((code, url) => !quit && setGot({ code, url }), () => quit).then((ok) => !quit && (ok ? setState("done") : (setState("failed"), setError("The code ran out, or Google was told no."))), (e) => !quit && (setState("failed"), setError(say(e))));
+    return () => void (quit = true);
+  }, [round]);
+  // Back from the browser: the code's pasted, so what's left is picking your account and Allow.
+  useEffect(() => { const back = () => step === 1 && setStep(2); addEventListener("focus", back); return () => removeEventListener("focus", back); }, [step]);
+  const copy = () => got && navigator.clipboard.writeText(got.code).then(() => setCopied(true), report);
+  const go = () => got && (copy(), setStep((s) => Math.max(s, 1)), void (inApp ? import("@tauri-apps/plugin-opener").then((o) => o.openUrl(got.url)) : window.open(got.url, "_blank")));
+  const done = state === "done", at = done ? 3 : step;
+  const steps = [["Copy the code", "One click"], ["Paste it on Google", "In your browser"], ["Pick your account", "Then Allow"]];
+  return (
+    <Modal label="Connect YouTube Music" onClose={closeDialog} className="w-full max-w-[460px] !bg-transparent !ring-0">
+      <div className={`${card} !mb-0 flex flex-col p-7`}>
+        <div aria-hidden className={`pointer-events-none absolute -top-24 left-1/2 size-80 -translate-x-1/2 rounded-full blur-3xl transition-colors duration-700 ${done ? "bg-[#1ed760]/25" : "bg-[#ff0033]/30"}`} />
+        {/* Mixtape, the link, YouTube Music */}
+        <div className="relative flex items-center justify-center gap-3">
+          <span className="grid size-16 animate-pop place-items-center rounded-2xl bg-white/10 ring-1 ring-white/15"><Mark size={30} className="fill-brand" /></span>
+          <span className="relative grid w-24 place-items-center">
+            <svg viewBox="0 0 96 4" className="h-1 w-full overflow-visible"><line x1="2" y1="2" x2="94" y2="2" strokeWidth="3" strokeLinecap="round" className={done ? "stroke-[#1ed760] transition-colors duration-500" : "link-run stroke-white/50"} /></svg>
+            {done && <span className="absolute grid size-8 animate-done place-items-center rounded-full bg-[#1ed760] text-black ring-4 ring-[#0b0b0c]"><Check size={17} strokeWidth={3} className="tick" /></span>}
+          </span>
+          <span style={{ animationDelay: "80ms" }} className="grid size-16 animate-pop place-items-center rounded-2xl bg-[#ff0033] shadow-[0_10px_30px_-8px_rgb(255_0_51/0.7)]">
+            <svg viewBox="0 0 24 24" className="size-9"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" strokeWidth="1.6" /><path d="M10 8.4v7.2l6-3.6z" fill="#fff" /></svg>
+          </span>
+        </div>
+        <h2 key={state} className="relative mt-6 animate-enter text-center font-sans text-[38px] leading-[0.92] font-black tracking-[-0.04em] text-balance">{done ? "You’re connected." : state === "failed" ? "That didn’t go through." : "Connect YouTube Music"}</h2>
+        <p className="relative mt-2.5 text-center text-[13px] text-white/60">{done ? "Bring over your liked songs, playlists and recent plays now, or any time from Settings." : state === "failed" ? error : "Sign in with Google in your own browser. Your passkeys and saved accounts work there."}</p>
+        {state === "wait" && (
+          <>
+            {/* The code, a tile a letter; click it to copy again. */}
+            <button onClick={copy} disabled={!got} title="Copy the code" className="press group relative mx-auto mt-6 flex h-14 items-center gap-1">
+              {got ? [...got.code].map((c, i) => c === "-" ? <i key={i} className="mx-0.5 h-1 w-2.5 rounded-full bg-white/30" /> : (
+                <span key={i} style={{ animationDelay: `${120 + i * 35}ms` }} className="grid h-12 w-8 animate-pop place-items-center rounded-[10px] bg-white/[0.08] font-mono text-[22px] font-bold ring-1 ring-white/10 transition-colors group-hover:bg-white/[0.12]">{c}</span>
+              )) : <span className="dots text-white/50"><i /><i /><i /></span>}
+            </button>
+            <p className={`relative mt-1 flex h-5 items-center justify-center gap-1 text-[12px] font-semibold transition-colors ${copied ? "text-[#1ed760]" : "text-white/40"}`}>{copied ? <><Check size={13} strokeWidth={3} />Copied</> : got && <><Copy size={12} />Click to copy</>}</p>
+          </>
+        )}
+        {/* The three steps, an arrow between each; the one you're on is lit, the arrow after it nudges on. */}
+        <ol className="relative mt-6 flex items-stretch gap-1">
+          {steps.map(([title, detail], i) => (
+            <Fragment key={title}>
+              {i > 0 && <ArrowRight aria-hidden size={16} strokeWidth={2.5} className={`shrink-0 self-center transition-colors ${at >= i ? "text-white" : "text-white/20"} ${at === i - 1 && state === "wait" ? "nudge" : ""}`} />}
+              <li className={`flex min-w-0 flex-1 flex-col items-start gap-1.5 rounded-xl p-2.5 ring-1 transition-[background-color,opacity,box-shadow] duration-300 ${at === i && state === "wait" ? "bg-white/[0.1] ring-white/25" : "ring-white/[0.06]"} ${at < i ? "opacity-45" : ""}`}>
+                <span className={`grid size-6 place-items-center rounded-full text-[12px] font-bold transition-colors ${at > i ? "bg-[#1ed760] text-black" : at === i && state === "wait" ? "bg-white text-black" : "bg-white/15"}`}>{at > i ? <Check size={13} strokeWidth={3} /> : i + 1}</span>
+                <span className="text-[13px] leading-tight font-semibold">{title}</span>
+                <span className="text-[11px] leading-tight text-white/50">{detail}</span>
+              </li>
+            </Fragment>
+          ))}
+        </ol>
+        <div className="relative mt-7">
+          {done ? (
+            <button autoFocus onClick={() => (closeDialog(), void importYouTubeMusic())} className="press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold text-black">Import My Library<ArrowRight size={17} strokeWidth={2.5} /></button>
+          ) : state === "failed" ? (
+            <button autoFocus onClick={() => setRound((r) => r + 1)} className="press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold text-black"><RotateCw size={16} strokeWidth={2.5} />Get a New Code</button>
+          ) : step === 0 ? (
+            <button autoFocus onClick={go} disabled={!got} className="press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold text-black disabled:opacity-50">Copy Code &amp; Open Google<ArrowUpRight size={18} strokeWidth={2.5} /></button>
+          ) : (
+            <div className="flex h-12 w-full items-center justify-center gap-3 rounded-full bg-white/[0.08] text-[14px] font-semibold text-white/80 ring-1 ring-white/10"><span className="dots"><i /><i /><i /></span>{step === 1 ? "Paste the code in your browser…" : "Waiting for you to Allow…"}</div>
+          )}
+          <p className="mt-3 flex h-5 items-center justify-center text-[12px] text-white/45">
+            {done ? <button onClick={closeDialog} className="press font-semibold hover:text-white">Later</button> : state === "wait" && step > 0 ? <button onClick={go} className="press flex items-center gap-1 font-semibold hover:text-white">Open the Google page again<ArrowUpRight size={12} /></button> : state === "wait" && "Mixtape never sees your password."}
+          </p>
         </div>
       </div>
     </Modal>
@@ -5412,7 +5491,7 @@ function LinkedAccountsPane() {
       {canHaveFiles && (
         <Group title="YouTube Music" footer={ytm ? "Your sign-in stays on this computer. Disconnecting changes nothing on YouTube Music." : "Sign in with Google to import your liked songs, playlists and recent plays."}>
           <Row icon={ListVideo} label="Account" detail={ytm ? "Signed in" : "Not connected"}>
-            <button onClick={() => void importYouTubeMusic()} className={inline}>Import…</button>
+            {ytm || !ytClient ? <button onClick={() => void importYouTubeMusic()} className={inline}>Import…</button> : <button onClick={() => useStore.setState({ dialog: { kind: "youtube" } })} className={inline}>Connect…</button>}
             {ytm && <button onClick={() => warn("Disconnect YouTube Music?", "Disconnect", () => useYtMusic.setState({ cookie: undefined, auth: undefined }), "Mixtape forgets your sign-in on this computer. What you imported stays.")} className={inline}>Disconnect</button>}
           </Row>
         </Group>

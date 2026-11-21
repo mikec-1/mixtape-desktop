@@ -877,7 +877,8 @@ const withToken: typeof globalThis.fetch = async (input, init) => {
   headers.set("authorization", `Bearer ${await bearer(a)}`), headers.set("x-goog-request-time", String(Math.floor(Date.now() / 1000)));
   return asMe(input, { ...init, headers });
 };
-const me = () => (mine ??= useYtMusic.getState().auth ? Innertube.create({ fetch: withToken }) : Innertube.create({ fetch: fetchAs("https://www.youtube.com"), cookie: useYtMusic.getState().cookie }));
+// No player: it only reads your library, and YouTube answers the player page 400 from music.youtube.com.
+const me = () => (mine ??= useYtMusic.getState().auth ? Innertube.create({ fetch: withToken, retrieve_player: false }) : Innertube.create({ fetch: fetchAs("https://www.youtube.com"), cookie: useYtMusic.getState().cookie, retrieve_player: false }));
 const myPage = async (browseId: string) => { const it = await me(); return new YTMusic.Library(await it.actions.execute("/browse", { browseId, client: "YTMUSIC" }), it.actions); };
 export const myCollection = (id: string) => collection(id, me());
 // Your playlists' ids, as Library → Playlists lists them, less Liked Music (brought over as likes) and Episodes for Later.

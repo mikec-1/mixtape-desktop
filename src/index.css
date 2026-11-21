@@ -741,6 +741,14 @@ img[src=""] {
   outline-offset: -1px;
 }
 
+/* The link between Mixtape and a service you're connecting: dashes run along it while it waits. */
+.link-run { stroke-dasharray: 2 7; animation: link-run 0.7s linear infinite; }
+@keyframes link-run { to { stroke-dashoffset: -9; } }
+/* The arrow after the step you're on nudges toward the next one. */
+.nudge { animation: nudge 1.1s var(--ease-out) infinite; }
+@keyframes nudge { 50% { translate: 3px 0; } }
+:root[data-motion="reduce"] :is(.link-run, .nudge) { animation: none; }
+
 /* The welcome tick draws itself in after its chip pops. */
 .tick path { stroke-dasharray: 24; animation: draw 0.4s 0.4s var(--ease-out) both; }
 @keyframes draw { from { stroke-dashoffset: 24; } }

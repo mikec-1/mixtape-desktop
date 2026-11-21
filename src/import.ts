@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as choose } from "@tauri-apps/plugin-dialog";
-import { fetch, inApp, itunes } from "./http";
-import { collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytClient, ytSignIn, details, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
+import { fetch, itunes } from "./http";
+import { collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytClient, details, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
 import { addPlays, addToPlaylist, begin, likeAll, likedAs, needAccount, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist, profile as dzProfile } from "./deezer";
 
@@ -365,19 +365,8 @@ export async function importYouTube(text: string) {
 // A playlist already here by that name only gets the songs it's missing. Cancel takes back the whole run.
 export async function importYouTubeMusic() {
   const { cookie, auth } = useYtMusic.getState();
-  if (ytClient && !auth) {
-    // Google's TV sign-in in your own browser: the code's copied, so it's paste, pick your account, Allow.
-    let quit = false;
-    const show = (code: string, url: string) => {
-      void navigator.clipboard.writeText(code).catch(() => {});
-      void (inApp ? import("@tauri-apps/plugin-opener").then((o) => o.openUrl(url)) : Promise.resolve(window.open(url, "_blank")));
-      notify({ text: "Sign In to YouTube Music", detail: `Paste ${code} on the Google page that opened, then pick your account. It’s copied.`, sticky: true, action: { label: "Cancel", run: () => (quit = true) } });
-    };
-    const ok = await ytSignIn(show, () => quit).catch((e) => void notify({ text: "Couldn’t Sign In to YouTube Music", detail: String(e instanceof Error ? e.message : e) }));
-    if (ok === undefined) return;
-    if (!ok) return notify({ text: "YouTube Music Sign-In Cancelled" });
-    void (inApp ? import("@tauri-apps/api/window").then((w) => w.getCurrentWindow().setFocus()).catch(() => {}) : undefined);
-  } else if (!ytClient && !cookie) {
+  if (ytClient && !auth) return void useStore.setState({ dialog: { kind: "youtube" } }); // its own sign-in flow (views.tsx)
+  if (!ytClient && !cookie) {
     notify({ text: "Sign In to YouTube Music", detail: "Pick your Google account in the window that opened. Mixtape takes it from there.", sticky: true });
     const cookie = await invoke<string>("yt_signin").catch(() => undefined); // the window was closed
     if (!cookie) return notify({ text: "YouTube Music Sign-In Cancelled" });

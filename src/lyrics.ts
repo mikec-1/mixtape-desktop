@@ -1006,3 +1006,60 @@ export function useExtras(t: Track | undefined, lyrics: Lyrics | null | undefine
   const romanised = on.romanise && can.romanise ? (own ?? rm.value) : undefined;
   return { can, on, to, translation: tr.value, romanised, loading: tr.loading || rm.loading, failed: tr.failed || rm.failed, retry: () => (tr.retry(), rm.retry()) };
 }
+
+// Genius: what a song is about, and the explanations of its most-wanted lines only (the artist's own,
+// or well voted; five at most), not every line. Its official API needs a token (VITE_GENIUS_TOKEN):
+// without one this stays off. The site's own API sits behind a bot check.
+const GENIUS = import.meta.env.VITE_GENIUS_TOKEN || "";
+export type Note = { fragment: string; text: string; votes: number; artist: boolean; url: string };
+type Meaning = { about?: string; notes: Note[]; url: string };
+async function genius(path: string, q: Record<string, string> = {}) {
+  const r = await http(`https://api.genius.com/${path}?${new URLSearchParams({ ...q, text_format: "plain", access_token: GENIUS })}`, { signal: timeout() });
+  if (!r.ok) throw new Error(`Genius ${r.status}`);
+  return (await r.json()).response;
+}
+async function meaning(t: Track): Promise<Meaning | null> {
+  const name = title(t);
+  const { hits } = await genius("search", { q: `${name} ${t.artists[0]?.name ?? ""}` });
+  const hit = hits.map((h: any) => h.result).find((r: any) => alike(r.title, name) && sameVersion(r.title, t.title) && t.artists.some((a) => alike(a.name, r.primary_artist?.name ?? "") || alike(a.name, r.artist_names ?? "")));
+  if (!hit) return null;
+  const [{ song }, { referents }] = await Promise.all([genius(`songs/${hit.id}`), genius("referents", { song_id: String(hit.id), per_page: "50" })]);
+  const notes: Note[] = referents.flatMap((r: any) => {
+    const a = r.annotations?.[0];
+    return a?.state === "accepted" && (a.verified || a.votes_total >= 10) && a.body?.plain?.trim() ? [{ fragment: r.fragment, text: a.body.plain.trim(), votes: a.votes_total, artist: !!a.verified, url: a.share_url ?? a.url ?? hit.url }] : [];
+  });
+  notes.sort((a, b) => +b.artist - +a.artist || b.votes - a.votes);
+  const about = song.description?.plain?.trim();
+  return { about: about && about !== "?" ? about : undefined, notes: notes.slice(0, 5), url: hit.url };
+}
+// The lyric line a bit of text is: the first whose words hold most of its words (60%). A word or two alone matches too much.
+const wordsOf = (s: string) => s.split(/\s+/).map(norm).filter(Boolean);
+function lineOf(lines: Line[], text: string, from = 0) {
+  const want = wordsOf(text);
+  if (want.length < 2) return -1;
+  let best = -1, score = 0.6;
+  for (let i = from; i < lines.length; i++) {
+    const has = new Set(wordsOf(lines[i].text)), s = want.filter((w) => has.has(w)).length / want.length;
+    if (s > score) (best = i), (score = s);
+  }
+  return best;
+}
+// Each explained line points at its note (a note can cover a few lines); a line already explained keeps the better note.
+export function useGenius(t: Track | undefined, lyrics: Lyrics | null | undefined) {
+  const r = useResult(GENIUS && t ? `genius:${t.id}` : undefined, () => meaning(t!));
+  const value = r.value;
+  const notes = useMemo(() => {
+    const by: (Note | undefined)[] = [];
+    if (!lyrics?.lines.length) return by;
+    for (const n of value?.notes ?? []) {
+      const parts = n.fragment.split("\n").filter((p) => p.trim());
+      const from = lineOf(lyrics.lines, parts[0]);
+      if (from < 0) continue;
+      const end = parts.length > 1 ? lineOf(lyrics.lines, parts.at(-1)!, from) : from, to = end >= from && end - from <= parts.length + 1 ? end : from;
+      if (by.slice(from, to + 1).some(Boolean)) continue;
+      for (let i = from; i <= to; i++) by[i] = n;
+    }
+    return by;
+  }, [value, lyrics]);
+  return { about: value?.about, url: value?.url, notes };
+}

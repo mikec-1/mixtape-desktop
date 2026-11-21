@@ -51,6 +51,9 @@
           "url": "https://lrclib.net/*"
         },
         {
+          "url": "https://api.genius.com/*"
+        },
+        {
           "url": "https://itunes.apple.com/*"
         },
         {

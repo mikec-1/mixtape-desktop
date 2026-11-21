@@ -14,7 +14,7 @@ import {
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type SortKey, type TrackSort, type View,
   hueOf,
 } from "./store";
-import { asText, BORROWED, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
+import { asText, BORROWED, useGenius, type Note, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
 import { albumByName, albumBySong, art, asSongs, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
 import { album as deezerAlbum, covers as coversFor, findAgain, genreOf, isDeezer, genreArtists, original, releaseDates, topSongs as dzTop, tryAnother, useOriginals, withGuests, known, youtubeId } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, rescanAll, useLocal, useLocalTracks, type SongEdit } from "./local";
@@ -3656,6 +3656,8 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
   const synced = !!value?.synced;
   const lines = value?.lines ?? [];
   const sz = SIZES[size];
+  const genius = useGenius(useSettings((s) => s.lyricsGenius) ? track : undefined, value);
+  const [open, setOpen] = useState<Note>(); // the explanation showing: the view stays put while it's open
   // Word by Word off lights whole lines, even on songs whose lyrics time each word (Intel Macs, where the
   // switch is hidden, still light those). Not while the song's own word timings are on their way: a guess runs ahead of a pause ("Uh, … Been
   // dreaming"), then jumps back when they land.
@@ -3690,7 +3692,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
   useLayoutEffect(() => {
     const root = box.current;
     if (!live || !root || !value) return void (shown.current = null);
-    const el = synced && Date.now() - held.current >= 5000 ? root.querySelector<HTMLElement>(`[data-line="${Math.max(0, ahead)}"]`) : null;
+    const el = synced && !open && Date.now() - held.current >= 5000 ? root.querySelector<HTMLElement>(`[data-line="${Math.max(0, ahead)}"]`) : null;
     // The same song's lyrics changing (its words found, or moved to fit the song) glide too.
     const glide = shown.current === track?.id;
     shown.current = track?.id ?? null;
@@ -3794,13 +3796,14 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
       onKeyDown={hold}
       onPointerDown={(e) => e.target === e.currentTarget && hold()}
       data-plain={!synced || undefined}
-      data-blur={(synced && !scrolling) || undefined}
+      data-blur={(synced && !scrolling && !open) || undefined}
       data-scrolling={scrolling || undefined}
       data-duet={lines.some((l) => l.side) || undefined}
       data-still={still || undefined}
       className={`lyrics relative min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [mask-image:linear-gradient(to_bottom,transparent,black_5%,black_75%,transparent)] ${sz.pad}`}
     >
-      <ol className={`pt-[8vh] ${sz.ol}`}>
+      {genius.about && <SongAbout key={track.id} text={genius.about} url={genius.url!} />}
+      <ol className={`${genius.about ? "pt-10" : "pt-[8vh]"} ${sz.ol}`}>
         {lines.map((l, i) => {
           if (!l.text) {
             if (!synced) return <li key={i} aria-hidden className="h-[0.8em]" />;
@@ -3819,6 +3822,8 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
           const state = !synced ? undefined : i === at ? "now" : i === ahead ? "pre" : undefined;
           const blur = synced && !state ? blurAt(d) : undefined;
           const words = near.get(i);
+          // An explained line is tinted; its note's last line ends in a little bubble that pops the explanation open beside it.
+          const n = genius.notes[i], last = n && genius.notes[i + 1] !== n;
           const body = (
             <>
               {words ? <LineWords {...words} /> : text}
@@ -3838,6 +3843,9 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
               data-dist={synced && d ? Math.min(4, Math.abs(d)) : undefined}
               data-side={l.side}
               dir={isRtl(text) ? "rtl" : undefined}
+              data-note={n && open === n ? (genius.notes[i - 1] === n ? (last ? "end" : "mid") : last ? "" : "start") : last ? "" : undefined}
+              data-mark={last || undefined}
+              data-open={(last && open === n) || undefined}
               className="lyric"
               style={blur ? ({ "--f": `blur(${blur}em)` } as CSSProperties) : undefined}
             >
@@ -3846,6 +3854,12 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
               ) : (
                 <p className="py-1">{body}</p>
               )}
+              {last && (
+                <button onClick={() => (open === n ? (setOpen(undefined), hold()) : setOpen(n))} aria-expanded={open === n} aria-label="What it means" title="What it means" className="lyric-spark">
+                  <Quote aria-hidden />
+                </button>
+              )}
+              {last && open === n && <NotePop note={n} close={() => (setOpen(undefined), hold())} />}
             </li>
           );
         })}
@@ -3856,8 +3870,71 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
         {value.source === "you" ? "Your own lyrics." : `Lyrics from ${value.source}${value.slid ? `, moved ${Math.abs(value.slid).toFixed(1)} s ${value.slid > 0 ? "later" : "earlier"} to fit this song` : ""}.`}
         {value.writers && ` Written by ${value.writers}.`}
         {google && ` ${google} by Google.`}
+        {genius.url && " Explanations from Genius."}
       </p>
     </div>
+  );
+}
+
+// The gist of a Genius text: its first paragraph's opening sentences, about 180 characters; More shows the rest.
+function brief(text: string, max = 180) {
+  let out = "";
+  for (const x of text.split(/\n\s*\n/)[0].match(/[^]+?(?:[.!?]+["”’)]*(?:\s+|$)|$)/g) ?? [text]) {
+    if (out && (out + x).length > max) break;
+    out += x;
+  }
+  out = out.trim();
+  return out.length > max * 1.5 ? out.slice(0, max).replace(/[\s,;:]+\S*$/, "") + "…" : out;
+}
+
+// The short text (whole sentences) with "more" after its full stop, like a caption; the whole text ends in "less".
+function Gist({ text, short, more, setMore }: { text: string; short: string; more: boolean; setMore: (m: boolean) => void }) {
+  const long = short !== text.trim();
+  return (
+    <p className="whitespace-pre-line">
+      {more ? text.trim() : short}
+      {long && <>{" "}<button onClick={() => setMore(!more)} className="font-bold text-white/60 hover:text-white">{more ? "less" : "more"}</button></>}
+    </p>
+  );
+}
+
+// An explanation pops out beside its line, on the side the line leaves free, with a tail pointing at it.
+function NotePop({ note, close }: { note: Note; close: () => void }) {
+  const [more, setMore] = useState(false);
+  const short = brief(note.text);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), close());
+    addEventListener("keydown", esc, true);
+    return () => removeEventListener("keydown", esc, true);
+  }, []);
+  return (
+    <div role="dialog" aria-label="What it means" className="lyric-pop">
+      <p className="lyric-pop-head">
+        {note.artist ? <><BadgeCheck size={14} aria-hidden /> From the artist</> : "What it means"}
+        <button onClick={close} aria-label="Close" className="press -my-1 ml-auto grid size-6 place-items-center rounded-full text-white/60 hover:bg-white/15 hover:text-white"><X size={14} /></button>
+      </p>
+      <Gist text={note.text} short={short} more={more} setMore={setMore} />
+      <p className="lyric-pop-foot">
+        {note.votes > 0 && <span>♥ {note.votes.toLocaleString()}</span>}
+        <button onClick={() => openLink(note.url)} className="ml-auto flex items-center gap-0.5 hover:text-white">Genius <ArrowUpRight size={14} aria-hidden /></button>
+      </p>
+    </div>
+  );
+}
+
+// What the song is about, from Genius, above its lyrics: a Genius bubble, a sentence or two in big type, the rest a click away.
+function SongAbout({ text, url }: { text: string; url: string }) {
+  const [more, setMore] = useState(false);
+  const short = brief(text, 220);
+  return (
+    <section className="song-about">
+      <p className="song-about-head">
+        <span aria-hidden className="lyric-spark"><Quote /></span>
+        About this song
+        <button onClick={() => openLink(url)} className="ml-auto flex items-center gap-0.5 normal-case tracking-normal hover:text-white">Genius <ArrowUpRight size={14} aria-hidden /></button>
+      </p>
+      <Gist text={text} short={short} more={more} setMore={setMore} />
+    </section>
   );
 }
 
@@ -5925,7 +6002,7 @@ const LYRIC_SOURCES: [LyricsSource, string, string][] = [
 ];
 
 function LyricsPane() {
-  const { lyricsPeek, lyricsWords, lyricsStill, lyricsDrift, translateTo, lyricsOff } = useSettings();
+  const { lyricsPeek, lyricsWords, lyricsStill, lyricsDrift, lyricsGenius, translateTo, lyricsOff } = useSettings();
   const set = useSettings.setState;
   const mine = Object.entries(useMine((s) => s.songs)).sort((a, b) => b[1].at - a[1].at);
   return (
@@ -5935,6 +6012,7 @@ function LyricsPane() {
         {canAlign && <Toggle icon={Sparkle} label="Word by Word" detail={lyricsWords ? "Each word lights up as it’s sung, timed from the song itself when the lyrics only time lines" : "Whole lines light up as they’re sung"} on={lyricsWords} onChange={(lyricsWords) => set({ lyricsWords })} />}
         <Toggle icon={Wind} label="Reduce Lyric Motion" detail="Lines scroll together to the one being sung, and words stay put" on={lyricsStill} onChange={(lyricsStill) => set({ lyricsStill })} />
         <Toggle icon={Sparkles} label="Moving Lyrics Background" detail="The artwork’s colours drift slowly behind the lyrics" on={lyricsDrift} onChange={(lyricsDrift) => set({ lyricsDrift })} />
+        <Toggle icon={Quote} label="Explanations from Genius" detail={lyricsGenius ? "What the song is about, and a bubble on the lines people explained" : "Just the lyrics"} on={lyricsGenius} onChange={(lyricsGenius) => set({ lyricsGenius })} />
       </Group>
       <Group title="Translation">
         <Choose icon={Languages} label="Translate To" detail="What Translate turns lyrics in other languages into" value={translateTo} options={[["", `System (${languageName(translateTarget(""))})`], ...LANGUAGES.map((code) => [code, languageName(code)] as const)]} onPick={(translateTo) => set({ translateTo })} />

@@ -20,6 +20,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_SHARE_URL: ${{ secrets.VITE_SHARE_URL }}
+          VITE_GENIUS_TOKEN: ${{ secrets.VITE_GENIUS_TOKEN }}
           VITE_LASTFM_KEY: ${{ secrets.VITE_LASTFM_KEY }}
           VITE_LASTFM_SECRET: ${{ secrets.VITE_LASTFM_SECRET }}
           VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}

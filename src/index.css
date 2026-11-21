@@ -303,6 +303,106 @@ html.mac.glass.liquid {
   opacity: 0.8;
   transition: none;
 }
+/* Genius: the line with the bubble is faintly tinted; opening it tints every line it explains, joined up like grouped chat bubbles. */
+.lyric[data-note] > :first-child {
+  width: fit-content;
+  max-width: 100%;
+  background-color: rgb(255 255 255 / 0.07);
+  border-radius: 16px;
+}
+.lyric[data-note][data-side="end"] > :first-child { margin-inline-start: auto; }
+.lyric[data-note="start"] > :first-child { border-end-start-radius: 6px; border-end-end-radius: 6px; }
+.lyric[data-note="mid"] > :first-child { border-radius: 6px; }
+.lyric[data-note="end"] > :first-child { border-start-start-radius: 6px; border-start-end-radius: 6px; }
+.lyric[data-open] {
+  --pop: min(19rem, 44%);
+  position: relative;
+  z-index: 2;
+  opacity: 1;
+  filter: none;
+}
+/* The line steps aside for its explanation, which floats on the side the line leaves free (the left for a duet's right-hand singer). */
+.lyric[data-open] { padding-inline-end: calc(var(--pop) + 20px); }
+.lyric[data-open][data-side="end"] { padding-inline: calc(var(--pop) + 20px) 0; }
+/* The line that ends a note hugs its words, so the bubble sits right after them. */
+.lyric[data-mark] { display: flex; align-items: flex-start; gap: 0.2em; }
+.lyric[data-mark][data-side="end"] { flex-direction: row-reverse; }
+.lyric[data-mark] > :first-child { flex: 0 1 auto; width: auto; min-width: 0; margin-inline-end: 0; }
+/* The bubble: a little Genius-yellow quote that bobs, wiggles when you point at it, and glows on the line being sung. */
+.lyric-spark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: max(26px, 0.6em);
+  height: max(26px, 0.6em);
+  margin-top: calc(6px + 0.12em);
+  border-radius: 50% 50% 50% 14%;
+  background: linear-gradient(135deg, #fff27a, #ffb35c);
+  color: #1a1a1a;
+  box-shadow: 0 4px 14px -4px rgb(255 190 80 / 0.7);
+  animation: spark-bob 2.6s ease-in-out infinite;
+  transition: scale 0.25s linear(0, 0.6 20%, 1.15 45%, 0.98 70%, 1), rotate 0.25s ease, background 0.2s;
+}
+.lyric-spark svg { width: 50%; height: 50%; fill: currentColor; stroke-width: 0; }
+.lyric-spark:hover { scale: 1.18; rotate: -10deg; }
+.lyric-spark:active { scale: 0.92; }
+.lyric-spark:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.lyric-spark[aria-expanded="true"] { background: white; rotate: 0deg; animation: none; box-shadow: 0 0 0 4px rgb(255 255 255 / 0.2); }
+.lyric[data-state="now"] .lyric-spark:not([aria-expanded="true"]) { animation: spark-bob 2.6s ease-in-out infinite, spark-glow 1.6s ease-in-out infinite alternate; }
+@keyframes spark-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
+@keyframes spark-glow { to { box-shadow: 0 0 22px 2px rgb(255 210 100 / 0.75); } }
+:root[data-motion="reduce"] .lyric-spark { animation: none !important; }
+.lyric-pop {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  width: var(--pop);
+  padding: 14px 16px 12px;
+  border-radius: 20px;
+  background: rgb(32 32 36 / 0.94);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12) inset, 0 18px 50px -12px rgb(0 0 0 / 0.6);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-align: start;
+  color: white;
+  transform-origin: 0 24px;
+  animation: note-pop 0.55s linear(0, 0.2 6%, 0.66 16%, 1.04 28%, 1.12 36%, 1.06 48%, 0.99 62%, 1) both;
+}
+/* The tail: a corner of the card pointing back at the line. */
+.lyric-pop::before {
+  content: "";
+  position: absolute;
+  top: 20px;
+  inset-inline-start: -6px;
+  width: 14px;
+  height: 14px;
+  rotate: 45deg;
+  border-radius: 3px;
+  background: inherit;
+  box-shadow: -1px 1px 0 0 rgb(255 255 255 / 0.12);
+  clip-path: polygon(0 0, 0 100%, 100% 100%);
+}
+.lyric[data-side="end"] .lyric-pop { inset-inline: 0 auto; transform-origin: 100% 24px; animation-name: note-pop-end; }
+.lyric[data-side="end"] .lyric-pop::before { inset-inline: auto -6px; rotate: 225deg; }
+.lyric-pop > * { position: relative; animation: note-in 0.35s 0.08s ease-out both; }
+.lyric-pop > :last-child { animation-delay: 0.14s; }
+.lyric-pop-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: rgb(255 255 255 / 0.6); }
+.lyric-pop-foot { display: flex; align-items: center; gap: 14px; margin-top: 10px; font-size: 13px; font-weight: 600; color: rgb(255 255 255 / 0.6); }
+@keyframes note-pop { from { opacity: 0; transform: translateX(-14px) scale(0.6) rotate(-4deg); } 30% { opacity: 1; } }
+@keyframes note-pop-end { from { opacity: 0; transform: translateX(14px) scale(0.6) rotate(4deg); } 30% { opacity: 1; } }
+@keyframes note-in { from { opacity: 0; transform: translateY(6px); } }
+:root[data-motion="reduce"] :is(.lyric-pop, .lyric-pop > *) { animation: fade 0.2s both; }
+/* What the song is about: no box, a Genius bubble and label over the gist in big soft type, like a caption above the lyrics. */
+.song-about { max-width: 46rem; margin-top: 8vh; padding-inline-start: 2px; text-align: start; letter-spacing: 0; }
+.song-about > * { animation: note-in 0.4s ease-out both; }
+.song-about > p:last-child { font-size: clamp(18px, 1.6vw, 24px); font-weight: 600; line-height: 1.4; letter-spacing: -0.01em; color: rgb(255 255 255 / 0.85); animation-delay: 0.06s; }
+.song-about-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: rgb(255 255 255 / 0.6); }
+.song-about-head .lyric-spark { width: 26px; height: 26px; margin: 0; animation: none; }
+:root[data-motion="reduce"] .song-about > * { animation: fade 0.2s both; }
+/* A long explanation scrolls inside its card, so "less" stays in reach. */
+.lyric-pop > p:nth-child(2) { max-height: 45vh; overflow-y: auto; scrollbar-width: none; }
 .lyrics[data-plain] .lyric {
   opacity: 1;
   color: var(--on);

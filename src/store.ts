@@ -62,6 +62,7 @@ export type Dialog =
   | { kind: "link"; youtube?: true }
   | { kind: "new"; link?: string }
   | { kind: "spotify" }
+  | { kind: "export"; id?: string } // to Spotify: a playlist by its id, or your Liked Songs
   | { kind: "saved"; track: Track }
   | { kind: "update" }
   | { kind: "passed" }

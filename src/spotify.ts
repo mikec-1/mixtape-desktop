@@ -5,9 +5,9 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { land, table, useAccount } from "./account";
 import { addPlays, begin, follow, idb, likedAs, newPlaylist, notify, plural, seeIt, useLibrary, useSettings, type Play } from "./store";
-import { bareTitle, importRows, pool, readLink } from "./import";
+import { bareTitle, importRows, matches, pool, readLink, rowOf, songOf } from "./import";
 import { length } from "./deezer";
-import { searchKind, type Album, type Track } from "./yt";
+import { parseSecs, searchKind, type Album, type Track } from "./yt";
 
 // Signing in to Spotify (PKCE, back to account.rs on the one port registered with Spotify) to bring over
 // your playlists, Liked Songs, albums and artists, and your recent plays into History. Spotify only tells
@@ -125,7 +125,7 @@ let refreshing: Promise<void> | undefined;
 // said once. A wait over 10 minutes fails instead, so an import doesn't hang for hours.
 let until = 0;
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-async function api(path: string): Promise<any> {
+async function api(path: string, send?: { method: string; body?: unknown }): Promise<any> {
   const { refresh, expires = 0 } = useSpotify.getState();
   if (!refresh) throw new Error("Sign in to Spotify first");
   if (until > Date.now()) {
@@ -133,12 +133,12 @@ async function api(path: string): Promise<any> {
     await new Promise((ok) => setTimeout(ok, until - Date.now()));
   }
   if (Date.now() > expires) await (refreshing ??= grant({ grant_type: "refresh_token", refresh_token: refresh }).finally(() => (refreshing = undefined)));
-  const r = await fetch(path.startsWith("https:") ? path : `https://api.spotify.com/v1${path}`, { headers: { Authorization: `Bearer ${useSpotify.getState().access}` } });
+  const r = await fetch(path.startsWith("https:") ? path : `https://api.spotify.com/v1${path}`, { method: send?.method, body: send?.body === undefined ? undefined : JSON.stringify(send.body), headers: { Authorization: `Bearer ${useSpotify.getState().access}`, ...(send?.body !== undefined && { "Content-Type": "application/json" }) } });
   if (r.status === 429) {
     const was = until > Date.now();
     until = Math.max(until, Date.now() + Number(r.headers.get("Retry-After") || 1) * 1000);
     if (!was) notify({ text: "Spotify asked us to wait", detail: `Trying again at ${clock(until)}` });
-    return api(path);
+    return api(path, send);
   }
   const d = await r.json().catch(() => undefined);
   if (!r.ok) throw new Error(d?.error?.message ?? `Spotify answered ${r.status}`);
@@ -339,4 +339,39 @@ export async function importSpotify(pick: Pick): Promise<"done" | "cancelled" | 
     notify({ text: "Couldn’t Import from Spotify", detail: String(e instanceof Error ? e.message : e) });
     return "failed";
   }
+}
+
+// Sending to Spotify (Mixtape §15): every song is looked up first and you review the plan. It only ever makes
+// one new playlist or adds to your Liked Songs; nothing on Spotify is changed or deleted. Asked for the first
+// time you send something, never at sign-in. An unknown grant (from before scopes were kept) asks again.
+export const WRITE = "playlist-modify-private user-library-modify";
+export const canWrite = () => { const s = useSpotify.getState().scope; return !!s && WRITE.split(" ").every((x) => holds(x, s)); };
+// hits: what passed the identity rules, closest length first; the first is sent. sure: lengths within 3 s.
+// No hits: not on Spotify. A song that came from Spotify is itself (a file on Spotify has only a uri, so it's looked up).
+export type Match = { t: Track; hits: Track[]; sure: boolean };
+export const uri = (t: Track) => `spotify:track:${t.id.slice(3)}`;
+async function lookUp(t: Track): Promise<Match> {
+  if (t.id.startsWith("sp:") && !t.id.startsWith("sp:spotify:")) return { t, hits: [t], sure: true };
+  const row = rowOf(t), off = (c: Track) => Math.abs((parseSecs(c.duration) ?? 0) - (row.secs ?? 0));
+  const d = await api(`/search?type=track&limit=10&q=${encodeURIComponent(`track:${bareTitle(t.title)} artist:${t.artists[0]?.name ?? ""}`)}`);
+  const hits = ((d.tracks?.items ?? []) as SpTrack[]).filter(real).map(track).filter((c) => matches(row, c)).sort((a, b) => off(a) - off(b));
+  return { t, hits: [...new Map(hits.map((h) => [h.id, h])).values()], sure: !!hits[0] && row.secs !== undefined && off(hits[0]) <= 3 };
+}
+export const plan = (ts: Track[], each: (done: number) => unknown) => pool(ts, lookUp, each);
+// Your likes Spotify doesn't have yet: the same song, or one whose match is already saved there, is left out.
+export async function missingLikes(liked: Track[], each: (done: number) => unknown) {
+  const have = await all<{ track: SpTrack }>("/me/tracks?limit=50").then((s) => s.filter((x) => real(x.track)).map((x) => track(x.track)));
+  const ids = new Set(have.map((t) => t.id)), keys = new Set(have.map(songOf));
+  const p = await plan(liked.filter((t) => !ids.has(t.id) && !keys.has(songOf(t))), each);
+  return p.filter((m) => !m.hits[0] || !ids.has(m.hits[0].id));
+}
+// The new playlist (private), filled 100 at a time; its link on Spotify back.
+export async function sendPlaylist(name: string, uris: string[]) {
+  const p = await api("/me/playlists", { method: "POST", body: { name, public: false } });
+  for (let i = 0; i < uris.length; i += 100) await api(`/playlists/${p.id}/items`, { method: "POST", body: { uris: uris.slice(i, i + 100) } });
+  return p.external_urls?.spotify as string | undefined;
+}
+// Into your Liked Songs, 40 at a time (Spotify's 2026 /me/library takes uris, comma-separated).
+export async function sendLikes(uris: string[]) {
+  for (let i = 0; i < uris.length; i += 40) await api(`/me/library?uris=${encodeURIComponent(uris.slice(i, i + 40).join(","))}`, { method: "PUT" });
 }

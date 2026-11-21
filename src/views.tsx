@@ -27,7 +27,7 @@ import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, zoomStep, setRecordin
 import { version } from "../package.json";
 import { clearDiscordRpc, lastfmAuthFinish, lastfmAuthStart, lastfmSignOut } from "./scrobble";
 import { importLink, importRows, importYouTube, importYouTubeMusic, importPlaylistFile, isLink, pickPlaylists, readLink, sameSong, songOf } from "./import";
-import { connect, contents, disconnect, FOLLOW, HISTORY, holds, importSpotify, pickSpotifyData, syncPlays, useSpotify } from "./spotify";
+import { canWrite, connect, contents, disconnect, FOLLOW, HISTORY, holds, importSpotify, missingLikes, pickSpotifyData, plan, sendLikes, sendPlaylist, syncPlays, uri, useSpotify, WRITE, type Match } from "./spotify";
 
 // An album from Deezer (artist pages) or YouTube Music (search, Home).
 const collection = (id: string) => (isDeezer(id) ? deezerAlbum(id) : ytCollection(id));
@@ -2342,7 +2342,7 @@ export function PlaylistPage({ id }: { id: string }) {
   const from = playlist ? libraryKey("playlist", id) : "liked";
   const shown = rows.map((r) => r.t);
   const more = () =>
-    popup(!playlist ? [...listItems(shown, from), { item: "Separator" as const }, { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) }, { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: newPlaylist(sorted(tracks, sort).map((r) => r.t), undefined, "Liked Songs Copy") }) }] : [
+    popup(!playlist ? [...listItems(shown, from), { item: "Separator" as const }, { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) }, { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: newPlaylist(sorted(tracks, sort).map((r) => r.t), undefined, "Liked Songs Copy") }) }, { text: "Add to Spotify Likes…", icon: ArrowUpRight, action: () => useStore.setState({ dialog: { kind: "export" } }) }] : [
       ...listItems(shown, from, id),
       { item: "Separator" as const },
       { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) },
@@ -2360,6 +2360,7 @@ export function PlaylistPage({ id }: { id: string }) {
         ],
       },
       { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: duplicatePlaylist(id)! }) },
+      { text: "Send to Spotify…", icon: ArrowUpRight, action: () => useStore.setState({ dialog: { kind: "export", id } }) },
       // Sharing needs an account: the link is to your copy on the server.
       ...(playlist.saved ? [{ item: "Separator" as const }, { text: "Copy Link", icon: Link, action: () => copyLink(sharedLink(playlist.saved!.at)) }] : []),
       ...(playlist && signedIn && !playlist.saved
@@ -4090,7 +4091,7 @@ function Modal({ label, onClose, className, children }: { label: string; onClose
 export function Dialogs() {
   const dialog = useStore((s) => s.dialog), guest = useAccount((s) => canSignIn && !inApp && !s.user);
   // Importing needs an account, so on the website without one these ask you to sign up instead.
-  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
+  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|export)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
 }
 const closeDialog = () => useStore.setState({ dialog: undefined });
 
@@ -4537,6 +4538,82 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
       </div>
     );
   return inline ? <div className="flex w-full max-w-xl flex-col rounded-2xl bg-ink/[0.05] text-left">{body}</div> : <Modal label="Import from Spotify" onClose={closeDialog} className="flex max-h-[86vh] w-[min(520px,94vw)] flex-col">{body}</Modal>;
+}
+
+// Sending a playlist, or your likes, to Spotify (Mixtape §15): every song is looked up and you review the plan
+// first. Sure matches come ticked; unsure ones unticked, with the other results a click away; songs Spotify
+// doesn't have are listed at the end. A playlist becomes one new private playlist there.
+function SpotifyExport({ id }: { id?: string }) {
+  const playlist = useLibrary((l) => l.playlists.find((p) => p.id === id));
+  const signedIn = useSpotify((s) => !!s.refresh);
+  const [name, setName] = useState(playlist?.name ?? "");
+  const [list, setList] = useState<Match[]>();
+  const [off, setOff] = useState(() => new Set<number>()); // unticked rows, by position
+  const [chose, setChose] = useState<Record<number, number>>({}); // a runner-up picked instead
+  const [done, setDone] = useState(0), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const say = (e: unknown) => setError(String(e instanceof Error ? e.message : e));
+  const songs = playlist?.tracks ?? useLibrary.getState().liked;
+  const look = () => (setError(""), setList(undefined), (playlist ? plan(songs, setDone) : missingLikes(songs, setDone)).then((l) => (setList(l), setOff(new Set(l.flatMap((m, i) => (m.sure ? [] : [i])))), setChose({})), say));
+  const allow = () => (setBusy(true), setError(""), connect([WRITE]).then(look, say).finally(() => setBusy(false)));
+  useEffect(() => void (signedIn && canWrite() && look()), []);
+  const found = list?.flatMap((m, i) => (m.hits.length ? [{ m, i }] : [])) ?? [], gone = list?.filter((m) => !m.hits.length) ?? [];
+  const sent = found.filter(({ i }) => !off.has(i)).map(({ m, i }) => m.hits[chose[i] ?? 0]);
+  const tick = (i: number) => setOff((o) => (o.has(i) ? new Set([...o].filter((x) => x !== i)) : new Set([...o, i])));
+  const go = async () => {
+    setBusy(true), setError("");
+    try {
+      const link = playlist ? await sendPlaylist(name.trim() || playlist.name, sent.map(uri)) : (await sendLikes(sent.map(uri)), "https://open.spotify.com/collection/tracks");
+      closeDialog();
+      notify({ text: playlist ? `Sent “${name.trim() || playlist.name}” to Spotify` : "Added to Your Spotify Likes", detail: plural(sent.length, "song"), thumb: sent[0]?.thumb, action: link ? { label: "Open in Spotify", run: () => openLink(link) } : undefined });
+    } catch (e) { say(e) } finally { setBusy(false) }
+  };
+  const artistsOf = (t: Track) => t.artists.map((a) => a.name).join(", ");
+  const row = (m: Match, i: number) => {
+    const hit = m.hits[chose[i] ?? 0], other = songOf(hit) !== songOf(m.t);
+    return (
+      <li key={i}>
+        <label className="flex h-14 items-center gap-3 rounded-xl px-2 hover:bg-ink/[0.05]">
+          <img src={art(m.t.thumb, 80)} alt="" loading="lazy" className="size-10 shrink-0 rounded-md bg-disc object-cover" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-semibold">{m.t.title}</div>
+            <div className="truncate text-sm text-muted">{other ? `→ ${hit.title} · ${artistsOf(hit)}` : artistsOf(m.t)}{!m.sure && chose[i] === undefined && " · Check this one"}</div>
+          </div>
+          {m.hits.length > 1 && <button type="button" aria-label="Other Matches" onClick={(e) => (e.preventDefault(), pick(m.hits.map((h, n) => ({ text: `${h.title} · ${artistsOf(h)} · ${h.duration}`, checked: (chose[i] ?? 0) === n, action: () => (setChose((c) => ({ ...c, [i]: n })), setOff((o) => new Set([...o].filter((x) => x !== i)))) })), e.currentTarget, true))} className="press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><Ellipsis size={16} /></button>}
+          <input type="checkbox" checked={!off.has(i)} onChange={() => tick(i)} className="size-4 shrink-0 accent-accent" />
+        </label>
+      </li>
+    );
+  };
+  const ready = signedIn && canWrite();
+  return (
+    <Modal label="Send to Spotify" onClose={closeDialog} className="flex max-h-[86vh] w-[min(520px,94vw)] flex-col">
+      <header className="px-6 pt-5">
+        <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{playlist ? "Send to Spotify" : "Add Your Likes to Spotify"}</h2>
+        <p className="text-sm text-muted">{!ready ? "Spotify asks you once to let Mixtape make playlists and save songs. It still can’t change or delete anything you have there." : !list ? `Looking every song up on Spotify… ${done} of ${songs.length}` : found.length ? "Untick anything you don’t want sent." : ""}</p>
+      </header>
+      {list && playlist && found.length > 0 && <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Playlist Name" placeholder={playlist.name} className="mx-6 mt-3 h-10 rounded-xl bg-ink/[0.06] px-3 font-semibold outline-none focus:ring-2 focus:ring-accent" />}
+      {list && (found.length || gone.length ? (
+        <ul className="mt-3 min-h-0 flex-1 overflow-y-auto px-4">
+          {found.map(({ m, i }) => row(m, i))}
+          {gone.length > 0 && <li className="px-2 pt-4 pb-1 text-sm font-semibold text-muted">Not on Spotify</li>}
+          {gone.map((m, i) => (
+            <li key={`gone${i}`} className="flex h-14 items-center gap-3 px-2 opacity-55">
+              <img src={art(m.t.thumb, 80)} alt="" loading="lazy" className="size-10 shrink-0 rounded-md bg-disc object-cover" />
+              <div className="min-w-0 flex-1"><div className="truncate font-semibold">{m.t.title}</div><div className="truncate text-sm text-muted">{artistsOf(m.t)}</div></div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="px-6 pt-6 pb-2 text-center"><div className="font-semibold">Nothing to add</div><p className="text-sm text-muted">{playlist ? "This playlist has no songs." : "Everything you like here is already in your Spotify Liked Songs."}</p></div>
+      ))}
+      {error && <p className="px-6 pt-3 text-sm text-[#ff375f]">{error}</p>}
+      <footer className="flex items-center justify-end gap-2 px-6 py-4">
+        <button onClick={closeDialog} className={quiet}>{list && !found.length ? "Done" : "Cancel"}</button>
+        {!ready ? <button disabled={busy} onClick={allow} className={`${btn} bg-[#1ed760] text-black`}>{busy ? "Waiting for Spotify…" : signedIn ? "Allow on Spotify" : "Sign In with Spotify"}</button>
+          : found.length > 0 && <button disabled={busy || !sent.length} onClick={() => void go()} className={solid}>{busy ? "Sending…" : playlist ? "Create Playlist" : `Add ${plural(sent.length, "Song")}`}</button>}
+      </footer>
+    </Modal>
+  );
 }
 
 // Solid, rounded glyphs for the welcome's Spotify tiles, in the spirit of SF Symbols' filled set.
@@ -6085,6 +6162,9 @@ function LibraryPane() {
         <Action icon={ListVideo} label="Import a YouTube Playlist…" detail="A playlist from YouTube or YouTube Music, added to your Library" onClick={() => useStore.setState({ dialog: { kind: "link", youtube: true } })} />
       </Group>
       <PastImports />
+      <Group title="Send to Spotify" footer="Every song is looked up first, and you check the matches before anything is sent. Nothing on Spotify is changed or deleted. To send a playlist, choose Send to Spotify in its ⋯ menu.">
+        <Action icon={ArrowUpRight} label="Add Your Likes to Spotify…" detail="Only the songs your Spotify Liked Songs don’t have yet" onClick={() => useStore.setState({ dialog: { kind: "export" } })} />
+      </Group>
       <Group title="Back Up" footer="Everything in Your Library as one file, to keep or to move to another computer.">
         <Action icon={Download} label="Export Library" onClick={exportLibrary} />
         <Action icon={Upload} label="Restore from a File…" onClick={() => pickExport(file.current)} />

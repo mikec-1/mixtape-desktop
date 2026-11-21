@@ -603,7 +603,10 @@ export const nudgeVolume = (by: number) => setVolume(vol + by);
 export const setMuted = (m: boolean) => ((muted = m), players.forEach(level), emit(), save());
 
 // Where the playing song's sound starts and stops: heard from this stream, or kept from the last time.
-const sound = () => ((b, t) => (b?.src === audio.src ? b : (t && edges[recording(t)]) || { from: 0, to: Infinity }))(beats.get(audio), get().queue[get().index]);
+const sound = () => ((b, t) => padded(b?.src === audio.src ? b : (t && edges[recording(t)]) || { from: 0, to: Infinity }, t))(beats.get(audio), get().queue[get().index]);
+// A music video found for a catalogue song runs over 8 s past its listed length: it stops 2 s after that length,
+// counted from where its sound starts. Mixtape §4. ponytail: a spoken intro isn't silence, so it still plays.
+const padded = (s: { from: number; to: number }, t?: Track) => ((l) => (l && audio.duration > l + 8 ? { from: s.from, to: Math.min(s.to, s.from + l + 2) } : s))(t && !t.file && parseSecs(t.duration));
 const lead = (t: Track) => edges[recording(t)]?.from ?? 0;
 // Before the song's loaded (just relaunched), seeking moves where it'll start.
 export const seekTo = (s: number) => void (audio.src ? (audio.currentTime = s + sound().from) : ((resume.time = s + sound().from), emit()));

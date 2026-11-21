@@ -4,7 +4,7 @@ import { fetch as appFetch, inApp } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { land, table, useAccount } from "./account";
-import { addPlays, follow, idb, likedAs, newPlaylist, notify, plural, seeIt, useLibrary } from "./store";
+import { addPlays, follow, idb, likedAs, newPlaylist, notify, plural, seeIt, useLibrary, useSettings, type Play } from "./store";
 import { bareTitle, importRows, pool, readLink } from "./import";
 import { length } from "./deezer";
 import { searchKind, type Album, type Track } from "./yt";
@@ -223,7 +223,9 @@ const save = (got: Album[]) => useLibrary.setState((s) => ({ saved: [...got.filt
 
 // Your whole library from Spotify's own data download (Account → Privacy → Download your data), with no
 // sign-in: Playlist1.json and on (every playlist, every song) and YourLibrary.json (liked songs, saved albums,
-// followed artists). Songs come over as they are, with Spotify's ids, so covers come from Spotify too.
+// followed artists), and Streaming_History_Audio_*.json (every play, into History with its real date; ones
+// under 30 s don't count, as on Spotify). Songs come over as they are, with Spotify's ids, so covers come from Spotify too.
+type Stream = { ts: string; ms_played: number; master_metadata_track_name?: string | null; master_metadata_album_artist_name?: string | null; master_metadata_album_album_name?: string | null; spotify_track_uri?: string | null };
 type DataSong = { trackName?: string; artistName?: string; albumName?: string; trackUri?: string };
 type DataFile = {
   playlists?: { name: string; items?: { track?: DataSong | null }[] }[];
@@ -232,20 +234,23 @@ type DataFile = {
   artists?: { name: string }[];
 };
 const row = (title: string, artist: string, album?: string, uri?: string) => ({ title, artist, album: album || undefined, ...(uri?.startsWith("spotify:track:") && { id: `sp:${uri.slice(14)}` }) });
-export function readSpotifyData(files: DataFile[]) {
-  const lists = files.flatMap((f) => f.playlists ?? []).map((p) => ({ name: p.name, rows: (p.items ?? []).flatMap(({ track: t }) => (t?.trackName && t.artistName ? [row(t.trackName, t.artistName, t.albumName, t.trackUri)] : [])) })).filter((p) => p.rows.length);
-  const lib = files.find((f) => f.tracks || f.albums || f.artists);
-  return { lists, liked: (lib?.tracks ?? []).map((t) => row(t.track, t.artist, t.album, t.uri)), albums: lib?.albums ?? [], artists: (lib?.artists ?? []).map((a) => a.name) };
+export function readSpotifyData(files: (DataFile | Stream[])[]) {
+  const plays = files.filter((f) => Array.isArray(f)).flat().flatMap((p): Play[] => (p.ms_played >= 30_000 && p.master_metadata_track_name && p.master_metadata_album_artist_name && p.spotify_track_uri?.startsWith("spotify:track:") ? [{ t: { id: `sp:${p.spotify_track_uri.slice(14)}`, title: p.master_metadata_track_name, artists: [{ name: p.master_metadata_album_artist_name }], album: p.master_metadata_album_album_name ?? "" }, at: Date.parse(p.ts) }] : []));
+  files = files.filter((f) => !Array.isArray(f));
+  const lists = (files as DataFile[]).flatMap((f) => f.playlists ?? []).map((p) => ({ name: p.name, rows: (p.items ?? []).flatMap(({ track: t }) => (t?.trackName && t.artistName ? [row(t.trackName, t.artistName, t.albumName, t.trackUri)] : [])) })).filter((p) => p.rows.length);
+  const lib = (files as DataFile[]).find((f) => f.tracks || f.albums || f.artists);
+  return { plays, lists, liked: (lib?.tracks ?? []).map((t) => row(t.track, t.artist, t.album, t.uri)), albums: lib?.albums ?? [], artists: (lib?.artists ?? []).map((a) => a.name) };
 }
-if (import.meta.env.DEV) console.assert((({ lists, liked, albums, artists }) => lists.length === 1 && lists[0].rows.length === 1 && lists[0].rows[0].id === "sp:4uLU6hMCjMI75M1A2tKUQC" && liked[0].title === "B" && albums.length === 1 && artists[0] === "C")(readSpotifyData([{ playlists: [{ name: "P", items: [{ track: { trackName: "A", artistName: "X", trackUri: "spotify:track:4uLU6hMCjMI75M1A2tKUQC" } }, { track: null }] }, { name: "Empty", items: [] }] }, { tracks: [{ track: "B", artist: "Y" }], albums: [{ album: "Al", artist: "Z" }], artists: [{ name: "C" }] }])), "readSpotifyData");
+if (import.meta.env.DEV) console.assert((({ plays, lists, liked, albums, artists }) => lists.length === 1 && lists[0].rows.length === 1 && lists[0].rows[0].id === "sp:4uLU6hMCjMI75M1A2tKUQC" && liked[0].title === "B" && albums.length === 1 && artists[0] === "C" && plays.length === 1 && plays[0].t.id === "sp:4uLU6hMCjMI75M1A2tKUQC")(readSpotifyData([[{ ts: "2024-01-01T00:00:00Z", ms_played: 40_000, master_metadata_track_name: "A", master_metadata_album_artist_name: "X", spotify_track_uri: "spotify:track:4uLU6hMCjMI75M1A2tKUQC" }, { ts: "2024-01-01T00:01:00Z", ms_played: 5_000, master_metadata_track_name: "A", master_metadata_album_artist_name: "X", spotify_track_uri: "spotify:track:4uLU6hMCjMI75M1A2tKUQC" }], { playlists: [{ name: "P", items: [{ track: { trackName: "A", artistName: "X", trackUri: "spotify:track:4uLU6hMCjMI75M1A2tKUQC" } }, { track: null }] }, { name: "Empty", items: [] }] }, { tracks: [{ track: "B", artist: "Y" }], albums: [{ album: "Al", artist: "Z" }], artists: [{ name: "C" }] }])), "readSpotifyData");
 export async function importSpotifyData(paths: string[]) {
-  const files: DataFile[] = [];
+  const files: (DataFile | Stream[])[] = [];
   for (const p of paths) await invoke<string>("read_text", { path: p }).then((t) => files.push(JSON.parse(t)), () => {});
-  const { lists, liked, albums, artists } = readSpotifyData(files);
-  if (!lists.length && !liked.length && !albums.length && !artists.length) return void notify({ text: "Nothing to Import", detail: "Pick Playlist1.json and YourLibrary.json from Spotify’s data download" });
+  const { plays, lists, liked, albums, artists } = readSpotifyData(files);
+  if (!plays.length && !lists.length && !liked.length && !albums.length && !artists.length) return void notify({ text: "Nothing to Import", detail: "Pick Playlist1.json, YourLibrary.json or Streaming_History_Audio files from Spotify’s data download" });
   let stopped = false;
   const step = (text: string, of: number) => (done: number) => notify({ text, detail: `${done} of ${of}`, sticky: true, action: { label: "Cancel", run: () => (stopped = true) } });
   const brought: string[] = [];
+  if (plays.length && useSettings.getState().history) await addPlays(plays), brought.push(plural(plays.length, "play"));
   if (liked.length) importRows("Liked Songs", liked, undefined, true), brought.push(plural(liked.length, "liked song"));
   for (const l of lists) importRows(l.name, l.rows);
   if (lists.length) brought.push(plural(lists.length, "playlist"));

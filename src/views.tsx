@@ -6050,7 +6050,7 @@ function LibraryPane() {
       <Group title="Import">
         <Action icon={ArrowDownToLine} label="Import from Spotify…" detail="Your playlists, liked songs, albums and artists, all at once" onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} />
         <Action icon={FileSpreadsheet} label="Import a Playlist File…" detail="A CSV file from another service" onClick={() => (canHaveFiles ? void pickPlaylists() : csvFile.current?.click())} />
-        {canHaveFiles && <Action icon={FileSpreadsheet} label="Import Spotify Data…" detail="Your whole library, from Spotify’s Privacy settings → Download your data" onClick={() => void pickSpotifyData()} />}
+        {canHaveFiles && <Action icon={FileSpreadsheet} label="Import Spotify Data…" detail="Your whole library and every play, from Spotify’s Privacy settings → Download your data" onClick={() => void pickSpotifyData()} />}
         <Action icon={Link2} label="Import from a Link…" detail="A link to a playlist on another service" onClick={() => newSheet("")} />
         <Action icon={ListVideo} label="Import a YouTube Playlist…" detail="A playlist from YouTube or YouTube Music, added to your Library" onClick={() => useStore.setState({ dialog: { kind: "link", youtube: true } })} />
       </Group>

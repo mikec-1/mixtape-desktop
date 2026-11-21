@@ -365,8 +365,9 @@ export async function importYouTube(text: string) {
 // A playlist already here by that name only gets the songs it's missing. Cancel takes back the whole run.
 export async function importYouTubeMusic() {
   if (!useYtMusic.getState().cookie) {
+    notify({ text: "Sign In to YouTube Music", detail: "Pick your Google account in the window that opened. Mixtape takes it from there.", sticky: true });
     const cookie = await invoke<string>("yt_signin").catch(() => undefined); // the window was closed
-    if (!cookie) return;
+    if (!cookie) return notify({ text: "YouTube Music Sign-In Cancelled" });
     useYtMusic.setState({ cookie });
   }
   let stopped = false;

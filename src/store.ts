@@ -333,6 +333,27 @@ export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string
   return p.id;
 }
 
+// Every import (Settings → Library → Past Imports) keeps what it added, so it can be undone for 7 days, and
+// Stop mid-import takes all of it back. Whatever is new in the library between its start and end is its.
+// ponytail: a like you make by hand while an import runs counts as the import's; tag entries if that bites.
+type Added = { playlists: string[]; liked: string[]; saved: string[]; followed: string[] };
+export type Run = Added & { id: string; from: string; name: string; at: number; songs: number };
+export const useImports = create<{ runs: Run[] }>()(persist(() => ({ runs: [] as Run[] }), { name: "imports", storage: createJSONStorage(() => idb) }));
+const ids = (l = useLibrary.getState()) => ({ playlists: new Set(l.playlists.map((x) => x.id)), liked: new Set(l.liked.map((x) => x.id)), saved: new Set(l.saved.map((x) => x.id)), followed: new Set(l.followed.map((x) => x.id)) });
+export function begin(from: string) {
+  const was = ids();
+  const added = (): Added => { const now = ids(); return { playlists: [...now.playlists].filter((x) => !was.playlists.has(x)), liked: [...now.liked].filter((x) => !was.liked.has(x)), saved: [...now.saved].filter((x) => !was.saved.has(x)), followed: [...now.followed].filter((x) => !was.followed.has(x)) }; };
+  return {
+    done: (name: string) => {
+      const a = added(), songs = a.liked.length + useLibrary.getState().playlists.filter((p) => a.playlists.includes(p.id)).reduce((n, p) => n + p.tracks.length, 0);
+      if (Object.values(a).some((x) => x.length)) useImports.setState((s) => ({ runs: [{ id: crypto.randomUUID(), from, name, at: Date.now(), songs, ...a }, ...s.runs].slice(0, 30) }));
+    },
+    back: () => takeBack(added()),
+  };
+}
+const takeBack = (a: Added) => lib((s) => ({ playlists: s.playlists.filter((x) => !a.playlists.includes(x.id)), liked: s.liked.filter((x) => !a.liked.includes(x.id)), saved: s.saved.filter((x) => !a.saved.includes(x.id)), followed: s.followed.filter((x) => !a.followed.includes(x.id)), pinned: s.pinned.filter((k) => !a.playlists.some((id) => k === libraryKey("playlist", id))) }));
+export const undoRun = (r: Run) => (takeBack(r), useImports.setState((s) => ({ runs: s.runs.filter((x) => x.id !== r.id) })), notify({ text: "Import Undone", detail: r.name }));
+
 // Public: anyone with its link can see it and play it (account.ts playlistLink).
 export const setPublic = (id: string, on: boolean) =>
   change(on ? "Playlist Is Public" : "Playlist Is Private", { title: on ? "Anyone with its link can see it" : playlist(id)?.name }, mine(id, () => ({ public: on || undefined })));

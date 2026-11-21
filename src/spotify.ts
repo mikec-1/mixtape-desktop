@@ -4,7 +4,7 @@ import { fetch as appFetch, inApp } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { land, table, useAccount } from "./account";
-import { addPlays, follow, idb, likedAs, newPlaylist, notify, plural, seeIt, useLibrary, useSettings, type Play } from "./store";
+import { addPlays, begin, follow, idb, likedAs, newPlaylist, notify, plural, seeIt, useLibrary, useSettings, type Play } from "./store";
 import { bareTitle, importRows, pool, readLink } from "./import";
 import { length } from "./deezer";
 import { searchKind, type Album, type Track } from "./yt";
@@ -258,15 +258,16 @@ export async function importSpotifyData(paths: string[]) {
   for (const p of paths) await invoke<string>("read_text", { path: p }).then((t) => files.push(JSON.parse(t)), () => {});
   const { plays, lists, liked, albums, artists } = readSpotifyData(files);
   if (!plays.length && !lists.length && !liked.length && !albums.length && !artists.length) return void notify({ text: "Nothing to Import", detail: "Pick Playlist1.json, YourLibrary.json or Streaming_History_Audio files from Spotify’s data download" });
-  const brought: string[] = [];
+  const brought: string[] = [], run = begin("Spotify Data");
   if (plays.length && useSettings.getState().history) await addPlays(plays), brought.push(plural(plays.length, "play"));
   if (liked.length) importRows("Liked Songs", liked, undefined, true), brought.push(plural(liked.length, "liked song"));
   for (const l of lists) importRows(l.name, l.rows);
   if (lists.length) brought.push(plural(lists.length, "playlist"));
-  await bringOver("Spotify", albums.map((a) => ({ name: a.album, by: a.artist })), artists, brought);
+  await bringOver("Spotify", albums.map((a) => ({ name: a.album, by: a.artist })), artists, brought, run);
 }
 // Followed artists and saved albums, found by name on YouTube Music, then one toast for all that came over.
-export async function bringOver(from: string, albums: { name: string; by: string }[], artists: string[], brought: string[]) {
+// Cancel takes back the whole run, songs and playlists too.
+export async function bringOver(from: string, albums: { name: string; by: string }[], artists: string[], brought: string[], run: ReturnType<typeof begin>) {
   let stopped = false;
   const step = (text: string, of: number) => (done: number) => notify({ text, detail: `${done} of ${of}`, sticky: true, action: { label: "Cancel", run: () => (stopped = true) } });
   if (artists.length) {
@@ -277,7 +278,8 @@ export async function bringOver(from: string, albums: { name: string; by: string
     const got = await findAlbums(albums, step("Importing Albums…", albums.length), () => stopped);
     save(got), brought.push(plural(got.length, "album"));
   }
-  notify({ text: stopped ? "Import Cancelled" : `Imported from ${from}`, detail: brought.join(", "), action: seeIt({ name: "library" }) });
+  if (stopped) return run.back(), notify({ text: "Import Cancelled", detail: "Nothing was added" });
+  run.done(`${from} Library`), notify({ text: `Imported from ${from}`, detail: brought.join(", "), action: seeIt({ name: "library" }) });
 }
 
 export const pickSpotifyData = () => choose({ filters: [{ name: "Spotify Data", extensions: ["json"] }], multiple: true, title: "Import Spotify Data" }).then((ps) => !!ps?.length && importSpotifyData(ps).then(() => true), () => false); // true once something came in
@@ -289,7 +291,7 @@ export async function importSpotify(pick: Pick): Promise<"done" | "cancelled" | 
   const say = (text: string, thumb?: string) => ((first ??= thumb), notify({ text, sticky: true, thumb }));
   const step = (text: string, of: number, thumb?: string) => (first ??= thumb, (done: number) =>
     Date.now() - shown > 250 && !stopped && ((shown = Date.now()), notify({ text, detail: `${done} of ${of}`, sticky: true, thumb, action: { label: "Cancel", run: () => (stopped = true) } })));
-  const brought: string[] = [];
+  const brought: string[] = [], run = begin("Spotify");
   try {
     // Songs first, since they come over as they are; then artists and albums, which are looked up.
     if (pick.recent) {
@@ -328,9 +330,12 @@ export async function importSpotify(pick: Pick): Promise<"done" | "cancelled" | 
       const got = await findAlbums(albums.map((a) => ({ name: a.name, by: a.artists[0]?.name ?? "", at: a.at })), each, () => stopped);
       save(got), brought.push(plural(got.length, "album"));
     }
-    notify({ text: stopped ? "Import Cancelled" : "Imported from Spotify", detail: brought.join(", ") || undefined, thumb: first, action: brought.length ? seeIt({ name: "library" }) : undefined });
-    return stopped ? "cancelled" : "done";
+    if (stopped) return run.back(), notify({ text: "Import Cancelled", detail: "Nothing was added" }), "cancelled";
+    run.done(pick.playlists.length === 1 && !pick.liked && !pick.albums && !pick.artists ? pick.playlists[0].name : "Spotify Library");
+    notify({ text: "Imported from Spotify", detail: brought.join(", ") || undefined, thumb: first, action: brought.length ? seeIt({ name: "library" }) : undefined });
+    return "done";
   } catch (e) {
+    run.done("Spotify Library"); // what came before it failed stays, and can be undone
     notify({ text: "Couldn’t Import from Spotify", detail: String(e instanceof Error ? e.message : e) });
     return "failed";
   }

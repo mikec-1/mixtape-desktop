@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as choose } from "@tauri-apps/plugin-dialog";
 import { fetch, itunes } from "./http";
 import { collection, credits, details, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
-import { likeAll, needAccount, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
+import { begin, likeAll, needAccount, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist, profile as dzProfile } from "./deezer";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
@@ -253,7 +253,8 @@ export async function importPlaylistFile(file: File) {
   if (needAccount()) return;
   const rows = parsePlaylistCsv(await file.text());
   if (!rows.length) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} has no title and artist columns` });
-  return importRows(file.name.replace(/\.[^.]+$/, "") || "Imported Playlist", rows);
+  const name = file.name.replace(/\.[^.]+$/, "") || "Imported Playlist", run = begin("Playlist File"), id = importRows(name, rows);
+  return run.done(name), id;
 }
 // The ids of the playlists that came in.
 export async function importCsvPaths(paths: string[]) {
@@ -325,7 +326,8 @@ export async function importYouTube(text: string) {
   try {
     const c = await collection(list.startsWith("VL") ? list : `VL${list}`);
     if (!c.tracks.length) return notify({ text: "Couldn’t Import That Playlist", detail: "It’s empty or private" });
-    const id = newPlaylist(c.tracks, undefined, c.title, c.thumb);
+    const run = begin("YouTube"), id = newPlaylist(c.tracks, undefined, c.title, c.thumb);
+    run.done(c.title);
     notify({ text: `Imported ${c.title}`, detail: plural(c.tracks.length, "song"), thumb: c.thumb, action: seeIt({ name: "playlist", id }) });
   } catch (e) {
     notify({ text: "Couldn’t Import That Playlist", detail: String(e instanceof Error ? e.message : e) });
@@ -337,13 +339,15 @@ async function deezerProfile(id: string) {
   notify({ text: "Reading Deezer Library…", sticky: true });
   const { liked, lists, albums, artists } = await dzProfile(id);
   if (!liked.length && !lists.length && !albums.length && !artists.length) return notify({ text: "Nothing to Import", detail: "This profile’s library is private on Deezer" });
-  const brought: string[] = [];
+  const brought: string[] = [], run = begin("Deezer");
   if (liked.length) likeAll(liked, true), brought.push(plural(liked.length, "liked song"));
   for (const l of lists) newPlaylist(l.tracks, undefined, l.name, l.cover);
   if (lists.length) brought.push(plural(lists.length, "playlist"));
-  await import("./spotify").then((m) => m.bringOver("Deezer", albums, artists, brought)); // loaded here, as in readLink
+  await import("./spotify").then((m) => m.bringOver("Deezer", albums, artists, brought, run)); // loaded here, as in readLink
 }
 
+// Where a link is from, for Past Imports.
+export const service = (link: string) => ([[/spotify/, "Spotify"], [/apple/, "Apple Music"], [/deezer/, "Deezer"], [/music\.youtube/, "YouTube Music"], [/youtu/, "YouTube"]] as const).find(([r]) => r.test(link))?.[1] ?? "Link";
 export async function importLink(text: string) {
   if (needAccount()) return;
   notify({ text: "Reading Link…", sticky: true });
@@ -354,8 +358,10 @@ export async function importLink(text: string) {
     if (!got) return notify({ text: "Couldn’t Open That Link", detail: "Paste a song, playlist or album link from Spotify, Apple Music, Deezer or YouTube" });
     if ("view" in got) return useStore.setState({ toast: undefined }), open(got.view);
     if ("song" in got) return useStore.setState({ toast: undefined }), play([got.song], 0), covers([got.song], "now");
-    if ("tracks" in got) return open({ name: "playlist", id: newPlaylist(got.tracks, undefined, got.name, got.cover) });
-    return importRows(got.name, got.rows, got.cover);
+    const run = begin(service(text)), id = "tracks" in got ? newPlaylist(got.tracks, undefined, got.name, got.cover) : importRows(got.name, got.rows, got.cover)!;
+    run.done(got.name);
+    if ("tracks" in got) open({ name: "playlist", id });
+    return id;
   } catch (e) {
     notify({ text: "Couldn’t Import That Link", detail: String(e instanceof Error ? e.message : e) });
   }

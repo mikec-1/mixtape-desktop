@@ -13,6 +13,7 @@ import {
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type SortKey, type TrackSort, type View,
   hueOf,
+  begin, undoRun, useImports,
 } from "./store";
 import { asText, BORROWED, useGenius, type Note, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
 import { albumByName, albumBySong, art, asSongs, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
@@ -4321,7 +4322,8 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
     closeDialog();
     if (tab === "link" && got?.view) return open(got.view);
     const n = cur.name.trim() || fallback, from = tab === "link" ? got : undefined;
-    const id = from?.rows ? importRows(n, from.rows, cur.image)! : newPlaylist(from?.tracks ?? [], undefined, n, cur.image, undefined, cur.image ? undefined : { colour: cur.colour });
+    const run = from && begin(service ?? "Link"), id = from?.rows ? importRows(n, from.rows, cur.image)! : newPlaylist(from?.tracks ?? [], undefined, n, cur.image, undefined, cur.image ? undefined : { colour: cur.colour });
+    run?.done(n);
     if (cur.about.trim()) describePlaylist(id, cur.about.trim());
     open({ name: "playlist", id });
   };
@@ -4422,6 +4424,7 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
   const say = (e: unknown) => setError(String(e instanceof Error ? e.message : e));
   // Artists and recent plays need Spotify's OK first, so they start unticked until it's given.
   useEffect(() => void (name && contents().then((l) => (setLib(l), setOff((o) => new Set([...o, ...(holds(FOLLOW) ? [] : ["artists"]), ...(holds(HISTORY) ? [] : ["recent"])]))), say)), [name]);
+  const mine = new Set(useLibrary((l) => l.playlists).map((p) => p.name)); // a playlist of the same name: imported before
   const [choose, setChoose] = useState(false); // the welcome: every playlist comes unless you open the list
   const allLists = () => lib && setOff((o) => new Set(lib.playlists.every((p) => !o.has(p.id)) ? [...o, ...lib.playlists.map((p) => p.id)] : [...o].filter((id) => !lib.playlists.some((p) => p.id === id))));
   const tick = (id: string) => setOff((o) => (o.has(id) ? new Set([...o].filter((x) => x !== id)) : new Set([...o, id])));
@@ -4502,7 +4505,7 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
           )}
           {(!inline || choose) && lib.playlists.map((p) => {
             const n = (p.items ?? p.tracks)?.total;
-            return row(p.id, <img src={p.images?.[0]?.url} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" />, p.name, [n !== undefined && plural(n, "song"), p.owner?.display_name !== name && p.owner?.display_name && `by ${p.owner.display_name}`].filter(Boolean).join(" · "));
+            return row(p.id, <img src={p.images?.[0]?.url} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" />, p.name, [n !== undefined && plural(n, "song"), p.owner?.display_name !== name && p.owner?.display_name && `by ${p.owner.display_name}`, mine.has(p.name) && "Already imported"].filter(Boolean).join(" · "));
           })}
         </ul>
       ) : (
@@ -6041,6 +6044,21 @@ function exportLibrary() {
   notify({ text: "Library Exported", detail: "Saved to your Downloads folder" });
 }
 
+// What each import added, newest first, with Undo for a week (store.ts begin).
+function PastImports() {
+  const runs = useImports((s) => s.runs);
+  if (!runs.length) return null;
+  return (
+    <Group title="Past Imports" footer="Undo takes out the playlists, likes, albums and artists an import added, for 7 days after it.">
+      {runs.map((r) => (
+        <Row key={r.id} icon={ArrowDownToLine} label={r.name} detail={[r.from, new Date(r.at).toLocaleDateString([], { day: "numeric", month: "short" }), r.songs ? plural(r.songs, "song") : plural(r.playlists.length + r.saved.length + r.followed.length, "item")].join(" · ")}>
+          {Date.now() - r.at < 7 * 86_400_000 && <button onClick={() => warn(`Undo importing “${r.name}”?`, "Undo Import", () => undoRun(r), "What it added comes out of your library.")} className={inline}>Undo</button>}
+        </Row>
+      ))}
+    </Group>
+  );
+}
+
 function LibraryPane() {
   const { hidden, blocked } = useLibrary();
   const file = useRef<HTMLInputElement>(null);
@@ -6054,6 +6072,7 @@ function LibraryPane() {
         <Action icon={Link2} label="Import from a Link…" detail="A link to a playlist on another service" onClick={() => newSheet("")} />
         <Action icon={ListVideo} label="Import a YouTube Playlist…" detail="A playlist from YouTube or YouTube Music, added to your Library" onClick={() => useStore.setState({ dialog: { kind: "link", youtube: true } })} />
       </Group>
+      <PastImports />
       <Group title="Back Up" footer="Everything in Your Library as one file, to keep or to move to another computer.">
         <Action icon={Download} label="Export Library" onClick={exportLibrary} />
         <Action icon={Upload} label="Restore from a File…" onClick={() => pickExport(file.current)} />

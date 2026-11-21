@@ -247,22 +247,26 @@ export async function importSpotifyData(paths: string[]) {
   for (const p of paths) await invoke<string>("read_text", { path: p }).then((t) => files.push(JSON.parse(t)), () => {});
   const { plays, lists, liked, albums, artists } = readSpotifyData(files);
   if (!plays.length && !lists.length && !liked.length && !albums.length && !artists.length) return void notify({ text: "Nothing to Import", detail: "Pick Playlist1.json, YourLibrary.json or Streaming_History_Audio files from Spotify’s data download" });
-  let stopped = false;
-  const step = (text: string, of: number) => (done: number) => notify({ text, detail: `${done} of ${of}`, sticky: true, action: { label: "Cancel", run: () => (stopped = true) } });
   const brought: string[] = [];
   if (plays.length && useSettings.getState().history) await addPlays(plays), brought.push(plural(plays.length, "play"));
   if (liked.length) importRows("Liked Songs", liked, undefined, true), brought.push(plural(liked.length, "liked song"));
   for (const l of lists) importRows(l.name, l.rows);
   if (lists.length) brought.push(plural(lists.length, "playlist"));
+  await bringOver("Spotify", albums.map((a) => ({ name: a.album, by: a.artist })), artists, brought);
+}
+// Followed artists and saved albums, found by name on YouTube Music, then one toast for all that came over.
+export async function bringOver(from: string, albums: { name: string; by: string }[], artists: string[], brought: string[]) {
+  let stopped = false;
+  const step = (text: string, of: number) => (done: number) => notify({ text, detail: `${done} of ${of}`, sticky: true, action: { label: "Cancel", run: () => (stopped = true) } });
   if (artists.length) {
     const got = await findArtists(artists, step("Importing Artists…", artists.length), () => stopped);
     follow(got), brought.push(plural(got.length, "artist"));
   }
   if (albums.length && !stopped) {
-    const got = await findAlbums(albums.map((a) => ({ name: a.album, by: a.artist })), step("Importing Albums…", albums.length), () => stopped);
+    const got = await findAlbums(albums, step("Importing Albums…", albums.length), () => stopped);
     save(got), brought.push(plural(got.length, "album"));
   }
-  notify({ text: stopped ? "Import Cancelled" : "Imported from Spotify", detail: brought.join(", "), action: seeIt({ name: "library" }) });
+  notify({ text: stopped ? "Import Cancelled" : `Imported from ${from}`, detail: brought.join(", "), action: seeIt({ name: "library" }) });
 }
 
 export const pickSpotifyData = () => choose({ filters: [{ name: "Spotify Data", extensions: ["json"] }], multiple: true, title: "Import Spotify Data" }).then((ps) => !!ps?.length && importSpotifyData(ps).then(() => true), () => false); // true once something came in

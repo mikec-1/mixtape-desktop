@@ -3,7 +3,7 @@ import { open as choose } from "@tauri-apps/plugin-dialog";
 import { fetch, itunes } from "./http";
 import { collection, credits, details, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
 import { likeAll, needAccount, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
-import { covers, length, playlist as dzPlaylist } from "./deezer";
+import { covers, length, playlist as dzPlaylist, profile as dzProfile } from "./deezer";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
 export type CsvTrack = { title: string; artist: string; album?: string; secs?: number; isrc?: string; id?: string; thumb?: string; explicit?: boolean };
@@ -332,10 +332,24 @@ export async function importYouTube(text: string) {
   }
 }
 
+// Everything in someone's Deezer library, from their profile link. Its songs come over as they are.
+async function deezerProfile(id: string) {
+  notify({ text: "Reading Deezer Library…", sticky: true });
+  const { liked, lists, albums, artists } = await dzProfile(id);
+  if (!liked.length && !lists.length && !albums.length && !artists.length) return notify({ text: "Nothing to Import", detail: "This profile’s library is private on Deezer" });
+  const brought: string[] = [];
+  if (liked.length) likeAll(liked, true), brought.push(plural(liked.length, "liked song"));
+  for (const l of lists) newPlaylist(l.tracks, undefined, l.name, l.cover);
+  if (lists.length) brought.push(plural(lists.length, "playlist"));
+  await import("./spotify").then((m) => m.bringOver("Deezer", albums, artists, brought)); // loaded here, as in readLink
+}
+
 export async function importLink(text: string) {
   if (needAccount()) return;
   notify({ text: "Reading Link…", sticky: true });
   try {
+    const me = text.match(/deezer\.com\/(?:[\w-]+\/)?profile\/(\d+)/)?.[1];
+    if (me) return await deezerProfile(me);
     const got = await readLink(text);
     if (!got) return notify({ text: "Couldn’t Open That Link", detail: "Paste a song, playlist or album link from Spotify, Apple Music, Deezer or YouTube" });
     if ("view" in got) return useStore.setState({ toast: undefined }), open(got.view);

@@ -4399,7 +4399,7 @@ function LinkImport({ youtube }: { youtube?: true }) {
   return (
     <Modal label={title} onClose={closeDialog} className="w-[440px] p-6">
       <p className="text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{title}</p>
-      <p className="mt-1.5 text-sm text-muted">{youtube ? "A playlist link from YouTube or YouTube Music. It's added to your Library as a playlist." : "A playlist or album from Spotify, Apple Music, Deezer or YouTube Music. Pasting a link anywhere in the app works too."}</p>
+      <p className="mt-1.5 text-sm text-muted">{youtube ? "A playlist link from YouTube or YouTube Music. It's added to your Library as a playlist." : "A playlist or album from Spotify, Apple Music, Deezer or YouTube Music, or a Deezer profile for its whole library. Pasting a link anywhere in the app works too."}</p>
       <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder={youtube ? "https://www.youtube.com/playlist?list=…" : "https://open.spotify.com/playlist/…"} aria-label="Link" autoComplete="off" spellCheck={false} className="mt-4 h-10 w-full rounded-lg bg-ink/[0.06] px-3 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
       <div className="mt-6 flex justify-end gap-2">
         <button onClick={closeDialog} className={quiet}>Cancel</button>

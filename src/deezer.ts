@@ -112,6 +112,24 @@ export async function playlist(id: string) {
   return { name: p.title as string, cover: p.picture_xl as string | undefined, tracks: list.map((t) => toTrack(t)) };
 }
 
+// Someone's library from their profile link (deezer.com/profile/…): favourite songs, playlists (Loved Tracks
+// is the favourites again, so it's left out), saved albums and followed artists. A private one gives none.
+const every = async <T,>(path: string): Promise<T[]> => {
+  const out: T[] = [];
+  for (let i = 0, total = 1; i < total; i += 100) {
+    const r = await get(`${path}${path.includes("?") ? "&" : "?"}index=${i}&limit=100`);
+    out.push(...(r.data ?? [])), (total = r.total ?? 0);
+    if (!r.data?.length) break;
+  }
+  return out;
+};
+export async function profile(id: string) {
+  const [liked, lists, albums, artists] = await Promise.all([every<DzTrack>(`user/${id}/tracks`), every<{ id: number; title: string; picture_xl?: string; is_loved_track?: boolean }>(`user/${id}/playlists`), every<DzAlbum>(`user/${id}/albums`), every<DzArtist>(`user/${id}/artists`)]);
+  const playlists = [];
+  for (const l of lists.filter((l) => !l.is_loved_track)) playlists.push({ name: l.title, cover: l.picture_xl, tracks: (await every<DzTrack>(`playlist/${l.id}/tracks`)).map((t) => toTrack(t)) });
+  return { liked: liked.map((t) => toTrack(t)), lists: playlists.filter((l) => l.tracks.length), albums: albums.map((a) => ({ name: a.title, by: a.artist?.name ?? "" })), artists: artists.map((a) => a.name) };
+}
+
 // An album's songs with their guests, from each song's own entry, as in Mixtape. One request a song, so
 // the page shows the album first and these a moment later; a song with no guests, or one that fails,
 // stays as it was.

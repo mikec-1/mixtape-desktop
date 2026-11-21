@@ -126,7 +126,7 @@ export default function App() {
   useEffect(() => {
     if (!canHaveFiles) return;
     const sort = (paths: string[]) => ({
-      csv: paths.filter((p) => /\.csv$/i.test(p)),
+      csv: paths.filter((p) => /\.(csv|xml)$/i.test(p)), // a playlist, or Apple Music's exported library
       data: paths.filter((p) => /\.json$/i.test(p)), // Spotify's data download
       // Folders (no extension; "Vol. 2" isn't one) are added whole, like Settings → Add Folder.
       songs: paths.filter((p) => /\.(mp3|m4a|aac|flac|wav|aiff?|ogg|oga|opus)$/i.test(p) || !/\.[a-z0-9]{1,5}$/i.test(p)),

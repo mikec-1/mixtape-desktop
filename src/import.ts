@@ -247,9 +247,37 @@ export async function pool<T, R>(items: T[], fn: (x: T) => Promise<R>, each: (do
   );
   return out;
 }
+// Apple Music's File → Library → Export Library (or one playlist's Export): a plist of every song, then the
+// playlists by song id. Loved or favourited songs become likes when it's the whole library.
+type Plist = string | number | boolean | Plist[] | { [k: string]: Plist };
+const plist = (n: Element): Plist =>
+  n.tagName === "dict" ? Object.fromEntries([...n.children].flatMap((k, i, a) => (k.tagName === "key" && a[i + 1] ? [[k.textContent!, plist(a[i + 1])]] : []))) :
+  n.tagName === "array" ? [...n.children].map(plist) : n.tagName === "integer" || n.tagName === "real" ? Number(n.textContent) : n.tagName === "true" ? true : n.tagName === "false" ? false : n.textContent ?? "";
+export function parseAppleLibrary(xml: string) {
+  const root = new DOMParser().parseFromString(xml, "text/xml").querySelector("plist > dict");
+  const lib = (root ? plist(root) : {}) as { Tracks?: Record<string, Record<string, Plist>>; Playlists?: Record<string, Plist>[] };
+  const row = (t: Record<string, Plist>): CsvTrack | undefined => (t.Name && t.Artist ? { title: String(t.Name), artist: String(t.Artist), ...(t.Album && { album: String(t.Album) }), ...(t["Total Time"] && { secs: Math.round(Number(t["Total Time"]) / 1000) }) } : undefined);
+  const tracks = lib.Tracks ?? {}, all = lib.Playlists ?? [];
+  const playlists = all.filter((p) => !p.Master && !p["Distinguished Kind"] && !p.Folder && p.Visible !== false).map((p) => ({
+    name: String(p.Name || "Apple Music Playlist"),
+    rows: ((p["Playlist Items"] ?? []) as Record<string, Plist>[]).flatMap((i) => { const r = tracks[String(i["Track ID"])] && row(tracks[String(i["Track ID"])]); return r ? [r] : []; }),
+  })).filter((p) => p.rows.length);
+  const loved = all.some((p) => p.Master) ? Object.values(tracks).filter((t) => t.Loved || t.Favorited).flatMap((t) => row(t) ?? []) : [];
+  return { playlists, loved };
+}
+
 export async function importPlaylistFile(file: File) {
   if (needAccount()) return;
-  const rows = parsePlaylistCsv(await file.text());
+  const text = await file.text();
+  if (/^\s*<\?xml|<plist/.test(text.slice(0, 500))) {
+    const { playlists, loved } = parseAppleLibrary(text), run = begin("Apple Music");
+    if (!playlists.length && !loved.length) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} isn’t an Apple Music library or playlist` });
+    if (loved.length) importRows("Liked Songs", loved, undefined, true);
+    const ids = playlists.map((p) => importRows(p.name, p.rows));
+    if (playlists.length + (loved.length ? 1 : 0) > 1) notify({ text: "Imported Apple Music Library", detail: [plural(playlists.length, "playlist"), loved.length && plural(loved.length, "loved song")].filter(Boolean).join(" · ") });
+    return run.done(file.name.replace(/\.[^.]+$/, "")), ids[0];
+  }
+  const rows = parsePlaylistCsv(text);
   if (!rows.length) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} has no title and artist columns` });
   const name = file.name.replace(/\.[^.]+$/, "") || "Imported Playlist", run = begin("Playlist File"), id = importRows(name, rows);
   return run.done(name), id;
@@ -264,7 +292,7 @@ export async function importCsvPaths(paths: string[]) {
   return done;
 }
 // The system's own picker, as the webview's lets any file through on macOS.
-export const pickPlaylists = () => choose({ filters: [{ name: "Playlists", extensions: ["csv"] }], multiple: true, title: "Import Playlist" }).then((ps) => importCsvPaths(ps ?? []), () => [] as string[]);
+export const pickPlaylists = () => choose({ filters: [{ name: "Playlists", extensions: ["csv", "xml"] }], multiple: true, title: "Import Playlist" }).then((ps) => importCsvPaths(ps ?? []), () => [] as string[]);
 
 // Playlists and albums from a link. Spotify's and Apple Music's own pages list the songs (Spotify's embed only
 // the first 100), which are then matched like a CSV; Deezer's come as they are, and YouTube Music's just open.

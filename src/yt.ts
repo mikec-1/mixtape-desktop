@@ -869,22 +869,46 @@ async function bearer(a: Auth) {
   if (!auth) throw new Error("Sign in to YouTube Music again");
   return useYtMusic.setState({ auth }), auth.token;
 }
+// YouTube takes a TV sign-in's token only from its TV app (every other app answers 400), so a connected
+// library is read off the TV app's pages: tiles, 15 to a page.
 const asMe = fetchAs("https://music.youtube.com");
-const withToken: typeof globalThis.fetch = async (input, init) => {
-  const a = useYtMusic.getState().auth;
-  if (!a || !String(input instanceof Request ? input.url : input).includes("/youtubei/")) return asMe(input, init);
-  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-  headers.set("authorization", `Bearer ${await bearer(a)}`), headers.set("x-goog-request-time", String(Math.floor(Date.now() / 1000)));
-  // A token's calls go to music.youtube.com, as YouTube Music's own site sends them; www.youtube.com answers them 400.
-  const url = (input instanceof Request ? input.url : String(input)).replace("://www.youtube.com/", "://music.youtube.com/");
-  return asMe(url, { method: input instanceof Request ? input.method : undefined, ...init, headers });
+async function tv(body: object) {
+  const r = await asMe("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}` }, body: JSON.stringify({ ...body, context: { client: { clientName: "TVHTML5", clientVersion: "7.20260311.12.00", hl: "en" }, user: {} } }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error?.message ?? `YouTube answered ${r.status}`);
+  return j;
+}
+// Every value under key k, however deep: the TV pages nest their tiles differently on each page.
+const dig = (o: any, k: string, out: any[] = []): any[] => (o && typeof o === "object" && Object.entries(o).forEach(([kk, v]) => (kk === k && out.push(v), dig(v, k, out))), out);
+const said = (t: any): string => t?.simpleText ?? t?.runs?.map((r: { text: string }) => r.text).join("") ?? "";
+// A page's tiles and the pages after it (500 at most), with the page's title.
+async function tvTiles(browseId: string) {
+  let j = await tv({ browseId });
+  const title = said(dig(j, "entityMetadataRenderer")[0]?.title), tiles: any[] = [];
+  for (let i = 0; i < 33; i++) {
+    tiles.push(...dig(j, "tileRenderer"));
+    const next = dig(j, "nextContinuationData")[0]?.continuation;
+    if (!next) break;
+    j = await tv({ continuation: next });
+  }
+  return { title, tiles };
+}
+// A song tile: its title, the channel or artist on the first line, and the length on the picture.
+const tileTrack = (t: any): Track => {
+  const m = t.metadata?.tileMetadataRenderer, by = said(m?.lines?.[0]?.lineRenderer?.items?.[0]?.lineItemRenderer?.text);
+  return { id: t.contentId, title: said(m?.title), artists: credits(by).map((name) => ({ name })), thumb: t.header?.tileHeaderRenderer?.thumbnail?.thumbnails?.at(-1)?.url, duration: said(dig(t, "thumbnailOverlayTimeStatusRenderer")[0]?.text) || undefined };
 };
 // No player: it only reads your library, and YouTube answers the player page 400 from music.youtube.com.
-const me = () => (mine ??= useYtMusic.getState().auth ? Innertube.create({ fetch: withToken, retrieve_player: false }) : Innertube.create({ fetch: fetchAs("https://www.youtube.com"), cookie: useYtMusic.getState().cookie, retrieve_player: false }));
+const me = () => (mine ??= Innertube.create({ fetch: fetchAs("https://www.youtube.com"), cookie: useYtMusic.getState().cookie, retrieve_player: false }));
 const myPage = async (browseId: string) => { const it = await me(); return new YTMusic.Library(await it.actions.execute("/browse", { browseId, client: "YTMUSIC" }), it.actions); };
-export const myCollection = (id: string) => collection(id, me());
+export async function myCollection(id: string): Promise<Collection> {
+  if (!useYtMusic.getState().auth) return collection(id, me());
+  const { title, tiles } = await tvTiles(id);
+  return { title, by: [], meta: [], tracks: tiles.filter((t) => t.contentType === "TILE_CONTENT_TYPE_VIDEO" && t.contentId).map(tileTrack) };
+}
 // Your playlists' ids, as Library → Playlists lists them, less Liked Music (brought over as likes) and Episodes for Later.
 export async function myPlaylists() {
+  if (useYtMusic.getState().auth) return [...new Set((await tvTiles("FEmusic_liked_playlists")).tiles.flatMap((t) => { const id = t.onSelectCommand?.browseEndpoint?.browseId; return id?.startsWith("VL") && !/^VL(LM|SE)$/.test(id) ? [id] : []; }))];
   let page: YTMusic.Library | YTMusic.LibraryContinuation = await myPage("FEmusic_liked_playlists");
   const ids: string[] = [];
   for (let i = 0; i < 20; i++) {

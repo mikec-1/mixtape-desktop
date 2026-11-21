@@ -390,7 +390,8 @@ export async function importYouTubeMusic() {
       if (fresh.length) had ? addToPlaylist(had.id, fresh) : newPlaylist(fresh, undefined, c!.title, c!.thumb);
     }
     brought.push(plural(ids.length, "playlist"));
-    if (!stopped) {
+    // A TV sign-in (auth) only sees YouTube's watch history, videos and all, so recent plays come over with a cookie only.
+    if (!stopped && !auth) {
       say("Importing Recent Plays…");
       const plays = await myHistory();
       await addPlays(plays), brought.push(plural(plays.length, "play"));

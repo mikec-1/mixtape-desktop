@@ -831,12 +831,53 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
 }
 if (import.meta.env.DEV) { playsOf.set("a", 5e5).set("b", 3e8).set("c", 9e9); console.assert(ranked("friends", [{ id: "a", title: "Friends", artists: [] }, { id: "c", title: "Hello", artists: [] }, { id: "b", title: "FRIENDS", artists: [{ name: "X" }] }]).map((t) => t.id).join() === "b,a,c", "ranked"); ["a", "b", "c"].forEach((k) => playsOf.delete(k)); }
 
-// Signed in to YouTube Music (Settings → Library → Import from YouTube Music): the Cookie header Google's sign-in left
-// (ytmusic.rs). It stays on this computer, never on Mixtape's server; Disconnect forgets it.
-export const useYtMusic = create<{ cookie?: string }>(() => ({ cookie: localStorage.ytCookie || undefined }));
+// Signed in to YouTube Music (Settings → Library → Import from YouTube Music). With Mixtape's Google client
+// (VITE_YT_CLIENT_ID and VITE_YT_CLIENT_SECRET) it's Google's TV sign-in: a code you enter at google.com/device in your
+// own browser, so passkeys and saved accounts work. Without one it's the sign-in window's Cookie header (ytmusic.rs).
+// Either stays on this computer, never on Mixtape's server; Disconnect forgets it.
+type Auth = { token: string; refresh: string; until: number };
+export const ytClient = import.meta.env.VITE_YT_CLIENT_ID as string | undefined;
+const ytSecret = import.meta.env.VITE_YT_CLIENT_SECRET as string | undefined;
+export const useYtMusic = create<{ cookie?: string; auth?: Auth }>(() => ({ cookie: localStorage.ytCookie || undefined, auth: localStorage.ytAuth ? JSON.parse(localStorage.ytAuth) : undefined }));
 let mine: Promise<Innertube> | undefined;
-useYtMusic.subscribe((s) => ((mine = undefined), s.cookie ? (localStorage.ytCookie = s.cookie) : delete localStorage.ytCookie));
-const me = () => (mine ??= Innertube.create({ fetch: fetchAs("https://www.youtube.com"), cookie: useYtMusic.getState().cookie }));
+useYtMusic.subscribe((s, was) => {
+  if (s.cookie !== was.cookie || s.auth?.refresh !== was.auth?.refresh) mine = undefined; // a fresh token is the same account
+  s.cookie ? (localStorage.ytCookie = s.cookie) : delete localStorage.ytCookie;
+  s.auth ? (localStorage.ytAuth = JSON.stringify(s.auth)) : delete localStorage.ytAuth;
+});
+const google = (path: string, body: Record<string, string>) => fetch(`https://oauth2.googleapis.com/${path}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: String(new URLSearchParams({ client_id: ytClient!, ...body })) }).then((r) => r.json());
+const signedIn = (r: { access_token?: string; refresh_token?: string; expires_in?: number }, refresh = r.refresh_token): Auth | undefined => (r.access_token && refresh ? { token: r.access_token, refresh, until: Date.now() + (r.expires_in ?? 3600) * 1000 } : undefined);
+// Google's TV sign-in: show() gets the code and the page to enter it on; resolves once you've approved it in the
+// browser, or with nothing if you said no, it ran out, or stop() turned true.
+export async function ytSignIn(show: (code: string, url: string) => void, stop: () => boolean) {
+  const d = await google("device/code", { scope: "https://www.googleapis.com/auth/youtube" });
+  if (!d.device_code) throw new Error(d.error_description ?? d.error ?? "Google didn't answer");
+  show(d.user_code, d.verification_url);
+  for (const end = Date.now() + d.expires_in * 1000; Date.now() < end && !stop(); ) {
+    await new Promise((r) => setTimeout(r, (d.interval ?? 5) * 1000));
+    const r = await google("token", { client_secret: ytSecret!, device_code: d.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" });
+    const auth = signedIn(r);
+    if (auth) return useYtMusic.setState({ auth }), true;
+    if (r.error !== "authorization_pending" && r.error !== "slow_down") return false;
+  }
+  return false;
+}
+// The access token lasts an hour; the refresh token gets another.
+async function bearer(a: Auth) {
+  if (Date.now() < a.until - 60_000) return a.token;
+  const auth = signedIn(await google("token", { client_secret: ytSecret!, refresh_token: a.refresh, grant_type: "refresh_token" }), a.refresh);
+  if (!auth) throw new Error("Sign in to YouTube Music again");
+  return useYtMusic.setState({ auth }), auth.token;
+}
+const asMe = fetchAs("https://music.youtube.com");
+const withToken: typeof globalThis.fetch = async (input, init) => {
+  const a = useYtMusic.getState().auth;
+  if (!a || !String(input instanceof Request ? input.url : input).includes("/youtubei/")) return asMe(input, init);
+  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  headers.set("authorization", `Bearer ${await bearer(a)}`), headers.set("x-goog-request-time", String(Math.floor(Date.now() / 1000)));
+  return asMe(input, { ...init, headers });
+};
+const me = () => (mine ??= useYtMusic.getState().auth ? Innertube.create({ fetch: withToken }) : Innertube.create({ fetch: fetchAs("https://www.youtube.com"), cookie: useYtMusic.getState().cookie }));
 const myPage = async (browseId: string) => { const it = await me(); return new YTMusic.Library(await it.actions.execute("/browse", { browseId, client: "YTMUSIC" }), it.actions); };
 export const myCollection = (id: string) => collection(id, me());
 // Your playlists' ids, as Library → Playlists lists them, less Liked Music (brought over as likes) and Episodes for Later.

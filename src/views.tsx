@@ -5384,7 +5384,7 @@ function HandleRow() {
 // Music and Deezer import from a link or a file, with no sign-in, so they stay in Settings → Library.
 function LinkedAccountsPane() {
   const { listenBrainzToken, lastfmSessionKey, lastfmUsername, discordRpc, history } = useSettings();
-  const sp = useSpotify(), [spBusy, setSpBusy] = useState(false), ytm = useYtMusic((s) => !!s.cookie);
+  const sp = useSpotify(), [spBusy, setSpBusy] = useState(false), ytm = useYtMusic((s) => !!(s.cookie || s.auth));
   const spSignIn = () => (setSpBusy(true), connect().catch(report).finally(() => setSpBusy(false)));
   const set = useSettings.setState;
   const [token, setToken] = useState("");
@@ -5413,7 +5413,7 @@ function LinkedAccountsPane() {
         <Group title="YouTube Music" footer={ytm ? "Your sign-in stays on this computer. Disconnecting changes nothing on YouTube Music." : "Sign in with Google to import your liked songs, playlists and recent plays."}>
           <Row icon={ListVideo} label="Account" detail={ytm ? "Signed in" : "Not connected"}>
             <button onClick={() => void importYouTubeMusic()} className={inline}>Import…</button>
-            {ytm && <button onClick={() => warn("Disconnect YouTube Music?", "Disconnect", () => useYtMusic.setState({ cookie: undefined }), "Mixtape forgets your sign-in on this computer. What you imported stays.")} className={inline}>Disconnect</button>}
+            {ytm && <button onClick={() => warn("Disconnect YouTube Music?", "Disconnect", () => useYtMusic.setState({ cookie: undefined, auth: undefined }), "Mixtape forgets your sign-in on this computer. What you imported stays.")} className={inline}>Disconnect</button>}
           </Row>
         </Group>
       )}

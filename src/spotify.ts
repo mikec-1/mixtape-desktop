@@ -121,14 +121,25 @@ async function link() {
 
 // One refresh at a time: Spotify may hand back a new refresh token, and the old one stops working.
 let refreshing: Promise<void> | undefined;
+// Spotify said slow down: every Spotify call (import, history sync) waits until then together, and it's
+// said once. A wait over 10 minutes fails instead, so an import doesn't hang for hours.
+let until = 0;
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 async function api(path: string): Promise<any> {
   const { refresh, expires = 0 } = useSpotify.getState();
   if (!refresh) throw new Error("Sign in to Spotify first");
+  if (until > Date.now()) {
+    if (until - Date.now() > 600_000) throw new Error(`Spotify asked us to wait, try again at ${clock(until)}`);
+    await new Promise((ok) => setTimeout(ok, until - Date.now()));
+  }
   if (Date.now() > expires) await (refreshing ??= grant({ grant_type: "refresh_token", refresh_token: refresh }).finally(() => (refreshing = undefined)));
   const r = await fetch(path.startsWith("https:") ? path : `https://api.spotify.com/v1${path}`, { headers: { Authorization: `Bearer ${useSpotify.getState().access}` } });
-  // Too many at once: wait as long as Spotify says, if that's not long.
-  const wait = Number(r.headers.get("Retry-After") ?? 1);
-  if (r.status === 429 && wait <= 30) return new Promise((ok) => setTimeout(ok, wait * 1000)).then(() => api(path));
+  if (r.status === 429) {
+    const was = until > Date.now();
+    until = Math.max(until, Date.now() + Number(r.headers.get("Retry-After") || 1) * 1000);
+    if (!was) notify({ text: "Spotify asked us to wait", detail: `Trying again at ${clock(until)}` });
+    return api(path);
+  }
   const d = await r.json().catch(() => undefined);
   if (!r.ok) throw new Error(d?.error?.message ?? `Spotify answered ${r.status}`);
   return d;

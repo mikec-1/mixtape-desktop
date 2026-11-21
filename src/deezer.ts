@@ -228,6 +228,9 @@ export async function releasedCut(t: Track, heard: number) {
   keep(t.id, hit.id);
   return hit.id;
 }
+// An explicit song's clean copy (one YouTube Music doesn't badge), for Prefer Clean; undefined when it has none.
+const cleans = new Map<string, Promise<string | undefined>>();
+export const cleanCopy = (t: Track) => (cleans.has(t.id) || cleans.set(t.id, versions(wanted(t)).then((l) => l.find((c) => !c.explicit)?.id, () => undefined)), cleans.get(t.id)!);
 // Lets these be looked for again next time they play.
 export const findAgain = (ids: string[]) => (ids.forEach((id) => delete found[id]), (localStorage.youtubeIds = JSON.stringify(found)));
 // Once, after karaoke and instrumental copies stopped counting as matches, and again after other people's uploads

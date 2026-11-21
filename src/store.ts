@@ -7,7 +7,7 @@ import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { art, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, type Album, type Artist, type Quality, type Track } from "./yt";
-import { findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
+import { cleanCopy, findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
 import { inApp } from "./http";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
@@ -408,7 +408,7 @@ export function skipped(t: Track) {
   const { hidden, blocked } = useLibrary.getState();
   if (off?.hidden !== hidden || off.blocked !== blocked)
     off = { hidden, blocked, ids: new Set(hidden.map((x) => x.id)), artists: new Set(blocked.flatMap((b) => [b.name.toLowerCase(), ...(b.id ? [b.id] : [])])) };
-  return off.ids.has(t.id) || t.artists.some((a) => off!.artists.has(a.name.toLowerCase()) || (!!a.id && off!.artists.has(a.id)));
+  return off.ids.has(t.id) || (!!t.explicit && useSettings.getState().explicit === "skip") || t.artists.some((a) => off!.artists.has(a.name.toLowerCase()) || (!!a.id && off!.artists.has(a.id)));
 }
 
 // Replaces the whole library from an export file; Undo brings the old one back.
@@ -644,7 +644,9 @@ const cache = new Map<string, ReturnType<typeof fetchAudio>>();
 function fetchCached({ id, ...t }: Track) {
   const dl = downloads.read?.(id);
   const q = useSettings.getState().quality;
-  const stream = () => youtubeId({ id, ...t }).then(async (y) => { const got = await fetchAudio(y, q), cut = y === id && got.duration && (await releasedCut({ id, ...t }, got.duration)); return cut ? fetchAudio(cut, q) : got; });
+  // Prefer Clean: an explicit song plays its clean copy when YouTube Music has one.
+  const clean = t.explicit && useSettings.getState().explicit === "clean" ? cleanCopy({ id, ...t }) : Promise.resolve(undefined);
+  const stream = () => clean.then((c) => c ?? youtubeId({ id, ...t })).then(async (y) => { const got = await fetchAudio(y, q), cut = y === id && got.duration && (await releasedCut({ id, ...t }, got.duration)); return cut ? fetchAudio(cut, q) : got; });
   const p = cache.get(id) ?? (dl ? dl.catch(stream) : stream());
   cache.delete(id);
   cache.set(id, p);
@@ -1150,6 +1152,7 @@ type Settings = {
   crashReports: boolean; // Settings → Privacy: off until you turn it on (crash.ts)
   speed: number; // Settings → Playback, 0.5× to 2×
   vinyl: boolean; // the player bar's Speed panel: faster sounds higher, like a record
+  explicit: "play" | "clean" | "skip"; // Settings → Playback: skip passes explicit songs over like hidden ones (skipped)
 };
 export type LyricsSource = "apple" | "lrclib" | "netease";
 const defaultCountry = () => {
@@ -1171,7 +1174,7 @@ export const useSettings = create<Settings>()(
       autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
-      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, speed: 1, vinyl: false,
+      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, speed: 1, vinyl: false, explicit: "play",
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
     // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off.

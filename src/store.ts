@@ -614,7 +614,8 @@ export const seekTo = (s: number) => void (audio.src ? (audio.currentTime = s + 
 // reading audio.currentTime directly changes between calls and loops React.
 // Time and length leave out silence at either end (yt.ts hear), like Mixtape: 0:00 is where the sound starts.
 // Until the song's loaded (a relaunch, or still fetching), they're where it'll start and its listed length.
-const read = () => ((s, src) => ({ paused: audio.paused, time: Math.max(0, (src ? audio.currentTime : (resume.time ?? 0)) - s.from), duration: Math.min(src ? audio.duration : (parseSecs(get().queue[get().index]?.duration) ?? NaN), s.to + 0.3) - s.from, volume: vol, muted }))(sound(), !!audio.src);
+let dip = 0, pausing = false; // the play/pause fade's timer, and a pause still fading out (glide)
+const read = () => ((s, src) => ({ paused: audio.paused || pausing, time: Math.max(0, (src ? audio.currentTime : (resume.time ?? 0)) - s.from), duration: Math.min(src ? audio.duration : (parseSecs(get().queue[get().index]?.duration) ?? NaN), s.to + 0.3) - s.from, volume: vol, muted }))(sound(), !!audio.src);
 let snapshot = read();
 export const seekBy = (by: number) => ((s) => seekTo(Math.min(s.duration || 0, Math.max(0, s.time + by))))(read());
 const listeners = new Set<() => void>();
@@ -821,7 +822,7 @@ async function load(index: number, start = 0, fade = 0) {
   resume.time = start;
   audio = buffered ? ready!.el : other();
   ready = undefined;
-  clearInterval(ramp);
+  clearInterval(ramp), clearInterval(dip), (pausing = false);
   // The other player stops and lets go of its track, so one still starting (a quick skip and back) can't
   // play over this one. A crossfade lets the old track play out.
   for (const p of players) if (fade && p === old) continue;
@@ -947,12 +948,14 @@ function advance(fade = 0) {
   pass(queue.slice(index + 1, i).filter(gone));
   return load(i, 0, fade);
 }
-export const next = () => advance();
+// With Crossfade on, skipping blends too, over at most 2 s. Mixtape §8.
+const blend = () => Math.min(2, useSettings.getState().crossfade);
+export const next = () => advance(blend());
 export function prev() {
   const { queue, index } = get();
   let i = index - 1;
   while (i >= 0 && !playable(queue[i])) i--;
-  return read().time > 3 || i < 0 ? seekTo(0) : load(i);
+  return read().time > 3 || i < 0 ? seekTo(0) : load(i, 0, blend());
 }
 on("ended", () => {
   const { sleep, repeat } = get();
@@ -996,13 +999,30 @@ on("play", () => {
 on("pause", () => clearDiscordRpc());
 usePrivate.subscribe((s) => s.on && clearDiscordRpc());
 
+// Play and pause fade over 0.3 s, as Mixtape's do, so neither clicks; the button shows paused at once. Mixtape §8.
+function glide(el: HTMLAudioElement, to: number, done?: () => void) {
+  clearInterval(dip);
+  const from = fades.get(el) ?? 1, t0 = performance.now();
+  dip = setInterval(() => {
+    const x = Math.min(1, (performance.now() - t0) / 300);
+    fades.set(el, from + (to - from) * x), level(el);
+    if (x === 1) clearInterval(dip), done?.();
+  }, 16);
+}
 // Pausing mid-crossfade stops both tracks and leaves the new one at full level.
 export function pause() {
   clearInterval(ramp);
-  players.forEach((p) => p.pause());
-  fades.set(audio, 1), level(audio);
+  const el = audio;
+  players.forEach((p) => p !== el && p.pause());
+  if (el.paused) return;
+  (pausing = true), emit();
+  glide(el, 0, () => ((pausing = false), el.pause(), fades.set(el, 1), level(el)));
 }
-export const toggle = () => (!audio.src && !get().loading ? load(get().index, resume.time) : audio.paused ? audio.play().catch(() => {}) : pause());
+function unpause() {
+  if (audio.paused) fades.set(audio, 0), level(audio);
+  (pausing = false), audio.play().catch(() => {}), glide(audio, 1);
+}
+export const toggle = () => (!audio.src && !get().loading ? load(get().index, resume.time) : audio.paused || pausing ? unpause() : pause());
 let saved = 0;
 const save = () => {
   saved = audio.currentTime;

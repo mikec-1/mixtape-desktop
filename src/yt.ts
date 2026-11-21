@@ -12,9 +12,11 @@ Platform.shim.eval = (data) => new Function(data.output)();
 // Now and then YouTube holds calls ~9 s and answers with its "Sorry…" page, while the same call sent again
 // mostly comes back at once. So a call to its API goes again every 2 s it hasn't answered, four goes at
 // most: the first good answer wins, and a bad one counts only once none are still out.
-const ytFetch: typeof globalThis.fetch = (input, init) => {
+// origin: none for everyone's calls; www.youtube.com for signed-in ones, which their SAPISIDHASH is worked out for.
+const fetchAs = (origin: string): typeof globalThis.fetch => (input, init) => {
   const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-  headers.set("origin", "");
+  headers.set("origin", origin);
+  if (origin) headers.set("x-origin", origin);
   const go = () => fetch(input, { ...init, headers });
   if (!String(input instanceof Request ? input.url : input).includes("/youtubei/")) return go();
   return new Promise((done, fail) => {
@@ -28,6 +30,7 @@ const ytFetch: typeof globalThis.fetch = (input, init) => {
     send();
   });
 };
+const ytFetch = fetchAs("");
 
 // Made on first use, so the mini and menu bar players, which only borrow helpers from here and can't fetch,
 // never try to reach YouTube.
@@ -502,8 +505,8 @@ export async function topSongs(id: string) {
 export type Collection = { title: string; by: Artist[]; kind?: string; meta: string[]; about?: string; thumb?: string; tracks: Track[] };
 
 // An album (MPRE… ids) or a playlist (VL…/PL… ids): both pages share YT Music's responsive header.
-export async function collection(id: string): Promise<Collection> {
-  const music = (await yt).music;
+export async function collection(id: string, as: PromiseLike<Innertube> = yt): Promise<Collection> {
+  const music = (await as).music;
   const album = id.startsWith("MPRE") ? await music.getAlbum(id) : undefined;
   const page = album ?? (await music.getPlaylist(id));
   const header = page.header?.as(YTNodes.MusicResponsiveHeader);
@@ -827,3 +830,34 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
   void Promise.all(chunks).then((all) => new Blob(all).arrayBuffer()).then((b) => hear(audio, b, key)).catch((e) => console.warn("Couldn't read the beat", e));
 }
 if (import.meta.env.DEV) { playsOf.set("a", 5e5).set("b", 3e8).set("c", 9e9); console.assert(ranked("friends", [{ id: "a", title: "Friends", artists: [] }, { id: "c", title: "Hello", artists: [] }, { id: "b", title: "FRIENDS", artists: [{ name: "X" }] }]).map((t) => t.id).join() === "b,a,c", "ranked"); ["a", "b", "c"].forEach((k) => playsOf.delete(k)); }
+
+// Signed in to YouTube Music (Settings → Library → Import from YouTube Music): the Cookie header Google's sign-in left
+// (ytmusic.rs). It stays on this computer, never on Mixtape's server; Disconnect forgets it.
+export const useYtMusic = create<{ cookie?: string }>(() => ({ cookie: localStorage.ytCookie || undefined }));
+let mine: Promise<Innertube> | undefined;
+useYtMusic.subscribe((s) => ((mine = undefined), s.cookie ? (localStorage.ytCookie = s.cookie) : delete localStorage.ytCookie));
+const me = () => (mine ??= Innertube.create({ fetch: fetchAs("https://www.youtube.com"), cookie: useYtMusic.getState().cookie }));
+const myPage = async (browseId: string) => { const it = await me(); return new YTMusic.Library(await it.actions.execute("/browse", { browseId, client: "YTMUSIC" }), it.actions); };
+export const myCollection = (id: string) => collection(id, me());
+// Your playlists' ids, as Library → Playlists lists them, less Liked Music (brought over as likes) and Episodes for Later.
+export async function myPlaylists() {
+  let page: YTMusic.Library | YTMusic.LibraryContinuation = await myPage("FEmusic_liked_playlists");
+  const ids: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    ids.push(...((page.page.contents_memo ?? page.page.continuation_contents_memo)?.getType(YTNodes.MusicTwoRowItem) ?? []).flatMap((x) => (x.item_type === "playlist" && x.id && !/^VL(LM|SE)$/.test(x.id) && !ids.includes(x.id) ? [x.id] : [])));
+    if (!page.has_continuation) break;
+    page = await page.getContinuation();
+  }
+  return ids;
+}
+// What you played lately, newest first. YouTube Music only says which day ("Today", "Yesterday", "Last week"), so
+// each day's plays get a minute apart from its start, in the order it lists them.
+// ponytail: older days than yesterday are counted a day apart; good enough for History's order.
+export async function myHistory() {
+  const shelves = (await myPage("FEmusic_history")).page.contents_memo?.getType(YTNodes.MusicShelf) ?? [];
+  const day = new Date().setHours(0, 0, 0, 0);
+  return shelves.flatMap((s, d) => {
+    const at = /today/i.test(s.title?.toString() ?? "") ? Date.now() : day - (d - (/today/i.test(shelves[0]?.title?.toString() ?? "") ? 1 : 0)) * 86_400_000;
+    return toTracks(s.contents?.filterType(YTNodes.MusicResponsiveListItem)).map((t, i) => ({ t, at: at - (i + 1) * 60_000 }));
+  });
+}

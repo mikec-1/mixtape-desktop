@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as choose } from "@tauri-apps/plugin-dialog";
 import { fetch, itunes } from "./http";
-import { collection, credits, details, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
-import { addToPlaylist, begin, likeAll, needAccount, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
+import { collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, details, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
+import { addPlays, addToPlaylist, begin, likeAll, likedAs, needAccount, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist, profile as dzProfile } from "./deezer";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
@@ -357,6 +357,46 @@ export async function importYouTube(text: string) {
     notify({ text: `Imported ${c.title}`, detail: plural(c.tracks.length, "song"), thumb: c.thumb, action: seeIt({ name: "playlist", id }) });
   } catch (e) {
     notify({ text: "Couldn’t Import That Playlist", detail: String(e instanceof Error ? e.message : e) });
+  }
+}
+
+// Your YouTube Music library, signed in through Google in a window of its own (ytmusic.rs; desktop only): liked songs,
+// every playlist (private ones too) and recent plays. Its songs are YouTube Music's own, so nothing needs matching.
+// A playlist already here by that name only gets the songs it's missing. Cancel takes back the whole run.
+export async function importYouTubeMusic() {
+  if (!useYtMusic.getState().cookie) {
+    const cookie = await invoke<string>("yt_signin").catch(() => undefined); // the window was closed
+    if (!cookie) return;
+    useYtMusic.setState({ cookie });
+  }
+  let stopped = false;
+  const say = (text: string, detail?: string) => notify({ text, detail, sticky: true, action: { label: "Cancel", run: () => (stopped = true) } });
+  const brought: string[] = [], run = begin("YouTube Music");
+  try {
+    say("Importing Liked Songs…");
+    const liked = (await myCollection("VLLM")).tracks.filter((t) => !likedAs(t));
+    if (liked.length) likeAll(liked, true);
+    brought.push(plural(liked.length, "liked song"));
+    const ids = await myPlaylists();
+    for (const [i, id] of ids.entries()) {
+      if (stopped) break;
+      say("Importing Playlists…", `${i + 1} of ${ids.length}`);
+      const c = await myCollection(id).catch(() => undefined);
+      const had = c && useLibrary.getState().playlists.find((p) => p.name === c.title && !p.saved);
+      const fresh = c?.tracks.filter((t) => !had?.tracks.some((x) => sameSong(x, t))) ?? [];
+      if (fresh.length) had ? addToPlaylist(had.id, fresh) : newPlaylist(fresh, undefined, c!.title, c!.thumb);
+    }
+    brought.push(plural(ids.length, "playlist"));
+    if (!stopped) {
+      say("Importing Recent Plays…");
+      const plays = await myHistory();
+      await addPlays(plays), brought.push(plural(plays.length, "play"));
+    }
+    if (stopped) return run.back(), notify({ text: "Import Cancelled", detail: "Nothing was added" });
+    run.done("YouTube Music Library"), notify({ text: "Imported from YouTube Music", detail: brought.join(", "), action: seeIt({ name: "library" }) });
+  } catch (e) {
+    run.done("YouTube Music Library"); // what came before it failed stays, and can be undone
+    notify({ text: "Couldn’t Import from YouTube Music", detail: String(e instanceof Error ? e.message : e) });
   }
 }
 

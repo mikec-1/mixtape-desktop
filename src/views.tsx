@@ -16,7 +16,7 @@ import {
   begin, undoRun, useImports,
 } from "./store";
 import { asText, BORROWED, useGenius, type Note, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
-import { albumByName, albumBySong, art, asSongs, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
+import { albumByName, albumBySong, art, asSongs, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, useYtMusic, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
 import { album as deezerAlbum, covers as coversFor, findAgain, genreOf, isDeezer, genreArtists, original, releaseDates, topSongs as dzTop, tryAnother, useOriginals, withGuests, known, youtubeId } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, rescanAll, useLocal, useLocalTracks, type SongEdit } from "./local";
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
@@ -26,7 +26,7 @@ import { Wall } from "./hello";
 import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, zoomStep, setRecording, showCombo } from "./keys";
 import { version } from "../package.json";
 import { clearDiscordRpc, lastfmAuthFinish, lastfmAuthStart, lastfmSignOut } from "./scrobble";
-import { importLink, importRows, importYouTube, importPlaylistFile, isLink, pickPlaylists, readLink, sameSong, songOf } from "./import";
+import { importLink, importRows, importYouTube, importYouTubeMusic, importPlaylistFile, isLink, pickPlaylists, readLink, sameSong, songOf } from "./import";
 import { connect, contents, disconnect, FOLLOW, HISTORY, holds, importSpotify, pickSpotifyData, syncPlays, useSpotify } from "./spotify";
 
 // An album from Deezer (artist pages) or YouTube Music (search, Home).
@@ -4962,7 +4962,7 @@ const PANES: { id: string; tint: string; label: string; icon: LucideIcon; about:
   { id: "library", tint: "sky", label: "Library", icon: ListMusic, about: "Importing, exporting and what you’ve hidden.", find: "import export restore spotify csv local files folders hidden blocked artists", view: LibraryPane },
   { id: "storage", tint: "cobalt", label: "Storage", icon: HardDrive, about: "What’s kept on this computer, and the room it takes.", find: "cache downloads offline space clear lyrics size disk", view: Storage },
   { id: "privacy", tint: "bubblegum", label: "Privacy", icon: Shield, about: "Your listening history, and what’s kept.", find: "private session history wrapped clear crash reports", view: Privacy },
-  { id: "linked", tint: "lime", label: "Linked Accounts", icon: Link2, about: "Spotify, scrobbling and your Discord status.", find: "spotify sync plays history last.fm lastfm listenbrainz discord scrobble", view: LinkedAccountsPane },
+  { id: "linked", tint: "lime", label: "Linked Accounts", icon: Link2, about: "Spotify, YouTube Music, scrobbling and your Discord status.", find: "spotify youtube music google sync plays history last.fm lastfm listenbrainz discord scrobble", view: LinkedAccountsPane },
   ...(canHaveFiles ? [{ id: "startup", tint: "butter", label: "Startup", icon: Power, about: "Opening at login, and the menu bar or tray.", find: "login tray menu bar background close", view: Startup }] : []),
   { id: "shortcuts", tint: "tomato", label: "Shortcuts", icon: Command, about: "Keyboard shortcuts, and changing them.", find: "keys keyboard hotkeys", view: Shortcuts },
   { id: "about", tint: "", label: "About", icon: Info, about: "The version, and what it’s built on.", find: "version licences licenses welcome github updates", view: About },
@@ -5295,12 +5295,12 @@ function HandleRow() {
   );
 }
 
-// Every service you sign in to: Spotify (import and plays into History), scrobbling to Last.fm (sign in on its
-// site, then come back) or ListenBrainz (paste a token), and Discord. Apple Music, YouTube Music and Deezer
-// import from a link or a CSV, with no sign-in, so they stay in Settings → Library.
+// Every service you sign in to: Spotify (import and plays into History), YouTube Music (import, on the desktop app),
+// scrobbling to Last.fm (sign in on its site, then come back) or ListenBrainz (paste a token), and Discord. Apple
+// Music and Deezer import from a link or a file, with no sign-in, so they stay in Settings → Library.
 function LinkedAccountsPane() {
   const { listenBrainzToken, lastfmSessionKey, lastfmUsername, discordRpc, history } = useSettings();
-  const sp = useSpotify(), [spBusy, setSpBusy] = useState(false);
+  const sp = useSpotify(), [spBusy, setSpBusy] = useState(false), ytm = useYtMusic((s) => !!s.cookie);
   const spSignIn = () => (setSpBusy(true), connect().catch(report).finally(() => setSpBusy(false)));
   const set = useSettings.setState;
   const [token, setToken] = useState("");
@@ -5325,6 +5325,14 @@ function LinkedAccountsPane() {
         </Row>
         {sp.name && <Toggle icon={HistoryIcon} label="Bring Plays Into History" detail={history ? "What you play on Spotify shows up in History" : "History is off in Settings"} on={!sp.paused && holds(HISTORY, sp.scope)} onChange={(on) => void syncPlays(on).catch(report)} />}
       </Group>
+      {canHaveFiles && (
+        <Group title="YouTube Music" footer={ytm ? "Your sign-in stays on this computer. Disconnecting changes nothing on YouTube Music." : "Sign in with Google to import your liked songs, playlists and recent plays."}>
+          <Row icon={ListVideo} label="Account" detail={ytm ? "Signed in" : "Not connected"}>
+            <button onClick={() => void importYouTubeMusic()} className={inline}>Import…</button>
+            {ytm && <button onClick={() => warn("Disconnect YouTube Music?", "Disconnect", () => useYtMusic.setState({ cookie: undefined }), "Mixtape forgets your sign-in on this computer. What you imported stays.")} className={inline}>Disconnect</button>}
+          </Row>
+        </Group>
+      )}
       <Group title="Last.fm" footer="Connect your Last.fm account to scrobble what you play.">
         <Row icon={Radio} label="Account" detail={lastfmSessionKey ? `Scrobbling as ${lastfmUsername}` : lastfm.error ?? (lastfm.token ? "Allow Mixtape in your browser, then come back and click Done" : "Not connected")}>
           {lastfmSessionKey ? (
@@ -6070,6 +6078,7 @@ function LibraryPane() {
     <>
       <Group title="Import">
         <Action icon={ArrowDownToLine} label="Import from Spotify…" detail="Your playlists, liked songs, albums and artists, all at once" onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} />
+        {canHaveFiles && <Action icon={ListVideo} label="Import from YouTube Music…" detail="Sign in with Google to bring over your liked songs, playlists and recent plays" onClick={() => void importYouTubeMusic()} />}
         <Action icon={FileSpreadsheet} label="Import a Playlist File…" detail="A CSV file, or Apple Music’s exported Library.xml" onClick={() => (canHaveFiles ? void pickPlaylists() : csvFile.current?.click())} />
         {canHaveFiles && <Action icon={FileSpreadsheet} label="Import Spotify Data…" detail="Your whole library and every play, from Spotify’s Privacy settings → Download your data" onClick={() => void pickSpotifyData()} />}
         <Action icon={Link2} label="Import from a Link…" detail="A link to a playlist on another service" onClick={() => newSheet("")} />

@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as choose } from "@tauri-apps/plugin-dialog";
 import { fetch, itunes } from "./http";
 import { collection, credits, details, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
-import { begin, likeAll, needAccount, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
+import { addToPlaylist, begin, likeAll, needAccount, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist, profile as dzProfile } from "./deezer";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
@@ -123,10 +123,8 @@ function matches(row: CsvTrack, c: Track) {
   const need = title.length <= 2 ? title.length : Math.ceil(title.length * 0.7);
   if (title.filter(has).length < need) return false;
 
-  if (rowArtists(row.artist).some((a) => words(a).every(has))) return true;
-  // Viral sounds and mashups often sit on random channels; trust a long title if the length lines up.
-  const secs = parseSecs(c.duration);
-  return title.length >= 4 && (!row.secs || !secs || Math.abs(secs - row.secs) <= 15);
+  // Identity first (Mixtape §4): one of the artists must be there too; the length only ranks what passed.
+  return rowArtists(row.artist).some((a) => words(a).every(has));
 }
 
 const NOISE = ["official video", "music video", "lyric video", "live", "cover", "remix", "sped up", "slowed", "reverb", "mashup", "intro", "trailer", "8d", "extended", "bass boosted", "nightcore"];
@@ -381,11 +379,15 @@ const asIs = (r: CsvTrack): Track => ({
 });
 // Rows into a new playlist, or with liked into Liked Songs (cover is then only the toast's). Covers for songs
 // without one come in after.
+// Songs already there (same playlist name, or liked) are skipped, so the same file twice adds nothing.
 export function importRows(name: string, rows: CsvTrack[], cover?: string, liked = false) {
-  const tracks = rows.map(asIs);
+  const l = useLibrary.getState(), had = liked ? undefined : l.playlists.find((p) => p.name === name && !p.saved);
+  const tracks = rows.map(asIs).filter((t) => !(liked ? l.liked : had?.tracks ?? []).some((x) => sameSong(x, t)));
+  if (!tracks.length) return notify({ text: "Already in Library", detail: name, action: seeIt({ name: "playlist", id: had?.id ?? "liked" }) }), had?.id;
   if (liked) likeAll(tracks, true);
-  const id = liked ? undefined : newPlaylist(tracks, undefined, name, cover);
-  notify({ text: `Imported ${name}`, detail: plural(tracks.length, "song"), thumb: cover ?? tracks.find((t) => t.thumb)?.thumb, action: seeIt({ name: "playlist", id: id ?? "liked" }), undo: id ? () => (useLibrary.setState((s) => ({ playlists: s.playlists.filter((p) => p.id !== id) })), useStore.setState({ toast: undefined })) : undefined });
+  else if (had) addToPlaylist(had.id, tracks);
+  const id = liked ? undefined : had?.id ?? newPlaylist(tracks, undefined, name, cover);
+  notify({ text: `Imported ${name}`, detail: plural(tracks.length, "song"), thumb: cover ?? tracks.find((t) => t.thumb)?.thumb, action: seeIt({ name: "playlist", id: id ?? "liked" }), undo: id && !had ? () => (useLibrary.setState((s) => ({ playlists: s.playlists.filter((p) => p.id !== id) })), useStore.setState({ toast: undefined })) : undefined });
   void covers(tracks);
   return id;
 }
@@ -420,6 +422,8 @@ export function demo() {
   ok(!best(rows[8], [t("Popular", "The Weeknd", "3:35")]), "same name, other artist");
   ok(!best({ title: "Love Me Like You Do", artist: "Ellie Goulding" }, [t("Love", "Ellie Goulding")]), "a shorter title that's another song");
   ok(!!best({ title: "Save Your Tears (Remix) (with Ariana Grande)", artist: "The Weeknd;Ariana Grande" }, [t("Save Your Tears", "The Weeknd")]), "the original for a remix");
+  ok(!best({ title: "I Love It", artist: "Icona Pop", secs: 157 }, [t("I Love It (Originally Performed By Icona Pop) [Karaoke Version]", "Sing King", "2:37")]), "karaoke-only comes up unavailable");
+  ok(!best({ title: "Some Long Viral Sound Title", artist: "Someone", secs: 120 }, [t("Some Long Viral Sound Title", "Random Channel", "2:00")]), "no artist, no match, whatever the length");
   ok(rowArtists("Tyler, The Creator;Kali Uchis").join("|") === "Tyler, The Creator|Kali Uchis" && rowArtists("Drake, 21 Savage & Future").length === 3 && rowArtists("Earth, Wind & Fire featuring The Emotions").join("|") === "Earth, Wind & Fire|The Emotions", "bands with a comma stay one artist");
   return "ok";
 }

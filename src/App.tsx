@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { useOffline } from "./offline";
-import { ROOTS, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
+import { ROOTS, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { useYtLists, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
+import { useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { canSignIn, handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -305,7 +305,7 @@ const resize = (w: number) => (w < 140 ? toggleSidebar(false) : useSettings.setS
 const fold = (part: "library" | "playlists") => useSettings.setState((s) => ({ folded: s.folded?.includes(part) ? s.folded.filter((f) => f !== part) : [...(s.folded ?? []), part] }));
 const twist = (id: string) => useSettings.setState((s) => ({ openFolders: s.openFolders?.includes(id) ? s.openFolders.filter((f) => f !== id) : [...(s.openFolders ?? []), id] }));
 // A Library row: the Library page shown one way (filter and order), as Spotify's sidebar links do.
-const make = [{ text: "New Playlist", icon: ListMusic, action: () => { const id = newPlaylist(); if (id) openView({ name: "playlist", id }); } }, { text: "New Folder", icon: FolderIcon, action: () => { const id = newFolder(); if (id) openView({ name: "folder", id }); } }];
+const make = [{ text: "New Playlist…", icon: ListMusic, action: () => newSheet() }, { text: "New Folder", icon: FolderIcon, action: () => { const id = newFolder(); if (id) openView({ name: "folder", id }); } }];
 // Right-click on the sidebar's blank space, as in the simulator.
 const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([...make, { item: "Separator" as const }, { text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }, { text: useSettings.getState().sidebar ? "Hide Sidebar" : "Show Sidebar", icon: PanelLeftClose, action: () => toggleSidebar() }]));
 // Edit Sidebar: tick the rows that show and drag them anywhere, into the top group or Library, and drag Library and
@@ -499,7 +499,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
                 <span className="absolute top-1/2 right-2 flex -translate-y-1/2 gap-1">
                   <button onClick={() => setFinding(true)} aria-label="Filter playlists" title="Filter playlists" className="press hidden group-focus-within:grid group-hover:grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><SearchIcon size={14} /></button>
                   <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, label]) => ({ text: label, checked: librarySort === s, action: () => useSettings.setState({ librarySort: s }) })), e.currentTarget)} aria-label={`Order: ${LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1]}`} title={`Order: ${LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1]}`} className="press hidden group-focus-within:grid group-hover:grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><ArrowUpDown size={14} /></button>
-                  <button onClick={() => popup(make)} aria-label="New" title="New" className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><Plus size={16} /></button>
+                  <button onClick={() => newSheet()} aria-label="New Playlist" title="New Playlist"className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><Plus size={16} /></button>
                   {foldButton("playlists", "Playlists")}
                 </span>
               )}

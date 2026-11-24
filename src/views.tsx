@@ -461,7 +461,7 @@ function MenuList({ items: all, close, at }: { items: Entry[]; close: () => void
         // A header can be a row too (who you are, opening your profile).
         if (e.item === "Header") return e.action ? <div key={i}><button role="menuitem" onClick={() => (close(), (e.action as () => void)())} className="w-full rounded-[5px] px-2.5 py-2 text-left outline-none hover:bg-ink/[0.07] focus-visible:bg-ink/[0.07]">{e.node as ReactNode}</button></div> : <div key={i} className="px-2.5 pt-2 pb-1.5">{e.node as ReactNode}</div>;
         if (e.item === "Name") return <NameRow key={i} make={e.make as (n: string) => void} close={close} />;
-        const Icon = e.checked ? Check : e.icon, off = e.enabled === false, bad = e.icon === Trash2; // a delete reads red
+        const Icon = e.checked ? ((e.mark as LucideIcon | undefined) ?? Check) : e.icon, off = e.enabled === false, bad = e.icon === Trash2; // a delete reads red
         return (
           <div key={i} className="relative" onMouseEnter={() => setOpen(i)}>
             <button role="menuitem" aria-checked={e.checked as boolean | undefined} disabled={off} onClick={() => (e.items ? setOpen(i) : (close(), (e.action as (() => void) | undefined)?.()))} className={`flex h-9 w-full items-center gap-3 rounded-[5px] px-2.5 text-left outline-none focus-visible:bg-ink/[0.07] enabled:hover:bg-ink/[0.07] disabled:opacity-40 ${bad ? "text-tomato-ink" : ""}`}>
@@ -2336,18 +2336,30 @@ const TRACK_SORTS: Record<SortKey, { label: string; cmp?: (a: Track, b: Track) =
 function sorted(tracks: Track[], sort: TrackSort) {
   const rows = tracks.map((t, i) => ({ t, i }));
   const cmp = TRACK_SORTS[keyOf(sort)]?.cmp, way = sort.startsWith("-") ? -1 : 1;
-  return cmp ? rows.sort((a, b) => way * cmp(a.t, b.t) || a.i - b.i) : rows;
+  return cmp ? rows.sort((a, b) => way * cmp(a.t, b.t) || a.i - b.i) : way < 0 ? rows.reverse() : rows;
 }
 
 const keyOf = (sort: TrackSort) => sort.replace(/^-/, "") as SortKey;
 // A column header clicked, as Spotify's: sorts by it, again the other way, a third time back to the list's own order.
 const nextOrder = (now: TrackSort, key: SortKey): TrackSort => (key === "custom" || now === `-${key}` ? "custom" : now === key ? `-${key}` : key);
 
+// The order button, as old Mixtape's: an arrow and the order's name, grey in the list's own order and orange
+// once re-sorted. Its menu has the list's own order, then the fields (picking the current one turns it round,
+// its arrow shows which way), then a line to turn any of them round, Custom Order included.
 // custom: what Custom Order is called where the list's own order means something else (and there's then
 // no Date Added to offer): Liked Songs' newest first, Local Files' by artist and album.
 function SortSelect({ value, onChange, custom }: { value: TrackSort; onChange: (s: TrackSort) => void; custom?: string }) {
-  const options = (Object.keys(TRACK_SORTS) as SortKey[]).filter((s) => !(custom && s === "added")).map((s) => [s, custom && s === "custom" ? custom : TRACK_SORTS[s].label] as const);
-  return <Picker label="Order" value={keyOf(value)} options={options} onPick={onChange} className="h-8 rounded-full pr-2.5 pl-3.5" />;
+  const key = keyOf(value), down = value.startsWith("-"), name = (k: SortKey) => (custom && k === "custom" ? custom : TRACK_SORTS[k].label);
+  const flip = () => onChange(down ? key : `-${key}`), Arrow = value === "custom" ? ArrowUpDown : down ? ArrowDown : ArrowUp;
+  const item = (k: SortKey) => ({ text: name(k), checked: k === key, mark: value === "custom" ? undefined : down ? ArrowDown : ArrowUp, action: () => (k === key ? flip() : onChange(k)) });
+  const turn = key === "custom" ? (down ? "Original Order" : "Reverse Order") : down ? "Ascending" : "Descending";
+  const menu = [item("custom"), { item: "Separator" }, ...(Object.keys(TRACK_SORTS) as SortKey[]).filter((s) => s !== "custom" && !(custom && s === "added")).map(item), { item: "Separator" }, { text: turn, icon: down ? ArrowUp : ArrowDown, action: flip }];
+  return (
+    <button onClick={(e) => pick(menu, e.currentTarget)} aria-label={`Order: ${name(key)}`} title="Sort this list" aria-haspopup="menu" className={`press flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold hover:bg-ink/[0.07] ${value === "custom" ? "text-muted hover:text-ink" : "text-brand-ink"}`}>
+      <Arrow size={14} strokeWidth={2.5} aria-hidden />
+      {name(key)}
+    </button>
+  );
 }
 
 // A choice from a list, like a select, but in Mixtape's own menu (pick).

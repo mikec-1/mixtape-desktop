@@ -560,7 +560,10 @@ html.mac.glass.liquid {
 @keyframes turn { to { rotate: 1turn; } }
 
 /* The sleeve leaves room on its right for the record to come out into. */
-.sleeve { position: relative; flex: none; width: min(71%, 50vh); aspect-ratio: 1; }
+.sleeve { position: relative; flex: none; width: var(--w, min(71%, 50vh)); aspect-ratio: 1; view-transition-name: np-sleeve; }
+/* Switching Now Playing's side panel: the cover, the song's words and the panel glide and fade to their new places. */
+::view-transition-group(np-sleeve), ::view-transition-group(np-info), ::view-transition-group(np-side) { animation-duration: 450ms; animation-timing-function: var(--ease-drawer); }
+::view-transition-old(np-info), ::view-transition-new(np-info) { height: 100%; width: auto; }
 .sleeve-art { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; border-radius: 1rem; box-shadow: 0 30px 60px -24px rgb(0 0 0 / 0.55); transition: scale 600ms var(--ease-drawer); }
 .sleeve[data-paused] .sleeve-art { scale: 0.94; }
 /* The cover's own colours spill onto the floor under it, and dim while paused. */

@@ -1,6 +1,6 @@
 import { Children, createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { inApp, onBroadcast } from "./http";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { bars, eqBars, Mark } from "./mark";
@@ -3550,7 +3550,13 @@ function from() {
   return r ? `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px round 16px)` : "inset(100% 0 0 0)";
 }
 
-export function NowPlaying() {
+// Lyrics or Up Next beside the song, or neither: the song alone, its cover and controls side by side. They glide to their new places.
+export function setSide(nowSide: "lyrics" | "queue" | "none") {
+  const go = () => flushSync(() => useSettings.setState({ nowSide }));
+  document.documentElement.dataset.motion === "reduce" || !document.startViewTransition ? go() : document.startViewTransition(go);
+}
+
+export function NowPlaying({ controls }: { controls: ReactNode }) {
   const sheet = useStore((s) => s.sheet);
   // Which one it was stays while it slides away, so it doesn't change on the way down.
   const [last, setLast] = useState(sheet);
@@ -3568,7 +3574,7 @@ export function NowPlaying() {
   const index = useStore((s) => s.index);
   const track = queue[index];
   const upNext = queue.slice(index + 1);
-  const [tab, setTab] = useState<"lyrics" | "queue">("lyrics");
+  const side = useSettings((s) => s.nowSide ?? "none"), stage = side === "none";
   const lyrics = useLyrics(track, true);
   const extras = useExtras(track, lyrics.value);
   const drift = useSettings((s) => s.lyricsDrift);
@@ -3633,58 +3639,64 @@ export function NowPlaying() {
           <LyricLines track={track} lyrics={lyrics} extras={extras} live={open} size="big" />
         </div>
       ) : (
-        <div key="playing" data-tauri-drag-region className="relative grid h-full animate-enter grid-cols-2 gap-16 px-16 pt-20 pb-32 text-white [--color-accent:white] [--color-ink:white] [--color-paper:black] [--color-muted:rgb(255_255_255/0.68)]">
-          <div className="flex min-h-0 flex-col justify-end">
-            {track ? (
-              <>
-                <Sleeve track={track} paused={paused} />
-                <h1 key={track.id} className={`np-title mt-10 leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(40px,5vw,72px)]" : "text-[clamp(30px,3.4vw,48px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t text-left"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
-                <div className="mt-3 truncate text-xl text-white/75">
-                  <Artists list={track.artists} />
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="aspect-square w-[min(71%,50vh)] rounded-2xl ring-1 ring-white/20 ring-inset" />
-                <h1 className="mt-10 text-[clamp(40px,5vw,72px)] leading-[0.95] font-extrabold tracking-[-0.04em]">Nothing playing</h1>
-                <Start />
-              </>
-            )}
+        <div key="playing" data-tauri-drag-region className={`relative flex h-full animate-enter text-white [--color-accent:white] [--color-ink:white] [--color-paper:black] [--color-muted:rgb(255_255_255/0.68)] ${stage ? "items-center justify-center px-12 py-16" : "gap-16 px-16 pt-20 pb-14"}`}>
+          {/* The song alone: cover and controls side by side, the record spinning out into the gap between them. With the lyrics or Up Next, it stands over its controls beside them. */}
+          <div data-tauri-drag-region className={stage ? "flex items-center [--w:min(30vw,52vh)]" : "flex min-h-0 min-w-0 flex-1 basis-0 flex-col justify-end [--w:min(62%,40vh)]"}>
+            {track ? <Sleeve track={track} paused={paused} /> : <div className="sleeve rounded-2xl ring-1 ring-white/20 ring-inset" />}
+            <div className={`[view-transition-name:np-info] ${stage ? "ml-[calc(var(--w)*0.38+2.5rem)] w-[clamp(300px,30vw,440px)]" : "mt-8"}`}>
+              {track ? (
+                <>
+                  <h1 key={track.id} className={`np-title leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? (stage ? "text-[clamp(36px,4.2vw,68px)]" : "text-[clamp(36px,4.4vw,64px)]") : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t text-left"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
+                  <div className="mt-3 flex items-center gap-3 text-xl text-white/75">
+                    <div className="min-w-0 truncate"><Artists list={track.artists} /></div>
+                    <LikeButton track={track} />
+                  </div>
+                  <div data-awake className={`mt-7 ${rest}`}>{controls}</div>
+                </>
+              ) : (
+                <>
+                  <h1 className="text-[clamp(40px,5vw,72px)] leading-[0.95] font-extrabold tracking-[-0.04em]">Nothing playing</h1>
+                  <Start />
+                </>
+              )}
+            </div>
           </div>
-          <div className="flex min-h-0 flex-col">
-            <div className="mb-4 flex min-h-9 flex-wrap items-center gap-x-5 gap-y-2 pr-12">
-              <div role="tablist" className="flex gap-5">
-                <button role="tab" aria-selected={tab === "lyrics"} onClick={() => setTab("lyrics")} className={tabClass(tab === "lyrics")}>Lyrics</button>
-                <button role="tab" aria-selected={tab === "queue"} onClick={() => setTab("queue")} className={tabClass(tab === "queue")}>Up Next</button>
+          {!stage && (
+            <div className="flex min-h-0 min-w-0 flex-1 basis-0 flex-col [view-transition-name:np-side]">
+              <div className="mb-4 flex min-h-9 flex-wrap items-center gap-x-5 gap-y-2 pr-12">
+                <div role="tablist" className="flex gap-5">
+                  <button role="tab" aria-selected={side === "lyrics"} onClick={() => setSide("lyrics")} className={tabClass(side === "lyrics")}>Lyrics</button>
+                  <button role="tab" aria-selected={side === "queue"} onClick={() => setSide("queue")} className={tabClass(side === "queue")}>Up Next</button>
+                </div>
+                {side === "lyrics" && (
+                  <div data-awake className={`ml-auto flex gap-2 ${rest}`}>
+                    <LyricOptions extras={extras} />
+                    <LyricTools track={track} lyrics={lyrics.value} />
+                    {lyrics.value?.lines.length ? (
+                      <button onClick={() => useStore.setState({ sheet: "lyrics" })} aria-label="Full Screen Lyrics" title="Full Screen Lyrics" className={round}>
+                        <Maximize2 size={15} />
+                      </button>
+                    ) : null}
+                  </div>
+                )}
               </div>
-              {tab === "lyrics" && (
-                <div data-awake className={`ml-auto flex gap-2 ${rest}`}>
-                  <LyricOptions extras={extras} />
-                  <LyricTools track={track} lyrics={lyrics.value} />
-                  {lyrics.value?.lines.length ? (
-                    <button onClick={() => useStore.setState({ sheet: "lyrics" })} aria-label="Full Screen Lyrics" title="Full Screen Lyrics" className={round}>
-                      <Maximize2 size={15} />
-                    </button>
-                  ) : null}
+              {side === "lyrics" ? (
+                <div role="tabpanel" aria-label="Lyrics" className="flex min-h-0 flex-1 flex-col">
+                  <LyricLines track={track} lyrics={lyrics} extras={extras} live={sheet === "playing"} />
+                </div>
+              ) : (
+                <div role="tabpanel" aria-label="Up Next" className="flex min-h-0 flex-1 flex-col">
+                  {upNext.length ? (
+                    <div data-scroller className="min-h-0 overflow-y-auto">
+                      <TrackList tracks={upNext} header={false} onPlay={(i) => jump(index + 1 + i)} />
+                    </div>
+                  ) : (
+                    <p className="text-muted">Nothing queued.</p>
+                  )}
                 </div>
               )}
             </div>
-            {tab === "lyrics" ? (
-              <div role="tabpanel" aria-label="Lyrics" className="flex min-h-0 flex-1 flex-col">
-                <LyricLines track={track} lyrics={lyrics} extras={extras} live={sheet === "playing"} />
-              </div>
-            ) : (
-              <div role="tabpanel" aria-label="Up Next" className="flex min-h-0 flex-1 flex-col">
-                {upNext.length ? (
-                  <div data-scroller className="min-h-0 overflow-y-auto">
-                    <TrackList tracks={upNext} header={false} onPlay={(i) => jump(index + 1 + i)} />
-                  </div>
-                ) : (
-                  <p className="text-muted">Nothing queued.</p>
-                )}
-              </div>
-            )}
-          </div>
+          )}
         </div>
       )}
       <button

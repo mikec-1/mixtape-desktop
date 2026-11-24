@@ -4,7 +4,7 @@ import { progress, useOffline } from "./offline";
 import { ROOTS, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
+import { useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { canSignIn, handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -203,7 +203,7 @@ export default function App() {
       </div>
       <PlayerBar />
 
-      <NowPlaying />
+      <NowPlaying controls={<SheetControls />} />
       <Dialogs />
       <Notices />
     </div>
@@ -573,31 +573,30 @@ function SideButton({ icon: Icon, label, active, open, onClick, count, tick, mov
 const fmt = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "–:––");
 const fill = (v: number, max: number) => ({ "--p": `${(v / max) * 100 || 0}%` }) as CSSProperties;
 
+// On: the accent, with a dot under it, as in Spotify.
+const mode = (on: boolean) => `press relative grid size-8 shrink-0 place-items-center rounded-full ${on ? "text-accent after:absolute after:bottom-0 after:size-1 after:rounded-full after:bg-accent" : "text-ink/60 hover:text-ink"}`;
+const icon = "press grid size-8 shrink-0 place-items-center rounded-full text-ink/60 hover:text-ink";
+type Show = (kind: Kind) => (e: React.MouseEvent<HTMLElement>) => void;
+// The Sound, Speed or Sleep Timer panel, opened from the button it sits above.
+function usePanel() {
+  const [panel, setPanel] = useState<{ kind: Kind; at: DOMRect }>();
+  const show: Show = (kind) => (e) => setPanel({ kind, at: e.currentTarget.getBoundingClientRect() });
+  return [show, panel && <BarPanel label={PANELS[panel.kind]} at={panel.at} onClose={() => setPanel(undefined)}>{panel.kind === "sound" ? <SoundPanel /> : panel.kind === "speed" ? <SpeedPanel /> : <SleepPanel />}</BarPanel>] as const;
+}
+
 function PlayerBar() {
   const track = useStore((s) => s.held ?? s.queue[s.index]); // the old song till the new list plays
-  const loading = useStore((s) => s.loading);
   const error = useStore((s) => s.error);
-  const { paused, time, duration, volume, muted } = useAudio();
-  const shuffle = useStore((s) => s.shuffle);
-  const repeat = useStore((s) => s.repeat);
-  const sleep = useStore((s) => s.sleep), speed = useSettings((s) => s.speed), eqOn = useSettings((s) => s.eqOn);
-  // The Sound, Speed or Sleep Timer panel, opened from the button it sits above.
-  const [panel, setPanel] = useState<{ kind: Kind; at: DOMRect }>();
-  const show = (kind: Kind) => (e: React.MouseEvent<HTMLElement>) => setPanel({ kind, at: e.currentTarget.getBoundingClientRect() });
-  const lyrics = useStore((s) => s.sheet === "lyrics");
-  const open = useStore((s) => !!s.sheet); // over Now Playing or lyrics: the same bar, white in a faint glass box
-  const queue = useSettings((s) => s.queue);
-  const icon = "press grid size-8 shrink-0 place-items-center rounded-full text-ink/60 hover:text-ink";
-  const roomy = icon.replace("grid", "hidden @[86rem]:grid"); // only when the bar has room
-  const sleepLabel = sleep === "track" ? "Sleep Timer: end of track" : sleep ? `Sleep Timer: ${Math.ceil((sleep - Date.now()) / 60_000)} min left` : "Sleep Timer";
-  // On: the accent, with a dot under it, as in Spotify.
-  const mode = (on: boolean) => `press relative grid size-8 shrink-0 place-items-center rounded-full ${on ? "text-accent after:absolute after:bottom-0 after:size-1 after:rounded-full after:bg-accent" : "text-ink/60 hover:text-ink"}`;
+  const { time, duration } = useAudio();
+  const [show, panel] = usePanel();
+  const open = useStore((s) => !!s.sheet); // over the lyrics: the same bar, white in a faint glass box
+  const away = useStore((s) => s.sheet === "playing"); // Now Playing has its own controls, so the bar steps aside
 
-  // Stays above the Now Playing sheet, so it keeps working while the sheet is up. Mini Player and Full Screen
+  // Stays above the lyrics sheet, so it keeps working while the sheet is up. Mini Player and Full Screen
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
   // tightens up and lets go of the volume slider (mute and ⌘↑/↓ stay).
   return (
-    <div data-player data-liquid="2" className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-(--frame) ${open ? "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]" : ""}`}>
+    <div data-player data-liquid="2" inert={away} className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-(--frame) transition-opacity duration-300 ${away ? "opacity-0" : ""} ${open ? "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]" : ""}`}>
       {/* Over the sheet the card turns to a faint glass box, so it never vanishes or leaves a cream rim. */}
       <div className={`absolute inset-0 -z-20 rounded-(--frame) transition-[background-color,box-shadow] duration-300 ease-out ${open ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-(--chrome)"}`} />
       {/* The artwork's colour washes the bar, strongest behind the artwork. */}
@@ -621,59 +620,114 @@ function PlayerBar() {
             {track && !error && !open && <Peek track={track} />}
           </div>
         </div>
-
-        <div className="flex flex-col items-center gap-0.5">
-          <div className="flex items-center gap-2">
-            <button onClick={toggleShuffle} aria-label={shuffle === "smart" ? "Smart Shuffle" : "Shuffle"} aria-pressed={!!shuffle} title={shuffle === "smart" ? "Smart Shuffle: mixing in recommendations" : shuffle ? "Shuffle (again for Smart Shuffle)" : "Shuffle"} className={mode(!!shuffle)}>
-              <Shuffle size={17} />
-              {shuffle === "smart" && <Sparkle size={9} className="absolute top-0.5 right-0.5 fill-current" />}
-            </button>
-            <button onClick={prev} aria-label="Previous" disabled={!track} className="press grid size-10 disabled:opacity-35 place-items-center rounded-full"><SkipBack size={20} className="fill-current" /></button>
-            <button onClick={toggle} aria-label={paused ? "Play" : "Pause"} aria-busy={loading} disabled={!track} className="press grid size-10 disabled:opacity-35 place-items-center rounded-full bg-accent text-paper">
-              {loading ? <Dots /> : paused ? <Play size={18} className="ml-0.5 fill-current" /> : <Pause size={18} className="fill-current" />}
-            </button>
-            <button onClick={next} aria-label="Next" disabled={!track} className="press grid size-10 disabled:opacity-35 place-items-center rounded-full"><SkipForward size={20} className="fill-current" /></button>
-            <button onClick={cycleRepeat} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={mode(repeat !== "off")}>
-              {repeat === "one" ? <Repeat1 size={17} /> : <Repeat size={17} />}
-            </button>
-          </div>
-          <div className="flex w-full items-center gap-3 text-[11px] font-medium text-muted tabular-nums">
-            <span className="w-9 text-right">{fmt(time)}</span>
-            <Wave time={time} duration={duration} />
-            <span className="w-9">{fmt(duration)}</span>
-            {speed !== 1 && <button onClick={show("speed")} aria-label="Playback Speed" title="Playback Speed" className="press -ml-1 rounded-full bg-ink/[0.07] px-1.5 py-px font-semibold text-ink hover:bg-ink/[0.12]">{speed}×</button>}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-end gap-1.5">
-          <button onClick={show("sound")} aria-label="Equalizer" aria-pressed={eqOn} title="Equalizer" className={mode(eqOn)}>
-            <SlidersVertical size={17} />
-          </button>
-          <button onClick={show("speed")} aria-label="Speed" aria-pressed={speed !== 1} title="Speed" className={mode(speed !== 1)}>
-            <Gauge size={17} />
-          </button>
-          <button onClick={show("sleep")} aria-label={sleepLabel} aria-pressed={!!sleep} title={sleepLabel} className={mode(!!sleep)}>
-            <Moon size={17} />
-          </button>
-          {!open && <button onClick={() => toggleSheet("lyrics")} aria-label="Lyrics" aria-pressed={lyrics} title="Lyrics" className={mode(lyrics)}>
-            <MicVocal size={17} />
-          </button>}
-          {!open && <button onClick={() => useSettings.setState({ queue: !queue })} aria-label="Queue" aria-pressed={queue} title="Queue" className={mode(queue)}>
-            <ListMusic size={18} />
-          </button>}
-          <button onClick={() => setMuted(!muted)} aria-label={muted ? "Unmute" : "Mute"} className={icon}>
-            {muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
-          </button>
-          <input type="range" aria-label="Volume" min={0} max={1} step={0.01} value={muted ? 0 : volume} onChange={(e) => setVolume(+e.target.value)} style={fill(muted ? 0 : volume, 1)} className="hidden w-20 shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent @[70rem]:block" />
-          <button onClick={toggleMini} aria-label="Mini Player" title="Mini Player" className={roomy}>
-            <PictureInPicture2 size={17} />
-          </button>
-          {!open && <button onClick={() => toggleSheet("playing")} aria-label="Full Screen" title="Full Screen" className={roomy}>
-            <Maximize2 size={17} />
-          </button>}
-        </div>
+        <Transport show={show} />
+        <Tools show={show} />
       </div>
-      {panel && <BarPanel label={PANELS[panel.kind]} at={panel.at} onClose={() => setPanel(undefined)}>{panel.kind === "sound" ? <SoundPanel /> : panel.kind === "speed" ? <SpeedPanel /> : <SleepPanel />}</BarPanel>}
+      {panel}
+    </div>
+  );
+}
+
+// Now Playing's own controls, once the bar steps aside: the seek line on top, the buttons spread under it, and the rest under those.
+export function SheetControls() {
+  const [show, panel] = usePanel();
+  return (
+    <div className="flex flex-col gap-3">
+      <Transport show={show} big />
+      <Tools show={show} sheet />
+      {panel}
+    </div>
+  );
+}
+
+// The play buttons and the seek line: the bar's middle, and bigger on Now Playing, where the seek line goes on top.
+function Transport({ show, big }: { show: Show; big?: boolean }) {
+  const track = useStore((s) => s.held ?? s.queue[s.index]);
+  const loading = useStore((s) => s.loading);
+  const { paused, time, duration } = useAudio();
+  const shuffle = useStore((s) => s.shuffle);
+  const repeat = useStore((s) => s.repeat);
+  const speed = useSettings((s) => s.speed);
+  const skip = `press grid disabled:opacity-35 place-items-center rounded-full ${big ? "size-12" : "size-10"}`;
+  return (
+    <div className={`flex items-center ${big ? "flex-col-reverse gap-3" : "flex-col gap-0.5"}`}>
+      <div className={`flex items-center ${big ? "w-full justify-between" : "gap-2"}`}>
+        <button onClick={toggleShuffle} aria-label={shuffle === "smart" ? "Smart Shuffle" : "Shuffle"} aria-pressed={!!shuffle} title={shuffle === "smart" ? "Smart Shuffle: mixing in recommendations" : shuffle ? "Shuffle (again for Smart Shuffle)" : "Shuffle"} className={mode(!!shuffle)}>
+          <Shuffle size={big ? 19 : 17} />
+          {shuffle === "smart" && <Sparkle size={9} className="absolute top-0.5 right-0.5 fill-current" />}
+        </button>
+        <button onClick={prev} aria-label="Previous" disabled={!track} className={skip}><SkipBack size={big ? 26 : 20} className="fill-current" /></button>
+        <button onClick={toggle} aria-label={paused ? "Play" : "Pause"} aria-busy={loading} disabled={!track} className={`${skip} ${big ? "!size-16" : ""} bg-accent text-paper`}>
+          {loading ? <Dots /> : paused ? <Play size={big ? 26 : 18} className="ml-0.5 fill-current" /> : <Pause size={big ? 26 : 18} className="fill-current" />}
+        </button>
+        <button onClick={next} aria-label="Next" disabled={!track} className={skip}><SkipForward size={big ? 26 : 20} className="fill-current" /></button>
+        <button onClick={cycleRepeat} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={mode(repeat !== "off")}>
+          {repeat === "one" ? <Repeat1 size={big ? 19 : 17} /> : <Repeat size={big ? 19 : 17} />}
+        </button>
+      </div>
+      <div className={`flex w-full items-center gap-3 font-medium text-muted tabular-nums ${big ? "text-xs" : "text-[11px]"}`}>
+        <span className="w-9 text-right">{fmt(time)}</span>
+        <Wave time={time} duration={duration} />
+        <span className="w-9">{fmt(duration)}</span>
+        {speed !== 1 && <button onClick={show("speed")} aria-label="Playback Speed" title="Playback Speed" className="press -ml-1 rounded-full bg-ink/[0.07] px-1.5 py-px font-semibold text-ink hover:bg-ink/[0.12]">{speed}×</button>}
+      </div>
+    </div>
+  );
+}
+
+// Sound, Speed, Sleep, the lyrics and queue, and volume. On Now Playing, the lyrics and queue buttons open them beside the song instead.
+function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
+  const { volume, muted } = useAudio();
+  const sleep = useStore((s) => s.sleep), speed = useSettings((s) => s.speed), eqOn = useSettings((s) => s.eqOn);
+  const lyrics = useStore((s) => s.sheet === "lyrics");
+  const open = useStore((s) => !!s.sheet);
+  const queue = useSettings((s) => s.queue);
+  const side = useSettings((s) => s.nowSide ?? "none");
+  const roomy = sheet ? icon : icon.replace("grid", "hidden @[86rem]:grid"); // only when the bar has room
+  const sleepLabel = sleep === "track" ? "Sleep Timer: end of track" : sleep ? `Sleep Timer: ${Math.ceil((sleep - Date.now()) / 60_000)} min left` : "Sleep Timer";
+  return (
+    <div className={`flex items-center gap-1.5 ${sheet ? "" : "justify-end"}`}>
+      <button onClick={show("sound")} aria-label="Equalizer" aria-pressed={eqOn} title="Equalizer" className={mode(eqOn)}>
+        <SlidersVertical size={17} />
+      </button>
+      <button onClick={show("speed")} aria-label="Speed" aria-pressed={speed !== 1} title="Speed" className={mode(speed !== 1)}>
+        <Gauge size={17} />
+      </button>
+      <button onClick={show("sleep")} aria-label={sleepLabel} aria-pressed={!!sleep} title={sleepLabel} className={mode(!!sleep)}>
+        <Moon size={17} />
+      </button>
+      {sheet ? (
+        <>
+          <button onClick={() => setSide(side === "lyrics" ? "none" : "lyrics")} aria-label="Lyrics" aria-pressed={side === "lyrics"} title="Lyrics" className={mode(side === "lyrics")}>
+            <MicVocal size={17} />
+          </button>
+          <button onClick={() => setSide(side === "queue" ? "none" : "queue")} aria-label="Up Next" aria-pressed={side === "queue"} title="Up Next" className={mode(side === "queue")}>
+            <ListMusic size={18} />
+          </button>
+          <span className="flex-1" />
+        </>
+      ) : (
+        !open && (
+          <>
+            <button onClick={() => toggleSheet("lyrics")} aria-label="Lyrics" aria-pressed={lyrics} title="Lyrics" className={mode(lyrics)}>
+              <MicVocal size={17} />
+            </button>
+            <button onClick={() => useSettings.setState({ queue: !queue })} aria-label="Queue" aria-pressed={queue} title="Queue" className={mode(queue)}>
+              <ListMusic size={18} />
+            </button>
+          </>
+        )
+      )}
+      <button onClick={() => setMuted(!muted)} aria-label={muted ? "Unmute" : "Mute"} className={icon}>
+        {muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
+      </button>
+      <input type="range" aria-label="Volume" min={0} max={1} step={0.01} value={muted ? 0 : volume} onChange={(e) => setVolume(+e.target.value)} style={fill(muted ? 0 : volume, 1)} className={`w-20 shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${sheet ? "" : "hidden @[70rem]:block"}`} />
+      <button onClick={toggleMini} aria-label="Mini Player" title="Mini Player" className={roomy}>
+        <PictureInPicture2 size={17} />
+      </button>
+      {!open && <button onClick={() => toggleSheet("playing")} aria-label="Full Screen" title="Full Screen" className={roomy}>
+        <Maximize2 size={17} />
+      </button>}
     </div>
   );
 }

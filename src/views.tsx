@@ -3607,6 +3607,10 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
     return () => (clearTimeout(t), kinds.forEach((k) => removeEventListener(k, wake)));
   }, [open]);
   const rest = `transition-opacity duration-500 ${idle ? "pointer-events-none opacity-0" : ""}`;
+  // Beside the lyrics or Up Next, the song's side can be dragged wider or narrower, as the album pages' cover can; double-click puts it back.
+  const width = useSettings((s) => s.nowWidth), [sizing, setSizing] = useState(false), grab = useRef({ x: 0, w: 0 });
+  const size = (w?: number) => useSettings.setState({ nowWidth: w && Math.round(Math.min(900, Math.max(300, w))) });
+  const drag = (on: boolean) => (setSizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
 
   return (
     <div
@@ -3641,7 +3645,23 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       ) : (
         <div key="playing" data-tauri-drag-region className={`relative flex h-full animate-enter text-white [--color-accent:white] [--color-ink:white] [--color-paper:black] [--color-muted:rgb(255_255_255/0.68)] ${stage ? "items-center justify-center px-16 pt-24 pb-12" : "gap-16 px-16 pt-24 pb-14"}`}>
           {/* The cover stands over the song and its controls, the record spinning out to its right: alone in the middle of the room, or on the left beside the lyrics or Up Next. */}
-          <div data-tauri-drag-region className={`flex min-h-0 w-[min(calc(50vw-6rem),520px)] flex-none flex-col ${stage ? "items-center [--w:min(100%,max(160px,calc(100vh-27rem)))]" : "justify-end [--w:min(62%,40vh)]"}`}>
+          <div data-tauri-drag-region style={!stage && width ? { width: `clamp(300px, ${width}px, calc(100vw - 36rem))` } : undefined} className={`relative flex min-h-0 w-[min(calc(50vw-6rem),520px)] flex-none flex-col ${stage ? "items-center [--w:min(100%,max(160px,calc(100vh-27rem)))]" : "justify-end [--w:min(62%,40vh)]"}`}>
+            {/* The grip runs down the middle of the gap, a faint line that brightens under the pointer. */}
+            {!stage && (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize"
+                title="Drag to resize. Double-click to reset."
+                tabIndex={0}
+                onPointerDown={(e) => e.button === 0 && (e.preventDefault(), (grab.current = { x: e.clientX, w: e.currentTarget.parentElement!.offsetWidth }), e.currentTarget.setPointerCapture(e.pointerId), drag(true))}
+                onPointerMove={(e) => sizing && size(grab.current.w + e.clientX - grab.current.x)}
+                onLostPointerCapture={() => drag(false)}
+                onDoubleClick={() => size()}
+                onKeyDown={(e) => { const by = { ArrowLeft: -16, ArrowRight: 16 }[e.key]; if (by) size(e.currentTarget.parentElement!.offsetWidth + by), e.preventDefault(); }}
+                className={`absolute -inset-y-24 -right-10 z-10 w-4 cursor-col-resize outline-none before:absolute before:inset-y-[30%] before:left-[7px] before:w-0.5 before:rounded-full before:bg-white before:transition-opacity hover:before:opacity-50 focus-visible:before:opacity-50 ${sizing ? "before:opacity-70" : `before:opacity-0 ${rest}`}`}
+              />
+            )}
             {track ? <Sleeve track={track} paused={paused} /> : <div className="sleeve rounded-2xl ring-1 ring-white/20 ring-inset" />}
             <div className="mt-8 w-full">
               {track ? (

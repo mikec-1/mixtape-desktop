@@ -420,9 +420,9 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
       <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i, [], true))} aria-label={open ? undefined : i.title} title={open ? undefined : i.title} aria-current={here ? "page" : undefined} {...(open && fullName)} className={`side ${rowLook(here)} ${open && kid ? "pl-5" : "pl-[9px]"} ${open ? pad : ""}`}>
         <span className="size-11 shrink-0 overflow-hidden rounded-md bg-disc"><ItemCover item={i} small /></span>
         {open && (
-          <span className="grid min-w-0 flex-1 gap-0.5">
-            {/* The playing bars sit on the name's line; the pin and the downloaded mark lead the line under it, as in Spotify, which runs to the row's edge so its song count has the room. */}
-            <span className={`flex min-w-0 items-center gap-2 ${pad ? "" : "pr-2"}`}><span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}</span>
+          <span className={`grid min-w-0 flex-1 gap-0.5 ${pad ? "" : "pr-[9px]"}`}>
+            {/* The playing bars sit on the name's line; the pin and the downloaded mark lead the line under it, as in Spotify. Both lines stop as far from the row's right edge as the cover sits from its left. */}
+            <span className="flex min-w-0 items-center gap-2"><span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}</span>
             <span className="flex min-w-0 items-center gap-1 text-[12px] text-muted">{l.pinned.includes(i.key) && <PinMark />}{saved.includes(i.key) && <SavedMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" · ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0· ${x}` : x}</span>)}</span></span>
           </span>
         )}

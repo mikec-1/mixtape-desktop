@@ -2130,7 +2130,7 @@ export function libraryItems(l: LibraryData, recents: Record<string, number>, so
 // The pinned mark: a filled pin in the brand colour, as Spotify marks pins in its green.
 export const PinMark = () => <Pin size={12} aria-label="Pinned" className="pointer-events-none shrink-0 fill-current text-brand-ink" />;
 // Downloaded, as Spotify marks it: a filled disc with an arrow, the download button's done look made small.
-export const SavedMark = () => <span role="img" aria-label="Downloaded" className="pointer-events-none grid size-3 shrink-0 place-items-center rounded-full bg-brand text-white"><ArrowDown size={9} strokeWidth={3.5} /></span>;
+export const SavedMark = () => <svg viewBox="0 0 12 12" role="img" aria-label="Downloaded" className="pointer-events-none size-3 shrink-0 text-brand-ink"><circle cx="6" cy="6" r="6" fill="currentColor" /><path d="M6 3.1v5.4M3.9 6.6 6 8.6l2.1-2" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>; // drawn at its size, so the arrow sits crisp in the middle
 
 // Each lookup service in a colour of its own, near its brand's; the badge's words say how sure it is.
 const SOURCE_COLOUR = { "Apple Music": "bg-bubblegum", "YouTube Music": "bg-tomato", Shazam: "bg-cobalt" } as const;

@@ -3582,6 +3582,19 @@ export function NowPlaying() {
     return () => was?.focus({ preventScroll: true });
   }, [open]);
 
+  // Full-screen lyrics: the controls and the pointer fade out once it rests for a moment, and any move or key brings them back.
+  // Resting on the controls (or a key pressed in them) keeps them up.
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    if (!open || !big) return setIdle(false);
+    let t = 0;
+    const wake = (e?: Event) => (setIdle(false), clearTimeout(t), !(e?.target as Element | null)?.closest?.("[data-awake]") && (t = window.setTimeout(() => setIdle(true), 2500)));
+    const kinds = ["pointermove", "pointerdown", "keydown", "wheel"];
+    wake(), kinds.forEach((k) => addEventListener(k, wake));
+    return () => (clearTimeout(t), kinds.forEach((k) => removeEventListener(k, wake)));
+  }, [open, big]);
+  const rest = `transition-opacity duration-500 ${idle ? "pointer-events-none opacity-0" : ""}`;
+
   const tabClass = (on: boolean) => `press text-2xl font-bold tracking-tight ${on ? "" : "text-white/45 hover:text-white/75"}`;
   return (
     <div
@@ -3590,7 +3603,7 @@ export function NowPlaying() {
       role="dialog"
       aria-modal="true"
       aria-label={big ? "Lyrics" : "Now Playing"}
-      className={`fixed inset-0 z-30 overflow-clip ${big ? "bg-accent-vivid" : "bg-accent-deep"} ${
+      className={`fixed inset-0 z-30 overflow-clip ${idle ? "cursor-none [&_*]:cursor-none" : ""} ${big ? "bg-accent-vivid" : "bg-accent-deep"} ${
         open
           ? "visible [clip-path:inset(0_round_0)] [transition:clip-path_550ms_var(--ease-drawer),background-color_300ms]"
           : "invisible [clip-path:var(--from)] [transition:clip-path_400ms_var(--ease-drawer),visibility_0s_400ms]"
@@ -3604,18 +3617,8 @@ export function NowPlaying() {
       {!drawn ? null : big ? (
         <div key="lyrics" data-tauri-drag-region className="relative flex h-full animate-enter flex-col pt-[42px] pb-24 text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.75)]">
           <header data-tauri-drag-region className="mb-4 flex min-h-12 items-center gap-6 pr-20 pl-16">
-            {track && (
-              <div className="flex min-w-0 items-center gap-3">
-                <button onClick={() => useStore.setState({ sheet: "playing" })} aria-label="Now Playing" title="Now Playing" className="press size-12 shrink-0 overflow-hidden rounded-lg shadow-lg shadow-black/20">
-                  <img src={art(track.thumb, 120)} alt="" className="size-full object-cover" />
-                </button>
-                <div className="min-w-0">
-                  <div className="truncate font-bold"><SongName t={track} /></div>
-                  <div className="truncate text-sm text-white/75"><Artists list={track.artists} /></div>
-                </div>
-              </div>
-            )}
-            <div className="ml-auto flex shrink-0 gap-2">
+            {/* The song and artist are in the player bar under it, so the words have the page to themselves. */}
+            <div data-awake className={`ml-auto flex shrink-0 gap-2 ${rest}`}>
               <LyricOptions extras={extras} />
               <LyricTools track={track} lyrics={lyrics.value} />
             </div>
@@ -3681,7 +3684,8 @@ export function NowPlaying() {
         ref={close}
         onClick={() => useStore.setState({ sheet: undefined })}
         aria-label="Close"
-        className="glass press absolute top-12 right-6 z-10 grid size-9 place-items-center rounded-full text-white"
+        data-awake
+        className={`glass press absolute top-12 right-6 z-10 grid size-9 place-items-center rounded-full text-white ${rest}`}
       >
         <ChevronDown size={20} strokeWidth={2.4} />
       </button>

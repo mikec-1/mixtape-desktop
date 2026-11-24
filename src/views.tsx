@@ -2489,7 +2489,15 @@ export function PlaylistPage({ id }: { id: string }) {
     return q ? list.filter((r) => matches(r.t, q)) : list;
   }, [tracks, sort, query]);
   // Your public playlist's saves, as everyone else sees them on its link.
-  const { data: share } = useAsync(() => (playlist?.public && meId && canSignIn && navigator.onLine ? sharedPlaylist(`${meId}/${id}`) : undefined), [id, playlist?.public, meId]);
+  // Checked again when you come back to the window and every minute, so a save made elsewhere shows without reopening the page.
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!playlist?.public) return;
+    const again = () => setTick((n) => n + 1), every = setInterval(again, 60_000);
+    addEventListener("focus", again);
+    return () => (clearInterval(every), removeEventListener("focus", again));
+  }, [playlist?.public]);
+  const { data: share } = useAsync(() => (playlist?.public && meId && canSignIn && navigator.onLine ? sharedPlaylist(`${meId}/${id}`) : undefined), [id, playlist?.public, meId, tick]);
   if (id !== "liked" && !playlist) return null; // never shown: a deleted playlist leaves the history (store.ts)
   const from = playlist ? libraryKey("playlist", id) : "liked";
   const shown = rows.map((r) => r.t);
@@ -2685,8 +2693,7 @@ function SaveCopy({ p, kept, saved }: { p: Playlist; kept?: string; saved: NonNu
 function Savers({ who }: { who: (Profile & { id: string })[] }) {
   const menu = () => popup(who.map((s) => ({ item: "Header", node: <span className="flex items-center gap-2.5"><Avatar profile={s} className="size-7 text-xs" /><span className="min-w-0"><span className="block truncate font-semibold">{s.name || "Someone"}</span>{s.handle && <span className="block truncate text-xs text-muted">@{s.handle}</span>}</span></span>, action: () => open({ name: "profile", id: s.handle ? `@${s.handle}` : s.id }) })));
   return (
-    <button onClick={menu} title={who.map((s) => s.name || "Someone").join(", ")} className="inline-flex items-center gap-1.5 align-middle hover:underline">
-      <span className="flex -space-x-1.5">{who.slice(0, 3).map((s) => <Avatar key={s.id} profile={s} className="size-4 text-[8px] ring-1 ring-ink/10" />)}</span>
+    <button onClick={menu} title={who.map((s) => s.name || "Someone").join(", ")} className="hover:underline">
       {plural(who.length, "save")}
     </button>
   );

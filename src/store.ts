@@ -461,7 +461,7 @@ export function patchAll(ps: Map<string, Partial<Track>>) {
   const liked = fix(l.liked), hidden = fix(l.hidden), playlists = l.playlists.map((pl) => ((t) => (t === pl.tracks ? pl : { ...pl, tracks: t }))(fix(pl.tracks)));
   if (liked !== l.liked || hidden !== l.hidden || playlists.some((pl, i) => pl !== l.playlists[i])) lib({ liked, hidden, playlists });
   set((s) => ({ queue: fix(s.queue) }));
-  useHistory.setState((s) => ({ recent: fix(s.recent) }));
+  useHistory.setState((s) => ({ recent: ((r) => (r === s.recent ? r : r.filter((x, i) => r.findIndex((y) => y.id === x.id) === i)))(fix(s.recent)) })); // two copies linked to one file are one song
 }
 
 // An artist found renamed (yt.ts checkNames) is renamed in every song you keep, and in the artists you follow.

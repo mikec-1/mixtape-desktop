@@ -293,9 +293,13 @@ export async function linkFiles(again = false) {
   if (!canHaveFiles || !useLocal.persist.hasHydrated()) return;
   if (again) tried.clear(), (spotifyFiles = undefined);
   const l = useLibrary.getState(), all = [...l.liked, ...l.playlists.flatMap((p) => p.tracks), ...useStore.getState().queue, ...useHistory.getState().recent];
-  const want = [...new Map(all.filter((t) => t.local && !t.file && !tried.has(t.id)).map((t) => [t.id, t])).values()];
+  // A file from Spotify, even one an older import didn't mark as yours (its id says so), plays from your copy once one matches.
+  // Recently Played is read from what each song was when played, so its files take your edits made since.
+  const fresh = new Map(useHistory.getState().recent.flatMap((t) => { const f = t.file && !tried.has(t.id) && useLocal.getState().files[t.file]; return f ? [[t.id, fileTrack(f)] as const] : []; }));
+  const want = [...new Map(all.filter((t) => (t.local || t.id.startsWith("sp:spotify:local:")) && !t.file && !tried.has(t.id)).map((t) => [t.id, t])).values()];
+  for (const t of [...want, ...fresh.keys()]) tried.add(typeof t === "string" ? t : t.id);
+  if (fresh.size) patchAll(fresh);
   if (!want.length) return;
-  for (const t of want) tried.add(t.id);
   spotifyFiles ??= invoke<string[]>("spotify_files").then((folders) => (folders.length ? invoke<{ files: LocalFile[] }>("scan_music", { folders, known: {} }).then((r) => r.files) : []), () => []);
   const mine = Object.values(useLocal.getState().files), theirs = await spotifyFiles, add = new Map<string, LocalFile>(), ps = new Map<string, Partial<Track>>();
   for (const t of want) {
@@ -308,6 +312,7 @@ export async function linkFiles(again = false) {
   if (ps.size) patchAll(ps);
 }
 useLibrary.subscribe(() => void linkFiles());
+useHistory.subscribe(() => void linkFiles()); // Recently Played comes in after launch
 // Locate File…: the file picked joins Local Files as a song on its own and plays wherever the song was kept.
 if (canHaveFiles) locate.file = async (t) => {
   const path = await open({ title: `Locate “${t.title}”`, filters: [{ name: "Songs", extensions: ["mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "ogg", "oga", "opus"] }] }).catch(() => null);

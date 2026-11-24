@@ -412,19 +412,18 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   const recents = useRecents(), played = useHistory((s) => s.recent.length), lists = useOffline((s) => s.lists);
   const list = libraryItems(l, recents, librarySort, "playlists", q, local, lists, undefined, played >= 10 ? played : 0).filter((i) => !(i.kind === "liked" || i.kind === "local") || hidden.includes(i.kind) || l.pinned.includes(i.key)); // Liked Songs and On this Mac have rows of their own, so they list here too only while pinned
   const ytLists = useYtLists(apart && authed, q); // kept separate, your YouTube Music playlists list here too
-  const rowLook = (on: boolean) => `press flex h-14 w-full shrink-0 items-center gap-3 rounded-lg text-left text-ink ${on ? "bg-ink/[0.07]" : "hover:bg-ink/[0.04]"}`;
+  const rowLook = (on: boolean) => `press flex h-14 w-full shrink-0 items-center gap-2 rounded-lg text-left text-ink ${on ? "bg-ink/[0.07]" : "hover:bg-ink/[0.04]"}`;
   // One of them, with its cover and, open, its name over what it is (and its pin), as the Library's list draws it.
-  const entry = (i: Item, kid?: boolean, pad = "pr-2") => {
+  const entry = (i: Item, kid?: boolean, pad = "") => {
     const view = itemView(i), here = at(view.name, "id" in view ? view.id : undefined);
     return (
       <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i))} aria-label={open ? undefined : i.title} title={open ? undefined : i.title} aria-current={here ? "page" : undefined} {...(open && fullName)} className={`side ${rowLook(here)} ${open && kid ? "pl-5" : "pl-[9px]"} ${open ? pad : ""}`}>
         <span className="size-11 shrink-0 overflow-hidden rounded-md bg-disc"><ItemCover item={i} small /></span>
         {open && (
           <span className="grid min-w-0 flex-1 gap-0.5">
-            {/* The playing bars sit on the name's line, so the line under it has the whole width for its song count. */}
-            <span className="flex min-w-0 items-center gap-2"><span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}</span>
-            {/* Each part shows whole or not at all, and a count's word ("songs") goes before its number does: "On this Mac · 15". */}
-            <span className="flex min-w-0 items-center gap-1 text-[12px] text-muted">{l.pinned.includes(i.key) && <PinMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" · ").flatMap((x, n) => ((m) => (m ? [`${n ? "\u00a0· " : ""}${m[1]}`, `\u00a0${m[2]}`] : [n ? `\u00a0· ${x}` : x]))(x.match(/^([\d,.]+) (.+)$/))).map((x, k) => <span key={k} className="whitespace-nowrap">{x}</span>)}</span></span>
+            {/* The playing bars and the pin sit on the name's line, and the line under it runs to the row's edge, so its song count has the room. */}
+            <span className={`flex min-w-0 items-center gap-2 ${pad ? "" : "pr-2"}`}><span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}{l.pinned.includes(i.key) && <PinMark />}</span>
+            <span className="flex h-[1lh] min-w-0 flex-wrap overflow-hidden text-[12px] text-muted">{i.sub.split(" · ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0· ${x}` : x}</span>)}</span>
           </span>
         )}
       </button>

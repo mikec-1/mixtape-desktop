@@ -787,6 +787,13 @@ img[src=""] {
   .rec-act { margin-top: 0; }
   .rec-title { font-family: var(--font-display); font-size: clamp(28px, 4.8cqi, 44px); }
 }
+/* With room for both, search and order move up onto Play's row, on the right (centred on its 56px), so the songs start right under it. */
+@container (min-width: 560px) and (max-width: 760px) {
+  /* It keeps clear of Play and up to four buttons (232px); an open search gives way rather than run into them. */
+  .rec-tools { margin: -82px 0 38px; padding-left: 248px; }
+  .rec-tools label { flex: 0 1 14rem; width: auto; min-width: 0; }
+  .rec-tools input { min-width: 0; }
+}
 /* The glow blooms in from the cover on opening; scrolling, it trails up slowly, swells and turns, so the cover's colours shift under the songs. */
 /* It starts 240px above the page and fades in over them, so as it trails down there is never a hard top edge. */
 .rec-glow { position: absolute; inset: -240px 0 auto; height: 960px; overflow: clip; pointer-events: none; mask: linear-gradient(to bottom, transparent, #000 240px, #000 45%, transparent); }

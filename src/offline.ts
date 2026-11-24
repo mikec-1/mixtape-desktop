@@ -104,7 +104,7 @@ async function work() {
         if (t) set((s) => ({ songs: { ...s.songs, [id!]: { mime, duration: duration ?? 0, loudness, size: data.byteLength } } })), keepExtras([t]);
         else void invoke("delete_downloads", { names: [file(id)] }); // taken out while it downloaded
       } catch {
-        set((s) => ({ failed: [...s.failed, id!] }));
+        if (wanted().has(id)) set((s) => ({ failed: [...s.failed, id!] })); // stopped while it downloaded: not a failure
       } finally {
         busy.delete(id);
         set((s) => ({ waiting: s.waiting.filter((x) => x !== id) }));
@@ -112,8 +112,9 @@ async function work() {
     }
   } finally {
     working--;
-    // Only songs still wanted count: one taken out after it failed isn't coming back.
-    const need = wanted(), failed = new Set(get().failed.filter((id) => need.has(id)));
+    // Only songs still wanted and still missing count: one taken out (a stopped download) isn't coming back,
+    // and one that came down on a later try is done. All done: nothing to say.
+    const need = wanted(), { songs } = get(), failed = new Set(get().failed.filter((id) => need.has(id) && !songs[id]));
     if (!working && !get().waiting.length && failed.size) notify({ text: "Some Songs Didn’t Download", detail: `${plural(failed.size, "song")} will try again later` });
   }
 }

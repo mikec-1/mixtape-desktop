@@ -736,10 +736,11 @@ function DownloadButton({ id, about, tracks }: { id: string; about: () => Parame
   return (
     <button onClick={() => (p && "have" in p ? download(id, about()) : p?.done ? unsave(id) : p ? removeDownload(id) : download(id, about()))} aria-label={p && !("have" in p) ? (p.done ? "Remove Download" : "Stop Download") : label} title={label} className={ghost}>
       {p && !done ? (
-        <svg viewBox="0 0 20 20" aria-hidden className="size-[26px] -rotate-90">
-          <circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1.6" />
-          <circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeDasharray={`${(p.total ? p.saved / p.total : 0) * 53.4} 53.4`} className="transition-[stroke-dasharray] duration-300" />
-          <rect x="7.5" y="7.5" width="5" height="5" rx="1" fill="currentColor" />
+        // The ring runs round the button's own 40px edge, the stop square in the middle.
+        <svg viewBox="0 0 40 40" aria-hidden className="size-10 -rotate-90">
+          <circle cx="20" cy="20" r="19" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2" />
+          <circle cx="20" cy="20" r="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray={`${(p.total ? p.saved / p.total : 0) * 119.4} 119.4`} className="transition-[stroke-dasharray] duration-300" />
+          <rect x="15" y="15" width="10" height="10" rx="2" fill="currentColor" />
         </svg>
       ) : (
         <Ring on={!!p}><ArrowDown size={16} strokeWidth={2.6} /></Ring>

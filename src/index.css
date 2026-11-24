@@ -561,24 +561,21 @@ html.mac.glass.liquid {
 
 /* The sleeve leaves room on its right for the record to come out into. */
 .sleeve { position: relative; flex: none; width: var(--w, min(71%, 50vh)); aspect-ratio: 1; view-transition-name: np-sleeve; }
-/* Switching Now Playing's side panel: the cover, the song's words and the panel glide and fade to their new places. */
-::view-transition-group(np-sleeve), ::view-transition-group(np-info) { animation-duration: 450ms; animation-timing-function: var(--ease-drawer); }
-::view-transition-old(np-info), ::view-transition-new(np-info) { height: 100%; width: auto; }
-/* The song's words don't stretch between their two layouts: the old ones fade straight out, the new ones in as the move lands. */
-::view-transition-old(np-info) { animation: vt-out 140ms ease-out both; }
-::view-transition-new(np-info) { animation: vt-in 300ms 150ms var(--ease-out) both; }
-/* Lyrics or Up Next slide in from the right as the cover makes room, and back out when it's alone again. */
-::view-transition-new(np-tabs):only-child, ::view-transition-new(np-panel):only-child { animation: vt-from-right 450ms 60ms var(--ease-drawer) both; }
-::view-transition-old(np-tabs):only-child, ::view-transition-old(np-panel):only-child { animation: vt-to-right 220ms ease-in both; }
-/* Lyrics to Up Next: the tabs stay put, and the old list fades away before the new one rises in. */
-::view-transition-group(np-tabs), ::view-transition-group(np-panel) { animation-duration: 450ms; animation-timing-function: var(--ease-drawer); }
-::view-transition-old(np-panel) { animation: vt-out 150ms ease-out both; }
-::view-transition-new(np-panel) { animation: vt-rise 340ms 90ms var(--ease-out) both; }
+/* Switching Now Playing's side panel: the cover, the song's title, artist, buttons and controls each glide to their new places
+   (each is named and keeps its size, so nothing stretches), and Lyrics or Up Next slide in from the right as the song makes room. */
+::view-transition-group(*) { animation-duration: 450ms; animation-timing-function: var(--ease-drawer); }
+::view-transition-new(np-panel):only-child { animation: vt-from-right 450ms 60ms var(--ease-drawer) both; }
+::view-transition-old(np-panel):only-child { animation: vt-to-right 220ms ease-in both; }
+/* Lyrics to Up Next: the old list fades as the new one rises in through it. */
+::view-transition-old(np-panel) { animation: vt-out 200ms ease-out both; }
+::view-transition-new(np-panel) { animation: vt-rise 380ms var(--ease-out) both; }
 @keyframes vt-out { to { opacity: 0; } }
-@keyframes vt-in { from { opacity: 0; } }
 @keyframes vt-rise { from { opacity: 0; translate: 0 14px; filter: blur(6px); } }
 @keyframes vt-from-right { from { opacity: 0; translate: 48px 0; } }
 @keyframes vt-to-right { to { opacity: 0; translate: 32px 0; } }
+/* Reduce Motion: nothing moves; the whole room fades from one layout to the other. */
+:root[data-motion="reduce"] [data-sheet] * { view-transition-name: none !important; }
+:root[data-motion="reduce"]::view-transition-old(root), :root[data-motion="reduce"]::view-transition-new(root) { animation-duration: 280ms; }
 .sleeve-art { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; border-radius: 1rem; box-shadow: 0 30px 60px -24px rgb(0 0 0 / 0.55); transition: scale 600ms var(--ease-drawer); }
 .sleeve[data-paused] .sleeve-art { scale: 0.94; }
 /* The cover's own colours spill onto the floor under it, and dim while paused. */

@@ -3550,10 +3550,10 @@ function from() {
   return r ? `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px round 16px)` : "inset(100% 0 0 0)";
 }
 
-// Lyrics or Up Next beside the song, or neither: the song alone, its cover and controls side by side. They glide to their new places.
+// Lyrics or Up Next beside the song, or neither: the song alone in the middle. Everything glides to its new place (with Reduce Motion, the room fades from one to the other: index.css).
 export function setSide(nowSide: "lyrics" | "queue" | "none") {
   const go = () => flushSync(() => useSettings.setState({ nowSide }));
-  document.documentElement.dataset.motion === "reduce" || !document.startViewTransition ? go() : document.startViewTransition(go);
+  document.startViewTransition ? document.startViewTransition(go) : go();
 }
 
 export function NowPlaying({ controls }: { controls: ReactNode }) {
@@ -3608,7 +3608,6 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
   }, [open]);
   const rest = `transition-opacity duration-500 ${idle ? "pointer-events-none opacity-0" : ""}`;
 
-  const tabClass = (on: boolean) => `press text-2xl font-bold tracking-tight ${on ? "" : "text-white/45 hover:text-white/75"}`;
   return (
     <div
       inert={!open}
@@ -3642,21 +3641,21 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       ) : (
         <div key="playing" data-tauri-drag-region className={`relative flex h-full animate-enter text-white [--color-accent:white] [--color-ink:white] [--color-paper:black] [--color-muted:rgb(255_255_255/0.68)] ${stage ? "items-center justify-center px-16 pt-24 pb-12" : "gap-16 px-16 pt-24 pb-14"}`}>
           {/* The cover stands over the song and its controls, the record spinning out to its right: alone in the middle of the room, or on the left beside the lyrics or Up Next. */}
-          <div data-tauri-drag-region className={`flex min-h-0 min-w-0 flex-col ${stage ? "w-[clamp(340px,36vw,520px)] items-center [--w:min(100%,max(160px,calc(100vh-27rem)))]" : "flex-1 basis-0 justify-end [--w:min(62%,40vh)]"}`}>
+          <div data-tauri-drag-region className={`flex min-h-0 w-[min(calc(50vw-6rem),520px)] flex-none flex-col ${stage ? "items-center [--w:min(100%,max(160px,calc(100vh-27rem)))]" : "justify-end [--w:min(62%,40vh)]"}`}>
             {track ? <Sleeve track={track} paused={paused} /> : <div className="sleeve rounded-2xl ring-1 ring-white/20 ring-inset" />}
-            <div className="mt-8 w-full [view-transition-name:np-info]">
+            <div className="mt-8 w-full">
               {track ? (
                 <>
                   {/* The song's menu and its saved check (or the plus that saves it) sit apart from the artist: flanking the song when it stands alone, as in Apple Music, and at its right beside the lyrics or Up Next. */}
                   <div className="flex items-center gap-2">
                     <div className={`min-w-0 flex-1 ${stage ? "text-center" : ""}`}>
-                      <h1 key={track.id} className={`np-title leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(36px,4.4vw,64px)]" : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t [text-align:inherit]"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
-                      <div className="mt-3 truncate text-xl text-white/75"><Artists list={track.artists} /></div>
+                      <h1 key={track.id} className={`np-title w-fit ${stage ? "mx-auto" : ""} [view-transition-name:np-title] leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(36px,4.4vw,64px)]" : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t [text-align:inherit]"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
+                      <div className={`mt-3 w-fit max-w-full truncate text-xl text-white/75 [view-transition-name:np-artist] ${stage ? "mx-auto" : ""}`}><Artists list={track.artists} /></div>
                     </div>
-                    <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className={`press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:text-ink ${stage ? "order-first" : ""}`}><Ellipsis size={22} /></button>
-                    <div className="scale-125"><LikeButton track={track} /></div>
+                    <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className={`press grid size-8 shrink-0 place-items-center rounded-full text-muted [view-transition-name:np-more] hover:text-ink ${stage ? "order-first" : ""}`}><Ellipsis size={22} /></button>
+                    <div className="scale-125 [view-transition-name:np-like]"><LikeButton track={track} /></div>
                   </div>
-                  <div data-awake className={`mt-7 ${rest}`}>{controls}</div>
+                  <div data-awake className={`mt-7 [view-transition-name:np-controls] ${rest}`}>{controls}</div>
                 </>
               ) : (
                 <>
@@ -3666,15 +3665,12 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
               )}
             </div>
           </div>
+          {/* Lyrics or Up Next, from the top of the room to the bottom: the lyric tools float over where the lines fade in. The player's buttons switch between them. */}
           {!stage && (
-            <div className="flex min-h-0 min-w-0 flex-1 basis-0 flex-col">
-              <div className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-x-5 gap-y-3 pr-12 [view-transition-name:np-tabs]">
-                <div role="tablist" className="flex gap-5">
-                  <button role="tab" aria-selected={side === "lyrics"} onClick={() => setSide("lyrics")} className={tabClass(side === "lyrics")}>Lyrics</button>
-                  <button role="tab" aria-selected={side === "queue"} onClick={() => setSide("queue")} className={tabClass(side === "queue")}>Up Next</button>
-                </div>
-                {side === "lyrics" && (
-                  <div data-awake className={`flex gap-2 ${rest}`}>
+            <div className="relative -mt-24 -mb-14 flex min-h-0 min-w-0 flex-1 flex-col [view-transition-name:np-panel]">
+              {side === "lyrics" ? (
+                <>
+                  <div data-awake className={`absolute top-24 right-0 z-10 flex max-w-full flex-wrap justify-end gap-2 ${rest}`}>
                     <LyricOptions extras={extras} />
                     <LyricTools track={track} lyrics={lyrics.value} />
                     {lyrics.value?.lines.length ? (
@@ -3683,22 +3679,14 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
                       </button>
                     ) : null}
                   </div>
-                )}
-              </div>
-              {side === "lyrics" ? (
-                <div role="tabpanel" aria-label="Lyrics" className="flex min-h-0 flex-1 flex-col [view-transition-name:np-panel]">
                   <LyricLines track={track} lyrics={lyrics} extras={extras} live={sheet === "playing"} />
+                </>
+              ) : upNext.length ? (
+                <div data-scroller aria-label="Up Next" className="min-h-0 overflow-y-auto pt-24 pb-14 [mask-image:linear-gradient(to_bottom,transparent_64px,black_96px,black_85%,transparent)]">
+                  <TrackList tracks={upNext} header={false} onPlay={(i) => jump(index + 1 + i)} />
                 </div>
               ) : (
-                <div role="tabpanel" aria-label="Up Next" className="flex min-h-0 flex-1 flex-col [view-transition-name:np-panel]">
-                  {upNext.length ? (
-                    <div data-scroller className="min-h-0 overflow-y-auto">
-                      <TrackList tracks={upNext} header={false} onPlay={(i) => jump(index + 1 + i)} />
-                    </div>
-                  ) : (
-                    <p className="text-muted">Nothing queued.</p>
-                  )}
-                </div>
+                <p className="pt-24 text-muted">Nothing queued.</p>
               )}
             </div>
           )}
@@ -3706,7 +3694,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       )}
       {/* Where the queue came from, over the middle of the room like Spotify's "Playing from". */}
       {drawn && !big && fromName && (
-        <div data-tauri-drag-region className={`absolute inset-x-40 top-12 flex h-9 items-center justify-center text-sm font-medium text-white/85 [text-shadow:0_1px_12px_rgb(0_0_0/0.35)] ${rest}`}>
+        <div data-tauri-drag-region className={`absolute inset-x-40 top-12 flex h-9 items-center justify-center text-sm font-medium text-white/85 ${rest}`}>
           <span className="truncate">Playing from <b className="font-bold text-white">{radio ? `${fromName} Radio` : fromName}</b></span>
         </div>
       )}
@@ -3855,7 +3843,7 @@ function makeCard(t: Track) {
 
 const SIZES = {
   big: { ol: "max-w-5xl text-[clamp(30px,3.6vw,58px)] leading-[1.06] font-extrabold tracking-[-0.03em]", note: "text-[clamp(28px,3.2vw,44px)] tracking-tight", bar: "h-10", pad: "px-[max(4rem,7vw)]", top: "pt-[14vh]", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_18%,black_68%,transparent)]" },
-  panel: { ol: "text-[clamp(24px,2.3vw,34px)] leading-[1.12] font-extrabold tracking-[-0.025em]", note: "text-2xl", bar: "h-7", pad: "", top: "pt-6", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_12%,black_72%,transparent)]" },
+  panel: { ol: "text-[clamp(24px,2.3vw,34px)] leading-[1.12] font-extrabold tracking-[-0.025em]", note: "text-2xl", bar: "h-7", pad: "", top: "pt-36", fade: "[mask-image:linear-gradient(to_bottom,transparent_96px,black_160px,black_78%,transparent)]" },
 };
 const LEAD = 0.35; // the view moves this early (s), so it lands as the line starts (am-lyrics' look-ahead)
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -3999,7 +3987,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
   const note = `font-bold ${sz.note}`;
   const google = extras.translation && extras.romanised && !value?.lines.some((l) => l.roman) ? "Translation and romanisation" : extras.translation ? "Translation" : extras.romanised && !value?.lines.some((l) => l.roman) ? "Romanisation" : "";
 
-  if (!track) return size === "big" ? <div className={`${sz.top} ${sz.pad}`}><p className={note}>Nothing playing.</p><Start /></div> : <p className={`pt-6 text-white/60 ${sz.pad}`}>Lyrics show here when a song plays.</p>;
+  if (!track) return size === "big" ? <div className={`${sz.top} ${sz.pad}`}><p className={note}>Nothing playing.</p><Start /></div> : <p className={`${sz.top} text-white/60 ${sz.pad}`}>Lyrics show here when a song plays.</p>;
   if (loading && !value)
     return (
       <div role="status" className={`flex animate-pulse flex-col gap-4 ${sz.top} ${sz.pad}`}>
@@ -4034,7 +4022,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
       data-still={still || undefined}
       data-size={size}
       // Full screen, synced lines start where they're read (a little under a third of the way down), so the first line never has to move there.
-      className={`lyrics relative min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] ${sz.fade} ${sz.pad} ${size === "big" ? (synced ? "pt-[26vh]" : sz.top) : ""}`}
+      className={`lyrics relative min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] ${sz.fade} ${sz.pad} ${size === "big" && synced ? "pt-[26vh]" : sz.top}`}
     >
       {genius.about && <SongAbout key={track.id} text={genius.about} url={genius.url!} />}
       <ol className={`${genius.about ? "pt-10" : size === "big" ? "" : "pt-[8vh]"} ${sz.ol}`}>

@@ -812,9 +812,9 @@ img[src=""] {
 /* Clear of the Back pill when there is one (the 64px start fits the window corner alone). */
 main:has(> [data-nav]) .rec-top { padding: 4px 64px 0 108px; } /* 4px down: its Play sits on the Back pill's centre line */
 /* The handle beside the cover: a short pill, brighter on hover; drag it to resize every page's cover. */
-.rec-grip { position: absolute; top: 0; right: calc(clamp(40px, 5cqi, 80px) / -2 - 10px); width: 20px; height: var(--kw, clamp(240px, 26cqi, 320px)); cursor: col-resize; touch-action: none; outline: none; }
-.rec-grip::after { content: ""; position: absolute; top: 50%; left: 7px; width: 6px; height: 56px; border-radius: 99px; background: var(--color-muted); opacity: 0.45; transform: translateY(-50%); transition: opacity 0.15s, height 0.2s cubic-bezier(0.2, 0, 0, 1); }
-.rec-side:hover .rec-grip::after { opacity: 0.7; }
+.rec-grip { position: absolute; top: 0; right: -20px; /* hugs the cover, clear of the song numbers */ width: 20px; height: var(--kw, clamp(240px, 26cqi, 320px)); cursor: col-resize; touch-action: none; outline: none; }
+.rec-grip::after { content: ""; position: absolute; top: 50%; left: 7px; width: 6px; height: 56px; border-radius: 99px; background: var(--color-muted); opacity: 0; transform: translateY(-50%); transition: opacity 0.15s, height 0.2s cubic-bezier(0.2, 0, 0, 1); }
+.rec-side:hover .rec-grip::after { opacity: 0.45; } /* only there while the pointer is over the cover's side */
 .rec-grip:hover::after, .rec-grip:focus-visible::after, .rec-grip[data-on]::after { opacity: 1; height: 80px; background: var(--color-ink); }
 
 /* Artist: the banner fills the top, the name and buttons sit at its foot on the left and Popular Songs floats on glass at the right; a narrow window stacks them, the songs full width. */

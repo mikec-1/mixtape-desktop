@@ -3652,7 +3652,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
                       <h1 key={track.id} className={`np-title w-fit ${stage ? "mx-auto" : ""} [view-transition-name:np-title] leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(36px,4.4vw,64px)]" : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t [text-align:inherit]"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
                       <div className={`mt-3 w-fit max-w-full truncate text-xl text-white/75 [view-transition-name:np-artist] ${stage ? "mx-auto" : ""}`}><Artists list={track.artists} /></div>
                     </div>
-                    <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className={`press grid size-8 shrink-0 place-items-center rounded-full text-muted [view-transition-name:np-more] hover:text-ink ${stage ? "order-first" : ""}`}><Ellipsis size={22} /></button>
+                    <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className={`press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:text-ink ${stage ? "order-first" : ""}`}><Ellipsis size={22} /></button>
                     <div className="scale-125 [view-transition-name:np-like]"><LikeButton track={track} /></div>
                   </div>
                   <div data-awake className={`mt-7 [view-transition-name:np-controls] ${rest}`}>{controls}</div>
@@ -3681,12 +3681,15 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
                   </div>
                   <LyricLines track={track} lyrics={lyrics} extras={extras} live={sheet === "playing"} />
                 </>
-              ) : upNext.length ? (
-                <div data-scroller aria-label="Up Next" className="min-h-0 overflow-y-auto pt-24 pb-14 [mask-image:linear-gradient(to_bottom,transparent_64px,black_96px,black_85%,transparent)]">
-                  <TrackList tracks={upNext} header={false} onPlay={(i) => jump(index + 1 + i)} />
-                </div>
               ) : (
-                <p className="pt-24 text-muted">Nothing queued.</p>
+                // Up Next as the Queue pane has it (Next in Queue, Next from its list, Autoplay; drag to reorder), bigger, under a title like the song's.
+                <div data-scroller aria-label="Up Next" className="-mx-3 min-h-0 overflow-y-auto pt-24 pb-14 [mask-image:linear-gradient(to_bottom,transparent_64px,black_96px,black_85%,transparent)]">
+                  <div className="flex items-center gap-3 px-3">
+                    <h2 className="flex-1 text-[clamp(28px,2.6vw,40px)] leading-none font-extrabold tracking-[-0.035em]">Up Next</h2>
+                    {upNext.length > 0 && <button onClick={clearQueue} className={`${round} w-auto px-3 text-sm font-semibold`}>Clear</button>}
+                  </div>
+                  <QueueSongs room />
+                </div>
               )}
             </div>
           )}
@@ -3785,10 +3788,17 @@ function LyricOptions({ extras: { can, on, to, loading, failed, retry } }: { ext
 function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }) {
   const by = useTiming((s) => (track ? s.songs[songKey(track)] ?? 0 : 0));
   const [timing, setTiming] = useState<DOMRect>(), [from, setFrom] = useState<DOMRect>();
-  const words = useSettings((s) => s.lyricsWords);
+  const words = useSettings((s) => s.lyricsWords), meanings = useSettings((s) => s.lyricsGenius);
+  // Genius is looked up either way (once a song), so its button only shows on songs it explains.
+  const genius = useGenius(track, lyrics);
   if (!track) return null;
   return (
     <>
+      {(genius.about || genius.notes.some(Boolean)) && (
+        <button onClick={() => useSettings.setState({ lyricsGenius: !meanings })} aria-pressed={meanings} title="What the song is about, and what its lines mean, from Genius" className={`press flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${meanings ? "bg-white text-black" : "bg-white/15 hover:bg-white/25"}`}>
+          <Quote size={14} /> Genius
+        </button>
+      )}
       {/* Settings → Lyrics → Word by Word, here too, as two labelled halves: Words lights each word, Lines whole lines. */}
       {/* Borrowed lyrics without words (a slowed version whose original has none) can only show lines. */}
       {lyrics?.synced && canAlign && (lyrics.borrowed !== BORROWED || lyrics.lines.some((x) => x.words?.length)) && (
@@ -7059,7 +7069,9 @@ const goToArtist = (a: Artist) => open({ name: "artist", id: a.id ?? "", by: a.n
 const QUEUE_MIN = 260, QUEUE_MAX = 560;
 const resizeQueue = (w: number) => useSettings.setState({ queueWidth: Math.round(Math.min(QUEUE_MAX, Math.max(QUEUE_MIN, w))) });
 
-export function QueuePanel() {
+// The queue's songs: Next in Queue, Next from its list and Autoplay, each row dragged to reorder. The Queue pane shows
+// the songs already played and the one playing above them; Now Playing (room) has the song beside it, and draws the rows bigger.
+function QueueSongs({ room }: { room?: boolean }) {
   const queue = useStore((s) => s.queue);
   const index = useStore((s) => s.index);
   const added = useStore((s) => s.added);
@@ -7088,13 +7100,13 @@ export function QueuePanel() {
       onDrop={() => (drag !== undefined && moveInQueue(drag, i), setDrag(undefined), setOver(undefined))}
       onDragEnd={() => (setDrag(undefined), setOver(undefined))}
       onContextMenu={(e) => (e.preventDefault(), trackMenu(t, i === index ? undefined : { queue: i }))}
-      className={`group relative flex items-center gap-3 rounded-lg px-3 py-1.5 hover:bg-ink/[0.04] ${drag === i ? "opacity-40" : ""} ${
+      className={`group relative flex items-center gap-3 ${room ? "rounded-xl px-3 py-2 hover:bg-white/10" : "rounded-lg px-3 py-1.5 hover:bg-ink/[0.04]"} ${drag === i ? "opacity-40" : ""} ${
         over === i && drag !== undefined && drag !== i ? (drag > i ? "shadow-[inset_0_2px_var(--color-accent)]" : "shadow-[inset_0_-2px_var(--color-accent)]") : ""
       }`}
     >
       <button onClick={() => jump(i)} aria-label={`Play ${t.title}`} className="hit" />
       <div className="pointer-events-none relative shrink-0 rounded-md">
-        <img src={art(t.thumb, 96)} alt="" loading="lazy" className="size-12 rounded-md bg-disc object-cover" />
+        <img src={art(t.thumb, room ? 120 : 96)} alt="" loading="lazy" className={`${room ? "size-14 rounded-lg" : "size-12 rounded-md"} bg-disc object-cover`} />
         <CoverPlay />
         {t.rec && (
           <span className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-accent text-paper ring-2 ring-paper">
@@ -7103,7 +7115,7 @@ export function QueuePanel() {
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <div className={`truncate text-sm font-semibold ${i === index ? "text-accent" : ""}`}><SongName t={t} /></div>
+        <div className={`truncate font-semibold ${room ? "text-[16px]" : "text-sm"} ${i === index ? "text-accent" : ""}`}><SongName t={t} /></div>
         {/* Artists come first; "Recommended" gives way when the row is narrow. */}
         <div className="flex text-sm whitespace-nowrap text-muted">
           <span className="min-w-0 truncate"><Badges t={t} /><Artists list={t.artists} /></span>
@@ -7121,8 +7133,50 @@ export function QueuePanel() {
       )}
     </li>
   );
-  const heading = "px-3 pt-5 pb-1.5 text-sm font-bold";
+  const heading = room ? "px-3 pt-7 pb-2 text-lg font-bold tracking-tight" : "px-3 pt-5 pb-1.5 text-sm font-bold";
+  return (
+    <>
+      {/* The songs already played sit above, and the panel opens scrolled past them to Now Playing. */}
+      {!room && played.length > 0 && (
+        <>
+          <h3 className={heading}>Played</h3>
+          <ol className="opacity-60 hover:opacity-100">{played.map(([t, i]) => row(t, i))}</ol>
+        </>
+      )}
+      {!room && <h3 ref={(h) => void (h && !h.dataset.seen && ((h.dataset.seen = "1"), h.parentElement!.scrollTop = h.offsetTop - h.parentElement!.offsetTop - 8))} className={heading}>Now Playing</h3>}
+      {!room && (queue[index] ? <ol>{row(queue[index], index)}</ol> : <p className="px-3 text-sm text-muted">Nothing playing.</p>)}
+      {mine.length > 0 && (
+        <>
+          <h3 className={heading}>Next in Queue</h3>
+          <ol>{mine.map((t, i) => row(t, index + 1 + i))}</ol>
+        </>
+      )}
+      {(next.length > 0 || !auto.length) && <h3 className={`${heading} truncate`}>{title && next.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">Next from: {title}</button> : `Next from: ${title}`) : "Next Up"}</h3>}
+      {/* The next hundred, so a queue of thousands opens at once. */}
+      {next.length ? <ol>{next.slice(0, 100).map((t, i) => row(t, index + 1 + added + i))}</ol> : !auto.length && <p className={`px-3 text-muted ${room ? "" : "text-sm"}`}>{ends}</p>}
+      {next.length > 100 && <p className="px-3 pt-2 text-sm text-muted">{plural(next.length - 100, "more song")}</p>}
+      {auto.length > 0 && next.length <= 100 && (
+        <>
+          <h3 className={`${heading} flex items-baseline gap-2`}>Autoplay<span className="text-xs font-medium text-muted">Similar songs, after your queue</span></h3>
+          <ol>{auto.slice(0, 100 - next.length).map((t, i) => row(t, index + 1 + added + next.length + i))}</ol>
+        </>
+      )}
+      {/* Repeat All: where the list goes round, and the songs it starts over with. */}
+      {repeat === "all" && index > 0 && next.length + auto.length < 100 && (
+        <>
+          <h3 className={`${heading} flex items-center gap-2 text-muted`}><RotateCw size={14} aria-hidden />Playing Again</h3>
+          <ol className="opacity-60 hover:opacity-100">{queue.slice(0, Math.min(index, 100 - next.length - auto.length)).map((t, i) => row(t, i))}</ol>
+        </>
+      )}
+    </>
+  );
+}
+
+export function QueuePanel() {
+  const queue = useStore((s) => s.queue);
+  const index = useStore((s) => s.index);
   const width = useSettings((s) => s.queueWidth);
+
   const [resizing, setResizing] = useState(false);
   const sizing = (on: boolean) => (setResizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
 
@@ -7158,38 +7212,7 @@ export function QueuePanel() {
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto rounded-b-2xl px-2 pb-4">
-        {/* The songs already played sit above, and the panel opens scrolled past them to Now Playing. */}
-        {played.length > 0 && (
-          <>
-            <h3 className={heading}>Played</h3>
-            <ol className="opacity-60 hover:opacity-100">{played.map(([t, i]) => row(t, i))}</ol>
-          </>
-        )}
-        <h3 ref={(h) => void (h && !h.dataset.seen && ((h.dataset.seen = "1"), h.parentElement!.scrollTop = h.offsetTop - h.parentElement!.offsetTop - 8))} className={heading}>Now Playing</h3>
-        {queue[index] ? <ol>{row(queue[index], index)}</ol> : <p className="px-3 text-sm text-muted">Nothing playing.</p>}
-        {mine.length > 0 && (
-          <>
-            <h3 className={heading}>Next in Queue</h3>
-            <ol>{mine.map((t, i) => row(t, index + 1 + i))}</ol>
-          </>
-        )}
-        {(next.length > 0 || !auto.length) && <h3 className={`${heading} truncate`}>{title && next.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">Next from: {title}</button> : `Next from: ${title}`) : "Next Up"}</h3>}
-        {/* The next hundred, so a queue of thousands opens at once. */}
-        {next.length ? <ol>{next.slice(0, 100).map((t, i) => row(t, index + 1 + added + i))}</ol> : !auto.length && <p className="px-3 text-sm text-muted">{ends}</p>}
-        {next.length > 100 && <p className="px-3 pt-2 text-sm text-muted">{plural(next.length - 100, "more song")}</p>}
-        {auto.length > 0 && next.length <= 100 && (
-          <>
-            <h3 className={`${heading} flex items-baseline gap-2`}>Autoplay<span className="text-xs font-medium text-muted">Similar songs, after your queue</span></h3>
-            <ol>{auto.slice(0, 100 - next.length).map((t, i) => row(t, index + 1 + added + next.length + i))}</ol>
-          </>
-        )}
-        {/* Repeat All: where the list goes round, and the songs it starts over with. */}
-        {repeat === "all" && index > 0 && next.length + auto.length < 100 && (
-          <>
-            <h3 className={`${heading} flex items-center gap-2 text-muted`}><RotateCw size={14} aria-hidden />Playing Again</h3>
-            <ol className="opacity-60 hover:opacity-100">{queue.slice(0, Math.min(index, 100 - next.length - auto.length)).map((t, i) => row(t, i))}</ol>
-          </>
-        )}
+        <QueueSongs />
       </div>
     </aside>
   );

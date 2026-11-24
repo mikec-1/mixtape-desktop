@@ -27,8 +27,8 @@ export const FOLLOW = "user-follow-read", HISTORY = "user-read-recently-played";
 export const holds = (x: string, scope = useSpotify.getState().scope) => !scope || scope.split(" ").includes(x);
 
 // lastPlay: the newest play brought over, in ms. at: when this refresh token was handed out. linked: the
-// account it's kept with. paused: your plays stop coming into History (Settings → Linked Accounts). scope: what Spotify allowed.
-type Auth = { refresh?: string; scope?: string; access?: string; expires?: number; name?: string; lastPlay?: number; at?: number; linked?: string; paused?: boolean };
+// account it's kept with. photo and id: your profile picture and username, for Linked Accounts. paused: your plays stop coming into History (Settings → Linked Accounts). scope: what Spotify allowed.
+type Auth = { refresh?: string; scope?: string; access?: string; expires?: number; name?: string; photo?: string; id?: string; lastPlay?: number; at?: number; linked?: string; paused?: boolean };
 export const useSpotify = create<Auth>()(persist(() => ({}), { name: "spotify", storage: createJSONStorage(() => idb) }));
 
 const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -76,7 +76,7 @@ export async function connect(extra: string[] = []) {
     disconnect();
     throw /not be registered|not registered/i.test(e.message) ? new Error("This Spotify account isn’t on Mixtape’s tester list yet. Import a playlist by its link, or your Spotify data download, instead.") : e;
   });
-  useSpotify.setState({ name: me.display_name, lastPlay: Date.now(), at: Date.now() });
+  useSpotify.setState({ ...who(me), lastPlay: Date.now(), at: Date.now() });
   void link().catch(() => {});
 }
 // Web: opened on the click itself (later, the browser blocks it), then pointed at Spotify. Back on our own
@@ -94,6 +94,9 @@ const cameBack = (w: Window, url: string) => new Promise<URLSearchParams>((done,
     if (at || w.closed) clearInterval(look), w.close(), at ? done(new URLSearchParams(at)) : fail(new Error("Signing in didn’t finish"));
   }, 300);
 });
+// Who you're signed in as. whoAmI fills in the picture for a sign-in from before it was kept.
+const who = (me: { display_name?: string; id?: string } & Pics) => ({ name: me.display_name, id: me.id, photo: pic(me) ?? "" });
+export const whoAmI = () => api("/me").then((me) => useSpotify.setState(who(me)));
 // Everywhere: it's taken off your account too.
 export function disconnect() {
   const { linked } = useSpotify.getState();
@@ -111,7 +114,7 @@ async function link() {
   const [row] = await table<{ refresh_token: string; updated_at: string; scope?: string }[]>("spotify_connections?select=refresh_token,updated_at,scope");
   if (row && row.refresh_token !== s.refresh && (!s.refresh || Date.parse(row.updated_at) > (s.at ?? 0))) {
     useSpotify.setState({ refresh: row.refresh_token, scope: row.scope, access: undefined, expires: 0, at: Date.parse(row.updated_at), linked: user });
-    if (!s.refresh) useSpotify.setState({ name: (await api("/me")).display_name });
+    if (!s.refresh) useSpotify.setState(who(await api("/me")));
   } else if (!row && s.linked === user) disconnect();
   else if (s.refresh && row?.refresh_token !== s.refresh) {
     await table("spotify_connections", { method: "POST", headers: { prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id: user, refresh_token: s.refresh, scope: s.scope ?? `${SCOPES} ${FOLLOW} ${HISTORY}`, updated_at: new Date(s.at ?? Date.now()).toISOString() }) });

@@ -20,15 +20,17 @@ async function lastfm(params: Record<string, string>, post = true) {
   const body = signed({ ...params, api_key: KEY });
   const r = post ? await fetch(LASTFM, { method: "POST", body }) : await fetch(`${LASTFM}?${body}`);
   const data = await r.json();
-  if (!r.ok || data.error) throw new Error(data.message || `Last.fm: ${r.status}`);
+  if (!r.ok || data.error) throw Object.assign(new Error(data.message || `Last.fm: ${r.status}`), { code: data.error });
   return data;
 }
 
-// Sign-in: Last.fm's desktop flow. Start opens its page in the browser; finish runs after you allow it there.
+// Sign-in: Last.fm's desktop flow. Start opens its page in the browser; finish is asked every few seconds
+// until you allow it there (false while Last.fm still says the token isn't allowed, error 14).
 export async function lastfmAuthStart() {
   if (!KEY || !SECRET) throw new Error("Last.fm isn't set up in this build");
   // Web: a tab opened on the click itself, or the browser blocks it.
   const tab = inApp ? undefined : window.open("", "_blank");
+  if (!inApp && !tab) throw new Error("Your browser blocked Last.fm’s page. Allow pop-ups for Mixtape, then try again");
   const { token } = await lastfm({ method: "auth.getToken" }, false).catch((e) => (tab?.close(), Promise.reject(e)));
   const url = `https://www.last.fm/api/auth?api_key=${KEY}&token=${token}`;
   if (tab) tab.location.href = url;
@@ -36,9 +38,12 @@ export async function lastfmAuthStart() {
   return token as string;
 }
 export async function lastfmAuthFinish(token: string) {
-  const { session } = await lastfm({ method: "auth.getSession", token }, false);
+  const got = await lastfm({ method: "auth.getSession", token }, false).catch((e) => (e.code === 14 ? null : Promise.reject(e)));
+  if (!got) return false;
+  const { session } = got;
   useSettings.setState({ lastfmSessionKey: session.key, lastfmUsername: session.name });
   notify({ text: `Connected to Last.fm as ${session.name}` });
+  return true;
 }
 export function lastfmSignOut() {
   useSettings.setState({ lastfmSessionKey: "", lastfmUsername: "" });

@@ -423,7 +423,8 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
           <span className="grid min-w-0 flex-1 gap-0.5">
             {/* The playing bars sit on the name's line, so the line under it has the whole width for its song count. */}
             <span className="flex min-w-0 items-center gap-2"><span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}</span>
-            <span className="flex min-w-0 items-center gap-1 text-[12px] text-muted">{l.pinned.includes(i.key) && <PinMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" · ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0· ${x}` : x}</span>)}</span></span>
+            {/* Each part shows whole or not at all, and a count's word ("songs") goes before its number does: "On this Mac · 15". */}
+            <span className="flex min-w-0 items-center gap-1 text-[12px] text-muted">{l.pinned.includes(i.key) && <PinMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" · ").flatMap((x, n) => ((m) => (m ? [`${n ? "\u00a0· " : ""}${m[1]}`, `\u00a0${m[2]}`] : [n ? `\u00a0· ${x}` : x]))(x.match(/^([\d,.]+) (.+)$/))).map((x, k) => <span key={k} className="whitespace-nowrap">{x}</span>)}</span></span>
           </span>
         )}
       </button>

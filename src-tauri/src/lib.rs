@@ -81,33 +81,59 @@ fn can_liquid() -> bool {
     false
 }
 
-// Asks macOS for notifications (Settings → New Release Alerts). The plugin's requestPermission always says yes on
-// desktop, so without this the system only asks at the first alert, and that first one never shows.
+// New Release Alerts on macOS, through the system's notification centre. The plugin's requestPermission always says
+// yes on desktop, so the system only asked at the first alert, which never showed; and once this centre has asked,
+// macOS refuses the plugin's older way of sending. So asking and sending both go through here.
 #[cfg(target_os = "macos")]
-#[link(name = "UserNotifications", kind = "framework")]
-unsafe extern "C" {}
+mod alerts {
+    use objc2::{define_class, msg_send, rc::Retained, runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject}, ClassType};
+    use objc2_foundation::{NSBundle, NSError, NSString};
+    use objc2_user_notifications::*;
+    define_class!(
+        // Shows an alert while Mixtape is in front too, as it does when it isn't.
+        #[unsafe(super(NSObject))]
+        #[name = "MixtapeAlerts"]
+        struct Front;
+        unsafe impl NSObjectProtocol for Front {}
+        unsafe impl UNUserNotificationCenterDelegate for Front {
+            #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
+            fn will_present(&self, _: &UNUserNotificationCenter, _: &UNNotification, done: &block2::DynBlock<dyn Fn(UNNotificationPresentationOptions)>) {
+                done.call((UNNotificationPresentationOptions::Banner | UNNotificationPresentationOptions::List | UNNotificationPresentationOptions::Sound,));
+            }
+        }
+    );
+    // An unbundled dev build has no bundle id, and the centre would crash it.
+    fn center() -> Option<Retained<UNUserNotificationCenter>> {
+        NSBundle::mainBundle().bundleIdentifier()?;
+        let c = UNUserNotificationCenter::currentNotificationCenter();
+        static FRONT: std::sync::Once = std::sync::Once::new();
+        FRONT.call_once(|| { let f: Retained<Front> = unsafe { msg_send![Front::class(), new] }; c.setDelegate(Some(ProtocolObject::from_ref(&*f))); std::mem::forget(f) }); // the centre holds it weakly
+        Some(c)
+    }
+    pub fn ask() -> Option<std::sync::mpsc::Receiver<bool>> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let c = center()?;
+        c.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert | UNAuthorizationOptions::Badge | UNAuthorizationOptions::Sound, &block2::RcBlock::new(move |ok: Bool, _: *mut NSError| { let _ = tx.send(ok.as_bool()); }));
+        Some(rx)
+    }
+    pub fn send(title: &str, body: &str) {
+        let Some(c) = center() else { return };
+        let content = UNMutableNotificationContent::new();
+        content.setTitle(&NSString::from_str(title));
+        content.setBody(&NSString::from_str(body));
+        // Named by what it says, so the same release never shows twice.
+        c.addNotificationRequest_withCompletionHandler(&UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&format!("{title}\n{body}")), &content, None), None);
+    }
+}
 #[tauri::command]
 async fn allow_alerts() -> bool {
     #[cfg(target_os = "macos")]
-    {
-        use objc2::{msg_send, runtime::{AnyClass, AnyObject, Bool}};
-        let (tx, rx) = std::sync::mpsc::channel();
-        let asked = unsafe {
-            // An unbundled dev build has no bundle id, and asking would crash it.
-            let bundle: *mut AnyObject = msg_send![AnyClass::get(c"NSBundle").unwrap(), mainBundle];
-            let id: *mut AnyObject = msg_send![bundle, bundleIdentifier];
-            AnyClass::get(c"UNUserNotificationCenter").filter(|_| !id.is_null()).map(|center| {
-                let done = block2::RcBlock::new(move |ok: Bool, _: *mut AnyObject| { let _ = tx.send(ok.as_bool()); });
-                let center: *mut AnyObject = msg_send![center, currentNotificationCenter];
-                let _: () = msg_send![center, requestAuthorizationWithOptions: 7usize, completionHandler: &*done]; // badge, sound, alert
-            })
-        };
-        if asked.is_none() { return true }
-        return tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(false)).await.unwrap_or(false);
-    }
-    #[cfg(not(target_os = "macos"))]
+    if let Some(rx) = alerts::ask() { return tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(false)).await.unwrap_or(false) }
     true
 }
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn alert(title: String, body: String) { alerts::send(&title, &body) }
 
 #[tauri::command]
 fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, width: f64, back: Option<[f64; 4]>, veil: Option<[f64; 4]>) -> bool {
@@ -400,7 +426,7 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             let _ = webview;
         })
-        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, allow_alerts, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, ytmusic::yt_signin, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
+        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, allow_alerts, #[cfg(target_os = "macos")] alert, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, ytmusic::yt_signin, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
         .setup(|app| {
             // Built here rather than from config alone so downloads (Settings → Export) save to Downloads;
             // WKWebView cancels them without a handler.

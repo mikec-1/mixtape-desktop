@@ -1412,11 +1412,11 @@ export async function watchReleases() {
   useSettings.setState({ releasesSeen: { at: Date.now(), ids: [...(was?.ids ?? []), ...fresh.map((r) => r.id)].slice(-200) } });
   if (was?.ids) for (const r of fresh.slice(0, 3)) void tell(`New from ${r.by}`, r.title, r);
 }
-// Desktop goes through Tauri's notification plugin; the web, the browser's own. Asked only when the alerts are turned on.
+// macOS goes through lib.rs alerts, Windows through Tauri's notification plugin, the web through the browser's own. Asked only when the alerts are turned on.
 // The system asks right away (lib.rs allow_alerts on desktop), so the first alert can show.
 const allowAlerts = async () => (canHaveFiles ? invoke<boolean>("allow_alerts") : "Notification" in window && (await Notification.requestPermission()) === "granted");
 async function tell(title: string, body: string, r: Release) {
-  if (canHaveFiles) return sendNotification({ title, body });
+  if (canHaveFiles) return isMac ? invoke("alert", { title, body }) : sendNotification({ title, body }); // lib.rs alerts: macOS refuses the plugin once the centre has asked
   if (Notification.permission === "granted") new Notification(title, { body, icon: art(r.thumb, 300) }).onclick = () => (focus(), open({ name: "collection", id: r.id }));
 }
 

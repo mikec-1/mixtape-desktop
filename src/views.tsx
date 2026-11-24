@@ -1871,6 +1871,12 @@ function ArtistRow({ a, onOpen }: { a: Track["artists"][number]; onOpen: () => v
   );
 }
 
+// The first artist's small round photo before an album's artist line, as Spotify shows it.
+function ArtistFace({ a }: { a: Track["artists"][number] }) {
+  const { data: p } = useAsync(() => loadArtist(a.id!, a.name).page, [a.id]);
+  return p?.banner ? <img src={art(p.banner, 96)} alt="" className="size-6 shrink-0 rounded-full object-cover" /> : <span className="size-6 shrink-0 rounded-full ring-1 ring-ink/15 ring-inset" />;
+}
+
 export function CollectionPage({ id }: { id: string }) {
   const online = useOnline();
   const kept = useOffline((s) => s.lists[libraryKey("album", id)]?.collection);
@@ -1905,7 +1911,7 @@ export function CollectionPage({ id }: { id: string }) {
       glow={id === "VLLM" ? undefined : data.thumb}
       name={data.title}
       title={<h1 className="rec-title">{data.title}</h1>}
-      who={data.by.length > 0 ? <span className="min-w-0 truncate"><Artists list={data.by} /></span> : yours ? <Owner profile={me ?? { name: "You" }} id={meId} /> : /^(VL)?RDCLAK/.test(id) && <button onClick={() => open({ name: "ytmusic" })} className="flex min-w-0 items-center gap-2 hover:underline"><YTMusicLogo className="size-6" /> <span className="truncate">YouTube Music</span></button>}
+      who={data.by.length > 0 ? <span className="flex min-w-0 items-center gap-2">{data.by[0].id?.startsWith("UC") && <ArtistFace a={data.by[0]} />}<span className="min-w-0 truncate"><Artists list={data.by} /></span></span> : yours ? <Owner profile={me ?? { name: "You" }} id={meId} /> : /^(VL)?RDCLAK/.test(id) && <button onClick={() => open({ name: "ytmusic" })} className="flex min-w-0 items-center gap-2 hover:underline"><YTMusicLogo className="size-6" /> <span className="truncate">YouTube Music</span></button>}
       about={!album && data.about && <Blurb text={data.about} />}
       meta={([data.kind, yours && "YouTube Music", ...data.meta.flatMap((m) => m.split(" • "))].filter(Boolean) as string[]).map((m, i) => <Fragment key={i}>{i > 0 && " · "}{album && /^\d{4}$/.test(m) && data.by.length ? <ReleaseYear year={m} title={data.title} by={data.by} /> : m}</Fragment>)}
       tracks={shown}

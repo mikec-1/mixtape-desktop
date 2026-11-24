@@ -85,7 +85,7 @@ export default function App() {
   const covered = useStore((s) => !!s.sheet || !!s.dialog); // the sheet or a dialog is over the page
   const root = stack[0].name;
   const open = useSettings((s) => s.sidebar);
-  const width = useSettings((s) => Math.max(220, s.sidebarWidth)); // widths saved under the old 180 and 200 minimums grow to 220;
+  const width = useSettings((s) => Math.max(240, s.sidebarWidth)); // widths saved under the old 180, 200 and 220 minimums grow to 240, room for a pinned, downloaded row's song count;
   const queue = useSettings((s) => s.queue);
 
   useEffect(() => {
@@ -300,7 +300,7 @@ let autoFolded = false;
 const narrow = matchMedia("(max-width: 919px)");
 narrow.addEventListener("change", () => (narrow.matches ? useSettings.getState().sidebar && ((autoFolded = true), toggleSidebar(false)) : autoFolded && ((autoFolded = false), toggleSidebar(true))));
 // Dragged narrower than 140 it snaps shut to the rail, like Spotify's.
-const resize = (w: number) => (w < 140 ? toggleSidebar(false) : useSettings.setState({ sidebar: true, sidebarWidth: Math.round(Math.min(360, Math.max(220, w))) }));
+const resize = (w: number) => (w < 140 ? toggleSidebar(false) : useSettings.setState({ sidebar: true, sidebarWidth: Math.round(Math.min(360, Math.max(240, w))) }));
 
 const fold = (part: "library" | "playlists") => useSettings.setState((s) => ({ folded: s.folded?.includes(part) ? s.folded.filter((f) => f !== part) : [...(s.folded ?? []), part] }));
 const twist = (id: string) => useSettings.setState((s) => ({ openFolders: s.openFolders?.includes(id) ? s.openFolders.filter((f) => f !== id) : [...(s.openFolders ?? []), id] }));

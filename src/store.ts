@@ -1225,7 +1225,7 @@ const defaultCountry = () => {
 export const useSettings = create<Settings>()(
   persist(
     (): Settings => ({
-      theme: "system", artworkAccent: true, sidebar: true, sidebarWidth: 220, queue: false, queueWidth: 320,
+      theme: "system", artworkAccent: true, sidebar: true, sidebarWidth: 240, queue: false, queueWidth: 320,
       quality: "high", ahead: 1, browse: true, normalize: true, crossfade: 0, eq: EQ_BANDS.map(() => 0), eqOn: false,
       lyricsPeek: true, lyricsWords: true, lyricsTranslate: false, lyricsRomanise: false, translateTo: "", lyricsStill: false, lyricsDrift: true, lyricsGenius: true,
       libraryView: "grid", librarySort: "recents", likedSort: "custom", localSort: "custom", trackCols: TRACK_COLS,

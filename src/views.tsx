@@ -3646,13 +3646,15 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
             <div className="mt-8 w-full">
               {track ? (
                 <>
-                  {/* The song's menu and its saved check (or the plus that saves it) sit apart from the artist: flanking the song when it stands alone, as in Apple Music, and at its right beside the lyrics or Up Next. */}
+                  {/* The song's menu and its saved check (or the plus that saves it) sit apart from the artist, together at its right, so they glide as one
+                      between layouts. Alone in the middle, a blank as wide as them on the left keeps the song centred. */}
                   <div className="flex items-center gap-2">
+                    {stage && <div aria-hidden className="w-[72px] shrink-0" />}
                     <div className={`min-w-0 flex-1 ${stage ? "text-center" : ""}`}>
                       <h1 key={track.id} className={`np-title w-fit ${stage ? "mx-auto" : ""} [view-transition-name:np-title] leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(36px,4.4vw,64px)]" : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t [text-align:inherit]"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
                       <div className={`mt-3 w-fit max-w-full truncate text-xl text-white/75 [view-transition-name:np-artist] ${stage ? "mx-auto" : ""}`}><Artists list={track.artists} /></div>
                     </div>
-                    <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className={`press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:text-ink ${stage ? "order-first" : ""}`}><Ellipsis size={22} /></button>
+                    <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className={`press grid size-8 shrink-0 place-items-center rounded-full text-muted [view-transition-name:np-more] hover:text-ink`}><Ellipsis size={22} /></button>
                     <div className="scale-125 [view-transition-name:np-like]"><LikeButton track={track} /></div>
                   </div>
                   <div data-awake className={`mt-7 [view-transition-name:np-controls] ${rest}`}>{controls}</div>
@@ -3795,8 +3797,9 @@ function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }
   return (
     <>
       {(genius.about || genius.notes.some(Boolean)) && (
-        <button onClick={() => useSettings.setState({ lyricsGenius: !meanings })} aria-pressed={meanings} title="What the song is about, and what its lines mean, from Genius" className={`press flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${meanings ? "bg-white text-black" : "bg-white/15 hover:bg-white/25"}`}>
-          <Quote size={14} /> Genius
+        // Its chip is the lines' own bubble: Genius-yellow while they show, grey while they're hidden.
+        <button onClick={() => useSettings.setState({ lyricsGenius: !meanings })} aria-pressed={meanings} title="Meanings from Genius: what the song is about, and the lines people explained" className={`press flex h-8 items-center gap-2 rounded-full bg-white/15 pr-3 pl-2 text-sm font-semibold transition-colors hover:bg-white/25 ${meanings ? "" : "text-white/60"}`}>
+          <span className="spark-chip"><Quote aria-hidden /></span> Meanings
         </button>
       )}
       {/* Settings → Lyrics → Word by Word, here too, as two labelled halves: Words lights each word, Lines whole lines. */}

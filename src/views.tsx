@@ -3,10 +3,11 @@ import { inApp, onBroadcast } from "./http";
 import { createPortal, flushSync } from "react-dom";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
+import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { bars, eqBars, Mark } from "./mark";
 import qrcode from "qrcode-generator";
 export { Mark };
-import { type LucideIcon, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -1395,6 +1396,27 @@ function releasesFor(t: Taste) {
     return out;
   });
   return radar;
+}
+
+// Old Mixtape's release alerts (InviteNotifier.checkNewReleases): at most every 20 hours, records out in the last
+// seven days by artists you follow. The first check on this computer only learns what's out; each one sends three at most.
+// ponytail: releasesFor looks at the first 12 you follow; page through the rest if people follow more.
+export async function watchReleases() {
+  const { releaseAlerts, releasesSeen: was } = useSettings.getState(), follow = new Set(useLibrary.getState().followed.map((a) => fold(a.name)));
+  if (!releaseAlerts || !follow.size || !navigator.onLine || Date.now() - (was?.at ?? 0) < 20 * 36e5) return;
+  useSettings.setState({ releasesSeen: { ...was, at: Date.now() } });
+  radar = undefined;
+  const week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), out = (await releasesFor(await readTaste())).filter((r) => r.out >= week && follow.has(fold(r.by)));
+  if (!out.length) return; // offline or nothing out: the next check still only learns if this was the first
+  const fresh = out.filter((r) => !was?.ids?.includes(r.id));
+  useSettings.setState({ releasesSeen: { at: Date.now(), ids: [...(was?.ids ?? []), ...fresh.map((r) => r.id)].slice(-200) } });
+  if (was?.ids) for (const r of fresh.slice(0, 3)) void tell(`New from ${r.by}`, r.title, r);
+}
+// Desktop goes through Tauri's notification plugin; the web, the browser's own. Asked only when the alerts are turned on.
+const allowAlerts = async () => (canHaveFiles ? (await isPermissionGranted()) || (await requestPermission()) === "granted" : "Notification" in window && (await Notification.requestPermission()) === "granted");
+async function tell(title: string, body: string, r: Release) {
+  if (canHaveFiles) return sendNotification({ title, body });
+  if (Notification.permission === "granted") new Notification(title, { body, icon: art(r.thumb, 300) }).onclick = () => (focus(), open({ name: "collection", id: r.id }));
 }
 
 // Old Mixtape's "New release from": the newest record by an artist you play, bigger than a card, with its day.
@@ -6251,7 +6273,7 @@ function Slide({ icon: Icon, label, value, min, max, show, onChange }: { icon: L
 const SPEEDS = ["0.5", "0.75", "1", "1.25", "1.5", "1.75", "2"];
 
 function Playback() {
-  const { crossfade, autoplay, resumeQueue, pauseOnDevice, dropQueued, speed, explicit } = useSettings();
+  const { crossfade, autoplay, resumeQueue, pauseOnDevice, dropQueued, speed, explicit, releaseAlerts } = useSettings();
   const set = useSettings.setState;
   return (
     <>
@@ -6268,6 +6290,9 @@ function Playback() {
         <Choose icon={ShieldCheck} label="Explicit Songs" value={explicit} options={[["play", "Play"], ["clean", "Prefer Clean"], ["skip", "Skip"]] as const} onPick={(explicit) => set({ explicit })} />
       </Group>
       <Group title="Devices">
+      <Group title="New Releases" footer="Checked about once a day, with three alerts at most. The first check only notes what’s already out.">
+        <Toggle icon={Bell} label="New Release Alerts" detail="A notification when an artist you follow puts out something new" on={releaseAlerts} onChange={(on) => void (on ? allowAlerts() : Promise.resolve(true)).then((ok) => (ok ? (set({ releaseAlerts: on }), on && void watchReleases()) : notify({ text: `Notifications are off for Mixtape. Turn them on in your ${canHaveFiles ? "system" : "browser’s"} settings.` })))} />
+      </Group>
         <Toggle icon={Headphones} label="Pause When Headphones Disconnect" detail="Pauses when an audio device is plugged in or out" on={pauseOnDevice} onChange={(pauseOnDevice) => set({ pauseOnDevice })} />
       </Group>
       <Group title="Speed" footer="Faster or slower, at the same pitch. The player bar shows the speed beside the time.">

@@ -28,6 +28,7 @@
     "core:menu:default",
     "autostart:default",
     "updater:default",
+    "notification:default",
     "process:allow-restart",
     {
       "identifier": "http:default",

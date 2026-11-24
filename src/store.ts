@@ -1216,6 +1216,7 @@ type Settings = {
   speed: number; // Settings → Playback, 0.5× to 2×
   vinyl: boolean; // the player bar's Speed panel: faster sounds higher, like a record
   explicit: "play" | "clean" | "skip"; // Settings → Playback: skip passes explicit songs over like hidden ones (skipped)
+  releaseAlerts: boolean; releasesSeen?: { at: number; ids?: string[] }; // Settings → Playback: new-release alerts (views.tsx watchReleases)
 };
 export type LyricsSource = "apple" | "lrclib" | "netease";
 const defaultCountry = () => {
@@ -1237,7 +1238,7 @@ export const useSettings = create<Settings>()(
       autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
-      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, speed: 1, vinyl: false, explicit: "play",
+      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, speed: 1, vinyl: false, explicit: "play", releaseAlerts: false,
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
     // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off.

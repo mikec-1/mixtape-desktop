@@ -579,9 +579,9 @@ async function mint(event: string, payload: object): Promise<Minted> {
   const unlisten = await listen<Partial<Minted> & { error?: string }>(reply, (e) => done(e.payload));
   try {
     // The hidden window may still be loading right after launch; resend until it answers.
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < R.poTries; i++) {
       await emitTo("potoken", event, { ...payload, reply });
-      const r = await Promise.race([result, new Promise<undefined>((ok) => setTimeout(ok, 2000))]);
+      const r = await Promise.race([result, new Promise<undefined>((ok) => setTimeout(ok, R.poWait))]);
       if (r?.token) return r as Minted;
       if (r) throw new Error(`PO token: ${r.error}`);
     }
@@ -591,13 +591,34 @@ async function mint(event: string, payload: object): Promise<Minted> {
   }
 }
 
+// The values YouTube changes under us, as built in. mixtaped.tech/resolver.json (the worker's RESOLVER variable in
+// Cloudflare) overrides any of them without a release: fetched at start (startup.ts tune), used at once and kept for
+// the next launch. signedIn: try your own account's stream first (signed-in TV streams 403 for now, and each try cost
+// ~5 s). personal and heard: the radio fallbacks. chunk: bytes per range request; tries and wait: its retries.
+const BUILT = { tv: "7.20260311.12.00", remix: "1.20260311.01.00", signedIn: false, personal: true, heard: true, chunk: 1 << 20, tries: 2, wait: 500, poTries: 15, poWait: 2000 };
+const R = { ...BUILT };
+// Only known keys of the right type, so a typo in the JSON can't break playback.
+const take = (j: unknown) => j && typeof j === "object" && Object.assign(R, Object.fromEntries(Object.entries(j).filter(([k, v]) => typeof v === typeof BUILT[k as keyof typeof BUILT])));
+try { take(JSON.parse(localStorage.resolver ?? "{}")); } catch {}
+export const tune = () => globalThis.fetch("https://mixtaped.tech/resolver.json", { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : undefined)).then((j) => j && (localStorage.resolver = JSON.stringify(j), Object.assign(R, BUILT), take(j))).catch(() => {});
+
+// How many of the last 20 songs failed to resolve (no ids or names kept). Half of them failing, with you online,
+// tells Sentry once a launch (only with crash reports on), so a YouTube change shows before anyone writes in.
+const lately: boolean[] = [];
+let told = false;
+const tally = (ok: boolean) => {
+  if (!navigator.onLine) return;
+  lately.push(ok), lately.length > 20 && lately.shift();
+  const bad = lately.filter((x) => !x).length;
+  if (!told && lately.length >= 6 && bad * 2 >= lately.length) told = true, void import("./crash").then((c) => c.spike(bad, lately.length));
+};
+
 // high: the best stream this WebView can play (Opus ~160 kbps where WebM works, else AAC 128); low: AAC ~48 kbps.
 export type Quality = "high" | "low";
-// ponytail: starts refused, since signed-in TV streams still 403 and trying one cost every launch ~5 s; set false to try again.
-let refused = true;
+let refused = false;
 async function stream(id: string, quality: Quality) {
   // One refusal and the rest of this launch plays anonymously straight away, so no song waits on a stream that won't come.
-  if (ytOn("play") && !refused) try { return await myStream(id, quality); } catch (e) { refused = true; if (import.meta.env.DEV) console.warn(`Signed-in stream failed, playing anonymously from now on: ${e}`); }
+  if (ytOn("play") && R.signedIn && !refused) try { return await myStream(id, quality); } catch (e) { refused = true; if (import.meta.env.DEV) console.warn(`Signed-in stream failed, playing anonymously from now on: ${e}`); }
   const y = await yt;
   const [info, pot] = await Promise.all([y.getBasicInfo(id, { client: "YTMUSIC" }), poToken(id)]);
   // YouTube's own reason ("Sign in to confirm your age"), which store.ts load turns into a sign-in ask.
@@ -612,24 +633,23 @@ async function stream(id: string, quality: Quality) {
   return { url: url.toString(), mime: format.mime_type, size: format.content_length, duration: info.basic_info.duration, loudness };
 }
 
-const CHUNK = 1 << 20; // googlevideo 403s ranges much bigger than ~1 MB
-
 // Fire all 1 MB range requests in parallel; playback starts as soon as the first one lands.
 export async function fetchAudio(id: string, quality: Quality = "high") {
   if (!inApp) return webAudio(id);
-  const s = await stream(id, quality);
+  const s = await stream(id, quality).then((x) => (tally(true), x), (e) => (tally(false), Promise.reject(e)));
   if ("chunks" in s) return s;
   const { url, mime, size, duration, loudness } = s;
   const chunks: Promise<ArrayBuffer>[] = [];
-  for (let start = 0; start < size; start += CHUNK) {
+  // googlevideo 403s ranges much bigger than ~1 MB.
+  for (let start = 0, CHUNK = R.chunk; start < size; start += CHUNK) {
     const range = `bytes=${start}-${Math.min(start + CHUNK, size) - 1}`;
     // A long song is dozens of requests at once and googlevideo drops the odd one, so each gets three tries
     // before the song counts as unavailable (it was playing its start and then stopping).
     const get = (n: number): Promise<ArrayBuffer> => ytFetch(url, { headers: { range } }).then((r) => {
       if (!r.ok) throw new Error(`Stream request failed: ${r.status}`);
       return r.arrayBuffer();
-    }).catch((e) => (n ? new Promise((ok) => setTimeout(ok, 500)).then(() => get(n - 1)) : Promise.reject(e)));
-    const chunk = get(2);
+    }).catch((e) => (n ? new Promise((ok) => setTimeout(ok, R.wait)).then(() => get(n - 1)) : Promise.reject(e)));
+    const chunk = get(R.tries);
     chunk.catch(() => {}); // surfaced when awaited in playAudio; silences abandoned tracks
     chunks.push(chunk);
   }
@@ -646,11 +666,11 @@ export const stripVersion = (t: string) => t.replace(VERSION, " ").replace(/\s*[
 // A video with no released songs around it (a small channel's upload) gets the radio of the song YouTube heard in it,
 // or failing that its mix as it is, videos and all.
 export async function radio(id: string): Promise<Track[]> {
-  if (ytOn("personal")) { const mine = await myRadio(id).catch((e) => (console.warn("Your own radio didn't load:", String(e)), [])); if (mine.length > 1) return mine; }
+  if (ytOn("personal") && R.personal) { const mine = await myRadio(id).catch((e) => (console.warn("Your own radio didn't load:", String(e)), [])); if (mine.length > 1) return mine; }
   const panel = await (await yt).music.getUpNext(id, true);
   const all = panel.contents.map((v) => (v.is(YTNodes.PlaylistPanelVideoWrapper) ? v.primary : v)).filter((v): v is YTNodes.PlaylistPanelVideo => !!v?.is(YTNodes.PlaylistPanelVideo));
   const songs = all.filter((v) => v.video_id === id || (v.album && stripVersion(v.title.toString()) === v.title.toString().replace(/\s+/g, " ").trim()));
-  if (songs.length <= 1) { const h = await heardIn(id).catch(() => undefined); if (h?.id && h.id !== id) return [...songs.map(track), ...(await radio(h.id))]; }
+  if (songs.length <= 1 && R.heard) { const h = await heardIn(id).catch(() => undefined); if (h?.id && h.id !== id) return [...songs.map(track), ...(await radio(h.id))]; }
   return (songs.length > 1 ? songs : all).map(track);
 }
 // Connected: the radio YouTube makes for you, from your account's automix, songs and videos as it gives them.
@@ -946,9 +966,8 @@ async function bearer(a: Auth) {
 // YouTube takes a TV sign-in's token only from its TV app (every other app answers 400), so a connected
 // library is read off the TV app's pages: tiles, 15 to a page.
 const asMe = fetchAs("https://music.youtube.com");
-const TV = "7.20260311.12.00";
 async function tv(body: object, path = "browse") {
-  const r = await asMe(`https://music.youtube.com/youtubei/v1/${path}?prettyPrint=false`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}` }, body: JSON.stringify({ ...body, context: { client: { clientName: "TVHTML5", clientVersion: TV, hl: "en" }, user: {} } }) });
+  const r = await asMe(`https://music.youtube.com/youtubei/v1/${path}?prettyPrint=false`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}` }, body: JSON.stringify({ ...body, context: { client: { clientName: "TVHTML5", clientVersion: R.tv, hl: "en" }, user: {} } }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error?.message ?? `YouTube answered ${r.status}`);
   return j;
@@ -1034,7 +1053,7 @@ async function sabr(id: string, j: any, url: string, tvs: TvSession, formats: Mi
   const pot = base64ToU8(tvs.token);
   const s = new SabrStream({ videoId: id, fetchFunction: tvFetch, serverAbrStreamingUrl: url, videoPlaybackUstreamerConfig: j.playerConfig?.mediaCommonConfig?.mediaUstreamerRequestConfig?.videoPlaybackUstreamerConfig, clientInfo: { clientName: 7, clientVersion: tvs.version }, poToken: tvs.token, callbacks: { onMintPoToken: async () => pot }, formats: formats.map((f) => buildSabrFormat(f as any)) });
   const { audioStream } = s.start({ audioFormat: (fs) => fs.find((f) => f.itag === itag), enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY, isPostLiveDvr: false, maxRetries: 1, stallDetectionMs: 8000 });
-  const n = Math.max(1, Math.ceil(size / CHUNK)), ends: ((b: ArrayBuffer) => void)[] = [], fails: ((e: unknown) => void)[] = [];
+  const n = Math.max(1, Math.ceil(size / R.chunk)), ends: ((b: ArrayBuffer) => void)[] = [], fails: ((e: unknown) => void)[] = [];
   const chunks = Array.from({ length: n }, (_, i) => new Promise<ArrayBuffer>((ok, no) => ((ends[i] = ok), (fails[i] = no))));
   chunks.forEach((c) => c.catch(() => {}));
   void (async () => {
@@ -1046,7 +1065,7 @@ async function sabr(id: string, j: any, url: string, tvs: TvSession, formats: Mi
         if (done) break;
         const next = new Uint8Array(buf.length + value.byteLength);
         next.set(buf), next.set(new Uint8Array(value.buffer, value.byteOffset, value.byteLength), buf.length), (buf = next);
-        while (i < n - 1 && buf.length >= CHUNK) ends[i++](buf.slice(0, CHUNK).buffer), (buf = buf.slice(CHUNK));
+        while (i < n - 1 && buf.length >= R.chunk) ends[i++](buf.slice(0, R.chunk).buffer), (buf = buf.slice(R.chunk));
       }
       ends[i++](buf.slice().buffer);
       while (i < n) ends[i++](new ArrayBuffer(0)); // ponytail: SABR came out short of the file's size; empty pieces close it out
@@ -1067,7 +1086,7 @@ export async function ytPlayed(id: string) {
   const send = async (url: string | undefined, extra: Record<string, string>) => {
     if (!url) return;
     const u = new URL(url);
-    for (const [k, v] of Object.entries({ ver: "2", c: "WEB_REMIX", cver: "1.20260311.01.00", cpn, ...extra })) u.searchParams.set(k, v);
+    for (const [k, v] of Object.entries({ ver: "2", c: "WEB_REMIX", cver: R.remix, cpn, ...extra })) u.searchParams.set(k, v);
     const r = await asMe(u.toString(), { headers: { authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}` } });
     if (!r.ok) throw new Error(`YouTube answered ${r.status}`);
     if (import.meta.env.DEV) console.warn(`Play sent to YouTube: ${id}, ${r.status}, ${u.pathname}, c=${u.searchParams.get("c")}`);

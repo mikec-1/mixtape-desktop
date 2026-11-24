@@ -23,6 +23,9 @@ if (!import.meta.env.DEV) {
   void import("./update").then((u) => u.sayUpdated());
 }
 
+// The resolver's values from mixtaped.tech, for this launch and the next (yt.ts tune).
+void import("./yt").then((y) => y.tune());
+
 const show = () => void win.show().then(() => win.setFocus());
 const isMac = /Mac/.test(navigator.userAgent);
 

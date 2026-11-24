@@ -26,6 +26,8 @@ export const start = () => (sentry ??= import("@sentry/react").then((S) => (S.in
   integrations: [S.feedbackIntegration({ autoInject: false, colorScheme: "system", showBranding: false, isEmailRequired: false })],
 }), S)));
 export const send = (e: unknown) => void start().then((S) => S.captureException(e));
+// Songs failing to resolve (yt.ts tally): a breadcrumb and one warning a launch, counts only.
+export const spike = (bad: number, of: number) => on() && void start().then((S) => (S.addBreadcrumb({ category: "resolver", level: "warning", message: `${bad} of the last ${of} songs failed to resolve` }), S.captureMessage("Songs are failing to resolve", "warning")));
 
 // Turning reports on (or answering the ask) sends the crash that prompted it.
 export const turnOn = (e?: unknown) => (useSettings.setState({ crashReports: true }), e === undefined ? void start() : send(e));

@@ -1,10 +1,10 @@
 // Link previews (iMessage, WhatsApp, Discord…): they don't run the app, so a shared playlist's or profile's
 // page gets its name, a line about it and its picture as tags here, from the same public rpcs the app uses.
-// Runs only on /p/*, /@* and /connect/* (wrangler.jsonc), which are the app's page (it opens what the path is for); everything
+// Runs only on /p/*, /@*, /connect/* and /resolver.json (wrangler.jsonc), which are the app's page (it opens what the path is for); everything
 // else is the plain web build, served as it is.
 import { fromCode } from "../src/short";
 
-type Env = { VITE_SUPABASE_URL?: string; VITE_SUPABASE_ANON_KEY?: string; ASSETS: { fetch: (r: Request) => Promise<Response> } };
+type Env = { VITE_SUPABASE_URL?: string; VITE_SUPABASE_ANON_KEY?: string; RESOLVER?: string; ASSETS: { fetch: (r: Request) => Promise<Response> } };
 type Track = { title?: string; thumb?: string };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
@@ -35,6 +35,9 @@ async function describe(path: string, env: Env) {
 }
 
 export default { async fetch(request: Request, env: Env) {
+  // The desktop app's resolver values (yt.ts tune): the RESOLVER variable in Cloudflare, a JSON object of just the
+  // values to change ({"signedIn": true}), live as soon as it's saved there. Unset, the app keeps its built-in ones.
+  if (new URL(request.url).pathname === "/resolver.json") return new Response(env.RESOLVER || "{}", { headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "max-age=60" } });
   // /connect/<code>: the YouTube Music connect sheet's QR. Tells the sheet a phone opened it (a Realtime broadcast it
   // listens for on qr:<code>), then goes on to Google's page for the code.
   const yt = /^\/connect\/([A-Z0-9-]{4,20})$/i.exec(new URL(request.url).pathname)?.[1];

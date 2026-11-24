@@ -7112,6 +7112,9 @@ function QueueSongs({ room }: { room?: boolean }) {
   // Songs from a CSV come without covers; the next few are looked up like a list's on screen.
   useEffect(() => coversFor(queue.slice(index, index + 30), true), [queue, index]);
   const cut = isRadio ? -1 : rest.findIndex((t) => t.auto), next = cut < 0 ? rest : rest.slice(0, cut), auto = cut < 0 ? [] : rest.slice(cut); // what Autoplay added goes under its own heading, as in Spotify
+  // Now Playing's room gives the next song a card of its own, tinted with its cover, and the lists carry on after it.
+  const lead = room ? queue[index + 1] : undefined, { data: hue } = useAsync(() => { const src = lead && art(lead.thumb, 120); return src ? hueOf(src) : undefined; }, [lead?.thumb]);
+  const [m, n, a] = !lead ? [mine, next, auto] : added ? [mine.slice(1), next, auto] : next.length ? [mine, next.slice(1), auto] : [mine, next, auto.slice(1)];
 
   const row = (t: Track, i: number) => (
     <li
@@ -7168,20 +7171,45 @@ function QueueSongs({ room }: { room?: boolean }) {
       )}
       {!room && <h3 ref={(h) => void (h && !h.dataset.seen && ((h.dataset.seen = "1"), h.parentElement!.scrollTop = h.offsetTop - h.parentElement!.offsetTop - 8))} className={heading}>Now Playing</h3>}
       {!room && (queue[index] ? <ol>{row(queue[index], index)}</ol> : <p className="px-3 text-sm text-muted">Nothing playing.</p>)}
-      {mine.length > 0 && (
+      {lead && (
+        <div onContextMenu={(e) => (e.preventDefault(), trackMenu(lead, { queue: index + 1 }))} style={hue ? { backgroundImage: `linear-gradient(110deg, color-mix(in oklab, ${hue} 75%, transparent), transparent 90%)` } : undefined} className="group relative mt-6 flex items-center gap-5 rounded-[24px] bg-white/10 p-3 pr-5 transition-colors duration-150 hover:bg-white/15">
+          <button onClick={() => jump(index + 1)} aria-label={`Play ${lead.title}`} className="hit" />
+          <div className="pointer-events-none relative shrink-0 rounded-xl">
+            <img src={art(lead.thumb, 240)} alt="" className="size-24 rounded-xl bg-disc object-cover shadow-[0_14px_28px_-14px_rgb(0_0_0/0.7)]" />
+            <CoverPlay />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-bold tracking-[0.08em] text-white/70 uppercase">Next</div>
+            <div className="mt-1 truncate text-[clamp(20px,1.8vw,26px)] leading-tight font-extrabold tracking-[-0.025em]"><SongName t={lead} /></div>
+            <div className="mt-0.5 truncate text-[15px] text-muted"><Badges t={lead} /><Artists list={lead.artists} /></div>
+          </div>
+        </div>
+      )}
+      {m.length > 0 && (
         <>
           <h3 className={heading}>Next in Queue</h3>
-          <ol>{mine.map((t, i) => row(t, index + 1 + i))}</ol>
+          <ol>{m.map((t, i) => row(t, index + 1 + mine.length - m.length + i))}</ol>
         </>
       )}
-      {(next.length > 0 || !auto.length) && <h3 className={`${heading} truncate`}>{title && next.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">Next from: {title}</button> : `Next from: ${title}`) : "Next Up"}</h3>}
+      {(n.length > 0 || (!a.length && !lead)) && <h3 className={`${heading} truncate`}>{title && n.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">Next from: {title}</button> : `Next from: ${title}`) : "Next Up"}</h3>}
       {/* The next hundred, so a queue of thousands opens at once. */}
-      {next.length ? <ol>{next.slice(0, 100).map((t, i) => row(t, index + 1 + added + i))}</ol> : !auto.length && <p className={`px-3 text-muted ${room ? "" : "text-sm"}`}>{ends}</p>}
+      {n.length ? <ol>{n.slice(0, 100).map((t, i) => row(t, index + 1 + added + next.length - n.length + i))}</ol> : !a.length && !room && <p className={`px-3 text-muted ${room ? "" : "text-sm"}`}>{ends}</p>}
       {next.length > 100 && <p className="px-3 pt-2 text-sm text-muted">{plural(next.length - 100, "more song")}</p>}
-      {auto.length > 0 && next.length <= 100 && (
+      {/* In the room, Autoplay is a card with its switch, saying what happens when the queue ends. */}
+      {room && repeat === "off" && !isRadio && (
+        <div className="mt-8 flex items-center gap-4 rounded-2xl bg-white/10 px-4 py-3.5">
+          <Endless size={20} aria-hidden className="shrink-0 text-white/80" />
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">Keep playing similar songs</div>
+            <div className="truncate text-sm text-muted">{a.length ? "Similar songs, after your queue" : ends}</div>
+          </div>
+          <Switch label="Autoplay" on={autoplay} onChange={(autoplay) => useSettings.setState({ autoplay })} />
+        </div>
+      )}
+      {a.length > 0 && next.length <= 100 && (
         <>
-          <h3 className={`${heading} flex items-baseline gap-2`}>Autoplay<span className="text-xs font-medium text-muted">Similar songs, after your queue</span></h3>
-          <ol>{auto.slice(0, 100 - next.length).map((t, i) => row(t, index + 1 + added + next.length + i))}</ol>
+          {!room && <h3 className={`${heading} flex items-baseline gap-2`}>Autoplay<span className="text-xs font-medium text-muted">Similar songs, after your queue</span></h3>}
+          <ol className={room ? "mt-2" : ""}>{a.slice(0, 100 - next.length).map((t, i) => row(t, index + 1 + added + next.length + auto.length - a.length + i))}</ol>
         </>
       )}
       {/* Repeat All: where the list goes round, and the songs it starts over with. */}

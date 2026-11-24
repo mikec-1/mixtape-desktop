@@ -3583,13 +3583,18 @@ export function NowPlaying() {
   }, [open]);
 
   // Full-screen lyrics: the controls and the pointer fade out once it rests for a moment, and any move or key brings them back.
-  // Resting on the controls (or a key pressed in them) keeps them up.
+  // Resting on the controls keeps them up. Only the pointer really moving wakes them (or a click, or Tab to reach them): coming back to
+  // the window sends a move from where the pointer already was, and play/pause keys or scrolling the words leave them resting.
   const [idle, setIdle] = useState(false);
   useEffect(() => {
     if (!open || !big) return setIdle(false);
-    let t = 0;
-    const wake = (e?: Event) => (setIdle(false), clearTimeout(t), !(e?.target as Element | null)?.closest?.("[data-awake]") && (t = window.setTimeout(() => setIdle(true), 2500)));
-    const kinds = ["pointermove", "pointerdown", "keydown", "wheel"];
+    let t = 0, x = NaN, y = NaN;
+    const wake = (e?: Event) => {
+      if (e instanceof PointerEvent && e.type === "pointermove") { const still = (e.screenX === x && e.screenY === y) || Number.isNaN(x); (x = e.screenX), (y = e.screenY); if (still) return; }
+      if (e instanceof KeyboardEvent && e.key !== "Tab") return;
+      setIdle(false), clearTimeout(t), !(e?.target as Element | null)?.closest?.("[data-awake]") && (t = window.setTimeout(() => setIdle(true), 2500));
+    };
+    const kinds = ["pointermove", "pointerdown", "keydown"];
     wake(), kinds.forEach((k) => addEventListener(k, wake));
     return () => (clearTimeout(t), kinds.forEach((k) => removeEventListener(k, wake)));
   }, [open, big]);
@@ -3807,7 +3812,7 @@ function makeCard(t: Track) {
 }
 
 const SIZES = {
-  big: { ol: "max-w-6xl text-[clamp(34px,4.4vw,72px)] leading-[1.04] font-extrabold tracking-[-0.03em]", note: "text-[clamp(28px,3.2vw,44px)] tracking-tight", bar: "h-10", pad: "px-[max(4rem,7vw)]", top: "pt-[14vh]", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_18%,black_68%,transparent)]" },
+  big: { ol: "max-w-6xl text-[clamp(34px,4.4vw,72px)] leading-[1.04] font-extrabold tracking-[-0.03em]", note: "text-[clamp(28px,3.2vw,44px)] tracking-tight", bar: "h-10", pad: "px-[max(4rem,calc((100%-64rem)/2))]", top: "pt-[14vh]", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_18%,black_68%,transparent)]" },
   panel: { ol: "text-[clamp(22px,2.1vw,32px)] leading-tight font-bold tracking-tight", note: "text-2xl", bar: "h-7", pad: "", top: "pt-6", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_5%,black_75%,transparent)]" },
 };
 const LEAD = 0.35; // the view moves this early (s), so it lands as the line starts (am-lyrics' look-ahead)

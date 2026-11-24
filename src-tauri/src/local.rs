@@ -61,6 +61,31 @@ pub fn allow_music<R: Runtime>(app: AppHandle<R>, folders: Vec<String>) -> Resul
     Ok(())
 }
 
+/// The files Spotify plays from this computer (its Local Files): each account's local-files.bnk names every
+/// file's path, length first, as protobuf does (one byte, or two from 128). The ones still there.
+#[tauri::command]
+pub fn spotify_files<R: Runtime>(app: AppHandle<R>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let Ok(base) = app.path().config_dir() else { return out };
+    for dir in ["Spotify", "spotify"] {
+        let Ok(users) = fs::read_dir(base.join(dir).join("Users")) else { continue };
+        for u in users.flatten() {
+            let Ok(b) = fs::read(u.path().join("local-files.bnk")) else { continue };
+            for i in 2..b.len() {
+                let lens = [Some(b[i - 1] as usize).filter(|&n| n < 128), (b[i - 2] >= 128).then(|| (b[i - 2] & 127) as usize | (b[i - 1] as usize) << 7)];
+                for n in lens.into_iter().flatten() {
+                    let Some(s) = b.get(i..i + n).and_then(|s| std::str::from_utf8(s).ok()) else { continue };
+                    let p = Path::new(s);
+                    if p.is_absolute() && is_audio(p) && !out.iter().any(|o| o == s) && p.is_file() {
+                        out.push(s.to_string());
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// A song file's own lyrics: what's embedded in its tags, and a .lrc file with the same name beside it.
 #[derive(Serialize, Debug, Default)]
 pub struct LocalLyrics {

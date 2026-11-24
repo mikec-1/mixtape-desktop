@@ -6,7 +6,7 @@ import { addPlays, addToPlaylist, begin, likeAll, patchAll, useImports, likedAs,
 import { covers, length, playlist as dzPlaylist, profile as dzProfile } from "./deezer";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
-export type CsvTrack = { title: string; artist: string; album?: string; secs?: number; isrc?: string; id?: string; thumb?: string; explicit?: boolean };
+export type CsvTrack = { title: string; artist: string; album?: string; secs?: number; isrc?: string; id?: string; thumb?: string; explicit?: boolean; local?: boolean };
 export const rowOf = (t: Track): CsvTrack => ({ title: t.title, artist: t.artists.map((a) => a.name).join(", "), album: t.album, secs: parseSecs(t.duration), isrc: t.isrc });
 // A Spotify track id from a URI, a link or on its own (22 letters and digits).
 const spotifyId = (s?: string) => s?.trim().match(/(?:^|[:/])([A-Za-z0-9]{22})$/)?.[1];
@@ -329,12 +329,12 @@ async function spQuery(op: string, hash: string, variables: object) {
   return j.data;
 }
 // Songs, plus what else people put in playlists: a song uploaded as a podcast episode (its podcast's name as the
-// artist) and their own files (artist from the tags, else from "Artist - Title"; with neither it's left out).
+// artist) and their own files (artist from the tags, else from "Artist - Title"), which play the same file here (local.ts linkFiles).
 // Removed episodes come as empty RestrictedContent, which Spotify hides too.
 const spRow = (t: any): CsvTrack | undefined => {
   if (t?.__typename === "Episode" && t.name) return { title: t.name, artist: t.podcastV2?.data?.name ?? "", secs: Math.round((t.episodeDuration?.totalMilliseconds ?? 0) / 1000) || undefined, id: `sp:${String(t.uri).split(":").pop()}`, thumb: big(t.coverArt?.sources) };
-  const [, by, named] = t?.__typename === "LocalTrack" ? (t.artistName ? [, t.artistName, t.name] : (t.name?.match(/^(.+?) - (.+)$/) ?? [])) : [];
-  if (by) return { title: named, artist: by, ...(t.albumName && { album: t.albumName }), secs: Math.round((t.localTrackDuration?.totalMilliseconds ?? 0) / 1000) || undefined };
+  const [, by, named] = t?.__typename === "LocalTrack" ? (t.artistName ? [, t.artistName, t.name] : (t.name?.match(/^(.+?) - (.+)$/) ?? [, "", t.name])) : [];
+  if (named) return { title: named, artist: by, ...(t.albumName && { album: t.albumName }), secs: Math.round((t.localTrackDuration?.totalMilliseconds ?? 0) / 1000) || undefined, ...(t.uri && { id: `sp:${t.uri}` }), local: true };
   return t?.__typename === "Track" && t.name ? { title: t.name, artist: t.artists?.items?.map((a: any) => a.profile?.name).join(", ") ?? "", album: t.albumOfTrack?.name, secs: Math.round(((t.trackDuration ?? t.duration)?.totalMilliseconds ?? 0) / 1000) || undefined, id: `sp:${String(t.uri).split(":").pop()}`, explicit: t.contentRating?.label === "EXPLICIT", thumb: big(t.albumOfTrack?.coverArt?.sources) } : undefined;
 };
 const found = (xs: (CsvTrack | undefined)[]) => xs.filter((r): r is CsvTrack => !!r);
@@ -608,6 +608,7 @@ const asIs = (r: CsvTrack): Track => ({
   ...(r.secs && { duration: length(r.secs) }),
   ...(r.explicit && { explicit: true as const }),
   ...(r.isrc && { isrc: r.isrc }),
+  ...(r.local && { local: true as const }),
 });
 // Rows into a new playlist, or with liked into Liked Songs (cover is then only the toast's). Covers for songs
 // without one come in after.

@@ -653,7 +653,11 @@ export const files: { has?: (path: string) => boolean } = {};
 // tried again; picking it tries at once. Mixtape §4: never "something close" in its place.
 export const useMissing = create<{ songs: Record<string, number> }>()(persist(() => ({ songs: {} }), { name: "missing" }));
 const missing = (t: Track, on: boolean) => useMissing.setState((s) => (!on === !(s.songs[t.id] ?? 0) ? s : on ? { songs: { ...s.songs, [t.id]: Date.now() } } : { songs: Object.fromEntries(Object.entries(s.songs).filter(([id]) => id !== t.id)) }));
-export const gone = (t: Track) => (t.file ? files.has?.(t.file) === false : Date.now() - (useMissing.getState().songs[t.id] ?? 0) < 86_400_000);
+export const gone = (t: Track) => (t.file ? files.has?.(t.file) === false : !!t.local || Date.now() - (useMissing.getState().songs[t.id] ?? 0) < 86_400_000);
+// A song that was your own file on Spotify and isn't found here (local.ts linkFiles) doesn't play some other
+// recording in its place: picking it says so, with Locate File… (local.ts sets it).
+export const locate: { file?: (t: Track) => void } = {};
+const notHere = (t: Track) => !!t.local && !t.file && (notify({ warn: true, text: `“${t.title}” is a file on your computer`, detail: "Mixtape couldn’t find it here", ...(locate.file && { action: { label: "Locate File…", run: () => (set({ toast: undefined }), locate.file!(t)) } }) }), true);
 export const unavailable = (t: Track) => gone(t) || (!t.file && !navigator.onLine && !downloads.has?.(t.id));
 const playable = (t: Track) => !skipped(t) && !unavailable(t);
 
@@ -767,7 +771,7 @@ async function playFile(el: HTMLAudioElement, path: string, start = 0, autoplay 
 // key of what it's from, for the Library's Recents order, and whose own Shuffle setting it plays with.
 // A song you pick plays even if it's hidden.
 export function play(queue: Track[], index: number, from?: string, shuffle = from ? (get().shuffles[from] ?? false) : get().shuffle) {
-  if (!queue[index] || needAccount(queue[index])) return;
+  if (!queue[index] || needAccount(queue[index]) || notHere(queue[index])) return;
   if (from) touch(from);
   const original = shuffle ? queue : undefined;
   if (original) (queue = [queue[index], ...shuffled(queue.filter((_, i) => i !== index))]), (index = 0);
@@ -820,7 +824,7 @@ let ramp = 0; // the crossfade's timer
 let ready: { id: string; el: HTMLAudioElement } | undefined; // the next track, buffered in the idle player
 async function load(index: number, start = 0, fade = 0) {
   const track = get().queue[index];
-  if (!track || needAccount(track)) return; // a queue left over from before you signed out resumes, skips and jumps here
+  if (!track || needAccount(track) || notHere(track)) return; // a queue left over from before you signed out resumes, skips and jumps here
   const me = ++latest;
   void original([track]);
   void checkNames(track.artists.map((a) => a.name));

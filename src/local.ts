@@ -6,7 +6,7 @@ import { fetch } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { heard } from "./recognize";
-import { files, forget, idb, notify, plural, seeIt, useStore } from "./store";
+import { files, forget, idb, locate, notify, patch, patchAll, plural, seeIt, useHistory, useLibrary, useStore } from "./store";
 import { albumOf, credits, learnAct, searchKind, stripVersion, type Track } from "./yt";
 
 // Your own music: folders on this computer, read by src-tauri/src/local.rs. What a scan found is kept,
@@ -276,12 +276,53 @@ async function scan() {
   } finally {
     useLocal.setState({ scanning: false });
   }
+  void linkFiles(true);
 }
+
+// A song that was a file on Spotify (import.ts, spotify.ts: local) plays the same file here: one in Local
+// Files, else one Spotify lists (local.rs spotify_files), which joins Local Files as a song on its own. Found by
+// "Artist Title" or the file's name, or by its title and length. Each song is looked for once a launch or rescan.
+const tried = new Set<string>();
+let spotifyFiles: Promise<LocalFile[]> | undefined;
+const secs = (d?: string) => d?.split(":").reduce((s, n) => s * 60 + +n, 0) ?? 0;
+const same = (t: Track, f: LocalFile) => {
+  const e = useLocal.getState().edits[f.path], names = new Set([f.title, `${f.artist} ${f.title}`, `${f.albumArtist} ${f.title}`, f.path.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, ""), ...(e ? [e.title, `${e.artist} ${e.title}`] : [])].map(squash));
+  return (!!t.artists.length && names.has(squash(`${t.artists.map((a) => a.name).join(" ")} ${t.title}`))) || (names.has(squash(t.title)) && Math.abs(secs(t.duration) - f.duration) <= 2);
+};
+export async function linkFiles(again = false) {
+  if (!canHaveFiles || !useLocal.persist.hasHydrated()) return;
+  if (again) tried.clear(), (spotifyFiles = undefined);
+  const l = useLibrary.getState(), all = [...l.liked, ...l.playlists.flatMap((p) => p.tracks), ...useStore.getState().queue, ...useHistory.getState().recent];
+  const want = [...new Map(all.filter((t) => t.local && !t.file && !tried.has(t.id)).map((t) => [t.id, t])).values()];
+  if (!want.length) return;
+  for (const t of want) tried.add(t.id);
+  spotifyFiles ??= invoke<string[]>("spotify_files").then((folders) => (folders.length ? invoke<{ files: LocalFile[] }>("scan_music", { folders, known: {} }).then((r) => r.files) : []), () => []);
+  const mine = Object.values(useLocal.getState().files), theirs = await spotifyFiles, add = new Map<string, LocalFile>(), ps = new Map<string, Partial<Track>>();
+  for (const t of want) {
+    const f = mine.find((f) => same(t, f)) ?? theirs.find((f) => same(t, f));
+    if (!f) continue;
+    if (!useLocal.getState().files[f.path]) add.set(f.path, f);
+    ps.set(t.id, { ...fileTrack(f), local: undefined });
+  }
+  if (add.size) useLocal.setState((s) => ({ folders: tidy([...s.folders, ...add.keys()]), files: { ...s.files, ...Object.fromEntries(add) } }));
+  if (ps.size) patchAll(ps);
+}
+useLibrary.subscribe(() => void linkFiles());
+// Locate File…: the file picked joins Local Files as a song on its own and plays wherever the song was kept.
+if (canHaveFiles) locate.file = async (t) => {
+  const path = await open({ title: `Locate “${t.title}”`, filters: [{ name: "Songs", extensions: ["mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "ogg", "oga", "opus"] }] }).catch(() => null);
+  if (!path) return;
+  useLocal.setState((s) => ({ folders: tidy([...s.folders, path]), skip: s.skip.filter((p) => p !== path) }));
+  await rescan();
+  const f = useLocal.getState().files[path];
+  if (f) patch(t.id, { ...fileTrack(f), local: undefined }), notify({ text: `Found ${fileTrack(f).title}`, detail: "Plays from your file", thumb: fileTrack(f).thumb });
+};
 
 // At launch: let the webview play from the folders (permission doesn't outlive the app), then look again.
 const boot = () => {
   const { folders } = useLocal.getState();
   if (canHaveFiles && folders.length) void invoke("allow_music", { folders }).then(rescan, () => {});
+  else void linkFiles();
 };
 if (useLocal.persist.hasHydrated()) boot();
 else useLocal.persist.onFinishHydration(boot);

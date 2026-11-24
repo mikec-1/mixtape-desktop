@@ -176,6 +176,7 @@ const track = (t: SpTrack): Track => ({
   duration: length(Math.round(t.duration_ms / 1000)),
   ...(t.explicit && { explicit: true as const }),
   ...(t.external_ids?.isrc && { isrc: t.external_ids.isrc }),
+  ...(t.uri.startsWith("spotify:local:") && { local: true as const }),
 });
 // Every song of a playlist you own or collaborate on (Spotify's March 2026 rules: /tracks is gone, and /items
 // refuses anyone else's). Needs you signed in; anyone else's comes from its page, the first 100.

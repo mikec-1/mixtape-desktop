@@ -4587,7 +4587,7 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
               {got && !got.view ? (
                 <div key={link} className="mt-3 flex min-h-0 flex-1 animate-enter flex-col">
                   {fields}
-                  <p className="mt-2 truncate text-[12px] text-muted">{plural(songs, "song")} from {service}{got.rows && service === "Spotify" && songs >= 90 && (useSpotify.getState().refresh ? " · Spotify only shares the first 100 of someone else’s playlist" : " · Sign in to Spotify in Settings for all of your own")}</p>
+                  <p className="mt-2 truncate text-[12px] text-muted">{plural(songs, "song")} from {service}{got.rows && service === "Spotify" && songs >= 90 && (useSpotify.getState().refresh ? " · Spotify shows only the first 100 of someone else’s playlist: copy its songs in Spotify and paste them here for all" : " · Sign in to Spotify in Settings for all of your own")}</p>
                 </div>
               ) : (
                 <div aria-live="polite" className="mt-3 flex-1 text-[13px] leading-normal">

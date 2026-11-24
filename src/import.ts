@@ -301,9 +301,28 @@ const UA = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Appl
 const page = (url: string) => fetch(url, { headers: UA }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status === 429 && url.includes("spotify") ? `Spotify asked us to wait, try again at ${new Date(Date.now() + Number(r.headers.get("Retry-After") || 60) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : `The page answered ${r.status}`))));
 const script = (html: string, id: string) => JSON.parse(html.match(new RegExp(`<script[^>]*id="${id}"[^>]*>([\\s\\S]*?)</script>`))?.[1] ?? "null");
 
+// The biggest picture on a Spotify embed page.
+const art = (e: any): string | undefined => e?.coverArt?.sources?.[0]?.url ?? e?.visualIdentity?.image?.reduce((a: { maxWidth: number }, b: { maxWidth: number }) => (b.maxWidth > a.maxWidth ? b : a))?.url;
+// A Spotify song from its embed page, cover included.
+async function spSong(id: string): Promise<CsvTrack | undefined> {
+  const e = script(await page(`https://open.spotify.com/embed/track/${id}`), "__NEXT_DATA__")?.props?.pageProps?.state?.data?.entity;
+  return e?.name ? { title: e.name, artist: e.artists?.map((a: { name: string }) => a.name).join(", ") ?? "", secs: Math.round(e.duration / 1000), id: `sp:${id}`, explicit: e.isExplicit, thumb: art(e) } : undefined;
+}
 // What a link holds: a page to open, songs to match, or (from Deezer) songs as they are.
 export type Linked = { song: Track } | { view: View } | { name: string; cover?: string; rows: CsvTrack[]; cut?: boolean } | { name: string; cover?: string; tracks: Track[] };
 export async function readLink(text: string): Promise<Linked | undefined> {
+  // Songs copied in Spotify (a playlist's ⌘A, ⌘C) come as a link each, every one with no cap of 100; a search field
+  // runs them together, so each is found by its 22-character id. Read from their pages, 6 at a time, into a new playlist.
+  const ids = [...new Set([...text.matchAll(/open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/([A-Za-z0-9]{22})/g)].map((m) => m[1]))];
+  if (ids.length > 1) {
+    let fail: unknown;
+    const rows = (await pool(ids, (id) => spSong(id).catch((e) => void (fail ??= e)), (n) => n % 6 || notify({ text: "Reading Songs…", detail: `${n} of ${ids.length}`, sticky: true }))).filter((r): r is CsvTrack => !!r);
+    if (!rows.length) throw fail ?? new Error("Spotify didn’t show those songs");
+    const names = new Set(useLibrary.getState().playlists.map((p) => p.name));
+    let name = "Pasted from Spotify";
+    for (let i = 2; names.has(name); i++) name = `Pasted from Spotify ${i}`; // a new playlist each time, never added to the last
+    return { name, rows };
+  }
   let url = new URL(text.trim());
   // Share links (spotify.link, link.deezer.com) go to the real page, by a redirect or from the page itself.
   if (/^(spotify\.link|link\.deezer\.com|deezer\.page\.link)$/.test(url.host)) {
@@ -322,8 +341,8 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     const d = await fetch(`https://api.deezer.com/track/${id}`).then((r) => r.json());
     if (d?.title) return { song: asIs({ title: d.title, artist: d.contributors?.map((c: { name: string }) => c.name).join(", ") || d.artist?.name, album: d.album?.title, secs: d.duration, isrc: d.isrc, thumb: d.album?.cover_xl, explicit: d.explicit_lyrics }) };
   } else if (url.host === "open.spotify.com" && kind === "track" && id) {
-    const e = script(await page(`https://open.spotify.com/embed/track/${id}`), "__NEXT_DATA__")?.props?.pageProps?.state?.data?.entity;
-    if (e?.name) return { song: asIs({ title: e.name, artist: e.artists?.map((a: { name: string }) => a.name).join(", ") ?? "", secs: Math.round(e.duration / 1000), id: `sp:${id}`, explicit: e.isExplicit }) };
+    const r = await spSong(id);
+    if (r) return { song: asIs(r) };
   } else if (url.host === "music.apple.com" && (kind === "song" || url.searchParams.get("i"))) {
     const [a] = await itunes("lookup", { id: (kind === "song" ? url.pathname.split("/").pop() : url.searchParams.get("i"))!, country: url.pathname.match(/^\/([a-z]{2})\//)?.[1] ?? "us" }, true);
     if (a?.trackName) return { song: asIs({ title: a.trackName, artist: a.artistName, album: a.collectionName, secs: Math.round(a.trackTimeMillis / 1000), thumb: a.artworkUrl100?.replace("100x100bb", "600x600bb"), explicit: a.trackExplicitness === "explicit" }) };
@@ -332,7 +351,7 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     if (kind === "playlist") return dzPlaylist(id);
   } else if (url.host === "open.spotify.com" && id && (kind === "playlist" || kind === "album")) {
     const [e, whole] = await Promise.all([page(`https://open.spotify.com/embed/${kind}/${id}`).then((h) => script(h, "__NEXT_DATA__")?.props?.pageProps?.state?.data?.entity), kind === "playlist" ? import("./spotify").then((m) => m.wholePlaylist(id)) : undefined]); // loaded here: importing spotify.ts up top starts local.ts before store.ts is ready
-    const cover = e?.coverArt?.sources?.[0]?.url ?? e?.visualIdentity?.image?.reduce((a: { maxWidth: number }, b: { maxWidth: number }) => (b.maxWidth > a.maxWidth ? b : a))?.url;
+    const cover = art(e);
     if (e && whole?.length) return { name: e.name, cover, tracks: whole };
     if (e?.trackList?.length) return { name: e.name, cover, rows: e.trackList.map((t: { uri?: string; title: string; subtitle: string; duration: number }) => ({ title: t.title, artist: t.subtitle, album: kind === "album" ? e.name : undefined, secs: Math.round(t.duration / 1000), id: spotifyId(t.uri) && `sp:${spotifyId(t.uri)}` })), cut: kind === "playlist" && e.trackList.length >= 100 };
     // A private playlist's page is Spotify's "Page not found", the same as a wrong link.
@@ -516,7 +535,7 @@ export async function importLink(text: string, read?: Linked | Error) {
     run.done(got.name);
     if ("tracks" in got) open({ name: "playlist", id });
     // ponytail: signed out (or someone else's) Spotify shows a playlist's first 100 songs; a CSV brings the rest.
-    if ("cut" in got && got.cut) useStore.setState((s) => ({ toast: s.toast?.text.startsWith("Imported") ? { ...s.toast, detail: "The first 100 songs · Spotify shows only these, use a CSV for the rest" } : s.toast }));
+    if ("cut" in got && got.cut) useStore.setState((s) => ({ toast: s.toast?.text.startsWith("Imported") ? { ...s.toast, detail: `The first 100 songs · for all of them, select its songs in Spotify (${/Mac/.test(navigator.userAgent) ? "⌘A, ⌘C" : "Ctrl+A, Ctrl+C"}) and paste them here` } : s.toast }));
     return id;
   } catch (e) {
     const m = String(e instanceof Error ? e.message : e), wait = m.match(/^Spotify asked us to wait, try again at (.+)/);

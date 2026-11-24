@@ -554,6 +554,33 @@ html.mac.glass.liquid {
   }
 }
 
+/* Now Playing (views.tsx Sleeve). The blurred cover is turned slowly, scaled so its corners never show. */
+.room { scale: 2; will-change: transform; animation: turn 120s linear infinite; }
+.room[data-paused] { animation-play-state: paused; }
+@keyframes turn { to { rotate: 1turn; } }
+
+/* The sleeve leaves room on its right for the record to come out into. */
+.sleeve { position: relative; width: min(71%, 50vh); aspect-ratio: 1; }
+.sleeve-art { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; border-radius: 1rem; box-shadow: 0 30px 60px -24px rgb(0 0 0 / 0.55); transition: scale 600ms var(--ease-drawer); }
+.sleeve[data-paused] .sleeve-art { scale: 0.94; }
+/* The cover's own colours spill onto the floor under it, and dim while paused. */
+.sleeve-glow { position: absolute; inset: 14% 6% -14%; width: 88%; height: 100%; object-fit: cover; filter: blur(48px) saturate(1.6); opacity: 0.7; transition: opacity 600ms ease; }
+.sleeve[data-paused] .sleeve-glow { opacity: 0.3; }
+/* The record: vinyl tinted by the artwork, fine grooves, the cover as its label. The light on it stays still while it turns. */
+.record { position: absolute; inset: 3%; border-radius: 50%; background: oklch(from var(--accent-raw) 0.17 min(c, 0.05) h); box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.6); translate: 40% 0; transition: translate 700ms var(--ease-drawer); }
+.sleeve[data-paused] .record { translate: 0 0; transition-duration: 500ms; }
+.record > i { position: absolute; inset: 0; border-radius: 50%; animation: turn 1.8s linear infinite; background: radial-gradient(circle, transparent 35%, rgb(0 0 0 / 0.35) 35.5% 36.5%, transparent 37%), repeating-radial-gradient(circle, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 3px); }
+.sleeve[data-paused] .record > i { animation-play-state: paused; }
+.record > i > img { position: absolute; inset: 33%; width: 34%; height: 34%; border-radius: 50%; object-fit: cover; }
+.record > i::after { content: ""; position: absolute; inset: 48.5%; border-radius: 50%; background: oklch(from var(--accent-raw) 0.17 min(c, 0.05) h); }
+.record::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 25deg, transparent 0 6%, rgb(255 255 255 / 0.13) 12%, transparent 19% 50%, rgb(255 255 255 / 0.13) 62%, transparent 69%); }
+/* A new title rises in a word at a time, out of a slight blur. */
+.np-title span { display: inline-block; max-width: 100%; animation: word-in 650ms var(--ease-out) both; animation-delay: calc(var(--i) * 45ms + 80ms); }
+@keyframes word-in { from { opacity: 0; translate: 0 0.4em; filter: blur(8px); } }
+:root[data-motion="reduce"] :is(.room, .record > i) { animation: none; }
+:root[data-motion="reduce"] :is(.record, .sleeve-art) { transition: none; }
+:root[data-motion="reduce"] .np-title span { animation: fade 0.2s both; }
+
 /* Every pressable thing answers the press the same way. */
 @utility press {
   transition:

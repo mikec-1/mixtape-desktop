@@ -3572,6 +3572,7 @@ export function NowPlaying() {
   const lyrics = useLyrics(track, true);
   const extras = useExtras(track, lyrics.value);
   const drift = useSettings((s) => s.lyricsDrift);
+  const paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
   const close = useRef<HTMLButtonElement>(null);
 
   // Focus moves into the sheet, and back to wherever it was when the sheet closes.
@@ -3582,12 +3583,12 @@ export function NowPlaying() {
     return () => was?.focus({ preventScroll: true });
   }, [open]);
 
-  // Full-screen lyrics: the controls and the pointer fade out once it rests for a moment, and any move or key brings them back.
+  // Both views: the controls and the pointer fade out once it rests for a moment, and any move or key brings them back.
   // Resting on the controls keeps them up. Only the pointer really moving wakes them (or a click, or Tab to reach them): coming back to
   // the window sends a move from where the pointer already was, and play/pause keys or scrolling the words leave them resting.
   const [idle, setIdle] = useState(false);
   useEffect(() => {
-    if (!open || !big) return setIdle(false);
+    if (!open) return setIdle(false);
     let t = 0, x = NaN, y = NaN;
     const wake = (e?: Event) => {
       if (e instanceof PointerEvent && e.type === "pointermove") { const still = (e.screenX === x && e.screenY === y) || Number.isNaN(x); (x = e.screenX), (y = e.screenY); if (still) return; }
@@ -3597,7 +3598,7 @@ export function NowPlaying() {
     const kinds = ["pointermove", "pointerdown", "keydown"];
     wake(), kinds.forEach((k) => addEventListener(k, wake));
     return () => (clearTimeout(t), kinds.forEach((k) => removeEventListener(k, wake)));
-  }, [open, big]);
+  }, [open]);
   const rest = `transition-opacity duration-500 ${idle ? "pointer-events-none opacity-0" : ""}`;
 
   const tabClass = (on: boolean) => `press text-2xl font-bold tracking-tight ${on ? "" : "text-white/45 hover:text-white/75"}`;
@@ -3615,7 +3616,8 @@ export function NowPlaying() {
       }`}
       style={{ "--from": from() } as CSSProperties}
     >
-      {drawn && track && <img src={art(track.thumb, 120)} alt="" className={`absolute inset-0 size-full scale-125 object-cover blur-3xl saturate-150 transition-opacity duration-300 ${big ? "opacity-0" : "opacity-35"}`} />}
+      {/* The blurred cover is the room's light; on Now Playing it turns slowly while the song plays, and stops with it. */}
+      {drawn && track && <img src={art(track.thumb, 120)} alt="" data-paused={paused || big || !open || !drift || undefined} className={`room absolute inset-0 size-full object-cover blur-3xl saturate-150 transition-opacity duration-300 ${big ? "opacity-0" : "opacity-45"}`} />}
       {drawn && big && <Drift moving={open && drift} />}
       <div className={`absolute inset-0 transition-opacity duration-300 ${big ? "bg-linear-to-b from-black/0 to-black/15" : "bg-linear-to-t from-black/45 to-black/5"}`} />
       {/* Everything on the sheet is white: the palette is remapped rather than restyled. */}
@@ -3635,15 +3637,15 @@ export function NowPlaying() {
           <div className="flex min-h-0 flex-col justify-end">
             {track ? (
               <>
-                <img src={art(track.thumb, 1000)} alt="" className="aspect-square w-full max-w-[min(100%,50vh)] rounded-2xl object-cover shadow-2xl shadow-black/25" />
-                <h1 className={`mt-10 leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(40px,5vw,72px)]" : "text-[clamp(30px,3.4vw,48px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="text-left hover:underline">{track.title}</button> : track.title}</h1>
+                <Sleeve track={track} paused={paused} />
+                <h1 key={track.id} className={`np-title mt-10 leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(40px,5vw,72px)]" : "text-[clamp(30px,3.4vw,48px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t text-left"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
                 <div className="mt-3 truncate text-xl text-white/75">
                   <Artists list={track.artists} />
                 </div>
               </>
             ) : (
               <>
-                <div className="aspect-square w-full max-w-[min(100%,50vh)] rounded-2xl ring-1 ring-white/20 ring-inset" />
+                <div className="aspect-square w-[min(71%,50vh)] rounded-2xl ring-1 ring-white/20 ring-inset" />
                 <h1 className="mt-10 text-[clamp(40px,5vw,72px)] leading-[0.95] font-extrabold tracking-[-0.04em]">Nothing playing</h1>
                 <Start />
               </>
@@ -3656,7 +3658,7 @@ export function NowPlaying() {
                 <button role="tab" aria-selected={tab === "queue"} onClick={() => setTab("queue")} className={tabClass(tab === "queue")}>Up Next</button>
               </div>
               {tab === "lyrics" && (
-                <div className="ml-auto flex gap-2">
+                <div data-awake className={`ml-auto flex gap-2 ${rest}`}>
                   <LyricOptions extras={extras} />
                   <LyricTools track={track} lyrics={lyrics.value} />
                   {lyrics.value?.lines.length ? (
@@ -3697,6 +3699,23 @@ export function NowPlaying() {
     </div>
   );
 }
+
+// Now Playing's cover is a record sleeve: while the song plays its record slides out and turns at 33⅓, and on pause it stops and
+// tucks back in while the sleeve sinks back a touch. The record's label is the cover, and the cover lights the floor under it.
+function Sleeve({ track, paused }: { track: Track; paused: boolean }) {
+  return (
+    <div className="sleeve" data-paused={paused || undefined}>
+      <img src={art(track.thumb, 120)} alt="" className="sleeve-glow" />
+      <div className="record" aria-hidden>
+        <i><img src={art(track.thumb, 300)} alt="" /></i>
+      </div>
+      <img src={art(track.thumb, 1000)} alt="" className="sleeve-art" />
+    </div>
+  );
+}
+
+// A new song's title rises in a word at a time.
+const Words = ({ text }: { text: string }) => text.split(/\s+/).map((w, i) => <Fragment key={i}>{i ? " " : ""}<span style={{ "--i": Math.min(i, 10) } as CSSProperties} className="group-hover/t:underline">{w}</span></Fragment>);
 
 // The lyrics view's own backdrop, whether lines or words are lit: soft blobs of the artwork's colours drifting
 // under the words. Only transforms move, which the GPU does without repainting; it stops while the sheet

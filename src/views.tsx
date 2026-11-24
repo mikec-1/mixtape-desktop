@@ -9,7 +9,7 @@ export { Mark };
 import { type LucideIcon, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
-  copyPlaylist, followSaved, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
+  copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
   likedAs, meantIt, shufflePlay, sleepIn, spectrum, follower, skipped, sortPlaylist, keepUp, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleGenre, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type SortKey, type TrackSort, type View,
@@ -1827,6 +1827,50 @@ function Blurb({ text }: { text: string }) {
   );
 }
 
+// An album's year; resting on it shows the day it came out (Deezer's: YouTube Music only says the year) and
+// its artists, each opening their page. It stays open while the pointer moves onto it.
+function ReleaseYear({ year, title, by }: { year: string; title: string; by: Track["artists"] }) {
+  const [at, setAt] = useState<DOMRect>(), timer = useRef(0);
+  const show = (el: HTMLElement) => (clearTimeout(timer.current), (timer.current = window.setTimeout(() => setAt(el.getBoundingClientRect()), 250)));
+  const hide = () => (clearTimeout(timer.current), (timer.current = window.setTimeout(() => setAt(undefined), 150)));
+  useEffect(() => { if (!at) return; const off = () => setAt(undefined); addEventListener("scroll", off, true); return () => removeEventListener("scroll", off, true); }, [at]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <>
+      <span tabIndex={0} onPointerEnter={(e) => show(e.currentTarget)} onPointerLeave={hide} onFocus={(e) => show(e.currentTarget)} onBlur={hide} className="cursor-default rounded-sm transition-colors hover:text-ink">{year}</span>
+      {at && createPortal(
+        <div onPointerEnter={() => clearTimeout(timer.current)} onPointerLeave={hide} style={{ left: Math.min(Math.max(at.left + at.width / 2, 150), innerWidth - 150), top: at.bottom + 8 }} className="fixed z-50 w-[280px] -translate-x-1/2 animate-enter rounded-2xl bg-paper p-1.5 text-left text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10">
+          <ReleaseDay year={year} title={title} by={by[0].name} />
+          {by.filter((a) => a.id?.startsWith("UC")).slice(0, 3).map((a) => <ArtistRow key={a.id} a={a} onOpen={() => setAt(undefined)} />)}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+const dates = new Map<string, Promise<{ title: string; date: string }[]>>(); // each artist's, once a launch
+function ReleaseDay({ year, title, by }: { year: string; title: string; by: string }) {
+  const { data: day } = useAsync(() => { if (!dates.has(by)) dates.set(by, releaseDates(by).catch(() => (dates.delete(by), []))); return dates.get(by)!.then((d) => d.find((x) => bare(x.title) === bare(title) && x.date.startsWith(year))?.date); }, [by, title, year]);
+  return (
+    <div className="px-3 pt-2 pb-2.5">
+      <div className="text-[12px] font-semibold text-muted">Released</div>
+      <div className="text-[17px] font-bold tracking-tight tabular-nums">{day ? new Date(`${day}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : year}</div>
+    </div>
+  );
+}
+function ArtistRow({ a, onOpen }: { a: Track["artists"][number]; onOpen: () => void }) {
+  const { data: p } = useAsync(() => loadArtist(a.id!, a.name).page, [a.id]);
+  return (
+    <button onClick={() => (onOpen(), goToArtist(a))} className="flex w-full items-center gap-3 rounded-xl px-1.5 py-1.5 text-left hover:bg-ink/[0.06]">
+      {p?.banner ? <img src={art(p.banner, 96)} alt="" className="size-10 shrink-0 rounded-full object-cover" /> : <span className="size-10 shrink-0 rounded-full ring-1 ring-ink/15 ring-inset" />}
+      <span className="min-w-0">
+        <span className="block truncate font-semibold">{a.name}</span>
+        <span className="block truncate text-[12px] text-muted">{p?.listeners ? `${p.listeners} monthly listeners` : "Artist"}</span>
+      </span>
+    </button>
+  );
+}
+
 export function CollectionPage({ id }: { id: string }) {
   const online = useOnline();
   const kept = useOffline((s) => s.lists[libraryKey("album", id)]?.collection);
@@ -1863,7 +1907,7 @@ export function CollectionPage({ id }: { id: string }) {
       title={<h1 className="rec-title">{data.title}</h1>}
       who={data.by.length > 0 ? <span className="min-w-0 truncate"><Artists list={data.by} /></span> : yours ? <Owner profile={me ?? { name: "You" }} id={meId} /> : /^(VL)?RDCLAK/.test(id) && <button onClick={() => open({ name: "ytmusic" })} className="flex min-w-0 items-center gap-2 hover:underline"><YTMusicLogo className="size-6" /> <span className="truncate">YouTube Music</span></button>}
       about={!album && data.about && <Blurb text={data.about} />}
-      meta={[data.kind, yours && "YouTube Music", ...data.meta.flatMap((m) => m.split(" • "))].filter(Boolean).join(" · ")}
+      meta={([data.kind, yours && "YouTube Music", ...data.meta.flatMap((m) => m.split(" • "))].filter(Boolean) as string[]).map((m, i) => <Fragment key={i}>{i > 0 && " · "}{album && /^\d{4}$/.test(m) && data.by.length ? <ReleaseYear year={m} title={data.title} by={data.by} /> : m}</Fragment>)}
       tracks={shown}
       from={from}
       actions={
@@ -2438,6 +2482,8 @@ export function PlaylistPage({ id }: { id: string }) {
     const q = query.trim();
     return q ? list.filter((r) => matches(r.t, q)) : list;
   }, [tracks, sort, query]);
+  // Your public playlist's saves, as everyone else sees them on its link.
+  const { data: share } = useAsync(() => (playlist?.public && meId && canSignIn && navigator.onLine ? sharedPlaylist(`${meId}/${id}`) : undefined), [id, playlist?.public, meId]);
   if (id !== "liked" && !playlist) return null; // never shown: a deleted playlist leaves the history (store.ts)
   const from = playlist ? libraryKey("playlist", id) : "liked";
   const shown = rows.map((r) => r.t);
@@ -2514,7 +2560,7 @@ export function PlaylistPage({ id }: { id: string }) {
           />
         )
       }
-      meta={playlist?.made ? <MadeFor tracks={tracks} /> : playlist?.saved ? count(tracks.length) : <>{playlist && signedIn && <><Seen on={!!playlist.public} /> · </>}{[folder?.name ?? (playlist ? "" : "Library"), listFrom(tracks), count(tracks.length)].filter(Boolean).join(" · ")}</>}
+      meta={playlist?.made ? <MadeFor tracks={tracks} /> : playlist?.saved ? count(tracks.length) : <>{playlist && signedIn && <><Seen on={!!playlist.public} /> · </>}{[folder?.name ?? (playlist ? "" : "Library"), listFrom(tracks), count(tracks.length)].filter(Boolean).join(" · ")}{playlist?.public && !!share?.savers?.length && <> · <Savers who={share.savers} /></>}</>}
       tracks={shown}
       from={from}
       actions={
@@ -2640,9 +2686,9 @@ function Savers({ who }: { who: (Profile & { id: string })[] }) {
   );
 }
 
-// A playlist you saved follows its owner's while you look at it; one they stopped sharing keeps its last songs.
+// A playlist you saved follows its owner's while you look at it; one they stopped sharing leaves your Library.
 function FollowSaved({ id, at }: { id: string; at: string }) {
-  useEffect(() => void (navigator.onLine && sharedPlaylist(at).then((d) => d && followSaved(id, d.playlist), () => {})), [id, at]);
+  useEffect(() => void (navigator.onLine && sharedPlaylist(at).then((d) => (d ? followSaved(id, d.playlist) : (back(), unshared(id))), () => {})), [id, at]);
   return null;
 }
 

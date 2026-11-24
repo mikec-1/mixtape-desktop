@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { GoTrueClient, User } from "@supabase/auth-js";
-import { addPlays, artistKey, canAlign, clearHistory, deliberate, gate, idbDelete, idbGet, idbPut, notify, open, plays, resetPlayer, restoreLibrary, seeIt, useImports, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
+import { addPlays, artistKey, followSaved, unshared, canAlign, clearHistory, deliberate, gate, idbDelete, idbGet, idbPut, notify, open, plays, resetPlayer, restoreLibrary, seeIt, useImports, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
 import { useMine, useTiming, type Mine } from "./lyrics";
 import { useLocal } from "./local";
 import { removeAllDownloads, useOffline } from "./offline";
@@ -671,3 +671,10 @@ if (!inApp) useStore.subscribe(({ stack }) => {
 });
 openLinked();
 addEventListener("hashchange", openLinked);
+// Once a launch, after the first sync, the playlists you saved catch up with their owners', and the ones they stopped sharing leave your Library.
+let caughtUp: string | undefined;
+useAccount.subscribe(({ user, synced }) => {
+  if (!user || !synced || caughtUp === user.id) return;
+  caughtUp = user.id;
+  for (const p of useLibrary.getState().playlists) if (p.saved) sharedPlaylist(p.saved.at).then((d) => (d ? followSaved(p.id, d.playlist) : unshared(p.id)), () => {});
+});

@@ -307,6 +307,11 @@ export const followSaved = (id: string, { name, about, cover, tracks }: Playlist
   const p = playlist(id), now = { name, about, cover, tracks };
   if (p && JSON.stringify(now) !== JSON.stringify({ name: p.name, about: p.about, cover: p.cover, tracks: p.tracks })) lib(edit(id, () => now));
 };
+// A saved playlist its owner stopped sharing (made private or deleted) leaves your Library. Not undoable: it can't come back.
+export function unshared(id: string) {
+  const p = playlist(id);
+  if (p) change("No Longer Shared", { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: s.playlists.filter((x) => x.id !== id), pinned: s.pinned.filter((k) => k !== libraryKey("playlist", id)) }), false);
+}
 export const keepUp = (id: string, tracks: Track[]) => playlist(id)?.tracks.map((t) => t.id).join() === tracks.map((t) => t.id).join() || lib(edit(id, () => ({ tracks })));
 export const sortPlaylist = (id: string, sort: TrackSort) => lib(edit(id, () => ({ sort })));
 export const setCover = (id: string, cover?: string) => change(cover ? "Cover Changed" : "Cover Removed", { title: playlist(id)?.name, thumb: cover }, mine(id, () => ({ cover })));

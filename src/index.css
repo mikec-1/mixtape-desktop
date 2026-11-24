@@ -278,6 +278,12 @@ html.mac.glass.liquid {
     background-color: rgb(255 255 255 / 0.08);
   }
 }
+/* Full-screen lyrics flow like a river: the further a line is from the one being sung, the smaller it
+   sits, so the page has depth; more air between lines than inside one keeps each line whole. */
+.lyrics[data-size="big"] .lyric-body { padding-block: 0.17em; }
+.lyrics[data-size="big"]:not([data-scrolling]) .lyric:not([data-state])[data-dist="2"] > .lyric-body { transform: scale(0.955); }
+.lyrics[data-size="big"]:not([data-scrolling]) .lyric:not([data-state])[data-dist="3"] > .lyric-body { transform: scale(0.93); }
+.lyrics[data-size="big"]:not([data-scrolling]) .lyric:not([data-state])[data-dist="4"] > .lyric-body { transform: scale(0.905); }
 /* Duets: the other singer on the right, each side kept clear of the other's lane. */
 .lyric[data-side="end"] {
   text-align: end;

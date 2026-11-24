@@ -3615,9 +3615,9 @@ export function NowPlaying() {
       <div className={`absolute inset-0 transition-opacity duration-300 ${big ? "bg-linear-to-b from-black/0 to-black/15" : "bg-linear-to-t from-black/45 to-black/5"}`} />
       {/* Everything on the sheet is white: the palette is remapped rather than restyled. */}
       {!drawn ? null : big ? (
-        <div key="lyrics" data-tauri-drag-region className="relative flex h-full animate-enter flex-col pt-[42px] pb-24 text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.75)]">
-          <header data-tauri-drag-region className="mb-4 flex min-h-12 items-center gap-6 pr-20 pl-16">
-            {/* The song and artist are in the player bar under it, so the words have the page to themselves. */}
+        <div key="lyrics" data-tauri-drag-region className="relative flex h-full animate-enter flex-col pb-24 text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.75)]">
+          {/* The song and artist are in the player bar under it, so the words have the page to themselves, from the very top: the controls float over where the lines fade out. */}
+          <header data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 flex h-[90px] items-center gap-6 pt-[42px] pr-20 pl-16">
             <div data-awake className={`ml-auto flex shrink-0 gap-2 ${rest}`}>
               <LyricOptions extras={extras} />
               <LyricTools track={track} lyrics={lyrics.value} />
@@ -3807,8 +3807,8 @@ function makeCard(t: Track) {
 }
 
 const SIZES = {
-  big: { ol: "max-w-5xl text-[clamp(30px,3.6vw,56px)] leading-[1.12] font-extrabold tracking-[-0.025em]", note: "text-[clamp(28px,3.2vw,44px)] tracking-tight", bar: "h-10", pad: "px-16" },
-  panel: { ol: "text-[clamp(22px,2.1vw,32px)] leading-tight font-bold tracking-tight", note: "text-2xl", bar: "h-7", pad: "" },
+  big: { ol: "max-w-6xl text-[clamp(34px,4.4vw,72px)] leading-[1.04] font-extrabold tracking-[-0.03em]", note: "text-[clamp(28px,3.2vw,44px)] tracking-tight", bar: "h-10", pad: "px-[max(4rem,7vw)]", top: "pt-[14vh]", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_18%,black_68%,transparent)]" },
+  panel: { ol: "text-[clamp(22px,2.1vw,32px)] leading-tight font-bold tracking-tight", note: "text-2xl", bar: "h-7", pad: "", top: "pt-6", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_5%,black_75%,transparent)]" },
 };
 const LEAD = 0.35; // the view moves this early (s), so it lands as the line starts (am-lyrics' look-ahead)
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -3952,10 +3952,10 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
   const note = `font-bold ${sz.note}`;
   const google = extras.translation && extras.romanised && !value?.lines.some((l) => l.roman) ? "Translation and romanisation" : extras.translation ? "Translation" : extras.romanised && !value?.lines.some((l) => l.roman) ? "Romanisation" : "";
 
-  if (!track) return size === "big" ? <div className={`pt-6 ${sz.pad}`}><p className={note}>Nothing playing.</p><Start /></div> : <p className={`pt-6 text-white/60 ${sz.pad}`}>Lyrics show here when a song plays.</p>;
+  if (!track) return size === "big" ? <div className={`${sz.top} ${sz.pad}`}><p className={note}>Nothing playing.</p><Start /></div> : <p className={`pt-6 text-white/60 ${sz.pad}`}>Lyrics show here when a song plays.</p>;
   if (loading && !value)
     return (
-      <div role="status" className={`flex animate-pulse flex-col gap-4 pt-6 ${sz.pad}`}>
+      <div role="status" className={`flex animate-pulse flex-col gap-4 ${sz.top} ${sz.pad}`}>
         <span className="sr-only">Loading lyrics…</span>
         {[70, 55, 80, 45, 65].map((w) => <div key={w} className={`rounded-full bg-white/15 ${sz.bar}`} style={{ width: `${w}%` }} />)}
       </div>
@@ -3963,14 +3963,14 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
   // No source had any, or none answered (they're asked again next time): no lyrics either way, no error.
   if (!value)
     return (
-      <div className={`flex flex-col items-start gap-4 pt-6 ${sz.pad}`}>
+      <div className={`flex flex-col items-start gap-4 ${sz.top} ${sz.pad}`}>
         <p className={note}>No lyrics for this one yet.</p>
         <button onClick={() => lookAgain(track)} className="press h-8 rounded-full bg-white/15 px-3.5 text-sm font-semibold text-white/80 hover:bg-white/25 hover:text-white">
           Look Again
         </button>
       </div>
     );
-  if (value.instrumental) return <p className={`pt-6 ${note} ${sz.pad}`}>♪ Instrumental</p>;
+  if (value.instrumental) return <p className={`${sz.top} ${note} ${sz.pad}`}>♪ Instrumental</p>;
 
   const focus = Math.max(0, ahead);
   return (
@@ -3985,10 +3985,12 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
       data-scrolling={scrolling || undefined}
       data-duet={lines.some((l) => l.side) || undefined}
       data-still={still || undefined}
-      className={`lyrics relative min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [mask-image:linear-gradient(to_bottom,transparent,black_5%,black_75%,transparent)] ${sz.pad}`}
+      data-size={size}
+      // Full screen, synced lines start where they're read (a little under a third of the way down), so the first line never has to move there.
+      className={`lyrics relative min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] ${sz.fade} ${sz.pad} ${size === "big" ? (synced ? "pt-[26vh]" : sz.top) : ""}`}
     >
       {genius.about && <SongAbout key={track.id} text={genius.about} url={genius.url!} />}
-      <ol className={`${genius.about ? "pt-10" : "pt-[8vh]"} ${sz.ol}`}>
+      <ol className={`${genius.about ? "pt-10" : size === "big" ? "" : "pt-[8vh]"} ${sz.ol}`}>
         {lines.map((l, i) => {
           if (!l.text) {
             if (!synced) return <li key={i} aria-hidden className="h-[0.8em]" />;

@@ -3635,9 +3635,8 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
         <div key="lyrics" data-tauri-drag-region className="relative flex h-full animate-enter flex-col pb-24 text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.75)]">
           {/* The song and artist are in the player bar under it, so the words have the page to themselves, from the very top: the controls float over where the lines fade out. */}
           <header data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 flex h-[90px] items-center gap-6 pt-[42px] pr-20 pl-16">
-            <div data-awake className={`ml-auto flex shrink-0 gap-2 ${rest}`}>
-              <LyricOptions extras={extras} />
-              <LyricTools track={track} lyrics={lyrics.value} />
+            <div data-awake className={`ml-auto flex shrink-0 ${rest}`}>
+              <LyricBar track={track} lyrics={lyrics.value} extras={extras} />
             </div>
           </header>
           <LyricLines track={track} lyrics={lyrics} extras={extras} live={open} size="big" />
@@ -3689,17 +3688,11 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
           </div>
           {/* Lyrics or Up Next, from the top of the room to the bottom: the lyric tools float over where the lines fade in. The player's buttons switch between them. */}
           {!stage && (
-            <div className="relative -mt-24 -mb-14 flex min-h-0 min-w-0 flex-1 flex-col [view-transition-name:np-panel]">
+            <div className="@container/lyr relative -mt-24 -mb-14 flex min-h-0 min-w-0 flex-1 flex-col [view-transition-name:np-panel]">
               {side === "lyrics" ? (
                 <>
-                  <div data-awake className={`absolute top-24 right-0 z-10 flex max-w-full flex-wrap justify-end gap-2 ${rest}`}>
-                    <LyricOptions extras={extras} />
-                    <LyricTools track={track} lyrics={lyrics.value} />
-                    {lyrics.value?.lines.length ? (
-                      <button onClick={() => useStore.setState({ sheet: "lyrics" })} aria-label="Full Screen Lyrics" title="Full Screen Lyrics" className={round}>
-                        <Maximize2 size={15} />
-                      </button>
-                    ) : null}
+                  <div data-awake className={`absolute top-24 right-0 z-10 flex max-w-full justify-end ${rest}`}>
+                    <LyricBar track={track} lyrics={lyrics.value} extras={extras} full={() => useStore.setState({ sheet: "lyrics" })} />
                   </div>
                   <LyricLines track={track} lyrics={lyrics} extras={extras} live={sheet === "playing"} />
                 </>
@@ -3782,79 +3775,52 @@ const round = "press grid size-8 shrink-0 place-items-center rounded-full bg-whi
 
 type Extras = ReturnType<typeof useExtras>;
 
-// Romanise and Translate, on songs they apply to. Their state is a setting, so it carries to the next song.
-function LyricOptions({ extras: { can, on, to, loading, failed, retry } }: { extras: Extras }) {
-  const pill = (pressed: boolean) => `press flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${pressed ? "bg-white text-black" : "bg-white/15 hover:bg-white/25"}`;
-  return (
-    <>
-      {failed && (on.translate || on.romanise) && (
-        <button onClick={retry} title="Translation didn’t come through" className="press h-8 rounded-full px-3 text-sm font-semibold text-white/75 hover:text-white">
-          Try Again
-        </button>
-      )}
-      {can.romanise && (
-        <button onClick={() => useSettings.setState({ lyricsRomanise: !on.romanise })} aria-pressed={on.romanise} title="Show the lyrics in Latin letters" className={pill(on.romanise)}>
-          {on.romanise && loading ? <Dots /> : <CaseSensitive size={17} />} Romanise
-        </button>
-      )}
-      {can.translate && (
-        <button onClick={() => useSettings.setState({ lyricsTranslate: !on.translate })} aria-pressed={on.translate} title={`Translate to ${languageName(to)}`} className={pill(on.translate)}>
-          {on.translate && loading ? <Dots /> : <Languages size={15} />} Translate
-        </button>
-      )}
-    </>
-  );
-}
-
-// Edit a song's lyrics (yours then beat every source), and make a lyric card from them.
-function LyricTools({ track, lyrics }: { track?: Track; lyrics?: Lyrics | null }) {
+// The lyric tools as one glass pill (the Lyrics boards' toolbar): Romanise, Translate and Meanings, then the style, then the
+// timing, then the source, editing, the lyric card and full screen, with a hairline between each group. Romanise and
+// Translate are settings, so they carry to the next song. Narrow panels drop the words and keep the icons.
+const tb = (pressed?: boolean) => `press flex h-7 min-w-7 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-semibold tabular-nums transition-colors duration-150 ${pressed ? "bg-white text-black" : "hover:bg-white/15"}`;
+const icon = "press grid size-7 shrink-0 place-items-center rounded-full transition-colors duration-150 hover:bg-white/15";
+const label = "@max-2xl/lyr:hidden";
+function LyricBar({ track, lyrics, extras: { can, on, to, loading, failed, retry }, full }: { track?: Track; lyrics?: Lyrics | null; extras: Extras; full?: () => void }) {
   const by = useTiming((s) => (track ? s.songs[songKey(track)] ?? 0 : 0));
   const [timing, setTiming] = useState<DOMRect>(), [from, setFrom] = useState<DOMRect>();
   const words = useSettings((s) => s.lyricsWords), meanings = useSettings((s) => s.lyricsGenius);
   // Genius is looked up either way (once a song), so its button only shows on songs it explains.
   const genius = useGenius(track, lyrics);
   if (!track) return null;
+  const groups = [
+    [
+      failed && (on.translate || on.romanise) && <button key="retry" onClick={retry} title="Translation didn’t come through" className={`${tb()} text-white/75 hover:text-white`}>Try Again</button>,
+      can.romanise && <button key="rom" onClick={() => useSettings.setState({ lyricsRomanise: !on.romanise })} aria-pressed={on.romanise} aria-label="Romanise" title="Show the lyrics in Latin letters" className={tb(on.romanise)}>{on.romanise && loading ? <Dots /> : <CaseSensitive size={17} />}<span className={label}>Romanise</span></button>,
+      can.translate && <button key="tr" onClick={() => useSettings.setState({ lyricsTranslate: !on.translate })} aria-pressed={on.translate} aria-label="Translate" title={`Translate to ${languageName(to)}`} className={tb(on.translate)}>{on.translate && loading ? <Dots /> : <Languages size={15} />}<span className={label}>Translate</span></button>,
+      // Its chip is the lines' own bubble: Genius-yellow while they show, grey while they're hidden.
+      (genius.about || genius.notes.some(Boolean)) && <button key="gen" onClick={() => useSettings.setState({ lyricsGenius: !meanings })} aria-pressed={meanings} aria-label="Meanings" title="Meanings from Genius: what the song is about, and the lines people explained" className={`${tb()} pl-1 ${meanings ? "" : "text-white/60"}`}><span className="spark-chip"><Quote aria-hidden /></span><span className={label}>Meanings</span></button>,
+    ],
+    // Settings → Lyrics → Word by Word, here too: Words lights each word, Lines whole lines. Borrowed lyrics without words (a slowed version whose original has none) can only show lines.
+    lyrics?.synced && canAlign && (lyrics.borrowed !== BORROWED || lyrics.lines.some((x) => x.words?.length))
+      ? ([["Words", true], ["Lines", false]] as const).map(([name, w]) => <button key={name} onClick={() => useSettings.setState({ lyricsWords: w })} aria-pressed={words === w} title={w ? "Word by Word" : "Line by Line"} className={`${tb()} px-2.5 ${words === w ? "bg-white/20" : "text-white/55 hover:text-white"}`}>{name}</button>)
+      : [],
+    lyrics?.synced
+      ? [
+          <button key="early" onClick={() => nudgeLyrics(track, -0.25)} aria-label="Lyrics Earlier" title="Lyrics Earlier" className={icon}><Minus size={14} /></button>,
+          <button key="t" onClick={(e) => setTiming(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Timing" title="Lyrics Timing (double-click to reset)" className={tb()}>{by ? `${by > 0 ? "+" : ""}${by.toFixed(2)}s` : "0s"}</button>,
+          <button key="late" onClick={() => nudgeLyrics(track, 0.25)} aria-label="Lyrics Later" title="Lyrics Later" className={icon}><Plus size={14} /></button>,
+        ]
+      : [],
+    [
+      <button key="src" onClick={(e) => setFrom(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Source" title="Lyrics Source" className={icon}><BookText size={15} /></button>,
+      <button key="edit" onClick={() => editLyrics(track)} aria-label="Edit Lyrics" title="Edit Lyrics" className={icon}><PencilLine size={15} /></button>,
+      lyrics?.lines.some((l) => l.text) && <button key="card" onClick={() => makeCard(track)} aria-label="Lyric Card" title="Lyric Card" className={icon}><Share size={15} /></button>,
+      full && lyrics?.lines.length && <button key="full" onClick={full} aria-label="Full Screen Lyrics" title="Full Screen Lyrics" className={icon}><Maximize2 size={15} /></button>,
+    ],
+  ].map((g) => g.filter(Boolean)).filter((g) => g.length);
   return (
     <>
-      {(genius.about || genius.notes.some(Boolean)) && (
-        // Its chip is the lines' own bubble: Genius-yellow while they show, grey while they're hidden.
-        <button onClick={() => useSettings.setState({ lyricsGenius: !meanings })} aria-pressed={meanings} title="Meanings from Genius: what the song is about, and the lines people explained" className={`press flex h-8 items-center gap-2 rounded-full bg-white/15 pr-3 pl-2 text-sm font-semibold transition-colors hover:bg-white/25 ${meanings ? "" : "text-white/60"}`}>
-          <span className="spark-chip"><Quote aria-hidden /></span> Meanings
-        </button>
-      )}
-      {/* Settings → Lyrics → Word by Word, here too, as two labelled halves: Words lights each word, Lines whole lines. */}
-      {/* Borrowed lyrics without words (a slowed version whose original has none) can only show lines. */}
-      {lyrics?.synced && canAlign && (lyrics.borrowed !== BORROWED || lyrics.lines.some((x) => x.words?.length)) && (
-        <span role="group" aria-label="Lyrics Style" className="flex items-center rounded-full bg-white/15 p-0.5 text-sm font-semibold">
-          {([["Words", true], ["Lines", false]] as const).map(([name, on]) => (
-            <button key={name} onClick={() => useSettings.setState({ lyricsWords: on })} aria-pressed={words === on} title={on ? "Word by Word" : "Line by Line"} className={`press h-7 rounded-full px-3 transition-colors ${words === on ? "bg-white/25 text-white" : "text-white/55 hover:text-white"}`}>{name}</button>
-          ))}
-        </span>
-      )}
-      {lyrics?.synced && (
-        <span className="flex items-center rounded-full bg-white/15 text-sm font-semibold">
-          <button onClick={() => nudgeLyrics(track, -0.25)} aria-label="Lyrics Earlier" title="Lyrics Earlier" className="press grid size-8 place-items-center rounded-full hover:bg-white/15">
-            <Minus size={14} />
-          </button>
-          <button onClick={(e) => setTiming(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Timing" title="Lyrics Timing (double-click to reset)" className="min-w-10 tabular-nums">
-            {by ? `${by > 0 ? "+" : ""}${by.toFixed(2)}s` : "0s"}
-          </button>
-          <button onClick={() => nudgeLyrics(track, 0.25)} aria-label="Lyrics Later" title="Lyrics Later" className="press grid size-8 place-items-center rounded-full hover:bg-white/15">
-            <Plus size={14} />
-          </button>
-        </span>
-      )}
+      <div role="toolbar" aria-label="Lyric tools" className="flex h-9 max-w-full shrink-0 items-center gap-0.5 rounded-full bg-black/25 px-1 text-white backdrop-blur-xl backdrop-saturate-150">
+        {groups.map((g, k) => [k > 0 && <span key={`sep${k}`} aria-hidden className="mx-1 h-4 w-px shrink-0 bg-white/20" />, ...g])}
+      </div>
       {timing && <BarPanel label="Lyrics Timing" at={timing} onClose={() => setTiming(undefined)} again={() => nudgeLyrics(track, null)}><TimingPanel track={track} /></BarPanel>}
-      <button onClick={(e) => setFrom(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Source" title="Lyrics Source" className={round}><BookText size={15} /></button>
       {from && <BarPanel label="Lyrics Source" at={from} onClose={() => setFrom(undefined)}><SourcePanel key={songKey(track)} track={track} lyrics={lyrics} /></BarPanel>}
-      <button onClick={() => editLyrics(track)} aria-label="Edit Lyrics" title="Edit Lyrics" className={round}>
-        <PencilLine size={15} />
-      </button>
-      {lyrics?.lines.some((l) => l.text) && (
-        <button onClick={() => makeCard(track)} aria-label="Lyric Card" title="Lyric Card" className={round}>
-          <Share size={15} />
-        </button>
-      )}
     </>
   );
 }

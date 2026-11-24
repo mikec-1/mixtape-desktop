@@ -117,7 +117,16 @@ export default function App() {
       void importLink(text);
     };
     addEventListener("paste", onPaste);
-    return () => (removeEventListener("keydown", onKey), removeEventListener("pointerdown", onPointer, true), removeEventListener("paste", onPaste));
+    // A link dragged in from a browser does what pasting it does (and never sends the window to that page).
+    const onOver = (e: DragEvent) => void (e.dataTransfer?.types.includes("text/uri-list") && e.preventDefault());
+    const onDrop = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("text/uri-list")) return;
+      e.preventDefault();
+      const text = e.dataTransfer.getData("text/uri-list").split(/\r?\n/).find((l) => !l.startsWith("#")) ?? "";
+      if (isLink(text)) void importLink(text);
+    };
+    addEventListener("dragover", onOver), addEventListener("drop", onDrop);
+    return () => (removeEventListener("keydown", onKey), removeEventListener("pointerdown", onPointer, true), removeEventListener("paste", onPaste), removeEventListener("dragover", onOver), removeEventListener("drop", onDrop));
   }, []);
 
   // Files dropped on the window: a playlist (.csv) imports, songs play from Local Files.

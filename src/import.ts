@@ -298,11 +298,11 @@ export const pickPlaylists = () => choose({ filters: [{ name: "Playlists", exten
 // the first 100), which are then matched like a CSV; Deezer's come as they are, and YouTube Music's just open.
 export const isLink = (text: string) => /^https:\/\/(open\.spotify\.com|spotify\.link|music\.apple\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link|((music|www|m)\.)?youtube\.com|youtu\.be)\//.test(text.trim());
 const UA = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" };
-const page = (url: string) => fetch(url, { headers: UA }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`The page answered ${r.status}`))));
+const page = (url: string) => fetch(url, { headers: UA }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status === 429 && url.includes("spotify") ? `Spotify asked us to wait, try again at ${new Date(Date.now() + Number(r.headers.get("Retry-After") || 60) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : `The page answered ${r.status}`))));
 const script = (html: string, id: string) => JSON.parse(html.match(new RegExp(`<script[^>]*id="${id}"[^>]*>([\\s\\S]*?)</script>`))?.[1] ?? "null");
 
 // What a link holds: a page to open, songs to match, or (from Deezer) songs as they are.
-export type Linked = { song: Track } | { view: View } | { name: string; cover?: string; rows: CsvTrack[] } | { name: string; cover?: string; tracks: Track[] };
+export type Linked = { song: Track } | { view: View } | { name: string; cover?: string; rows: CsvTrack[]; cut?: boolean } | { name: string; cover?: string; tracks: Track[] };
 export async function readLink(text: string): Promise<Linked | undefined> {
   let url = new URL(text.trim());
   // Share links (spotify.link, link.deezer.com) go to the real page, by a redirect or from the page itself.
@@ -334,7 +334,9 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     const [e, whole] = await Promise.all([page(`https://open.spotify.com/embed/${kind}/${id}`).then((h) => script(h, "__NEXT_DATA__")?.props?.pageProps?.state?.data?.entity), kind === "playlist" ? import("./spotify").then((m) => m.wholePlaylist(id)) : undefined]); // loaded here: importing spotify.ts up top starts local.ts before store.ts is ready
     const cover = e?.coverArt?.sources?.[0]?.url ?? e?.visualIdentity?.image?.reduce((a: { maxWidth: number }, b: { maxWidth: number }) => (b.maxWidth > a.maxWidth ? b : a))?.url;
     if (e && whole?.length) return { name: e.name, cover, tracks: whole };
-    if (e?.trackList?.length) return { name: e.name, cover, rows: e.trackList.map((t: { uri?: string; title: string; subtitle: string; duration: number }) => ({ title: t.title, artist: t.subtitle, album: kind === "album" ? e.name : undefined, secs: Math.round(t.duration / 1000), id: spotifyId(t.uri) && `sp:${spotifyId(t.uri)}` })) };
+    if (e?.trackList?.length) return { name: e.name, cover, rows: e.trackList.map((t: { uri?: string; title: string; subtitle: string; duration: number }) => ({ title: t.title, artist: t.subtitle, album: kind === "album" ? e.name : undefined, secs: Math.round(t.duration / 1000), id: spotifyId(t.uri) && `sp:${spotifyId(t.uri)}` })), cut: kind === "playlist" && e.trackList.length >= 100 };
+    // A private playlist's page is Spotify's "Page not found", the same as a wrong link.
+    if (!e && kind === "playlist") throw new Error("This playlist is private on Spotify. Make it public for a minute, or use a CSV.");
   } else if (url.host === "music.apple.com" && /^(playlist|album)$/.test(kind)) {
     type Link = { title: string };
     const sections: { itemKind: string; items: any[] }[] = script(await page(url.href), "serialized-server-data")?.data?.[0]?.data?.sections ?? [];
@@ -498,22 +500,27 @@ async function deezerProfile(id: string) {
 
 // Where a link is from, for Past Imports.
 export const service = (link: string) => ([[/spotify/, "Spotify"], [/apple/, "Apple Music"], [/deezer/, "Deezer"], [/music\.youtube/, "YouTube Music"], [/youtu/, "YouTube"]] as const).find(([r]) => r.test(link))?.[1] ?? "Link";
-export async function importLink(text: string) {
+// read: what Search already read from the link (or the error it got), so it isn't read twice.
+export async function importLink(text: string, read?: Linked | Error) {
   if (needAccount()) return;
   notify({ text: "Reading Link…", sticky: true });
   try {
     const me = text.match(/deezer\.com\/(?:[\w-]+\/)?profile\/(\d+)/)?.[1];
     if (me) return await deezerProfile(me);
-    const got = await readLink(text);
+    if (read instanceof Error) throw read;
+    const got = read ?? (await readLink(text));
     if (!got) return notify({ text: "Couldn’t Open That Link", detail: "Paste a song, playlist or album link from Spotify, Apple Music, Deezer or YouTube" });
     if ("view" in got) return useStore.setState({ toast: undefined }), open(got.view);
     if ("song" in got) return useStore.setState({ toast: undefined }), play([got.song], 0), covers([got.song], "now");
     const run = begin(service(text)), id = "tracks" in got ? newPlaylist(got.tracks, undefined, got.name, got.cover) : importRows(got.name, got.rows, got.cover)!;
     run.done(got.name);
     if ("tracks" in got) open({ name: "playlist", id });
+    // ponytail: signed out (or someone else's) Spotify shows a playlist's first 100 songs; a CSV brings the rest.
+    if ("cut" in got && got.cut) useStore.setState((s) => ({ toast: s.toast?.text.startsWith("Imported") ? { ...s.toast, detail: "The first 100 songs · Spotify shows only these, use a CSV for the rest" } : s.toast }));
     return id;
   } catch (e) {
-    notify({ text: "Couldn’t Import That Link", detail: String(e instanceof Error ? e.message : e) });
+    const m = String(e instanceof Error ? e.message : e), wait = m.match(/^Spotify asked us to wait, try again at (.+)/);
+    notify(wait ? { text: "Spotify asked us to wait", detail: `Try again at ${wait[1]}` } : { text: "Couldn’t Import That Link", detail: m });
   }
 }
 

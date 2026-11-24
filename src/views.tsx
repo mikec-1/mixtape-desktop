@@ -150,9 +150,10 @@ const picked = new Map<string, Hit>();
 const kept = new Map<string, unknown>();
 const keep = <T,>(key: string, v: T) => (kept.set(key, v), kept.size > 50 && kept.delete(kept.keys().next().value!), v);
 type Found = Awaited<ReturnType<typeof search>>;
-// A pasted song link (YouTube, Spotify, Apple Music, Deezer) finds that very song rather than words matching the link; a playlist's or album's link opens it.
+// A pasted song link (YouTube, Spotify, Apple Music, Deezer) finds that very song rather than words matching the link; a playlist's or album's link opens it, or imports it when it's a list of songs (Spotify, Apple Music).
 async function searchOrLink(q: string): Promise<Found> {
-  const r = isLink(q) ? await readLink(q).catch(() => undefined) : undefined;
+  const r = isLink(q) ? await readLink(q).catch((e: Error) => e) : undefined;
+  if (r instanceof Error || (r && "name" in r)) return void importLink(q, r), { top: undefined, songs: [], albums: [], artists: [], playlists: [] };
   if (r && "view" in r) open(r.view);
   if (r && "song" in r) return { top: { id: r.song.id, title: r.song.title, sub: ["Song", r.song.artists.map((a) => a.name).join(", ")].join(" • "), thumb: r.song.thumb, track: r.song }, songs: [r.song], albums: [], artists: [], playlists: [] };
   return r && "view" in r ? { top: undefined, songs: [], albums: [], artists: [], playlists: [] } : search(q);

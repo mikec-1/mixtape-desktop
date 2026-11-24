@@ -3667,14 +3667,14 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
             </div>
           </div>
           {!stage && (
-            <div className="flex min-h-0 min-w-0 flex-1 basis-0 flex-col [view-transition-name:np-side]">
-              <div className="mb-4 flex min-h-9 flex-wrap items-center gap-x-5 gap-y-2 pr-12">
+            <div className="flex min-h-0 min-w-0 flex-1 basis-0 flex-col">
+              <div className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-x-5 gap-y-3 pr-12 [view-transition-name:np-tabs]">
                 <div role="tablist" className="flex gap-5">
                   <button role="tab" aria-selected={side === "lyrics"} onClick={() => setSide("lyrics")} className={tabClass(side === "lyrics")}>Lyrics</button>
                   <button role="tab" aria-selected={side === "queue"} onClick={() => setSide("queue")} className={tabClass(side === "queue")}>Up Next</button>
                 </div>
                 {side === "lyrics" && (
-                  <div data-awake className={`ml-auto flex gap-2 ${rest}`}>
+                  <div data-awake className={`flex gap-2 ${rest}`}>
                     <LyricOptions extras={extras} />
                     <LyricTools track={track} lyrics={lyrics.value} />
                     {lyrics.value?.lines.length ? (
@@ -3686,11 +3686,11 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
                 )}
               </div>
               {side === "lyrics" ? (
-                <div role="tabpanel" aria-label="Lyrics" className="flex min-h-0 flex-1 flex-col">
+                <div role="tabpanel" aria-label="Lyrics" className="flex min-h-0 flex-1 flex-col [view-transition-name:np-panel]">
                   <LyricLines track={track} lyrics={lyrics} extras={extras} live={sheet === "playing"} />
                 </div>
               ) : (
-                <div role="tabpanel" aria-label="Up Next" className="flex min-h-0 flex-1 flex-col">
+                <div role="tabpanel" aria-label="Up Next" className="flex min-h-0 flex-1 flex-col [view-transition-name:np-panel]">
                   {upNext.length ? (
                     <div data-scroller className="min-h-0 overflow-y-auto">
                       <TrackList tracks={upNext} header={false} onPlay={(i) => jump(index + 1 + i)} />
@@ -3706,8 +3706,8 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       )}
       {/* Where the queue came from, over the middle of the room like Spotify's "Playing from". */}
       {drawn && !big && fromName && (
-        <div data-tauri-drag-region className={`absolute inset-x-40 top-12 flex h-9 items-center justify-center text-[13px] text-white/60 ${rest}`}>
-          <span className="truncate">Playing from <b className="font-semibold text-white">{radio ? `${fromName} Radio` : fromName}</b></span>
+        <div data-tauri-drag-region className={`absolute inset-x-40 top-12 flex h-9 items-center justify-center text-sm font-medium text-white/85 [text-shadow:0_1px_12px_rgb(0_0_0/0.35)] ${rest}`}>
+          <span className="truncate">Playing from <b className="font-bold text-white">{radio ? `${fromName} Radio` : fromName}</b></span>
         </div>
       )}
       <button
@@ -3855,7 +3855,7 @@ function makeCard(t: Track) {
 
 const SIZES = {
   big: { ol: "max-w-5xl text-[clamp(30px,3.6vw,58px)] leading-[1.06] font-extrabold tracking-[-0.03em]", note: "text-[clamp(28px,3.2vw,44px)] tracking-tight", bar: "h-10", pad: "px-[max(4rem,7vw)]", top: "pt-[14vh]", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_18%,black_68%,transparent)]" },
-  panel: { ol: "text-[clamp(22px,2.1vw,32px)] leading-tight font-bold tracking-tight", note: "text-2xl", bar: "h-7", pad: "", top: "pt-6", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_5%,black_75%,transparent)]" },
+  panel: { ol: "text-[clamp(24px,2.3vw,34px)] leading-[1.12] font-extrabold tracking-[-0.025em]", note: "text-2xl", bar: "h-7", pad: "", top: "pt-6", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_12%,black_72%,transparent)]" },
 };
 const LEAD = 0.35; // the view moves this early (s), so it lands as the line starts (am-lyrics' look-ahead)
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));

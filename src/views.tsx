@@ -594,7 +594,7 @@ const title = (text?: string) => `${TITLE} ${titleSize(text)}`;
 function Record({ cover, glow, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
   const head = useRef<HTMLDivElement>(null);
   const width = useSettings((s) => s.coverWidth);
-  const [sizing, setSizing] = useState(false);
+  const [sizing, setSizing] = useState(false), grab = useRef(0); // where on the grip it was taken, so pressing it moves nothing
   const size = (w?: number) => useSettings.setState({ coverWidth: w && Math.round(Math.min(440, Math.max(200, w))) });
   const drag = (on: boolean) => (setSizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
   return (
@@ -626,8 +626,8 @@ function Record({ cover, glow, name, title, who, about, meta, tracks, from, acti
             title="Drag to resize. Double-click to reset."
             tabIndex={0}
             data-on={sizing || undefined}
-            onPointerDown={(e) => e.button === 0 && (e.preventDefault(), e.currentTarget.setPointerCapture(e.pointerId), drag(true))}
-            onPointerMove={(e) => sizing && size(e.clientX - e.currentTarget.parentElement!.getBoundingClientRect().left)}
+            onPointerDown={(e) => e.button === 0 && (e.preventDefault(), (grab.current = e.clientX - e.currentTarget.parentElement!.getBoundingClientRect().right), e.currentTarget.setPointerCapture(e.pointerId), drag(true))}
+            onPointerMove={(e) => sizing && size(e.clientX - grab.current - e.currentTarget.parentElement!.getBoundingClientRect().left)}
             onLostPointerCapture={() => drag(false)}
             onDoubleClick={() => size()}
             onKeyDown={(e) => {

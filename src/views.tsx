@@ -3574,6 +3574,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
   const index = useStore((s) => s.index);
   const track = queue[index];
   const upNext = queue.slice(index + 1);
+  const source = useStore((s) => s.source), radio = useStore((s) => s.radio), fromName = sourceName(source, queue, useLibrary());
   const side = useSettings((s) => s.nowSide ?? "none"), stage = side === "none";
   const lyrics = useLyrics(track, true);
   const extras = useExtras(track, lyrics.value);
@@ -3639,20 +3640,21 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
           <LyricLines track={track} lyrics={lyrics} extras={extras} live={open} size="big" />
         </div>
       ) : (
-        <div key="playing" data-tauri-drag-region className={`relative flex h-full animate-enter text-white [--color-accent:white] [--color-ink:white] [--color-paper:black] [--color-muted:rgb(255_255_255/0.68)] ${stage ? "items-center justify-center px-16 py-12" : "gap-16 px-16 pt-20 pb-14"}`}>
+        <div key="playing" data-tauri-drag-region className={`relative flex h-full animate-enter text-white [--color-accent:white] [--color-ink:white] [--color-paper:black] [--color-muted:rgb(255_255_255/0.68)] ${stage ? "items-center justify-center px-16 pt-24 pb-12" : "gap-16 px-16 pt-24 pb-14"}`}>
           {/* The cover stands over the song and its controls, the record spinning out to its right: alone in the middle of the room, or on the left beside the lyrics or Up Next. */}
-          <div data-tauri-drag-region className={`flex min-h-0 min-w-0 flex-col [--w:min(62%,40vh)] ${stage ? "w-[clamp(340px,36vw,520px)]" : "flex-1 basis-0 justify-end"}`}>
+          <div data-tauri-drag-region className={`flex min-h-0 min-w-0 flex-col ${stage ? "w-[clamp(340px,36vw,520px)] items-center [--w:min(100%,max(160px,calc(100vh-27rem)))]" : "flex-1 basis-0 justify-end [--w:min(62%,40vh)]"}`}>
             {track ? <Sleeve track={track} paused={paused} /> : <div className="sleeve rounded-2xl ring-1 ring-white/20 ring-inset" />}
-            <div className="mt-8 [view-transition-name:np-info]">
+            <div className="mt-8 w-full [view-transition-name:np-info]">
               {track ? (
                 <>
-                  {/* The like sits across from the song, at the controls' right edge, apart from the artist. */}
-                  <div className="flex items-end gap-4">
-                    <div className="min-w-0 flex-1">
-                      <h1 key={track.id} className={`np-title leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(36px,4.4vw,64px)]" : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t text-left"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
+                  {/* The song's menu and its saved check (or the plus that saves it) sit apart from the artist: flanking the song when it stands alone, as in Apple Music, and at its right beside the lyrics or Up Next. */}
+                  <div className="flex items-center gap-2">
+                    <div className={`min-w-0 flex-1 ${stage ? "text-center" : ""}`}>
+                      <h1 key={track.id} className={`np-title leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(36px,4.4vw,64px)]" : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t [text-align:inherit]"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
                       <div className="mt-3 truncate text-xl text-white/75"><Artists list={track.artists} /></div>
                     </div>
-                    <div className="pb-1"><LikeButton track={track} /></div>
+                    <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className={`press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:text-ink ${stage ? "order-first" : ""}`}><Ellipsis size={22} /></button>
+                    <div className="scale-125"><LikeButton track={track} /></div>
                   </div>
                   <div data-awake className={`mt-7 ${rest}`}>{controls}</div>
                 </>
@@ -3700,6 +3702,12 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
               )}
             </div>
           )}
+        </div>
+      )}
+      {/* Where the queue came from, over the middle of the room like Spotify's "Playing from". */}
+      {drawn && !big && fromName && (
+        <div data-tauri-drag-region className={`absolute inset-x-40 top-12 flex h-9 items-center justify-center text-[13px] text-white/60 ${rest}`}>
+          <span className="truncate">Playing from <b className="font-semibold text-white">{radio ? `${fromName} Radio` : fromName}</b></span>
         </div>
       )}
       <button

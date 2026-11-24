@@ -423,7 +423,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
           <span className={`grid min-w-0 flex-1 gap-0.5 ${pad ? "" : "pr-[9px]"}`}>
             {/* The playing bars sit on the name's line; the pin and the downloaded mark lead the line under it, as in Spotify. Both lines stop as far from the row's right edge as the cover sits from its left. */}
             <span className="flex min-w-0 items-center gap-2"><span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}</span>
-            <span className="flex min-w-0 items-center gap-1 text-[12px] text-muted">{l.pinned.includes(i.key) && <PinMark />}{saved.includes(i.key) && <SavedMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" · ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0· ${x}` : x}</span>)}</span></span>
+            <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-muted">{l.pinned.includes(i.key) && <PinMark />}{saved.includes(i.key) && <SavedMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" · ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0· ${x}` : x}</span>)}</span></span>
           </span>
         )}
       </button>

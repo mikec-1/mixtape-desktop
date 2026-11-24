@@ -1176,10 +1176,11 @@ function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id) }: { m: Mix; 
   const h = list.length >= 5 ? list.map((s) => 12 + 28 * ((s - lo) / (hi - lo || 1))) : shape, x0 = 50 - (h.length * 8.2 - 3.2) / 2;
   return (
     <div style={{ background: `var(--color-${m.colour})` }} className="@container relative size-full text-on-colour">
-      <svg viewBox="0 0 100 100" className="absolute inset-0 size-full" aria-hidden>
+      <svg viewBox="0 0 100 100" className="absolute inset-0 size-full @max-[80px]:translate-y-[3%] @max-[80px]:scale-[1.2]" aria-hidden>
         <Wave from={from} move={m.id.startsWith("artist-") ? ARTIST_MOVES[m.colour] : MOVES[m.id.replace(/-.*/, "")]}>{h.map((y, i) => <rect key={i} style={{ "--i": i, "--d": Math.abs(i - (h.length - 1) / 2), "--r": (i * 5 % 9) / 9 } as CSSProperties} x={x0 + i * 8.2} y={36 - y / 2} width={5} height={y} rx={2.5} fill="currentColor" />)}</Wave>
       </svg>
-      <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
+      {/* In the sidebar's small cover the name and the wave grow, so they still read. */}
+      <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] @max-[80px]:text-[17cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
     </div>
   );
 }

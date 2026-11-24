@@ -336,7 +336,7 @@ export function Search() {
           </section>
         </>
       )}
-      {error && <p title={error} className="mt-6 text-muted">Search didn’t go through. Check your connection and try again.</p>}
+      {error && <div title={error}><Empty className="mt-6" title="Search didn’t go through" text="Check your connection and try again." /></div>}
 
       {term && (all || list) && (
         <div aria-busy={loading} className={`transition-opacity duration-200 ${loading ? "opacity-40" : ""}`}>
@@ -356,7 +356,7 @@ export function Search() {
               {all.playlists.length > 0 && <Section title="Playlists" run={more("playlists")}><Albums items={all.playlists} remember /></Section>}
             </>
           ) : !list?.length ? (
-            <p className="mt-8 text-muted">No {TABS[tab].toLowerCase()} found for “{term}”.</p>
+            <Empty className="mt-8" title={`No ${TABS[tab].toLowerCase()} found`} text={`Nothing matches “${term}”. Check the spelling, or try fewer words.`} />
           ) : (
             <div className="mt-6">
               {tab === "songs" ? <TrackList tracks={list} onPlay={playFrom(list)} /> : tab === "artists" ? <ArtistCards items={list} grid remember /> : <Albums items={list} grid remember />}
@@ -1239,7 +1239,7 @@ export function MixPage({ id }: { id: string }) {
   const [again, setAgain] = useState(0), { tracks, done } = useMixFill(m, made?.taste, again), from = mixFrom(id);
   useFollow(m, tracks, useMade(from));
   if (!made) return null;
-  if (!m) return <p className="p-8 text-muted">This mix is empty for now. Play a few more songs and it comes back.</p>;
+  if (!m) return <Lost title="Nothing here yet" text="This mix is empty for now. Play a few more songs and it comes back." action={findSongs} />;
   return (
     <Record
       cover={<MixCover m={m} tracks={tracks} />}
@@ -1255,10 +1255,7 @@ export function MixPage({ id }: { id: string }) {
       {tracks.length ? (
         <TrackList tracks={tracks} from={from} numbered />
       ) : done ? (
-        <div className="flex flex-col items-center gap-4 py-16 text-center">
-          <p className="text-muted">{m.name} didn’t come through this time.</p>
-          <button onClick={() => setAgain((n) => n + 1)} className="press h-9 rounded-full bg-ink/[0.07] px-4 text-sm font-semibold hover:bg-ink/[0.12]">Try Again</button>
-        </div>
+        <Empty className="mx-3" title="Didn’t come through" text={`${m.name} didn’t load this time.`} action={{ label: "Try Again", run: () => setAgain((n) => n + 1) }} />
       ) : (
         <div className="grid place-items-center py-16"><Waiting size={32} say={MIX_SAYS[id] ?? ["Mixing your favourites with new finds…"]} /></div>
       )}
@@ -1509,7 +1506,7 @@ export function RadioPage({ id }: { id: string }) {
       }
       tools={all.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Radio" />}
     >
-      {tracks.length ? (shown.length || played.length ? shown.length > 0 && <TrackList tracks={shown} from={id} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p>) : fresh ? <p className="py-16 text-center text-muted">No radio for this one.</p> : <div className="grid place-items-center py-16"><Waiting size={32} say={[`Tuning in to ${r.name}…`, "Picking songs with the same energy…"]} /></div>}
+      {tracks.length ? (shown.length || played.length ? shown.length > 0 && <TrackList tracks={shown} from={id} /> : <Empty className="mx-3" title="No matches" text={`No songs match “${q}”.`} />) : fresh ? <Empty className="mx-3" title="No radio for this one" text="Try starting one from another song." /> : <div className="grid place-items-center py-16"><Waiting size={32} say={[`Tuning in to ${r.name}…`, "Picking songs with the same energy…"]} /></div>}
       {played.length > 0 && <><h3 className="mt-8 mb-2 px-2 text-[20px] font-bold">Played</h3><TrackList tracks={played} from={id} onPlay={(i) => play(played, i, id)} header={false} /></>}
     </Record>
   );
@@ -1525,7 +1522,7 @@ export function MixtapePage() {
         <span className="grid size-16 shrink-0 place-items-center rounded-[23%] bg-brand"><Mark size={44} className="fill-on-colour" /></span>
         <div><span className="text-[13px] font-semibold text-muted">Profile</span><h1 className="text-display">Mixtape</h1></div>
       </div>
-      {!made ? <Skeleton className="h-64 rounded-2xl" /> : !made.mixes.length && !made.smart.length ? <p className="text-muted">Play a few songs and Mixtape makes mixes for you here.</p> : null}
+      {!made ? <Skeleton className="h-64 rounded-2xl" /> : !made.mixes.length && !made.smart.length ? <Empty title="Made for you" text="Play a few songs and Mixtape makes mixes for you here." /> : null}
       {made && made.mixes.length > 0 && <Shelf title="Made for you" count={made.mixes.length}>{(grid) => <div className={grid}>{made.mixes.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
       {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length}>{(grid) => <div className={grid}>{made.smart.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
       {t && <Radios t={t} />}
@@ -1849,7 +1846,7 @@ export function CollectionPage({ id }: { id: string }) {
   // Your own YouTube Music lists are yours: you as the owner (your Mixtape profile when you have one), YouTube Music in the line under.
   const yours = ownLists.has(id), me = useAccount((s) => s.profile), meId = useAccount((s) => s.user?.id);
   const [query, setQuery] = useState(""), [order, setOrder] = useState<TrackSort>("custom");
-  if (!data && error) return <p className="px-8 pt-20 text-muted">Couldn’t open this. Go back and try again.</p>;
+  if (!data && error) return <Lost why={String(error)} title="Couldn’t open this" text="Check your connection and try again." />;
   if (!data) return <PageLoader say="Sliding the record out of its sleeve…" />;
   const album = isAlbum(id);
   const q = query.trim();
@@ -1881,7 +1878,7 @@ export function CollectionPage({ id }: { id: string }) {
       }
       tools={data.tracks.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label={album ? "Search in Album" : "Search in Playlist"} />}
     >
-      {shown.length ? <TrackList tracks={shown} numbered plain={album} from={from} order={order} onOrder={setOrder} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p>}
+      {shown.length ? <TrackList tracks={shown} numbered plain={album} from={from} order={order} onOrder={setOrder} /> : <Empty className="mx-3" title="No matches" text={`No songs match “${q}”.`} />}
     </Record>
   );
 }
@@ -1946,13 +1943,13 @@ export function Library() {
         </div>
       </div>
       {filter === "songs" ? (
-        songs.length ? <TrackList tracks={songs.map((r) => r.t)} from="liked" added numbered /> : <Empty text={q ? "No liked songs match." : "Tap the heart on any song and it lands here."} action={!q && findSongs} />
+        songs.length ? <TrackList tracks={songs.map((r) => r.t)} from="liked" added numbered /> : <Empty title={q ? "No matches" : "No liked songs yet"} text={q ? "No liked songs match." : "Tap the heart on any song and it lands here."} action={!q && findSongs} />
       ) : filter === "youtube" && apart ? (
         <LibraryItems items={live} view={view} />
       ) : items.length ? (
         <LibraryItems items={items} view={view} />
       ) : (
-        <Empty text={q ? "Nothing in your library matches." : filter === "artists" ? "Follow an artist and they land here." : filter === "albums" ? "Save an album and it lands here." : filter === "downloaded" ? "Nothing downloaded yet." : "Make a playlist, or save one you find."} action={q || filter === "downloaded" ? undefined : filter === "artists" || filter === "albums" ? findSongs : <button onClick={() => open({ name: "playlist", id: newPlaylist() })} className={soft}><Plus size={15} /> New Playlist</button>} />
+        <Empty title={q ? "No matches" : filter === "artists" ? "No artists yet" : filter === "albums" ? "No albums yet" : filter === "downloaded" ? "Nothing downloaded yet" : "Nothing here yet"} text={q ? "Nothing in your library matches." : filter === "artists" ? "Follow an artist and they land here." : filter === "albums" ? "Save an album and it lands here." : filter === "downloaded" ? "Download a playlist or album from its page and it lands here." : "Make a playlist, or save one you find."} action={q || filter === "downloaded" ? undefined : filter === "artists" || filter === "albums" ? findSongs : { label: "New Playlist", icon: Plus, run: () => open({ name: "playlist", id: newPlaylist() }) }} />
       )}
     </div>
   );
@@ -1963,8 +1960,19 @@ const TABS_TRACK = "flex w-fit max-w-full gap-1 overflow-x-auto rounded-full bg-
 const tabButton = (on: boolean) => `press h-7 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${on ? "bg-ink text-paper" : "text-muted hover:text-ink"}`;
 // A quiet pill button: Clear, a sort order.
 // An empty page or list: one plain line, then one thing to do about it.
-const Empty = ({ text, action }: { text: string; action?: ReactNode }) => <div className="grid justify-items-start gap-3 py-8"><p className="text-[15px] text-muted">{text}</p>{action}</div>;
-const findSongs = <button onClick={() => go("search")} className="press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.09] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.14]"><SearchIcon size={15} /> Search</button>;
+// Empty and error states are the Design Language's brand layer: a palette card with the logo whole on its right, a
+// short display title, one plain line and at most one action. The colour follows the title, so each keeps its own.
+type Do = { label: string; icon?: LucideIcon; run: () => void };
+const findSongs: Do = { label: "Search", icon: SearchIcon, run: () => go("search") }, goBack: Do = { label: "Go Back", run: back };
+const Empty = ({ title, text, action, className = "" }: { title: string; text?: ReactNode; action?: Do | false; className?: string }) => (
+  <Band colour={FUN[funAt(title)]} className={`min-h-[180px] rounded-2xl p-[22px] ${className}`}>
+    <b className="block max-w-[min(14ch,60cqw)] text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em] text-balance [font-stretch:87.5%]">{title}</b>
+    {text && <p className="mt-2 max-w-[min(40ch,60cqw)] text-[14px] font-semibold text-pretty">{text}</p>}
+    {action && <button onClick={action.run} className="press mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-4 text-[13px] font-semibold text-white hover:bg-[#111]/85">{action.icon && <action.icon size={15} />}{action.label}</button>}
+  </Band>
+);
+// A page that couldn't open: the card where its header would be. why: the error, on hover.
+const Lost = ({ why, ...e }: Parameters<typeof Empty>[0] & { why?: string }) => <div title={why} className="animate-enter px-8 pt-14"><Empty action={goBack} {...e} /></div>;
 const soft = "press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.09] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.14]";
 const round2 = "press flex size-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink";
 const FILTERS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"], ["genres", "Genres"], ["songs", "Songs"], ["youtube", "YouTube Music"], ...(canDownload ? ([["downloaded", "Downloaded"]] as const) : [])] as const;
@@ -2050,7 +2058,7 @@ export function AddedPage() {
       actions={<><ShuffleButton from="added" icon={24} className={shuffleGhost} /><MoreButton menu={() => popup(listItems(shown, "added"))} /></>}
       tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Recently Added" />}
     >
-      {shown.length ? <TrackList tracks={shown} from="added" numbered /> : <p className="px-3 text-muted">{query.trim() ? "No songs match." : "Songs you like, put in a playlist or add from disk show up here."}</p>}
+      {shown.length ? <TrackList tracks={shown} from="added" numbered /> : <Empty className="mx-3" title={query.trim() ? "No matches" : "Nothing added yet"} text={query.trim() ? "No songs match." : "Songs you like, put in a playlist or add from disk show up here."} />}
     </Record>
   );
 }
@@ -2079,7 +2087,7 @@ export function RecentPage() {
       }
       tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Recently Played" />}
     >
-      {shown.length ? <TrackList tracks={shown} from="recent" numbered /> : <p className="px-3 text-muted">{query.trim() ? "No songs match." : "Songs you play for 30 s show up here."}</p>}
+      {shown.length ? <TrackList tracks={shown} from="recent" numbered /> : <Empty className="mx-3" title={query.trim() ? "No matches" : "Nothing played yet"} text={query.trim() ? "No songs match." : "Songs you play for 30 seconds show up here."} />}
     </Record>
   );
 }
@@ -2540,10 +2548,10 @@ export function PlaylistPage({ id }: { id: string }) {
             onMove={playlist && !fixed && sort === "custom" && !query.trim() ? (a, b) => movePlaylistTrack(id, a, b) : undefined}
           />
         ) : (
-          <p className="px-3 py-8 text-muted">No songs match “{query.trim()}”.</p>
+          <Empty className="mx-3" title="No matches" text={`No songs match “${query.trim()}”.`} />
         )
       ) : (
-        <p className="px-3 text-muted">{playlist ? "Right-click any song and choose Add to Playlist." : "Tap the heart on any song and it lands here."}</p>
+        <Empty className="mx-3" title={playlist ? "Nothing in it yet" : "No liked songs yet"} text={playlist ? "Right-click any song and choose Add to Playlist." : "Tap the heart on any song and it lands here."} action={findSongs} />
       )}
     </Record>
     </>
@@ -2574,8 +2582,8 @@ export function SharedPage({ id }: { id: string }) {
   const at = data?.at ?? id, kept = useLibrary((l) => l.playlists.find((x) => x.saved?.at === at)?.id);
   const meId = useAccount((s) => s.user?.id), profile = useAccount((s) => s.profile), me = meId ? { ...profile, name: profile?.name ?? "", id: meId } : undefined; // picked apart: a new object from the selector would redraw forever
   const [query, setQuery] = useState(""), [order, setOrder] = useState<TrackSort>("custom");
-  if (data === null) return <p className="px-8 pt-20 text-muted">This playlist isn’t shared any more.</p>;
-  if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this playlist. Check your connection and try again.</p>;
+  if (data === null) return <Lost title="No longer shared" text="This playlist isn’t shared any more." />;
+  if (!data && error) return <Lost why={error} title="Couldn’t open this playlist" text="Check your connection and try again." />;
   if (!data) return <PageLoader say="Fetching the tracklist…" />;
   const p = data.playlist;
   const owner = (data.at ?? id).split("/")[0], saved = savers(data.savers ?? [], kept, me);
@@ -2600,7 +2608,7 @@ export function SharedPage({ id }: { id: string }) {
       }
       tools={p.tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Playlist" />}
     >
-      {p.tracks.length ? shown.length ? <TrackList tracks={shown} numbered order={order} onOrder={setOrder} /> : <p className="px-3 py-8 text-muted">No songs match “{q}”.</p> : <div className="px-3"><Empty text="Nothing in it yet. Find a song and add it from its ⋯ menu." action={findSongs} /></div>}
+      {p.tracks.length ? shown.length ? <TrackList tracks={shown} numbered order={order} onOrder={setOrder} /> : <Empty className="mx-3" title="No matches" text={`No songs match “${q}”.`} /> : <Empty className="mx-3" title="Nothing in it yet" text="Find a song and add it from its ⋯ menu." action={findSongs} />}
     </Record>
   );
 }
@@ -2663,8 +2671,8 @@ export function ProfilePage({ id }: { id: string }) {
   const synced = useAccount((s) => (mine ? s.synced : 0)); // your own: as it is after each sync
   const { data, error } = useAsync(() => (canSignIn ? publicProfile(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online, synced]);
   const pic = data?.profile.avatar, { data: hue } = useAsync(() => (pic ? hueOf(pic) : Promise.resolve(undefined)), [pic]);
-  if (data === null) return <p className="px-8 pt-20 text-muted">There’s no Mixtape profile here any more.</p>;
-  if (!data && error) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t open this profile. Check your connection and try again.</p>;
+  if (data === null) return <Lost title="No profile here" text="There’s no Mixtape profile here any more." />;
+  if (!data && error) return <Lost why={error} title="Couldn’t open this profile" text="Check your connection and try again." />;
   if (!data) return <PageLoader say="Knocking on their door…" />;
   const name = data.profile.name || "Mixtape Listener", onBand = `${btn} bg-white/15 text-white hover:bg-white/25`;
   // The picture's hue, deepened so white sits on it; no picture (or one that can't be read): the name's colour.
@@ -2700,7 +2708,7 @@ export function ProfilePage({ id }: { id: string }) {
             ))}
           </ul>
         ) : (
-          <p className="text-muted">{mine ? "Make a playlist public from its page: ••• then Copy Link." : "Nothing public yet."}</p>
+          <Empty title="Nothing public yet" text={mine && "Make a playlist public from its page: ••• then Copy Link."} />
         )}
       </Section>
       </div>
@@ -2732,7 +2740,7 @@ export function FolderPage({ id }: { id: string }) {
         </>
       }
     >
-      {items.length ? <LibraryItems items={items} view={view} /> : <p className="px-3 text-muted">Drag a playlist onto this folder in your Library, or right-click one and choose Move to Folder.</p>}
+      {items.length ? <LibraryItems items={items} view={view} /> : <Empty className="mx-3" title="Nothing in it yet" text="Drag a playlist onto this folder in your Library, or right-click one and choose Move to Folder." />}
     </Record>
   );
 }
@@ -2773,14 +2781,11 @@ export function LocalPage() {
       }
     >
       {!folders.length ? (
-        <div className="grid justify-items-start gap-4 px-3">
-          <p className="text-muted">{canHaveFiles ? "Add a folder of music on this Mac and it plays here, alongside everything else." : "Local files play in the Mixtape app."}</p>
-          {canHaveFiles && <button onClick={() => void addFolder()} className={solid}><Plus size={16} /> Add Folder…</button>}
-        </div>
+        <Empty className="mx-3" title={canHaveFiles ? "No folders yet" : "Only in the app"} text={canHaveFiles ? "Add a folder of music on this Mac and it plays here, alongside everything else." : "Local files play in the Mixtape app."} action={canHaveFiles && { label: "Add Folder…", icon: Plus, run: () => void addFolder() }} />
       ) : shown.length ? (
         <TrackList tracks={shown} from="local" numbered order={sort} onOrder={(localSort) => useSettings.setState({ localSort })} />
       ) : (
-        <p className="px-3 text-muted">{query.trim() ? "No songs match." : scanning ? "Reading your music…" : "No songs in these folders yet."}</p>
+        <Empty className="mx-3" title={query.trim() ? "No matches" : scanning ? "Reading your music…" : "No songs yet"} text={query.trim() ? "No songs match." : !scanning && "Add music to these folders and it shows up here."} />
       )}
     </Record>
   );
@@ -2827,7 +2832,7 @@ export function HistoryPage() {
         <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">History</h1>
         {rows.length > 0 && <button onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} className={`${soft} mb-2`}>Clear…</button>}
       </div>
-      {!rows.length && done && <Empty text="Nothing played yet. Songs you play for 30 seconds show up here." action={findSongs} />}
+      {!rows.length && done && <Empty title="Nothing played yet" text="Songs you play for 30 seconds show up here." action={findSongs} />}
       {days.map(({ day, rows }) => (
         <Section key={day} title={day}>
           <TrackList tracks={rows.map((r) => r.p.t)} times={rows.map((r) => r.p.at)} />
@@ -2912,7 +2917,7 @@ export function WrappedPage() {
         <h1 className="text-display">Wrapped</h1>
         <Segments label="Time range" value={span} options={SPANS} onPick={setSpan} />
       </div>
-      {list && !hero && <p className="mt-6 text-muted">Nothing played {label.toLowerCase()} yet. Songs you listen to for 30 seconds or more count.</p>}
+      {list && !hero && <Empty className="mt-6" title={`Nothing played ${label.toLowerCase()} yet`} text="Songs you listen to for 30 seconds or more count." />}
       {hero && (
         <>
           <div className="relative isolate mt-6 flex flex-wrap items-end justify-between gap-6 overflow-hidden rounded-2xl p-8 text-white">
@@ -3135,8 +3140,8 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const files = useLocalTracks();
   const yours = data ? files.filter((t) => t.artists.some((a) => a.name.toLowerCase() === data.name.toLowerCase())) : [];
   const liked = useLikedBy(data?.name), saved = useSavedBy(data?.name);
-  if (lost && !id) return <p title={lost} className="px-8 pt-20 text-muted">Couldn’t find {by} on YouTube Music.</p>;
-  if (error && !data) return <p title={error} className="px-8 pt-20 text-muted">Couldn’t load this artist. Go back and try again.</p>;
+  if (lost && !id) return <Lost why={lost} title={`Couldn’t find ${by}`} text="Nothing on YouTube Music matched this name." />;
+  if (error && !data) return <Lost why={error} title="Couldn’t load this artist" text="Check your connection and try again." />;
   if (!data) return <PageLoader say="Calling the artist on stage…" />;
   const me = { id: followed?.id ?? id, name: data.name };
   const from = libraryKey("artist", me.id);
@@ -3290,7 +3295,7 @@ export function LikedByPage({ artist, thumb, old, saved }: { artist: string; thu
           )}
         </div>
       </header>
-      {tracks.length ? <TrackList tracks={tracks} from={from} header={false} /> : <p className="text-muted">You haven’t liked any songs by {artist} yet.</p>}
+      {tracks.length ? <TrackList tracks={tracks} from={from} header={false} /> : <Empty title="Nothing liked yet" text={`You haven’t liked any songs by ${artist} yet.`} action={findSongs} />}
     </div>
   );
   return (
@@ -3327,7 +3332,7 @@ export function LikedByPage({ artist, thumb, old, saved }: { artist: string; thu
           <span className="flex shrink-0 items-center gap-1 pr-2 text-[13px] font-semibold text-muted transition-colors group-hover:text-ink">Open Playlist <ChevronRight size={14} aria-hidden strokeWidth={2.5} /></span>
         </button>
       ))(group ?? groups[0])}
-      {tracks.length ? <TrackList tracks={tracks} from={from} numbered /> : <p className="px-3 text-muted">{saved ? `Songs by ${artist} in your playlists show up here.` : `Songs by ${artist} you like show up here.`}</p>}
+      {tracks.length ? <TrackList tracks={tracks} from={from} numbered /> : <Empty className="mx-3" title="Nothing here yet" text={saved ? `Songs by ${artist} in your playlists show up here.` : `Songs by ${artist} you like show up here.`} />}
     </Record>
   );
 }
@@ -3339,7 +3344,7 @@ export function DiscographyPage({ id, params, artist }: { id: string; params?: s
       {artist && <p className="text-sm font-semibold text-muted">{artist}</p>}
       <h1 className="text-display">Discography</h1>
       <div className="mt-6">
-        {error ? <p className="text-muted">Couldn’t load these. Go back and try again.</p> : data ? <Albums items={data} grid /> : <Skeleton className="h-60 w-full rounded-xl" />}
+        {error ? <Empty title="Couldn’t load these" text="Check your connection and try again." action={goBack} /> : data ? <Albums items={data} grid /> : <Skeleton className="h-60 w-full rounded-xl" />}
       </div>
     </div>
   );
@@ -3360,7 +3365,7 @@ export function ChartsPage() {
         <div className="flex items-center gap-3">{loading && data && <Loader />}<Picker label="Country" value={country} options={(COUNTRIES.includes(country) ? COUNTRIES : [country, ...COUNTRIES]).map((c) => [c, countryName(c)] as const)} onPick={(country) => useSettings.setState({ country })} className={pill} /></div>
       </div>
       {error ? (
-        <p title={error} className="mt-8 text-muted">Couldn’t load the charts. Check your connection and try again.</p>
+        <div title={error}><Empty className="mt-8" title="Couldn’t load the charts" text="Check your connection and try again." /></div>
       ) : !data ? (
         <Skeleton className="mt-10 h-64 rounded-2xl" />
       ) : (
@@ -3408,9 +3413,9 @@ export function GenrePage({ id }: { id: string }) {
         </div>
       </div>
       <div className="px-8">
-        {error ? <p title={error} className="mt-4 text-muted">Couldn’t load {id}. Check your connection and try again.</p>
+        {error ? <div title={error}><Empty className="mt-4" title={`Couldn’t load ${id}`} text="Check your connection and try again." /></div>
           : !data ? <Skeleton className="mt-4 h-64 rounded-2xl" />
-          : !data.length ? <p className="mt-4 text-muted">YouTube Music has no page for {id} right now.</p>
+          : !data.length ? <Empty className="mt-4" title="Nothing here right now" text={`YouTube Music has no page for ${id} right now.`} />
           : data.flatMap((shelf, n) => [
             <Section key={shelf.title} title={shelf.title}>
               {shelf.tracks.length > 0 && <TrackGrid tracks={shelf.tracks} />}
@@ -3442,7 +3447,7 @@ export function YouTubeMusicPage() {
       </div>
       <div className="px-8 pb-8">
         {mine.length > 0 && <Section title="Your Playlists"><Albums items={mine.map((l) => ({ id: l.id, title: l.title, thumb: l.thumb, kind: "Playlist", by: l.count ? plural(l.count, "song") : undefined }))} /></Section>}
-        {error ? <p title={error} className="mt-8 text-muted">Couldn’t load YouTube Music’s playlists. Check your connection and try again.</p> : !data ? <Skeleton className="mt-12 h-64 rounded-2xl" /> : data.map((m) => <MoodShelf key={m.browseId + m.params} mood={m} />)}
+        {error ? <div title={error}><Empty className="mt-8" title="Couldn’t load these" text="YouTube Music’s playlists didn’t come through. Check your connection and try again." /></div> : !data ? <Skeleton className="mt-12 h-64 rounded-2xl" /> : data.map((m) => <MoodShelf key={m.browseId + m.params} mood={m} />)}
       </div>
     </div>
   );
@@ -3469,7 +3474,7 @@ export function ReleasesPage() {
         ))}
       </div>
       <div className="mt-6">
-        {error ? <p title={error} className="text-muted">Couldn’t load new releases. Check your connection and try again.</p> : !data ? <Skeleton className="h-64 rounded-2xl" /> : <Albums items={data.filter(RELEASES[filter])} grid />}
+        {error ? <div title={error}><Empty title="Couldn’t load new releases" text="Check your connection and try again." /></div> : !data ? <Skeleton className="h-64 rounded-2xl" /> : <Albums items={data.filter(RELEASES[filter])} grid />}
       </div>
     </div>
   );

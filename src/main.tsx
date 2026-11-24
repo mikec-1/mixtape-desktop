@@ -27,6 +27,8 @@ try {
     if (label !== false) void import("./startup").catch(console.error); // never holds the window up
     if (label !== false && /Mac/.test(navigator.userAgent)) void import("./menubar").catch(console.error);
     void import("./crash").catch(console.error); // crash reports, once you turn them on
+    // Turning Repeat off or Autoplay on mid-song fills Next Up then, not when the next song starts (main window only, web too).
+    void import("./store").then(({ useStore, useSettings, fillUpNext }) => (useStore.subscribe((s, p) => s.repeat !== p.repeat && fillUpNext()), useSettings.subscribe((s, p) => s.autoplay && !p.autoplay && fillUpNext())));
     // Draw once the library, your own lyrics, what's downloaded and your files are read (a few ms), so none
     // flashes in late, and offline the first covers come from disk. A store that can't be read (it never
     // says it's done) doesn't hold the window up past a second.

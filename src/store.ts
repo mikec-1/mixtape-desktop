@@ -973,7 +973,7 @@ const inQueue = (queue: Track[]) => new Set(queue.flatMap((t) => [t.id, known(t.
 // Reopened on the last song: fill Next Up now, not when you press Play. Only the main window calls it (startup.ts).
 export function fillUpNext() {
   const { queue, index, repeat } = get();
-  if (queue[index] && nextIndex(index, false) === queue.length && repeat === "off" && useSettings.getState().autoplay) void extend(queue[index]);
+  if (queue[index] && get().more !== "finding" && nextIndex(index, false) === queue.length && repeat === "off" && useSettings.getState().autoplay) void extend(queue[index]);
 }
 
 export const jump = (index: number) => load(index);

@@ -3697,7 +3697,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
                 </>
               ) : (
                 // Up Next as the Queue pane has it (Next in Queue, Next from its list, Autoplay; drag to reorder), bigger, under a title like the song's.
-                <div data-scroller aria-label="Up Next" className="-mx-3 min-h-0 overflow-y-auto pt-24 pb-14 [mask-image:linear-gradient(to_bottom,transparent_64px,black_96px,black_85%,transparent)]">
+                <div data-scroller aria-label="Up Next" className="@container/q -mx-3 min-h-0 overflow-y-auto pt-24 pb-14 [mask-image:linear-gradient(to_bottom,transparent_64px,black_96px,black_85%,transparent)]">
                   <div className="flex items-center gap-3 px-3">
                     <h2 className="flex-1 text-[clamp(28px,2.6vw,40px)] leading-none font-extrabold tracking-[-0.035em]">Up Next</h2>
                     {upNext.length > 0 && <button onClick={clearQueue} className={`${round} w-auto px-3 text-sm font-semibold`}>Clear</button>}
@@ -7118,6 +7118,9 @@ function QueueSongs({ room }: { room?: boolean }) {
           </button>
           <GripVertical size={16} aria-hidden className="relative -mr-1.5 shrink-0 cursor-grab text-muted" />
         </div>
+      {/* The room is wide: album and length get columns, as in a playlist. */}
+      {room && <div className="hidden w-[32%] shrink-0 truncate text-sm text-muted @2xl/q:block">{t.album}</div>}
+      {room && <div className="hidden w-12 shrink-0 text-right text-sm text-muted tabular-nums @lg/q:block">{t.duration}</div>}
       )}
     </li>
   );
@@ -7153,17 +7156,17 @@ function QueueSongs({ room }: { room?: boolean }) {
           <ol>{m.map((t, i) => row(t, index + 1 + mine.length - m.length + i))}</ol>
         </>
       )}
-      {(n.length > 0 || (!a.length && !lead)) && <h3 className={`${heading} truncate`}>{title && n.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">Next from: {title}</button> : `Next from: ${title}`) : "Next Up"}</h3>}
+      {(n.length > 0 || (!a.length && !lead && !room)) && <h3 className={`${heading} truncate`}>{title && n.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">Next from: {title}</button> : `Next from: ${title}`) : "Next Up"}</h3>}
       {/* The next hundred, so a queue of thousands opens at once. */}
       {n.length ? <ol>{n.slice(0, 100).map((t, i) => row(t, index + 1 + added + next.length - n.length + i))}</ol> : !a.length && !room && <p className={`px-3 text-muted ${room ? "" : "text-sm"}`}>{ends}</p>}
       {next.length > 100 && <p className="px-3 pt-2 text-sm text-muted">{plural(next.length - 100, "more song")}</p>}
       {/* In the room, Autoplay is a card with its switch, saying what happens when the queue ends. */}
-      {room && repeat === "off" && !isRadio && (
+      {room && !isRadio && (
         <div className="mt-8 flex items-center gap-4 rounded-2xl bg-white/10 px-4 py-3.5">
           <Endless size={20} aria-hidden className="shrink-0 text-white/80" />
           <div className="min-w-0 flex-1">
             <div className="font-semibold">Keep playing similar songs</div>
-            <div className="truncate text-sm text-muted">{a.length ? "Similar songs, after your queue" : ends}</div>
+            <div className="truncate text-sm text-muted">{repeat !== "off" ? "Off while Repeat is on" : a.length ? "Similar songs, after your queue" : ends}</div>
           </div>
           <Switch label="Autoplay" on={autoplay} onChange={(autoplay) => useSettings.setState({ autoplay })} />
         </div>

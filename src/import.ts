@@ -150,9 +150,14 @@ const own = (row: CsvTrack, c: Track) => {
   return c.artists.some((a) => mine.has(squash(norm(a.name).replace(/\s*-\s*topic$|vevo$/, ""))));
 };
 
-// Another take of the song: a remix, sped-up, live or bass-boosted copy, unless that's the one wanted.
-const EDIT = /\b(?:remix|mix|edit|sped|slowed|reverb|nightcore|mashup|8d|extended|live|acoustic|boosted|loop|hour)\b/g;
-const edit = (row: CsvTrack, c: Track) => !!norm(c.title).match(EDIT)?.some((w) => !norm(row.title).includes(w));
+// Another take of the song: a remix, sped-up, live or bass-boosted copy, unless that's the one wanted. And the
+// other way: a slowed or sped-up song (often a Spotify local file) isn't the official one, which runs at another
+// speed; any slowed take will do ("slowed" finds "slowed & reverb"), and the length picks the one it is.
+const EDIT = /\b(?:remix|mix|edit|sped|slowed|reverb|nightcore|mashup|8d|extended|live|acoustic|boosted|loop|hour)\b/g, SPEED = /\b(?:sped|slowed|reverb|nightcore|8d|boosted)\b/g;
+const edit = (row: CsvTrack, c: Track) => {
+  const mine = norm(row.title), theirs = norm(c.title), fast = mine.match(SPEED);
+  return !!theirs.match(EDIT)?.some((w) => !mine.includes(w) && !(fast && w.match(SPEED))) || !!fast?.some((w) => !theirs.includes(w));
+};
 
 const best = (row: CsvTrack, cs: Track[]) =>
   cs.map((c, i) => [c, score(row, c, i)] as const).filter(([c]) => matches(row, c) && !edit(row, c)).sort((a, b) => a[1] - b[1])[0]?.[0];
@@ -648,6 +653,7 @@ export function demo() {
   ok(!!best(rows[8], [t("Popular", "TommyMuzzic - Topic", "2:31")]), "upload with a shorter title");
   ok(!best(rows[8], [t("Popular", "The Weeknd", "3:35")]), "same name, other artist");
   ok(!best({ title: "Love Me Like You Do", artist: "Ellie Goulding" }, [t("Love", "Ellie Goulding")]), "a shorter title that's another song");
+  ok(best({ title: "ОТПУСТИ МЕНЯ slowed", artist: "SEREBRO", secs: 259 }, [t("ОТПУСТИ МЕНЯ", "SEREBRO - Topic", "3:48"), t("serebro - отпусти меня (slowed)", "vstan", "4:58"), t("SEREBRO - ОТПУСТИ МЕНЯ (slowed & reverb)", "Midnight beats", "4:20"), t("Отпусти меня (sped up)", "SEREBRO", "3:00")])?.duration === "4:20", "slowed isn't the official song");
   ok(!!best({ title: "Save Your Tears (Remix) (with Ariana Grande)", artist: "The Weeknd;Ariana Grande" }, [t("Save Your Tears", "The Weeknd")]), "the original for a remix");
   ok(!best({ title: "I Love It", artist: "Icona Pop", secs: 157 }, [t("I Love It (Originally Performed By Icona Pop) [Karaoke Version]", "Sing King", "2:37")]), "karaoke-only comes up unavailable");
   ok(!best({ title: "Some Long Viral Sound Title", artist: "Someone", secs: 120 }, [t("Some Long Viral Sound Title", "Random Channel", "2:00")]), "no artist, no match, whatever the length");

@@ -3639,17 +3639,20 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
           <LyricLines track={track} lyrics={lyrics} extras={extras} live={open} size="big" />
         </div>
       ) : (
-        <div key="playing" data-tauri-drag-region className={`relative flex h-full animate-enter text-white [--color-accent:white] [--color-ink:white] [--color-paper:black] [--color-muted:rgb(255_255_255/0.68)] ${stage ? "items-center justify-center px-12 py-16" : "gap-16 px-16 pt-20 pb-14"}`}>
-          {/* The song alone: cover and controls side by side, the record spinning out into the gap between them. With the lyrics or Up Next, it stands over its controls beside them. */}
-          <div data-tauri-drag-region className={stage ? "flex items-center [--w:min(30vw,52vh)]" : "flex min-h-0 min-w-0 flex-1 basis-0 flex-col justify-end [--w:min(62%,40vh)]"}>
+        <div key="playing" data-tauri-drag-region className={`relative flex h-full animate-enter text-white [--color-accent:white] [--color-ink:white] [--color-paper:black] [--color-muted:rgb(255_255_255/0.68)] ${stage ? "items-center justify-center px-16 py-12" : "gap-16 px-16 pt-20 pb-14"}`}>
+          {/* The cover stands over the song and its controls, the record spinning out to its right: alone in the middle of the room, or on the left beside the lyrics or Up Next. */}
+          <div data-tauri-drag-region className={`flex min-h-0 min-w-0 flex-col [--w:min(62%,40vh)] ${stage ? "w-[clamp(340px,36vw,520px)]" : "flex-1 basis-0 justify-end"}`}>
             {track ? <Sleeve track={track} paused={paused} /> : <div className="sleeve rounded-2xl ring-1 ring-white/20 ring-inset" />}
-            <div className={`[view-transition-name:np-info] ${stage ? "ml-[calc(var(--w)*0.38+2.5rem)] w-[clamp(300px,30vw,440px)]" : "mt-8"}`}>
+            <div className="mt-8 [view-transition-name:np-info]">
               {track ? (
                 <>
-                  <h1 key={track.id} className={`np-title leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? (stage ? "text-[clamp(36px,4.2vw,68px)]" : "text-[clamp(36px,4.4vw,64px)]") : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t text-left"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
-                  <div className="mt-3 flex items-center gap-3 text-xl text-white/75">
-                    <div className="min-w-0 truncate"><Artists list={track.artists} /></div>
-                    <LikeButton track={track} />
+                  {/* The like sits across from the song, at the controls' right edge, apart from the artist. */}
+                  <div className="flex items-end gap-4">
+                    <div className="min-w-0 flex-1">
+                      <h1 key={track.id} className={`np-title leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(36px,4.4vw,64px)]" : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t text-left"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
+                      <div className="mt-3 truncate text-xl text-white/75"><Artists list={track.artists} /></div>
+                    </div>
+                    <div className="pb-1"><LikeButton track={track} /></div>
                   </div>
                   <div data-awake className={`mt-7 ${rest}`}>{controls}</div>
                 </>

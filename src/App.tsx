@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
-import { useOffline } from "./offline";
+import { progress, useOffline } from "./offline";
 import { ROOTS, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
+import { useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { canSignIn, handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -409,7 +409,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   // Search and order for the playlists, as in Spotify's sidebar: the order is the Library's own.
   const [q, setQ] = useState(""), [finding, setFinding] = useState(false);
   // Recently Played and Local Files too, as the Library's tiles.
-  const recents = useRecents(), played = useHistory((s) => s.recent.length), lists = useOffline((s) => s.lists);
+  const recents = useRecents(), played = useHistory((s) => s.recent.length), lists = useOffline((s) => s.lists), saved = useOffline((s) => Object.keys(s.lists).filter((k) => progress(k, s)?.done).join("\n")).split("\n"); // the lists with every song down
   const list = libraryItems(l, recents, librarySort, "playlists", q, local, lists, undefined, played >= 10 ? played : 0).filter((i) => !(i.kind === "liked" || i.kind === "local") || hidden.includes(i.kind) || l.pinned.includes(i.key)); // Liked Songs and On this Mac have rows of their own, so they list here too only while pinned
   const ytLists = useYtLists(apart && authed, q); // kept separate, your YouTube Music playlists list here too
   const rowLook = (on: boolean) => `press flex h-14 w-full shrink-0 items-center gap-2 rounded-lg text-left text-ink ${on ? "bg-ink/[0.07]" : "hover:bg-ink/[0.04]"}`;
@@ -421,9 +421,9 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
         <span className="size-11 shrink-0 overflow-hidden rounded-md bg-disc"><ItemCover item={i} small /></span>
         {open && (
           <span className="grid min-w-0 flex-1 gap-0.5">
-            {/* The playing bars and the pin sit on the name's line, and the line under it runs to the row's edge, so its song count has the room. */}
-            <span className={`flex min-w-0 items-center gap-2 ${pad ? "" : "pr-2"}`}><span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}{l.pinned.includes(i.key) && <PinMark />}</span>
-            <span className="flex h-[1lh] min-w-0 flex-wrap overflow-hidden text-[12px] text-muted">{i.sub.split(" · ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0· ${x}` : x}</span>)}</span>
+            {/* The playing bars sit on the name's line; the pin and the downloaded mark lead the line under it, as in Spotify, which runs to the row's edge so its song count has the room. */}
+            <span className={`flex min-w-0 items-center gap-2 ${pad ? "" : "pr-2"}`}><span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}</span>
+            <span className="flex min-w-0 items-center gap-1 text-[12px] text-muted">{l.pinned.includes(i.key) && <PinMark />}{saved.includes(i.key) && <SavedMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" · ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0· ${x}` : x}</span>)}</span></span>
           </span>
         )}
       </button>

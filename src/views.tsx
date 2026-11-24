@@ -3579,7 +3579,8 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
   const lyrics = useLyrics(track, true);
   const extras = useExtras(track, lyrics.value);
   const drift = useSettings((s) => s.lyricsDrift);
-  const paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
+  // Loading the next song isn't a pause: the record keeps turning through the change instead of tucking in and out.
+  const loading = useStore((s) => s.loading), paused = useSyncExternalStore(subscribeAudio, () => audio.paused) && !loading;
   const close = useRef<HTMLButtonElement>(null);
 
   // Focus moves into the sheet, and back to wherever it was when the sheet closes.
@@ -3593,20 +3594,24 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
   // Both views: the controls and the pointer fade out once it rests for a moment, and any move or key brings them back.
   // Resting on the controls keeps them up. Only the pointer really moving wakes them (or a click, or Tab to reach them): coming back to
   // the window sends a move from where the pointer already was, and play/pause keys or scrolling the words leave them resting.
-  const [idle, setIdle] = useState(false);
+  // The top row rests on its own timer: resting on the controls under the title doesn't keep it up, and resting on it doesn't keep them up.
+  const [idle, setIdle] = useState(false), [topIdle, setTopIdle] = useState(false);
   useEffect(() => {
-    if (!open) return setIdle(false);
-    let t = 0, x = NaN, y = NaN;
+    if (!open) return setIdle(false), setTopIdle(false);
+    let t = 0, u = 0, x = NaN, y = NaN;
     const wake = (e?: Event) => {
       if (e instanceof PointerEvent && e.type === "pointermove") { const still = (e.screenX === x && e.screenY === y) || Number.isNaN(x); (x = e.screenX), (y = e.screenY); if (still) return; }
       if (e instanceof KeyboardEvent && e.key !== "Tab") return;
-      setIdle(false), clearTimeout(t), !(e?.target as Element | null)?.closest?.("[data-awake]") && (t = window.setTimeout(() => setIdle(true), 2500));
+      const at = e?.target as Element | null;
+      setIdle(false), clearTimeout(t), !at?.closest?.("[data-awake]") && (t = window.setTimeout(() => setIdle(true), 2500));
+      setTopIdle(false), clearTimeout(u), !at?.closest?.("[data-awake-top]") && (u = window.setTimeout(() => setTopIdle(true), 2500));
     };
     const kinds = ["pointermove", "pointerdown", "keydown"];
     wake(), kinds.forEach((k) => addEventListener(k, wake));
-    return () => (clearTimeout(t), kinds.forEach((k) => removeEventListener(k, wake)));
+    return () => (clearTimeout(t), clearTimeout(u), kinds.forEach((k) => removeEventListener(k, wake)));
   }, [open]);
   const rest = `transition-opacity duration-500 ${idle ? "pointer-events-none opacity-0" : ""}`;
+  const topRest = `transition-opacity duration-500 ${topIdle ? "pointer-events-none opacity-0" : ""}`;
   // Alone in the middle, the song glides down to the centre while its controls are hidden: half their height (and the gap above them).
   const ctl = useRef<HTMLDivElement>(null);
   // Beside the lyrics or Up Next, the song's side can be dragged wider or narrower, as the album pages' cover can; double-click puts it back.
@@ -3637,7 +3642,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
         <div key="lyrics" data-tauri-drag-region className="relative flex h-full animate-enter flex-col pb-24 text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.75)]">
           {/* The song and artist are in the player bar under it, so the words have the page to themselves, from the very top: the controls float over where the lines fade out. */}
           <header data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 flex h-[90px] items-center gap-6 pt-[42px] pr-20 pl-16">
-            <div data-awake className={`ml-auto flex shrink-0 ${rest}`}>
+            <div data-awake-top className={`ml-auto flex shrink-0 ${topRest}`}>
               <LyricBar track={track} lyrics={lyrics.value} extras={extras} />
             </div>
           </header>
@@ -3713,10 +3718,10 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
           beside the close button. The middle stays centred while the tools fit beside it, and gives way to the left once they don't. */}
       <div data-tauri-drag-region className="@container/lyr absolute inset-x-6 top-12 z-10 grid h-9 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-3">
         <span />
-        {drawn && !big && fromName ? <span data-tauri-drag-region className={`truncate text-sm font-medium text-white/85 ${rest}`}>Playing from <b className="font-bold text-white">{radio ? `${fromName} Radio` : fromName}</b></span> : <span />}
+        {drawn && !big && fromName ? <span data-tauri-drag-region className={`truncate text-sm font-medium text-white/85 ${topRest}`}>Playing from <b className="font-bold text-white">{radio ? `${fromName} Radio` : fromName}</b></span> : <span />}
         <div className="flex justify-end gap-2">
-          {drawn && !big && side === "lyrics" && <div data-awake className={`flex ${rest}`}><LyricBar track={track} lyrics={lyrics.value} extras={extras} full={() => useStore.setState({ sheet: "lyrics" })} /></div>}
-          <button ref={close} onClick={() => useStore.setState({ sheet: undefined })} aria-label="Close" data-awake className={`glass press grid size-9 shrink-0 place-items-center rounded-full text-white ${rest}`}>
+          {drawn && !big && side === "lyrics" && <div data-awake-top className={`flex ${topRest}`}><LyricBar track={track} lyrics={lyrics.value} extras={extras} full={() => useStore.setState({ sheet: "lyrics" })} /></div>}
+          <button ref={close} onClick={() => useStore.setState({ sheet: undefined })} aria-label="Close" data-awake-top className={`glass press grid size-9 shrink-0 place-items-center rounded-full text-white ${topRest}`}>
             <ChevronDown size={20} strokeWidth={2.4} />
           </button>
         </div>
@@ -3727,14 +3732,17 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
 
 // Now Playing's cover is a record sleeve: while the song plays its record slides out and turns at 33⅓, and on pause it stops and
 // tucks back in while the sleeve sinks back a touch. The record's label is the cover, and the cover lights the floor under it.
+// A new song's cover fades in over the last one once it has loaded, so the sleeve never flashes empty.
 function Sleeve({ track, paused }: { track: Track; paused: boolean }) {
+  const [was, setWas] = useState(track.thumb);
   return (
     <div className="sleeve" data-paused={paused || undefined}>
       <img src={art(track.thumb, 120)} alt="" className="sleeve-glow" />
       <div className="record" aria-hidden>
         <i><img src={art(track.thumb, 300)} alt="" /></i>
       </div>
-      <img src={art(track.thumb, 1000)} alt="" className="sleeve-art" />
+      {was !== track.thumb && <img src={art(was, 1000)} alt="" className="sleeve-art" />}
+      <img key={track.thumb} src={art(track.thumb, 1000)} alt="" className="sleeve-art sleeve-new" onLoad={(e) => ((e.currentTarget.dataset.in = ""), setTimeout(() => setWas(track.thumb), 450))} />
     </div>
   );
 }
@@ -3843,8 +3851,8 @@ const SIZES = {
 const LEAD = 0.35; // the view moves this early (s), so it lands as the line starts (am-lyrics' look-ahead)
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 // How soft a line is, by where it sits from the one in focus (am-lyrics' falloff): the next few barely,
-// the rest a little more. Lines farther than eight away go unblurred: they're off screen, and blur costs.
-const blurAt = (d: number) => (Math.abs(d) > 8 ? undefined : d === -1 ? 0.035 : d === 1 || d === 2 ? 0.028 : d === 3 ? 0.05 : 0.07);
+// the rest a little more. Lines farther than twenty away go unblurred: past even a tall window, and blur costs.
+const blurAt = (d: number) => (Math.abs(d) > 20 ? undefined : d === -1 ? 0.035 : d === 1 || d === 2 ? 0.028 : d === 3 ? 0.05 : 0.07);
 type Words = { words: Word[]; groups: Group[] };
 
 // Lyrics that follow the song, moving the way am-lyrics (and Apple Music) does. The line being sung is
@@ -7110,6 +7118,9 @@ function QueueSongs({ room }: { room?: boolean }) {
           {t.rec && <span className="min-w-0 shrink-[999] truncate font-semibold text-accent">&nbsp;· Recommended</span>}
         </div>
       </div>
+      {/* The room is wide: album and length get columns, as in a playlist. */}
+      {room && <div className="hidden w-[32%] shrink-0 truncate text-sm text-muted @2xl/q:block">{t.album}</div>}
+      {room && <div className="hidden w-12 shrink-0 text-right text-sm text-muted tabular-nums @lg/q:block">{t.duration}</div>}
       {/* Only laid out on hover or focus, so at rest the title runs to the row's end. */}
       {i !== index && (
         <div className="hidden shrink-0 items-center gap-3 group-focus-within:flex group-hover:flex">
@@ -7118,9 +7129,6 @@ function QueueSongs({ room }: { room?: boolean }) {
           </button>
           <GripVertical size={16} aria-hidden className="relative -mr-1.5 shrink-0 cursor-grab text-muted" />
         </div>
-      {/* The room is wide: album and length get columns, as in a playlist. */}
-      {room && <div className="hidden w-[32%] shrink-0 truncate text-sm text-muted @2xl/q:block">{t.album}</div>}
-      {room && <div className="hidden w-12 shrink-0 text-right text-sm text-muted tabular-nums @lg/q:block">{t.duration}</div>}
       )}
     </li>
   );

@@ -5401,7 +5401,10 @@ const cardFade = <div aria-hidden className="pointer-events-none absolute inset-
 
 // Your account: who you are, sync, what's public. Without one, signing in.
 // Signing out always asks first, and says so when changes haven't synced yet, since signing out clears them.
-const leave = () => void unsynced().then((left) => (left ? warn("Sign out before your changes sync?", "Sign Out", () => void signOut().catch(report), `Your latest changes haven’t reached your account${navigator.onLine ? "" : " because you’re offline"}. Signing out clears them from ${inApp ? "this computer" : "this browser"}.`) : warn("Sign out of Mixtape?", "Sign Out", () => void signOut().catch(report), `Your library stays in your account and comes back when you sign in again.`))).catch(report);
+const leave = (everywhere = false) => {
+  const label = everywhere ? "Sign Out Everywhere" : "Sign Out", go = () => void signOut(everywhere).catch(report), all = everywhere ? " Every other computer, phone and browser signed in to it is signed out too." : "";
+  void unsynced().then((left) => (left ? warn("Sign out before your changes sync?", label, go, `Your latest changes haven’t reached your account${navigator.onLine ? "" : " because you’re offline"}. They’re kept here and sync when you sign in again.${all}`) : warn(everywhere ? "Sign out everywhere?" : "Sign out of Mixtape?", label, go, `Your library stays in your account and on ${inApp ? "this computer" : "this browser"}, and comes back when you sign in again.${all}`))).catch(report);
+};
 const toAccount = () => (go("settings", true), useStore.setState({ pane: "account" }));
 // Your picture at the top right of every page, as Spotify's: your profile, account, Settings and signing out.
 export function ProfileButton() {
@@ -5478,7 +5481,7 @@ function AccountPane() {
       <div className={card}>
         <Wall mine={mine} />
         {cardFade}
-        <button onClick={leave} className="press absolute top-4 right-4 z-10 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white/70 backdrop-blur-md transition-colors hover:bg-white/10 hover:text-white"><LogOut size={13} />Sign Out</button>
+        <button onClick={() => leave()} className="press absolute top-4 right-4 z-10 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white/70 backdrop-blur-md transition-colors hover:bg-white/10 hover:text-white"><LogOut size={13} />Sign Out</button>
         <div className="relative max-w-[400px] p-7">
           <div className="flex items-center gap-5">
             <button
@@ -5522,8 +5525,9 @@ function AccountPane() {
       </Group>
       <SignInGroup />
       <PublicPlaylists />
-      <Group footer="Your library stays on this computer. Download Your Data is in Privacy.">
-        <Action kind="plain" icon={LogOut} label="Sign Out" detail={`Signed in as ${profile?.handle ? `@${profile.handle}` : user.email}`} onClick={leave} />
+      <Group footer="Each account keeps its own library on this computer, so switching between them is instant. Download Your Data is in Privacy.">
+        <Action kind="plain" icon={LogOut} label="Sign Out" detail={`Signed in as ${profile?.handle ? `@${profile.handle}` : user.email}`} onClick={() => leave()} />
+        <Action kind="plain" icon={LogOut} label="Sign Out Everywhere" detail="Every computer, phone and browser signed in to this account" onClick={() => leave(true)} />
         <Action kind="danger" icon={UserX} label="Delete Account…" onClick={askDeleteAccount} />
       </Group>
     </>
@@ -6505,7 +6509,7 @@ function exportLibrary() {
   a.download = `Mixtape Library ${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  notify({ text: "Library Exported", detail: "Saved to your Downloads folder" });
+  notify({ text: "Library Backed Up", detail: "Saved to your Downloads folder" });
 }
 
 // What each import added, newest first, with Undo for a week (store.ts begin).
@@ -6542,7 +6546,7 @@ function LibraryPane() {
         <Action icon={ArrowUpRight} label="Add Your Likes to Spotify…" detail="Only the songs your Spotify Liked Songs don’t have yet" onClick={() => useStore.setState({ dialog: { kind: "export" } })} />
       </Group>
       <Group title="Back Up" footer="Everything in Your Library as one file, to keep or to move to another computer.">
-        <Action icon={Download} label="Export Library" onClick={exportLibrary} />
+        <Action icon={Download} label="Back Up Library…" onClick={exportLibrary} />
         <Action icon={Upload} label="Restore from a File…" onClick={() => pickExport(file.current)} />
       </Group>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => (e.target.files?.[0] && restore(e.target.files[0]), (e.target.value = ""))} />

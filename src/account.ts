@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { GoTrueClient, User } from "@supabase/auth-js";
-import { artistKey, canAlign, clearHistory, deliberate, gate, idbGet, idbPut, notify, open, plays, resetPlayer, seeIt, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
+import { addPlays, artistKey, canAlign, clearHistory, deliberate, gate, idbDelete, idbGet, idbPut, notify, open, plays, resetPlayer, restoreLibrary, seeIt, useImports, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
 import { useMine, useTiming, type Mine } from "./lyrics";
 import { useLocal } from "./local";
 import { removeAllDownloads, useOffline } from "./offline";
@@ -211,15 +211,19 @@ export async function unsynced() {
   await syncNow(), await syncNow(); // twice: one already running doesn't send what changed after it started
   return left();
 }
-export async function signOut() {
-  await (await auth()).signOut({ scope: "local" });
-  signedOut(), wipe();
-  notify({ text: "Signed Out", detail: "Your library is safe in your account" });
+// everywhere: every device and browser signed in to this account is signed out too, at its next refresh.
+export async function signOut(everywhere = false) {
+  const id = useAccount.getState().user?.id;
+  if (id && localStorage.libraryOwner === id) await park(id);
+  await (await auth()).signOut({ scope: everywhere ? "global" : "local" });
+  signedOut(), await unpark("guest");
+  notify({ text: everywhere ? "Signed Out Everywhere" : "Signed Out", detail: "Your library is safe in your account and on this computer" });
 }
 export async function deleteAccount() {
+  const id = useAccount.getState().user?.id;
   await rpc("delete_me", {}, await token());
   await (await auth()).signOut({ scope: "local" }).catch(() => {});
-  signedOut(), wipe();
+  signedOut(), wipe(), void idbDelete(`library:${id}`);
   notify({ text: "Account Deleted", detail: `Nothing of it is left on ${here}` });
 }
 
@@ -245,13 +249,24 @@ function start(user: User, was: Account["user"]) {
   // a shared link is waiting behind the sign-in: that's what you came for. The website keeps the page you were on.
   const link = /^(shared|profile)$/.test(useStore.getState().stack.at(-1)?.name ?? "");
   if (was?.id !== user.id && inApp && !link) useStore.setState({ stack: [{ name: "home" }], ahead: [], tabs: {}, trail: [], next: [], sheet: undefined, pane: undefined });
-  // What's here belongs to whoever last signed in on this computer: signing out clears it, but a session that
-  // ran out doesn't. Another account starts empty (wipe) and gets only its own; the old one's is still in that
-  // account. A library from before any account goes up into the first one.
+  // What's here belongs to whoever last signed in on this computer (libraryOwner). Another account puts it away
+  // (park) and gets its own copy back, or starts empty and gets only its own from the server.
   // Waits for everything to load from disk first, or loading would bring the old one back.
   const loaded = (st: { persist: { hasHydrated: () => boolean; onFinishHydration: (f: () => void) => void } }) => new Promise<void>((r) => (st.persist.hasHydrated() ? r() : st.persist.onFinishHydration(() => r())));
-  void Promise.all([useLibrary, useMine, useTiming, useVersions, useRecents, useRecentSearches, useLocal, useOffline].map(loaded)).then(() => {
-    if (localStorage.libraryOwner && localStorage.libraryOwner !== user.id) wipe();
+  void Promise.all([useLibrary, useMine, useTiming, useVersions, useRecents, useRecentSearches, useLocal, useOffline, useImports].map(loaded)).then(async () => {
+    // A copy of the library as it was before libraries were kept per account, in case.
+    if (!localStorage.backedUp) await idbPut("backup", JSON.stringify(useLibrary.getState())), (localStorage.backedUp = 1);
+    const owner = localStorage.libraryOwner;
+    if (owner !== user.id) {
+      switching = true;
+      try {
+        // A library from before any account goes up into the first one; one that already has a copy here gets it back.
+        if (owner || (await idbGet(`library:${user.id}`))) await park(owner ?? "guest"), await unpark(user.id);
+      } finally {
+        switching = false;
+      }
+    }
+    if (useAccount.getState().user?.id !== user.id) return; // signed out (or in as someone else) meanwhile
     localStorage.libraryOwner = user.id;
     watch();
     void syncNow().then(checkHandle, () => {});
@@ -283,6 +298,29 @@ function wipe() {
   resetPlayer(), useSettings.setState({ ...useSettings.getInitialState(), lyricsWords: canAlign });
   useLocal.setState({ folders: [], files: {}, edits: {}, skip: [] }), removeAllDownloads();
   for (const k of ["libraryOwner", "onboarded", "upNext"]) localStorage.removeItem(k);
+}
+// One saved library per account. What's on screen is the signed-in account's; every other one waits in
+// IndexedDB (library:<id>, or library:guest signed out) with its plays, settings, Spotify and place in the
+// sync, so switching back is instant, works offline and nothing comes down again. Downloads stay with
+// whoever is signed in: switching removes them, as before.
+// ponytail: each switch writes the whole library and history once; fine for tens of thousands of songs.
+const KEPT = { library: useLibrary, imports: useImports, mine: useMine, timing: useTiming, versions: useVersions, recents: useRecents, searches: useRecentSearches, local: useLocal, settings: useSettings } as unknown as Record<string, { getState: () => object; setState: (s: object) => void }>;
+let switching = false; // no syncing while one library is swapped for another
+async function park(owner: string) {
+  const all: Play[] = [], sync = meta?.user === owner ? meta : await idbGet<Meta>("sync");
+  await plays((p) => (all.push(p), true));
+  const spotify = (await import("./spotify")).useSpotify.getState();
+  await idbPut(`library:${owner}`, JSON.stringify({ ...Object.fromEntries(Object.entries(KEPT).map(([k, st]) => [k, st.getState()])), plays: all.reverse(), spotify, sync: sync?.user === owner ? sync : undefined }));
+}
+async function unpark(owner: string) {
+  const saved = await idbGet<string>(`library:${owner}`), p = saved ? JSON.parse(saved) : {}, onboarded = localStorage.onboarded;
+  wipe();
+  if (onboarded) localStorage.onboarded = onboarded; // the welcome is once per computer, not per account
+  for (const [k, st] of Object.entries(KEPT)) if (p[k]) st.setState(p[k]);
+  if (p.spotify) void import("./spotify").then((m) => m.useSpotify.setState(p.spotify, true)); // after wipe's dropSpotify, which went first
+  if (p.plays?.length) await addPlays(p.plays);
+  meta = undefined;
+  await idbPut("sync", p.sync);
 }
 function signedOut() {
   dropSpotify(); // Spotify belongs to the account, not this computer
@@ -414,7 +452,13 @@ function merge(m: Meta, rows: Row[]) {
     }
     setBase(m, key, tc);
   }
+  // Most of the library taken out elsewhere at once (Erase Everything on another device): it's kept here, to put back.
+  const was = useLibrary.getState(), size = (l: Library) => l.liked.length + l.playlists.length + l.saved.length + l.followed.length;
   apply(puts);
+  if (size(was) >= 10 && size(useLibrary.getState()) * 10 <= size(was)) {
+    void idbPut("backup", JSON.stringify(was));
+    notify({ text: "Your Library Was Erased on Another Device", sticky: true, action: { label: "Restore from Backup", run: () => (restoreLibrary(was), useStore.setState({ toast: undefined })) } });
+  }
 }
 
 // Both sides changed a playlist: each detail from the side that changed it (the later, if both did), and
@@ -510,7 +554,7 @@ export const syncSoon = (ms = 2000) => (clearTimeout(soon), (soon = window.setTi
 export function syncNow(): Promise<void> {
   if (running) return (again = true), running;
   const { user } = useAccount.getState();
-  if (!user || !navigator.onLine) return Promise.resolve();
+  if (!user || !navigator.onLine || switching) return Promise.resolve();
   running = (async () => {
     useAccount.setState({ state: "syncing" });
     try {
@@ -526,7 +570,7 @@ export function syncNow(): Promise<void> {
       }
     } catch (e) {
       // Deleted from another device: signed out here too, and cleared.
-      if ((e as { code?: string }).code === "SV001") void (await auth()).signOut({ scope: "local" }), signedOut(), wipe(), notify({ text: "Your Account Was Deleted" });
+      if ((e as { code?: string }).code === "SV001") void (await auth()).signOut({ scope: "local" }), signedOut(), wipe(), void idbDelete(`library:${user.id}`), notify({ text: "Your Account Was Deleted" });
       // Lots went missing here without you removing them: forget they were here and read everything again,
       // which puts them back.
       else if ((e as { code?: string }).code === "SV002" && meta) {

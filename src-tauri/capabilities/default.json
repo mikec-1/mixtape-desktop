@@ -78,6 +78,9 @@
           "url": "https://api.spotify.com/*"
         },
         {
+          "url": "https://api-partner.spotify.com/*"
+        },
+        {
           "url": "https://music.apple.com/*"
         },
         {

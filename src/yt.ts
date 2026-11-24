@@ -595,11 +595,13 @@ async function mint(event: string, payload: object): Promise<Minted> {
 // Cloudflare) overrides any of them without a release: fetched at start (startup.ts tune), used at once and kept for
 // the next launch. signedIn: try your own account's stream first (signed-in TV streams 403 for now, and each try cost
 // ~5 s). personal and heard: the radio fallbacks. chunk: bytes per range request; tries and wait: its retries.
-const BUILT = { tv: "7.20260311.12.00", remix: "1.20260311.01.00", signedIn: false, personal: true, heard: true, chunk: 1 << 20, tries: 2, wait: 500, poTries: 15, poWait: 2000 };
+// spPlaylist and spTracks: the Spotify web player's query ids (import.ts), which change when Spotify ships.
+const BUILT = { tv: "7.20260311.12.00", remix: "1.20260311.01.00", signedIn: false, personal: true, heard: true, chunk: 1 << 20, tries: 2, wait: 500, poTries: 15, poWait: 2000, spPlaylist: "21ea11a6ac75a5f3e01fd365d29c18e0a4a8b7dc09f89bbb5d73910190c6acaf", spTracks: "383de00240775c39a6afe0b1055dc562b2a3930894201f9762f3fc32a74971c7" };
 const R = { ...BUILT };
 // Only known keys of the right type, so a typo in the JSON can't break playback.
 const take = (j: unknown) => j && typeof j === "object" && Object.assign(R, Object.fromEntries(Object.entries(j).filter(([k, v]) => typeof v === typeof BUILT[k as keyof typeof BUILT])));
 try { take(JSON.parse(localStorage.resolver ?? "{}")); } catch {}
+export const knob = <K extends keyof typeof BUILT>(k: K) => R[k];
 export const tune = () => globalThis.fetch("https://mixtaped.tech/resolver.json", { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : undefined)).then((j) => j && (localStorage.resolver = JSON.stringify(j), Object.assign(R, BUILT), take(j))).catch(() => {});
 
 // How many of the last 20 songs failed to resolve (no ids or names kept). Half of them failing, with you online,

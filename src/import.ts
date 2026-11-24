@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as choose } from "@tauri-apps/plugin-dialog";
 import { fetch, itunes } from "./http";
-import { asSongs, aboutVideo, names, nameVideo, visible, collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytOn, details, searchKind, searchYouTube, parseSecs, type MyList, type Track } from "./yt";
+import { asSongs, aboutVideo, names, nameVideo, visible, collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytOn, details, searchKind, searchYouTube, parseSecs, knob, type MyList, type Track } from "./yt";
 import { addPlays, addToPlaylist, begin, likeAll, patchAll, useImports, likedAs, needAccount, newPlaylist, notify, open, play, plural, seeIt, useHistory, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist, profile as dzProfile } from "./deezer";
 
@@ -294,30 +294,68 @@ export async function importCsvPaths(paths: string[]) {
 // The system's own picker, as the webview's lets any file through on macOS.
 export const pickPlaylists = () => choose({ filters: [{ name: "Playlists", extensions: ["csv", "xml"] }], multiple: true, title: "Import Playlist" }).then((ps) => importCsvPaths(ps ?? []), () => [] as string[]);
 
-// Playlists and albums from a link. Spotify's and Apple Music's own pages list the songs (Spotify's embed only
-// the first 100), which are then matched like a CSV; Deezer's come as they are, and YouTube Music's just open.
+// Playlists and albums from a link. Spotify's and Apple Music's own pages list the songs (Spotify's embed the first 100,
+// its web player the rest), which are then matched like a CSV; Deezer's come as they are, and YouTube Music's just open.
 export const isLink = (text: string) => /^https:\/\/(open\.spotify\.com|spotify\.link|music\.apple\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link|((music|www|m)\.)?youtube\.com|youtu\.be)\//.test(text.trim());
 const UA = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" };
 const page = (url: string) => fetch(url, { headers: UA }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status === 429 && url.includes("spotify") ? `Spotify asked us to wait, try again at ${new Date(Date.now() + Number(r.headers.get("Retry-After") || 60) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : `The page answered ${r.status}`))));
 const script = (html: string, id: string) => JSON.parse(html.match(new RegExp(`<script[^>]*id="${id}"[^>]*>([\\s\\S]*?)</script>`))?.[1] ?? "null");
 
-// The biggest picture on a Spotify embed page.
-const art = (e: any): string | undefined => e?.coverArt?.sources?.[0]?.url ?? e?.visualIdentity?.image?.reduce((a: { maxWidth: number }, b: { maxWidth: number }) => (b.maxWidth > a.maxWidth ? b : a))?.url;
+// The biggest picture Spotify gives.
+type Pic = { url: string; width?: number; maxWidth?: number };
+const big = (s?: Pic[]) => s?.reduce((a, b) => ((b.width ?? b.maxWidth ?? 0) > (a.width ?? a.maxWidth ?? 0) ? b : a))?.url;
+const art = (e: any): string | undefined => big(e?.coverArt?.sources) ?? big(e?.visualIdentity?.image);
+// What a Spotify embed page holds. Each page also carries a guest pass to the web player's own API (an hour long),
+// kept for spQuery.
+let pass: { token: string; until: number } | undefined;
+async function embed(path: string) {
+  const d = script(await page(`https://open.spotify.com/embed/${path}`), "__NEXT_DATA__")?.props?.pageProps?.state, s = d?.settings?.session;
+  if (s?.accessToken) pass = { token: s.accessToken, until: s.accessTokenExpirationTimestampMs - 60_000 };
+  return d?.data?.entity;
+}
+// A query to the Spotify web player's API, as a guest: whole playlists of any size, and songs 100 at a time.
+// ponytail: its query ids (knob) change when Spotify ships; set the new ones in resolver.json, and the old
+// 100-song embed answers until then.
+async function spQuery(op: string, hash: string, variables: object) {
+  if (!pass || pass.until < Date.now()) await embed("track/4cOdK2wGLETKBW3PvgPWqT");
+  const r = await fetch("https://api-partner.spotify.com/pathfinder/v2/query", { method: "POST", headers: { ...UA, authorization: `Bearer ${pass?.token}`, "content-type": "application/json", "app-platform": "WebPlayer" }, body: JSON.stringify({ operationName: op, variables, extensions: { persistedQuery: { version: 1, sha256Hash: hash } } }) });
+  const j = r.ok ? await r.json() : undefined;
+  if (!j?.data) throw new Error(`Spotify answered ${r.status}`);
+  return j.data;
+}
+const spRow = (t: any): CsvTrack | undefined => (t?.__typename === "Track" && t.name ? { title: t.name, artist: t.artists?.items?.map((a: any) => a.profile?.name).join(", ") ?? "", album: t.albumOfTrack?.name, secs: Math.round(((t.trackDuration ?? t.duration)?.totalMilliseconds ?? 0) / 1000) || undefined, id: `sp:${String(t.uri).split(":").pop()}`, explicit: t.contentRating?.label === "EXPLICIT", thumb: big(t.albumOfTrack?.coverArt?.sources) } : undefined);
+const found = (xs: (CsvTrack | undefined)[]) => xs.filter((r): r is CsvTrack => !!r);
+// Every song on a public Spotify playlist, 500 a page.
+async function spPlaylist(id: string) {
+  const at = (offset: number) => spQuery("fetchPlaylistContents", knob("spPlaylist"), { uri: `spotify:playlist:${id}`, offset, limit: 500 }).then((d) => d.playlistV2.content);
+  const first = await at(0), total: number = first.totalCount, rest = Array.from({ length: Math.ceil(total / 500) - 1 }, (_, i) => (i + 1) * 500);
+  const pages = await pool(rest, at, (n) => notify({ text: "Reading Playlist…", detail: `${Math.min(total, (n + 1) * 500)} of ${total}`, sticky: true }));
+  return found([first, ...pages].flatMap((c) => c.items.map((i: any) => spRow(i.itemV2?.data))));
+}
+// Spotify songs by id, 100 a query; if the query fails, each from its own embed page, 6 at a time.
+async function spSongs(ids: string[]) {
+  const say = (n: number) => notify({ text: "Reading Songs…", detail: `${Math.min(n, ids.length)} of ${ids.length}`, sticky: true });
+  const hundreds = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
+  const quick = await pool(hundreds, (c) => spQuery("decorateContextTracks", knob("spTracks"), { uris: c.map((id) => `spotify:track:${id}`) }).then((d) => found(d.tracks.map(spRow))), (n) => say(n * 100)).then((r) => r.flat(), () => []);
+  if (quick.length) return quick;
+  let fail: unknown;
+  const slow = found(await pool(ids, (id) => spSong(id).catch((e) => void (fail ??= e)), (n) => n % 6 || say(n)));
+  if (!slow.length) throw fail ?? new Error("Spotify didn’t show those songs");
+  return slow;
+}
 // A Spotify song from its embed page, cover included.
 async function spSong(id: string): Promise<CsvTrack | undefined> {
-  const e = script(await page(`https://open.spotify.com/embed/track/${id}`), "__NEXT_DATA__")?.props?.pageProps?.state?.data?.entity;
+  const e = await embed(`track/${id}`);
   return e?.name ? { title: e.name, artist: e.artists?.map((a: { name: string }) => a.name).join(", ") ?? "", secs: Math.round(e.duration / 1000), id: `sp:${id}`, explicit: e.isExplicit, thumb: art(e) } : undefined;
 }
 // What a link holds: a page to open, songs to match, or (from Deezer) songs as they are.
 export type Linked = { song: Track } | { view: View } | { name: string; cover?: string; rows: CsvTrack[]; cut?: boolean } | { name: string; cover?: string; tracks: Track[] };
 export async function readLink(text: string): Promise<Linked | undefined> {
   // Songs copied in Spotify (a playlist's ⌘A, ⌘C) come as a link each, every one with no cap of 100; a search field
-  // runs them together, so each is found by its 22-character id. Read from their pages, 6 at a time, into a new playlist.
+  // runs them together, so each is found by its 22-character id. Read 100 at a time into a new playlist.
   const ids = [...new Set([...text.matchAll(/open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/([A-Za-z0-9]{22})/g)].map((m) => m[1]))];
   if (ids.length > 1) {
-    let fail: unknown;
-    const rows = (await pool(ids, (id) => spSong(id).catch((e) => void (fail ??= e)), (n) => n % 6 || notify({ text: "Reading Songs…", detail: `${n} of ${ids.length}`, sticky: true }))).filter((r): r is CsvTrack => !!r);
-    if (!rows.length) throw fail ?? new Error("Spotify didn’t show those songs");
+    const rows = await spSongs(ids);
     const names = new Set(useLibrary.getState().playlists.map((p) => p.name));
     let name = "Pasted from Spotify";
     for (let i = 2; names.has(name); i++) name = `Pasted from Spotify ${i}`; // a new playlist each time, never added to the last
@@ -350,9 +388,12 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     if (kind === "album") return { view: { name: "collection", id: `dz:album:${id}` } };
     if (kind === "playlist") return dzPlaylist(id);
   } else if (url.host === "open.spotify.com" && id && (kind === "playlist" || kind === "album")) {
-    const [e, whole] = await Promise.all([page(`https://open.spotify.com/embed/${kind}/${id}`).then((h) => script(h, "__NEXT_DATA__")?.props?.pageProps?.state?.data?.entity), kind === "playlist" ? import("./spotify").then((m) => m.wholePlaylist(id)) : undefined]); // loaded here: importing spotify.ts up top starts local.ts before store.ts is ready
+    const [e, whole] = await Promise.all([embed(`${kind}/${id}`), kind === "playlist" ? import("./spotify").then((m) => m.wholePlaylist(id)) : undefined]); // loaded here: importing spotify.ts up top starts local.ts before store.ts is ready
     const cover = art(e);
     if (e && whole?.length) return { name: e.name, cover, tracks: whole };
+    // Past the embed's 100, the whole playlist from the web player's API; the embed's 100 if that fails.
+    const all = e && kind === "playlist" && e.trackList?.length >= 100 ? await spPlaylist(id).catch((x) => void console.warn("Spotify playlist query failed:", String(x))) : undefined;
+    if (all?.length) return { name: e.name, cover, rows: all };
     if (e?.trackList?.length) return { name: e.name, cover, rows: e.trackList.map((t: { uri?: string; title: string; subtitle: string; duration: number }) => ({ title: t.title, artist: t.subtitle, album: kind === "album" ? e.name : undefined, secs: Math.round(t.duration / 1000), id: spotifyId(t.uri) && `sp:${spotifyId(t.uri)}` })), cut: kind === "playlist" && e.trackList.length >= 100 };
     // A private playlist's page is Spotify's "Page not found", the same as a wrong link.
     if (!e && kind === "playlist") throw new Error("This playlist is private on Spotify. Make it public for a minute, or use a CSV.");

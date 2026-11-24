@@ -4,7 +4,7 @@
 // (resolver.mixtaped.tech), as mixtape-web does, without waiting for the resolver's download (live=1): <audio> can't send a sign-in, so the link is good for
 // that one song for 6 hours. Secrets: RESOLVER_URL, RESOLVER_TOKEN (the token never leaves here).
 
-const HOSTS = /(^|\.)(youtube\.com|google\.com|googleapis\.com|ytimg\.com|deezer\.com|itunes\.apple\.com|music\.apple\.com|rss\.marketingtools\.apple\.com|lrclib\.net|genius\.com|lrc\.red|binimum\.org|music\.163\.com|shazam\.com|listenbrainz\.org|audioscrobbler\.com|open\.spotify\.com|spotify\.link)$/;
+const HOSTS = /(^|\.)(youtube\.com|google\.com|googleapis\.com|ytimg\.com|deezer\.com|itunes\.apple\.com|music\.apple\.com|rss\.marketingtools\.apple\.com|lrclib\.net|genius\.com|lrc\.red|binimum\.org|music\.163\.com|shazam\.com|listenbrainz\.org|audioscrobbler\.com|open\.spotify\.com|api-partner\.spotify\.com|spotify\.link)$/;
 const key = crypto.subtle.importKey("raw", new TextEncoder().encode(Deno.env.get("RESOLVER_TOKEN")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 const sign = async (vid: string, exp: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", await key, new TextEncoder().encode(`${vid}.${exp}`))))).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" })[c]!);
 // Compared in constant time, so how long a wrong signature takes says nothing about the right one.
@@ -61,10 +61,11 @@ Deno.serve(async (req) => {
   }
   const headers = new Headers(req.headers);
   for (const h of DROP) headers.delete(h);
-  // The web app's YouTube Music sign-in, put back for YouTube only. It passes through and is never kept or logged.
+  // The web app's YouTube Music sign-in, put back for YouTube only, and Spotify's guest pass for its web player's API
+  // (import.ts). They pass through and are never kept or logged.
   const own = req.headers.get("x-authorization");
   headers.delete("x-authorization");
-  if (own && /(^|\.)youtube\.com$/.test(to.hostname)) headers.set("authorization", own);
+  if (own && /(^|\.)youtube\.com$|^api-partner\.spotify\.com$/.test(to.hostname)) headers.set("authorization", own);
   // YouTube's pages fail from here for Chrome 152 and up, so every call goes out as one known browser, like the desktop app's.
   // ponytail: a pinned version; bump it if YouTube starts turning it away.
   // YouTube's TV page (where the TV sign-in's client is read, yt.ts) only names its script for a TV.

@@ -24,6 +24,7 @@ import { canDownload, download, downloadedSize, listTracks, progress, removeAllD
 import { canSignIn, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
 import { say, SignIn, useFree } from "./signin";
 import { keepWeek, shuffled, useWeekly, weeklyReady, weekOf } from "./weekly";
+import { genresOf, learn, useGenres } from "./genres";
 import { Wall } from "./hello";
 import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, zoomStep, setRecording, showCombo } from "./keys";
 import { version } from "../package.json";
@@ -1010,6 +1011,7 @@ export function Home() {
           </Band>
         )}
         {mixes.length > 0 && <Shelf title="Made for you" count={mixes.length} big lead>{(grid) => <div className={grid}>{mixes.map((m) => <MixCard key={m.id} m={m} t={made!.taste} />)}</div>}</Shelf>}
+        {made && made.genres.length > 0 && <Shelf title="Your Genres" count={made.genres.length}>{(grid) => <div className={grid}>{made.genres.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
         {t && <Radios t={t} />}
         {t && <Recommended t={t} />}
         {t && <Rotation t={t} />}
@@ -1109,10 +1111,15 @@ function yourArtists(t: Taste, l: LibraryData) {
 }
 function madeMixes(t: Taste, l: LibraryData): Mix[] {
   const yours = yourArtists(t, l), liked = l.liked.filter((x) => !skipped(x)), year = Date.now() - 365 * 864e5;
-  const daily = yours.filter((a) => a.tracks.length >= 3).slice(0, 6).map((a, i): Mix => {
-    const tracks = shuffled(a.tracks, `daily-${fold(a.name)}`).slice(0, 20);
-    return { id: `daily-${i + 1}`, name: `Daily Mix ${i + 1}`, colour: ["lilac", "lime", "sky", "bubblegum", "butter", "cobalt"][i], about: `${a.name} and artists like them: your favourites, with new finds in between. New every Monday.`, tracks, seeds: tracks.slice(0, 2) };
-  });
+  // Each Daily Mix is one of your artists and up to four more in their genre, as Spotify's are.
+  const used = new Set<Yours>(), daily: Mix[] = [];
+  for (const a of yours) {
+    if (daily.length === 6 || used.has(a) || a.tracks.length < 3) continue;
+    const g = genresOf(a.name)[0], group = [a, ...(g ? yours.filter((b) => b !== a && !used.has(b) && genresOf(b.name)[0] === g).slice(0, 4) : [])];
+    group.forEach((b) => used.add(b));
+    const tracks = shuffled(group.flatMap((b) => b.tracks.slice(0, 12)), `daily-${fold(a.name)}`).slice(0, 30), i = daily.length;
+    daily.push({ id: `daily-${i + 1}`, name: `Daily Mix ${i + 1}`, colour: ["lilac", "lime", "sky", "bubblegum", "butter", "cobalt"][i], about: `${group.slice(0, 3).map((b) => b.name).join(", ")} and more: your favourites, with new finds in between. New every Monday.`, tracks, seeds: group.slice(0, 2).map((b) => b.tracks[0]) });
+  }
   const old = liked.filter((x) => (x.at ?? 0) < year), capsule = (old.length >= 10 ? old : liked.slice(-Math.ceil(liked.length / 3))).filter((x) => !t.played.has(x.id));
   const mixes: Mix[] = [
     ...daily,
@@ -1135,6 +1142,12 @@ function smartMixes(t: Taste, liked: Track[]): Mix[] {
     { id: "gems", name: "Hidden Gems", colour: "lilac", about: "Liked songs by artists you rarely play, that you haven’t played in three months.", tracks: liked.filter((x) => !t.played.has(x.id) && !yours.has(fold(x.artists[0]?.name))).slice(0, 50) },
   ].filter((m) => m.tracks.length >= 10);
 }
+// Home's genre shelf: a mix per genre with 15 or more of your songs, biggest first, in a new order each week.
+function genreMixes(t: Taste, l: LibraryData): Mix[] {
+  const by = new Map<string, Track[]>();
+  for (const a of yourArtists(t, l)) { const g = genresOf(a.name)[0]; if (g) by.set(g, [...(by.get(g) ?? []), ...a.tracks]); }
+  return [...by].filter(([, x]) => x.length >= 15).sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([g, x], i): Mix => ({ id: `genre-${fold(g).replace(/\W+/g, "-")}`, name: g, colour: ["sky", "bubblegum", "lime", "butter", "lilac", "tomato"][i], about: `The ${g} in your library, in a new order every Monday.`, tracks: shuffled(x, `genre-${g}`).slice(0, 50) }));
+}
 // The genre you play most, by your top artists' genres, and the songs of yours in it (Radios uses it).
 type Genre = { name: string; tracks: Track[] };
 const genreFor = (t: Taste) => Promise.all(t.top.slice(0, 8).map((a) => genreOf(a.name))).then((gs): Genre | undefined => {
@@ -1147,8 +1160,10 @@ const genreFor = (t: Taste) => Promise.all(t.top.slice(0, 8).map((a) => genreOf(
 });
 let genre: Promise<Genre | undefined> | undefined;
 function useMixes() {
-  const l = useLibrary(), t = useAsync(readTaste, []).data;
-  return useMemo(() => t && { taste: t, mixes: madeMixes(t, l), smart: smartMixes(t, l.liked) }, [t, l.liked, l.playlists, l.hidden, l.blocked]);
+  const l = useLibrary(), t = useAsync(readTaste, []).data, tags = useGenres((s) => s.artists);
+  // Your artists' genres are looked up in the background, and the mixes are made again as they come in.
+  useEffect(() => void (t && learn(yourArtists(t, l).slice(0, 60).map((a) => a.name))), [t, l.liked, l.playlists]);
+  return useMemo(() => t && { taste: t, mixes: madeMixes(t, l), smart: smartMixes(t, l.liked), genres: genreMixes(t, l) }, [t, l.liked, l.playlists, l.hidden, l.blocked, tags]);
 }
 // A mix as made this week: the copy kept for the week if there is one, else made now (with its radio songs, once
 // online) and kept. Discover is only radio songs; the others take turns with yours. A song you hide or an artist you
@@ -1165,6 +1180,7 @@ const withRadio = (m: Mix, t: Taste) => Promise.all(m.seeds!.map((s) => youtubeI
   return m.id === "discover" ? fresh.slice(0, 30) : [...m.tracks.flatMap((x, i) => (fresh[i] ? [x, fresh[i]] : [x])), ...fresh.slice(m.tracks.length)].slice(0, 40);
 });
 function fillMix(m: Mix, t: Taste) {
+  if (!WEEKLY.test(m.id)) return Promise.resolve(m.tracks.filter((x) => !skipped(x))); // kept up as you play
   let p = filled.get(m.id);
   if (!p) filled.set(m.id, (p = weeklyReady.then(() => {
     const week = weekOf(m.id), had = useWeekly.getState().mixes[m.id];
@@ -1266,14 +1282,14 @@ function useFollow(m: Mix | undefined, tracks: Track[], kept?: string) {
   useEffect(() => void (kept && m && navigator.onLine && tracks.length && keepUp(kept, tracks)), [kept, tracks]);
 }
 function FollowMix({ id, mix }: { id: string; mix: string }) {
-  const made = useMixes(), m = [...(made?.mixes ?? []), ...(made?.smart ?? [])].find((x) => x.id === mix);
+  const made = useMixes(), m = [...(made?.mixes ?? []), ...(made?.smart ?? []), ...(made?.genres ?? [])].find((x) => x.id === mix);
   useFollow(m, useMixTracks(m, made?.taste), id);
   return null;
 }
 
 // A mix's own page, like Recently Played's.
 export function MixPage({ id }: { id: string }) {
-  const made = useMixes(), m = [...(made?.mixes ?? []), ...(made?.smart ?? [])].find((x) => x.id === id);
+  const made = useMixes(), m = [...(made?.mixes ?? []), ...(made?.smart ?? []), ...(made?.genres ?? [])].find((x) => x.id === id);
   const [again, setAgain] = useState(0), { tracks, done } = useMixFill(m, made?.taste, again), from = mixFrom(id);
   useFollow(m, tracks, useMade(from));
   if (!made) return null;
@@ -2958,7 +2974,7 @@ const tally = <T,>(m: Map<string, { v: T; n: number }>, key: string, v: T) => {
   e.n++;
 };
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-function replay(list: PlayRow[]) {
+function replay(list: PlayRow[], tags?: ReturnType<typeof useGenres.getState>["artists"]) {
   const songs = new Map<string, { v: Track; n: number }>(), artists = new Map<string, { v: Artist; n: number }>(), albums = new Map<string, { v: Track; n: number }>();
   const days = WEEK.map(() => 0);
   let secs = 0;
@@ -2969,7 +2985,10 @@ function replay(list: PlayRow[]) {
     if (t.album) tally(albums, t.albumId ?? t.album, t);
     days[(new Date(at).getDay() + 6) % 7]++;
   }
-  return { minutes: Math.round(secs / 60), plays: list.length, songs: top(songs), artists: top(artists, 5), album: top(albums, 1)[0], days };
+  // Each artist's plays count for their genre.
+  const genres = new Map<string, number>();
+  for (const [name, { n }] of artists) { const g = genresOf(name, tags)[0]; if (g) genres.set(g, (genres.get(g) ?? 0) + n); }
+  return { minutes: Math.round(secs / 60), plays: list.length, songs: top(songs), artists: top(artists, 5), album: top(albums, 1)[0], days, genres: [...genres].sort((a, b) => b[1] - a[1]).slice(0, 5), most: top(artists, 30).map((a) => a.v.name) };
 }
 
 export function WrappedPage() {
@@ -2983,7 +3002,8 @@ export function WrappedPage() {
     void plays((p) => p.at >= since && got.push(p) > 0).finally(() => live && setList(got));
     return () => void (live = false);
   }, [span, recent]);
-  const r = useMemo(() => replay(list ?? []), [list]);
+  const tags = useGenres((s) => s.artists), r = useMemo(() => replay(list ?? [], tags), [list, tags]);
+  useEffect(() => learn(r.most), [r.most]);
   const label = SPANS.find(([s]) => s === span)![1];
   const busiest = Math.max(...r.days);
   const card = async () => {
@@ -3043,6 +3063,19 @@ export function WrappedPage() {
               ))}
             </ol>
           </Section>
+          {r.genres.length > 0 && (
+            <Section title="Top Genres">
+              <ol className="grid gap-1">
+                {r.genres.map(([g, n], i) => (
+                  <li key={g} className="flex items-center gap-4 py-1.5">
+                    <span className="w-5 text-right text-muted tabular-nums">{i + 1}</span>
+                    <span className="font-semibold">{g}</span>
+                    <span className="ml-auto text-sm text-muted">{plural(n, "play")}</span>
+                  </li>
+                ))}
+              </ol>
+            </Section>
+          )}
           <div className="grid gap-6 @2xl:grid-cols-2">
             {r.album && (
               <Section title="Top Album">

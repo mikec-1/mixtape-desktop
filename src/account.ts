@@ -8,6 +8,7 @@ import { useLocal } from "./local";
 import { removeAllDownloads, useOffline } from "./offline";
 import { useVersions } from "./deezer";
 import { useWeekly } from "./weekly";
+import { useGenres } from "./genres";
 import { fromCode, toCode } from "./short";
 
 // Accounts: the desktop app needs one; the web works without. Signed in, your library syncs between your
@@ -294,7 +295,7 @@ const dropSpotify = () => void import("./spotify").then((s) => s.useSpotify.setS
 // Everything one account leaves here, back to a new install's: library, lyrics, player and queue, history,
 // recents, Spotify, scrobbling, settings, local files and downloads. Nothing carries over to the next account.
 function wipe() {
-  useLibrary.setState(useLibrary.getInitialState()), useMine.setState({ songs: {} }), useTiming.setState({ songs: {} }), useVersions.setState({ songs: {} }), useWeekly.setState({ mixes: {} });
+  useLibrary.setState(useLibrary.getInitialState()), useMine.setState({ songs: {} }), useTiming.setState({ songs: {} }), useVersions.setState({ songs: {} }), useWeekly.setState({ mixes: {} }), useGenres.setState({ artists: {} });
   dropSpotify(), useRecents.setState({}, true), useRecentSearches.setState({ items: [] }), clearHistory(true);
   resetPlayer(), useSettings.setState({ ...useSettings.getInitialState(), lyricsWords: canAlign });
   useLocal.setState({ folders: [], files: {}, edits: {}, skip: [] }), removeAllDownloads();
@@ -305,7 +306,7 @@ function wipe() {
 // sync, so switching back is instant, works offline and nothing comes down again. Downloads stay with
 // whoever is signed in: switching removes them, as before.
 // ponytail: each switch writes the whole library and history once; fine for tens of thousands of songs.
-const KEPT = { library: useLibrary, imports: useImports, mine: useMine, timing: useTiming, versions: useVersions, recents: useRecents, searches: useRecentSearches, local: useLocal, settings: useSettings, weekly: useWeekly } as unknown as Record<string, { getState: () => object; setState: (s: object) => void }>;
+const KEPT = { library: useLibrary, imports: useImports, mine: useMine, timing: useTiming, versions: useVersions, recents: useRecents, searches: useRecentSearches, local: useLocal, settings: useSettings, weekly: useWeekly, genres: useGenres } as unknown as Record<string, { getState: () => object; setState: (s: object) => void }>;
 let switching = false; // no syncing while one library is swapped for another
 async function park(owner: string) {
   const all: Play[] = [], sync = meta?.user === owner ? meta : await idbGet<Meta>("sync");
@@ -381,6 +382,7 @@ function items() {
   for (const [k, v] of Object.entries(useVersions.getState().songs)) m.set(`version:${k}`, v);
   for (const [k, v] of Object.entries(useTiming.getState().songs)) m.set(`timing:${k}`, v);
   for (const [k, v] of Object.entries(useWeekly.getState().mixes)) m.set(`mix:${k}`, v);
+  for (const [k, v] of Object.entries(useGenres.getState().artists)) m.set(`tags:${k}`, v);
   const { profile } = useAccount.getState();
   if (profile) m.set("profile:me", profile);
   return m;
@@ -552,6 +554,8 @@ function apply(puts: Map<string, unknown>) {
       for (const [k, v] of mixes) v ? (out[k] = v as (typeof out)[string]) : delete out[k];
       return { mixes: out };
     });
+  const tags = by.get("tags");
+  if (tags) useGenres.setState((s) => ({ artists: Object.fromEntries([...Object.entries(s.artists), ...tags].filter(([, v]) => v)) as (typeof s)["artists"] }));
   if (by.has("profile")) useAccount.setState({ profile: (by.get("profile")!.get("me") as Profile | null) ?? undefined });
 }
 
@@ -609,7 +613,7 @@ function watch() {
   useMine.subscribe(changed);
   useVersions.subscribe(changed);
   useTiming.subscribe(changed);
-  useWeekly.subscribe(changed);
+  useWeekly.subscribe(changed), useGenres.subscribe(changed);
   useAccount.subscribe((s, was) => s.profile !== was.profile && changed());
 }
 function check() {

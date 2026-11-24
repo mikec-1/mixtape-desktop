@@ -57,6 +57,9 @@
           "url": "https://itunes.apple.com/*"
         },
         {
+          "url": "https://musicbrainz.org/*"
+        },
+        {
           "url": "https://rss.marketingtools.apple.com/*"
         },
         {

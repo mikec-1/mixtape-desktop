@@ -667,10 +667,11 @@ function GlassBar({ watch, name, tracks, from }: { watch: RefObject<HTMLElement 
 }
 
 // A list's name you can change, as big as the title it is; it wraps like one (the hidden copy sets its height).
+// Both get room above and below that their margins take back, so an emoji, taller than the tight lines, isn't cut off.
 function NameField({ value, onChange, onDone, label }: { value: string; onChange: (v: string) => void; onDone: (v: string) => void; label: string }) {
   return (
     <h1 className="rec-title grid">
-      <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre-wrap">{value} </span>
+      <span aria-hidden className="invisible col-start-1 row-start-1 -my-[0.12em] py-[0.12em] whitespace-pre-wrap">{value} </span>
       <textarea
         value={value}
         rows={1}
@@ -680,7 +681,7 @@ function NameField({ value, onChange, onDone, label }: { value: string; onChange
         aria-label={label}
         autoComplete="off"
         spellCheck={false}
-        className="col-start-1 row-start-1 resize-none overflow-hidden bg-transparent [text-align:inherit] outline-none"
+        className="col-start-1 row-start-1 -my-[0.12em] resize-none overflow-hidden bg-transparent py-[0.12em] [text-align:inherit] outline-none"
       />
     </h1>
   );
@@ -4916,6 +4917,8 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
     if (save) useLocal.setState((s) => ({ edits: { ...s.edits, [path]: { ...edit, ...(!same && { isrc: undefined, albumId: undefined }) } } }));
     // Now another song: its YouTube match (for radio) and lyrics are found again as that.
     if (save && saved && (edit.title !== saved.title || edit.artist !== saved.artist || edit.feat !== saved.feat || edit.speed !== saved.speed)) findAgain([`file:${path}`]), lookAgain(fileTrack(file));
+    // Your playlists, likes, the queue and the player keep their own copy of the song, so it changes there too.
+    if (save) patch(`file:${path}`, { isrc: undefined, albumId: undefined, ...fileTrack(file) });
     if (at < d.paths.length - 1) return setAt(at + 1);
     if (!d.editing && !d.again) addedFiles(d.paths);
     else notify({ text: "Changes Saved", detail: d.paths.length > 1 ? `${d.paths.length} songs` : edit.title });

@@ -678,8 +678,8 @@ export async function radio(id: string): Promise<Track[]> {
 // Connected: the radio YouTube makes for you, from your account's automix, songs and videos as it gives them.
 async function myRadio(id: string): Promise<Track[]> {
   const j = await tv({ videoId: id, playlistId: `RDAMVM${id}` }, "next"), vs = dig(j, "playlistPanelVideoRenderer");
-  // The TV app answers with its "Up next" shelf of tiles rather than a queue panel.
-  if (!vs.length) return dig(j, "tileRenderer").filter((t) => t.contentType === "TILE_CONTENT_TYPE_VIDEO" && t.contentId && said(t.metadata?.tileMetadataRenderer?.title)).map(tileTrack);
+  // With no mix, the TV app answers with its "Up next" shelf instead: YouTube's own picks from your watching (gaming videos, vlogs), not music.
+  // So none from here, and YT Music's song mix below takes over.
   return vs.filter((v) => v.videoId && said(v.title)).map((v) => ({ id: v.videoId, title: visible(said(v.title)) ? said(v.title) : untitled(v.videoId), artists: credits(said(v.shortBylineText)).map((name) => ({ name })), thumb: v.thumbnail?.thumbnails?.at(-1)?.url, duration: said(v.lengthText) || undefined }));
 }
 const track = (v: YTNodes.PlaylistPanelVideo) => featured({

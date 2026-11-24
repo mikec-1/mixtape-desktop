@@ -81,6 +81,34 @@ fn can_liquid() -> bool {
     false
 }
 
+// Asks macOS for notifications (Settings → New Release Alerts). The plugin's requestPermission always says yes on
+// desktop, so without this the system only asks at the first alert, and that first one never shows.
+#[cfg(target_os = "macos")]
+#[link(name = "UserNotifications", kind = "framework")]
+unsafe extern "C" {}
+#[tauri::command]
+async fn allow_alerts() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::{msg_send, runtime::{AnyClass, AnyObject, Bool}};
+        let (tx, rx) = std::sync::mpsc::channel();
+        let asked = unsafe {
+            // An unbundled dev build has no bundle id, and asking would crash it.
+            let bundle: *mut AnyObject = msg_send![AnyClass::get(c"NSBundle").unwrap(), mainBundle];
+            let id: *mut AnyObject = msg_send![bundle, bundleIdentifier];
+            AnyClass::get(c"UNUserNotificationCenter").filter(|_| !id.is_null()).map(|center| {
+                let done = block2::RcBlock::new(move |ok: Bool, _: *mut AnyObject| { let _ = tx.send(ok.as_bool()); });
+                let center: *mut AnyObject = msg_send![center, currentNotificationCenter];
+                let _: () = msg_send![center, requestAuthorizationWithOptions: 7usize, completionHandler: &*done]; // badge, sound, alert
+            })
+        };
+        if asked.is_none() { return true }
+        return tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(false)).await.unwrap_or(false);
+    }
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
 #[tauri::command]
 fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, width: f64, back: Option<[f64; 4]>, veil: Option<[f64; 4]>) -> bool {
     #[cfg(target_os = "macos")]
@@ -372,7 +400,7 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             let _ = webview;
         })
-        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, ytmusic::yt_signin, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
+        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, allow_alerts, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, ytmusic::yt_signin, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
         .setup(|app| {
             // Built here rather than from config alone so downloads (Settings → Export) save to Downloads;
             // WKWebView cancels them without a handler.

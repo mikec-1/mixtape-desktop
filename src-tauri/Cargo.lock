@@ -6,6 +6,7 @@ version = 4
 name = "Mixtape"
 version = "0.3.0"
 dependencies = [
+ "block2",
  "discord-rich-presence",
  "lofty",
  "objc2",

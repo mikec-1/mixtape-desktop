@@ -3,7 +3,7 @@ import { inApp, onBroadcast } from "./http";
 import { createPortal, flushSync } from "react-dom";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import { sendNotification } from "@tauri-apps/plugin-notification";
 import { bars, eqBars, Mark } from "./mark";
 import qrcode from "qrcode-generator";
 export { Mark };
@@ -1413,7 +1413,8 @@ export async function watchReleases() {
   if (was?.ids) for (const r of fresh.slice(0, 3)) void tell(`New from ${r.by}`, r.title, r);
 }
 // Desktop goes through Tauri's notification plugin; the web, the browser's own. Asked only when the alerts are turned on.
-const allowAlerts = async () => (canHaveFiles ? (await isPermissionGranted()) || (await requestPermission()) === "granted" : "Notification" in window && (await Notification.requestPermission()) === "granted");
+// The system asks right away (lib.rs allow_alerts on desktop), so the first alert can show.
+const allowAlerts = async () => (canHaveFiles ? invoke<boolean>("allow_alerts") : "Notification" in window && (await Notification.requestPermission()) === "granted");
 async function tell(title: string, body: string, r: Release) {
   if (canHaveFiles) return sendNotification({ title, body });
   if (Notification.permission === "granted") new Notification(title, { body, icon: art(r.thumb, 300) }).onclick = () => (focus(), open({ name: "collection", id: r.id }));

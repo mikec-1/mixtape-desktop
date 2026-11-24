@@ -1043,12 +1043,12 @@ const hm = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s
 
 // What Home makes from your last 90 days of plays: your week, what's on repeat, every song you played, and
 // your artists, most played first. Read once and kept ten minutes, so going back to Home is instant.
-type Taste = { week: number; weekPlays: number; first?: Track; weekBy: { name: string; id?: string }[]; repeat: Track[]; played: Set<string>; albums: Set<string>; rotation: [Track, number][]; most: Track[]; top: { name: string; id?: string; tracks: Track[] }[] };
+type Taste = { week: number; weekPlays: number; first?: Track; weekBy: { name: string; id?: string }[]; repeat: Track[]; played: Set<string>; albums: Set<string>; rotation: [Track, number][]; most: Track[]; recent: Set<string>; weekMost: Track[]; top: { name: string; id?: string; tracks: Track[] }[] };
 let taste: { at: number; p: Promise<Taste> } | undefined;
 function readTaste() {
   if (taste && Date.now() - taste.at < 600e3) return taste.p; // ponytail: up to ten minutes old
-  const now = Date.now(), since = now - 90 * 864e5, month = now - 30 * 864e5, week = now - 7 * 864e5;
-  const repeat = new Map<string, [Track, number]>(), played = new Set<string>(), albums = new Set<string>(), last = new Map<string, [Track, number, number]>(), by = new Map<string, { name: string; id?: string; n: number; w: number; songs: Map<string, [Track, number]> }>();
+  const now = Date.now(), since = now - 90 * 864e5, recent = now - 60 * 864e5, month = now - 30 * 864e5, week = now - 7 * 864e5;
+  const repeat = new Map<string, [Track, number]>(), thisWeek = new Map<string, [Track, number]>(), played = new Set<string>(), albums = new Set<string>(), last = new Map<string, [Track, number, number]>(), by = new Map<string, { name: string; id?: string; n: number; w: number; songs: Map<string, [Track, number]> }>();
   const bump = (m: Map<string, [Track, number]>, t: Track) => m.set(t.id, [t, (m.get(t.id)?.[1] ?? 0) + 1]);
   const most = (m: Map<string, [Track, number]>, min = 1) => [...m.values()].filter(([, n]) => n >= min).sort((a, b) => b[1] - a[1]).map(([t]) => t);
   let secsWeek = 0, weekPlays = 0, first: Track | undefined;
@@ -1059,7 +1059,7 @@ function readTaste() {
     const l = last.get(t.id);
     last.set(t.id, [t, l?.[1] ?? at, (l?.[2] ?? 0) + 1]); // newest play first, so the first seen is the latest
     if (at >= month) bump(repeat, t);
-    if (at >= week) (secsWeek += secs(t.duration), weekPlays++, (first = t)); // newest first, so the last seen is the week's first
+    if (at >= week) (secsWeek += secs(t.duration), weekPlays++, (first = t), bump(thisWeek, t)); // newest first, so the last seen is the week's first
     const a = t.artists[0], k = fold(a?.name);
     if (a) {
       const e = by.get(k) ?? { name: a.name, id: a.id, n: 0, w: 0, songs: new Map() };
@@ -1079,6 +1079,8 @@ function readTaste() {
       albums,
       rotation: [...last.values()].filter(([, , n]) => n >= 2).slice(0, 6).map(([x, at]) => [x, at]),
       most: [...last.values()].filter(([, , n]) => n >= 2).sort((a, b) => b[2] - a[2]).slice(0, 25).map(([x]) => x),
+      recent: new Set([...last.values()].filter(([, at]) => at >= recent).map(([x]) => x.id)),
+      weekMost: most(thisWeek).slice(0, 25),
       top: artists.sort((a, b) => b.n - a.n).slice(0, 10).map((a) => ({ name: a.name, id: a.id, tracks: most(a.songs) })),
     };
   });
@@ -1135,11 +1137,14 @@ function madeMixes(t: Taste, l: LibraryData): Mix[] {
   return yours.length ? mixes.filter((m) => m.tracks.length >= 10 || m.seeds?.length || m.fill) : [];
 }
 // Old Mixtape's "Made by Mixtape" smart playlists, kept up as you play. Each needs ten songs to show.
+// ponytail: this device's plays only, until plays sync (1.2).
 function smartMixes(t: Taste, liked: Track[]): Mix[] {
   const yours = new Set(t.top.map((a) => fold(a.name)));
   return [
     { id: "most", name: "Most Played", colour: "lime", about: "Your 25 most played songs of the last three months.", tracks: t.most },
     { id: "gems", name: "Hidden Gems", colour: "lilac", about: "Liked songs by artists you rarely play, that you haven’t played in three months.", tracks: liked.filter((x) => !t.played.has(x.id) && !yours.has(fold(x.artists[0]?.name))).slice(0, 50) },
+    { id: "forgotten", name: "Forgotten Favourites", colour: "butter", about: "Liked songs you haven’t played in two months, a new handful every Monday.", tracks: shuffled(liked.filter((x) => !t.recent.has(x.id)), "forgotten").slice(0, 50) },
+    { id: "deal", name: "Weekly Deal", colour: "tomato", about: "Your most played songs of the last seven days.", tracks: t.weekMost },
   ].filter((m) => m.tracks.length >= 10);
 }
 // Home's genre shelf: a mix per genre with 15 or more of your songs, biggest first, in a new order each week.
@@ -1215,7 +1220,7 @@ function Wave({ from, move, children }: { from?: string; move?: string; children
 const MOVES: Record<string, string> = { radar: "sweep", genre: "kick", discover: "spark", forgotten: "fade", capsule: "fade" }, ARTIST_MOVES: Record<string, string> = { lilac: "close", lime: "run", sky: "weave" };
 const SHAPE = [14, 24, 34, 20, 38, 26, 16, 30, 12];
 // The weekly mixes (and playlists saved from them) are Spotify's tiles instead: the mix's top artwork, with its name on a band of its colour.
-const WEEKLY = /^(daily-\d|discover|radar|repeat|capsule)$/;
+const WEEKLY = /^(daily-\d|discover|radar|repeat|capsule)$/, SMART = /^(most|gems|forgotten|deal)$/;
 function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id) }: { m: Mix; tracks: Track[]; shape?: number[]; from?: string }) {
   const top = WEEKLY.test(m.id) && tracks.find((x) => x.thumb)?.thumb;
   if (top) return (
@@ -1233,6 +1238,7 @@ function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id) }: { m: Mix; 
         <Wave from={from} move={m.id.startsWith("artist-") ? ARTIST_MOVES[m.colour] : MOVES[m.id.replace(/-.*/, "")]}>{h.map((y, i) => <rect key={i} style={{ "--i": i, "--d": Math.abs(i - (h.length - 1) / 2), "--r": (i * 5 % 9) / 9 } as CSSProperties} x={x0 + i * 8.2} y={36 - y / 2} width={5} height={y} rx={2.5} fill="currentColor" />)}</Wave>
       </svg>
       {/* In the sidebar's small cover the name and the wave grow, so they still read. */}
+      {SMART.test(m.id) && <Sparkle aria-label="Smart playlist" className="absolute top-[8%] left-[9%] size-[9cqw] fill-current @max-[80px]:hidden" />}
       <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] @max-[80px]:text-[20cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
     </div>
   );

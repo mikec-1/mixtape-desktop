@@ -323,7 +323,15 @@ async function spQuery(op: string, hash: string, variables: object) {
   if (!j?.data) throw new Error(`Spotify answered ${r.status}`);
   return j.data;
 }
-const spRow = (t: any): CsvTrack | undefined => (t?.__typename === "Track" && t.name ? { title: t.name, artist: t.artists?.items?.map((a: any) => a.profile?.name).join(", ") ?? "", album: t.albumOfTrack?.name, secs: Math.round(((t.trackDuration ?? t.duration)?.totalMilliseconds ?? 0) / 1000) || undefined, id: `sp:${String(t.uri).split(":").pop()}`, explicit: t.contentRating?.label === "EXPLICIT", thumb: big(t.albumOfTrack?.coverArt?.sources) } : undefined);
+// Songs, plus what else people put in playlists: a song uploaded as a podcast episode (its podcast's name as the
+// artist) and their own files (artist from the tags, else from "Artist - Title"; with neither it's left out).
+// Removed episodes come as empty RestrictedContent, which Spotify hides too.
+const spRow = (t: any): CsvTrack | undefined => {
+  if (t?.__typename === "Episode" && t.name) return { title: t.name, artist: t.podcastV2?.data?.name ?? "", secs: Math.round((t.episodeDuration?.totalMilliseconds ?? 0) / 1000) || undefined, id: `sp:${String(t.uri).split(":").pop()}`, thumb: big(t.coverArt?.sources) };
+  const [, by, named] = t?.__typename === "LocalTrack" ? (t.artistName ? [, t.artistName, t.name] : (t.name?.match(/^(.+?) - (.+)$/) ?? [])) : [];
+  if (by) return { title: named, artist: by, ...(t.albumName && { album: t.albumName }), secs: Math.round((t.localTrackDuration?.totalMilliseconds ?? 0) / 1000) || undefined };
+  return t?.__typename === "Track" && t.name ? { title: t.name, artist: t.artists?.items?.map((a: any) => a.profile?.name).join(", ") ?? "", album: t.albumOfTrack?.name, secs: Math.round(((t.trackDuration ?? t.duration)?.totalMilliseconds ?? 0) / 1000) || undefined, id: `sp:${String(t.uri).split(":").pop()}`, explicit: t.contentRating?.label === "EXPLICIT", thumb: big(t.albumOfTrack?.coverArt?.sources) } : undefined;
+};
 const found = (xs: (CsvTrack | undefined)[]) => xs.filter((r): r is CsvTrack => !!r);
 // Every song on a public Spotify playlist, 500 a page.
 async function spPlaylist(id: string) {

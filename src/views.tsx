@@ -655,7 +655,8 @@ function GlassBar({ watch, name, tracks, from }: { watch: RefObject<HTMLElement 
   const [stuck, setStuck] = useState(false), [main, setMain] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const page = watch.current!.closest<HTMLElement>(".overflow-y-auto")!, shown = () => setMain(page.hidden ? null : page.closest("main"));
-    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 80), { root: page, rootMargin: "-64px 0px 0px 0px" });
+    // A hidden page reports its name as scrolled away, so that's skipped: going Back to it would flash the bar.
+    const io = new IntersectionObserver(([e]) => page.hidden || setStuck(!e.isIntersecting && e.boundingClientRect.top < 80), { root: page, rootMargin: "-64px 0px 0px 0px" });
     const mo = new MutationObserver(shown);
     io.observe(watch.current!);
     mo.observe(page, { attributes: true, attributeFilter: ["hidden"] });

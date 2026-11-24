@@ -3607,6 +3607,8 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
     return () => (clearTimeout(t), kinds.forEach((k) => removeEventListener(k, wake)));
   }, [open]);
   const rest = `transition-opacity duration-500 ${idle ? "pointer-events-none opacity-0" : ""}`;
+  // Alone in the middle, the song glides down to the centre while its controls are hidden: half their height (and the gap above them).
+  const ctl = useRef<HTMLDivElement>(null);
   // Beside the lyrics or Up Next, the song's side can be dragged wider or narrower, as the album pages' cover can; double-click puts it back.
   const width = useSettings((s) => s.nowWidth), [sizing, setSizing] = useState(false), grab = useRef({ x: 0, w: 0 });
   const size = (w?: number) => useSettings.setState({ nowWidth: w && Math.round(Math.min(560, Math.max(300, w))) });
@@ -3644,7 +3646,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       ) : (
         <div key="playing" data-tauri-drag-region className={`relative flex h-full animate-enter text-white [--color-accent:white] [--color-ink:white] [--color-paper:black] [--color-muted:rgb(255_255_255/0.68)] ${stage ? "items-center justify-center px-16 pt-24 pb-12" : "gap-16 px-16 pt-24 pb-14"}`}>
           {/* The cover stands over the song and its controls, the record spinning out to its right: alone in the middle of the room, or on the left beside the lyrics or Up Next. */}
-          <div data-tauri-drag-region style={!stage && width ? { width: `clamp(300px, ${width}px, calc(100vw - 36rem))` } : undefined} className={`relative flex min-h-0 w-[min(calc(50vw-6rem),520px)] flex-none flex-col ${stage ? "items-center [--w:min(100%,max(160px,calc(100vh-27rem)))]" : "justify-end [--w:min(62%,40vh)]"}`}>
+          <div data-tauri-drag-region style={!stage && width ? { width: `clamp(300px, ${width}px, calc(100vw - 36rem))` } : { translate: stage && idle && ctl.current ? `0 ${(ctl.current.offsetHeight + 28) / 2}px` : undefined }} className={`np-stack relative flex min-h-0 w-[min(calc(50vw-6rem),520px)] flex-none flex-col ${stage ? "items-center [--w:min(100%,max(160px,calc(100vh-27rem)))]" : "justify-end [--w:min(62%,40vh)]"}`}>
             {/* The grip sits in the middle of the gap, the playlist pages' short pill: faint while the pointer moves, brighter under it. */}
             {!stage && (
               <div
@@ -3676,7 +3678,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
                     <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className={`press grid size-8 shrink-0 place-items-center rounded-full text-muted [view-transition-name:np-more] hover:text-ink`}><Ellipsis size={22} /></button>
                     <div className="scale-125 [view-transition-name:np-like]"><LikeButton track={track} /></div>
                   </div>
-                  <div data-awake className={`mt-7 [view-transition-name:np-controls] ${rest}`}>{controls}</div>
+                  <div ref={ctl} data-awake className={`mt-7 [view-transition-name:np-controls] ${rest}`}>{controls}</div>
                 </>
               ) : (
                 <>

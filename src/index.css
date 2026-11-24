@@ -566,6 +566,7 @@ html.mac.glass.liquid {
 @keyframes turn { to { rotate: 1turn; } }
 
 /* The sleeve leaves room on its right for the record to come out into. */
+.np-stack { transition: translate 700ms var(--ease-drawer); }
 .sleeve { position: relative; flex: none; width: var(--w, min(71%, 50vh)); aspect-ratio: 1; view-transition-name: np-sleeve; }
 /* Switching Now Playing's side panel: the cover, the song's title, artist, buttons and controls each glide to their new places
    (each is named and keeps its size, so nothing stretches), and Lyrics or Up Next slide in from the right as the song makes room. */
@@ -597,13 +598,15 @@ html.mac.glass.liquid {
 .record > i { position: absolute; inset: 0; border-radius: 50%; animation: turn 1.8s linear infinite; background: radial-gradient(circle, transparent 35%, rgb(0 0 0 / 0.35) 35.5% 36.5%, transparent 37%), repeating-radial-gradient(circle, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 3px); }
 .sleeve[data-paused] .record > i { animation-play-state: paused; }
 .record > i > img { position: absolute; inset: 33%; width: 34%; height: 34%; border-radius: 50%; object-fit: cover; }
+/* While it turns, the label is plain black: a spinning cover is too busy. Reduce Motion keeps the cover, since it stands still. */
+:root:not([data-motion="reduce"]) .record > i > img { filter: brightness(0); }
 .record > i::after { content: ""; position: absolute; inset: 48.5%; border-radius: 50%; background: oklch(from var(--accent-raw) 0.17 min(c, 0.05) h); }
 .record::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 25deg, transparent 0 6%, rgb(255 255 255 / 0.13) 12%, transparent 19% 50%, rgb(255 255 255 / 0.13) 62%, transparent 69%); }
 /* A new title rises in a word at a time, out of a slight blur. */
 .np-title span { display: inline-block; max-width: 100%; animation: word-in 650ms var(--ease-out) both; animation-delay: calc(var(--i) * 45ms + 80ms); }
 @keyframes word-in { from { opacity: 0; translate: 0 0.4em; filter: blur(8px); } }
 :root[data-motion="reduce"] :is(.room, .record > i) { animation: none; }
-:root[data-motion="reduce"] :is(.record, .sleeve-art) { transition: none; }
+:root[data-motion="reduce"] :is(.record, .sleeve-art, .np-stack) { transition: none; }
 :root[data-motion="reduce"] .np-title span { animation: fade 0.2s both; }
 
 /* Every pressable thing answers the press the same way. */

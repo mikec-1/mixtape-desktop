@@ -545,8 +545,13 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
     ...(by.length === 1 ? [{ text: `Go to ${by[0].name}`, icon: UserRound, action: () => goToArtist(by[0]) }] : by.length ? [{ text: "Go to Artist", icon: UserRound, items: by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []),
     ...(hasAlbum(t) ? [{ text: "Go to Album", icon: Disc3, action: () => goToAlbum(t) }] : []),
     ...(extra.length ? [{ item: "Separator" as const }, ...extra] : []),
+    ...(importedFrom(t) ? [{ item: "Separator" as const }, { item: "Header", node: <span className="text-[12px] text-muted">Imported from {importedFrom(t)}</span> }] : []),
   ]);
 }
+
+// Where a song was brought in from, said once instead of a mark on every row: in its menu, and in the header of a list that's mostly such songs.
+const importedFrom = (t: Track) => (t.id.startsWith("sp:") ? "Spotify" : t.id.startsWith("csv:") ? "a CSV file" : "");
+const listFrom = (ts: Track[]) => ((f) => (f && ts.filter((t) => importedFrom(t) === f).length > ts.length / 2 ? `Imported from ${f}` : ""))(ts[0] && importedFrom(ts[0]));
 
 // Several songs picked in a list at once: what applies to all of them. at: their places in a playlist.
 function tracksMenu(ts: Track[], playlist?: { id: string; at: number[] }) {
@@ -2496,7 +2501,7 @@ export function PlaylistPage({ id }: { id: string }) {
           />
         )
       }
-      meta={playlist?.made ? <MadeFor tracks={tracks} /> : playlist?.saved ? count(tracks.length) : <>{playlist && signedIn && <><Seen on={!!playlist.public} /> · </>}{[folder?.name ?? (playlist ? "" : "Library"), count(tracks.length)].filter(Boolean).join(" · ")}</>}
+      meta={playlist?.made ? <MadeFor tracks={tracks} /> : playlist?.saved ? count(tracks.length) : <>{playlist && signedIn && <><Seen on={!!playlist.public} /> · </>}{[folder?.name ?? (playlist ? "" : "Library"), listFrom(tracks), count(tracks.length)].filter(Boolean).join(" · ")}</>}
       tracks={shown}
       from={from}
       actions={
@@ -6908,7 +6913,7 @@ export const Explicit = () => (
 );
 
 // A song's small grey marks before its artists, as the Design Language's: E, the drive for a file on this computer,
-// a ring while it downloads and a filled accent dot with an arrow once it has (as Spotify marks them), and a cloud for one brought in from Spotify or a CSV.
+// a ring while it downloads and a filled accent dot with an arrow once it has (as Spotify marks them). Where a song came from is said once, in its menu and its list's header.
 const mark = "mr-1.5 inline size-[13px] -translate-y-px";
 export function Badges({ t }: { t: Track }) {
   const got = useOffline((s) => (s.songs[t.id] ? 2 : s.waiting.includes(t.id) ? 1 : 0));
@@ -6918,7 +6923,6 @@ export function Badges({ t }: { t: Track }) {
       {t.file && <HardDrive aria-label="On this computer" className={mark}><title>On this computer</title></HardDrive>}
       {got === 1 && <span role="img" aria-label="Downloading" title="Downloading" className="ring mr-1.5 inline-block size-[13px] -translate-y-px animate-spin align-middle" />}
       {got === 2 && <span role="img" aria-label="Downloaded" title="Downloaded" className="mr-1.5 inline-grid size-[14px] -translate-y-px place-items-center rounded-full bg-accent align-middle text-paper"><ArrowDown size={10} strokeWidth={3.25} /></span>}
-      {/^(sp|csv):/.test(t.id) && <Cloud aria-label="Imported" className={mark}><title>Imported from your library</title></Cloud>}
     </>
   );
 }

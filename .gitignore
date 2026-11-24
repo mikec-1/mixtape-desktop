@@ -28,8 +28,8 @@ src-tauri/gen/apple
 
 # Internal notes, never published
 *.md
-docs/
-scripts/
+docs
+scripts
 .vscode/
 .claude/
 supabase/.temp/

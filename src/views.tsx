@@ -7044,7 +7044,7 @@ const LICENCES: [string, string][] = [
   ["Tailwind CSS", "MIT"],
 ];
 
-const openLink = (url: string) => void (canHaveFiles ? import("@tauri-apps/plugin-opener").then((o) => o.openUrl(url)) : window.open(url, "_blank", "noopener"));
+export const openLink = (url: string) => void (canHaveFiles ? import("@tauri-apps/plugin-opener").then((o) => o.openUrl(url)) : window.open(url, "_blank", "noopener"));
 
 function About() {
   const owner = useOwner();

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronLeft, FileJson, FileSpreadsheet, FolderPlus, Link2, Upload, type LucideIcon } from "lucide-react";
+import { Check, ChevronLeft, FileJson, FileSpreadsheet, FolderPlus, Link2, LogIn, type LucideIcon } from "lucide-react";
 import { follow, useLibrary } from "./store";
 import { importLink, isLink, pickPlaylists } from "./import";
 import { canSignIn, setProfile, useAccount } from "./account";
 import { addFolder, canHaveFiles, useLocal } from "./local";
-import { Dots, pickExport, restore, solid } from "./views";
+import { Dots, openLink, pickExport, restore, solid, SpotifyImport } from "./views";
+import { Mark } from "./mark";
 import { Hello } from "./hello";
 import { art, artist, findArtist, type SearchArtist } from "./yt";
 
@@ -270,36 +271,69 @@ function PickArtists({ onNext }: { onNext: () => void }) {
   );
 }
 
+// Orbit: where your music lives now circles the logo, each a button for bringing it over. Spotify's sign-in comes
+// last, since only invited testers can use it for now. Files dropped anywhere come in too (App.tsx).
+const SPOTIFY = <path d="M6 9.6Q12 7.6 18 10.4M6.8 12.9Q12 11.3 16.8 13.6M7.6 16Q11.8 14.9 15.4 16.8" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" fill="none" />;
+const SOURCES = [
+  { id: "spotify", name: "Spotify", look: "bg-[#1ed760] text-black", glyph: SPOTIFY, link: "A Spotify playlist or album link" },
+  { id: "apple", name: "Apple Music", look: "bg-[#fa2d48] text-white", glyph: <path d="M9.5 17.5V7l8-1.6V15.5M9.5 17.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm8-2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" fill="none" />, link: "An Apple Music playlist or album link" },
+  { id: "youtube", name: "YouTube Music", look: "bg-[#f00] text-white", glyph: <><circle cx="12" cy="12" r="6.6" stroke="currentColor" strokeWidth="1.6" fill="none" /><path d="M10.3 9.2 15 12l-4.7 2.8Z" fill="currentColor" /></>, link: "A YouTube Music playlist or album link" },
+  { id: "deezer", name: "Deezer", look: "bg-[#a238ff] text-white", glyph: <path d="M5 17.5h2.4M9 17.5h2.4M13 17.5h2.4M17 17.5h2.4M9 14.7h2.4M13 14.7h2.4M17 14.7h2.4M13 11.9h2.4M17 11.9h2.4M17 9.1h2.4M17 6.3h2.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />, link: "A Deezer playlist or album link" },
+  ...(canHaveFiles ? [{ id: "folder", name: "Music Folder", look: "bg-ink text-paper", glyph: undefined, link: "" }] : []),
+];
 function BringMusic({ onNext }: { onNext: () => void }) {
   const file = useRef<HTMLInputElement>(null);
   const songs = useLocal((s) => Object.keys(s.files).length);
   const [before] = useState(songs);
-  const playlists = useLibrary((s) => s.playlists);
-  // Each ticks from what its own import says came in, and adds up over several goes.
-  const [csv, setCsv] = useState<string[]>([]), [link, setLink] = useState(""), [linked, setLinked] = useState(0), [data, setData] = useState(false), [restored, setRestored] = useState(false), [folder, setFolder] = useState(false), [busy, setBusy] = useState<string>();
+  const [at, setAt] = useState<string>(), [signIn, setSignIn] = useState(false), [link, setLink] = useState(""), [done, setDone] = useState<string[]>([]), [busy, setBusy] = useState<string>();
+  const mark = (id: string) => setDone((d) => [...d, id]);
   const run = <T,>(key: string, job: () => Promise<T>, then: (r: T) => void) => () => busy !== key && (setBusy(key), void job().then(then).finally(() => setBusy((b) => (b === key ? undefined : b))));
-  // Undo takes a playlist away, and with it its tick.
-  const lists = playlists.filter((p) => csv.includes(p.id)).map((p) => p.name);
-  const added = songs - before, any = added > 0 || linked > 0 || data || folder || lists.length > 0 || restored;
-  const many = (n: number, one: string) => `${n} ${one}${n > 1 ? "s" : ""}`;
+  const folder = run("folder", addFolder, (ok) => ok && mark("folder"));
+  const has = (id: string) => done.includes(id) || (id === "folder" && songs > before);
+  const src = SOURCES.find((x) => x.id === at), any = done.length > 0 || songs > before;
+  const pick = (id: string) => (id === "folder" ? folder() : (setAt(at === id ? undefined : id), setSignIn(false), setLink("")));
   return (
-    <Step title="Bring your music" about="Paste a playlist link, or bring your library from another app or this computer. You can add more any time.">
-      <div className="grid w-full max-w-lg gap-3 text-left">
-        {/* A link comes in on Enter; what it made ticks it. */}
-        <label className={`flex items-center gap-4 rounded-2xl p-4 transition-colors focus-within:ring-2 focus-within:ring-accent ${linked ? "bg-accent/[0.09]" : "bg-ink/[0.05]"}`}>
-          <Chip icon={Link2} done={linked > 0} busy={busy === "link"} />
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold">Paste a Link</span>
-            <input value={link} onChange={(e) => setLink(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && isLink(link) && run("link", () => { const had = playlists.length; return importLink(link).then(() => useLibrary.getState().playlists.length > had); }, (ok) => ok && (setLinked((n) => n + 1), setLink("")))()} placeholder={linked ? `${many(linked, "link")} brought in. Paste another` : "A playlist or album from Spotify, Apple Music, Deezer or YouTube"} aria-label="Playlist or album link" autoComplete="off" spellCheck={false} className="block w-full truncate bg-transparent text-sm outline-none placeholder:text-muted" />
-          </span>
-        </label>
-        {canHaveFiles && <Choice icon={FileJson} title="Import Spotify Data" busy={busy === "data"} detail={busy === "data" ? "Coming over now…" : data ? "Your Spotify library is here" : "The Playlist and Library files from Spotify’s data download"} done={data} onClick={run("data", () => import("./spotify").then((m) => m.pickSpotifyData()), (n) => n && setData(true))} />}
-        {canHaveFiles && <Choice icon={FileSpreadsheet} title="Import Playlist Files" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : lists.length ? `${lists.length > 2 ? many(lists.length, "playlist") : lists.join(", ")} added. Click to add more` : "CSVs from Apple Music, Deezer or Exportify"} done={lists.length > 0} onClick={run("csv", pickPlaylists, (n) => setCsv((c) => [...c, ...n]))} />}
-        {canHaveFiles && <Choice icon={FolderPlus} title="Add Your Music Folder" busy={busy === "folder"} detail={busy === "folder" ? "Looking for songs…" : added > 0 ? `${many(added, "song")} added to Local Files` : folder ? "In your Local Files" : "Its songs land in Local Files"} done={added > 0 || folder} onClick={run("folder", addFolder, (ok) => ok && setFolder(true))} />}
-        <Choice icon={Upload} title="Restore an Export" busy={busy === "restore"} detail={busy === "restore" ? "Restoring…" : restored ? "Your library is back" : "Liked songs, playlists and more, from a file"} done={restored} onClick={run("restore", () => pickExport(file.current), (ok) => ok && setRestored(true))} />
+    <Step title="Bring your music" about="Click where it lives now, or drop songs, playlists or your Spotify data anywhere here.">
+      <div className="relative size-[300px] shrink-0">
+        <span aria-hidden className="absolute inset-[46px] rounded-full border border-ink/10" />
+        <Mark size={64} className="absolute inset-0 m-auto fill-brand" />
+        {/* The ring turns, each icon turns back so it stays upright, and both stop while you point at one (index.css). */}
+        <div className="orbit absolute inset-0">
+          {SOURCES.map((x, i) => {
+            const a = (i / SOURCES.length) * 2 * Math.PI - Math.PI / 2;
+            return (
+              <div key={x.id} style={{ left: `${50 + 34.7 * Math.cos(a)}%`, top: `${50 + 34.7 * Math.sin(a)}%` }} className="absolute -translate-1/2">
+                <button onClick={() => pick(x.id)} aria-label={x.id === "folder" ? "Add Your Music Folder" : `Import from ${x.name}`} aria-pressed={at === x.id} title={x.name} style={{ animationDelay: `${i * 40}ms` }} className={`press relative grid size-16 animate-enter place-items-center rounded-full shadow-[0_10px_24px_-12px_rgb(0_0_0/0.45)] transition-[box-shadow,opacity] duration-200 ${x.look} ${at === x.id ? "ring-3 ring-ink ring-offset-3 ring-offset-paper" : at ? "opacity-60 hover:opacity-100" : ""}`}>
+                  {x.glyph ? <svg viewBox="0 0 24 24" className="size-8" aria-hidden>{x.glyph}</svg> : busy === "folder" ? <Dots /> : <FolderPlus size={26} />}
+                  {has(x.id) && <span className="absolute -top-0.5 -right-0.5 grid size-6 animate-done place-items-center rounded-full bg-accent text-paper ring-2 ring-paper"><Check size={14} strokeWidth={3} className="tick" /></span>}
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </div>
-      <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => (e.target.files?.[0] && void restore(e.target.files[0]).then((ok) => ok && setRestored(true)), (e.target.value = ""))} />
-      <button onClick={onNext} className={`${solid} mt-10`}>{any ? "Continue" : "Skip for Now"}</button>
+      {src && (
+        <div key={src.id + signIn} className="mt-6 grid w-full max-w-lg animate-enter gap-3 text-left">
+          {signIn ? <SpotifyImport inline={(job) => (setSignIn(false), void job?.then((r) => r === "done" && mark("spotify")))} /> : <>
+            <label className="flex items-center gap-4 rounded-2xl bg-ink/[0.05] p-4 focus-within:ring-2 focus-within:ring-accent">
+              <Chip icon={Link2} done={false} busy={busy === "link"} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">Paste a Link</span>
+                <input autoFocus value={link} onChange={(e) => setLink(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && isLink(link) && run("link", () => { const had = useLibrary.getState().playlists.length; return importLink(link).then(() => useLibrary.getState().playlists.length > had); }, (ok) => ok && (mark(src.id), setLink("")))()} placeholder={src.link} aria-label={`${src.name} link`} autoComplete="off" spellCheck={false} className="block w-full truncate bg-transparent text-sm outline-none placeholder:text-muted" />
+              </span>
+            </label>
+            {canHaveFiles && src.id !== "youtube" && <Choice icon={FileSpreadsheet} title="Import Playlist Files" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : src.id === "spotify" ? "CSVs from Exportify" : src.id === "apple" ? "Playlists or your library exported from Music" : "CSVs from Deezer"} done={false} onClick={run("csv", pickPlaylists, (n) => n.length > 0 && mark(src.id))} />}
+            {canHaveFiles && src.id === "spotify" && <>
+              <Choice icon={FileJson} title="Import Spotify Data" busy={busy === "data"} detail={busy === "data" ? "Coming over now…" : "The Playlist and Library files from Spotify’s data download"} done={false} onClick={run("data", () => import("./spotify").then((m) => m.pickSpotifyData()), (n) => n && mark("spotify"))} />
+              <p className="-mt-1 px-4 text-sm text-muted">No download yet? <button onClick={() => openLink("https://www.spotify.com/account/privacy/")} className="font-semibold text-ink hover:underline">Ask Spotify for your data</button>. It takes a few days.</p>
+              <Choice icon={LogIn} title="Sign In with Spotify" detail="Only open to invited testers for now" done={false} onClick={() => setSignIn(true)} />
+            </>}
+          </>}
+        </div>
+      )}
+      <button onClick={() => void pickExport(file.current).then((ok) => ok && mark("restore"))} className="mt-6 text-sm font-semibold text-muted hover:text-ink">Restore an Export…</button>
+      <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => (e.target.files?.[0] && void restore(e.target.files[0]).then((ok) => ok && mark("restore")), (e.target.value = ""))} />
+      <button onClick={onNext} className={`${solid} mt-6`}>{any ? "Continue" : "Skip for Now"}</button>
     </Step>
   );
 }

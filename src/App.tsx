@@ -421,8 +421,8 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
         <span className="size-11 shrink-0 overflow-hidden rounded-md bg-disc"><ItemCover item={i} small /></span>
         {open && (
           <span className="grid min-w-0 flex-1 gap-0.5">
-            {/* The pin (before the name) and the playing bars (after it) sit on the name's line, and the line under it runs to the row's edge, so its song count has the room. */}
-            <span className={`flex min-w-0 items-center gap-2 ${pad ? "" : "pr-2"}`}>{l.pinned.includes(i.key) && <PinMark />}<span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}</span>
+            {/* The playing bars and the pin sit on the name's line, and the line under it runs to the row's edge, so its song count has the room. */}
+            <span className={`flex min-w-0 items-center gap-2 ${pad ? "" : "pr-2"}`}><span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}{l.pinned.includes(i.key) && <PinMark />}</span>
             <span className="flex h-[1lh] min-w-0 flex-wrap overflow-hidden text-[12px] text-muted">{i.sub.split(" · ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0· ${x}` : x}</span>)}</span>
           </span>
         )}

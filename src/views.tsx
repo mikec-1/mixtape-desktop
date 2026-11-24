@@ -240,7 +240,7 @@ export function Search() {
           name="q"
           autoComplete="off"
           spellCheck={false}
-          className="room w-full bg-transparent text-display text-[clamp(56px,8cqw,80px)]! caret-brand outline-none placeholder:text-muted"
+          className="w-full bg-transparent text-display text-[clamp(56px,8cqw,80px)]! caret-brand outline-none placeholder:text-muted"
         />
         {options.length > 0 && (
           <div role="listbox" className="absolute top-full left-0 z-50 mt-2 w-full max-w-xl overflow-hidden rounded-2xl bg-paper py-1.5 shadow-2xl ring-1 ring-ink/10">

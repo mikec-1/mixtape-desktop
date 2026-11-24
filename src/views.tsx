@@ -3688,12 +3688,9 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
           </div>
           {/* Lyrics or Up Next, from the top of the room to the bottom: the lyric tools float over where the lines fade in. The player's buttons switch between them. */}
           {!stage && (
-            <div className="@container/lyr relative -mt-24 -mb-14 flex min-h-0 min-w-0 flex-1 flex-col [view-transition-name:np-panel]">
+            <div className="relative -mt-24 -mb-14 flex min-h-0 min-w-0 flex-1 flex-col [view-transition-name:np-panel]">
               {side === "lyrics" ? (
                 <>
-                  <div data-awake className={`absolute top-24 right-0 z-10 flex max-w-full justify-end ${rest}`}>
-                    <LyricBar track={track} lyrics={lyrics.value} extras={extras} full={() => useStore.setState({ sheet: "lyrics" })} />
-                  </div>
                   <LyricLines track={track} lyrics={lyrics} extras={extras} live={sheet === "playing"} />
                 </>
               ) : (
@@ -3710,21 +3707,18 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
           )}
         </div>
       )}
-      {/* Where the queue came from, over the middle of the room like Spotify's "Playing from". */}
-      {drawn && !big && fromName && (
-        <div data-tauri-drag-region className={`absolute inset-x-40 top-12 flex h-9 items-center justify-center text-sm font-medium text-white/85 ${rest}`}>
-          <span className="truncate">Playing from <b className="font-bold text-white">{radio ? `${fromName} Radio` : fromName}</b></span>
+      {/* The top row: where the queue came from, over the middle of the room like Spotify's "Playing from", and the lyric tools
+          beside the close button. The middle stays centred while the tools fit beside it, and gives way to the left once they don't. */}
+      <div data-tauri-drag-region className="@container/lyr absolute inset-x-6 top-12 z-10 grid h-9 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-3">
+        <span />
+        {drawn && !big && fromName ? <span data-tauri-drag-region className={`truncate text-sm font-medium text-white/85 ${rest}`}>Playing from <b className="font-bold text-white">{radio ? `${fromName} Radio` : fromName}</b></span> : <span />}
+        <div className="flex justify-end gap-2">
+          {drawn && !big && side === "lyrics" && <div data-awake className={`flex ${rest}`}><LyricBar track={track} lyrics={lyrics.value} extras={extras} full={() => useStore.setState({ sheet: "lyrics" })} /></div>}
+          <button ref={close} onClick={() => useStore.setState({ sheet: undefined })} aria-label="Close" data-awake className={`glass press grid size-9 shrink-0 place-items-center rounded-full text-white ${rest}`}>
+            <ChevronDown size={20} strokeWidth={2.4} />
+          </button>
         </div>
-      )}
-      <button
-        ref={close}
-        onClick={() => useStore.setState({ sheet: undefined })}
-        aria-label="Close"
-        data-awake
-        className={`glass press absolute top-12 right-6 z-10 grid size-9 place-items-center rounded-full text-white ${rest}`}
-      >
-        <ChevronDown size={20} strokeWidth={2.4} />
-      </button>
+      </div>
     </div>
   );
 }
@@ -3777,10 +3771,10 @@ type Extras = ReturnType<typeof useExtras>;
 
 // The lyric tools as one glass pill (the Lyrics boards' toolbar): Romanise, Translate and Meanings, then the style, then the
 // timing, then the source, editing, the lyric card and full screen, with a hairline between each group. Romanise and
-// Translate are settings, so they carry to the next song. Narrow panels drop the words and keep the icons.
+// Translate are settings, so they carry to the next song. Narrow windows drop the words and keep the icons.
 const tb = (pressed?: boolean) => `press flex h-7 min-w-7 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-semibold tabular-nums transition-colors duration-150 ${pressed ? "bg-white text-black" : "hover:bg-white/15"}`;
 const icon = "press grid size-7 shrink-0 place-items-center rounded-full transition-colors duration-150 hover:bg-white/15";
-const label = "@max-2xl/lyr:hidden";
+const label = "@max-3xl/lyr:hidden";
 function LyricBar({ track, lyrics, extras: { can, on, to, loading, failed, retry }, full }: { track?: Track; lyrics?: Lyrics | null; extras: Extras; full?: () => void }) {
   const by = useTiming((s) => (track ? s.songs[songKey(track)] ?? 0 : 0));
   const [timing, setTiming] = useState<DOMRect>(), [from, setFrom] = useState<DOMRect>();

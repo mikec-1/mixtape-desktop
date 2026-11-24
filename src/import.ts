@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open as choose } from "@tauri-apps/plugin-dialog";
 import { fetch, itunes } from "./http";
-import { collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytClient, details, searchKind, searchYouTube, parseSecs, type Track } from "./yt";
-import { addPlays, addToPlaylist, begin, likeAll, likedAs, needAccount, newPlaylist, notify, open, play, plural, seeIt, useLibrary, useStore, type View } from "./store";
+import { asSongs, aboutVideo, names, nameVideo, visible, collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytOn, details, searchKind, searchYouTube, parseSecs, type MyList, type Track } from "./yt";
+import { addPlays, addToPlaylist, begin, likeAll, patchAll, useImports, likedAs, needAccount, newPlaylist, notify, open, play, plural, seeIt, useHistory, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist, profile as dzProfile } from "./deezer";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
@@ -344,6 +344,10 @@ export async function readLink(text: string): Promise<Linked | undefined> {
   }
 }
 
+// Music videos come in as their songs (the album's audio, the length lyrics sites know), so the library never changes
+// under you afterwards; one with no song stays a video. A song that was there as its video too comes once.
+const songsOf = async (ts: Track[]) => [...new Map((await asSongs(ts)).map((t) => [t.id, t])).values()];
+
 // A playlist from YouTube or YouTube Music, saved to your Library as a playlist of your own.
 export async function importYouTube(text: string) {
   const list = new URL(text.trim()).searchParams.get("list");
@@ -352,7 +356,7 @@ export async function importYouTube(text: string) {
   try {
     const c = await collection(list.startsWith("VL") ? list : `VL${list}`);
     if (!c.tracks.length) return notify({ text: "Couldn’t Import That Playlist", detail: "It’s empty or private" });
-    const run = begin("YouTube"), id = newPlaylist(c.tracks, undefined, c.title, c.thumb);
+    const run = begin("YouTube"), id = newPlaylist(await songsOf(c.tracks), undefined, c.title, c.thumb);
     run.done(c.title);
     notify({ text: `Imported ${c.title}`, detail: plural(c.tracks.length, "song"), thumb: c.thumb, action: seeIt({ name: "playlist", id }) });
   } catch (e) {
@@ -360,36 +364,34 @@ export async function importYouTube(text: string) {
   }
 }
 
-// Your YouTube Music library, signed in through Google in a window of its own (ytmusic.rs; desktop only): liked songs,
+// Your YouTube Music library, signed in with YouTube's TV code: liked songs,
 // every playlist (private ones too) and recent plays. Its songs are YouTube Music's own, so nothing needs matching.
 // A playlist already here by that name only gets the songs it's missing. Cancel takes back the whole run.
-export async function importYouTubeMusic() {
-  const { cookie, auth } = useYtMusic.getState();
-  if (ytClient && !auth) return void useStore.setState({ dialog: { kind: "youtube" } }); // its own sign-in flow (views.tsx)
-  if (!ytClient && !cookie) {
-    notify({ text: "Sign In to YouTube Music", detail: "Pick your Google account in the window that opened. Mixtape takes it from there.", sticky: true });
-    const cookie = await invoke<string>("yt_signin").catch(() => undefined); // the window was closed
-    if (!cookie) return notify({ text: "YouTube Music Sign-In Cancelled" });
-    useYtMusic.setState({ cookie });
-  }
+// pick: what the connect sheet's list ticked (views.tsx YtConnect); without it, everything comes.
+export async function importYouTubeMusic(pick?: { liked: boolean; lists: MyList[] }) {
+  if (needAccount()) return; // a guest on the website: asked to sign up before Google, not after the import
+  const { auth } = useYtMusic.getState();
+  if (!pick) return void useStore.setState({ dialog: { kind: "youtube" } }); // its own sheet: sign in, then choose (views.tsx)
   let stopped = false;
   const say = (text: string, detail?: string) => notify({ text, detail, sticky: true, action: { label: "Cancel", run: () => (stopped = true) } });
   const brought: string[] = [], run = begin("YouTube Music");
   try {
-    say("Importing Liked Songs…");
-    const liked = (await myCollection("VLLM")).tracks.filter((t) => !likedAs(t));
-    if (liked.length) likeAll(liked, true);
-    brought.push(plural(liked.length, "liked song"));
-    const ids = await myPlaylists();
-    for (const [i, id] of ids.entries()) {
-      if (stopped) break;
-      say("Importing Playlists…", `${i + 1} of ${ids.length}`);
-      const c = await myCollection(id).catch(() => undefined);
-      const had = c && useLibrary.getState().playlists.find((p) => p.name === c.title && !p.saved);
-      const fresh = c?.tracks.filter((t) => !had?.tracks.some((x) => sameSong(x, t))) ?? [];
-      if (fresh.length) had ? addToPlaylist(had.id, fresh) : newPlaylist(fresh, undefined, c!.title, c!.thumb);
+    if (pick?.liked ?? true) {
+      say("Importing Liked Songs…");
+      const liked = (await songsOf((await myCollection("VLLM")).tracks)).filter((t) => !likedAs(t));
+      if (liked.length) likeAll(liked, true);
+      brought.push(plural(liked.length, "liked song"));
     }
-    brought.push(plural(ids.length, "playlist"));
+    const lists = pick?.lists ?? (await myPlaylists());
+    for (const [i, l] of lists.entries()) {
+      if (stopped) break;
+      say("Importing Playlists…", `${i + 1} of ${lists.length}`);
+      const c = await myCollection(l.id).catch(() => undefined);
+      const had = c && useLibrary.getState().playlists.find((p) => p.name === c.title && !p.saved);
+      const fresh = c ? (await songsOf(c.tracks)).filter((t) => !had?.tracks.some((x) => sameSong(x, t))) : [];
+      if (fresh.length) had ? addToPlaylist(had.id, fresh) : fromYouTube([newPlaylist(fresh, undefined, c!.title, c!.thumb ?? l.thumb)]);
+    }
+    if (lists.length) brought.push(plural(lists.length, "playlist"));
     // A TV sign-in (auth) only sees YouTube's watch history, videos and all, so recent plays come over with a cookie only.
     if (!stopped && !auth) {
       say("Importing Recent Plays…");
@@ -397,13 +399,89 @@ export async function importYouTubeMusic() {
       await addPlays(plays), brought.push(plural(plays.length, "play"));
     }
     if (stopped) return run.back(), notify({ text: "Import Cancelled", detail: "Nothing was added" });
-    run.done("YouTube Music Library"), notify({ text: "Imported from YouTube Music", detail: brought.join(", "), action: seeIt({ name: "library" }) });
+    run.done("YouTube Music Library"), void swapVideos(), notify({ text: "Imported from YouTube Music", detail: brought.join(", "), action: seeIt({ name: "library" }) });
   } catch (e) {
     run.done("YouTube Music Library"); // what came before it failed stays, and can be undone
     // YouTube's own reason, when it gave one, says more than the status code.
     const why = (() => { try { return JSON.parse((e as { info?: string }).info ?? "").error.message as string; } catch { return undefined; } })();
     notify({ text: "Couldn’t Import from YouTube Music", detail: why ?? String(e instanceof Error ? e.message : e) });
   }
+}
+
+// Sync Library: while connected, songs liked on YouTube Music (with Likes Both Ways on) and songs added to the
+// playlists you brought from it (matched by name) come over on launch and every half hour. Only what's new since
+// the last look: a list's first look just notes what's there, and a song you took out here stays out.
+// ponytail: additions only; a song taken out on YouTube stays here until you take it out too.
+async function syncYouTubeMusic() {
+  if (!ytOn("sync") || ytOn("separate")) return; // kept separate: it's read live in Library instead
+  if (!useLibrary.persist.hasHydrated()) await new Promise((r) => useLibrary.persist.onFinishHydration(r));
+  const seen = new Set<string>(JSON.parse(localStorage.ytSeen ?? "[]")), looked = new Set([...seen].map((k) => k.split(":")[0]));
+  const fresh = (key: string, ts: Track[]) => ts.filter((t) => { const k = `${key}:${t.id}`, is = !seen.has(k); seen.add(k); return is && looked.has(key); }); // a list's first look only notes
+  if (ytOn("likes")) { const liked = (await songsOf(fresh("LM", (await myCollection("VLLM")).tracks))).filter((t) => !likedAs(t)); if (liked.length) likeAll(liked, true); }
+  const mine = useLibrary.getState().playlists.filter((p) => p.from === "YouTube Music" && !p.saved);
+  if (mine.length) for (const l of await myPlaylists()) {
+    const had = mine.find((p) => p.name === l.title), c = had && (await myCollection(l.id).catch(() => undefined));
+    const add = c ? (await songsOf(fresh(l.id, c.tracks))).filter((t) => !had.tracks.some((x) => sameSong(x, t))) : [];
+    if (add.length) addToPlaylist(had!.id, add);
+  }
+  localStorage.ytSeen = JSON.stringify([...seen]);
+  void swapVideos();
+}
+if ("__TAURI_INTERNALS__" in window) {
+  const sync = () => void syncYouTubeMusic().catch((e) => console.warn("YouTube Music sync:", e));
+  setTimeout(() => (sync(), setInterval(sync, 30 * 60_000)), 20_000);
+}
+
+// Playlists brought from YouTube Music say so, in their subtitle and under Library's YouTube Music chip.
+const fromYouTube = (ids: string[]) => useLibrary.setState((s) => ({ playlists: s.playlists.map((p) => (ids.includes(p.id) && !p.from ? { ...p, from: "YouTube Music" as const } : p)) }));
+
+// Music videos already in your library become their songs, each looked at once (an import swaps new ones as they come),
+// and playlists from YouTube Music imports before playlists kept where they came from get their tag. Only YouTube's own
+// videos (an 11-character id and no album): a Spotify or CSV song is found when it plays. A song you already have
+// takes its video's place once, so nothing is in a list twice. Only videos with no song are remembered, so one imported again swaps again.
+// ponytail: a search that failed counts as no song; forget "noSongs" to retry.
+export async function swapVideos() {
+  if (!useImports.persist.hasHydrated()) await new Promise((r) => useImports.persist.onFinishHydration(r));
+  fromYouTube(useImports.getState().runs.filter((r) => r.from === "YouTube Music").flatMap((r) => r.playlists));
+  const l = useLibrary.getState(), all = [...l.liked, ...l.playlists.flatMap((p) => p.tracks), ...useStore.getState().queue, ...useHistory.getState().recent];
+  // A video titled only in invisible characters (some uploaders do it; imports call it "Untitled") takes the name of
+  // the song YouTube heard in it, and keeps its own sound. Uploaded by someone else, it's their remix of it
+  // (Jme's "Break It Off" on his ManBetterKnow channel), credited to them first.
+  // ponytail: a channel name, not the artist it belongs to (ManBetterKnow, not Jme): YouTube doesn't link them.
+  // "heardFix": once, songs named before the uploader was credited (their name and artist are the song heard).
+  // "ownerFix": once, videos looked at before a channel named after an artist counted as theirs are looked at again.
+  if (!localStorage.getItem("ownerFix")) localStorage.removeItem("noSongs"), localStorage.setItem("ownerFix", "1");
+  const seen = new Set<string>(JSON.parse(localStorage.getItem("noSongs") ?? "[]"));
+  const fix = localStorage.getItem("heardFix") ? [] : all.filter((t) => !t.file && !t.albumId && t.artists.length === 1 && seen.has(t.id));
+  const blank = [...new Map([...all.filter((t) => !t.file && !names[t.id] && (t.title === "Untitled" || !visible(t.title ?? ""))), ...fix].map((t) => [t.id, t])).values()];
+  // With no song heard: the uploader's one song (credited to them) of the same length (to the second), else the description's first line
+  // if it reads like a name, else the day it came out ("Untitled · 5 Aug 2026"), as Jme's nameless drops have nothing else.
+  // ponytail: a short first line is taken as the name, even one like "slowed + reverb by …"; Edit Song Info fixes it.
+  const name = async (t: Track): Promise<Partial<Track> | undefined> => {
+    const { heard: h, by, date, about } = await aboutVideo(t.id);
+    if (h) {
+      if (fix.includes(t) && !(h.title === t.title && h.artist === t.artists[0].name)) return;
+      const theirs = h.by && h.by !== h.artist;
+      return { title: theirs ? `${h.title} (Remix)` : h.title, artists: theirs ? [{ name: h.by }, { name: h.artist }] : [{ name: h.artist }] };
+    }
+    if (fix.includes(t)) return;
+    const secs = parseSecs(t.duration), same = secs && by ? (await searchKind(by, "song").catch(() => [])).filter((s) => s.artists.some((a) => a.name.toLowerCase() === by.toLowerCase()) && Math.abs((parseSecs(s.duration) ?? -9) - secs) <= 1) : [];
+    if (same.length === 1) return { title: same[0].title, artists: same[0].artists };
+    const line = about.split("\n")[0].trim();
+    if (line && line.length <= 60 && !/https?:|www\.|@|#/.test(line)) return { title: line };
+    const day = new Date(/[A-Z][a-z]{2} \d{1,2}, \d{4}/.exec(date)?.[0] ?? NaN);
+    if (!isNaN(+day)) return { title: `Untitled · ${day.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` };
+  };
+  const heard = (await Promise.all(blank.map((t) => name(t).then((p) => p && ([t.id, p] as [string, Partial<Track>]), () => undefined)))).filter((x) => !!x);
+  heard.forEach(([id, p]) => (seen.add(id), nameVideo(id, p.title!))), heard.length && patchAll(new Map(heard)), localStorage.setItem("heardFix", "1");
+  const vids = [...new Map(all.filter((t) => !t.albumId && !t.file && /^[\w-]{11}$/.test(t.id) && !seen.has(t.id)).map((t) => [t.id, t])).values()];
+  if (!vids.length) return;
+  const songs = await asSongs(vids), swap = new Map<string, Partial<Track>>();
+  songs.forEach(({ at: _, ...s }, i) => s.id !== vids[i].id && swap.set(vids[i].id, s));
+  // The runs that brought them follow the new ids, so Undo and Remove Music still find them.
+  const to = new Set([...swap.values()].map((s) => s.id)), once = (ts: Track[]) => ts.filter((t, i) => !to.has(t.id) || ts.findIndex((x) => x.id === t.id) === i);
+  if (swap.size) patchAll(swap), useLibrary.setState((st) => ({ liked: once(st.liked), playlists: st.playlists.map((p) => ({ ...p, tracks: once(p.tracks) })) })), useImports.setState((st) => ({ runs: st.runs.map((r) => ({ ...r, liked: r.liked.map((id) => swap.get(id)?.id ?? id) })) }));
+  localStorage.setItem("noSongs", JSON.stringify([...seen, ...vids.filter((t) => !swap.has(t.id)).map((t) => t.id)])), localStorage.removeItem("swapped"), localStorage.removeItem("noSong");
 }
 
 // Everything in someone's Deezer library, from their profile link. Its songs come over as they are.

@@ -661,6 +661,10 @@ input[type="range"].knob::-webkit-slider-thumb {
 :root[data-motion="reduce"] :is(.animate-enter, .animate-menu) {
   animation-name: fade;
 }
+/* A Linked Accounts card swapping what it shows (signed in or out) just changes. */
+:root[data-motion="reduce"] .swap {
+  animation: none;
+}
 @keyframes fade {
   from {
     opacity: 0;
@@ -740,14 +744,6 @@ img[src=""] {
   outline: 1px solid color-mix(in oklab, var(--color-ink) 16%, transparent);
   outline-offset: -1px;
 }
-
-/* The link between Mixtape and a service you're connecting: dashes run along it while it waits. */
-.link-run { stroke-dasharray: 2 7; animation: link-run 0.7s linear infinite; }
-@keyframes link-run { to { stroke-dashoffset: -9; } }
-/* The arrow after the step you're on nudges toward the next one. */
-.nudge { animation: nudge 1.1s var(--ease-out) infinite; }
-@keyframes nudge { 50% { translate: 3px 0; } }
-:root[data-motion="reduce"] :is(.link-run, .nudge) { animation: none; }
 
 /* The welcome tick draws itself in after its chip pops. */
 .tick path { stroke-dasharray: 24; animation: draw 0.4s 0.4s var(--ease-out) both; }

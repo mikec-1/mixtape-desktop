@@ -1,6 +1,6 @@
 // Link previews (iMessage, WhatsApp, Discord…): they don't run the app, so a shared playlist's or profile's
 // page gets its name, a line about it and its picture as tags here, from the same public rpcs the app uses.
-// Runs only on /p/* and /@* (wrangler.jsonc), which are the app's page (it opens what the path is for); everything
+// Runs only on /p/*, /@* and /connect/* (wrangler.jsonc), which are the app's page (it opens what the path is for); everything
 // else is the plain web build, served as it is.
 import { fromCode } from "../src/short";
 
@@ -35,6 +35,13 @@ async function describe(path: string, env: Env) {
 }
 
 export default { async fetch(request: Request, env: Env) {
+  // /connect/<code>: the YouTube Music connect sheet's QR. Tells the sheet a phone opened it (a Realtime broadcast it
+  // listens for on qr:<code>), then goes on to Google's page for the code.
+  const yt = /^\/connect\/([A-Z0-9-]{4,20})$/i.exec(new URL(request.url).pathname)?.[1];
+  if (yt) {
+    await fetch(`${env.VITE_SUPABASE_URL}/realtime/v1/api/broadcast`, { method: "POST", headers: { apikey: env.VITE_SUPABASE_ANON_KEY!, "content-type": "application/json" }, body: JSON.stringify({ messages: [{ topic: `qr:${yt.toUpperCase()}`, event: "scan", payload: {} }] }) }).catch(() => {});
+    return Response.redirect("https://www.google.com/device", 302);
+  }
   const [page, about] = await Promise.all([env.ASSETS.fetch(new Request(new URL("/", request.url), request)), describe(new URL(request.url).pathname, env).catch(() => undefined)]);
   if (!about || !page.headers.get("content-type")?.includes("text/html")) return page;
   const tags = [["og:site_name", "Mixtape"], ["og:type", about.type], ["og:url", request.url], ["og:title", about.title], ["og:description", about.about], ["og:image", about.image], ["twitter:card", about.image ? "summary_large_image" : "summary"]]

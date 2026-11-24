@@ -1,11 +1,12 @@
 import { Children, createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { inApp } from "./http";
+import { inApp, onBroadcast } from "./http";
 import { createPortal } from "react-dom";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { bars, eqBars, Mark } from "./mark";
+import qrcode from "qrcode-generator";
 export { Mark };
-import { type LucideIcon, ArrowRight, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -13,10 +14,10 @@ import {
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type SortKey, type TrackSort, type View,
   hueOf,
-  begin, undoRun, useImports, setTwin,
+  begin, dropImports, undoRun, useImports, setTwin,
 } from "./store";
 import { asText, BORROWED, useGenius, type Note, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
-import { albumByName, albumBySong, art, asSongs, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, useYtMusic, ytClient, ytSignIn, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
+import { albumByName, albumBySong, art, asSongs, shownAs, useSwaps, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, useYtMusic, useYtPrefs, myCollection, ytSignIn, ytWho, type YtWho, myPlaylists, nameVideo, aboutVideo, visible, type MyList, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
 import { album as deezerAlbum, covers as coversFor, findAgain, genreOf, isDeezer, genreArtists, original, releaseDates, topSongs as dzTop, tryAnother, useOriginals, withGuests, known, youtubeId } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, rescanAll, useLocal, useLocalTracks, type SongEdit } from "./local";
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
@@ -27,10 +28,61 @@ import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, zoomStep, setRecordin
 import { version } from "../package.json";
 import { clearDiscordRpc, lastfmAuthFinish, lastfmAuthStart, lastfmSignOut } from "./scrobble";
 import { importLink, importRows, importYouTube, importYouTubeMusic, importPlaylistFile, isLink, pickPlaylists, readLink, sameSong, songOf } from "./import";
-import { canWrite, connect, contents, disconnect, FOLLOW, HISTORY, holds, importSpotify, missingLikes, pickSpotifyData, plan, sendLikes, sendPlaylist, syncLinked, syncPlays, uri, useSpotify, WRITE, type Match } from "./spotify";
+import { canWrite, connect, contents, disconnect, FOLLOW, HISTORY, holds, importSpotify, missingLikes, pickSpotifyData, plan, sendLikes, sendPlaylist, syncLinked, syncPlays, uri, useSpotify, whoAmI, WRITE, type Match } from "./spotify";
 
 // An album from Deezer (artist pages) or YouTube Music (search, Home).
-const collection = (id: string) => (isDeezer(id) ? deezerAlbum(id) : ytCollection(id));
+// Your own YouTube Music lists (kept separate, read live) open through your sign-in: they're private. One is known as yours
+// once Library has listed it, or by a copy kept from before (ownLists starts empty after a restart); a playlist the public
+// page shows empty is tried as yours too, since that's how a private one answers.
+const collection = async (id: string) => {
+  if (isDeezer(id)) return deezerAlbum(id);
+  const mine = (id: string) => (ownLists.add(id), liveList(id));
+  if (!useYtMusic.getState().auth || !id.startsWith("VL")) return ytCollection(id);
+  if (ownLists.has(id) || liveCache.has(id) || (await idbGet(`ytlist:${id}`).catch(() => undefined))) return mine(id);
+  const c = await ytCollection(id).catch(() => undefined);
+  return c?.tracks.length ? c : mine(id);
+};
+const ownLists = new Set(["VLLM"]);
+// Read live, covered by its own picture (Liked Music has its own cover: YtLikedCover).
+// Your own lists take dozens of TV pages to read, so an open shows the last answer at once (kept on disk, so after a
+// restart too) and quietly fetches a fresh one, which replaces it on screen when it's in (the "ytlist" event). The list shows as soon as
+// YouTube gives it; videos are swapped for their songs after (each row updates as its song arrives), and the swapped list is kept.
+// Each video keeps the song it got the first time (was: the ids YouTube gave), so it isn't searched again.
+type Live = Awaited<ReturnType<typeof myCollection>> & { was?: string[] };
+const liveCache = new Map<string, Live>();
+const liveFetch = async (id: string, kept?: Live) => {
+  const c = await myCollection(id), picked = new Map(kept?.was?.map((v, i) => [v, kept.tracks[i]]));
+  // The cover is Library's (TV pages give none), or the one kept; with neither (Library hasn't listed them since a restart), Library is asked.
+  const cover = () => lastLists.find((l) => l.id === id)?.thumb ?? kept?.thumb;
+  let now: Live["tracks"] = [];
+  const keep = (tracks: Live["tracks"]) => {
+    const out: Live = { ...c, tracks: (now = tracks), was: c.tracks.map((t) => t.id), thumb: c.thumb ?? cover() };
+    liveCache.set(id, out), void idbPut(`ytlist:${id}`, out), dispatchEvent(new CustomEvent("ytlist", { detail: id })); return out;
+  };
+  if (!c.tracks.length && kept?.tracks.length) return kept; // an empty answer never wipes a list you had
+  const out = keep(c.tracks.map((t) => picked.get(t.id) ?? t));
+  if (!out.thumb) void myPlaylists().then((ls) => { ls.forEach((l) => ownLists.add(l.id)), (lastLists = ls); if (cover()) keep(now); }, () => {});
+  void asSongs(out.tracks).then(keep, () => {});
+  return out;
+};
+const liveList = async (id: string) => {
+  const kept = liveCache.get(id) ?? (await idbGet<Live>(`ytlist:${id}`).catch(() => undefined));
+  if (!kept?.was || !kept.tracks.length) return liveFetch(id); // kept before the swap was, or kept empty: once more, with songs
+  liveFetch(id, kept).catch(() => {});
+  return kept;
+};
+let lastLists: MyList[] = [];
+// Your YouTube Music playlists, asked again each time Library shows them; the last answer shows meanwhile.
+function useMyLists(on: boolean) {
+  const [lists, setLists] = useState(lastLists);
+  useEffect(() => void (on && myPlaylists().then((ls) => (ls.forEach((l) => ownLists.add(l.id)), setLists((lastLists = ls))), report)), [on]);
+  return on ? lists : [];
+}
+// Liked Music and your YouTube Music playlists as Library items, for the Library's YouTube Music tab and the sidebar.
+export function useYtLists(on: boolean, q = "") {
+  const mine = useMyLists(on);
+  return useMemo(() => (on ? [{ id: "VLLM", title: "Liked Music" } as MyList, ...mine] : []).map((l, i): Item => ({ key: `yt:${l.id}`, kind: "album", id: l.id, title: l.title, sub: "Playlist · YouTube Music", at: -i, creator: "", thumb: l.thumb })).filter((i) => !q || fold(i.title).includes(fold(q))), [on, mine, q]);
+}
 
 // Runs fn whenever deps change; responses for superseded deps are dropped. Keeps old data while reloading.
 function useAsync<T>(fn: () => Promise<T> | undefined, deps: unknown[]) {
@@ -439,7 +491,7 @@ function NameRow({ make, close }: { make: (n: string) => void; close: () => void
 
 // Anything that deletes asks first (Warning): what goes, and a red button that Return presses.
 // art: the cover of what's going, shown beside the question. Asked like Spotify: "Delete X from Library?", then "This will…".
-export const warn = (title: string, yes: string, then: () => void, text = "", art?: ReactNode[]) => useStore.setState({ dialog: { kind: "warn", title, text, yes, then, art } });
+export const warn = (title: string, yes: string, then: () => void, text = "", art?: ReactNode[], or?: { label: string; then: () => void }) => useStore.setState({ dialog: { kind: "warn", title, text, yes, then, art, or } });
 const goneArt = (ts: Track[]) => ts.slice(0, 1).map((t) => <img key={t.id} src={art(t.thumb, 200)} alt="" className="size-full object-cover" />);
 const named = (ts: Track[]) => (ts.length === 1 ? `“${ts[0].title}”` : count(ts.length));
 const it = (ts: Track[]) => (ts.length === 1 ? "it" : "them");
@@ -479,7 +531,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
           showFiles([t.file!]),
           { text: "Remove from Mixtape", icon: Trash2, action: () => unfile([t]) },
         ]
-      : []),
+      : [{ text: "Edit Song Info…", icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "info", track: t } }) }]),
     { text: "Edit Lyrics…", icon: MicVocal, action: () => editLyrics(t) },
     { item: "Separator" as const },
     likedAs(t, liked) ? { text: "Remove from Liked Songs", icon: HeartOff, action: () => unlike([t]) } : { text: "Add to Liked Songs", icon: Heart, action: () => toggleLike(t) },
@@ -1768,9 +1820,12 @@ function Blurb({ text }: { text: string }) {
 export function CollectionPage({ id }: { id: string }) {
   const online = useOnline();
   const kept = useOffline((s) => s.lists[libraryKey("album", id)]?.collection);
-  const { data: fresh, error } = useAsync(() => (online || !kept ? collection(id) : undefined), [id, online]);
+  const { data: asked, error } = useAsync(() => (online || !kept ? collection(id) : undefined), [id, online]);
+  const [live, setLive] = useState<Live>();
+  useEffect(() => { setLive(undefined); const on = (e: Event) => (e as CustomEvent).detail === id && setLive(liveCache.get(id)); addEventListener("ytlist", on); return () => removeEventListener("ytlist", on); }, [id]);
+  const fresh = live ?? asked;
   // A Deezer album's guests; a YouTube Music playlist's videos as their songs, with their albums.
-  const { data: guests } = useAsync(() => (!fresh ? undefined : isDeezer(id) ? withGuests(fresh.tracks) : !isAlbum(id) ? asSongs(fresh.tracks) : undefined), [fresh]);
+  const { data: guests } = useAsync(() => (!fresh ? undefined : isDeezer(id) ? withGuests(fresh.tracks) : !isAlbum(id) && !ownLists.has(id) ? asSongs(fresh.tracks) : undefined), [fresh]);
   useEffect(() => void (fresh && isAlbum(id) && original(fresh.tracks)), [fresh]); // one artist, so a call or two
   const page = fresh && guests ? { ...fresh, tracks: guests } : (fresh ?? kept);
   const liked = useLibrary((s) => s.liked);
@@ -1778,6 +1833,8 @@ export function CollectionPage({ id }: { id: string }) {
   const tracks = page?.tracks.map((t) => ((m) => (m && m.title !== t.title ? { ...t, title: m.title } : t))(likedAs(t, liked)));
   const data = page && tracks && { ...page, tracks, by: [page.by ?? []].flat() }; // kept before an album's artists were a list
   const saved = useLibrary((s) => s.saved.some((a) => a.id === id));
+  // Your own YouTube Music lists are yours: you as the owner (your Mixtape profile when you have one), YouTube Music in the line under.
+  const yours = ownLists.has(id), me = useAccount((s) => s.profile), meId = useAccount((s) => s.user?.id);
   const [query, setQuery] = useState(""), [order, setOrder] = useState<TrackSort>("custom");
   if (!data && error) return <p className="px-8 pt-20 text-muted">Couldn’t open this. Go back and try again.</p>;
   if (!data) return <PageLoader say="Sliding the record out of its sleeve…" />;
@@ -1790,13 +1847,13 @@ export function CollectionPage({ id }: { id: string }) {
 
   return (
     <Record
-      cover={<img src={art(data.thumb, 600)} alt="" className="size-full object-cover" />}
-      glow={data.thumb}
+      cover={id === "VLLM" ? <YtLikedCover /> : <img src={art(data.thumb, 600)} alt="" className="size-full object-cover" />}
+      glow={id === "VLLM" ? undefined : data.thumb}
       name={data.title}
       title={<h1 className="rec-title">{data.title}</h1>}
-      who={data.by.length > 0 ? <span className="min-w-0 truncate"><Artists list={data.by} /></span> : /^(VL)?RDCLAK/.test(id) && <button onClick={() => open({ name: "ytmusic" })} className="flex min-w-0 items-center gap-2 hover:underline"><YTMusicLogo className="size-6" /> <span className="truncate">YouTube Music</span></button>}
+      who={data.by.length > 0 ? <span className="min-w-0 truncate"><Artists list={data.by} /></span> : yours ? <Owner profile={me ?? { name: "You" }} id={meId} /> : /^(VL)?RDCLAK/.test(id) && <button onClick={() => open({ name: "ytmusic" })} className="flex min-w-0 items-center gap-2 hover:underline"><YTMusicLogo className="size-6" /> <span className="truncate">YouTube Music</span></button>}
       about={!album && data.about && <Blurb text={data.about} />}
-      meta={[data.kind, ...data.meta.flatMap((m) => m.split(" • "))].filter(Boolean).join(" · ")}
+      meta={[data.kind, yours && "YouTube Music", ...data.meta.flatMap((m) => m.split(" • "))].filter(Boolean).join(" · ")}
       tracks={shown}
       from={from}
       actions={
@@ -1823,7 +1880,9 @@ export function CollectionPage({ id }: { id: string }) {
 export function Library() {
   const library = useLibrary();
   const recents = useRecents();
-  const { libraryView: view, librarySort: sort, libraryFilter: filter, hideRecent } = useSettings();
+  const { libraryView: view, librarySort: sort, libraryFilter: chosen, hideRecent } = useSettings();
+  const sep = useYtPrefs((s) => s.separate), authed = !!useYtMusic((s) => s.auth), apart = sep && authed; // both hooks every render: && would skip one
+  const filter = chosen === "youtube" && !apart && !library.playlists.some((p) => p.from === "YouTube Music") ? undefined : chosen; // the chip goes once nothing's under it
   const played = useHistory((s) => s.recent);
   const [query, setQuery] = useState("");
   const q = query.trim().toLocaleLowerCase();
@@ -1833,6 +1892,8 @@ export function Library() {
   const items = useMemo(() => {
     return libraryItems(library, recents, sort, filter, q, local, lists, undefined, made && !hero ? played.length : 0);
   }, [library, recents, sort, filter, q, hero, made, played.length, local, lists]);
+  // Kept separate: the YouTube Music chip is your YouTube library itself, read live, nothing copied in.
+  const live = useYtLists(apart && filter === "youtube", q);
   const songs = useMemo(() => (filter === "songs" ? sorted(library.liked, SONG_ORDER[sort]).filter((r) => !q || matches(r.t, q)) : []), [library.liked, filter, sort, q]);
   useEffect(() => void (filter === "songs" && fillIn(library.liked)), [filter, library.liked]);
   const set = useSettings.setState;
@@ -1845,7 +1906,7 @@ export function Library() {
       <div className="flex flex-wrap items-center gap-3">
         <div role="radiogroup" aria-label="Show" className={TABS_TRACK}>
           {/* Only kinds you have, as Spotify's: Playlists and Songs always, since Liked Songs is always there. */}
-          {FILTERS.filter(([f]) => f === "playlists" || f === "songs" || filter === f || libraryItems(library, {}, "added", f, "", local, lists).length).map(([f, label]) => (
+          {FILTERS.filter(([f]) => f === "playlists" || f === "songs" || (filter === f && f !== "youtube") || (f === "youtube" && apart) || libraryItems(library, {}, "added", f, "", local, lists).length).map(([f, label]) => (
             <button key={f} role="radio" aria-checked={filter === f} onClick={() => set({ libraryFilter: filter === f ? undefined : f })} className={tabButton(filter === f)}>
               {label}
             </button>
@@ -1873,6 +1934,8 @@ export function Library() {
       </div>
       {filter === "songs" ? (
         songs.length ? <TrackList tracks={songs.map((r) => r.t)} from="liked" added numbered /> : <Empty text={q ? "No liked songs match." : "Tap the heart on any song and it lands here."} action={!q && findSongs} />
+      ) : filter === "youtube" && apart ? (
+        <LibraryItems items={live} view={view} />
       ) : items.length ? (
         <LibraryItems items={items} view={view} />
       ) : (
@@ -1891,7 +1954,7 @@ const Empty = ({ text, action }: { text: string; action?: ReactNode }) => <div c
 const findSongs = <button onClick={() => go("search")} className="press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.09] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.14]"><SearchIcon size={15} /> Search</button>;
 const soft = "press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.09] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.14]";
 const round2 = "press flex size-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink";
-const FILTERS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"], ["genres", "Genres"], ["songs", "Songs"], ...(canDownload ? ([["downloaded", "Downloaded"]] as const) : [])] as const;
+const FILTERS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"], ["genres", "Genres"], ["songs", "Songs"], ["youtube", "YouTube Music"], ...(canDownload ? ([["downloaded", "Downloaded"]] as const) : [])] as const;
 export const LIBRARY_SORTS = [["recents", "Recents"], ["added", "Recently Added"], ["name", "Alphabetical"], ["creator", "Creator"]] as const;
 // Songs order by the same setting, read for songs.
 const SONG_ORDER: Record<LibrarySort, TrackSort> = { recents: "custom", added: "custom", name: "title", creator: "artist" };
@@ -2009,7 +2072,7 @@ export function RecentPage() {
 }
 
 // One thing in the library, as the Library page and a folder's page show it.
-export type Item = { key: string; kind: LibraryKind | "recent"; id: string; title: string; sub: string; at: number; creator: string; folder?: string };
+export type Item = { key: string; kind: LibraryKind | "recent"; id: string; title: string; sub: string; at: number; creator: string; folder?: string; thumb?: string };
 const isAlbum = (id: string) => id.startsWith("MPRE") || id.startsWith("dz:album:");
 
 // What the Library shows for a filter and search, pinned first (Liked Songs is pinned by default), then in order.
@@ -2017,7 +2080,7 @@ const isAlbum = (id: string) => id.startsWith("MPRE") || id.startsWith("dz:album
 // keep their old order.
 // local: how many songs Local Files has, or -1 when you've added no folders (and it isn't shown).
 // downloaded: the keys of what's downloaded (offline.ts).
-export const playlistItem = (p: LibraryData["playlists"][number], i: number): Item => ({ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist · ${p.made ? "Mixtape" : count(p.tracks.length)}`, at: p.at ?? i, creator: p.made ? "Mixtape" : "" });
+export const playlistItem = (p: LibraryData["playlists"][number], i: number): Item => ({ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist · ${p.made ? "Mixtape" : `${p.from ? `${p.from} · ` : ""}${count(p.tracks.length)}`}`, at: p.at ?? i, creator: p.made ? "Mixtape" : "" });
 export function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}, folder?: string, played = 0): Item[] {
   const folders = new Set(l.folders.map((f) => f.id));
   const all: Item[] = [
@@ -2037,6 +2100,7 @@ export function libraryItems(l: LibraryData, recents: Record<string, number>, so
     genres: (i) => i.kind === "genre",
     songs: () => false,
     downloaded: (i) => i.key in downloaded,
+    youtube: (i) => i.kind === "playlist" && l.playlists.some((p) => p.id === i.id && p.from === "YouTube Music"),
   };
   const order: Record<LibrarySort, (a: Item, b: Item) => number> = {
     recents: (a, b) => Math.max(recents[b.key] ?? 0, b.at) - Math.max(recents[a.key] ?? 0, a.at),
@@ -2136,7 +2200,8 @@ export function ItemCover({ item, small }: { item: Item; small?: boolean }) {
   }
   // A saved genre is its tile's colour with its name, as on Browse.
   if (item.kind === "genre") return <GenreCover id={item.id} small={small} />;
-  return <img src={art(l.saved.find((a) => a.id === item.id)?.thumb, 400)} alt="" loading="lazy" className="size-full object-cover" />;
+  if (item.id === "VLLM") return <YtLikedCover />;
+  return <img src={art(item.thumb ?? l.saved.find((a) => a.id === item.id)?.thumb, 400)} alt="" loading="lazy" className="size-full object-cover" />;
 }
 // Each genre's bars are its rhythm (heights 0–10, w how much of its slot a bar fills: fewer, wider bars for slower
 // genres), and they move its way while hovered or playing (index.css .wave).
@@ -2215,7 +2280,7 @@ export function itemMenu(i: Item, extra: Entry[] = []) {
         ]
       : []),
     ...(i.kind === "folder" ? [{ text: "Delete Folder", icon: Trash2, action: () => warn(`Delete “${i.title}”?`, "Delete", () => deleteFolder(i.id), "This will delete the folder. Its playlists stay in your Library.", [<ItemCover key="c" item={i} small />]) }] : []),
-    ...(i.kind === "album" ? [{ text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${i.title}” from Library?`, "Remove", () => toggleSave({ id: i.id, title: i.title }), "This will remove it from your Library.", [<ItemCover key="c" item={i} small />]) }] : []),
+    ...(i.kind === "album" && !i.key.startsWith("yt:") ? [{ text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${i.title}” from Library?`, "Remove", () => toggleSave({ id: i.id, title: i.title }), "This will remove it from your Library.", [<ItemCover key="c" item={i} small />]) }] : []),
     ...(i.kind === "genre" ? [{ text: "Remove from Library", icon: CircleMinus, action: () => toggleGenre(i.id) }] : []),
     ...(i.kind === "artist" ? [{ text: "Unfollow", icon: UserMinus, action: () => toggleFollow({ id: i.id, name: i.title }) }] : []),
     ...(extra.length ? [{ item: "Separator" as const }, ...extra] : []),
@@ -2691,6 +2756,15 @@ export function LocalPage() {
         <p className="px-3 text-muted">{query.trim() ? "No songs match." : scanning ? "Reading your music…" : "No songs in these folders yet."}</p>
       )}
     </Record>
+  );
+}
+// Your YouTube Music likes: Liked Songs' heart on YouTube's red, with YouTube Music's mark in the corner.
+export function YtLikedCover() {
+  return (
+    <div className="relative grid size-full place-items-center bg-linear-to-br from-[#ff2a2a] to-[#a3000b]">
+      <Heart className="size-[36%] fill-white text-white" strokeWidth={0} />
+      <svg viewBox="0 0 24 24" aria-hidden className="absolute right-[8%] bottom-[8%] size-[18%]"><circle cx="12" cy="12" r="10.5" fill="none" stroke="white" strokeWidth="1.6" /><path d="M10 8.2v7.6l6-3.8z" fill="white" /></svg>
+    </div>
   );
 }
 function LocalCover() {
@@ -3324,9 +3398,11 @@ export function GenrePage({ id }: { id: string }) {
 }
 
 const YTMusicLogo = ({ className }: { className: string }) => <svg viewBox="0 0 48 48" aria-hidden className={`shrink-0 rounded-full ${className}`}><circle cx="24" cy="24" r="24" fill="#f00" /><circle cx="24" cy="24" r="12.5" fill="none" stroke="#fff" strokeWidth="1.6" /><path d="M20 17.5v13l11-6.5z" fill="#fff" /></svg>;
-// YouTube Music as a profile: its own playlists, a row per mood & genre, each loaded as it scrolls near.
+// YouTube Music as a profile: your own playlists first when you're connected, then its playlists, a row per mood & genre,
+// each loaded as it scrolls near.
 export function YouTubeMusicPage() {
   const { data, error } = useAsync(moods, []);
+  const mine = useMyLists(!!useYtMusic((s) => s.auth));
   return (
     <div className="animate-enter">
       <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${MAST.tomato}, color-mix(in oklab, ${MAST.tomato} 62%, #000))` }}>
@@ -3338,6 +3414,7 @@ export function YouTubeMusicPage() {
         </div>
       </div>
       <div className="px-8 pb-8">
+        {mine.length > 0 && <Section title="Your Playlists"><Albums items={mine.map((l) => ({ id: l.id, title: l.title, thumb: l.thumb, kind: "Playlist", by: l.count ? plural(l.count, "song") : undefined }))} /></Section>}
         {error ? <p title={error} className="mt-8 text-muted">Couldn’t load YouTube Music’s playlists. Check your connection and try again.</p> : !data ? <Skeleton className="mt-12 h-64 rounded-2xl" /> : data.map((m) => <MoodShelf key={m.browseId + m.params} mood={m} />)}
       </div>
     </div>
@@ -4098,7 +4175,7 @@ function Modal({ label, onClose, className, children }: { label: string; onClose
 export function Dialogs() {
   const dialog = useStore((s) => s.dialog), guest = useAccount((s) => canSignIn && !inApp && !s.user);
   // Importing needs an account, so on the website without one these ask you to sign up instead.
-  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|export)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
+  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|export)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "info" ? <SongInfo t={dialog.track} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
 }
 const closeDialog = () => useStore.setState({ dialog: undefined });
 
@@ -4113,8 +4190,9 @@ function Warning({ d }: { d: Extract<Dialog, { kind: "warn" }> }) {
         <p className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">{d.title}</p>
         {d.text && <p className="mt-1 w-0 min-w-full text-[13px] leading-normal text-muted">{d.text}</p>}
         <div className="mt-auto flex gap-2 pt-5">
-          <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold ring-1 ring-ink/15 transition-colors ring-inset hover:bg-ink/[0.05]">Cancel<kbd className={`${hint} text-[11px] font-semibold text-muted`}>esc</kbd></button>
-          <button autoFocus onClick={() => (meantIt(), closeDialog(), d.then())} className="press flex h-9 items-center gap-2 rounded-lg bg-tomato px-4 text-[13px] font-semibold text-white outline-offset-2 transition-[filter] hover:brightness-110">{d.yes}<kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
+          <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold bg-ink/[0.07] transition-colors hover:bg-ink/[0.12]">Cancel<kbd className={`${hint} text-[11px] font-semibold text-muted`}>esc</kbd></button>
+          {d.or && <button autoFocus onClick={() => (closeDialog(), d.or!.then())} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold bg-ink/[0.07] transition-colors hover:bg-ink/[0.12]">{d.or.label}<kbd aria-hidden className={`${hint} text-muted`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>}
+          <button autoFocus={!d.or} onClick={() => (meantIt(), closeDialog(), d.then())} className="press flex h-9 items-center gap-2 rounded-lg bg-tomato px-4 text-[13px] font-semibold text-white outline-offset-2 transition-[filter] hover:brightness-110">{d.yes}{!d.or && <kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd>}</button>
         </div>
       </div>
       {!!d.art?.length && <div aria-hidden className="size-28 shrink-0 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg ring-1 shadow-black/30 ring-ink/10">{d.art[0]}</div>}
@@ -4155,82 +4233,130 @@ function Join({ track }: { track?: Track }) {
   );
 }
 
-// Connecting YouTube Music, a flow of its own: Mixtape and YouTube Music side by side with the link running between
-// them, the code in big tiles, and three steps with arrows. One click copies the code and opens Google's page in your
-// own browser (passkeys work there); coming back to Mixtape moves you on to Allow, and once Google says yes the link
-// goes solid and your library is a click away.
+// Connecting YouTube Music and choosing what comes over, one sheet that changes in place. Connect is plain graphite
+// paper in sections: the YouTube Music tile, a QR for your phone, the code for Google's page with a copy button,
+// and Continue in Browser, which copies the code and opens the page in your own browser (passkeys work there).
+// A code that runs out is swapped for a new one by itself. Once Google says yes it turns into Choose, quiet like
+// Spotify Import: Liked Songs and each playlist, ticked, and a button that names what you picked. Nothing imports
+// until you click it.
 function YtConnect() {
-  const [got, setGot] = useState<{ code: string; url: string }>(), [step, setStep] = useState(0), [copied, setCopied] = useState(false);
-  const [state, setState] = useState<"wait" | "done" | "failed">("wait"), [error, setError] = useState(""), [round, setRound] = useState(0);
+  const auth = useYtMusic((s) => s.auth);
+  return <Modal label="Import from YouTube Music" onClose={closeDialog} className="flex max-h-[86vh] w-[460px] flex-col">{auth ? <YtChoose key="choose" /> : <YtCode key="code" />}</Modal>;
+}
+// Google's page as a QR: square dots with soft corners, square-ish eyes, and the Mixtape mark in the middle (level H
+// still reads with the middle cleared).
+const qrOf = (url: string) => {
+  const q = qrcode(0, "H");
+  q.addData(url), q.make();
+  const n = q.getModuleCount(), c = (n - 1) / 2, eye = (x: number, y: number) => ((x < 7 || x >= n - 7) && y < 7) || (x < 7 && y >= n - 7), dots: ReactNode[] = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x) && !eye(x, y) && !(Math.abs(x - c) <= 4 && Math.abs(y - c) <= 4)) dots.push(<rect key={`${x}.${y}`} x={x + 0.06} y={y + 0.06} width={0.88} height={0.88} rx={0.2} />);
+  return (
+    <svg viewBox={`0 0 ${n} ${n}`} fill="#121212" role="img" aria-label="QR code for Google’s sign-in page" className="size-full">
+      {dots}
+      {[[0, 0], [n - 7, 0], [0, n - 7]].map(([x, y]) => <Fragment key={`${x}-${y}`}><rect x={x + 0.5} y={y + 0.5} width={6} height={6} rx={1.1} fill="none" stroke="#121212" /><rect x={x + 2} y={y + 2} width={3} height={3} rx={0.5} /></Fragment>)}
+      <svg x={c - 3} y={c - 3} width={7} height={7} viewBox="0 0 100 100"><rect width={100} height={100} rx={23} />{bars(60).map((b, i) => <rect key={i} x={20 + b.x} y={(100 - b.h) / 2} width={b.w} height={b.h} rx={b.w / 2} fill="#fbf9f5" />)}</svg>
+    </svg>
+  );
+};
+function YtCode() {
+  const [got, setGot] = useState<{ code: string; url: string }>(), [opened, setOpened] = useState<"" | "here" | "phone">(""), [copied, setCopied] = useState(false), [no, setNo] = useState(""), [round, setRound] = useState(0);
   useEffect(() => {
     let quit = false;
-    setGot(undefined), setStep(0), setState("wait"), setError("");
-    ytSignIn((code, url) => !quit && setGot({ code, url }), () => quit).then((ok) => !quit && (ok ? setState("done") : (setState("failed"), setError("The code ran out, or Google was told no."))), (e) => !quit && (setState("failed"), setError(say(e))));
+    setGot(undefined), setOpened(""), setNo("");
+    // Ran out: a new code fades in. Said no, or Google didn't answer: say so, with Try Again.
+    ytSignIn((code, url) => !quit && setGot({ code, url }), () => quit).then((ok) => !quit && (ok === "denied" ? setNo("You didn’t allow Mixtape on Google.") : !ok && setRound((r) => r + 1)), (e) => !quit && setNo(say(e)));
     return () => void (quit = true);
   }, [round]);
-  // Back from the browser: the code's pasted, so what's left is picking your account and Allow.
-  useEffect(() => { const back = () => step === 1 && setStep(2); addEventListener("focus", back); return () => removeEventListener("focus", back); }, [step]);
-  const copy = () => got && navigator.clipboard.writeText(got.code).then(() => setCopied(true), report);
-  const go = () => got && (copy(), setStep((s) => Math.max(s, 1)), void (inApp ? import("@tauri-apps/plugin-opener").then((o) => o.openUrl(got.url)) : window.open(got.url, "_blank")));
-  const done = state === "done", at = done ? 3 : step;
-  const steps = [["Copy the code", "One click"], ["Paste it on Google", "In your browser"], ["Pick your account", "Then Allow"]];
+  // The QR goes through the website (worker/index.ts), which tells the sheet a phone opened it, then on to Google.
+  // Google's ?user_code= only shows the code to confirm and then asks for it again, so you type it either way.
+  const qr = useMemo(() => got && qrOf(canSignIn ? `https://mixtaped.tech/connect/${got.code.toLowerCase()}` : got.url), [got?.code]);
+  useEffect(() => { if (got && canSignIn) return onBroadcast(`qr:${got.code}`, () => setOpened("phone")); }, [got?.code]);
+  const copy = () => got && navigator.clipboard.writeText(got.code).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)), report);
+  const open = () => got && void (inApp ? import("@tauri-apps/plugin-opener").then((o) => o.openUrl(got.url)) : window.open(got.url, "_blank"));
+  const text = `${btn} text-muted transition-colors hover:text-ink`, line = "border-t border-ink/[0.08]";
   return (
-    <Modal label="Connect YouTube Music" onClose={closeDialog} className="w-full max-w-[460px] !bg-transparent !ring-0">
-      <div className={`${card} !mb-0 flex flex-col p-7`}>
-        <div aria-hidden className={`pointer-events-none absolute -top-24 left-1/2 size-80 -translate-x-1/2 rounded-full blur-3xl transition-colors duration-700 ${done ? "bg-[#1ed760]/25" : "bg-[#ff0033]/30"}`} />
-        {/* Mixtape, the link, YouTube Music */}
-        <div className="relative flex items-center justify-center gap-3">
-          <span className="grid size-16 animate-pop place-items-center rounded-2xl bg-white/10 ring-1 ring-white/15"><Mark size={30} className="fill-brand" /></span>
-          <span className="relative grid w-24 place-items-center">
-            <svg viewBox="0 0 96 4" className="h-1 w-full overflow-visible"><line x1="2" y1="2" x2="94" y2="2" strokeWidth="3" strokeLinecap="round" className={done ? "stroke-[#1ed760] transition-colors duration-500" : "link-run stroke-white/50"} /></svg>
-            {done && <span className="absolute grid size-8 animate-done place-items-center rounded-full bg-[#1ed760] text-black ring-4 ring-[#0b0b0c]"><Check size={17} strokeWidth={3} className="tick" /></span>}
-          </span>
-          <span style={{ animationDelay: "80ms" }} className="grid size-16 animate-pop place-items-center rounded-2xl bg-[#ff0033] shadow-[0_10px_30px_-8px_rgb(255_0_51/0.7)]">
-            <svg viewBox="0 0 24 24" className="size-9"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" strokeWidth="1.6" /><path d="M10 8.4v7.2l6-3.6z" fill="#fff" /></svg>
-          </span>
-        </div>
-        <h2 key={state} className="relative mt-6 animate-enter text-center font-sans text-[38px] leading-[0.92] font-black tracking-[-0.04em] text-balance">{done ? "You’re connected." : state === "failed" ? "That didn’t go through." : "Connect YouTube Music"}</h2>
-        <p className="relative mt-2.5 text-center text-[13px] text-white/60">{done ? "Bring over your liked songs, playlists and recent plays now, or any time from Settings." : state === "failed" ? error : "Sign in with Google in your own browser. Your passkeys and saved accounts work there."}</p>
-        {state === "wait" && (
-          <>
-            {/* The code, a tile a letter; click it to copy again. */}
-            <button onClick={copy} disabled={!got} title="Copy the code" className="press group relative mx-auto mt-6 flex h-14 items-center gap-1">
-              {got ? [...got.code].map((c, i) => c === "-" ? <i key={i} className="mx-0.5 h-1 w-2.5 rounded-full bg-white/30" /> : (
-                <span key={i} style={{ animationDelay: `${120 + i * 35}ms` }} className="grid h-12 w-8 animate-pop place-items-center rounded-[10px] bg-white/[0.08] font-mono text-[22px] font-bold ring-1 ring-white/10 transition-colors group-hover:bg-white/[0.12]">{c}</span>
-              )) : <span className="dots text-white/50"><i /><i /><i /></span>}
-            </button>
-            <p className={`relative mt-1 flex h-5 items-center justify-center gap-1 text-[12px] font-semibold transition-colors ${copied ? "text-[#1ed760]" : "text-white/40"}`}>{copied ? <><Check size={13} strokeWidth={3} />Copied</> : got && <><Copy size={12} />Click to copy</>}</p>
-          </>
-        )}
-        {/* The three steps, an arrow between each; the one you're on is lit, the arrow after it nudges on. */}
-        <ol className="relative mt-6 flex items-stretch gap-1">
-          {steps.map(([title, detail], i) => (
-            <Fragment key={title}>
-              {i > 0 && <ArrowRight aria-hidden size={16} strokeWidth={2.5} className={`shrink-0 self-center transition-colors ${at >= i ? "text-white" : "text-white/20"} ${at === i - 1 && state === "wait" ? "nudge" : ""}`} />}
-              <li className={`flex min-w-0 flex-1 flex-col items-start gap-1.5 rounded-xl p-2.5 ring-1 transition-[background-color,opacity,box-shadow] duration-300 ${at === i && state === "wait" ? "bg-white/[0.1] ring-white/25" : "ring-white/[0.06]"} ${at < i ? "opacity-45" : ""}`}>
-                <span className={`grid size-6 place-items-center rounded-full text-[12px] font-bold transition-colors ${at > i ? "bg-[#1ed760] text-black" : at === i && state === "wait" ? "bg-white text-black" : "bg-white/15"}`}>{at > i ? <Check size={13} strokeWidth={3} /> : i + 1}</span>
-                <span className="text-[13px] leading-tight font-semibold">{title}</span>
-                <span className="text-[11px] leading-tight text-white/50">{detail}</span>
-              </li>
-            </Fragment>
-          ))}
-        </ol>
-        <div className="relative mt-7">
-          {done ? (
-            <button autoFocus onClick={() => (closeDialog(), void importYouTubeMusic())} className="press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold text-black">Import My Library<ArrowRight size={17} strokeWidth={2.5} /></button>
-          ) : state === "failed" ? (
-            <button autoFocus onClick={() => setRound((r) => r + 1)} className="press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold text-black"><RotateCw size={16} strokeWidth={2.5} />Get a New Code</button>
-          ) : step === 0 ? (
-            <button autoFocus onClick={go} disabled={!got} className="press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold text-black disabled:opacity-50">Copy Code &amp; Open Google<ArrowUpRight size={18} strokeWidth={2.5} /></button>
-          ) : (
-            <div className="flex h-12 w-full items-center justify-center gap-3 rounded-full bg-white/[0.08] text-[14px] font-semibold text-white/80 ring-1 ring-white/10"><span className="dots"><i /><i /><i /></span>{step === 1 ? "Paste the code in your browser…" : "Waiting for you to Allow…"}</div>
-          )}
-          <p className="mt-3 flex h-5 items-center justify-center text-[12px] text-white/45">
-            {done ? <button onClick={closeDialog} className="press font-semibold hover:text-white">Later</button> : state === "wait" && step > 0 ? <button onClick={go} className="press flex items-center gap-1 font-semibold hover:text-white">Open the Google page again<ArrowUpRight size={12} /></button> : state === "wait" && "Mixtape never sees your password."}
-          </p>
-        </div>
+    <>
+      <div className="flex items-center gap-3 p-5">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl ring-1 ring-ink/[0.08] ring-inset"><YTMusicLogo className="size-[26px]" /></span>
+        <div><b className="block text-[24px] leading-none font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Connect YouTube Music</b><p className="mt-[5px] text-[13px] text-muted">Bring your playlists and liked songs into Mixtape.</p></div>
       </div>
-    </Modal>
+      {no ? <p className={`${line} px-5 py-6 text-[14px] text-muted`}>{no}</p> : <>
+        <div className={`${line} grid justify-items-center gap-4 bg-ink/[0.02] px-5 pt-6 pb-5`}>
+          <div className="grid size-[200px] place-items-center rounded-xl bg-[#fbf9f5] p-3 ring-1 ring-ink/[0.08]">{qr ?? <Loader size={22} className="text-[#6e6e73]" />}</div>
+          <p className="text-[13px] text-muted"><b className="font-semibold text-ink">Scan with your phone</b> · pick your account, then Allow</p>
+        </div>
+        <div className={`${line} grid justify-items-center gap-4 px-5 py-6 text-center`}>
+          <p className="text-[13px] text-muted">Or enter the code at<button disabled={!got} onClick={open} className="mx-auto block text-[15px] font-semibold text-ink underline-offset-2 hover:underline">{got ? got.url.replace(/^https?:\/\/(www\.)?/, "") : "google.com/device"}</button></p>
+          {/* The box hugs the code and stays centred; the copy button sits beside it, outside. Either one copies. */}
+          <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <button disabled={!got} onClick={copy} title="Copy" className="press col-start-2 flex h-[52px] min-w-[120px] items-center justify-center rounded-xl bg-ink/[0.07] pr-[18px] pl-5 transition-colors hover:bg-ink/[0.12]">
+              {got ? <span key={got.code} className="animate-enter text-[28px] leading-none font-bold tracking-[0.07em] tabular-nums">{got.code.split("-").map((p, i) => <Fragment key={i}>{i ? <i className="text-muted not-italic">–</i> : null}{p}</Fragment>)}</span> : <Loader size={18} className="text-muted" />}
+            </button>
+            <button disabled={!got} onClick={copy} aria-label="Copy code" title="Copy" className="press grid size-10 place-items-center justify-self-start rounded-full text-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">{copied ? <Check size={16} strokeWidth={2.4} className="text-ink" /> : <Copy size={16} />}</button>
+          </div>
+        </div>
+      </>}
+      <div className={`${line} flex items-center justify-end gap-2 px-5 py-4`}>
+        {no ? <>
+          <button onClick={closeDialog} className={text}>Cancel</button>
+          <button autoFocus onClick={() => setRound((r) => r + 1)} className={solid}>Try Again</button>
+        </> : opened ? <>
+          <span className="mr-auto flex items-center gap-2 whitespace-nowrap text-[13px] text-muted"><Loader size={14} />{opened === "phone" ? "Opened on your phone" : "Waiting for sign-in…"}</span>
+          <button onClick={closeDialog} className={text}>Cancel</button>
+        </> : <>
+          <button onClick={closeDialog} className={text}>Cancel</button>
+          <button autoFocus disabled={!got} onClick={() => (copy(), open(), setOpened("here"))} className={solid}>Continue in Browser<ArrowUpRight size={14} /></button>
+        </>}
+      </div>
+    </>
+  );
+}
+function YtChoose() {
+  const [lists, setLists] = useState<MyList[]>(), [error, setError] = useState(""), [round, setRound] = useState(0);
+  const [off, setOff] = useState(() => new Set<string>()); // unticked: playlist ids, or liked
+  useEffect(() => void (setError(""), myPlaylists().then(setLists, (e) => setError(say(e)))), [round]);
+  const mine = new Set(useLibrary((l) => l.playlists).map((p) => p.name)); // a playlist of the same name: only its missing songs come
+  const tick = (id: string) => setOff((o) => (o.has(id) ? new Set([...o].filter((x) => x !== id)) : new Set([...o, id])));
+  const all = !!lists && lists.every((l) => !off.has(l.id)), liked = !off.has("liked"), picked = lists?.filter((l) => !off.has(l.id)) ?? [];
+  const what = [liked && "Liked Songs", picked.length > 0 && plural(picked.length, "Playlist")].filter(Boolean).join(" and ");
+  const row = (id: string, cover: ReactNode, title: string, detail: string) => (
+    <li key={id}>
+      <label className="flex h-14 items-center gap-3 rounded-xl px-2 hover:bg-ink/[0.05]">
+        {cover}
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-semibold">{title}</div>
+          <div className="truncate text-sm text-muted">{detail}</div>
+        </div>
+        <input type="checkbox" checked={!off.has(id)} onChange={() => tick(id)} className="size-4 shrink-0 accent-accent" />
+      </label>
+    </li>
+  );
+  return (
+    <div className="flex min-h-0 animate-enter flex-col">
+      <header className="px-6 pt-5">
+        <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Import from YouTube Music</h2>
+        <p className="text-sm text-muted">Connected. Untick anything you’d rather leave behind.</p>
+      </header>
+      {error ? <p className="px-6 pt-3 text-sm text-muted">{error}</p> : !lists ? <Loader size={20} className="mx-auto my-8 text-muted" /> : (
+        <ul className="mt-3 min-h-0 flex-1 overflow-y-auto px-4">
+          {row("liked", <div className={`grid size-10 shrink-0 place-items-center rounded-md text-white ${LIKED}`}><Heart size={16} className="fill-white" /></div>, "Liked Songs", "Your thumbs-up songs")}
+          {lists.length > 0 && (
+            <li className="flex items-baseline px-2 pt-4 pb-1">
+              <span className="text-sm font-semibold text-muted">Playlists · {lists.length}</span>
+              <button onClick={() => setOff((o) => new Set(all ? [...o, ...lists.map((l) => l.id)] : [...o].filter((id) => !lists.some((l) => l.id === id))))} className="ml-auto text-sm font-semibold text-accent">{all ? "Select None" : "Select All"}</button>
+            </li>
+          )}
+          {lists.map((l) => row(l.id, l.thumb ? <img src={l.thumb} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" /> : <span className="size-10 shrink-0 rounded-md ring-1 ring-ink/15 ring-inset" />, l.title, [l.count !== undefined && plural(l.count, "song"), mine.has(l.title) && "Already here"].filter(Boolean).join(" · ") || "Playlist"))}
+        </ul>
+      )}
+      <footer className="flex items-center gap-3 px-6 py-4">
+        <span className="mr-auto min-w-0 text-[13px] leading-snug text-muted">Nothing changes on YouTube Music.</span>
+        {error ? <>
+          <button onClick={() => useYtMusic.setState({ auth: undefined })} className={`${btn} text-muted hover:text-ink`}>Connect Again</button>
+          <button autoFocus onClick={() => setRound((r) => r + 1)} className={solid}>Try Again</button>
+        </> : <button autoFocus disabled={!lists || !what} onClick={() => (closeDialog(), void importYouTubeMusic({ liked, lists: picked }))} className={`${solid} shrink-0 whitespace-nowrap`}>{what ? `Import ${what}` : "Import"}</button>}
+      </footer>
+    </div>
   );
 }
 
@@ -4474,7 +4600,7 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
         </div>
       </div>
       <div className="flex justify-end gap-2 px-5 pb-5">
-        <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold ring-1 ring-ink/15 transition-colors ring-inset hover:bg-ink/[0.05]">Cancel<kbd className={`${hint} text-[11px] font-semibold text-muted`}>esc</kbd></button>
+        <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold bg-ink/[0.07] transition-colors hover:bg-ink/[0.12]">Cancel<kbd className={`${hint} text-[11px] font-semibold text-muted`}>esc</kbd></button>
         <button disabled={!ready && state !== "reading"} onClick={go} className="press flex h-9 items-center gap-2 rounded-lg bg-ink px-4 text-[13px] font-semibold text-paper transition-[opacity,filter] hover:brightness-125 disabled:opacity-40">{tab === "new" ? "Create" : got?.view ? "Open" : songs ? `Import ${plural(songs, "Song")}` : "Import"}<kbd aria-hidden className={`${hint} opacity-60`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
       </div>
     </Modal>
@@ -4850,6 +4976,58 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
         <button onClick={() => (d.editing ? closeDialog() : next(false))} className="press rounded-full px-5 py-2.5 font-semibold hover:bg-ink/[0.06]">{d.editing ? "Cancel" : "Skip"}</button>
         <button onClick={() => next(true)} className={`press rounded-full px-6 py-2.5 font-semibold transition-colors duration-300 ${looking ? "bg-ink/[0.07] text-ink" : "bg-accent text-paper"}`}>{d.editing ? "Save" : at < d.paths.length - 1 ? "Apply & Next" : "Apply Changes"}</button>
       </footer>
+    </Modal>
+  );
+}
+
+// Edit Song Info for a streamed song: its name and artists everywhere it's kept, and a nameless video's name for
+// when it's fetched again (yours, "Untitled" included, is never looked up again). It still plays the same video.
+function SongInfo({ t }: { t: Track }) {
+  const was = t.artists.map((a) => a.name).join(", ");
+  const [edit, setEdit] = useState({ title: t.title, artist: was });
+  // YouTube's own name for the video exactly, invisible characters and all.
+  const [asking, setAsking] = useState(false);
+  const theirs = () => (setAsking(true), aboutVideo(t.id).then((a) => setEdit((e) => ({ ...e, title: a.title || e.title })), () => notify({ warn: true, text: "Couldn’t Reach YouTube" })).finally(() => setAsking(false)));
+  const save = () => {
+    const title = visible(edit.title) ? edit.title.trim() : edit.title || "Untitled", names = edit.artist.split(",").map((n) => n.trim()).filter(Boolean);
+    const artists = edit.artist === was || !names.length ? t.artists : names.map((n) => t.artists.find((a) => a.name === n) ?? { name: n });
+    patch(t.id, { title, artists }), nameVideo(t.id, title), lookAgain({ ...t, title, artists }), closeDialog(), notify({ text: "Changes Saved", detail: title });
+  };
+  return (
+    <Modal label="Edit Song Info" onClose={closeDialog} className="w-[min(520px,94vw)]">
+      <header className="flex items-start gap-4 px-6 pt-5">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Edit Song Info</h2>
+          <p className="mt-0.5 text-muted">Only Mixtape changes, not the video.</p>
+        </div>
+        <button onClick={closeDialog} aria-label="Close" className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]">
+          <X size={16} />
+        </button>
+      </header>
+      <form onSubmit={(e) => (e.preventDefault(), save())} className="px-6 pt-5">
+        <div className="flex items-center gap-4">
+          <div className="size-20 shrink-0 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg shadow-black/25">{t.thumb && <img src={art(t.thumb, 200)} alt="" className="size-full object-cover" />}</div>
+          <div className="min-w-0 flex-1">
+            <div className="line-clamp-2 text-xl leading-tight font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{edit.title || "Untitled"}</div>
+            <div className="mt-1 truncate text-lg font-semibold text-accent">{edit.artist || "Unknown Artist"}</div>
+          </div>
+        </div>
+        <div className="mt-4 divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04]">
+          {([["title", "Title"], ["artist", "Artist", "Separate artists with commas"]] as const).map(([key, label, hint]) => (
+            <label key={key} className="flex items-center gap-4 px-4 focus-within:bg-ink/[0.03]">
+              <span className="w-24 shrink-0 text-muted">{label}</span>
+              <input value={edit[key]} onChange={(e) => setEdit({ ...edit, [key]: e.target.value })} placeholder={hint ?? "Untitled"} autoFocus={key === "title"} spellCheck={false} className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-muted/60" />
+            </label>
+          ))}
+        </div>
+        <footer className="flex items-center justify-end gap-2 pt-4 pb-5">
+          <button type="button" onClick={theirs} disabled={asking} className="press mr-auto inline-flex items-center gap-1.5 rounded-full px-3 py-2.5 text-sm font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink disabled:opacity-60">
+            {asking ? <Loader size={14} /> : <RotateCcw size={14} />} Use YouTube’s Name
+          </button>
+          <button type="button" onClick={closeDialog} className="press rounded-full px-5 py-2.5 font-semibold hover:bg-ink/[0.06]">Cancel</button>
+          <button className="press rounded-full bg-accent px-6 py-2.5 font-semibold text-paper">Save</button>
+        </footer>
+      </form>
     </Modal>
   );
 }
@@ -5458,12 +5636,82 @@ function HandleRow() {
   );
 }
 
+// Each service's own mark in currentColor (simple-icons; YouTube Music's ring and play drawn here), so it can sit on
+// its tile or fade into the card behind it. ListenBrainz has none there, so it gets lucide's ear.
+const SPOTIFY = "M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z";
+const YTM = "M12 5.4a6.6 6.6 0 1 1 0 13.2 6.6 6.6 0 0 1 0-13.2Zm0 1.2a5.4 5.4 0 1 0 0 10.8 5.4 5.4 0 0 0 0-10.8ZM10.1 8.9v6.2l5.3-3.1Z";
+const LASTFM = "M10.584 17.21l-.88-2.392s-1.43 1.594-3.573 1.594c-1.897 0-3.244-1.649-3.244-4.288 0-3.382 1.704-4.591 3.381-4.591 2.42 0 3.189 1.567 3.849 3.574l.88 2.749c.88 2.666 2.529 4.81 7.285 4.81 3.409 0 5.718-1.044 5.718-3.793 0-2.227-1.265-3.381-3.63-3.931l-1.758-.385c-1.21-.275-1.567-.77-1.567-1.595 0-.934.742-1.484 1.952-1.484 1.32 0 2.034.495 2.144 1.677l2.749-.33c-.22-2.474-1.924-3.492-4.729-3.492-2.474 0-4.893.935-4.893 3.932 0 1.87.907 3.051 3.189 3.601l1.87.44c1.402.33 1.869.907 1.869 1.704 0 1.017-.99 1.43-2.86 1.43-2.776 0-3.93-1.457-4.59-3.464l-.907-2.75c-1.155-3.573-2.997-4.893-6.653-4.893C2.144 5.333 0 7.89 0 12.233c0 4.18 2.144 6.434 5.993 6.434 3.106 0 4.591-1.457 4.591-1.457z";
+const DISCORD = "M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z";
+const Glyph = ({ d, className }: { d: string; className?: string }) => <svg viewBox="0 0 24 24" aria-hidden className={className}><path d={d} fill="currentColor" fillRule="evenodd" /></svg>;
+// A service's app-icon tile: its mark on its own colour, like the icon on your dock.
+const BrandTile = ({ bg, fg = "#fff", size, children }: { bg: string; fg?: string; size: number; children: ReactNode }) => <span aria-hidden style={{ background: bg, color: fg, width: size, height: size }} className="grid shrink-0 place-items-center rounded-[26%]">{children}</span>;
+const big = "press inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-[14px] font-semibold transition-opacity hover:opacity-85 disabled:opacity-50";
+const offKey = "press inline-flex h-9 shrink-0 items-center rounded-full px-3 text-[14px] font-semibold text-muted transition-colors hover:text-ink";
+// A quick fade when a card swaps what it shows; none with Reduce Motion on.
+const fadeIn = "swap animate-[fade_200ms_var(--ease-out)_both]";
+// The scrobbling cards' controls, as round as the big buttons above them.
+const toPill = (s: string) => s.replace("rounded-[7px]", "rounded-full");
+
+// What comes over, each with the icon it has in the sidebar, so you can see where it lands.
+const LANDS: Record<string, LucideIcon> = { "Liked Songs": Heart, Playlists: ListMusic, Albums: Disc3, Artists: MicVocal, "Your Plays": Clock, "Recent Plays": Clock };
+
+// A service that brings your library in gets a whole card: tinted in its colour with its mark cropped large in the
+// corner, its name in display type, whether you're in, what comes over, and one big button in its colour.
+// who: the account you're signed in as, its picture (or initial) with the green connected dot, name and handle, in place of the status line.
+type Who = { name: string; sub?: string; photo?: string };
+function Service({ brand, tile, mark, name, live, status, who, brings, footer, children, more }: { brand: string; tile: ReactNode; mark: ReactNode; name: string; live: boolean; status: ReactNode; who?: Who; brings: string[]; footer: ReactNode; children: ReactNode; more?: ReactNode }) {
+  return (
+    <section style={{ "--b": brand } as CSSProperties} className="relative mb-3 overflow-hidden rounded-[18px] bg-[color-mix(in_oklab,var(--b)_10%,var(--color-paper))] [--color-muted:light-dark(#636368,#98989d)] px-6 pt-6 pb-5 shadow-[inset_0_0_0_0.5px_rgb(128_128_128/0.3)]">
+      <span aria-hidden className="pointer-events-none absolute -top-14 -right-14 size-64 text-(--b) opacity-[0.13] [&>svg]:size-full">{mark}</span>
+      <div className="relative">
+        {tile}
+        <h4 className="mt-5 font-display text-[44px] leading-[0.9] font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">{name}</h4>
+        {live && who ? (
+          <div key="who" className={`mt-4 flex items-center gap-3 ${fadeIn}`}>
+            <span className="relative shrink-0">
+              {who.photo ? <img src={who.photo} alt="" referrerPolicy="no-referrer" className="size-11 rounded-full object-cover shadow-[inset_0_0_0_0.5px_rgb(128_128_128/0.3)]" /> : <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--b)/20 text-[17px] font-semibold">{[...who.name][0]?.toUpperCase()}</span>}
+              <span title="Connected" className="absolute right-0 bottom-0 size-3 rounded-full bg-[#30d158] ring-2 ring-[color-mix(in_oklab,var(--b)_10%,var(--color-paper))]" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-[15px] font-semibold tracking-tight">{who.name}</div>
+              <div className="truncate text-[13px] text-muted">{who.sub ?? status}</div>
+            </div>
+          </div>
+        ) : <p key={`s${live}`} className={`mt-2.5 flex items-center gap-1.5 text-[13px] text-muted ${fadeIn}`}>{live && <span className="size-1.5 rounded-full bg-[#30d158]" />}{status}</p>}
+        <ul aria-label="What comes over" className="mt-4 flex flex-wrap gap-x-4 gap-y-2">{brings.map((b) => { const I = LANDS[b]; return <li key={b} className="flex items-center gap-1.5 text-[13px] font-semibold text-ink/80"><I size={15} aria-hidden className="text-(--b)" />{b}</li>; })}</ul>
+        <div key={`c${live}`} className={`mt-5 flex flex-wrap items-center gap-1 ${fadeIn}`}>{children}</div>
+        <p key={`f${live}`} className={`mt-2.5 max-w-md text-xs leading-relaxed text-pretty text-muted ${fadeIn}`}>{footer}</p>
+      </div>
+      {more && <div className={`relative mt-4 -mb-1 border-t border-ink/[0.08] ${fadeIn}`}>{more}</div>}
+    </section>
+  );
+}
+
+// Scrobbling and your Discord status: a smaller card each, its tile, name and status, and its control at the end.
+// Signing in or out swaps the status and buttons with a quick fade (step names the state, so typing doesn't refade).
+function Hookup({ brand, tile, name, status, step, children, below }: { brand: string; tile: ReactNode; name: string; status: ReactNode; step?: string; children: ReactNode; below?: ReactNode }) {
+  return (
+    <section style={{ "--b": brand } as CSSProperties} className="mb-2.5 rounded-[14px] bg-[color-mix(in_oklab,var(--b)_6%,var(--color-paper))] [--color-muted:light-dark(#636368,#98989d)] p-4 shadow-[inset_0_0_0_0.5px_rgb(128_128_128/0.3)]">
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
+        {tile}
+        <div className="min-w-40 flex-1">
+          <h4 className="text-[16px] font-semibold tracking-tight">{name}</h4>
+          <p key={step} className={`mt-0.5 text-xs leading-snug text-muted ${step ? fadeIn : ""}`}>{status}</p>
+        </div>
+        <div key={step} className={`flex items-center gap-1.5 ${step ? fadeIn : ""}`}>{children}</div>
+      </div>
+      {below}
+    </section>
+  );
+}
+
 // Every service you sign in to: Spotify (import and plays into History), YouTube Music (import, on the desktop app),
 // scrobbling to Last.fm (sign in on its site, then come back) or ListenBrainz (paste a token), and Discord. Apple
 // Music and Deezer import from a link or a file, with no sign-in, so they stay in Settings → Library.
 function LinkedAccountsPane() {
   const { listenBrainzToken, lastfmSessionKey, lastfmUsername, discordRpc, history } = useSettings();
   const sp = useSpotify(), [spBusy, setSpBusy] = useState(false), ytm = useYtMusic((s) => !!(s.cookie || s.auth));
+  const now = useStore((s) => s.queue[s.index]);
   const spSignIn = () => (setSpBusy(true), connect().catch(report).finally(() => setSpBusy(false)));
   const set = useSettings.setState;
   const [token, setToken] = useState("");
@@ -5472,60 +5720,77 @@ function LinkedAccountsPane() {
     setLastfm((s) => ({ ...s, busy: true, error: undefined }));
     run().then((t) => setLastfm({ token: t }), (e) => setLastfm((s) => ({ token: s.token, error: e instanceof Error ? e.message : "Couldn’t reach Last.fm" })));
   };
+  // While you're on Last.fm's page, ask every 3 s whether you've allowed Mixtape; it connects the moment you do.
+  useEffect(() => {
+    if (!lastfm.token || lastfmSessionKey) return;
+    const t = lastfm.token, id = setInterval(() => lastfmAuthFinish(t).then((ok) => ok && setLastfm({}), (e) => (clearInterval(id), setLastfm({ error: e instanceof Error ? e.message : "Couldn’t reach Last.fm" }))), 3000);
+    return () => clearInterval(id);
+  }, [lastfm.token, lastfmSessionKey]);
   const linkBrainz = () => token && (set({ listenBrainzToken: token }), setToken(""), notify({ text: "Connected to ListenBrainz" }));
+  // Who you're signed in as: Spotify's picture once for a sign-in from before it was kept, YouTube's each time.
+  const [yt, setYt] = useState<YtWho>();
+  useEffect(() => void (sp.name && sp.photo === undefined && whoAmI().catch(() => {})), [sp.name, sp.photo]);
+  useEffect(() => { setYt(undefined); if (ytm) void ytWho().then(setYt, (e) => console.warn("ytWho:", e)); }, [ytm]);
   return (
     <>
-      <Group title="Spotify" footer={sp.name ? "Signing out stops your plays coming in on every device. Nothing changes on Spotify." : "Sign in to import your library and bring your Spotify plays into History."}>
-        <Row icon={Music} label="Account" detail={sp.name ? `Signed in as ${sp.name}` : "Not connected"}>
-          {sp.name ? (
-            <>
-              <button onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} className={inline}>Import…</button>
-              <button onClick={disconnect} className={inline}>Sign Out</button>
-            </>
-          ) : (
-            <button onClick={spSignIn} disabled={spBusy} className={inline}>{spBusy ? "Waiting for Spotify…" : "Connect…"}</button>
-          )}
-        </Row>
-        {sp.name && <Toggle icon={HistoryIcon} label="Bring Plays Into History" detail={history ? "What you play on Spotify shows up in History" : "History is off in Settings"} on={!sp.paused && holds(HISTORY, sp.scope)} onChange={(on) => void syncPlays(on).catch(report)} />}
-      </Group>
+      <h3 className="mb-2 pl-1 text-[15px] font-semibold tracking-tight">Bring Your Library</h3>
+      <Service brand="#1ed760" name="Spotify" live={!!sp.name} status={sp.name ? `Signed in as ${sp.name}` : "Not connected"} who={sp.name ? { name: sp.name, sub: sp.id && sp.id.length < 20 && sp.id !== sp.name ? `@${sp.id}` : "Signed in to Spotify", photo: sp.photo || undefined } : undefined} brings={["Liked Songs", "Playlists", "Albums", "Artists", "Your Plays"]}
+        tile={<BrandTile bg="#000" fg="#1ed760" size={56}><Glyph d={SPOTIFY} className="size-9" /></BrandTile>} mark={<Glyph d={SPOTIFY} />}
+        footer={sp.name ? "Signing out stops your plays coming in on every device. Nothing changes on Spotify." : "Sign in to import your library and bring your Spotify plays into History."}
+        more={sp.name && <Toggle icon={HistoryIcon} label="Bring Plays Into History" detail={history ? "What you play on Spotify shows up in History" : "History is off in Settings"} on={!sp.paused && holds(HISTORY, sp.scope)} onChange={(on) => void syncPlays(on).catch(report)} />}>
+        {sp.name ? (
+          <>
+            <button onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} className={`${big} bg-[#1ed760] text-black`}><Import size={16} aria-hidden />Import Library…</button>
+            <button onClick={disconnect} className={offKey}>Sign Out</button>
+          </>
+        ) : (
+          <button onClick={spSignIn} disabled={spBusy} className={`${big} bg-[#1ed760] text-black`}>{spBusy ? "Waiting for Spotify…" : "Connect Spotify"}</button>
+        )}
+      </Service>
+      <Service brand="#ff0000" name="YouTube Music" live={ytm} status={ytm ? "Signed in with Google" : "Not connected"} who={yt && { name: yt.name, sub: yt.email ?? yt.handle, photo: yt.photo }} brings={["Liked Songs", "Playlists", "Recent Plays"]}
+        tile={<BrandTile bg="#f00" size={56}><Glyph d={YTM} className="size-14" /></BrandTile>} mark={<Glyph d={YTM} className="scale-[1.7]" />} more={<YtSwitches on={ytm} />}
+        footer={ytm ? `Your sign-in stays ${inApp ? "on this computer" : "in this browser, and only passes through Mixtape on its way to YouTube"}. Disconnecting changes nothing on YouTube Music.` : "Sign in with Google to import your liked songs, playlists and recent plays."}>
+        {ytm ? <button onClick={() => void importYouTubeMusic()} className={`${big} bg-[#f00] text-white`}><Import size={16} aria-hidden />Import Library…</button> : <button onClick={() => useStore.setState({ dialog: { kind: "youtube" } })} className={`${big} bg-[#f00] text-white`}>Connect YouTube Music</button>}
+        {ytm && <button onClick={() => { const out = () => useYtMusic.setState({ cookie: undefined, auth: undefined }); warn("Disconnect YouTube Music?", "Remove Music", () => (out(), dropImports("YouTube Music")), "Mixtape forgets your sign-in on this computer. Keep what you imported, or remove the playlists and liked songs it brought.", undefined, { label: "Keep Music", then: out }); }} className={offKey}>Disconnect</button>}
+      </Service>
+      <h3 className="mt-8 mb-2 pl-1 text-[15px] font-semibold tracking-tight">Scrobbling and Status</h3>
+      <Hookup brand="#d51007" name="Last.fm" tile={<BrandTile bg="#d51007" size={40}><Glyph d={LASTFM} className="size-6" /></BrandTile>} step={lastfmSessionKey ? "in" : lastfm.token ? "allow" : "out"}
+        status={lastfmSessionKey ? `Scrobbling as ${lastfmUsername}` : lastfm.error ?? (lastfm.token ? "Waiting for you to allow Mixtape on Last.fm…" : "Scrobble everything you play to your Last.fm profile")}>
+        {lastfmSessionKey ? (
+          <button onClick={lastfmSignOut} className={toPill(inline)}>Disconnect</button>
+        ) : lastfm.token ? (
+          <button onClick={() => setLastfm({})} className="press h-7 px-2 text-[13px] font-semibold text-muted transition-colors hover:text-ink">Cancel</button>
+        ) : (
+          <button onClick={() => step(lastfmAuthStart)} disabled={lastfm.busy} className={toPill(inline)}>Connect…</button>
+        )}
+      </Hookup>
+      <Hookup brand="#353070" name="ListenBrainz" tile={<BrandTile bg="#353070" size={40}><Ear size={21} /></BrandTile>} step={listenBrainzToken ? "in" : "out"}
+        status={listenBrainzToken ? "Scrobbling to ListenBrainz" : <>Paste your user token from <a href="https://listenbrainz.org/settings/" onClick={(e) => (e.preventDefault(), openLink("https://listenbrainz.org/settings/"))} className="font-semibold text-ink underline decoration-ink/30 underline-offset-2 transition-colors hover:decoration-ink">listenbrainz.org/settings</a></>}>
+        {listenBrainzToken ? (
+          <button onClick={() => warn("Disconnect ListenBrainz?", "Disconnect", () => set({ listenBrainzToken: "" }), "Mixtape stops scrobbling there. To come back, paste your token again.")} className={toPill(inline)}>Disconnect</button>
+        ) : (
+          <>
+            <input type="text" autoComplete="off" data-1p-ignore data-lpignore="true" value={token} onChange={(e) => setToken(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && linkBrainz()} placeholder="User token" aria-label="ListenBrainz user token" className={`${toPill(field)} w-40 [-webkit-text-security:disc]`} />
+            <button onClick={linkBrainz} disabled={!token} className={toPill(commit)}>Connect</button>
+          </>
+        )}
+      </Hookup>
       {canHaveFiles && (
-        <Group title="YouTube Music" footer={ytm ? "Your sign-in stays on this computer. Disconnecting changes nothing on YouTube Music." : "Sign in with Google to import your liked songs, playlists and recent plays."}>
-          <Row icon={ListVideo} label="Account" detail={ytm ? "Signed in" : "Not connected"}>
-            {ytm || !ytClient ? <button onClick={() => void importYouTubeMusic()} className={inline}>Import…</button> : <button onClick={() => useStore.setState({ dialog: { kind: "youtube" } })} className={inline}>Connect…</button>}
-            {ytm && <button onClick={() => warn("Disconnect YouTube Music?", "Disconnect", () => useYtMusic.setState({ cookie: undefined, auth: undefined }), "Mixtape forgets your sign-in on this computer. What you imported stays.")} className={inline}>Disconnect</button>}
-          </Row>
-        </Group>
-      )}
-      <Group title="Last.fm" footer="Connect your Last.fm account to scrobble what you play.">
-        <Row icon={Radio} label="Account" detail={lastfmSessionKey ? `Scrobbling as ${lastfmUsername}` : lastfm.error ?? (lastfm.token ? "Allow Mixtape in your browser, then come back and click Done" : "Not connected")}>
-          {lastfmSessionKey ? (
-            <button onClick={lastfmSignOut} className={inline}>Disconnect</button>
-          ) : lastfm.token ? (
-            <>
-              <button onClick={() => setLastfm({})} className={inline}>Cancel</button>
-              <button onClick={() => step(() => lastfmAuthFinish(lastfm.token!).then(() => undefined))} disabled={lastfm.busy} className={commit}>Done</button>
-            </>
-          ) : (
-            <button onClick={() => step(lastfmAuthStart)} disabled={lastfm.busy} className={inline}>Connect…</button>
-          )}
-        </Row>
-      </Group>
-      <Group title="ListenBrainz" footer="Paste your user token from listenbrainz.org/settings to scrobble there too.">
-        <Row icon={Ear} label="Account" detail={listenBrainzToken ? "Scrobbling to ListenBrainz" : "Not connected"}>
-          {listenBrainzToken ? (
-            <button onClick={() => set({ listenBrainzToken: "" })} className={inline}>Disconnect</button>
-          ) : (
-            <>
-              <input type="text" autoComplete="off" data-1p-ignore data-lpignore="true" value={token} onChange={(e) => setToken(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && linkBrainz()} placeholder="User token" aria-label="ListenBrainz user token" className={`${field} w-44 [-webkit-text-security:disc]`} />
-              <button onClick={linkBrainz} disabled={!token} className={commit}>Connect</button>
-            </>
-          )}
-        </Row>
-      </Group>
-      {canHaveFiles && (
-        <Group title="Discord">
-          <Toggle icon={Headphones} label="Show What I’m Listening To" detail="The song you’re playing shows as your Discord status" on={discordRpc} onChange={(on) => (set({ discordRpc: on }), on || clearDiscordRpc())} />
-        </Group>
+        <Hookup brand="#5865f2" name="Discord" tile={<BrandTile bg="#5865f2" size={40}><Glyph d={DISCORD} className="size-[22px]" /></BrandTile>}
+          status={discordRpc ? "The song you’re playing shows as your status" : "Show what you’re listening to as your Discord status"}
+          below={discordRpc && now && (
+            // What your friends see, as Discord shows it on your profile.
+            <div className={`mt-3.5 flex items-center gap-3 rounded-[8px] bg-[#5865f2]/[0.08] p-2.5 ${fadeIn}`}>
+              {now.thumb ? <img src={art(now.thumb, 96)} alt="" className="size-12 shrink-0 rounded-[5px] object-cover" /> : <span className="size-12 shrink-0 rounded-[5px] shadow-[inset_0_0_0_1px_rgb(128_128_128/0.3)]" />}
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-muted">Listening to Mixtape</div>
+                <div className="truncate text-[13px] font-semibold">{now.title}</div>
+                <div className="truncate text-xs text-muted">{now.artists.map((a) => a.name).join(", ")}</div>
+              </div>
+            </div>
+          )}>
+          <Switch label="Show What I’m Listening To" on={discordRpc} onChange={(on) => (set({ discordRpc: on }), on || clearDiscordRpc())} />
+        </Hookup>
       )}
     </>
   );
@@ -5619,6 +5884,27 @@ function Action({ kind = "action", go, onClick, disabled, children, ...row }: Ro
   );
 }
 
+// The YouTube Music card's switches: what your account does in Mixtape once connected, and before that, whether a
+// song YouTube won't play without it asks you to connect.
+function YtSwitches({ on }: { on: boolean }) {
+  const p = useYtPrefs(), flip = (k: keyof typeof p) => (v: boolean) => useYtPrefs.setState({ [k]: v });
+  // Going separate offers to take back what earlier imports brought; nothing goes without asking.
+  const apart = (v: boolean) => {
+    flip("separate")(v);
+    const runs = useImports.getState().runs.filter((r) => r.from === "YouTube Music"), lists = useLibrary.getState().playlists.filter((x) => x.from === "YouTube Music").length, liked = new Set(runs.flatMap((r) => r.liked)).size;
+    if (v && (lists || liked))
+      warn("Keep Copies in Your Library Too?", "Remove Copies", () => dropImports("YouTube Music"), `Your YouTube Music library now shows on its own, under YouTube Music in Library. Earlier imports also copied ${[lists && plural(lists, "playlist"), liked && plural(liked, "liked song")].filter(Boolean).join(" and ")} into your Mixtape library. Keep them in both places, or remove the copies so they’re only under YouTube Music.`, undefined, { label: "Keep in Both", then: () => {} });
+  };
+  if (!on) return <Toggle icon={LogIn} label="Ask to Sign In" detail="A song YouTube won’t play without an account asks you to connect, instead of being skipped" on={p.ask} onChange={flip("ask")} />;
+  return <>
+    <Toggle icon={AudioLines} label="Play Through Your Account" detail="Age-restricted songs play, and Premium plays at 256 kbps" on={p.play} onChange={flip("play")} />
+    <Toggle icon={Split} label="Keep Library Separate" detail="Your YouTube Music playlists show live under YouTube Music in Library, and nothing is copied into Mixtape’s" on={p.separate} onChange={apart} />
+    {!p.separate && <Toggle icon={RefreshCw} label="Sync Library" detail="New songs in your YouTube Music playlists come over every half hour" on={p.sync} onChange={flip("sync")} />}
+    <Toggle icon={Heart} label="Likes Both Ways" detail="Liking a song here likes it on YouTube Music, and the other way round" on={p.likes} onChange={flip("likes")} />
+    <Toggle icon={HistoryIcon} label="Send Plays to YouTube" detail="What you play here shows up in your YouTube Music history" on={p.plays} onChange={flip("plays")} />
+    <Toggle icon={Radio} label="Personal Radio and Home" detail="Radio and Home come from your account, not everyone’s" on={p.personal} onChange={flip("personal")} />
+  </>;
+}
 function Toggle({ on, onChange, ...row }: RowProps & { on: boolean; onChange: (on: boolean) => void }) {
   return <Row {...row}><Switch label={row.label} on={on} onChange={onChange} /></Row>;
 }
@@ -6244,7 +6530,7 @@ function LibraryPane() {
     <>
       <Group title="Import">
         <Action icon={ArrowDownToLine} label="Import from Spotify…" detail="Your playlists, liked songs, albums and artists, all at once" onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} />
-        {canHaveFiles && <Action icon={ListVideo} label="Import from YouTube Music…" detail="Sign in with Google to bring over your liked songs, playlists and recent plays" onClick={() => void importYouTubeMusic()} />}
+        <Action icon={ListVideo} label="Import from YouTube Music…" detail="Sign in with Google to bring over your liked songs, playlists and recent plays" onClick={() => void importYouTubeMusic()} />
         <Action icon={FileSpreadsheet} label="Import a Playlist File…" detail="A CSV file, or Apple Music’s exported Library.xml" onClick={() => (canHaveFiles ? void pickPlaylists() : csvFile.current?.click())} />
         {canHaveFiles && <Action icon={FileSpreadsheet} label="Import Spotify Data…" detail="Your whole library and every play, from Spotify’s Privacy settings → Download your data" onClick={() => void pickSpotifyData()} />}
         <Action icon={Link2} label="Import from a Link…" detail="A link to a playlist on another service" onClick={() => newSheet("")} />
@@ -6783,6 +7069,8 @@ type TrackListProps = { tracks: Track[]; numbered?: boolean; plain?: boolean; pl
 // Every list with a header is numbered and sorts from it, as Spotify's. A page that keeps its order (a
 // playlist's) passes order and onOrder; any other list sorts here while it's open, and plays in that order.
 function TrackList(p: TrackListProps) {
+  const swaps = useSwaps(), shown = useMemo(() => p.tracks.map((t) => shownAs(t, swaps[t.id])), [p.tracks, swaps]);
+  p = { ...p, tracks: shown }; // a video shows as its song, as the player does
   const [own, setOwn] = useState<TrackSort>("custom");
   const header = p.header ?? true, order = p.onOrder ? (p.order ?? "custom") : own, onOrder = p.onOrder ?? (header ? setOwn : undefined);
   if (p.onOrder || order === "custom") return <TrackRows {...p} numbered={p.numbered ?? header} order={order} onOrder={onOrder} />;

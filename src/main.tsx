@@ -33,6 +33,7 @@ try {
     const [{ useLibrary }, { useMine }, { useOffline, ready }, { useLocal }] = await Promise.all([import("./store"), import("./lyrics"), import("./offline"), import("./local")]);
     const read = Promise.all([useLibrary, useMine, useOffline, useLocal].map(({ persist }) => persist.hasHydrated() || new Promise((r) => persist.onFinishHydration(r))).concat(ready));
     await Promise.race([read, new Promise((r) => setTimeout(r, 1000))]);
+    void read.then(() => import("./import")).then((m) => m.swapVideos()).catch(console.error); // music videos in your library become their songs
   }
 } catch (e) {
   // Never a blank window: say what went wrong. On the web, a page opened before a deploy asks for files that are gone: reload once for the new ones.

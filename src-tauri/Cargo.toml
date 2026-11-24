@@ -21,7 +21,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["macos-private-api", "protocol-asset", "tray-icon", "image-png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri-plugin-http = { version = "2", features = ["unsafe-headers"] }
+tauri-plugin-http = { version = "2", default-features = false, features = ["rustls-tls", "charset", "system-proxy", "unsafe-headers"] } # no cookie jar (it overwrote our Cookie headers) and no HTTP/2 (YouTube's TV config comes with headers bigger than it allows)
 lofty = "0.25.4"
 tauri-plugin-dialog = "2.8.3"
 tauri-plugin-opener = "2.7.2"

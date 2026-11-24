@@ -6,7 +6,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
-import { art, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, type Album, type Artist, type Quality, type Track } from "./yt";
+import { art, asSongs, shownAs, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, useYtMusic, useYtPrefs, ytLike, ytPlayed, type Album, type Artist, type Quality, type Track } from "./yt";
 import { cleanCopy, findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
 import { inApp } from "./http";
@@ -58,7 +58,8 @@ export type Dialog =
   | { kind: "edit"; key: string; title: string; artist: string; text: string; track?: Track }
   | { kind: "card"; track: Track; pick: number[] }
   | { kind: "songs"; paths: string[]; editing?: boolean; again?: true } // again: songs already in, looked up afresh
-  | { kind: "warn"; title: string; text: string; yes: string; then: () => void; art?: ReactNode[] }
+  | { kind: "info"; track: Track } // Edit Song Info for a streamed song
+  | { kind: "warn"; title: string; text: string; yes: string; then: () => void; art?: ReactNode[]; or?: { label: string; then: () => void } } // or: a safe second answer, which Return picks
   | { kind: "link"; youtube?: true }
   | { kind: "new"; link?: string }
   | { kind: "spotify" }
@@ -101,10 +102,10 @@ const to = (s: State, name: Root, top = false) => {
 // top, takes it back to its start, keeping what you'd searched for.
 export const go = (name: Root, top = false) => set((s) => ({ ...to(s, name, top), ...(s.stack[0].name !== name && { trail: [...(s.trail ?? []), s.stack[0].name as Root], next: [] }) }));
 // The Library at its start, filtered and ordered (the sidebar's Albums, Artists and Recently Added, and Home's doors).
-export const showLibrary = (libraryFilter?: "albums" | "artists" | "playlists", librarySort?: "added") => (useSettings.setState({ libraryFilter, ...(librarySort && { librarySort }) }), go("library", true));
+export const showLibrary = (libraryFilter?: LibraryFilter, librarySort?: "added") => (useSettings.setState({ libraryFilter, ...(librarySort && { librarySort }) }), go("library", true));
 // Opens that sheet, or closes it if it's the one showing.
 export const toggleSheet = (sheet: State["sheet"]) => set((s) => ({ sheet: s.sheet === sheet ? undefined : sheet }));
-export const report = (e: unknown) => set({ error: e instanceof Error ? e.message : String(e), loading: false });
+export const report = (e: unknown) => (console.warn("Playback:", e), set({ error: e instanceof Error ? e.message : String(e), loading: false }));
 
 // Your library, in IndexedDB: no 5 MB cap like localStorage, and the same code runs in the web build.
 // ponytail: the whole library is rewritten on every change; per-row SQLite if imports reach ~100k tracks.
@@ -141,7 +142,7 @@ export const idb: StateStorage = {
 
 // about, cover (a data URL of the image you picked, or a link to an imported playlist's own) and sort (how its page lists the songs) are yours to
 // set; folder is the folder it's in. public: anyone with its link can see it (account.ts).
-export type Playlist = { id: string; name: string; tracks: Track[]; about?: string; cover?: string; folder?: string; sort?: TrackSort; public?: boolean; at?: number; made?: string; saved?: { at: string; by: Profile }; look?: { colour: string; by?: { name: string; id?: string } }; spotify?: SpotifyLink }; // made: the mix or radio it was saved from; look: its cover's colour and the radio's artist, to keep its cover
+export type Playlist = { id: string; name: string; tracks: Track[]; about?: string; cover?: string; folder?: string; sort?: TrackSort; public?: boolean; at?: number; made?: string; saved?: { at: string; by: Profile }; look?: { colour: string; by?: { name: string; id?: string } }; spotify?: SpotifyLink; from?: "YouTube Music" }; // from: the service it was imported from (Library's chip); made: the mix or radio it was saved from; look: its cover's colour and the radio's artist, to keep its cover
 export type SortKey = "custom" | "title" | "artist" | "album" | "added" | "duration";
 export type TrackSort = SortKey | `-${SortKey}`; // "-": the other way round, from a column header clicked again
 export type Folder = { id: string; name: string; at?: number };
@@ -227,6 +228,7 @@ export function likedAs(t: Track, liked = useLibrary.getState().liked) {
 export const toggleLike = (t: Track) => {
   const mine = likedAs(t);
   if (!mine) void original([t]);
+  void ytLike(recording(t), !mine).catch((e) => console.warn("Couldn't like it on YouTube Music:", e)); // with Likes Both Ways on
   touch(libraryKey("liked"));
   change(mine ? "Removed from Liked Songs" : "Added to Liked Songs", t, (s) => ({ liked: mine ? s.liked.filter((x) => x !== mine) : [entry(t), ...s.liked] }), true, mine ? undefined : { name: "playlist", id: "liked" });
 };
@@ -343,21 +345,33 @@ export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string
 // Stop mid-import takes all of it back. Whatever is new in the library between its start and end is its.
 // ponytail: a like you make by hand while an import runs counts as the import's; tag entries if that bites.
 type Added = { playlists: string[]; liked: string[]; saved: string[]; followed: string[] };
-export type Run = Added & { id: string; from: string; name: string; at: number; songs: number };
+export type Run = Added & { id: string; from: string; name: string; at: number; start?: number; songs: number };
 export const useImports = create<{ runs: Run[] }>()(persist(() => ({ runs: [] as Run[] }), { name: "imports", storage: createJSONStorage(() => idb) }));
 const ids = (l = useLibrary.getState()) => ({ playlists: new Set(l.playlists.map((x) => x.id)), liked: new Set(l.liked.map((x) => x.id)), saved: new Set(l.saved.map((x) => x.id)), followed: new Set(l.followed.map((x) => x.id)) });
 export function begin(from: string) {
-  const was = ids();
+  const was = ids(), start = Date.now();
   const added = (): Added => { const now = ids(); return { playlists: [...now.playlists].filter((x) => !was.playlists.has(x)), liked: [...now.liked].filter((x) => !was.liked.has(x)), saved: [...now.saved].filter((x) => !was.saved.has(x)), followed: [...now.followed].filter((x) => !was.followed.has(x)) }; };
   return {
     done: (name: string) => {
       const a = added(), songs = a.liked.length + useLibrary.getState().playlists.filter((p) => a.playlists.includes(p.id)).reduce((n, p) => n + p.tracks.length, 0);
-      if (Object.values(a).some((x) => x.length)) useImports.setState((s) => ({ runs: [{ id: crypto.randomUUID(), from, name, at: Date.now(), songs, ...a }, ...s.runs].slice(0, 30) }));
+      if (Object.values(a).some((x) => x.length)) useImports.setState((s) => ({ runs: [{ id: crypto.randomUUID(), from, name, at: Date.now(), start, songs, ...a }, ...s.runs].slice(0, 30) }));
     },
     back: () => takeBack(added()),
   };
 }
 const takeBack = (a: Added) => lib((s) => ({ playlists: s.playlists.filter((x) => !a.playlists.includes(x.id)), liked: s.liked.filter((x) => !a.liked.includes(x.id)), saved: s.saved.filter((x) => !a.saved.includes(x.id)), followed: s.followed.filter((x) => !a.followed.includes(x.id)), pinned: s.pinned.filter((k) => !a.playlists.some((id) => k === libraryKey("playlist", id))) }));
+// Everything a service's imports brought (Disconnect → Remove Music): each run taken back, and its tagged playlists.
+// Liked songs swapped from videos since (import.ts swapVideos) have new ids, so a like made during a run goes too.
+// ponytail: runs from before swapVideos kept their ids have no start, so the 5 minutes before the run ended stand in.
+export function dropImports(from: string) {
+  const rs = useImports.getState().runs.filter((r) => r.from === from), was = useLibrary.getState();
+  const during = (t: Track) => !t.file && rs.some((r) => t.at! >= (r.start ?? r.at - 300_000) && t.at! <= r.at);
+  rs.forEach(takeBack), lib((s) => ({ playlists: s.playlists.filter((p) => p.from !== from), liked: s.liked.filter((t) => !during(t)) }));
+  useImports.setState((s) => ({ runs: s.runs.filter((r) => r.from !== from) }));
+  const now = useLibrary.getState(), gone = (a: { id: string }[], b: { id: string }[]) => a.filter((x) => !b.some((y) => y.id === x.id)).length;
+  const what = [plural(gone(was.liked, now.liked), "liked song"), plural(gone(was.playlists, now.playlists), "playlist"), plural(gone(was.saved, now.saved), "album"), plural(gone(was.followed, now.followed), "artist")].filter((x) => !x.startsWith("0 "));
+  notify({ text: `Removed ${from}`, detail: what.join(", ") || `Nothing from ${from} was left` });
+}
 export const undoRun = (r: Run) => (takeBack(r), useImports.setState((s) => ({ runs: s.runs.filter((x) => x.id !== r.id) })), notify({ text: "Import Undone", detail: r.name }));
 
 // Public: anyone with its link can see it and play it (account.ts playlistLink).
@@ -810,6 +824,10 @@ async function load(index: number, start = 0, fade = 0) {
   const me = ++latest;
   void original([track]);
   void checkNames(track.artists.map((a) => a.name));
+  // A music video, wherever it was queued from, takes its song's name, artists, album and cover (the swap in import.ts only
+  // reaches your library), so lyrics are found. It keeps its own id and sound, so nothing reloads, and no album
+  // link, so the next launch's swap still makes it the song itself.
+  if (!track.albumId && !track.file && /^[\w-]{11}$/.test(track.id)) void asSongs([track]).then(([s]) => s.id !== track.id && patch(track.id, shownAs(track, s)));
   // Skipping forward uses up the tracks you queued; going back leaves them to the old order. ponytail: added resets.
   // With Remove Queued Songs Once Played on, moving on from a song you queued takes it out, as in Spotify.
   set((s) => {
@@ -843,6 +861,8 @@ async function load(index: number, start = 0, fade = 0) {
     else {
       const data = await fetchCached(track);
       if (me !== latest) return;
+      // Playing at all means it's there: a long mix still loading the rest loses its Unavailable at once.
+      audio.addEventListener("playing", () => me === latest && missing(track, false), { once: true });
       loudness.set(audio, data.loudness), level(audio);
       await playAudio(audio, data, start, true, recording(track));
     }
@@ -858,6 +878,10 @@ async function load(index: number, start = 0, fade = 0) {
     // Say so where it can't be missed, and move on to the next song, never wrapping round, so a queue of
     // songs that won't play can't loop forever.
     const after = nextIndex(index, false), by = track.artists.map((a) => a.name).join(", ");
+    // YouTube wants you signed in for it (age-restricted, or it thinks you're a bot): with Ask to Sign In on, it stops
+    // here and asks, rather than counting the song as missing and moving on.
+    if (navigator.onLine && !useYtMusic.getState().auth && useYtPrefs.getState().ask && /sign in/i.test(String(e instanceof Error ? e.message : e)))
+      return notify({ warn: true, sticky: true, text: `“${track.title}” needs YouTube Music`, detail: "Connect your account to play it", action: { label: "Connect…", run: () => set({ toast: undefined, dialog: { kind: "youtube" } }) } });
     if (navigator.onLine) missing(track, true);
     if (after < get().queue.length && navigator.onLine) return pass([track, ...get().queue.slice(index + 1, after).filter(gone)]), void load(after);
     notify({ warn: true, text: navigator.onLine ? `Couldn’t find “${track.title}”` : "You’re offline", detail: after < get().queue.length ? `Skipped · ${by}` : by, action: { label: "Try Again", run: () => (set({ toast: undefined }), void load(index)) } });
@@ -985,6 +1009,7 @@ on("timeupdate", () => {
   if (!logged && heard >= Math.min(30, (audio.duration || 31) - 1)) {
     logged = true;
     logPlay(t);
+    if (!usePrivate.getState().on && !t.file) void ytPlayed(recording(t)).catch((e) => console.warn("Couldn't send the play to YouTube:", e));
   }
   const dur = audio.duration || 0;
   if (!scrobbled && dur > 30 && heard >= Math.min(dur / 2, 240)) {
@@ -1004,8 +1029,11 @@ usePrivate.subscribe((s) => s.on && clearDiscordRpc());
 function glide(el: HTMLAudioElement, to: number, done?: () => void) {
   clearInterval(dip);
   const from = fades.get(el) ?? 1, t0 = performance.now();
+  let last = t0;
   dip = setInterval(() => {
-    const x = Math.min(1, (performance.now() - t0) / 300);
+    // Timers running late (macOS slowing a background app) would step the fade a second at a time: it ends at once instead.
+    const now = performance.now(), x = now - last > 100 ? 1 : Math.min(1, (now - t0) / 300);
+    last = now;
     fades.set(el, from + (to - from) * x), level(el);
     if (x === 1) clearInterval(dip), done?.();
   }, 16);
@@ -1162,7 +1190,7 @@ export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]; 
 export type LibrarySort = "recents" | "added" | "name" | "creator";
 // trackCols: how song lists share their width between Title, Album and Date Added (views.tsx TrackList).
 export const TRACK_COLS: [number, number, number] = [5, 3, 2];
-export type LibraryFilter = "playlists" | "albums" | "artists" | "genres" | "songs" | "downloaded";
+export type LibraryFilter = "playlists" | "albums" | "artists" | "genres" | "songs" | "downloaded" | "youtube";
 type Settings = {
   theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib" | "blocks", string[]>>; queue: boolean; queueWidth: number; coverWidth?: number;
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;

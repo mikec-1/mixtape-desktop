@@ -1,7 +1,10 @@
-import { Innertube, Misc, Parser, Platform, YTMusic, YTNodes } from "youtubei.js/web";
+import { Innertube, Misc, Parser, Platform, Player, YTMusic, YTNodes } from "youtubei.js/web";
 import { fetch, inApp, itunes, web, webHeaders } from "./http";
 import { create } from "zustand";
 import { emitTo, listen } from "@tauri-apps/api/event";
+import { SabrStream } from "googlevideo/sabr-stream";
+import { base64ToU8, buildSabrFormat, EnabledTrackTypes } from "googlevideo/utils";
+import { VideoPlaybackAbrRequest } from "googlevideo/protos";
 
 // youtubei.js needs a JS evaluator to decipher stream URLs; the webview is one.
 Platform.shim.eval = (data) => new Function(data.output)();
@@ -305,12 +308,14 @@ export const lastHome: Shelf[] | undefined = JSON.parse(localStorage.home ?? "nu
 
 async function loadHome(): Promise<Shelf[]> {
   const music = (await yt).music;
-  const [feed, explore] = await Promise.all([
+  const [feed, explore, mine] = await Promise.all([
     music.getHomeFeed().then(async (f) => [f, f.has_continuation ? await f.getContinuation().catch(() => undefined) : undefined]),
     music.getExplore(),
+    ytOn("personal") ? myHome().catch((e) => (console.warn("Your own Home didn't load:", String(e)), [])) : [],
   ]);
-  const sections = [...feed.flatMap((f) => f?.sections ?? []), ...(explore.sections ?? [])];
-  return sections.flatMap((s) => {
+  // Connected: your own Home's shelves come first, then Explore's (everyone's home shelves only if yours had none).
+  const sections = [...(mine.length ? [] : feed.flatMap((f) => f?.sections ?? [])), ...(explore.sections ?? [])];
+  return [...mine, ...sections.flatMap((s) => {
     if (!s.is(YTNodes.MusicCarouselShelf)) return [];
     const shelf = {
       title: s.header?.title?.text ?? "",
@@ -319,6 +324,19 @@ async function loadHome(): Promise<Shelf[]> {
       albums: toAlbums(s.contents.filterType(YTNodes.MusicTwoRowItem).filter((i) => i.item_type === "album" || i.item_type === "playlist")),
     };
     return shelf.tracks.length || shelf.albums.length ? [shelf] : [];
+  })];
+}
+// Your own Home, as the TV app's Music page shows it ("Recommended", "Artist mixes for you"): shelves of tiles, songs and
+// playlists. The TV app has no FEmusic_home.
+async function myHome(): Promise<Shelf[]> {
+  return dig(await tv({ browseId: "FEtopics_music" }), "shelfRenderer").flatMap((s) => {
+    const tiles = dig(s, "tileRenderer");
+    const shelf = {
+      title: said(dig(s, "avatarLockupRenderer")[0]?.title) || said(s.title),
+      tracks: tiles.filter((t) => t.contentType === "TILE_CONTENT_TYPE_VIDEO" && t.contentId && said(t.metadata?.tileMetadataRenderer?.title)).map(tileTrack),
+      albums: tiles.filter((t) => /PLAYLIST|ALBUM/.test(t.contentType)).flatMap((t): Album[] => { const id = t.onSelectCommand?.browseEndpoint?.browseId; return id ? [{ id, title: said(t.metadata?.tileMetadataRenderer?.title), by: said(dig(t.metadata, "lineItemRenderer")[0]?.text) || undefined, thumb: t.header?.tileHeaderRenderer?.thumbnail?.thumbnails?.at(-1)?.url }] : []; }),
+    };
+    return shelf.title && (shelf.tracks.length || shelf.albums.length) ? [shelf] : [];
   });
 }
 
@@ -345,14 +363,21 @@ const released = async (ts: Track[]) => {
 };
 // A music video's song, as YT Music has it on its album: "LEA - Was denkst du wer du bist (Official Video)" is LEA's
 // "Was denkst du wer du bist". The title's "Artist - " goes into the search, and the match is that title by the channel
-// or one of those artists. A song already on an album, or a video with no song, stays as it is.
+// or one of those artists, or an artist a channel is named after ("KSI The Musical" is KSI), the same title exactly
+// first ("Little Boy" over a compilation's "Little Boy (W2S DissTrack)"). A song already on an album, or a video with no song, stays as it is.
 const asSong = new Map<string, Promise<Track>>();
+// The song each video turned out to be, so every list and the player show it the same: its name, artists, album
+// and cover, on the video's own id and sound.
+export const useSwaps = create<Record<string, Track>>(() => ({}));
+export const shownAs = (t: Track, s?: Track): Track => (s ? { ...t, title: s.title, artists: s.artists, album: s.album, thumb: s.thumb, explicit: s.explicit } : t);
 export function songOf(t: Track): Promise<Track> {
   if (t.albumId || t.file) return Promise.resolve(t);
   if (!asSong.has(t.id)) {
     const [who, name] = / [-–] /.test(t.title) ? t.title.split(/ [-–] (.*)/s) : [t.artists[0]?.name ?? "", t.title];
     const by = [...who.split(SEP), ...t.artists.map((a) => a.name)].map((a) => bare(channel(a))).filter(Boolean);
-    asSong.set(t.id, searchKind(`${who} ${bare(name)}`, "song").then((ys) => ys.find((y) => y.albumId && bare(y.title) === bare(name) && y.artists.some((a) => by.includes(bare(a.name)))) ?? t, () => t));
+    const look = (q: string) => searchKind(q, "song").then((ys) => { const hits = ys.filter((y) => y.albumId && bare(y.title) === bare(name) && y.artists.some((a) => by.some((b) => b === bare(a.name) || b.startsWith(`${bare(a.name)} `)))); return hits.find((y) => y.title.toLowerCase() === name.trim().toLowerCase()) ?? hits[0]; }, () => undefined);
+    // Without its brackets first, then with its round ones, since a feature can be what finds it ("Keep Up [Clean] (feat. JME)").
+    asSong.set(t.id, look(`${who} ${bare(name)}`).then((y) => y ?? look(`${who} ${name.replace(/\s*\[[^\]]*\]/g, "")}`)).then((y) => (y && useSwaps.setState({ [t.id]: y }), y ?? t)));
   }
   return asSong.get(t.id)!;
 }
@@ -545,17 +570,19 @@ export async function collection(id: string, as: PromiseLike<Innertube> = yt): P
 // Re-run scripts/yt-check.mjs when YouTube changes something.
 let requests = 0;
 
-async function poToken(videoId: string): Promise<string> {
+const poToken = async (videoId: string) => (await mint("po-mint", { videoId })).token;
+type Minted = { token: string; expires: number };
+async function mint(event: string, payload: object): Promise<Minted> {
   const reply = `po-token-${++requests}`;
-  let done!: (r: { token?: string; error?: string }) => void;
-  const result = new Promise<{ token?: string; error?: string }>((r) => (done = r));
-  const unlisten = await listen<{ token?: string; error?: string }>(reply, (e) => done(e.payload));
+  let done!: (r: Partial<Minted> & { error?: string }) => void;
+  const result = new Promise<Partial<Minted> & { error?: string }>((r) => (done = r));
+  const unlisten = await listen<Partial<Minted> & { error?: string }>(reply, (e) => done(e.payload));
   try {
     // The hidden window may still be loading right after launch; resend until it answers.
     for (let i = 0; i < 15; i++) {
-      await emitTo("potoken", "po-mint", { videoId, reply });
+      await emitTo("potoken", event, { ...payload, reply });
       const r = await Promise.race([result, new Promise<undefined>((ok) => setTimeout(ok, 2000))]);
-      if (r?.token) return r.token;
+      if (r?.token) return r as Minted;
       if (r) throw new Error(`PO token: ${r.error}`);
     }
     throw new Error("PO token window not responding");
@@ -566,9 +593,15 @@ async function poToken(videoId: string): Promise<string> {
 
 // high: the best stream this WebView can play (Opus ~160 kbps where WebM works, else AAC 128); low: AAC ~48 kbps.
 export type Quality = "high" | "low";
+// ponytail: starts refused, since signed-in TV streams still 403 and trying one cost every launch ~5 s; set false to try again.
+let refused = true;
 async function stream(id: string, quality: Quality) {
+  // One refusal and the rest of this launch plays anonymously straight away, so no song waits on a stream that won't come.
+  if (ytOn("play") && !refused) try { return await myStream(id, quality); } catch (e) { refused = true; if (import.meta.env.DEV) console.warn(`Signed-in stream failed, playing anonymously from now on: ${e}`); }
   const y = await yt;
   const [info, pot] = await Promise.all([y.getBasicInfo(id, { client: "YTMUSIC" }), poToken(id)]);
+  // YouTube's own reason ("Sign in to confirm your age"), which store.ts load turns into a sign-in ask.
+  if (info.playability_status?.status && info.playability_status.status !== "OK") throw new Error(info.playability_status.reason || `YouTube says ${info.playability_status.status}`);
   const best = quality === "high" ? info.chooseFormat({ type: "audio", quality: "best", format: "any" }) : undefined;
   const format = best && MediaSource.isTypeSupported(best.mime_type) ? best : info.chooseFormat({ type: "audio", quality: quality === "high" ? "best" : "bestefficiency", format: "mp4" });
   if (!format.content_length) throw new Error("Unknown stream size");
@@ -584,14 +617,19 @@ const CHUNK = 1 << 20; // googlevideo 403s ranges much bigger than ~1 MB
 // Fire all 1 MB range requests in parallel; playback starts as soon as the first one lands.
 export async function fetchAudio(id: string, quality: Quality = "high") {
   if (!inApp) return webAudio(id);
-  const { url, mime, size, duration, loudness } = await stream(id, quality);
+  const s = await stream(id, quality);
+  if ("chunks" in s) return s;
+  const { url, mime, size, duration, loudness } = s;
   const chunks: Promise<ArrayBuffer>[] = [];
   for (let start = 0; start < size; start += CHUNK) {
     const range = `bytes=${start}-${Math.min(start + CHUNK, size) - 1}`;
-    const chunk = ytFetch(url, { headers: { range } }).then((r) => {
+    // A long song is dozens of requests at once and googlevideo drops the odd one, so each gets three tries
+    // before the song counts as unavailable (it was playing its start and then stopping).
+    const get = (n: number): Promise<ArrayBuffer> => ytFetch(url, { headers: { range } }).then((r) => {
       if (!r.ok) throw new Error(`Stream request failed: ${r.status}`);
       return r.arrayBuffer();
-    });
+    }).catch((e) => (n ? new Promise((ok) => setTimeout(ok, 500)).then(() => get(n - 1)) : Promise.reject(e)));
+    const chunk = get(2);
     chunk.catch(() => {}); // surfaced when awaited in playAudio; silences abandoned tracks
     chunks.push(chunk);
   }
@@ -605,24 +643,41 @@ export const stripVersion = (t: string) => t.replace(VERSION, " ").replace(/\s*[
 // Song radio: YT Music's automix "watch next" for a track (the seed itself comes first). Only songs as released:
 // no fan uploads (no album: "Artik & Asti - Она не я 3Dwawe" by whoever posted it) and no edits or remixes.
 // ponytail: also drops official music videos, the songs themselves still come.
+// A video with no released songs around it (a small channel's upload) gets the radio of the song YouTube heard in it,
+// or failing that its mix as it is, videos and all.
 export async function radio(id: string): Promise<Track[]> {
+  if (ytOn("personal")) { const mine = await myRadio(id).catch((e) => (console.warn("Your own radio didn't load:", String(e)), [])); if (mine.length > 1) return mine; }
   const panel = await (await yt).music.getUpNext(id, true);
-  return panel.contents
-    .map((v) => (v.is(YTNodes.PlaylistPanelVideoWrapper) ? v.primary : v))
-    .flatMap((v) =>
-      v?.is(YTNodes.PlaylistPanelVideo) && (v.video_id === id || (v.album && stripVersion(v.title.toString()) === v.title.toString().replace(/\s+/g, " ").trim()))
-        ? [featured({
-            id: v.video_id,
-            title: v.title.toString(),
-            artists: withUnlinked(v.artists?.map((a) => ({ name: a.name, id: a.channel_id })) ?? [], artistLine(v.author)),
-            album: v.album?.name,
-            albumId: v.album?.id,
-            thumb: v.thumbnail[0]?.url,
-            duration: v.duration.text,
-            ...explicit(v.badges),
-          })]
-        : [],
-    );
+  const all = panel.contents.map((v) => (v.is(YTNodes.PlaylistPanelVideoWrapper) ? v.primary : v)).filter((v): v is YTNodes.PlaylistPanelVideo => !!v?.is(YTNodes.PlaylistPanelVideo));
+  const songs = all.filter((v) => v.video_id === id || (v.album && stripVersion(v.title.toString()) === v.title.toString().replace(/\s+/g, " ").trim()));
+  if (songs.length <= 1) { const h = await heardIn(id).catch(() => undefined); if (h?.id && h.id !== id) return [...songs.map(track), ...(await radio(h.id))]; }
+  return (songs.length > 1 ? songs : all).map(track);
+}
+// Connected: the radio YouTube makes for you, from your account's automix, songs and videos as it gives them.
+async function myRadio(id: string): Promise<Track[]> {
+  const j = await tv({ videoId: id, playlistId: `RDAMVM${id}` }, "next"), vs = dig(j, "playlistPanelVideoRenderer");
+  // The TV app answers with its "Up next" shelf of tiles rather than a queue panel.
+  if (!vs.length) return dig(j, "tileRenderer").filter((t) => t.contentType === "TILE_CONTENT_TYPE_VIDEO" && t.contentId && said(t.metadata?.tileMetadataRenderer?.title)).map(tileTrack);
+  return vs.filter((v) => v.videoId && said(v.title)).map((v) => ({ id: v.videoId, title: visible(said(v.title)) ? said(v.title) : untitled(v.videoId), artists: credits(said(v.shortBylineText)).map((name) => ({ name })), thumb: v.thumbnail?.thumbnails?.at(-1)?.url, duration: said(v.lengthText) || undefined }));
+}
+const track = (v: YTNodes.PlaylistPanelVideo) => featured({
+      id: v.video_id,
+      title: visible(v.title.toString()) ? v.title.toString() : untitled(v.video_id),
+      artists: withUnlinked(v.artists?.map((a) => ({ name: a.name, id: a.channel_id })) ?? [], artistLine(v.author)),
+      album: v.album?.name,
+      albumId: v.album?.id,
+      thumb: v.thumbnail[0]?.url,
+      duration: v.duration.text,
+      ...explicit(v.badges),
+    });
+// The song YouTube heard in a video (its Music card, Shazam-style): what to call one whose title is invisible,
+// and what its radio starts from when the video has no released songs around it.
+export const heardIn = (id: string) => aboutVideo(id).then((a) => a.heard);
+// A video's page: the song heard in it, who uploaded it, when ("Aug 5, 2026") and its description.
+export async function aboutVideo(id: string) {
+  const data = (await (await yt).actions.execute("/next", { videoId: id, parse: false })).data, c = dig(data, "videoAttributeViewModel")[0], by = said(dig(data, "videoOwnerRenderer")[0]?.title);
+  const heard = c?.title ? { title: String(c.title), artist: String(c.subtitle ?? ""), id: dig(c, "videoId")[0] as string | undefined, by } : undefined;
+  return { heard, by, title: said(dig(data, "videoPrimaryInfoRenderer")[0]?.title), date: said(dig(data, "dateText")[0]), about: String(dig(data, "attributedDescription")[0]?.content ?? "") };
 }
 
 // What a song's own entry on YT Music says, for one that came without it (store.ts fill): its album and
@@ -781,6 +836,13 @@ async function render(from: Promise<AudioBuffer>, eq: number[]) {
   return new Blob([out], { type: "audio/wav" });
 }
 
+const settle = (sb: SourceBuffer) => new Promise<void>((resolve, reject) => {
+  const onEnd = () => { cleanup(); resolve(); };
+  const onErr = () => { cleanup(); reject(new Error("SourceBuffer decode error")); };
+  const cleanup = () => { sb.removeEventListener("updateend", onEnd); sb.removeEventListener("error", onErr); };
+  sb.addEventListener("updateend", onEnd, { once: true });
+  sb.addEventListener("error", onErr, { once: true });
+});
 export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duration, url }: Awaited<ReturnType<typeof fetchAudio>> & { url?: string }, start = 0, autoplay = true, key?: string, whole?: Awaited<ReturnType<typeof wav>>) {
   URL.revokeObjectURL(audio.src); // each player's own last one
   decoded.delete(audio);
@@ -807,17 +869,19 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
   for (const [i, chunk] of chunks.entries()) {
     const data = await chunk;
     if (ms.readyState !== "open") return; // another track took over the player
-    sb.appendBuffer(data);
-    await new Promise<void>((resolve, reject) => {
-      const onEnd = () => { cleanup(); resolve(); };
-      const onErr = () => { cleanup(); reject(new Error("SourceBuffer decode error")); };
-      const cleanup = () => {
-        sb.removeEventListener("updateend", onEnd);
-        sb.removeEventListener("error", onErr);
-      };
-      sb.addEventListener("updateend", onEnd, { once: true });
-      sb.addEventListener("error", onErr, { once: true });
-    });
+    // WebKit holds ~12 minutes of a song at once: a longer one (a 22-minute mix) fills it, so what played over
+    // half a minute ago makes room and the rest goes in as the song gets there.
+    // ponytail: seeking back into the cleared part stalls; re-append from chunks if long mixes get used a lot.
+    for (;;) {
+      try { sb.appendBuffer(data); break; } catch (e) {
+        if ((e as DOMException).name !== "QuotaExceededError") throw e;
+        await new Promise((r) => setTimeout(r, 2000));
+        if (ms.readyState !== "open") return;
+        const upTo = audio.currentTime - 30;
+        if (sb.buffered.length && upTo > sb.buffered.start(0)) sb.remove(0, upTo), await settle(sb);
+      }
+    }
+    await settle(sb);
     if (i === 0 && !autoplay) {
       audio.currentTime = start; // buffered to start where the sound does
       continue;
@@ -831,13 +895,12 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
 }
 if (import.meta.env.DEV) { playsOf.set("a", 5e5).set("b", 3e8).set("c", 9e9); console.assert(ranked("friends", [{ id: "a", title: "Friends", artists: [] }, { id: "c", title: "Hello", artists: [] }, { id: "b", title: "FRIENDS", artists: [{ name: "X" }] }]).map((t) => t.id).join() === "b,a,c", "ranked"); ["a", "b", "c"].forEach((k) => playsOf.delete(k)); }
 
-// Signed in to YouTube Music (Settings → Library → Import from YouTube Music). With Mixtape's Google client
-// (VITE_YT_CLIENT_ID and VITE_YT_CLIENT_SECRET) it's Google's TV sign-in: a code you enter at google.com/device in your
-// own browser, so passkeys and saved accounts work. Without one it's the sign-in window's Cookie header (ytmusic.rs).
-// Either stays on this computer, never on Mixtape's server; Disconnect forgets it.
+// Signed in to YouTube Music (Settings → Library → Import from YouTube Music) as YouTube's own TV app: a code you
+// enter at google.com/device in your own browser, so passkeys and saved accounts work, and Google shows its own
+// "YouTube on TV" rather than an unverified-app warning. (An older sign-in window's Cookie header still reads, ytmusic.rs.)
+// It stays on this computer; Disconnect forgets it. In a browser the TV sign-in only passes through Mixtape's
+// web function on its way to YouTube (http.ts), never kept there.
 type Auth = { token: string; refresh: string; until: number };
-export const ytClient = import.meta.env.VITE_YT_CLIENT_ID as string | undefined;
-const ytSecret = import.meta.env.VITE_YT_CLIENT_SECRET as string | undefined;
 export const useYtMusic = create<{ cookie?: string; auth?: Auth }>(() => ({ cookie: localStorage.ytCookie || undefined, auth: localStorage.ytAuth ? JSON.parse(localStorage.ytAuth) : undefined }));
 let mine: Promise<Innertube> | undefined;
 useYtMusic.subscribe((s, was) => {
@@ -845,35 +908,47 @@ useYtMusic.subscribe((s, was) => {
   s.cookie ? (localStorage.ytCookie = s.cookie) : delete localStorage.ytCookie;
   s.auth ? (localStorage.ytAuth = JSON.stringify(s.auth)) : delete localStorage.ytAuth;
 });
-const google = (path: string, body: Record<string, string>) => fetch(`https://oauth2.googleapis.com/${path}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: String(new URLSearchParams({ client_id: ytClient!, ...body })) }).then((r) => r.json());
+// The TV app's client, read off YouTube's TV page as youtubei.js does (its OAuth2.getClientID), once per launch.
+// ponytail: the same two patterns as youtubei.js; when sign-in breaks, compare them with its newest Constants.OAUTH.
+let tvClient: Promise<{ client_id: string; client_secret: string }> | undefined;
+const client = () => (tvClient ??= (async () => {
+  const page = await (await fetch("https://www.youtube.com/tv", { headers: { "user-agent": "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version" } })).text();
+  const src = page.match(/<script\s+id="base-js"\s+src="([^"]+)"/)?.[1];
+  const id = src && (await (await fetch(new URL(src, "https://www.youtube.com"))).text()).match(/clientId:"(?<client_id>[^"]+)",[^"]*?:"(?<client_secret>[^"]+)"/)?.groups;
+  if (!id) throw new Error("YouTube's sign-in didn't load. Try again in a moment");
+  return id as { client_id: string; client_secret: string };
+})().catch((e) => ((tvClient = undefined), Promise.reject(e))));
+const google = async (path: string, body: Record<string, string>) => fetch(`https://www.youtube.com/o/oauth2/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(await client()), ...body }) }).then((r) => r.json());
 const signedIn = (r: { access_token?: string; refresh_token?: string; expires_in?: number }, refresh = r.refresh_token): Auth | undefined => (r.access_token && refresh ? { token: r.access_token, refresh, until: Date.now() + (r.expires_in ?? 3600) * 1000 } : undefined);
-// Google's TV sign-in: show() gets the code and the page to enter it on; resolves once you've approved it in the
-// browser, or with nothing if you said no, it ran out, or stop() turned true.
+// YouTube's TV sign-in: show() gets the code and the page to enter it on; resolves true once you've approved it in the
+// browser, "denied" if you said no, and false if it ran out or stop() turned true.
 export async function ytSignIn(show: (code: string, url: string) => void, stop: () => boolean) {
-  const d = await google("device/code", { scope: "https://www.googleapis.com/auth/youtube" });
+  const d = await google("device/code", { scope: "http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content", device_id: crypto.randomUUID(), device_model: "ytlr::" });
   if (!d.device_code) throw new Error(d.error_description ?? d.error ?? "Google didn't answer");
   show(d.user_code, d.verification_url);
   for (const end = Date.now() + d.expires_in * 1000; Date.now() < end && !stop(); ) {
     await new Promise((r) => setTimeout(r, (d.interval ?? 5) * 1000));
-    const r = await google("token", { client_secret: ytSecret!, device_code: d.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" });
+    const r = await google("token", { code: d.device_code, grant_type: "http://oauth.net/grant_type/device/1.0" });
     const auth = signedIn(r);
     if (auth) return useYtMusic.setState({ auth }), true;
+    if (r.error === "access_denied") return "denied" as const;
     if (r.error !== "authorization_pending" && r.error !== "slow_down") return false;
   }
-  return false;
+  return false; // the code ran out
 }
 // The access token lasts an hour; the refresh token gets another.
 async function bearer(a: Auth) {
   if (Date.now() < a.until - 60_000) return a.token;
-  const auth = signedIn(await google("token", { client_secret: ytSecret!, refresh_token: a.refresh, grant_type: "refresh_token" }), a.refresh);
+  const auth = signedIn(await google("token", { refresh_token: a.refresh, grant_type: "refresh_token" }), a.refresh);
   if (!auth) throw new Error("Sign in to YouTube Music again");
   return useYtMusic.setState({ auth }), auth.token;
 }
 // YouTube takes a TV sign-in's token only from its TV app (every other app answers 400), so a connected
 // library is read off the TV app's pages: tiles, 15 to a page.
 const asMe = fetchAs("https://music.youtube.com");
-async function tv(body: object) {
-  const r = await asMe("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}` }, body: JSON.stringify({ ...body, context: { client: { clientName: "TVHTML5", clientVersion: "7.20260311.12.00", hl: "en" }, user: {} } }) });
+const TV = "7.20260311.12.00";
+async function tv(body: object, path = "browse") {
+  const r = await asMe(`https://music.youtube.com/youtubei/v1/${path}?prettyPrint=false`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}` }, body: JSON.stringify({ ...body, context: { client: { clientName: "TVHTML5", clientVersion: TV, hl: "en" }, user: {} } }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error?.message ?? `YouTube answered ${r.status}`);
   return j;
@@ -881,6 +956,129 @@ async function tv(body: object) {
 // Every value under key k, however deep: the TV pages nest their tiles differently on each page.
 const dig = (o: any, k: string, out: any[] = []): any[] => (o && typeof o === "object" && Object.entries(o).forEach(([kk, v]) => (kk === k && out.push(v), dig(v, k, out))), out);
 const said = (t: any): string => t?.simpleText ?? t?.runs?.map((r: { text: string }) => r.text).join("") ?? "";
+// Who you're signed in as, for Linked Accounts: the name, email, @handle and picture YouTube's account switcher shows.
+// The email is wherever the answer has one (the account's byline or its header), since its place isn't fixed.
+// Asked again each time the page opens, so a changed name or picture shows; undefined until it answers.
+export type YtWho = { name: string; email?: string; handle?: string; photo?: string };
+export async function ytWho(): Promise<YtWho | undefined> {
+  if (!useYtMusic.getState().auth) return;
+  const j = await tv({ accountReadMask: { returnOwner: true } }, "account/accounts_list"), a = dig(j, "accountItem")[0] ?? dig(j, "accountItemRenderer")[0];
+  const email = JSON.stringify(j).match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/)?.[0];
+  if (import.meta.env.DEV && (!a || !email)) console.warn("ytWho: no account or email in", JSON.stringify(j).slice(0, 1500));
+  return a && { name: said(a.accountName), email, handle: said(a.channelHandle) || said(a.accountByline) || undefined, photo: (a.accountPhoto?.thumbnails ?? dig(a, "thumbnails")[0])?.at(-1)?.url };
+}
+// Linked Accounts' YouTube Music switches, each doing something only while you're connected (ask: only while you aren't).
+// Kept here rather than in Settings, since store.ts reads this file.
+export type YtPrefs = { play: boolean; ask: boolean; sync: boolean; plays: boolean; likes: boolean; personal: boolean; separate: boolean };
+export const useYtPrefs = create<YtPrefs>(() => ({ play: true, ask: true, sync: true, plays: true, likes: true, personal: true, separate: false, ...JSON.parse(localStorage.ytPrefs ?? "{}") }));
+useYtPrefs.subscribe((s, was) => { localStorage.ytPrefs = JSON.stringify(s); if (s.personal !== was.personal) homeFeed = undefined; }); // Home asks again next time
+export const ytOn = (k: Exclude<keyof YtPrefs, "ask">) => !!useYtMusic.getState().auth && useYtPrefs.getState()[k];
+// A song played through your own account: YouTube's TV app, the only one that takes its sign-in, plays what it holds
+// back from strangers (age-restricted songs, some countries) and, with Premium, its 256 kbps audio, the best bitrate
+// being picked. It needs no proof-of-origin token. Its play-report link is kept for ytPlayed.
+const tracking = new Map<string, any>();
+// The TV app only answers with its own player's 8-digit signature timestamp (from tv-player-ias-tcl.js), not the
+// web player's; without it every song is "The page needs to be reloaded". Read once a session.
+let tvSts: Promise<number> | undefined, tvId: string | undefined, tvPlayer: Promise<Player> | undefined;
+const TV_UA = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)";
+// The TV pages are fetched as a real TV (their ~24 KB of headers are why HTTP/2 is off in Cargo.toml).
+const asTv = (url: string) => ytFetch(url, { headers: { "user-agent": TV_UA } }).then((r) => r.text());
+const tvStamp = () => (tvSts ??= (async () => {
+  const page = await asTv("https://www.youtube.com/tv"), player = (tvId = /\/s\/player\/(\w+)\//.exec(page)?.[1]);
+  const sts = /signatureTimestamp:(\d+)/.exec(await (await ytFetch(`https://www.youtube.com/s/player/${player}/tv-player-ias-tcl.vflset/tv-player-ias-tcl.js`)).text())?.[1];
+  if (!sts) throw new Error("Couldn't read the TV player's timestamp");
+  return +sts;
+})().catch((e) => ((tvSts = undefined), Promise.reject(e))));
+// What the TV app shows YouTube before it may stream: its version, visitor id and a proof-of-origin token, minted
+// from the TV page's own BotGuard challenge for the TV app's own id (the web token, bound to a song, gets a 403).
+// Kept until the token runs out.
+type TvSession = { version: string; visitor: string; id: string; token: string; expires: number };
+let tvSession: Promise<TvSession> | undefined;
+const tvNow = () => (tvSession = tvSession?.then((s) => (Date.now() < s.expires ? s : Promise.reject())).catch(() => newTvSession()) ?? newTvSession());
+const newTvSession = async () => mint("po-tv", { page: await asTv("https://www.youtube.com/tv"), text: await asTv("https://www.youtube.com/tv_config?action_get_config=true&client=lb4&theme=cl") }) as Promise<TvSession>; // see potoken.js
+const asWww = fetchAs("https://www.youtube.com");
+async function myStream(id: string, quality: Quality) {
+  const y = await yt, s = await tvNow(), cpn = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[b & 63]).join("");
+  // Asked the way the TV app asks, so the stream it hands back takes the TV token.
+  const res = await asWww("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}`, "user-agent": TV_UA, "x-goog-visitor-id": s.visitor, "x-youtube-client-name": "7", "x-youtube-client-version": s.version }, body: JSON.stringify({ videoId: id, cpn, racyCheckOk: true, contentCheckOk: true, context: { client: { clientName: "TVHTML5", clientVersion: s.version, hl: "en", gl: "US", userAgent: TV_UA, visitorData: s.visitor, tvAppInfo: { livingRoomPoTokenId: s.id } }, user: { lockedSafetyMode: false } }, playbackContext: { contentPlaybackContext: { html5Preference: "HTML5_PREF_WANTS", signatureTimestamp: await tvStamp() } } }) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error?.message ?? `YouTube answered ${res.status}`);
+  const r = Parser.parseResponse(j);
+  if (r.playability_status?.status !== "OK") throw new Error(r.playability_status?.reason || `YouTube says ${r.playability_status?.status}`);
+  if (j.playbackTracking) tracking.set(id, j.playbackTracking);
+  const ok = (r.streaming_data?.adaptive_formats ?? []).filter((f) => f.has_audio && !f.has_video && f.content_length && !f.is_drc && (!f.audio_track || f.audio_track.audio_is_default) && (quality === "high" ? MediaSource.isTypeSupported(f.mime_type) : f.mime_type.startsWith("audio/mp4")));
+  const format = ok.sort((a, b) => (quality === "high" ? b.bitrate - a.bitrate : a.bitrate - b.bitrate))[0];
+  if (!format) throw new Error("No stream this player can play");
+  if (import.meta.env.DEV) console.warn(`Signed-in stream ${id}: itag ${format.itag}, ${Math.round(format.bitrate / 1000)} kbps`);
+  const base = { mime: format.mime_type, duration: r.video_details?.duration ?? 0, loudness: format.loudness_db ?? r.player_config?.audio_config.loudness_db ?? 0 };
+  if (format.url || format.signature_cipher || format.cipher) return { url: await format.decipher(y.session.player), size: format.content_length!, ...base };
+  // The link's n check is answered by the TV app's own player, the one its timestamp came from. Only n is taken from
+  // youtubei.js: its decipher also swaps the link's cver for its own TV version, which breaks the link's signature (a 403).
+  const url = new URL(j.streamingData.serverAbrStreamingUrl), solved = new URL(await (tvPlayer ??= Player.create(undefined, ytFetch, undefined, tvId).catch((e) => ((tvPlayer = undefined), Promise.reject(e)))).then((p) => p.decipher(url.toString())));
+  url.searchParams.set("n", solved.searchParams.get("n")!), url.searchParams.set("cpn", cpn), url.searchParams.set("alr", "yes");
+  return { chunks: await sabr(id, j, url.toString(), s, r.streaming_data!.adaptive_formats, format.itag, format.content_length!), ...base };
+}
+// The TV app gets its songs only over SABR: one stream YouTube's own player asks for piece by piece, which googlevideo speaks.
+// It's cut into the same 1 MB pieces the anonymous path fetches, so playAudio takes both alike.
+// Each piece is asked for as the TV app, with its device details in the request, from music.youtube.com like a page would.
+const tvFetch: typeof fetch = (input, init = {}) => {
+  let body: BodyInit | null | undefined = init.body;
+  if (body instanceof Uint8Array) {
+    const q = VideoPlaybackAbrRequest.decode(body);
+    q.streamerContext = { sabrContexts: [], unsentSabrContexts: [], ...q.streamerContext, clientInfo: { ...q.streamerContext?.clientInfo, hl: "en_US", deviceMake: "Unknown", deviceModel: "Unknown", osName: "Unknown_0" } };
+    body = VideoPlaybackAbrRequest.encode(q).finish() as BodyInit;
+  }
+  return fetch(input, { ...init, body, headers: { ...Object.fromEntries(new Headers(init.headers)), "user-agent": TV_UA, origin: "https://music.youtube.com", referer: "https://music.youtube.com/" } });
+};
+async function sabr(id: string, j: any, url: string, tvs: TvSession, formats: Misc.Format[], itag: number, size: number) {
+  const pot = base64ToU8(tvs.token);
+  const s = new SabrStream({ videoId: id, fetchFunction: tvFetch, serverAbrStreamingUrl: url, videoPlaybackUstreamerConfig: j.playerConfig?.mediaCommonConfig?.mediaUstreamerRequestConfig?.videoPlaybackUstreamerConfig, clientInfo: { clientName: 7, clientVersion: tvs.version }, poToken: tvs.token, callbacks: { onMintPoToken: async () => pot }, formats: formats.map((f) => buildSabrFormat(f as any)) });
+  const { audioStream } = s.start({ audioFormat: (fs) => fs.find((f) => f.itag === itag), enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY, isPostLiveDvr: false, maxRetries: 1, stallDetectionMs: 8000 });
+  const n = Math.max(1, Math.ceil(size / CHUNK)), ends: ((b: ArrayBuffer) => void)[] = [], fails: ((e: unknown) => void)[] = [];
+  const chunks = Array.from({ length: n }, (_, i) => new Promise<ArrayBuffer>((ok, no) => ((ends[i] = ok), (fails[i] = no))));
+  chunks.forEach((c) => c.catch(() => {}));
+  void (async () => {
+    const reader = audioStream.getReader();
+    let buf = new Uint8Array(0), i = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const next = new Uint8Array(buf.length + value.byteLength);
+        next.set(buf), next.set(new Uint8Array(value.buffer, value.byteOffset, value.byteLength), buf.length), (buf = next);
+        while (i < n - 1 && buf.length >= CHUNK) ends[i++](buf.slice(0, CHUNK).buffer), (buf = buf.slice(CHUNK));
+      }
+      ends[i++](buf.slice().buffer);
+      while (i < n) ends[i++](new ArrayBuffer(0)); // ponytail: SABR came out short of the file's size; empty pieces close it out
+    } catch (e) { while (i < n) fails[i++](e); }
+  })();
+  await chunks[0]; // a stream YouTube refuses falls back to playing anonymously, rather than failing the song
+  if (import.meta.env.DEV) console.warn(`Signed-in stream ${id} plays over SABR`);
+  return chunks;
+}
+// A play of 30 seconds or more lands in your YouTube history, as the TV app reports one.
+export async function ytPlayed(id: string) {
+  if (!ytOn("plays") || !/^[\w-]{11}$/.test(id)) return;
+  const t = tracking.get(id) ?? (await tv({ videoId: id, playbackContext: { contentPlaybackContext: { signatureTimestamp: await tvStamp() } } }, "player")).playbackTracking;
+  if (!t?.videostatsPlaybackUrl?.baseUrl) throw new Error("YouTube gave no play-report link");
+  // A real player says it started (playback) and then how far it got (watchtime), both under one random playback id.
+  // They name YouTube Music's web player, so the play shows in YouTube Music's history and not only in YouTube's.
+  const cpn = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"[b & 63]).join("");
+  const send = async (url: string | undefined, extra: Record<string, string>) => {
+    if (!url) return;
+    const u = new URL(url);
+    for (const [k, v] of Object.entries({ ver: "2", c: "WEB_REMIX", cver: "1.20260311.01.00", cpn, ...extra })) u.searchParams.set(k, v);
+    const r = await asMe(u.toString(), { headers: { authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}` } });
+    if (!r.ok) throw new Error(`YouTube answered ${r.status}`);
+    if (import.meta.env.DEV) console.warn(`Play sent to YouTube: ${id}, ${r.status}, ${u.pathname}, c=${u.searchParams.get("c")}`);
+  };
+  await send(t.videostatsPlaybackUrl.baseUrl, {});
+  await send(t.videostatsWatchtimeUrl?.baseUrl, { st: "0", et: "30", cmt: "30", el: "detailpage" });
+}
+// A like or unlike in Mixtape, on YouTube Music too.
+export async function ytLike(id: string, on: boolean) {
+  if (ytOn("likes") && /^[\w-]{11}$/.test(id)) await tv({ target: { videoId: id } }, on ? "like/like" : "like/removelike");
+}
 // A page's tiles and the pages after it (500 at most), with the page's title.
 async function tvTiles(browseId: string) {
   let j = await tv({ browseId });
@@ -893,10 +1091,16 @@ async function tvTiles(browseId: string) {
   }
   return { title, tiles };
 }
-// A song tile: its title, the channel or artist on the first line, and the length on the picture.
+// A song tile: its title, the channel or artist on the first line, and the length on the picture. A title only in
+// invisible characters is "Untitled"; a tile with no title at all is a deleted or private video, left out.
+export const visible = (s: string) => s.replace(/[\s\u200b-\u200f\u2060-\u2064\u3164\ufeff]/g, "") !== "";
+// Names for those videos, found by import.ts swapVideos or given in Edit Song Info, kept so a list fetched again shows them too.
+export const names: Record<string, string> = JSON.parse(localStorage.getItem("names") ?? "{}");
+export const nameVideo = (id: string, title: string) => ((names[id] = title), localStorage.setItem("names", JSON.stringify(names)));
+const untitled = (id: string) => names[id] ?? "Untitled";
 const tileTrack = (t: any): Track => {
-  const m = t.metadata?.tileMetadataRenderer, by = said(m?.lines?.[0]?.lineRenderer?.items?.[0]?.lineItemRenderer?.text);
-  return { id: t.contentId, title: said(m?.title), artists: credits(by).map((name) => ({ name })), thumb: t.header?.tileHeaderRenderer?.thumbnail?.thumbnails?.at(-1)?.url, duration: said(dig(t, "thumbnailOverlayTimeStatusRenderer")[0]?.text) || undefined };
+  const m = t.metadata?.tileMetadataRenderer, by = said(m?.lines?.[0]?.lineRenderer?.items?.[0]?.lineItemRenderer?.text), title = said(m?.title);
+  return { id: t.contentId, title: visible(title) ? title : untitled(t.contentId), artists: credits(by).map((name) => ({ name })), thumb: t.header?.tileHeaderRenderer?.thumbnail?.thumbnails?.at(-1)?.url, duration: said(dig(t, "thumbnailOverlayTimeStatusRenderer")[0]?.text) || undefined };
 };
 // No player: it only reads your library, and YouTube answers the player page 400 from music.youtube.com.
 const me = () => (mine ??= Innertube.create({ fetch: fetchAs("https://www.youtube.com"), cookie: useYtMusic.getState().cookie, retrieve_player: false }));
@@ -904,19 +1108,31 @@ const myPage = async (browseId: string) => { const it = await me(); return new Y
 export async function myCollection(id: string): Promise<Collection> {
   if (!useYtMusic.getState().auth) return collection(id, me());
   const { title, tiles } = await tvTiles(id);
-  return { title, by: [], meta: [], tracks: tiles.filter((t) => t.contentType === "TILE_CONTENT_TYPE_VIDEO" && t.contentId).map(tileTrack) };
+  const tracks = tiles.filter((t) => t.contentType === "TILE_CONTENT_TYPE_VIDEO" && t.contentId && said(t.metadata?.tileMetadataRenderer?.title)).map(tileTrack);
+  // The TV pages give no header, so the line under the title is worked out here: count and running time, like any playlist.
+  const mins = Math.round(tracks.reduce((n, t) => n + (parseSecs(t.duration) ?? 0), 0) / 60), h = Math.floor(mins / 60);
+  return { title, by: [], kind: "Playlist", meta: [`${tracks.length} ${tracks.length === 1 ? "song" : "songs"}`, h ? `${h} hr ${mins % 60} min` : `${mins} min`], tracks };
 }
-// Your playlists' ids, as Library → Playlists lists them, less Liked Music (brought over as likes) and Episodes for Later.
-export async function myPlaylists() {
-  if (useYtMusic.getState().auth) return [...new Set((await tvTiles("FEmusic_liked_playlists")).tiles.flatMap((t) => { const id = t.onSelectCommand?.browseEndpoint?.browseId; return id?.startsWith("VL") && !/^VL(LM|SE)$/.test(id) ? [id] : []; }))];
+// Your playlists, as Library → Playlists lists them, less Liked Music (brought over as likes) and Episodes for Later:
+// each one's id, name, cover and song count where YouTube gives one.
+export type MyList = { id: string; title: string; thumb?: string; count?: number };
+const counted = (s: string) => { const n = /([\d,.]+)\s*(song|track|video|episode)/i.exec(s)?.[1]; return n ? +n.replace(/\D/g, "") : undefined; };
+export async function myPlaylists(): Promise<MyList[]> {
+  const lists: MyList[] = [], add = (l: MyList) => l.id.startsWith("VL") && !/^VL(LM|SE)$/.test(l.id) && !lists.some((x) => x.id === l.id) && lists.push(l);
+  if (useYtMusic.getState().auth) {
+    for (const t of (await tvTiles("FEmusic_liked_playlists")).tiles) {
+      const m = t.metadata?.tileMetadataRenderer;
+      add({ id: t.onSelectCommand?.browseEndpoint?.browseId ?? "", title: said(m?.title), thumb: t.header?.tileHeaderRenderer?.thumbnail?.thumbnails?.at(-1)?.url, count: counted(dig(m?.lines, "lineItemRenderer").map((x: any) => said(x.text)).join(" ")) });
+    }
+    return lists;
+  }
   let page: YTMusic.Library | YTMusic.LibraryContinuation = await myPage("FEmusic_liked_playlists");
-  const ids: string[] = [];
   for (let i = 0; i < 20; i++) {
-    ids.push(...((page.page.contents_memo ?? page.page.continuation_contents_memo)?.getType(YTNodes.MusicTwoRowItem) ?? []).flatMap((x) => (x.item_type === "playlist" && x.id && !/^VL(LM|SE)$/.test(x.id) && !ids.includes(x.id) ? [x.id] : [])));
+    for (const x of (page.page.contents_memo ?? page.page.continuation_contents_memo)?.getType(YTNodes.MusicTwoRowItem) ?? []) if (x.item_type === "playlist" && x.id) add({ id: x.id, title: x.title?.toString() ?? "", thumb: x.thumbnail?.at(-1)?.url, count: counted(x.subtitle?.toString() ?? "") });
     if (!page.has_continuation) break;
     page = await page.getContinuation();
   }
-  return ids;
+  return lists;
 }
 // What you played lately, newest first. YouTube Music only says which day ("Today", "Yesterday", "Last week"), so
 // each day's plays get a minute apart from its start, in the order it lists them.

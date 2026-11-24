@@ -397,9 +397,21 @@ pub fn run() {
                 let _: () = msg_send![ns, setToolbar: &*bar];
                 let _: () = msg_send![ns, setToolbarStyle: 3isize]; // NSWindowToolbarStyleUnified
             }
+            // A window macOS hides completely (another app full screen on its own Space) counts to WebKit as a hidden page: it slows
+            // the page's timers to about one a second, so the menu bar's bars stutter and a pause's fade drags on. Off for this window.
+            #[cfg(target_os = "macos")]
+            let _ = main.with_webview(|w| unsafe {
+                use objc2::{msg_send, runtime::{AnyObject, Bool}, sel};
+                let config: *mut AnyObject = msg_send![&*(w.inner() as *const AnyObject), configuration];
+                let prefs: *mut AnyObject = msg_send![config, preferences];
+                let can = |s| -> bool { let r: Bool = msg_send![prefs, respondsToSelector: s]; r.as_bool() };
+                if can(sel!(_setHiddenPageDOMTimerThrottlingEnabled:)) { let _: () = msg_send![prefs, _setHiddenPageDOMTimerThrottlingEnabled: Bool::NO]; }
+                if can(sel!(_setHiddenPageDOMTimerThrottlingAutoIncreases:)) { let _: () = msg_send![prefs, _setHiddenPageDOMTimerThrottlingAutoIncreases: Bool::NO]; }
+                if can(sel!(_setPageVisibilityBasedProcessSuppressionEnabled:)) { let _: () = msg_send![prefs, _setPageVisibilityBasedProcessSuppressionEnabled: Bool::NO]; }
+            });
             // YouTube's BotGuard only issues real integrity tokens on www.youtube.com, so PO tokens are
             // minted in a hidden window there; robots.txt is the lightest page on that origin.
-            WebviewWindowBuilder::new(app, "potoken", WebviewUrl::External("https://www.youtube.com/robots.txt".parse()?))
+            let po = WebviewWindowBuilder::new(app, "potoken", WebviewUrl::External("https://www.youtube.com/robots.txt".parse()?))
                 .visible(false)
                 .on_page_load(|webview, payload| {
                     if payload.event() == PageLoadEvent::Finished {
@@ -407,6 +419,21 @@ pub fn run() {
                     }
                 })
                 .build()?;
+            // The TV app's BotGuard turns down an answer from a hidden page (no frames run there), so on macOS the window is
+            // put on screen fully see-through and click-through, and WebKit is told not to count it as covered.
+            #[cfg(target_os = "macos")]
+            let _ = po.with_webview(|w| unsafe {
+                use objc2::{msg_send, runtime::{AnyObject, Bool}, sel};
+                let view = &*(w.inner() as *const AnyObject);
+                let ns = &*(w.ns_window() as *const AnyObject);
+                let can: Bool = msg_send![view, respondsToSelector: sel!(_setWindowOcclusionDetectionEnabled:)];
+                if can.as_bool() { let _: () = msg_send![view, _setWindowOcclusionDetectionEnabled: Bool::NO]; }
+                let _: () = msg_send![ns, setAlphaValue: 0.0f64];
+                let _: () = msg_send![ns, setIgnoresMouseEvents: Bool::YES];
+                let _: () = msg_send![ns, setExcludedFromWindowsMenu: Bool::YES];
+                let _: () = msg_send![ns, setCollectionBehavior: (1usize << 3) | (1usize << 6)]; // left out of Mission Control and ⌘`
+                let _: () = msg_send![ns, orderBack: std::ptr::null::<AnyObject>()];
+            });
             Ok(())
         })
         // A reload (Vite reloads every page the first time it bundles a new dependency, as on a fresh clone) swaps the

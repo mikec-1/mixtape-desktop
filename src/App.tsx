@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { useOffline } from "./offline";
 import { ROOTS, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, newPlaylist, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
+import { useYtLists, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, WrappedPage } from "./views";
 import { canSignIn, handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -15,7 +15,7 @@ import { addFiles, canHaveFiles, localTracks, useLocal } from "./local";
 import { create } from "zustand";
 import { importCsvPaths, importLink, isLink } from "./import";
 import { importSpotifyData } from "./spotify";
-import { art, beats, type Track } from "./yt";
+import { art, beats, useYtMusic, useYtPrefs, type Track } from "./yt";
 
 // A picture that can't load (offline, say) leaves its grey tile rather than WebKit's broken-image mark;
 // it shows again once its source loads.
@@ -303,7 +303,7 @@ const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([
 // Playlists by their names above or below the rest. It opens the sidebar and Library.
 const useEditing = create(() => ({ on: false }));
 const editSidebar = () => (useEditing.setState({ on: true }), useSettings.setState((s) => ({ sidebar: true, folded: s.folded?.filter((f) => f !== "library") })));
-const GROUPS = { top: ["home", "browse", "history"], lib: ["liked", "added", "albums", "artists", "local"] };
+const GROUPS = { top: ["home", "browse", "history"], lib: ["liked", "added", "albums", "artists", "youtube", "local"] };
 const ROWS = [...GROUPS.top, ...GROUPS.lib], BLOCKS = ["top", "library", "playlists"];
 type Order = Partial<Record<"top" | "lib" | "blocks", string[]>> | undefined;
 // A row sits in whichever group you dragged it to, and a row that's never been moved in its own.
@@ -373,6 +373,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     addEventListener("pointermove", move), addEventListener("pointerup", up);
   } });
   useEffect(() => { if (!editing) return; const esc = (e: KeyboardEvent) => e.key === "Escape" && useEditing.setState({ on: false }); addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, [editing]);
+  const apart = useYtPrefs((s) => s.separate), authed = !!useYtMusic((s) => s.auth); // YouTube Music gets a row while it's kept separate
   const rows: Record<string, [LucideIcon, string, boolean, () => void, number?]> = {
     home: [House, "Home", root === "home" && !top, () => go("home")],
     browse: [Compass, "Browse", root === "browse" && !top, () => go("browse")],
@@ -381,10 +382,11 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     added: [Plus, "Recently Added", at("added"), () => openView({ name: "added" })],
     albums: [Disc3, "Albums", onLibrary && libraryFilter === "albums", () => showLibrary("albums"), l.saved.length],
     artists: [MicVocal, "Artists", onLibrary && libraryFilter === "artists", () => showLibrary("artists"), l.followed.length],
+    youtube: [CirclePlay, "YouTube Music", onLibrary && libraryFilter === "youtube", () => showLibrary("youtube")],
     local: [HardDrive, onWindows ? "On this PC" : "On this Mac", at("local"), () => openView({ name: "local" }), local],
   };
   // A row of the sidebar's own: right-click to open, play, hide it or edit the sidebar; editing, a click ticks it and a drag moves it.
-  const nav = (g: "top" | "lib") => ordered(g, order).filter((k) => (k !== "local" || local >= 0) && (editing || !hidden.includes(k))).map((k) => {
+  const nav = (g: "top" | "lib") => ordered(g, order).filter((k) => (k !== "local" || local >= 0) && (k !== "youtube" || (apart && authed)) && (editing || !hidden.includes(k))).map((k) => {
     const [icon, label, active, click, count] = rows[k], off = hidden.includes(k);
     const hide = () => (setHidden(k, true), notify({ text: `${label} hidden from the sidebar`, undo: () => setHidden(k, false) }));
     const menu = (e: React.MouseEvent) => (e.preventDefault(), e.stopPropagation(), popup([{ text: "Open", action: click }, ...(plays[k] ? [{ text: "Play", icon: Play, action: () => playList(plays[k](), k === "local" ? "local" : k) }] : []), { item: "Separator" as const }, { text: "Hide from Sidebar", icon: EyeOff, action: hide }, { text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }]));
@@ -400,6 +402,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   // Recently Played and Local Files too, as the Library's tiles.
   const recents = useRecents(), played = useHistory((s) => s.recent.length), lists = useOffline((s) => s.lists);
   const list = libraryItems(l, recents, librarySort, "playlists", q, local, lists, undefined, played >= 10 ? played : 0).filter((i) => !(i.kind === "liked" || i.kind === "local") || hidden.includes(i.kind) || l.pinned.includes(i.key)); // Liked Songs and On this Mac have rows of their own, so they list here too only while pinned
+  const ytLists = useYtLists(apart && authed, q); // kept separate, your YouTube Music playlists list here too
   const rowLook = (on: boolean) => `press flex h-14 w-full shrink-0 items-center gap-3 rounded-lg text-left text-ink ${on ? "bg-ink/[0.07]" : "hover:bg-ink/[0.04]"}`;
   // One of them, with its cover and, open, its name over what it is (and its pin), as the Library's list draws it.
   const entry = (i: Item, kid?: boolean, pad = "pr-2") => {
@@ -494,8 +497,8 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
             </>
           )}
         </div>
-        {(editing || !folded.includes("playlists") || q) && list.map((i) => (i.kind === "folder" ? folder(i) : entry(i)))}
-        {open && q && !list.length && <p className="py-2 pl-[59px] text-[13px] text-muted">Nothing called “{q}”.</p>}
+        {(editing || !folded.includes("playlists") || q) && [...list, ...ytLists].map((i) => (i.kind === "folder" ? folder(i) : entry(i)))}
+        {open && q && !list.length && !ytLists.length && <p className="py-2 pl-[59px] text-[13px] text-muted">Nothing called “{q}”.</p>}
             </div>
           );
         })}
@@ -886,8 +889,10 @@ function Toast() {
               : t.thumb ? <img src={art(t.thumb, 120)} alt="" className="size-8 shrink-0 rounded-[4px] object-cover" />
               : t.sticky ? <span className="grid size-8 shrink-0 place-items-center"><Loader /></span>
               : null}
-            {/* The detail follows in grey, wrapping onto more lines rather than cut off, so a reason is read in full. Even sides when there's nothing beside it. */}
-            <span className={`min-w-0 flex-1 text-pretty ${t.warn || t.thumb || t.sticky || t.actions || t.action || t.undo ? "pr-1" : "pl-1 pr-2 text-center"}`}><b className="font-semibold">{t.text}</b>{t.detail && <span className="text-muted"> · {t.detail}</span>}</span>
+            {/* Beside a cover, the song's name goes under the message on its own line, cut short like a song row. Otherwise the detail
+                follows in grey, wrapping onto more lines rather than cut off, so a reason is read in full. Even sides when there's nothing beside it. */}
+            {t.thumb && !t.warn ? <span className="min-w-0 flex-1 pr-1 leading-tight"><b className="block truncate font-semibold">{t.text}</b>{t.detail && <span className="mt-0.5 block truncate text-[13px] text-muted">{t.detail}</span>}</span>
+            : <span className={`min-w-0 flex-1 text-pretty ${t.warn || t.thumb || t.sticky || t.actions || t.action || t.undo ? "pr-1" : "pl-1 pr-2 text-center"}`}><b className="font-semibold">{t.text}</b>{t.detail && <span className="text-muted"> · {t.detail}</span>}</span>}
           </div>
           {/* Several choices: bare icons, the last in ink. */}
           {t.actions?.map(({ label, icon: Icon, run }, i, all) => (

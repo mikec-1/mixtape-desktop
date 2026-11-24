@@ -61,9 +61,14 @@ Deno.serve(async (req) => {
   }
   const headers = new Headers(req.headers);
   for (const h of DROP) headers.delete(h);
+  // The web app's YouTube Music sign-in, put back for YouTube only. It passes through and is never kept or logged.
+  const own = req.headers.get("x-authorization");
+  headers.delete("x-authorization");
+  if (own && /(^|\.)youtube\.com$/.test(to.hostname)) headers.set("authorization", own);
   // YouTube's pages fail from here for Chrome 152 and up, so every call goes out as one known browser, like the desktop app's.
   // ponytail: a pinned version; bump it if YouTube starts turning it away.
-  headers.set("user-agent", UA);
+  // YouTube's TV page (where the TV sign-in's client is read, yt.ts) only names its script for a TV.
+  headers.set("user-agent", to.hostname === "www.youtube.com" && to.pathname === "/tv" ? "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version" : UA);
   // A failed call answers with the reason (and CORS), so the browser sees it instead of a bare "Failed to fetch".
   const res = await fetch(target, { method: req.method, headers, body: req.method === "GET" ? undefined : await req.arrayBuffer() }).catch((e) => new Response(String(e), { status: 502 }));
   const out = new Headers(cors);

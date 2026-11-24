@@ -4928,8 +4928,8 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
     <Modal label={d.editing ? "Edit Song Info" : "Review Song"} onClose={closeDialog} className="w-[min(600px,94vw)]">
       <header className="flex items-start gap-4 px-6 pt-5">
         <div className="min-w-0 flex-1">
-          <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{d.editing ? "Edit Song Info" : "Review Song"}{d.paths.length > 1 && <span className="ml-2 text-base font-semibold text-muted">{at + 1} of {d.paths.length}</span>}</h2>
-          <p className="mt-0.5 text-muted">{d.editing ? "Fix anything that’s off. Only Mixtape changes, not the file." : d.again ? "Check what we found. Skip keeps the song as it is." : "Check what we found before it’s added to your library."}</p>
+          <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{d.editing ? "Edit Song Info" : "Review Song"}</h2>
+          <p className="mt-0.5 text-[14px] text-muted">{d.paths.length > 1 ? `Song ${at + 1} of ${d.paths.length} · ` : ""}{d.editing ? "Fix anything that’s off. Only Mixtape changes, not the file." : d.again ? "Check what we found. Skip keeps the song as it is." : "Check what we found before it’s added to your library."}</p>
         </div>
         <button onClick={closeDialog} aria-label="Close" className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]">
           <X size={16} />
@@ -4960,24 +4960,22 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
               }}
             />
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="line-clamp-2 text-xl leading-tight font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{edit.title || "Untitled"}</div>
-            <div className="mt-1 truncate text-lg font-semibold text-accent">{[edit.artist, edit.feat].filter(Boolean).join(", ") || "Unknown Artist"}</div>
-            {edit.album && <div className="mt-1 truncate text-ink/70">{edit.album}</div>}
-            {edit.year && <div className="text-sm text-muted">{edit.year}</div>}
-            <div className="mt-3 truncate text-xs text-muted" title={path}>{path.split(/[\\/]/).pop()}</div>
+          {/* Two blocks as tall as the cover: the song at the top, where its info came from at the bottom, on one left edge and one type scale. */}
+          <div className="flex h-40 min-w-0 flex-1 flex-col justify-between py-1">
+            <div className="min-w-0">
+              <div className="line-clamp-2 text-[22px] leading-tight font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{edit.title || "Untitled"}</div>
+              <div className="mt-1 truncate text-[15px] font-semibold text-accent">{[edit.artist, edit.feat].filter(Boolean).join(", ") || "Unknown Artist"}</div>
+              {(edit.album || edit.year) && <div className="mt-0.5 truncate text-[14px] text-muted">{[edit.album, edit.year].filter(Boolean).join(" · ")}</div>}
+            </div>
+            <div className="grid gap-1 text-[13px] text-muted">
+              <span className="flex min-w-0 items-center gap-2">
+                {looking ? <Loader size={14} /> : <span className={`mx-[3px] size-2 shrink-0 rounded-full ${found ? SOURCE_COLOUR[found.source] : "bg-ink/25"}`} />}
+                <span className="truncate">{looking ? "Looking it up…" : found ? <><span className="font-semibold text-ink">{found.source}</span> · {found.sure ? "Good Match" : found.note ? (found.edit.speed ? "Edit of the Original" : "Different Length") : "Best Guess"}</> : saved ? "Your saved info" : "Not found online, so it’s from the file"}</span>
+              </span>
+              {!looking && found?.note && <span className="flex min-w-0 items-center gap-2"><Clock3 size={14} className="shrink-0" /><span className="truncate">{found.note}</span></span>}
+              {d.editing && !looking && <button onClick={again} className="press flex w-fit items-center gap-2 hover:text-ink"><RefreshCw size={14} className="shrink-0" /> Look Up Again</button>}
+            </div>
           </div>
-        </div>
-        <div className="mt-4">
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${looking || !found ? "bg-ink/[0.06] text-muted" : `text-on-colour ${SOURCE_COLOUR[found.source]}`}`}>
-            {looking ? <><Loader size={14} className="" /> Looking it up…</> : found ? <><Music size={14} /> {found.source} · {found.sure ? "Good Match" : found.note ? (found.edit.speed ? "Edit of the Original" : "Different Length") : "Best Guess"}</> : saved ? "Your saved info" : "Not found online · from the file"}
-          </span>
-          {!looking && found?.note && <span className="ml-3 inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-muted"><Clock3 size={14} /> {found.note}</span>}
-          {d.editing && !looking && (
-            <button onClick={again} className="press ml-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">
-              <RefreshCw size={14} /> Look Up Again
-            </button>
-          )}
         </div>
         <div className="mt-4 divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04]">
           {rows.map(([key, label, hint]) => (
@@ -4986,6 +4984,7 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
               <input value={edit[key] ?? ""} onChange={(e) => (touched.current.add(key), setEdit({ ...edit, [key]: e.target.value }))} placeholder={hint ?? "—"} spellCheck={false} inputMode={key === "year" ? "numeric" : undefined} className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-muted/60" />
             </label>
           ))}
+          <div className="flex items-center gap-4 px-4 py-3"><span className="w-24 shrink-0 text-muted">File</span><span className="min-w-0 flex-1 truncate text-muted" title={path}>{path.split(/[\\/]/).pop()}</span></div>
         </div>
       </div>
       <footer className="flex items-center justify-end gap-2 px-6 pt-3 pb-5">

@@ -417,7 +417,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
   const entry = (i: Item, kid?: boolean, pad = "") => {
     const view = itemView(i), here = at(view.name, "id" in view ? view.id : undefined);
     return (
-      <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i))} aria-label={open ? undefined : i.title} title={open ? undefined : i.title} aria-current={here ? "page" : undefined} {...(open && fullName)} className={`side ${rowLook(here)} ${open && kid ? "pl-5" : "pl-[9px]"} ${open ? pad : ""}`}>
+      <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i, [], true))} aria-label={open ? undefined : i.title} title={open ? undefined : i.title} aria-current={here ? "page" : undefined} {...(open && fullName)} className={`side ${rowLook(here)} ${open && kid ? "pl-5" : "pl-[9px]"} ${open ? pad : ""}`}>
         <span className="size-11 shrink-0 overflow-hidden rounded-md bg-disc"><ItemCover item={i} small /></span>
         {open && (
           <span className="grid min-w-0 flex-1 gap-0.5">

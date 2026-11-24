@@ -2263,15 +2263,15 @@ function FolderCover({ id }: { id: string }) {
   );
 }
 
-// Right-click on a library item.
-export function itemMenu(i: Item, extra: Entry[] = []) {
+// Right-click on a library item. In the sidebar (side) Recently Played pins like the rest, since Banner and Tile are the Library page's.
+export function itemMenu(i: Item, extra: Entry[] = [], side = false) {
   const l = useLibrary.getState();
   const pinned = l.pinned.includes(i.key);
   const folder = l.playlists.find((p) => p.id === i.id)?.folder;
   popup([
     ...(i.kind !== "folder" ? [{ text: "Play", icon: Play, action: () => void itemTracks(i).then((t) => playList(t, i.key), report) }] : []),
-    ...(i.kind === "recent" ? [{ text: useSettings.getState().hideRecent ? "Show as Banner" : "Show as Tile", icon: useSettings.getState().hideRecent ? Maximize2 : LayoutGrid, action: () => showRecent(!useSettings.getState().hideRecent) }] : []),
-    ...(i.kind !== "recent" ? [{ text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(i.key) }] : []),
+    ...(i.kind === "recent" && !side ? [{ text: useSettings.getState().hideRecent ? "Show as Banner" : "Show as Tile", icon: useSettings.getState().hideRecent ? Maximize2 : LayoutGrid, action: () => showRecent(!useSettings.getState().hideRecent) }] : []),
+    ...(i.kind !== "recent" || side ? [{ text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(i.key) }] : []),
     { item: "Separator" as const },
     ...(i.kind === "playlist"
       ? [

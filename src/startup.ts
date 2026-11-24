@@ -71,11 +71,11 @@ const draw = (levels: number[]) => {
   return c;
 };
 
-// What shows beside the icon (Mac only): the song, or the line being sung, while it plays.
-function title() {
+// What shows beside the icon (Mac only): the song, or the line being sung while it plays (paused, the song).
+function title(paused: boolean) {
   const { queue, index } = useStore.getState(), t = queue[index], mode = useSettings.getState().menuBar;
   if (!isMac || !t || (mode !== "song" && mode !== "lyrics")) return "";
-  const line = mode === "lyrics" && lyricPart(34); // a long line comes in parts as it's sung, never cut off
+  const line = mode === "lyrics" && !paused && lyricPart(34); // a long line comes in parts as it's sung, never cut off
   if (line) return line;
   const text = `${t.title} · ${t.artists.map((a) => a.name).join(", ")}`;
   return text.length > 36 ? `${text.slice(0, 35).trimEnd()}…` : text;
@@ -138,7 +138,7 @@ async function makeTray(player: boolean) {
     state = now();
     if (!state.paused) clearTimeout(nap), (nap = undefined), (napping = false);
     else if (!nap && !napping) nap = setTimeout(() => ((napping = true), (nap = undefined), (state = { ...state, key: "" }), update()), 5 * 60_000);
-    const text = napping ? "" : title();
+    const text = napping ? "" : title(state.paused);
     if (text !== said) void made.setTitle((said = text) && ` ${text}`);
     // Bars while playing, settling into the logo when not or with Reduce Motion, like the playing bars in lists.
     moving = isMac && !state.paused && !calm();

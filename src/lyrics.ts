@@ -459,11 +459,15 @@ const SPEED = /\s*\b(?:(?:super|ultra)\s+)?(?:slowed(?:\s*(?:\+|&|and)\s*reverb)
 // A local file counts too unless its song info already says its speed (original() stretches those itself).
 const sped = (t: Track) => !(t.file && useLocal.getState().edits[t.file]?.speed) && t.title.search(SPEED) >= 0;
 const twins = new Map<string, Promise<Track | undefined>>();
+// An upload named "Artist ~ Song / slowed + reverb /" (the uploader as its artist) looks for Song by Artist, and
+// "Song (Bonus Track)" counts as Song. Slash look-alikes (ﾉ, ∕, ／) are slashes.
 const twin = (t: Track) => {
-  const plain = t.title.replace(SPEED, "").replace(/\(\s*\)|\[\s*\]|\s*[-–|]\s*$/g, "").replace(/\s+/g, " ").trim(), base = norm(plain), by = norm(t.artists[0]?.name ?? "");
-  const pick = (ts: Track[]) => ((xs) => xs.find((x) => norm(x.artists[0]?.name ?? "") === by) ?? xs[0])(ts.filter((x) => x.id !== t.id && norm(x.title) === base));
-  const k = `${t.albumId}|${base}|${by}`;
-  if (!twins.has(k)) twins.set(k, (async () => (t.albumId && pick((await collection(t.albumId).catch(() => undefined))?.tracks ?? [])) || pick(await searchKind(`${plain} ${t.artists[0]?.name ?? ""}`.trim(), "song")))().catch(() => (twins.delete(k), undefined)));
+  const plain = t.title.replace(/[ﾉノ∕⁄／⧸]/g, "/").replace(SPEED, "").replace(/\(\s*\)|\[\s*\]/g, "").replace(/(\s*[-–|/~]\s*)+$/, "").replace(/\s+/g, " ").trim();
+  const [, named, song] = /^(.+?)\s+[-–~]\s+(.+)$/.exec(plain) ?? [], who = named ?? t.artists[0]?.name ?? "";
+  const bases = [norm(plain), song && norm(song)], by = norm(who.split(/\s*(?:,|&|\bx\b|\bfeat\.?)\s*/i)[0]);
+  const pick = (ts: Track[]) => ((xs) => xs.find((x) => norm(x.artists[0]?.name ?? "") === by) ?? xs[0])(ts.filter((x) => x.id !== t.id && [x.title, x.title.replace(/\s*[([][^)\]]*[)\]]/g, "")].some((n) => bases.includes(norm(n)))));
+  const k = `${t.albumId}|${bases[0]}|${by}`;
+  if (!twins.has(k)) twins.set(k, (async () => (t.albumId && pick((await collection(t.albumId).catch(() => undefined))?.tracks ?? [])) || pick(await searchKind(`${song ?? plain} ${who}`.trim(), "song")))().catch(() => (twins.delete(k), undefined)));
   return twins.get(k)!;
 };
 async function original(t: Track) {
@@ -550,9 +554,10 @@ async function stored(t: Track): Promise<Lyrics | null> {
   // A source you picked beats the file's own lyrics; This File (no pick) puts them first.
   const own = t.file && !pinned(t) ? await fromFile(t.file) : undefined;
   if (own) return own;
-  const key = `lyrics:v5:${heard(t)}`, asked = songKey(t) + (sped(t) ? "~" : ""); // ~: a miss from before versions borrowed their original's is asked again
+  // Lyrics found under the song's old name (a video renamed to its song or remix) are asked for again.
+  const key = `lyrics:v5:${heard(t)}`, asked = songKey(t) + (sped(t) ? "~2" : ""); // ~2: a miss from before versions borrowed their original's (or read "Artist ~ Song" names) is asked again
   const kept = await idbGet<{ at: number; lyrics: Lyrics | null; asked?: string }>(key).catch(() => undefined);
-  const pin = pinned(t), use = kept && !(sped(t) && kept.lyrics && kept.lyrics.borrowed !== 0 && kept.lyrics.borrowed !== BORROWED) && (kept.lyrics ? (pin ? kept.lyrics.source === SOURCES[pin] : !off(kept.lyrics.source)) : kept.asked === asked && Date.now() - kept.at < 2 * 86_400_000);
+  const pin = pinned(t), use = kept && !(sped(t) && kept.lyrics && kept.lyrics.borrowed !== 0 && kept.lyrics.borrowed !== BORROWED) && (kept.lyrics ? (!kept.asked || kept.asked.replace(/~\d*$/, "") === asked.replace(/~\d*$/, "")) && (pin ? kept.lyrics.source === SOURCES[pin] : !off(kept.lyrics.source)) : kept.asked === asked && Date.now() - kept.at < 2 * 86_400_000);
   const lyrics = use ? kept.lyrics : await find(t);
   if (!use) idbPut(key, { at: Date.now(), lyrics, asked }).catch(() => {});
   if (!lyrics) missed.set(heard(t), asked);

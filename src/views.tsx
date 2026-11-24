@@ -545,7 +545,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
     ...(by.length === 1 ? [{ text: `Go to ${by[0].name}`, icon: UserRound, action: () => goToArtist(by[0]) }] : by.length ? [{ text: "Go to Artist", icon: UserRound, items: by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []),
     ...(hasAlbum(t) ? [{ text: "Go to Album", icon: Disc3, action: () => goToAlbum(t) }] : []),
     ...(extra.length ? [{ item: "Separator" as const }, ...extra] : []),
-    ...(importedFrom(t) ? [{ item: "Separator" as const }, { item: "Header", node: <span className="text-[12px] text-muted">Imported from {importedFrom(t)}</span> }] : []),
+    ...(importedFrom(t) ? [{ item: "Separator" as const }, { item: "Header", node: <span className="flex items-center gap-3 text-[13px] text-muted"><Cloud size={16} className="shrink-0" />Imported from {importedFrom(t)}</span> }] : []),
   ]);
 }
 

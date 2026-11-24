@@ -349,7 +349,7 @@ async function spPlaylist(id: string) {
 async function spSongs(ids: string[]) {
   const say = (n: number) => notify({ text: "Reading Songs…", detail: `${Math.min(n, ids.length)} of ${ids.length}`, sticky: true });
   const hundreds = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
-  const quick = await pool(hundreds, (c) => spQuery("decorateContextTracks", knob("spTracks"), { uris: c.map((id) => `spotify:track:${id}`) }).then((d) => found(d.tracks.map(spRow))), (n) => say(n * 100)).then((r) => r.flat(), () => []);
+  const quick = await pool(hundreds, (c) => spQuery("decorateContextTracks", knob("spTracks"), { uris: c.map((id) => `spotify:track:${id}`) }).then((d) => found(d.tracks.map((t: unknown, i: number) => { const r = spRow(t); return r && { ...r, id: `sp:${c[i]}` }; }))), (n) => say(n * 100)).then((r) => r.flat(), () => []);
   if (quick.length) return quick;
   let fail: unknown;
   const slow = found(await pool(ids, (id) => spSong(id).catch((e) => void (fail ??= e)), (n) => n % 6 || say(n)));
@@ -361,14 +361,28 @@ async function spSong(id: string): Promise<CsvTrack | undefined> {
   const e = await embed(`track/${id}`);
   return e?.name ? { title: e.name, artist: e.artists?.map((a: { name: string }) => a.name).join(", ") ?? "", secs: Math.round(e.duration / 1000), id: `sp:${id}`, explicit: e.isExplicit, thumb: art(e) } : undefined;
 }
+// A song uploaded as a podcast episode, from its embed page: its podcast's name as the artist, as spRow has it.
+async function spEpisode(id: string): Promise<CsvTrack | undefined> {
+  const e = await embed(`episode/${id}`);
+  return e?.name ? { title: e.name, artist: e.subtitle ?? e.show?.name ?? "", secs: Math.round((e.duration ?? 0) / 1000) || undefined, id: `sp:${id}`, thumb: art(e) } : undefined;
+}
+// One of your own files, from the link Spotify copies for it (local/artist/album/title/seconds): the same row and id a whole playlist's import gives it.
+const spLocal = (path: string): CsvTrack | undefined => {
+  const parts = path.split("/"), [artist, album, title, secs] = parts.map((x) => decodeURIComponent(x.replace(/\+/g, " ")));
+  const [, by, named] = artist ? [, artist, title] : (title?.match(/^(.+?) - (.+)$/) ?? [, "", title]);
+  return named ? { title: named, artist: by!, ...(album && { album }), secs: Number(secs) || undefined, id: `sp:spotify:local:${parts.join(":")}`, local: true } : undefined;
+};
 // What a link holds: a page to open, songs to match, or (from Deezer) songs as they are.
 export type Linked = { song: Track } | { view: View } | { name: string; cover?: string; rows: CsvTrack[]; cut?: boolean } | { name: string; cover?: string; tracks: Track[] };
 export async function readLink(text: string): Promise<Linked | undefined> {
-  // Songs copied in Spotify (a playlist's ⌘A, ⌘C) come as a link each, every one with no cap of 100; a search field
-  // runs them together, so each is found by its 22-character id. Read 100 at a time into a new playlist.
-  const ids = [...new Set([...text.matchAll(/open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/([A-Za-z0-9]{22})/g)].map((m) => m[1]))];
-  if (ids.length > 1) {
-    const rows = await spSongs(ids);
+  // Songs copied in Spotify (a playlist's ⌘A, ⌘C) come as a link each, every one with no cap of 100: songs and episodes by their
+  // 22-character id, your own files with their names in the link, which ends where the next starts (a search field runs them together).
+  // Songs are read 100 at a time into a new playlist, in the copied order, repeats included.
+  const links = [...text.matchAll(/open\.spotify\.com\/(?:intl-[\w-]+\/)?(?:(track|episode)\/([A-Za-z0-9]{22})|local\/((?:(?!https?:)\S)+))/g)];
+  if (links.length > 1) {
+    const only = (kind: string) => [...new Set(links.flatMap((m) => (m[1] === kind ? [m[2]] : [])))], ids = only("track"), eps = only("episode");
+    const got = new Map([...(ids.length ? await spSongs(ids) : []), ...found(await pool(eps, (id) => spEpisode(id).catch(() => undefined), () => {}))].map((r) => [r.id, r]));
+    const rows = found(links.map((m) => (m[3] ? spLocal(m[3]) : got.get(`sp:${m[2]}`))));
     const names = new Set(useLibrary.getState().playlists.map((p) => p.name));
     let name = "Pasted from Spotify";
     for (let i = 2; names.has(name); i++) name = `Pasted from Spotify ${i}`; // a new playlist each time, never added to the last
@@ -646,6 +660,7 @@ export function demo() {
   ok(bareTitle(rows[6].title) === "Boss Orange", "bareTitle");
   ok(["spotify:track:4cOdK2wGLETKBW3PvgPWqT", "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"].every((u) => spotifyId(u) === "4cOdK2wGLETKBW3PvgPWqT") && !spotifyId("abc"), "spotify id");
   ok(!best(rows[1], [t("Tyga - Ice Cream (Official Music Video)", "Tyga")]), "rejects the wrong Ice Cream");
+  ok(JSON.stringify(spLocal("SEREBRO/Mi+Mi+Mi/Mi+Mi+Mi/195")) === JSON.stringify({ title: "Mi Mi Mi", artist: "SEREBRO", album: "Mi Mi Mi", secs: 195, id: "sp:spotify:local:SEREBRO:Mi+Mi+Mi:Mi+Mi+Mi:195", local: true }) && spLocal("//SEREBRO+-+%D0%9C%D0%B8/12")?.artist === "SEREBRO", "a pasted file of your own");
   ok(!!best(rows[2], [t("Blame (feat. John Newman)", "Calvin Harris", "3:32")]), "Blame");
   ok(!!best(rows[3], [t("Pashanim - 2019 (justbars rmx)", "Pashanim Nulldreinull", "1:44")]), "2019");
   ok(!!best(rows[4], [t("WIEN LEBT", "mon€ - Topic", "1:55")]), "WIEN LEBT");

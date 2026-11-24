@@ -400,9 +400,9 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     const cover = art(e);
     if (e && whole?.length) return { name: e.name, cover, tracks: whole };
     // Past the embed's 100, the whole playlist from the web player's API; the embed's 100 if that fails.
-    const all = e && kind === "playlist" && e.trackList?.length >= 100 ? await spPlaylist(id).catch((x) => void console.warn("Spotify playlist query failed:", String(x))) : undefined;
+    const all = e && kind === "playlist" ? await spPlaylist(id).catch((x) => void console.warn("Spotify playlist query failed:", String(x))) : undefined;
     if (all?.length) return { name: e.name, cover, rows: all };
-    if (e?.trackList?.length) return { name: e.name, cover, rows: e.trackList.map((t: { uri?: string; title: string; subtitle: string; duration: number }) => ({ title: t.title, artist: t.subtitle, album: kind === "album" ? e.name : undefined, secs: Math.round(t.duration / 1000), id: spotifyId(t.uri) && `sp:${spotifyId(t.uri)}` })), cut: kind === "playlist" && e.trackList.length >= 100 };
+    if (e?.trackList?.length) return { name: e.name, cover, rows: e.trackList.map((t: { uri?: string; title: string; subtitle: string; duration: number }) => ({ title: t.title, artist: t.subtitle, album: kind === "album" ? e.name : undefined, secs: Math.round(t.duration / 1000), id: spotifyId(t.uri) && `sp:${spotifyId(t.uri)}` })), cut: kind === "playlist" && e.trackList.length >= 90 }; // the embed leaves out what isn’t a song, so 100 shows as fewer
     // A private playlist's page is Spotify's "Page not found", the same as a wrong link.
     if (!e && kind === "playlist") throw new Error("This playlist is private on Spotify. Make it public for a minute, or use a CSV.");
   } else if (url.host === "music.apple.com" && /^(playlist|album)$/.test(kind)) {

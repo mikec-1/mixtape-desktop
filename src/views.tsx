@@ -4492,7 +4492,7 @@ export const Band = ({ colour, className = "", children }: { colour: string; cla
 export const newSheet = (link?: string) => useStore.setState({ dialog: { kind: "new", link: typeof link === "string" ? link : undefined } });
 const SERVICES: [RegExp, string][] = [[/spotify/, "Spotify"], [/apple/, "Apple Music"], [/deezer/, "Deezer"], [/music\.youtube/, "YouTube Music"], [/youtube/, "YouTube"]];
 const SWATCHES = ["tomato", "bubblegum", "lilac", "sky", "cobalt", "butter", "lime"];
-type Got = { name: string; cover?: string; tracks?: Track[]; rows?: Parameters<typeof importRows>[1]; view?: View };
+type Got = { name: string; cover?: string; tracks?: Track[]; rows?: Parameters<typeof importRows>[1]; view?: View; cut?: boolean };
 // One side's playlist: its name, description and cover (an image, or a made one in tint). typed: you named it.
 function useDraft(tint: string) {
   const [name, setName] = useState(""), [about, setAbout] = useState(""), [image, setImage] = useState<string>(), [colour, setColour] = useState(tint);
@@ -4587,7 +4587,7 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
               {got && !got.view ? (
                 <div key={link} className="mt-3 flex min-h-0 flex-1 animate-enter flex-col">
                   {fields}
-                  <p className="mt-2 truncate text-[12px] text-muted">{plural(songs, "song")} from {service}{got.rows && service === "Spotify" && songs >= 90 && (useSpotify.getState().refresh ? " · Spotify shows only the first 100 of someone else’s playlist: copy its songs in Spotify and paste them here for all" : " · Sign in to Spotify in Settings for all of your own")}</p>
+                  <p className="mt-2 truncate text-[12px] text-muted">{plural(songs, "song")} from {service}{got.cut && (useSpotify.getState().refresh ? " · Spotify shows only the first 100 of someone else’s playlist: copy its songs in Spotify and paste them here for all" : " · Sign in to Spotify in Settings for all of your own")}</p>
                 </div>
               ) : (
                 <div aria-live="polite" className="mt-3 flex-1 text-[13px] leading-normal">

@@ -23,6 +23,7 @@ import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, l
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
 import { canSignIn, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
 import { say, SignIn, useFree } from "./signin";
+import { keepWeek, shuffled, useWeekly, weeklyReady, weekOf } from "./weekly";
 import { Wall } from "./hello";
 import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, zoomStep, setRecording, showCombo } from "./keys";
 import { version } from "../package.json";
@@ -1002,10 +1003,10 @@ export function Home() {
             </ul>
           )}
         </div>
-        {!quick.length && !recent.length && (
+        {!quick.length && !recent.length && !mixes.length && (
           <Band colour="lime" className="min-h-[180px] rounded-2xl p-[22px]">
             <b className="block max-w-[8ch] text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">Made for you</b>
-            <p className="mt-2 max-w-[min(30ch,50cqw)] text-[14px] font-semibold">Play a few songs and this fills with mixes made for you.</p>
+            <p className="mt-2 max-w-[min(30ch,50cqw)] text-[14px] font-semibold">Bring your library over or play a few songs, and this fills with mixes made for you.</p>
           </Band>
         )}
         {mixes.length > 0 && <Shelf title="Made for you" count={mixes.length} big lead>{(grid) => <div className={grid}>{mixes.map((m) => <MixCard key={m.id} m={m} t={made!.taste} />)}</div>}</Shelf>}
@@ -1083,12 +1084,58 @@ function readTaste() {
   return p;
 }
 
-// Old Mixtape's mixes, as made covers: On Repeat, a mix for each of your two top artists (your songs by them,
-// with ones like them in between), Discover (only songs you've never played), and liked songs you've forgotten.
-// Each keeps its colour. seeds: the songs whose radio fills it in, once online.
+// The weekly mixes, as old Mixtape's (mixGenerator.ts, recommend.ts) and Spotify's: Daily Mix 1–6 (one of your
+// artists each: your songs by them, with ones like them in between), Discover Weekly (only songs you've never
+// played), Release Radar, On Repeat and Time Capsule. They're made from your library as well as your plays, so an
+// imported library has them on day one. Each is made once a week (weekly.ts) and keeps its colour.
+// seeds: the songs whose radio fills it in, once online.
 type Mix = { id: string; name: string; colour: string; about: string; tracks: Track[]; seeds?: Track[]; fill?: () => Promise<Track[]> };
-// The genre you play most, by your top artists' genres, and the songs of yours in it. Your own picks of each,
-// in turns, with radio between like an artist mix.
+// Your artists, most first, and your songs by each: the ones you play, then the ones with the most songs in your
+// library. Hidden songs and blocked artists never count.
+type Yours = { name: string; id?: string; tracks: Track[] };
+function yourArtists(t: Taste, l: LibraryData) {
+  const by = new Map<string, Yours>(), lib = new Map<string, Yours>(), seen = new Set<string>();
+  for (const a of t.top) by.set(fold(a.name), { ...a, tracks: a.tracks.filter((x) => !skipped(x)) });
+  for (const x of [...l.liked, ...l.playlists.flatMap((p) => p.tracks)]) {
+    const a = x.artists[0], k = fold(a?.name);
+    if (!a || seen.has(x.id) || skipped(x)) continue;
+    seen.add(x.id), lib.set(k, { name: a.name, id: a.id, tracks: [...(lib.get(k)?.tracks ?? []), x] });
+  }
+  for (const [k, a] of [...lib].sort((a, b) => b[1].tracks.length - a[1].tracks.length)) {
+    const had = by.get(k);
+    by.set(k, had ? { ...had, tracks: [...new Map([...had.tracks, ...a.tracks].map((x) => [x.id, x])).values()] } : a);
+  }
+  return [...by.values()].filter((a) => a.tracks.length);
+}
+function madeMixes(t: Taste, l: LibraryData): Mix[] {
+  const yours = yourArtists(t, l), liked = l.liked.filter((x) => !skipped(x)), year = Date.now() - 365 * 864e5;
+  const daily = yours.filter((a) => a.tracks.length >= 3).slice(0, 6).map((a, i): Mix => {
+    const tracks = shuffled(a.tracks, `daily-${fold(a.name)}`).slice(0, 20);
+    return { id: `daily-${i + 1}`, name: `Daily Mix ${i + 1}`, colour: ["lilac", "lime", "sky", "bubblegum", "butter", "cobalt"][i], about: `${a.name} and artists like them: your favourites, with new finds in between. New every Monday.`, tracks, seeds: tracks.slice(0, 2) };
+  });
+  const old = liked.filter((x) => (x.at ?? 0) < year), capsule = (old.length >= 10 ? old : liked.slice(-Math.ceil(liked.length / 3))).filter((x) => !t.played.has(x.id));
+  const mixes: Mix[] = [
+    ...daily,
+    { id: "discover", name: "Discover Weekly", colour: "butter", about: "Songs you’ve never played, picked from the ones you love. New every Monday.", tracks: [], seeds: (t.repeat.length ? t.repeat : yours.map((a) => a.tracks[0])).slice(0, 3) },
+    // Like old Mixtape's: a few songs off each of their newest records, newest first.
+    { id: "radar", name: "Release Radar", colour: "tomato", about: "New music from the artists you play. Fresh every Friday.", tracks: [], fill: () => releasesFor(t).then((rs) => Promise.all(rs.slice(0, 8).map((r) => collection(r.id).then((c) => c.tracks.slice(0, 3), () => [] as Track[])))).then((l) => l.flat()) },
+    // Your newest likes top it up, so it's there before you've played much.
+    { id: "repeat", name: "On Repeat", colour: "bubblegum", about: "The songs you can’t stop playing, and your newest loves. New every Monday.", tracks: [...new Map([...t.repeat.filter((x) => !skipped(x)), ...liked].map((x) => [x.id, x])).values()].slice(0, 30) },
+    // Liked over a year ago (or the oldest third of your likes) and not played in three months.
+    { id: "capsule", name: "Time Capsule", colour: "cobalt", about: "Songs you loved a while back. A different few every Monday.", tracks: shuffled(capsule, "capsule").slice(0, 30) },
+  ];
+  // A mix needs ten songs, like old Mixtape's made lists, or something to fill it with.
+  return yours.length ? mixes.filter((m) => m.tracks.length >= 10 || m.seeds?.length || m.fill) : [];
+}
+// Old Mixtape's "Made by Mixtape" smart playlists, kept up as you play. Each needs ten songs to show.
+function smartMixes(t: Taste, liked: Track[]): Mix[] {
+  const yours = new Set(t.top.map((a) => fold(a.name)));
+  return [
+    { id: "most", name: "Most Played", colour: "lime", about: "Your 25 most played songs of the last three months.", tracks: t.most },
+    { id: "gems", name: "Hidden Gems", colour: "lilac", about: "Liked songs by artists you rarely play, that you haven’t played in three months.", tracks: liked.filter((x) => !t.played.has(x.id) && !yours.has(fold(x.artists[0]?.name))).slice(0, 50) },
+  ].filter((m) => m.tracks.length >= 10);
+}
+// The genre you play most, by your top artists' genres, and the songs of yours in it (Radios uses it).
 type Genre = { name: string; tracks: Track[] };
 const genreFor = (t: Taste) => Promise.all(t.top.slice(0, 8).map((a) => genreOf(a.name))).then((gs): Genre | undefined => {
   const by = new Map<string, Taste["top"]>();
@@ -1098,57 +1145,37 @@ const genreFor = (t: Taste) => Promise.all(t.top.slice(0, 8).map((a) => genreOf(
   const tracks = artists.flatMap((a) => a.tracks.slice(0, 8).map((x, i) => [i, x] as const)).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
   return { name: name.replace("Hip-Hop/Rap", "Hip-Hop"), tracks: tracks.slice(0, 20) };
 });
-function madeMixes(t: Taste, liked: Track[], g?: Genre): Mix[] {
-  const day = new Date().toDateString(), daily = (id: string) => [...id + day].reduce((n, c) => (n * 31 + c.charCodeAt(0)) | 0, 0);
-  const top = t.top.filter((a) => a.tracks.length >= 3).slice(0, 3);
-  const mixes: Mix[] = [
-    // Like old Mixtape's: a few songs off each of their newest records, newest first.
-    ...(t.top.length ? [{ id: "radar", name: "Release Radar", colour: "tomato", about: "New music from the artists you play. Fresh every Friday.", tracks: [], fill: () => releasesFor(t).then((rs) => Promise.all(rs.slice(0, 8).map((r) => collection(r.id).then((c) => c.tracks.slice(0, 3), () => [] as Track[])))).then((l) => l.flat()) }] : []),
-    { id: "repeat", name: "On Repeat", colour: "bubblegum", about: "The songs you can’t stop playing this month.", tracks: t.repeat },
-    ...top.map((a, i) => ({ id: `artist-${fold(a.name)}`, name: `${a.name} Mix`, colour: ["lilac", "lime", "sky"][i], about: `${a.name} and artists like them: your favourites, with new finds in between.`, tracks: a.tracks.slice(0, 20), seeds: a.tracks.slice(0, 2) })),
-    ...(g ? [{ id: "genre", name: `${g.name} Mix`, colour: "tomato", about: `The ${g.name.toLowerCase()} you play, with more like it in between.`, tracks: g.tracks, seeds: g.tracks.slice(0, 2) }] : []),
-    { id: "discover", name: "Discover", colour: "butter", about: "Songs you’ve never played, picked from the ones you play most. New ones each time.", tracks: [], seeds: (t.repeat.length ? t.repeat : t.top.map((a) => a.tracks[0])).slice(0, 3) },
-    { id: "forgotten", name: "Forgotten Favourites", colour: "cobalt", about: "Liked songs you haven’t played in three months. A different few each day.", tracks: liked.filter((x) => !t.played.has(x.id)).sort((a, b) => daily(a.id) - daily(b.id)).slice(0, 30) },
-  ];
-  // On Repeat needs ten, like old Mixtape's made lists: fewer isn't a mix. Release Radar and Discover wait for ten
-  // songs played, or one short listen makes them.
-  return mixes.filter((m) => (m.id === "repeat" ? m.tracks.length >= 10 : m.id === "radar" || m.id === "discover" ? t.played.size >= 10 : m.tracks.length >= 3 || m.seeds?.length || m.fill));
-}
-// Old Mixtape's "Made by Mixtape" smart playlists, kept up as you play. Each needs ten songs to show.
-// (Recently Added, On Repeat and Forgotten Favourites are already on Home.)
-function smartMixes(t: Taste, liked: Track[]): Mix[] {
-  const yours = new Set(t.top.map((a) => fold(a.name)));
-  return [
-    { id: "most", name: "Most Played", colour: "lime", about: "Your 25 most played songs of the last three months.", tracks: t.most },
-    { id: "gems", name: "Hidden Gems", colour: "lilac", about: "Liked songs by artists you rarely play, that you haven’t played in three months.", tracks: liked.filter((x) => !t.played.has(x.id) && !yours.has(fold(x.artists[0]?.name))).slice(0, 50) },
-  ].filter((m) => m.tracks.length >= 10);
-}
 let genre: Promise<Genre | undefined> | undefined;
 function useMixes() {
-  const liked = useLibrary((s) => s.liked), t = useAsync(readTaste, []).data, g = useAsync(() => (t ? (genre ??= genreFor(t)) : undefined), [t]).data;
-  return useMemo(() => t && { taste: t, mixes: madeMixes(t, liked, g), smart: smartMixes(t, liked) }, [t, liked, g]);
+  const l = useLibrary(), t = useAsync(readTaste, []).data;
+  return useMemo(() => t && { taste: t, mixes: madeMixes(t, l), smart: smartMixes(t, l.liked) }, [t, l.liked, l.playlists, l.hidden, l.blocked]);
 }
-// A mix with its radio songs in: Discover is only those, the artist mixes take turns with yours. Kept for the visit.
+// A mix as made this week: the copy kept for the week if there is one, else made now (with its radio songs, once
+// online) and kept. Discover is only radio songs; the others take turns with yours. A song you hide or an artist you
+// block mid-week drops out at once.
 const filled = new Map<string, Promise<Track[]>>();
 // Another account (or none): nothing Home made from the last one's plays, or its searches, carries over.
 useAccount.subscribe((s, p) => void (s.user?.id !== p.user?.id && ((taste = genre = radar = undefined), filled.clear(), kept.clear())));
+// A mix that came in from another computer replaces this one's.
+useWeekly.subscribe((s, p) => Object.keys(s.mixes).forEach((id) => s.mixes[id] !== p.mixes[id] && filled.delete(id)));
+const withRadio = (m: Mix, t: Taste) => Promise.all(m.seeds!.map((s) => youtubeId(s).then(radio).catch(() => [] as Track[]))).then((lists) => {
+  if (!lists.some((l) => l.length)) return []; // offline or failed: try again next time
+  const seen = new Set([...m.tracks.map((x) => x.id), ...(m.id === "discover" ? [...t.played, ...useLibrary.getState().liked.map((x) => x.id)].flatMap((id) => [id, known(id) ?? id]) : [])]); // an imported song's YouTube one too
+  const fresh = lists.flatMap((l) => l.map((x, i) => [i, x] as const)).sort((a, b) => a[0] - b[0]).flatMap(([, x]) => (seen.has(x.id) || skipped(x) ? [] : (seen.add(x.id), [x])));
+  return m.id === "discover" ? fresh.slice(0, 30) : [...m.tracks.flatMap((x, i) => (fresh[i] ? [x, fresh[i]] : [x])), ...fresh.slice(m.tracks.length)].slice(0, 40);
+});
 function fillMix(m: Mix, t: Taste) {
-  if (m.fill && !filled.has(m.id)) filled.set(m.id, m.fill().then((l) => (l.length || filled.delete(m.id), l)));
-  if (!m.seeds?.length) return filled.get(m.id) ?? Promise.resolve(m.tracks);
   let p = filled.get(m.id);
-  if (!p) {
-    filled.set(m.id, (p = Promise.all(m.seeds.map((s) => youtubeId(s).then(radio).catch(() => [] as Track[]))).then((lists) => {
-      if (!lists.some((l) => l.length)) filled.delete(m.id); // offline or failed: try again next time
-      const seen = new Set([...m.tracks.map((x) => x.id), ...(m.id === "discover" ? [...t.played, ...useLibrary.getState().liked.map((x) => x.id)].flatMap((id) => [id, known(id) ?? id]) : [])]); // an imported song's YouTube one too
-      const fresh = lists.flatMap((l) => l.map((x, i) => [i, x] as const)).sort((a, b) => a[0] - b[0]).flatMap(([, x]) => (seen.has(x.id) || skipped(x) ? [] : (seen.add(x.id), [x])));
-      return m.id === "discover" ? fresh.slice(0, 30) : [...m.tracks.flatMap((x, i) => (fresh[i] ? [x, fresh[i]] : [x])), ...fresh.slice(m.tracks.length)].slice(0, 40);
-    })));
-  }
+  if (!p) filled.set(m.id, (p = weeklyReady.then(() => {
+    const week = weekOf(m.id), had = useWeekly.getState().mixes[m.id];
+    if (had?.week === week) return had.tracks;
+    return (m.fill ? m.fill() : m.seeds?.length ? withRadio(m, t) : Promise.resolve(m.tracks)).then((l) => (l.length ? keepWeek(m.id, week, l) : filled.delete(m.id), l.length ? l : m.tracks));
+  }).then((l) => l.filter((x) => !skipped(x)))));
   return p;
 }
 // done: the fill came back (empty, if YouTube Music didn't answer). again: bump it to try again.
 function useMixFill(m?: Mix, t?: Taste, again = 0) {
-  const online = useOnline(), r = useAsync(() => (m && t && online ? fillMix(m, t) : undefined), [m, t, online, again]);
+  const online = useOnline(), had = useWeekly((s) => m && s.mixes[m.id]), r = useAsync(() => (m && t ? fillMix(m, t) : undefined), [m, t, online, again, had]);
   return { tracks: r.data ?? m?.tracks ?? [], done: !r.loading && (!!r.data || !!r.error) };
 }
 const useMixTracks = (m?: Mix, t?: Taste) => useMixFill(m, t).tracks;
@@ -1169,9 +1196,19 @@ function Wave({ from, move, children }: { from?: string; move?: string; children
 // A mix's made cover, as the Design Language's: black bars on the mix's colour, centred like the logo's, one per
 // song and as tall as it is long next to the others, and the name in the bottom-left corner. Before it has songs, a set shape.
 // How each made cover's bars move (index.css .wave). On Repeat and anything unnamed keep the travelling wave.
-const MOVES: Record<string, string> = { radar: "sweep", genre: "kick", discover: "spark", forgotten: "fade" }, ARTIST_MOVES: Record<string, string> = { lilac: "close", lime: "run", sky: "weave" };
+const MOVES: Record<string, string> = { radar: "sweep", genre: "kick", discover: "spark", forgotten: "fade", capsule: "fade" }, ARTIST_MOVES: Record<string, string> = { lilac: "close", lime: "run", sky: "weave" };
 const SHAPE = [14, 24, 34, 20, 38, 26, 16, 30, 12];
+// The weekly mixes (and playlists saved from them) are Spotify's tiles instead: the mix's top artwork, with its name on a band of its colour.
+const WEEKLY = /^(daily-\d|discover|radar|repeat|capsule)$/;
 function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id) }: { m: Mix; tracks: Track[]; shape?: number[]; from?: string }) {
+  const top = WEEKLY.test(m.id) && tracks.find((x) => x.thumb)?.thumb;
+  if (top) return (
+    <div className="@container relative size-full text-on-colour">
+      <img src={art(top, 600)} alt="" className="absolute inset-0 size-full bg-disc object-cover" />
+      <div style={{ background: `var(--color-${m.colour})` }} className="absolute inset-x-0 bottom-0 h-[34%] @max-[80px]:h-[44%]" />
+      <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-2 py-[0.15em] font-display text-[13cqw] @max-[80px]:text-[17cqw] leading-[0.9] font-extrabold tracking-[-0.02em] [font-stretch:75%]">{m.name}</span>
+    </div>
+  );
   const list = tracks.slice(0, 9).map((x) => secs(x.duration)), lo = Math.min(...list), hi = Math.max(...list);
   const h = list.length >= 5 ? list.map((s) => 12 + 28 * ((s - lo) / (hi - lo || 1))) : shape, x0 = 50 - (h.length * 8.2 - 3.2) / 2;
   return (
@@ -1325,7 +1362,7 @@ type Release = Album & { out: string; face?: string; artist?: string };
 let radar: Promise<Release[]> | undefined;
 const bare = (s = "") => fold(s).replace(/\s*[([].*$|\s+-\s+(single|ep)$/i, "").trim();
 function releasesFor(t: Taste) {
-  const who = [...new Map([...t.top.slice(0, 8), ...useLibrary.getState().followed.slice(0, 12)].map((a) => [fold(a.name), a])).values()];
+  const who = [...new Map([...yourArtists(t, useLibrary.getState()).slice(0, 8), ...useLibrary.getState().followed.slice(0, 12)].map((a) => [fold(a.name), a])).values()];
   const from = new Date(Date.now() - 42 * 864e5).toISOString().slice(0, 10), today = new Date().toISOString().slice(0, 10);
   radar ??= Promise.all(who.map((a) => Promise.all([(a.id?.startsWith("UC") ? Promise.resolve(a.id) : artistByName(a.name)).then((id) => (id ? loadArtist(id, a.name).page.then((p) => [...p.singles, ...p.albums].map((x) => ({ ...x, by: x.by ?? p.name, face: p.banner, artist: id }))) : [])), releaseDates(a.name).catch(() => [])]).then(([yt, dz]) => {
     const when = new Map(dz.filter((d) => d.date >= from && d.date <= today).map((d) => [bare(d.title), d.date]));

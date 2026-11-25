@@ -21,6 +21,7 @@ try {
   else if (label === false && (await import("./legal")).isLegal(location.pathname)) Root = (await import("./legal")).default;
   else if (label === "mini") Root = (await import("./mini")).default;
   else if (label === "bar") Root = (await import("./bar")).default;
+  else if (label === "alert") Root = (await import("./alert")).default; // the new-release card (views.tsx tell)
   else {
     if (label !== false && /Mac/.test(navigator.userAgent)) document.documentElement.classList.add("mac"); // the glass window (index.css), set before the store reads it
     Root = (await import("./App")).default;

@@ -3,7 +3,9 @@ import { inApp, onBroadcast } from "./http";
 import { createPortal, flushSync } from "react-dom";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
-import { sendNotification } from "@tauri-apps/plugin-notification";
+import { emitTo, listen } from "@tauri-apps/api/event";
+import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import type { Card } from "./alert";
 import { bars, eqBars, Mark } from "./mark";
 import qrcode from "qrcode-generator";
 export { Mark };
@@ -1410,15 +1412,17 @@ export async function watchReleases() {
   if (!out.length) return; // offline or nothing out: the next check still only learns if this was the first
   const fresh = out.filter((r) => !was?.ids?.includes(r.id));
   useSettings.setState({ releasesSeen: { at: Date.now(), ids: [...(was?.ids ?? []), ...fresh.map((r) => r.id)].slice(-200) } });
-  if (was?.ids) for (const r of fresh.slice(0, 3)) void tell(`New from ${r.by}`, r.title, r);
+  if (was?.ids && fresh.length) void tell(fresh.slice(0, 3));
 }
-// macOS goes through lib.rs alerts, Windows through Tauri's notification plugin, the web through the browser's own. Asked only when the alerts are turned on.
-// The system asks right away (lib.rs allow_alerts on desktop), so the first alert can show.
-const allowAlerts = async () => (canHaveFiles ? invoke<boolean>("allow_alerts") : "Notification" in window && (await Notification.requestPermission()) === "granted");
-async function tell(title: string, body: string, r: Release) {
-  if (canHaveFiles) return isMac ? invoke("alert", { title, body }) : sendNotification({ title, body }); // lib.rs alerts: macOS refuses the plugin once the centre has asked
-  if (Notification.permission === "granted") new Notification(title, { body, icon: art(r.thumb, 300) }).onclick = () => (focus(), open({ name: "collection", id: r.id }));
+// Desktop: Mixtape's own card at the top right (alert.tsx), one after another, which needs no permission. The web: the browser's notifications.
+const allowAlerts = async () => canHaveFiles || ("Notification" in window && (await Notification.requestPermission()) === "granted");
+async function tell(rs: Release[]) {
+  if (!canHaveFiles) return void (Notification.permission === "granted" && rs.forEach((r) => (new Notification(`New from ${r.by}`, { body: r.title, icon: art(r.thumb, 300) }).onclick = () => (focus(), open({ name: "collection", id: r.id })))));
+  const cards: Card[] = await Promise.all(rs.map(async (r) => ({ id: r.id, title: r.title, by: r.by, kind: r.kind, out: r.out, thumb: art(r.thumb, 300), wash: await hueOf(art(r.thumb, 64) ?? ""), calm: calm() })));
+  if (await WebviewWindow.getByLabel("alert")) return void emitTo("alert", "cards", cards);
+  new WebviewWindow("alert", { url: `/#${encodeURIComponent(JSON.stringify(cards))}`, title: "Mixtape", width: 384, height: 116, resizable: false, decorations: false, transparent: true, shadow: true, alwaysOnTop: true, skipTaskbar: true, visibleOnAllWorkspaces: true, acceptFirstMouse: true, visible: false, focus: false }); // alert.tsx shows it once it's a panel
 }
+if (canHaveFiles) void listen<string>("play-record", (e) => void playCollection(e.payload)); // the card's Play
 
 // Old Mixtape's "New release from": the newest record by an artist you play, bigger than a card, with its day.
 function NewRelease({ t }: { t?: Taste }) {

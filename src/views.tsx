@@ -1048,6 +1048,10 @@ const hm = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s
 // your artists, most played first. Read once and kept ten minutes, so going back to Home is instant.
 type Taste = { week: number; weekPlays: number; first?: Track; weekBy: { name: string; id?: string }[]; repeat: Track[]; played: Set<string>; albums: Set<string>; rotation: [Track, number][]; most: Track[]; recent: Set<string>; weekMost: Track[]; top: { name: string; id?: string; tracks: Track[] }[] };
 let taste: { at: number; p: Promise<Taste> } | undefined;
+// A song as it is now, not as it was when played or kept for the week: a file with your edits and cover since,
+// else the library's copy (renamed artists, versions picked). ponytail: the library map is made each call.
+const libById = () => { const l = useLibrary.getState(); return new Map([...l.liked, ...l.playlists.flatMap((p) => p.tracks)].map((x) => [x.id, x])); };
+const asNow = (t: Track, lib: Map<string, Track>) => { const f = t.file && useLocal.getState().files[t.file]; return f ? fileTrack(f) : lib.get(t.id) ?? t; };
 function readTaste() {
   if (taste && Date.now() - taste.at < 600e3) return taste.p; // ponytail: up to ten minutes old
   const now = Date.now(), since = now - 90 * 864e5, recent = now - 60 * 864e5, month = now - 30 * 864e5, week = now - 7 * 864e5;
@@ -1055,8 +1059,10 @@ function readTaste() {
   const bump = (m: Map<string, [Track, number]>, t: Track) => m.set(t.id, [t, (m.get(t.id)?.[1] ?? 0) + 1]);
   const most = (m: Map<string, [Track, number]>, min = 1) => [...m.values()].filter(([, n]) => n >= min).sort((a, b) => b[1] - a[1]).map(([t]) => t);
   let secsWeek = 0, weekPlays = 0, first: Track | undefined;
-  const p = plays(({ t, at }) => {
+  const lib = libById();
+  const p = plays(({ t: was, at }) => {
     if (at < since) return false;
+    const t = asNow(was, lib);
     played.add(t.id);
     if (t.albumId) albums.add(t.albumId);
     const l = last.get(t.id);
@@ -1194,12 +1200,12 @@ function fillMix(m: Mix, t: Taste) {
     const week = weekOf(m.id), had = useWeekly.getState().mixes[m.id];
     if (had?.week === week) return had.tracks;
     return (m.fill ? m.fill() : m.seeds?.length ? withRadio(m, t) : Promise.resolve(m.tracks)).then((l) => (l.length ? keepWeek(m.id, week, l) : filled.delete(m.id), l.length ? l : m.tracks));
-  }).then((l) => l.filter((x) => !skipped(x)))));
-  return p;
+  })));
+  return p.then((l) => { const lib = libById(); return l.filter((x) => !skipped(x)).map((x) => asNow(x, lib)); });
 }
 // done: the fill came back (empty, if YouTube Music didn't answer). again: bump it to try again.
 function useMixFill(m?: Mix, t?: Taste, again = 0) {
-  const online = useOnline(), had = useWeekly((s) => m && s.mixes[m.id]), r = useAsync(() => (m && t ? fillMix(m, t) : undefined), [m, t, online, again, had]);
+  const online = useOnline(), had = useWeekly((s) => m && s.mixes[m.id]), files = useLocal((s) => s.files), edits = useLocal((s) => s.edits), r = useAsync(() => (m && t ? fillMix(m, t) : undefined), [m, t, online, again, had, files, edits]); // an edited song shows at once
   return { tracks: r.data ?? m?.tracks ?? [], done: !r.loading && (!!r.data || !!r.error) };
 }
 const useMixTracks = (m?: Mix, t?: Taste) => useMixFill(m, t).tracks;

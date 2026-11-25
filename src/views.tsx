@@ -599,9 +599,24 @@ const title = (text?: string) => `${TITLE} ${titleSize(text)}`;
 // Every album and playlist page (index.css .rec): the record on the left (cover, name, who, what, the controls),
 // the songs on the right. Albums and YouTube Music playlists pass glow for a wash of the cover's colours.
 // Once the big Play scrolls away (so there is only ever one on screen), a glass bar with Play and the name slides down. tools: search and order, over the songs.
+// Nonchalant: a mix, album or artist page wears its own colour on the page card (index.css main), while the frame keeps
+// the playing song's; playing from the page brings the frame round to it. colour is a CSS colour, src a cover to take it from.
+let pageHue = 0;
+function usePageHue(src?: string, colour?: string) {
+  const ns = useSettings((s) => s.look === "nonchalant" && s.artworkAccent);
+  useEffect(() => {
+    const main = document.querySelector("main");
+    if (!ns || !main || !(src || colour)) return;
+    const me = String(++pageHue);
+    void (colour ? Promise.resolve(colour) : hueOf(src!)).then((c) => c && me === String(pageHue) && (main.style.setProperty("--accent-raw", c), (main.dataset.hue = me)));
+    return () => void (main.dataset.hue === me && (main.style.removeProperty("--accent-raw"), delete main.dataset.hue));
+  }, [ns, src, colour]);
+}
+
 function Record({ cover, glow, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
   const head = useRef<HTMLDivElement>(null);
   const width = useSettings((s) => s.coverWidth);
+  usePageHue(glow && art(glow, 120));
   const [sizing, setSizing] = useState(false), grab = useRef({ x: 0, w: 0 }); // where the drag started and the cover's width then: it moves by the pointer's travel, so nothing jumps
   // The grip shows while the pointer moves over the page and fades a moment after it stops, like a Mac scroll bar.
   const idle = useRef(0), wake = (e: React.PointerEvent<HTMLElement>) => { const el = e.currentTarget; el.dataset.awake = ""; clearTimeout(idle.current); idle.current = window.setTimeout(() => delete el.dataset.awake, 1200); };
@@ -1341,6 +1356,7 @@ export function MixPage({ id }: { id: string }) {
   const plain = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a mix's page is a playlist's, with who's in it under the name
   const hidden = useSettings((s) => s.homeHidden), no = m && [made!.mixes.filter((x) => !hidden?.includes(mixFrom(x.id))), made!.smart, made!.genres].find((l) => l.includes(m))?.indexOf(m); // its number on Home
   useFollow(m, tracks, useMade(from));
+  usePageHue(undefined, m && `var(--color-${m.colour})`);
   if (!made) return null;
   if (!m) return <Lost title="Nothing here yet" text="This mix is empty for now. Play a few more songs and it comes back." action={findSongs} />;
   const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))], kind = made.genres.includes(m) ? "Genre Mix" : id.startsWith("daily-") ? "Daily Mix" : "Mix";
@@ -3339,6 +3355,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const [all, setAll] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a mono "Artist" over the name (index.css .ns-kick)
+  usePageHue(art(data?.banner ?? data?.songs[0]?.thumb, 120));
   const head = useRef<HTMLHeadingElement>(null), act = useRef<HTMLDivElement>(null);
   // A name whose longest word won't fit its column shrinks until it does, rather than breaking mid-word.
   useEffect(() => {

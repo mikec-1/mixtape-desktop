@@ -1065,7 +1065,15 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 @keyframes clip-fade { from, to { --fade: 20px; } }
 
 /* Nonchalant (Settings → Appearance → Look): Archivo wide, a quiet dim ink tinted by the accent, the accent for what's on. */
-[data-look="nonchalant"] {
+/* The page card works these out again from its own --accent-raw: a mix, album or artist page's colour (views.tsx usePageHue). */
+[data-look="nonchalant"] main {
+  transition: --accent-raw 0.8s ease;
+  --color-accent: light-dark(
+    oklch(from var(--accent-raw) clamp(0.22, l, 0.55) min(c, 0.22) h),
+    oklch(from var(--accent-raw) max(clamp(0.66, l, 0.82), 0.97 - c * 10) min(c, 0.2) h)
+  );
+}
+[data-look="nonchalant"], [data-look="nonchalant"] main {
   --ns-a: var(--color-accent);
   --ns-dim: color-mix(in oklab, var(--color-accent) 30%, var(--color-muted));
   --ns-raise: color-mix(in oklab, var(--color-ink) 5%, transparent);

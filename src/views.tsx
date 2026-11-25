@@ -1796,6 +1796,9 @@ const GENRE_FUN = ["bubblegum", "tomato", "lilac", "sky", "cobalt", "butter", "l
 // A big coloured tile with its picture tipped into the corner: Charts, New Releases and each genre (its made cover,
 // whose bars kick while hovered).
 function Tile({ name, colour, under, thumb, genre, run, className = "aspect-[16/10]" }: { name: string; colour: string; under: string; thumb?: string; genre?: string; run: () => void; className?: string }) {
+  const ns = useSettings((s) => s.look) === "nonchalant";
+  // Nonchalant: a genre wears its genre mix's cover (the cloud of bars in its colour, its name in wide type), as in the sketch's Browse All.
+  if (ns && genre) return <button onClick={run} aria-label={name} className={`group press relative overflow-hidden rounded-2xl ${className}`}><NsCover id={`genre-${genre}`} name={name} colour={colour} from={`genre:${genre}`} /></button>;
   return (
     <button onClick={run} style={{ background: `var(--color-${colour})` }} className={`group press relative flex items-start overflow-hidden rounded-2xl p-4 text-left text-xl font-extrabold tracking-[-0.01em] text-on-colour hover:brightness-[1.03] ${className}`}>
       <span className="relative z-10">{name}</span>

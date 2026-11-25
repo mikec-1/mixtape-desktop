@@ -1230,3 +1230,34 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 [data-look="nonchalant"] [role="menu"] [role="menuitem"].text-tomato-ink:hover { background: color-mix(in oklab, var(--color-tomato-ink) 12%, transparent); }
 [data-look="nonchalant"] [role="menu"] > .h-px { margin: 6px 10px; background: var(--ns-ring); }
 [data-look="nonchalant"] [role="menu"] input { font: inherit; }
+/* Your Library (views.tsx Library): "Your Library" in the hero's type, the kinds as words with their counts in mono and a
+   line under the one you're on, and the covers as the sketch's tiles: 10px corners, a lift on hover, an accent play. */
+.ns-lib { gap: 36px; padding-top: 96px; }
+.ns-lib :where(:not(.cover-name)) { font-stretch: 125%; }
+.ns-tabs { display: flex; gap: 26px; overflow-x: auto; scrollbar-width: none; }
+.ns-tabs > button { flex-shrink: 0; padding: 0 0 10px; display: flex; align-items: baseline; gap: 8px; font-size: 15px; font-weight: 600; color: var(--ns-dim); box-shadow: inset 0 -2px transparent; transition: color 0.15s, box-shadow 0.2s; }
+.ns-tabs > button:hover { color: var(--ns-txt); }
+.ns-tabs > button[aria-checked="true"] { color: var(--ns-txt); box-shadow: inset 0 -2px var(--ns-a); }
+.ns-tabs > button > span { font-family: var(--font-mono); font-stretch: 100%; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; color: var(--ns-dim); }
+.ns-tabs > button[aria-checked="true"] > span { color: var(--ns-a); }
+.ns-lib > ul.grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 28px 16px; }
+.ns-lib > ul.grid > li { gap: 10px; }
+.ns-lib > ul.grid > li > div:first-of-type > div:first-child { border-radius: 10px; transition: translate 0.3s var(--ease-out), box-shadow 0.3s; }
+.ns-lib > ul.grid > li > div:first-of-type > .rounded-full { border-radius: 50%; }
+.ns-lib > ul.grid > li:hover > div:first-of-type > div:first-child { translate: 0 -4px; box-shadow: 0 18px 36px -16px rgb(0 0 0 / 0.8); }
+.ns-lib > ul.grid > li:hover > div:first-of-type > button { translate: 0 -4px; }
+.ns-lib > ul > li > div:first-of-type > button { right: 10px; bottom: 10px; width: 44px; height: 44px; background: var(--ns-a); color: #0d0d0f; }
+.ns-lib > ul > li .sys { font-family: var(--font-display); gap: 2px; }
+.ns-lib > ul > li .sys > span { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.ns-lib > ul > li .sys > div { font-size: 14px; font-weight: 500; color: var(--ns-dim); }
+.ns-lib > ul:not(.grid) > li { border-radius: 14px; padding: 0 14px 0 8px; gap: 14px; }
+.ns-lib > ul:not(.grid) > li:hover { background: var(--ns-raise); }
+.ns-lib > ul:not(.grid) > li > div:first-of-type:not(.sys) { width: 48px; height: 48px; border-radius: 6px; }
+/* Recently Played as a quiet raised panel rather than a butter slab; New is the row's one filled control, in the accent. */
+.ns-lib .bg-butter { background: var(--ns-raise); box-shadow: inset 0 0 0 1px var(--ns-ring); color: var(--color-ink); }
+.ns-lib .bg-butter h2 { font-size: 40px !important; line-height: 0.92; letter-spacing: -0.04em; }
+.ns-lib .bg-butter .bg-on-colour { background: var(--ns-a); color: #0d0d0f; }
+.ns-lib .bg-butter > button:last-child:hover { background: var(--ns-raise); }
+.ns-lib [aria-label="View"] { background: none; }
+.ns-lib [aria-label="View"] > [aria-checked="true"] { background: var(--ns-raise); color: var(--ns-a); }
+.ns-lib [title="New Playlist or Folder"] { background: var(--ns-a); color: #0d0d0f; }

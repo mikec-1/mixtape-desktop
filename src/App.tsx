@@ -581,6 +581,14 @@ function Resizer({ open, width, rail, flick }: { open: boolean; width: number; r
 // Nonchalant's sidebar (Settings → Appearance → Look): search, three rows, then Your Library as one list of covers you
 // can narrow to Playlists, Albums or Artists. Folded, it's a rail of covers, the playing one ringed.
 const CHIPS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"]] as const;
+// Nonchalant's own icons: bold and plain, a solid shape with one cut or mark. They hold still on hover.
+const ni = (body: React.ReactNode) => ({ size = 24, ...p }: React.SVGProps<SVGSVGElement> & { size?: number }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" {...p}>{body}</svg>;
+const NsHome = ni(<><path d="M10 20.5v-4.5a2 2 0 0 1 4 0v4.5" /><path d="M3.5 10.6 12 3.5l8.5 7.1V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19z" fill="currentColor" fillOpacity={0.18} /></>);
+const NsBrowse = ni(<><circle cx="12" cy="12" r="9" /><path d="m15.6 8.4-2 5.2-5.2 2 2-5.2z" fill="currentColor" /></>);
+const NsHistory = ni(<><circle cx="12" cy="12" r="9" fill="currentColor" fillOpacity={0.18} /><path d="M12 3v0" /><path d="M12 7.5V12l3 2" /></>);
+const NsSearch = ni(<><circle cx="11" cy="11" r="7" /><path d="m20.5 20.5-4.5-4.5" /></>);
+const NsLibrary = ni(<><path d="M5 4v16M10 4v16" /><path d="m15 4.6 4.4 15" /></>);
+const NsSettings = ni(<><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" fill="currentColor" /><circle cx="9" cy="17" r="2.2" fill="currentColor" /></>);
 function NSidebar({ root, inert }: { root: string; inert: boolean }) {
   const { open, width } = useSidebar(), ref = useRef<HTMLElement>(null);
   useFold(ref, open, open ? width : 76);
@@ -589,7 +597,7 @@ function NSidebar({ root, inert }: { root: string; inert: boolean }) {
   const [chip, setChip] = useState<(typeof CHIPS)[number][0]>();
   const list = libraryItems(l, recents, librarySort, chip, "", local);
   const at = (name: string, id?: string) => top?.name === name && (!id || ("id" in top && top.id === id));
-  const nav = (Icon: LucideIcon, label: string, on: boolean, click: () => void) => <button onClick={click} aria-label={label} title={open ? undefined : label} aria-current={on ? "page" : undefined} className={`side ${on ? "on" : ""}`}><Icon size={20} data-move={label.toLowerCase()} /><span>{label}</span></button>;
+  const nav = (Icon: LucideIcon | ReturnType<typeof ni>, label: string, on: boolean, click: () => void) => <button onClick={click} aria-label={label} title={open ? undefined : label} aria-current={on ? "page" : undefined} className={`side ${on ? "on" : ""}`}><Icon size={24} /><span>{label}</span></button>;
   const combo = comboOf("search");
   return (
     <nav ref={ref} inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : 76 }} className={`ns-side ${open ? "" : "slim"}`}>
@@ -598,13 +606,13 @@ function NSidebar({ root, inert }: { root: string; inert: boolean }) {
         <button onClick={() => toggleSidebar()} aria-label={open ? "Hide Sidebar" : "Show Sidebar"} title={open ? "Hide Sidebar" : "Show Sidebar"} className="ns-swap"><Mark size={22} />{open ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}</button>
         <span>Mixtape</span>
       </div>
-      <button onClick={() => searchTab(root === "search")} aria-label="Search" title={open ? undefined : "Search"} className={`ns-find ${root === "search" ? "on" : ""}`}><SearchIcon size={20} /><span>Search</span>{combo && <kbd>{showCombo(combo)}</kbd>}</button>
+      <button onClick={() => searchTab(root === "search")} aria-label="Search" title={open ? undefined : "Search"} className={`ns-find ${root === "search" ? "on" : ""}`}><NsSearch size={22} /><span>Search</span>{combo && <kbd>{showCombo(combo)}</kbd>}</button>
       <div className="ns-nav">
-        {nav(House, "Home", root === "home" && !top, () => go("home"))}
-        {nav(Compass, "Browse", root === "browse" && !top, () => go("browse"))}
-        {nav(Clock, "History", at("history"), () => openView({ name: "history" }))}
+        {nav(NsHome, "Home", root === "home" && !top, () => go("home"))}
+        {nav(NsBrowse, "Browse", root === "browse" && !top, () => go("browse"))}
+        {nav(NsHistory, "History", at("history"), () => openView({ name: "history" }))}
       </div>
-      <div className={`ns-libhd ${root === "library" && !top ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : "Your Library"}><LibraryIcon size={20} /><b>Your Library</b><span>{String(list.length).padStart(2, "0")}</span></button></div>
+      <div className={`ns-libhd ${root === "library" && !top ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : "Your Library"}><NsLibrary size={24} /><b>Your Library</b><span>{String(list.length).padStart(2, "0")}</span></button></div>
       <div role="radiogroup" aria-label="Show" className="ns-chips">{CHIPS.map(([k, label]) => <button key={k} role="radio" aria-checked={chip === k} onClick={() => setChip(chip === k ? undefined : k)} className={chip === k ? "on" : ""}>{label}</button>)}</div>
       <div className="ns-lib">
         {list.map((i) => {
@@ -618,7 +626,7 @@ function NSidebar({ root, inert }: { root: string; inert: boolean }) {
           );
         })}
       </div>
-      <div className="ns-foot ns-nav">{nav(SettingsIcon, "Settings", root === "settings", () => go("settings"))}</div>
+      <div className="ns-foot ns-nav">{nav(NsSettings, "Settings", root === "settings", () => go("settings"))}</div>
       <Resizer open={open} width={width} rail={76} flick />
     </nav>
   );

@@ -1014,7 +1014,7 @@ export function Home() {
           </Band>
         )}
         {mixes.length > 0 && <Shelf title="Made for you" count={mixes.length} big lead>{(grid) => <div className={grid}>{mixes.map((m) => <MixCard key={m.id} m={m} t={made!.taste} />)}</div>}</Shelf>}
-        {made && made.genres.length > 0 && <Shelf title="Your Genres" count={made.genres.length}>{(grid) => <div className={grid}>{made.genres.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
+        {made && made.genres.length > 0 && <Shelf title="Your Genres" count={made.genres.length} big>{(grid) => <div className={grid}>{made.genres.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
         {t && <Radios t={t} />}
         {t && <Recommended t={t} />}
         {t && <Rotation t={t} />}

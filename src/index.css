@@ -1133,3 +1133,8 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 .slim .ns-lib .here .ns-cv { outline: 2px solid var(--ns-a); outline-offset: 1px; }
 /* The fold button sits beside Settings, and folded rises above it. */
 :root[data-motion="reduce"] :is(.ns-side, .ns-side *) { transition-duration: 0s !important; transition-delay: 0s !important; }
+/* A shelf's count beside its title (06), and a mix cover's place on its shelf (01) in its corner, where the sparkle was. */
+.ns-count, .ns-num { display: none; }
+[data-look="nonchalant"] .ns-count { display: inline-block; align-self: flex-start; position: relative; top: 3px; margin-left: 6px; vertical-align: top; font: 600 12px/1 var(--font-mono); letter-spacing: 0; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 75%, transparent); }
+[data-look="nonchalant"] .ns-num { display: block; position: absolute; left: 9%; top: 8.5%; font: 600 6cqw/1 var(--font-mono); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; opacity: 0.82; }
+[data-look="nonchalant"] .ns-num ~ .ns-spark { display: none; }

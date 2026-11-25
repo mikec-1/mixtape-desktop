@@ -802,11 +802,13 @@ const greeting = (h = new Date().getHours()) => (h < 5 ? "Good night" : h < 12 ?
 // more: classes that hide the ⌄ where the row already shows everything.
 // A shelf heading; big: Home's lead shelves, in display type.
 const BIG_TITLE = "text-[clamp(32px,4cqw,44px)] leading-none font-extrabold tracking-[-0.03em]";
-type TitleProps = { title: string; run?: () => void; open?: boolean; more?: string; big?: boolean };
-const HeadTitle = ({ title, run, open, more = "", big }: TitleProps) =>
-  !run ? <h2 className={big ? BIG_TITLE : "text-xl font-bold"}>{title}</h2>
-  : open === undefined ? <button onClick={run} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}>{title}<ChevronRight size={big ? 28 : 20} className="text-muted" /></button>
-  : <button onClick={run} aria-expanded={open} title={open ? "Show Less" : "Show More"} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}>{title}<ChevronRight size={big ? 28 : 20} className={`text-muted transition-transform duration-200 ${open ? "rotate-90" : ""} ${more}`} /></button>;
+type TitleProps = { title: string; run?: () => void; open?: boolean; more?: string; big?: boolean; count?: number };
+// Nonchalant: the shelf's count beside its title, as 06 (index.css .ns-count; hidden in the classic look).
+const Label = ({ title, count }: TitleProps) => <>{title}{!!count && <sup className="ns-count">{String(count).padStart(2, "0")}</sup>}</>;
+const HeadTitle = ({ title, run, open, more = "", big, count }: TitleProps) =>
+  !run ? <h2 className={big ? BIG_TITLE : "text-xl font-bold"}><Label title={title} count={count} /></h2>
+  : open === undefined ? <button onClick={run} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}><Label title={title} count={count} /><ChevronRight size={big ? 28 : 20} className="text-muted" /></button>
+  : <button onClick={run} aria-expanded={open} title={open ? "Show Less" : "Show More"} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}><Label title={title} count={count} /><ChevronRight size={big ? 28 : 20} className={`text-muted transition-transform duration-200 ${open ? "rotate-90" : ""} ${more}`} /></button>;
 // On Home a shelf's one chevron shows or hides the whole shelf (an open one shows everything), and it stays as you left it
 // (settings homeFolded, by title). The title itself opens the full list, where there is one.
 const Foldable = createContext(false);
@@ -817,7 +819,7 @@ function ShelfTitle(p: TitleProps) {
   const type = p.big ? BIG_TITLE : "text-xl font-bold";
   return !on ? <HeadTitle {...p} /> : (
     <div ref={ref} data-fold className="flex items-center gap-1.5 justify-self-start">
-      {p.run ? <button onClick={p.run} className={`press hover:underline ${type}`}>{p.title}</button> : <h2 className={type}>{p.title}</h2>}
+      {p.run ? <button onClick={p.run} className={`press hover:underline ${type}`}><Label {...p} /></button> : <h2 className={type}><Label {...p} /></h2>}
       <button onClick={() => foldShelf(p.title)} aria-expanded={!closed} aria-label={`${closed ? "Show" : "Hide"} ${p.title}`} title={closed ? "Show" : "Hide"} className="fold press grid size-8 place-items-center rounded-full text-muted transition-[opacity,background-color] duration-150 hover:bg-ink/[0.07] hover:text-ink"><ChevronDown size={18} className={`transition-transform duration-200 ease-(--ease-out) ${closed ? "-rotate-90" : ""}`} /></button>
     </div>
   );
@@ -1013,9 +1015,9 @@ export function Home() {
             <p className="mt-2 max-w-[min(30ch,50cqw)] text-[14px] font-semibold">Bring your library over or play a few songs, and this fills with mixes made for you.</p>
           </Band>
         )}
-        {mixes.length > 0 && <Shelf title="Made for you" count={mixes.length} big lead>{(grid) => <div className={grid}>{mixes.map((m) => <MixCard key={m.id} m={m} t={made!.taste} />)}</div>}</Shelf>}
-        {made && made.genres.length > 0 && <Shelf title="Your Genres" count={made.genres.length} big>{(grid) => <div className={grid}>{made.genres.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
-        {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length} big>{(grid) => <div className={grid}>{made.smart.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
+        {mixes.length > 0 && <Shelf title="Made for you" count={mixes.length} big lead>{(grid) => <div className={grid}>{mixes.map((m, i) => <MixCard key={m.id} m={m} t={made!.taste} no={i} />)}</div>}</Shelf>}
+        {made && made.genres.length > 0 && <Shelf title="Your Genres" count={made.genres.length} big>{(grid) => <div className={grid}>{made.genres.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
+        {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length} big>{(grid) => <div className={grid}>{made.smart.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
         {t && <Radios t={t} />}
         {t && <Recommended t={t} />}
         {t && <Rotation t={t} />}
@@ -1230,12 +1232,13 @@ const MOVES: Record<string, string> = { radar: "sweep", genre: "kick", discover:
 const SHAPE = [14, 24, 34, 20, 38, 26, 16, 30, 12];
 // The weekly mixes (and playlists saved from them) are Spotify's tiles instead: the mix's top artwork, with its name on a band of its colour.
 const WEEKLY = /^(daily-\d|discover|radar|repeat|capsule)$/, SMART = /^(most|gems|forgotten|deal)$/;
-function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id) }: { m: Mix; tracks: Track[]; shape?: number[]; from?: string }) {
-  const top = WEEKLY.test(m.id) && tracks.find((x) => x.thumb)?.thumb;
+function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id), no }: { m: Mix; tracks: Track[]; shape?: number[]; from?: string; no?: number }) {
+  const top = WEEKLY.test(m.id) && tracks.find((x) => x.thumb)?.thumb, num = no !== undefined && <span className="ns-num">{String(no + 1).padStart(2, "0")}</span>; // Nonchalant: its place on its shelf (index.css .ns-num)
   if (top) return (
     <div className="@container relative size-full text-on-colour">
       <img src={art(top, 600)} alt="" className="absolute inset-0 size-full bg-disc object-cover" />
       <div style={{ background: `var(--color-${m.colour})` }} className="absolute inset-x-0 bottom-0 h-[34%] @max-[80px]:h-[44%]" />
+      <span className="text-white [text-shadow:0_0_6px_rgb(0_0_0/0.5)]">{num}</span>
       <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-2 py-[0.15em] font-display text-[13cqw] @max-[80px]:text-[17cqw] leading-[0.9] font-extrabold tracking-[-0.02em] [font-stretch:75%]">{m.name}</span>
     </div>
   );
@@ -1247,14 +1250,15 @@ function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id) }: { m: Mix; 
         <Wave from={from} move={m.id.startsWith("artist-") ? ARTIST_MOVES[m.colour] : MOVES[m.id.replace(/-.*/, "")]}>{h.map((y, i) => <rect key={i} style={{ "--i": i, "--d": Math.abs(i - (h.length - 1) / 2), "--r": (i * 5 % 9) / 9 } as CSSProperties} x={x0 + i * 8.2} y={36 - y / 2} width={5} height={y} rx={2.5} fill="currentColor" />)}</Wave>
       </svg>
       {/* In the sidebar's small cover the name and the wave grow, so they still read. */}
-      {SMART.test(m.id) && <Sparkle aria-label="Smart playlist" className="absolute top-[8%] left-[9%] size-[9cqw] fill-current @max-[80px]:hidden" />}
+      {num}
+      {SMART.test(m.id) && <Sparkle aria-label="Smart playlist" className="ns-spark absolute top-[8%] left-[9%] size-[9cqw] fill-current @max-[80px]:hidden" />}
       <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] @max-[80px]:text-[20cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
     </div>
   );
 }
 
 // A mix on Home: its cover opens it, the orange button plays it (Pause, once it's playing), and under it, who's in it.
-function MixCard({ m, t }: { m: Mix; t: Taste }) {
+function MixCard({ m, t, no }: { m: Mix; t: Taste; no?: number }) {
   const tracks = useMixTracks(m, t), from = mixFrom(m.id);
   const here = useStore((s) => s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
   const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))];
@@ -1264,7 +1268,7 @@ function MixCard({ m, t }: { m: Mix; t: Taste }) {
     <div onContextMenu={(e) => (e.preventDefault(), popup([{ text: "Play", icon: Play, action: start }, radioItem(tracks, from), { item: "Separator" }, { text: "Remove from Home", icon: EyeOff, action: () => hideFromHome(from, m.name) }]))} className="group relative grid content-start gap-2.5">
       <button onClick={() => open({ name: "mix", id: m.id })} aria-label={`Open ${m.name}`} className="hit" />
       <div className="pointer-events-none relative aspect-square overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
-        <MixCover m={m} tracks={tracks} />
+        <MixCover m={m} tracks={tracks} no={no} />
         <button onClick={start} aria-label={here && !paused ? `Pause ${m.name}` : `Play ${m.name}`} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
         {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
         </button>
@@ -1307,13 +1311,14 @@ export function MixPage({ id }: { id: string }) {
   const made = useMixes(), m = [...(made?.mixes ?? []), ...(made?.smart ?? []), ...(made?.genres ?? [])].find((x) => x.id === id);
   const [again, setAgain] = useState(0), { tracks, done } = useMixFill(m, made?.taste, again), from = mixFrom(id);
   const plain = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a mix's page is a playlist's, with who's in it under the name
+  const hidden = useSettings((s) => s.homeHidden), no = m && [made!.mixes.filter((x) => !hidden?.includes(mixFrom(x.id))), made!.smart, made!.genres].find((l) => l.includes(m))?.indexOf(m); // its number on Home
   useFollow(m, tracks, useMade(from));
   if (!made) return null;
   if (!m) return <Lost title="Nothing here yet" text="This mix is empty for now. Play a few more songs and it comes back." action={findSongs} />;
   const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))], kind = made.genres.includes(m) ? "Genre Mix" : id.startsWith("daily-") ? "Daily Mix" : "Mix";
   return (
     <Record
-      cover={<MixCover m={m} tracks={tracks} />}
+      cover={<MixCover m={m} tracks={tracks} no={no} />}
       name={m.name}
       title={<h1 className="rec-title">{m.name}</h1>}
       about={!plain && <p className="text-[13px] leading-[1.45] text-pretty text-muted">{m.about}</p>}
@@ -1340,7 +1345,7 @@ function Shelf({ title, count, big, lead, children }: { title: string; count: nu
   const [asked, setMore] = useState(false), home = useContext(Foldable), more = home || asked, [narrow, mid, wide] = big ? [3, 4, 5] : [4, 6, 8]; // Home's shelves show everything
   return (
     <section className={`grid ${lead ? "gap-5" : big ? "gap-4" : "gap-3"}`}>
-      <ShelfTitle title={title} big={lead} {...(count > narrow && !home && { run: () => setMore(!more), open: more, more: `${count <= mid ? "@min-[760px]:@max-[1200px]:hidden" : ""} ${count <= wide ? "@min-[1200px]:hidden" : ""}` })} />
+      <ShelfTitle title={title} count={count} big={lead} {...(count > narrow && !home && { run: () => setMore(!more), open: more, more: `${count <= mid ? "@min-[760px]:@max-[1200px]:hidden" : ""} ${count <= wide ? "@min-[1200px]:hidden" : ""}` })} />
       {children(more ? (big ? FOUR_ALL : ALL) : big ? FOUR : SIX)}
     </section>
   );
@@ -1618,8 +1623,8 @@ export function MixtapePage() {
         <div><span className="text-[13px] font-semibold text-muted">Profile</span><h1 className="text-display">Mixtape</h1></div>
       </div>
       {!made ? <Skeleton className="h-64 rounded-2xl" /> : !made.mixes.length && !made.smart.length ? <Empty title="Made for you" text="Play a few songs and Mixtape makes mixes for you here." /> : null}
-      {made && made.mixes.length > 0 && <Shelf title="Made for you" count={made.mixes.length}>{(grid) => <div className={grid}>{made.mixes.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
-      {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length}>{(grid) => <div className={grid}>{made.smart.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
+      {made && made.mixes.length > 0 && <Shelf title="Made for you" count={made.mixes.length}>{(grid) => <div className={grid}>{made.mixes.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
+      {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length}>{(grid) => <div className={grid}>{made.smart.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
       {t && <Radios t={t} />}
       {kept.length > 0 && (
         <section className="grid gap-3">

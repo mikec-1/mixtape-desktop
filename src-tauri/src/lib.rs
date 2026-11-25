@@ -72,6 +72,16 @@ fn drag(window: tauri::WebviewWindow) {
     let _ = window;
 }
 
+/// Settings → Startup: whether the main window reopens at the size and place you left it. Off leaves a marker file, so it's known
+/// before the page loads (setup) and the window never jumps. Passing on sets it; either way it answers what it is now.
+#[tauri::command]
+fn remember_window(app: tauri::AppHandle, on: Option<bool>) -> Result<bool, String> {
+    let off = app.path().app_config_dir().map_err(|e| e.to_string())?.join("forget-window");
+    match on { Some(true) => { let _ = std::fs::remove_file(&off); } Some(false) => { std::fs::create_dir_all(off.parent().unwrap()).and_then(|_| std::fs::write(&off, "")).map_err(|e| e.to_string())?; } None => {} }
+    Ok(!off.exists())
+}
+const WINDOW: tauri_plugin_window_state::StateFlags = tauri_plugin_window_state::StateFlags::SIZE.union(tauri_plugin_window_state::StateFlags::POSITION).union(tauri_plugin_window_state::StateFlags::MAXIMIZED).union(tauri_plugin_window_state::StateFlags::FULLSCREEN);
+
 /// Whether this Mac has Liquid Glass (macOS 26 or later), so Settings only offers it there.
 #[tauri::command]
 fn can_liquid() -> bool {
@@ -354,6 +364,8 @@ pub fn run() {
         // Settings → About and the check at launch (startup.ts): signed updates from the GitHub release.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        // The main window's size and place, saved as it moves; put back in setup unless you turned it off (remember_window).
+        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(WINDOW).with_filter(|l| l == "main").skip_initial_state("main").build())
         // Settings → Playback: new-release alerts (views.tsx watchReleases).
         // Settings → Startup. Opened at login it starts hidden; main.tsx shows it unless you chose otherwise.
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--login"])))
@@ -371,13 +383,13 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             let _ = webview;
         })
-        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, ytmusic::yt_signin, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
+        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, ytmusic::yt_signin, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, remember_window, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
         .setup(|app| {
             // Built here rather than from config alone so downloads (Settings → Export) save to Downloads;
             // WKWebView cancels them without a handler.
             let main = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
                 .on_download(|_, _| true)
-                .visible(!std::env::args().any(|a| a == "--login"));
+                .visible(false);
             // The window itself is glass: frosted Liquid Glass on macOS 26, the Sidebar material before it. The rail, the player
             // and the gaps let the desktop's colour through, blurred; the page card stays solid (index.css, html.mac).
             #[cfg(target_os = "macos")]
@@ -388,6 +400,10 @@ pub fn run() {
             #[cfg(windows)]
             let main = main.disable_drag_drop_handler().decorations(false);
             let main = main.build()?;
+            if remember_window(app.handle().clone(), None).unwrap_or(false) {
+                use tauri_plugin_window_state::WindowExt;
+                let _ = main.restore_state(WINDOW);
+            }
             // An empty, invisible toolbar, only so macOS rounds the window at 26pt like Finder's: the cards inside (index.css --frame)
             // are drawn concentric with it. macOS places Apple's buttons for it too, 19pt in from the corner, in the rail card's top.
             #[cfg(target_os = "macos")]
@@ -398,6 +414,7 @@ pub fn run() {
                 let _: () = msg_send![ns, setToolbar: &*bar];
                 let _: () = msg_send![ns, setToolbarStyle: 3isize]; // NSWindowToolbarStyleUnified
             }
+            if !std::env::args().any(|a| a == "--login") { main.show()?; }
             // A window macOS hides completely (another app full screen on its own Space) counts to WebKit as a hidden page: it slows
             // the page's timers to about one a second, so the menu bar's bars stutter and a pause's fade drags on. Off for this window.
             #[cfg(target_os = "macos")]

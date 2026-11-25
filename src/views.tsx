@@ -5550,7 +5550,7 @@ const PANES: { id: string; tint: string; label: string; icon: LucideIcon; about:
   { id: "storage", tint: "cobalt", label: "Storage", icon: HardDrive, about: "What’s kept on this computer, and the room it takes.", find: "cache downloads offline space clear lyrics size disk", view: Storage },
   { id: "privacy", tint: "bubblegum", label: "Privacy", icon: Shield, about: "Your listening history, and what’s kept.", find: "private session history wrapped clear crash reports", view: Privacy },
   { id: "linked", tint: "lime", label: "Linked Accounts", icon: Link2, about: "Spotify, YouTube Music, scrobbling and your Discord status.", find: "spotify youtube music google sync plays history last.fm lastfm listenbrainz discord scrobble", view: LinkedAccountsPane },
-  ...(canHaveFiles ? [{ id: "startup", tint: "butter", label: "Startup", icon: Power, about: "Opening at login, and the menu bar or tray.", find: "login tray menu bar background close", view: Startup }] : []),
+  ...(canHaveFiles ? [{ id: "startup", tint: "butter", label: "Startup", icon: Power, about: "Opening at login, and the menu bar or tray.", find: "login tray menu bar background close window size position remember reopen", view: Startup }] : []),
   { id: "shortcuts", tint: "tomato", label: "Shortcuts", icon: Command, about: "Keyboard shortcuts, and changing them.", find: "keys keyboard hotkeys", view: Shortcuts },
   { id: "about", tint: "", label: "About", icon: Info, about: "The version, and what it’s built on.", find: "version licences licenses welcome github updates", view: About },
   { id: "danger", tint: "tomato", label: "Danger Zone", icon: TriangleAlert, about: "Starting over, in part or in full. Everything asks first.", find: "reset defaults delete playlists clear library history wipe", view: DangerZone },
@@ -7046,7 +7046,8 @@ function MenuBarPlayer() {
 function Startup() {
   const { loginHidden, closeToTray } = useSettings(), [menuBar, setMenuBar] = useMenuBar();
   const set = useSettings.setState;
-  const [login, setLogin] = useState<boolean>();
+  const [login, setLogin] = useState<boolean>(), [where, setWhere] = useState<boolean>();
+  useEffect(() => void invoke<boolean>("remember_window").then(setWhere, () => setWhere(false)), []);
   useEffect(() => void import("@tauri-apps/plugin-autostart").then((a) => a.isEnabled()).then(setLogin, () => setLogin(false)), []);
   const toggleLogin = (on: boolean) =>
     void import("@tauri-apps/plugin-autostart").then((a) => (on ? a.enable() : a.disable())).then(() => setLogin(on), report);
@@ -7056,6 +7057,7 @@ function Startup() {
       <Group title="Startup">
         <Toggle icon={Power} label="Open at Login" detail="Mixtape starts when you log in" on={!!login} onChange={toggleLogin} />
         <Toggle icon={PanelTopClose} label="Open in the Background" detail="At login, the window stays hidden until you click Mixtape. Works with Open at Login" on={loginHidden} onChange={(loginHidden) => set({ loginHidden })} />
+        <Toggle icon={Maximize2} label="Reopen Where You Left It" detail="The window opens at the size and place it was when you quit. Off, it opens at its usual size" on={!!where} onChange={(on) => void invoke<boolean>("remember_window", { on }).then(setWhere, report)} />
       </Group>
       <Group title={isMac ? "Menu Bar" : "Tray"}>
         {isMac ? null : (

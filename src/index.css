@@ -1218,3 +1218,15 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 .ns-recents .rp svg { width: 16px; height: 16px; }
 @container (max-width: 640px) { .ns-hero { grid-template-columns: minmax(0, 1fr); } .ns-acts { grid-column: 1; grid-row: auto; padding: 12px 0 0; } }
 @container (max-width: 640px) { .ns-sets { padding: 48px 16px 40px; } .ns-sets > div { grid-template-columns: minmax(0, 1fr); gap: 24px; } .ns-setnav { position: static; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); } }
+/* The right-click menu in the sketch's wide type: a raised graphite panel with a hairline, rows that light up with
+   a soft raise and an accent icon, a hairline between groups (corners concentric: 14px panel, 6px inset, 8px rows). */
+[data-look="nonchalant"] [role="menu"] { padding: 6px; border-radius: 14px; background: color-mix(in oklab, var(--color-paper) 92%, var(--color-ink)); box-shadow: 0 0 0 1px var(--ns-ring), 0 18px 48px -12px rgb(0 0 0 / 0.5), 0 4px 12px rgb(0 0 0 / 0.18); font-family: var(--font-display); font-stretch: 125%; font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; color: var(--ns-txt); }
+[data-look="nonchalant"] [role="menu"] > div > :is(button.flex, form) { height: 38px; gap: 12px; padding-inline: 10px; border-radius: 8px; transition: background-color 0.12s, transform 0.12s var(--ease-out); }
+[data-look="nonchalant"] [role="menu"] [role="menuitem"]:is(:hover, :focus-visible):not(:disabled) { background: var(--ns-raise); }
+[data-look="nonchalant"] [role="menu"] [role="menuitem"]:active:not(:disabled) { transform: scale(0.98); }
+[data-look="nonchalant"] [role="menu"] [role="menuitem"] > svg { color: var(--ns-dim); transition: color 0.12s; }
+[data-look="nonchalant"] [role="menu"] [role="menuitem"]:is(:hover, :focus-visible, [aria-checked="true"]) > svg:first-child { color: var(--ns-a); }
+[data-look="nonchalant"] [role="menu"] [role="menuitem"].text-tomato-ink, [data-look="nonchalant"] [role="menu"] [role="menuitem"].text-tomato-ink > svg { color: var(--color-tomato-ink); }
+[data-look="nonchalant"] [role="menu"] [role="menuitem"].text-tomato-ink:hover { background: color-mix(in oklab, var(--color-tomato-ink) 12%, transparent); }
+[data-look="nonchalant"] [role="menu"] > .h-px { margin: 6px 10px; background: var(--ns-ring); }
+[data-look="nonchalant"] [role="menu"] input { font: inherit; }

@@ -1214,7 +1214,11 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
    the artist in the accent, Play in the accent's two colours, and the times in mono. The lyrics sheet stays as it is. */
 [data-look="nonchalant"] [data-sheet][aria-label="Now Playing"] { background-color: var(--ns-win); }
 [data-look="nonchalant"] [data-sheet] :is(.np-title, .np-title + div, [aria-label="Up Next"] h2) { font-family: var(--font-display); font-stretch: 125%; }
-[data-look="nonchalant"] [data-sheet] .np-title { letter-spacing: -0.035em; }
+[data-look="nonchalant"] [data-sheet] .np-title { letter-spacing: -0.035em; overflow-wrap: anywhere; }
+/* The wide type overflows a narrow song column, so the title shrinks with the room beside the buttons */
+[data-look="nonchalant"] [data-sheet] div:has(> .np-title) { container-type: inline-size; }
+[data-look="nonchalant"] [data-sheet] .np-title[class*="4.4vw"] { font-size: min(clamp(36px, 4.4vw, 64px), 17cqi); }
+[data-look="nonchalant"] [data-sheet] .np-title[class*="3vw"] { font-size: min(clamp(28px, 3vw, 44px), 12cqi); }
 [data-look="nonchalant"] [data-sheet] .np-title span:last-child, [data-look="nonchalant"] [data-sheet] .np-title + div { color: var(--ns-a); }
 [data-look="nonchalant"] [data-sheet] .np-title + div { font-size: 17px; font-weight: 500; }
 [data-look="nonchalant"] [data-sheet] :is([aria-label="Play"], [aria-label="Pause"]) { background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: #0d0d0f; box-shadow: 0 10px 30px -10px color-mix(in oklab, var(--ns-a) 60%, transparent); }

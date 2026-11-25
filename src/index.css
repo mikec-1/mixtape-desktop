@@ -1199,10 +1199,9 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 /* Search and Browse: the query in huge wide type with the accent's caret, and the Top Result as the sketch's plain block. */
 /* The player bar: no card, the playing song's colour glowing up from the corner, the artist in it, the facts in mono. */
 .ns-bar { font-family: var(--font-display); font-stretch: 125%; }
-/* Lit by the cover: the cover itself, blurred, lights the bar from the left, under a veil that darkens to the window by the right. */
-.ns-bar > div:first-child { inset: -40px; border-radius: 0; background: var(--art) 0 50% / 40% auto no-repeat; filter: blur(46px) saturate(1.6); opacity: 0.55; }
-.ns-bar > div:nth-child(2) { opacity: 1 !important; background: linear-gradient(90deg, color-mix(in oklab, var(--ns-win) 35%, transparent), color-mix(in oklab, var(--ns-win) 85%, transparent) 55%, color-mix(in oklab, var(--ns-win) 92%, transparent)); }
-.ns-bar > div:nth-child(3) { display: none; }
+/* As in the classic look, the song's colour fills the bar as it plays, here on the open window: no card, and the fill fades out upwards so it has no edge. */
+.ns-bar > div:is(:first-child, :nth-child(2)) { display: none; }
+.ns-bar > div:nth-child(3) { border-radius: 0; mask-image: linear-gradient(to top, #000 25%, transparent); }
 /* The played wave runs from the accent to its second colour across the whole line, and glows. */
 [data-look="nonchalant"] :is(.ns-bar, [data-sheet]) span:has(> input[aria-label="Seek"]) > i.bg-accent { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) calc(var(--i) / 71 * 100%) 0 / 7200% 100%; box-shadow: 0 0 8px -1px color-mix(in oklab, var(--ns-a) 70%, transparent); } /* the artwork's wash and fill: the waveform shows the time */
 .ns-bar [aria-label="Now Playing"] { width: 56px; height: 56px; border-radius: 6px; box-shadow: 0 8px 20px -8px #000; }

@@ -6047,7 +6047,10 @@ function LinkedAccountsPane() {
 }
 
 function Appearance() {
-  const { theme, artworkAccent, reduceMotion, glass, zoom } = useSettings();
+  const { theme, artworkAccent, reduceMotion, glass, zoom, look = "classic" } = useSettings();
+      <Group title="Look" footer="Nonchalant is Mixtape’s new look, still being built. Switch back any time.">
+        <Pick icon={Sparkles} label="Look" value={look} options={[["classic", "Classic"], ["nonchalant", "Nonchalant"]]} onPick={(look) => set({ look })} />
+      </Group>
   const set = useSettings.setState;
   return (
     <>

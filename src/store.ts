@@ -1212,7 +1212,7 @@ export type LibrarySort = "recents" | "added" | "name" | "creator";
 export const TRACK_COLS: [number, number, number] = [5, 3, 2];
 export type LibraryFilter = "playlists" | "albums" | "artists" | "genres" | "songs" | "downloaded" | "youtube";
 type Settings = {
-  theme: "system" | "light" | "dark"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib" | "blocks", string[]>>; queue: boolean; queueWidth: number; coverWidth?: number; nowWidth?: number; nowSide?: "lyrics" | "queue" | "none";
+  theme: "system" | "light" | "dark"; look?: "classic" | "nonchalant"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib" | "blocks", string[]>>; queue: boolean; queueWidth: number; coverWidth?: number; nowWidth?: number; nowSide?: "lyrics" | "queue" | "none";
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean; lyricsGenius: boolean;
   libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; homeDoors?: string[]; homeHidden?: string[]; homeCardsBelow?: boolean; homeFolded?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
@@ -1285,6 +1285,7 @@ export const calm = (s = useSettings.getState()) => s.reduceMotion === "on" || (
 sysCalm.addEventListener("change", () => applySettings(useSettings.getState()));
 const applySettings = (s: Settings, was?: Settings) => {
   document.documentElement.dataset.theme = s.theme; // index.css: color-scheme picks every token's light or dark value
+  document.documentElement.dataset.look = s.look ?? "classic"; // index.css and App.tsx: Nonchalant, the new look, while you try it
   // The Mac's glass window (and its menus) follow your theme too, not just the system's.
   if (s.theme !== was?.theme && document.documentElement.classList.contains("mac")) void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().setTheme(s.theme === "system" ? null : s.theme));
   document.documentElement.dataset.motion = calm() ? "reduce" : ""; // index.css: the only switch it reads, so On and Off win over the system

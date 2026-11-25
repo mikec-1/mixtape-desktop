@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
 import { ROOTS, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
@@ -89,8 +89,7 @@ export default function App() {
   const tabs = useStore((s) => s.tabs);
   const covered = useStore((s) => !!s.sheet || !!s.dialog); // the sheet or a dialog is over the page
   const root = stack[0].name;
-  const open = useSettings((s) => s.sidebar);
-  const width = useSettings((s) => Math.max(240, s.sidebarWidth)); // widths saved under the old 180, 200 and 220 minimums grow to 240, room for a pinned, downloaded row's song count;
+  const look = useSettings((s) => s.look); // the sidebars read their own open and width, so folding or dragging one doesn't redraw the page
   const queue = useSettings((s) => s.queue);
 
   useEffect(() => {
@@ -171,12 +170,12 @@ export default function App() {
     <div id="gaps" />
     <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] ${onWindows ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))]">
-        <Sidebar root={root} open={open} width={width} inert={covered} />
-        <main inert={covered} data-liquid="3" className="[container-type:size] relative min-h-0 flex-1 overflow-hidden rounded-(--frame) bg-paper">
+        {look === "nonchalant" ? <NSidebar root={root} inert={covered} /> : <Sidebar root={root} inert={covered} />}
+        <main inert={covered} data-liquid="3" className="relative min-h-0 flex-1 overflow-hidden rounded-(--frame) bg-paper">
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position.
               They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
-          <div data-pages className="absolute inset-0">
+          <div data-pages className="absolute inset-0 [container-type:size]">
           {ROOTS.flatMap((tab) => (tab === root ? stack : (tabs[tab]?.stack ?? [])).map((view, i, list) => (
             <div key={tab + i + view.name + ("id" in view ? view.id : "")} hidden={tab !== root || i !== list.length - 1} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
               {"id" in view ? (
@@ -245,7 +244,7 @@ function useLiquid() {
       // Mid-drag of a sidebar or the queue, each pane's glass reaches everywhere its moving edge could go (lib.rs clips it to the pane), so it never
       // changes size: resized glass samples the window behind again and shows a flat frame, a flicker over a busy app behind ours.
       const row = [0, 1, 3].map((i) => panels[i]).filter((p) => p[2]), L = Math.min(...row.map((p) => p[0])), R = Math.max(...row.map((p) => p[0] + p[2]));
-      const held = document.documentElement.classList.contains("resizing");
+      const held = /\b(resizing|folding)\b/.test(document.documentElement.className);
       for (const p of panels) p.push(...(!held || p[5] == 2 || !p[2] ? [p[0], p[2]] : p[5] == 0 ? [p[0], R - p[0]] : p[5] == 1 ? [L, p[0] + p[2] - L] : [L, R - L]));
       const css = getComputedStyle(document.getElementById("gaps")!), rgba = (c: string) => { const [r, g, b, a = 1] = c.match(/[\d.]+/g)!.map(Number); return [r / 255, g / 255, b / 255, a]; };
       // The gaps' colour and the content card's veil, light or dark.
@@ -298,14 +297,30 @@ function WindowButtons() {
 
 // Wide enough that the traffic lights (lib.rs) sit as far from the card's right edge as from its top and left; the rows' 9px inset centres the icons in it, open or folded, so nothing moves as it folds.
 const RAIL = 82;
+// Widths saved under the old 180, 200 and 220 minimums grow to 240, room for a pinned, downloaded row's song count.
+// It opens up to 30% of the window, from 240 to 420.
+const widest = () => Math.round(Math.min(420, Math.max(240, innerWidth * 0.3)));
+const useSidebar = () => ({ open: useSettings((s) => s.sidebar), width: useSettings((s) => Math.min(widest(), Math.max(240, s.sidebarWidth))) });
 const toggleSidebar = (sidebar = !useSettings.getState().sidebar) => useSettings.setState({ sidebar });
+// Folding, the page lays out once, at the width it ends at, rather than every frame (its type is sized to it): it's pinned to the right,
+// so the sidebar slides off or over its left edge. html.folding holds the Liquid Glass and drops the blurs meanwhile, as a drag does.
+function useFold(nav: React.RefObject<HTMLElement | null>, open: boolean, end: number) {
+  useLayoutEffect(() => {
+    const pages = document.querySelector<HTMLElement>("[data-pages]"), start = nav.current?.offsetWidth; // still the width it folds from: the transition has just begun
+    if (!pages || !start || start === end) return; // Reduce Motion, or a drag that snapped it shut
+    const html = document.documentElement, done = () => ((pages.style.left = pages.style.width = ""), html.classList.remove("folding"));
+    pages.style.width = `${pages.offsetWidth + start - end}px`; pages.style.left = "auto"; html.classList.add("folding");
+    const t = setTimeout(done, 320);
+    return () => (clearTimeout(t), done());
+  }, [open]);
+}
 // As in Spotify, a window dragged narrower than 920 folds the sidebar to the rail, which gives a song list room
 // for its Album column again; dragged wider, a sidebar folded this way opens back up.
 let autoFolded = false;
 const narrow = matchMedia("(max-width: 919px)");
 narrow.addEventListener("change", () => (narrow.matches ? useSettings.getState().sidebar && ((autoFolded = true), toggleSidebar(false)) : autoFolded && ((autoFolded = false), toggleSidebar(true))));
-// Dragged narrower than 140 it snaps shut to the rail, like Spotify's.
-const resize = (w: number) => (w < 140 ? toggleSidebar(false) : useSettings.setState({ sidebar: true, sidebarWidth: Math.round(Math.min(360, Math.max(240, w))) }));
+// Dragged past halfway between the rail and 240 it snaps shut, like Spotify's; dragged back past it, it opens.
+const resize = (w: number, rail: number) => (w < (rail + 240) / 2 ? toggleSidebar(false) : useSettings.setState({ sidebar: true, sidebarWidth: Math.round(Math.min(widest(), Math.max(240, w))) }));
 
 const fold = (part: "library" | "playlists") => useSettings.setState((s) => ({ folded: s.folded?.includes(part) ? s.folded.filter((f) => f !== part) : [...(s.folded ?? []), part] }));
 const twist = (id: string) => useSettings.setState((s) => ({ openFolders: s.openFolders?.includes(id) ? s.openFolders.filter((f) => f !== id) : [...(s.openFolders ?? []), id] }));
@@ -342,9 +357,8 @@ const setHidden = (k: string, off: boolean) => useSettings.setState((s) => ({ si
 const plays: Record<string, () => Track[]> = { liked: () => useLibrary.getState().liked, added: addedTracks, local: localTracks };
 
 // The sidebar, as the Mixtape simulator draws it: one scrolling list from Home down to the last playlist.
-function Sidebar({ root, open, width, inert }: { root: string; open: boolean; width: number; inert: boolean }) {
-  const [dragging, setDragging] = useState(false);
-  const drag = (on: boolean) => (setDragging(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
+function Sidebar({ root, inert }: { root: string; inert: boolean }) {
+  const { open, width } = useSidebar();
   const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = useAudio().paused;
   const { libraryFilter, librarySort, folded = [], openFolders = [] } = useSettings();
   const l = useLibrary(), local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
@@ -457,7 +471,7 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
     </button>
   );
   return (
-    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : `max(${RAIL}px, ${RAIL}px / var(--z))` }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-[calc(12px/var(--z))] pb-2.5 ${open ? "px-2.5" : "px-[calc((max(82px,82px/var(--z))-62px)/2)]"} ${dragging ? "" : "transition-[width,padding] duration-300 ease-drawer in-[.zooming]:transition-none"}`}>
+    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : `max(${RAIL}px, ${RAIL}px / var(--z))` }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-[calc(12px/var(--z))] pb-2.5 ${open ? "px-2.5" : "px-[calc((max(82px,82px/var(--z))-62px)/2)]"} transition-[width,padding] duration-300 ease-drawer in-[.zooming]:transition-none in-[.resizing]:transition-none`}>
       {/* The traffic lights' row (lib.rs puts them here); the wordmark sits at its end while the sidebar's open.
           Every row keeps the closed rail's place when it opens, and only gains its name. */}
       <div data-tauri-drag-region className={`flex h-[calc(28px/var(--z))] shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>
@@ -525,28 +539,87 @@ function Sidebar({ root, open, width, inert }: { root: string; open: boolean; wi
           <PanelLeftClose size={18} className={open ? "" : "-scale-x-100"} />
         </button>
       </div>}
-      {/* The resize handle fills the gap beside the sidebar. Keys follow the window-splitter pattern: arrows resize, Enter collapses. */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize Sidebar"
-        aria-valuenow={open ? width : RAIL}
-        aria-valuemin={RAIL}
-        aria-valuemax={360}
-        tabIndex={0}
-        onPointerDown={(e) => e.button === 0 && (e.currentTarget.setPointerCapture(e.pointerId), drag(true))}
-        onPointerMove={(e) => dragging && resize(e.clientX - e.currentTarget.parentElement!.getBoundingClientRect().left)}
-        onLostPointerCapture={() => drag(false)}
-        onDoubleClick={() => toggleSidebar()}
-        onKeyDown={(e) => {
-          const by = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
-          if (by) resize((open ? width : RAIL) + by);
-          else if (e.key === "Enter") toggleSidebar();
-          else return;
-          e.preventDefault();
-        }}
-        className={`absolute inset-y-0 -right-2 z-10 w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 ${dragging ? "before:opacity-100" : "before:opacity-0"}`}
-      />
+      <Resizer open={open} width={width} rail={RAIL} />
+    </nav>
+  );
+}
+
+// The resize handle fills the gap beside the sidebar. Keys follow the window-splitter pattern: arrows resize, Enter collapses.
+// With flick (Nonchalant), a quick throw left or right folds or opens it, however far it moved.
+function Resizer({ open, width, rail, flick }: { open: boolean; width: number; rail: number; flick?: boolean }) {
+  const [dragging, setDragging] = useState(false), from = useRef({ x: 0, t: 0 });
+  const drag = (on: boolean) => (setDragging(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize Sidebar"
+      aria-valuenow={open ? width : rail}
+      aria-valuemin={rail}
+      aria-valuemax={widest()}
+      tabIndex={0}
+      onPointerDown={(e) => e.button === 0 && (e.currentTarget.setPointerCapture(e.pointerId), (from.current = { x: e.clientX, t: e.timeStamp }), drag(true))}
+      onPointerMove={(e) => dragging && resize(e.clientX - e.currentTarget.parentElement!.getBoundingClientRect().left, rail)}
+      onLostPointerCapture={(e) => {
+        drag(false);
+        const dx = e.clientX - from.current.x, v = dx / (e.timeStamp - from.current.t);
+        if (flick && Math.abs(dx) > 8 && Math.abs(v) > 0.6) toggleSidebar(v > 0);
+      }}
+      onDoubleClick={() => toggleSidebar()}
+      onKeyDown={(e) => {
+        const by = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+        if (by) resize((open ? width : rail) + by, rail);
+        else if (e.key === "Enter") toggleSidebar();
+        else return;
+        e.preventDefault();
+      }}
+      className={`absolute inset-y-0 -right-2 z-10 w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 ${dragging ? "before:opacity-100" : "before:opacity-0"}`}
+    />
+  );
+}
+
+// Nonchalant's sidebar (Settings → Appearance → Look): search, three rows, then Your Library as one list of covers you
+// can narrow to Playlists, Albums or Artists. Folded, it's a rail of covers, the playing one ringed.
+const CHIPS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"]] as const;
+function NSidebar({ root, inert }: { root: string; inert: boolean }) {
+  const { open, width } = useSidebar(), ref = useRef<HTMLElement>(null);
+  useFold(ref, open, open ? width : 76);
+  const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = useAudio().paused;
+  const { librarySort } = useSettings(), l = useLibrary(), recents = useRecents(), local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
+  const [chip, setChip] = useState<(typeof CHIPS)[number][0]>();
+  const list = libraryItems(l, recents, librarySort, chip, "", local);
+  const at = (name: string, id?: string) => top?.name === name && (!id || ("id" in top && top.id === id));
+  const nav = (Icon: LucideIcon, label: string, on: boolean, click: () => void) => <button onClick={click} aria-label={label} title={open ? undefined : label} aria-current={on ? "page" : undefined} className={`side ${on ? "on" : ""}`}><Icon size={20} data-move={label.toLowerCase()} /><span>{label}</span></button>;
+  const combo = comboOf("search");
+  return (
+    <nav ref={ref} inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : 76 }} className={`ns-side ${open ? "" : "slim"}`}>
+      <div data-tauri-drag-region className="h-[calc(28px/var(--z))] shrink-0" />{/* the traffic lights (lib.rs) */}
+      <div data-tauri-drag-region className="ns-logo">{/* the mark is the fold button: hovered, it blurs into the panel icon */}
+        <button onClick={() => toggleSidebar()} aria-label={open ? "Hide Sidebar" : "Show Sidebar"} title={open ? "Hide Sidebar" : "Show Sidebar"} className="ns-swap"><Mark size={22} />{open ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}</button>
+        <span>Mixtape</span>
+      </div>
+      <button onClick={() => searchTab(root === "search")} aria-label="Search" title={open ? undefined : "Search"} className={`ns-find ${root === "search" ? "on" : ""}`}><SearchIcon size={20} /><span>Search</span>{combo && <kbd>{showCombo(combo)}</kbd>}</button>
+      <div className="ns-nav">
+        {nav(House, "Home", root === "home" && !top, () => go("home"))}
+        {nav(Compass, "Browse", root === "browse" && !top, () => go("browse"))}
+        {nav(Clock, "History", at("history"), () => openView({ name: "history" }))}
+      </div>
+      <div className={`ns-libhd ${root === "library" && !top ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : "Your Library"}><LibraryIcon size={20} /><b>Your Library</b><span>{String(list.length).padStart(2, "0")}</span></button></div>
+      <div role="radiogroup" aria-label="Show" className="ns-chips">{CHIPS.map(([k, label]) => <button key={k} role="radio" aria-checked={chip === k} onClick={() => setChip(chip === k ? undefined : k)} className={chip === k ? "on" : ""}>{label}</button>)}</div>
+      <div className="ns-lib">
+        {list.map((i) => {
+          const view = itemView(i), here = source === i.key, on = at(view.name, "id" in view ? view.id : undefined);
+          return (
+            <button key={i.key} onClick={() => openView(view)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), itemMenu(i, [], true))} aria-label={i.title} title={open ? undefined : i.title} aria-current={on ? "page" : undefined} className={`${on ? "on" : ""} ${here ? "here" : ""}`}>
+              <span className={`ns-cv bg-disc ${i.kind === "artist" ? "rounded-full" : ""}`}><ItemCover item={i} small /></span>
+              <div className="ns-tx min-w-0"><b>{i.title}</b><span>{i.sub}</span></div>
+              {here && <Eq paused={paused} />}
+            </button>
+          );
+        })}
+      </div>
+      <div className="ns-foot ns-nav">{nav(SettingsIcon, "Settings", root === "settings", () => go("settings"))}</div>
+      <Resizer open={open} width={width} rail={76} flick />
     </nav>
   );
 }

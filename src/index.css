@@ -140,7 +140,7 @@ html.mac.glass.liquid {
   /* The sidebar and queue get a hairline edge, so they read apart from the gaps even over a dark window or wallpaper. */
   & :is([data-liquid="0"], [data-liquid="1"]) { box-shadow: inset 0 0 0 1px var(--glass-edge); }
   /* While something is dragged, a sidebar resized or the page zoomed, the page's blurs stop: each frame would blur again what's under them. The native panes keep theirs. */
-  &:is(.dragging, .resizing, .zooming) :is(.glass, [data-nav] > button) { -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; }
+  &:is(.dragging, .resizing, .folding, .zooming) :is(.glass, [data-nav] > button) { -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; }
 }
 /* The window itself is clear, so the gaps get a solid backing in this colour, drawn natively around the panes (lib.rs) so it moves with them on the same frame. */
 #gaps { display: none; background: light-dark(rgb(232 232 236), rgb(18 18 20)); color: light-dark(rgb(255 255 255 / 0.4), rgb(0 0 0 / 0.35)); }
@@ -1063,3 +1063,73 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 /* Fades only a name that runs over: the scroll timeline exists only when there's something to scroll, so a name that fits keeps its last letters (without scroll timelines it always fades, as before). */
 .clip { overflow: hidden; white-space: nowrap; --fade: 0px; mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent); animation: clip-fade linear both; animation-timeline: scroll(self inline); }
 @keyframes clip-fade { from, to { --fade: 20px; } }
+
+/* Nonchalant (Settings → Appearance → Look): Archivo wide, a quiet dim ink tinted by the accent, the accent for what's on. */
+[data-look="nonchalant"] {
+  --ns-a: var(--color-accent);
+  --ns-dim: color-mix(in oklab, var(--color-accent) 30%, var(--color-muted));
+  --ns-raise: color-mix(in oklab, var(--color-ink) 5%, transparent);
+  --ns-ring: color-mix(in oklab, var(--color-ink) 6%, transparent);
+}
+.ns-side { position: relative; display: flex; flex-shrink: 0; flex-direction: column; min-height: 0; padding: calc(12px / var(--z)) 10px 0 12px; border-radius: var(--frame); background: var(--rail); color: var(--color-ink); font-family: var(--font-display); font-stretch: 125%; transition: width 0.3s var(--ease-drawer); }
+.ns-side button { border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.ns-logo { display: flex; align-items: center; gap: 9px; padding: 6px 8px 18px; font-size: 17px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+.ns-logo > span { pointer-events: none; }
+/* The mark is the fold button: hovered or focused, it blurs into the panel icon; pressed, it gives a little */
+.ns-swap { position: relative; width: 34px; height: 34px; margin: -6px; flex: none; display: grid; place-items: center; border-radius: 8px; transition: background 0.15s, transform 0.16s ease-out !important; }
+.ns-swap:hover, .ns-swap:focus-visible { background: var(--ns-raise) !important; }
+.ns-swap:active { transform: scale(0.92); transition-duration: 0.12s !important; }
+.ns-swap > svg { grid-area: 1 / 1; transition: opacity 0.18s, filter 0.18s, transform 0.18s; }
+.ns-swap > svg:first-child { width: 22px; height: 22px; fill: var(--ns-a); }
+.ns-swap > svg:last-child, .ns-swap:is(:hover, :focus-visible) > svg:first-child { opacity: 0; filter: blur(3px); transform: scale(0.9); }
+.ns-swap:is(:hover, :focus-visible) > svg:last-child { opacity: 1; filter: none; transform: none; }
+.ns-find { height: 36px; margin-bottom: 8px; display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 0 10px; border-radius: 8px; background: var(--ns-raise) !important; box-shadow: inset 0 0 0 1px var(--ns-ring); color: var(--ns-dim) !important; font-size: 14px !important; font-weight: 600 !important; cursor: text; transition: color 0.15s, box-shadow 0.2s; }
+.ns-find:hover, .ns-find.on { color: var(--color-ink) !important; }
+.ns-find.on { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ns-a) 55%, transparent); }
+.ns-find kbd { margin-left: auto; font: 500 10.5px/1 var(--font-mono); color: var(--ns-dim); }
+.ns-nav { display: grid; gap: 2px; }
+.ns-nav button { height: 36px; display: flex; align-items: center; gap: 12px; padding: 0 10px; border-radius: 8px; color: var(--ns-dim); font-size: 14px; font-weight: 600; white-space: nowrap; transition: color 0.15s, background 0.15s; }
+.ns-nav button:hover { color: var(--color-ink); background: var(--ns-raise); }
+.ns-nav button.on { color: var(--ns-a); background: color-mix(in oklab, var(--ns-a) 10%, transparent); }
+.ns-nav svg, .ns-find svg, .ns-logo svg { flex-shrink: 0; }
+.ns-libhd { position: relative; height: 36px; margin: 2px 0 6px; display: flex; align-items: center; padding: 0 10px; } /* one nav row under History, so folded its icon steps like the others */
+.ns-libhd button { display: flex; align-items: center; gap: 12px; padding: 0; }
+.ns-libhd svg { flex: none; margin-right: 2px; color: var(--ns-dim); transition: color 0.15s; }
+.ns-libhd button:hover svg, .ns-libhd.on svg { color: var(--ns-a); }
+.ns-libhd b { font-size: 15px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; transition: color 0.15s; }
+.ns-libhd button:hover b, .ns-libhd.on b { color: var(--ns-a); }
+.ns-libhd span { font: 500 11px/1 var(--font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 70%, transparent); }
+.ns-chips { height: 36px; display: flex; gap: 16px; padding: 0 10px 10px; transition: height 0.3s var(--ease-drawer), padding 0.3s var(--ease-drawer), opacity 0.2s 0.1s, visibility 0s 0.1s !important; }
+.slim .ns-chips { height: 0; padding-bottom: 0; transition: height 0.3s var(--ease-drawer), padding 0.3s var(--ease-drawer), opacity 0.1s, visibility 0s 0.1s !important; } /* folded, the covers close up under the library icon */
+.ns-chips button { padding: 0 0 7px; font-size: 12.5px; font-weight: 600; color: var(--ns-dim); box-shadow: inset 0 -2px transparent; transition: color 0.15s, box-shadow 0.2s; }
+.ns-chips button:hover { color: var(--color-ink); }
+.ns-chips button.on { color: var(--color-ink); box-shadow: inset 0 -2px var(--ns-a); }
+.ns-lib { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 2px; align-content: start; padding-bottom: 12px; scrollbar-width: none; }
+.ns-lib > button { height: 52px; display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-auto-flow: column; align-items: center; gap: 12px; padding: 0 4px 0 6px; border-radius: 8px; transition: background 0.15s; }
+.ns-lib > button:hover { background: var(--ns-raise); }
+.ns-lib > button.on { background: color-mix(in oklab, var(--ns-a) 10%, transparent); }
+.ns-cv { display: block; width: 40px; height: 40px; overflow: hidden; border-radius: 5px; }
+.ns-lib b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.3s; }
+.ns-tx span { display: block; font-size: 12.5px; color: var(--ns-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ns-lib .here b { color: var(--ns-a); }
+.ns-lib .eq > i { background: var(--ns-a); }
+.ns-foot { flex-shrink: 0; padding: 6px 0 14px; }
+/* Folding slides rather than jumps: rows stay left-aligned and their padding glides each icon and cover to the rail's middle (x 38), while the words fade out first and back in once there's room. */
+.ns-side { transition: width 0.3s var(--ease-drawer), padding 0.3s var(--ease-drawer); }
+:is(.resizing, .zooming) .ns-side { transition: none; }
+:is(.ns-logo, .ns-find, .ns-nav button, .ns-libhd, .ns-chips, .ns-lib > button) { overflow: hidden; white-space: nowrap; }
+:is(.ns-logo, .ns-find, .ns-nav button, .ns-foot) { transition-property: color, background, box-shadow, padding, margin, right, bottom; transition-duration: 0.15s, 0.15s, 0.2s, 0.3s, 0.3s, 0.3s, 0.3s; transition-timing-function: ease, ease, ease, var(--ease-drawer), var(--ease-drawer), var(--ease-drawer), var(--ease-drawer); }
+:is(.ns-logo span, .ns-find span, .ns-find kbd, .ns-nav span, .ns-libhd :is(b, span), .ns-chips, .ns-tx, .ns-lib .eq) { transition: opacity 0.2s 0.1s, visibility 0s 0.1s; }
+.slim :is(.ns-logo span, .ns-find span, .ns-find kbd, .ns-nav span, .ns-libhd :is(b, span), .ns-chips, .ns-tx, .ns-lib .eq) { opacity: 0; visibility: hidden; transition: opacity 0.1s, visibility 0s 0.1s; }
+.ns-find :is(span, kbd) { flex-shrink: 0; }
+/* Folded, every icon and cover centres on the 76px rail (its middle is 38px in) and nothing moves up or down: the words fade,
+   the library keeps its icon, and only the few top rows ease sideways, never the list of covers, so a long library folds as smoothly. */
+.slim .ns-logo { padding-left: 15px; }
+.slim .ns-find { margin-left: 6px; margin-right: 8px; }
+.slim .ns-nav button, .slim .ns-libhd { padding-left: 16px; }
+.ns-libhd { transition: padding 0.3s var(--ease-drawer); }
+.ns-side:not(.slim) { max-width: clamp(240px, 30vw, 420px); } /* the window made narrower, it stays within 30% (App.tsx widest) */
+.ns-lib > button { transition-property: background; }
+.slim .ns-lib .here .ns-cv { outline: 2px solid var(--ns-a); outline-offset: 1px; }
+/* The fold button sits beside Settings, and folded rises above it. */
+:root[data-motion="reduce"] :is(.ns-side, .ns-side *) { transition-duration: 0s !important; transition-delay: 0s !important; }

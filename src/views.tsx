@@ -1263,7 +1263,7 @@ function MixCard({ m, t }: { m: Mix; t: Taste }) {
         {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
         </button>
       </div>
-      <span className="sys pointer-events-none line-clamp-2 text-[13.5px] leading-[1.35] text-pretty text-muted">{who.length ? `${who.slice(0, 3).join(", ")}${who.length > 3 ? " and more" : ""}` : "New to you"}</span>
+      <span className="pointer-events-none line-clamp-2 text-[15px] leading-snug font-medium tracking-[-0.005em] text-pretty text-ink/65">{who.length ? `${who.slice(0, 3).join(", ")}${who.length > 3 ? " and more" : ""}` : "New to you"}</span>
     </div>
   );
 }

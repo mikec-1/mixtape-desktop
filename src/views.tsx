@@ -226,9 +226,10 @@ export function Search() {
   // Recently Played and Browse open in place to show the rest.
   const [opened, setOpened] = useState<string[]>([]);
   const flip = (k: string) => () => setOpened((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]));
+  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: the sketch's Search (index.css .ns-page, .ns-q)
 
   return (
-    <div className="animate-enter px-8 pt-14 pb-8">
+    <div className={`animate-enter px-8 pt-14 pb-8 ${ns ? "ns-page" : ""}`}>
       <div className="relative" onBlur={() => setTyping(false)}>
         {/* The placeholder doubles as the page title. */}
         <input
@@ -246,8 +247,9 @@ export function Search() {
           name="q"
           autoComplete="off"
           spellCheck={false}
-          className="w-full bg-transparent text-display text-[clamp(56px,8cqw,80px)]! caret-brand outline-none placeholder:text-muted"
+          className={ns ? "ns-q w-full bg-transparent outline-none" : "w-full bg-transparent text-display text-[clamp(56px,8cqw,80px)]! caret-brand outline-none placeholder:text-muted"}
         />
+        {ns && <p className="ns-kick mt-3.5">Songs · Artists · Albums · Playlists</p>}
         {options.length > 0 && (
           <div role="listbox" className="absolute top-full left-0 z-50 mt-2 w-full max-w-xl overflow-hidden rounded-2xl bg-paper py-1.5 shadow-2xl ring-1 ring-ink/10">
             {options.map((o, i) => (
@@ -333,7 +335,7 @@ export function Search() {
             </section>
           )}
           <section className="mt-12 grid gap-3">
-            <ShelfTitle title="Browse" open={opened.includes("browse")} run={flip("browse")} />
+            <ShelfTitle title={ns ? "Browse All" : "Browse"} open={opened.includes("browse")} run={flip("browse")} />
             <div className={`grid grid-cols-4 gap-4 @max-[760px]:grid-cols-3 ${opened.includes("browse") ? "" : "@max-[760px]:[&>:nth-child(4)]:hidden"}`}>
               {genres.slice(0, opened.includes("browse") ? undefined : 4).map(([g], i) => (
                 <Tile key={g} name={g} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
@@ -377,9 +379,9 @@ export function Search() {
 // The big card for the best match: round art for an artist, square for the rest, and a play button for what plays.
 function TopResult({ hit }: { hit: Hit }) {
   const artist = hit.id.startsWith("UC"), [kind, ...rest] = hit.sub.split(" • ");
-  const playable = hit.track || !artist;
+  const playable = hit.track || !artist, ns = useSettings((s) => s.look) === "nonchalant";
   return (
-    <div className="group relative rounded-2xl bg-ink/[0.05] p-5 transition-colors duration-200 hover:bg-ink/[0.09]">
+    <div className={`group relative ${ns ? "ns-top" : ""} rounded-2xl bg-ink/[0.05] p-5 transition-colors duration-200 hover:bg-ink/[0.09]`}>
       <button onClick={() => openHit(hit)} {...(hit.track ? warmSong(hit.track) : artist ? warm({ id: hit.id, name: hit.title }) : {})} className="press block w-full text-left">
         <img src={art(hit.thumb, 400)} alt="" className={`size-24 bg-disc object-cover shadow-lg shadow-black/20 ${artist ? "rounded-full" : "rounded-lg"}`} />
         <div className="mt-5 truncate text-[32px] leading-tight font-extrabold tracking-[-0.03em]">{hit.title}</div>
@@ -1858,6 +1860,7 @@ function Genres({ title }: { title: string }) {
 // What's out there: a new release (from an artist you follow, when there is one), the charts, what's trending,
 // albums YouTube Music picks for you, and the genres.
 export function Browse() {
+  const ns = useSettings((s) => s.look) === "nonchalant";
   const online = useOnline(), followed = useLibrary((s) => s.followed);
   const shelves = useAsync(home, [online]).data ?? lastHome;
   const releases = useAsync(newReleases, [online]).data;
@@ -1867,8 +1870,8 @@ export function Browse() {
   const hero = mine ?? releases?.[0];
   const albums = shelves?.find((s) => s.albums.length)?.albums.slice(0, 8);
   return (
-    <div className="animate-enter grid gap-8 px-8 pt-14 pb-8">
-      <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Browse</h1>
+    <div className={`animate-enter grid gap-8 px-8 pt-14 pb-8 ${ns ? "ns-page" : ""}`}>
+      {ns ? <div className="ns-hero grid"><h1 className="text-display">Browse <em>All</em></h1></div> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Browse</h1>}
       <div className="grid h-48 grid-cols-[2fr_1fr_1fr] gap-4">
         {hero ? (
           <div className="relative flex items-center gap-6 overflow-hidden rounded-2xl bg-butter p-6 text-on-colour">

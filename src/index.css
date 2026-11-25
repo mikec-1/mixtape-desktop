@@ -1199,13 +1199,26 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 /* Search and Browse: the query in huge wide type with the accent's caret, and the Top Result as the sketch's plain block. */
 /* The player bar: no card, the playing song's colour glowing up from the corner, the artist in it, the facts in mono. */
 .ns-bar { font-family: var(--font-display); font-stretch: 125%; }
-.ns-bar > div:first-child { background: radial-gradient(50% 160% at 0% 100%, color-mix(in oklab, var(--ns-a) 16%, transparent), transparent); }
-.ns-bar > div:is(:nth-child(2), :nth-child(3)) { display: none; } /* the artwork's wash and fill: the waveform shows the time */
+/* Lit by the cover: the cover itself, blurred, lights the bar from the left, under a veil that darkens to the window by the right. */
+.ns-bar > div:first-child { inset: -40px; border-radius: 0; background: var(--art) 0 50% / 40% auto no-repeat; filter: blur(46px) saturate(1.6); opacity: 0.55; }
+.ns-bar > div:nth-child(2) { opacity: 1 !important; background: linear-gradient(90deg, color-mix(in oklab, var(--ns-win) 35%, transparent), color-mix(in oklab, var(--ns-win) 85%, transparent) 55%, color-mix(in oklab, var(--ns-win) 92%, transparent)); }
+.ns-bar > div:nth-child(3) { display: none; }
+/* The played wave runs from the accent to its second colour across the whole line, and glows. */
+[data-look="nonchalant"] :is(.ns-bar, [data-sheet]) span:has(> input[aria-label="Seek"]) > i.bg-accent { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) calc(var(--i) / 71 * 100%) 0 / 7200% 100%; box-shadow: 0 0 8px -1px color-mix(in oklab, var(--ns-a) 70%, transparent); } /* the artwork's wash and fill: the waveform shows the time */
 .ns-bar [aria-label="Now Playing"] { width: 56px; height: 56px; border-radius: 6px; box-shadow: 0 8px 20px -8px #000; }
 .ns-bar [aria-label="Now Playing"] + div .truncate.font-semibold { font-size: 15px; }
 .ns-bar [aria-live] { font-size: 13.5px; font-weight: 500; color: var(--ns-a); transition: color 0.8s; }
 .ns-bar div:has(> [aria-label="Previous"]) { gap: 14px; }
-.ns-bar :is([aria-label="Play"], [aria-label="Pause"]) { width: 38px; height: 38px; background: var(--ns-a); color: #0d0d0f; }
+.ns-bar :is([aria-label="Play"], [aria-label="Pause"]) { width: 38px; height: 38px; background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: #0d0d0f; }
+/* Now Playing, Nonchalant: the same room on the window's near-black, the cover's blur its only light; the title in wide type ending in the accent,
+   the artist in the accent, Play in the accent's two colours, and the times in mono. The lyrics sheet stays as it is. */
+[data-look="nonchalant"] [data-sheet][aria-label="Now Playing"] { background-color: var(--ns-win); }
+[data-look="nonchalant"] [data-sheet] :is(.np-title, .np-title + div, [aria-label="Up Next"] h2) { font-family: var(--font-display); font-stretch: 125%; }
+[data-look="nonchalant"] [data-sheet] .np-title { letter-spacing: -0.035em; }
+[data-look="nonchalant"] [data-sheet] .np-title span:last-child, [data-look="nonchalant"] [data-sheet] .np-title + div { color: var(--ns-a); }
+[data-look="nonchalant"] [data-sheet] .np-title + div { font-size: 17px; font-weight: 500; }
+[data-look="nonchalant"] [data-sheet] :is([aria-label="Play"], [aria-label="Pause"]) { background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: #0d0d0f; box-shadow: 0 10px 30px -10px color-mix(in oklab, var(--ns-a) 60%, transparent); }
+[data-look="nonchalant"] [data-sheet] div:has(> span > input[aria-label="Seek"]) { font-family: var(--font-mono); }
 .ns-bar div:has(> span > input[aria-label="Seek"]) { font-family: var(--font-mono); font-stretch: 100%; }
 .ns-page { padding-top: 72px; }
 .ns-page :where(:not(.cover-name)) { font-stretch: 125%; }

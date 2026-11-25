@@ -5591,16 +5591,16 @@ export function Settings() {
     page.current?.scrollTo({ top: 0 });
   };
   const pick = (id: string) => (go(id, find), setQ(""));
+  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: one page under "Your Settings", the sections as words beside it (index.css .ns-sets)
   useEffect(() => void (pane && (go(pane), useStore.setState({ pane: undefined }))), [pane]);
   const { id, label, about, view: View } = PANES.find((p) => p.id === now) ?? PANES[0];
   // Solid palette colour with a black glyph; About's is grey with an ink one.
   const chip = (p: (typeof PANES)[number]) => (
     <span aria-hidden className={`grid size-[22px] shrink-0 place-items-center rounded-[6px] ${p.tint ? "text-on-colour" : "bg-ink/[0.12] text-ink"}`} style={p.tint ? { background: `var(--color-${p.tint})` } : undefined}><p.icon size={13} strokeWidth={2.25} /></span>
   );
-  return (
-    <div className="absolute inset-0 flex animate-enter">
-      <nav aria-label="Settings" className="flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-ink/[0.08] p-3 pt-16 @max-2xl:w-48">
-        <label className="mb-2 flex h-8 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] px-2.5 text-muted transition-colors hover:bg-ink/[0.1] focus-within:bg-ink/[0.1]">
+  const nav = (
+      <nav aria-label="Settings" className={ns ? "ns-setnav" : "flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-ink/[0.08] p-3 pt-16 @max-2xl:w-48"}>
+        <label className={ns ? "ns-setfind" : "mb-2 flex h-8 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] px-2.5 text-muted transition-colors hover:bg-ink/[0.1] focus-within:bg-ink/[0.1]"}>
           <SearchIcon size={14} aria-hidden />
           <input
             data-find
@@ -5614,7 +5614,9 @@ export function Settings() {
           {q && <button onClick={() => setQ("")} aria-label="Clear Search" className="press -mr-1 grid size-5 place-items-center rounded-full hover:bg-ink/[0.1] hover:text-ink"><X size={12} /></button>}
         </label>
         {!find ? (
-          PANES.map((p) => (
+          PANES.map((p, i) => ns ? (
+            <button key={p.id} onClick={() => go(p.id)} aria-current={now === p.id ? "page" : undefined} className={now === p.id ? "on" : p.id === "danger" ? "dz" : ""}><i aria-hidden>{String(i + 1).padStart(2, "0")}</i>{p.label}</button>
+          ) : (
             <button key={p.id} onClick={() => go(p.id)} aria-current={now === p.id ? "page" : undefined} className={`flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left text-[14px] transition-colors duration-100 ${now === p.id ? "bg-ink/[0.07] font-semibold" : "hover:bg-ink/[0.04]"}`}>
               {chip(p)} <span className="truncate">{p.label}</span>
             </button>
@@ -5622,7 +5624,7 @@ export function Settings() {
         ) : shown.length ? (
           shown.map((p) => (
             <button key={p.id} onClick={() => pick(p.id)} className="flex w-full shrink-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-100 hover:bg-ink/[0.04]">
-              {chip(p)}
+              {!ns && chip(p)}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[14px]">{p.label}</span>
                 <span className="block truncate text-[11px] text-muted">{p.about}</span>
@@ -5634,15 +5636,25 @@ export function Settings() {
           <p className="px-2 pt-2 text-[13px] text-muted">Nothing found for “{q.trim()}”.</p>
         )}
       </nav>
-      <div ref={page} className="min-w-0 flex-1 overflow-y-auto">
+  );
+  const body = (
         <Looking value={find || lit}>
-          <section key={id} aria-labelledby="settings-pane" className="sys max-w-2xl animate-enter px-8 pt-8 pb-24 @max-2xl:px-6">
-            <h2 id="settings-pane" className="font-sans text-[28px] font-extrabold tracking-[-0.02em]">{label}</h2>
+          <section key={id} aria-labelledby="settings-pane" className={`sys animate-enter ${ns ? "ns-pane" : "max-w-2xl px-8 pt-8 pb-24 @max-2xl:px-6"}`}>
+            <h2 id="settings-pane" className={ns ? "text-display" : "font-sans text-[28px] font-extrabold tracking-[-0.02em]"}>{label}{ns && <sup className="ns-count">{String(PANES.findIndex((p) => p.id === id) + 1).padStart(2, "0")}</sup>}</h2>
             <p className="mt-0.5 mb-6 text-[13px] text-muted">{about}</p>
             <View />
           </section>
         </Looking>
-      </div>
+  );
+  return ns ? (
+    <div ref={page} className="ns-sets absolute inset-0 overflow-y-auto animate-enter">
+      <h1 className="text-display">Your <em>Settings</em></h1>
+      <div>{nav}{body}</div>
+    </div>
+  ) : (
+    <div className="absolute inset-0 flex animate-enter">
+      {nav}
+      <div ref={page} className="min-w-0 flex-1 overflow-y-auto">{body}</div>
     </div>
   );
 }
@@ -6096,7 +6108,7 @@ const fill = (v: number, min: number, max: number) => ({ "--p": `${((v - min) / 
 function Group({ title, footer, children }: { title?: string; footer?: ReactNode; children?: ReactNode }) {
   const rows = Children.toArray(children);
   return (
-    <section className="mb-[22px]">
+    <section className="ns-grp mb-[22px]">
       {title && <h3 className="mb-2 pl-1 text-[15px] font-semibold tracking-tight">{title}</h3>}
       {rows.length > 0 && <div className="divide-y divide-ink/[0.08] rounded-[10px] bg-ink/[0.04] px-3.5 shadow-[0_0_0_0.5px_rgb(128_128_128/0.3)]">{rows}</div>}
       {footer && <p className="mt-1.5 max-w-xl pl-1 text-xs leading-relaxed text-muted">{footer}</p>}
@@ -6119,9 +6131,9 @@ const field = "h-7 rounded-[7px] bg-[color:light-dark(#fff,rgb(0_0_0/0.25))] px-
 function Row({ icon: Icon, lead, label, detail, tone = "", children }: RowProps & { children?: ReactNode }) {
   const looking = useContext(Looking);
   return (
-    <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
-      {(Icon || lead) && <span aria-hidden className={`grid min-w-6 shrink-0 place-items-center ${tone || "text-muted"}`}>{lead ?? (Icon && <Icon size={16} />)}</span>}
-      <div className="min-w-32 flex-1">
+    <div className="ns-set flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
+      {(Icon || lead) && <span aria-hidden className={`grid min-w-6 shrink-0 place-items-center ${tone || "text-muted"} ${lead ? "" : "ns-ic"}`}>{lead ?? (Icon && <Icon size={16} />)}</span>}
+      <div className="ns-t min-w-32 flex-1">
         <div className={`truncate text-[14px] font-[500] transition-colors ${looking && label.toLowerCase().includes(looking) ? "text-brand-ink" : tone}`}>{label}</div>
         {detail && <div className="mt-px text-xs leading-snug text-muted">{detail}</div>}
       </div>
@@ -6171,7 +6183,8 @@ function Toggle({ on, onChange, ...row }: RowProps & { on: boolean; onChange: (o
 
 // A pop-up menu at the end of the row.
 function Choose<T extends string>({ value, options, onPick, ...row }: RowProps & { value: T; options: readonly (readonly [T, string])[]; onPick: (v: T) => void }) {
-  return <Row {...row}><Picker label={row.label} value={value} options={options} onPick={onPick} className="h-7 rounded-[7px] bg-[color:light-dark(#fff,rgb(255_255_255/0.08))]! pr-1.5 pl-2.5 text-[13px]! shadow-[0_0_0_0.5px_rgb(128_128_128/0.4),0_1px_2px_rgb(0_0_0/0.08)] hover:bg-[color:light-dark(#f5f5f5,rgb(255_255_255/0.13))]!" /></Row>;
+  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: the value in words with a chevron, as the sketch
+  return <Row {...row}><Picker label={row.label} value={value} options={options} onPick={onPick} className={ns ? "ns-val" : "h-7 rounded-[7px] bg-[color:light-dark(#fff,rgb(255_255_255/0.08))]! pr-1.5 pl-2.5 text-[13px]! shadow-[0_0_0_0.5px_rgb(128_128_128/0.4),0_1px_2px_rgb(0_0_0/0.08)] hover:bg-[color:light-dark(#f5f5f5,rgb(255_255_255/0.13))]!"} /></Row>;
 }
 
 // Two to four short choices: all of them in view, the picked one under a sliding thumb.
@@ -6415,7 +6428,7 @@ function Segments<T extends string | number>({ label, value, options, onPick, sq
 
 function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${on ? "bg-ink" : "bg-ink/[0.12]"}`}>
+    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`ns-sw relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${on ? "bg-ink" : "bg-ink/[0.12]"}`}>
       <span className={`absolute top-0.5 left-0.5 size-4 rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.3)] transition-[translate,background-color] duration-150 ease-out ${on ? "translate-x-4 bg-paper" : "bg-white"}`} />
     </button>
   );

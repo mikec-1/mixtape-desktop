@@ -583,7 +583,7 @@ const albumMenu = (a: Album) =>
     useLibrary.getState().saved.some((x) => x.id === a.id) ? { text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${a.title}” from Library?`, "Remove", () => toggleSave(a), "This will remove it from your Library.") } : { text: "Add to Library", icon: CirclePlus, action: () => toggleSave(a) },
   ]);
 
-const LIKED = "bg-linear-to-br from-[#ff375f] to-[#b80f3c]";
+const LIKED = "ns-liked bg-linear-to-br from-[#ff375f] to-[#b80f3c]";
 // A playlist with no artwork yet still gets its own colour, picked from its id.
 const tints = ["from-[#ff375f] to-[#ff9f0a]", "from-[#0a84ff] to-[#30d158]", "from-[#bf5af2] to-[#ff375f]", "from-[#ff9f0a] to-[#ffd60a]", "from-[#5e5ce6] to-[#64d2ff]", "from-[#30d158] to-[#0a84ff]"];
 const tint = (id: string) => `bg-linear-135 ${tints[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % tints.length]}`;
@@ -1332,7 +1332,7 @@ export function MixPage({ id }: { id: string }) {
     <Record
       cover={<MixCover m={m} tracks={tracks} no={no} />}
       name={m.name}
-      title={<h1 className="rec-title">{m.name}</h1>}
+      title={<h1 className="rec-title"><Label title={m.name} /></h1>}
       about={!plain && <p className="text-[13px] leading-[1.45] text-pretty text-muted">{m.about}</p>}
       who={plain ? who.length > 0 && <span className="text-balance text-brand-ink">{who.slice(0, 3).join(", ")}{who.length > 3 && " and more"}</span> : <ByMixtape />}
       meta={plain ? <>{kind} · <MadeFor tracks={tracks} /></> : <MadeFor tracks={tracks} />}
@@ -1602,7 +1602,7 @@ export function RadioPage({ id }: { id: string }) {
     <Record
       cover={<RadioCover r={r} bare />}
       name={r.name}
-      title={<h1 className="rec-title">{r.name}</h1>}
+      title={<h1 className="rec-title"><Label title={r.name} /></h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Songs like {who.length ? <span className="font-semibold text-ink/90 [&_[role=link]]:underline [&_[role=link]]:decoration-ink/30 [&_[role=link]]:underline-offset-2 [&_[role=link]:hover]:decoration-current"><Artists list={who} /></span> : "these"}. It keeps going, and it's new every time you start it.</p>}
       who={<ByMixtape />}
       meta={<MadeFor tracks={all} meta={here ? "Playing now" : tracks.length ? undefined : "Tuning in…"} />}
@@ -2022,7 +2022,7 @@ export function CollectionPage({ id }: { id: string }) {
       cover={id === "VLLM" ? <YtLikedCover /> : <img src={art(data.thumb, 600)} alt="" className="size-full object-cover" />}
       glow={id === "VLLM" ? undefined : data.thumb}
       name={data.title}
-      title={<h1 className="rec-title">{data.title}</h1>}
+      title={<h1 className="rec-title"><Label title={data.title} /></h1>}
       who={data.by.length > 0 ? <span className="flex min-w-0 items-center gap-2">{data.by[0].id?.startsWith("UC") && <ArtistFace a={data.by[0]} />}<span className="min-w-0 truncate"><Artists list={data.by} /></span></span> : yours ? <Owner profile={me ?? { name: "You" }} id={meId} /> : /^(VL)?RDCLAK/.test(id) && <button onClick={() => open({ name: "ytmusic" })} className="flex min-w-0 items-center gap-2 hover:underline"><YTMusicLogo className="size-6" /> <span className="truncate">YouTube Music</span></button>}
       about={!album && data.about && <Blurb text={data.about} />}
       meta={([data.kind, yours && "YouTube Music", ...data.meta.flatMap((m) => m.split(" • "))].filter(Boolean) as string[]).map((m, i) => <Fragment key={i}>{i > 0 && " · "}{album && /^\d{4}$/.test(m) && data.by.length ? <ReleaseYear year={m} title={data.title} by={data.by} /> : m}</Fragment>)}
@@ -2074,7 +2074,7 @@ export function Library() {
   const tally = (f?: LibraryFilter) => String(f === "songs" ? library.liked.length : libraryItems(library, {}, "added", f, "", local, lists).length).padStart(2, "0");
 
   return (
-    <div className={`animate-enter grid gap-6 px-8 pt-14 pb-8 ${ns ? "ns-lib" : ""}`}>
+    <div className={`animate-enter grid gap-6 px-8 pt-14 pb-8 ${ns ? "ns-libpage" : ""}`}>
       {ns ? <div className="ns-hero grid"><h1 className="text-display">Your <em>Library</em></h1></div> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Library</h1>}
       {hero && <RecentHero tracks={played} />}
       <div className="flex flex-wrap items-center gap-3">
@@ -2214,7 +2214,7 @@ export function AddedPage() {
     <Record
       cover={<AddedCover />}
       name="Recently Added"
-      title={<h1 className="rec-title">Recently Added</h1>}
+      title={<h1 className="rec-title"><Label title="Recently Added" /></h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Everything you’ve added lately, newest first.</p>}
       who={<ByMixtape />}
       meta={<MadeFor tracks={tracks} />}
@@ -2237,7 +2237,7 @@ export function RecentPage() {
     <Record
       cover={<RecentCover />}
       name="Recently Played"
-      title={<h1 className="rec-title">Recently Played</h1>}
+      title={<h1 className="rec-title"><Label title="Recently Played" /></h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Based on what you’ve been listening to. The songs you played last, newest first.</p>}
       who={<ByMixtape />}
       meta={<MadeFor tracks={tracks} />}
@@ -2674,7 +2674,7 @@ export function PlaylistPage({ id }: { id: string }) {
         )
       }
       name={playlist?.name ?? "Liked Songs"}
-      title={playlist && !fixed ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title">{playlist?.name ?? "Liked Songs"}</h1>}
+      title={playlist && !fixed ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title"><Label title={playlist?.name ?? "Liked Songs"} /></h1>}
       who={playlist?.made ? <ByMixtape /> : playlist?.saved ? <Owner profile={playlist.saved.by} id={playlist.saved.at.split("/")[0]} /> : me && <Owner profile={me} id={meId} />}
       about={
         playlist?.saved ? playlist.about && <Blurb text={playlist.about} /> : playlist && !playlist.made && (
@@ -2769,7 +2769,7 @@ export function SharedPage({ id }: { id: string }) {
     <Record
       cover={<PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />}
       name={p.name}
-      title={<h1 className="rec-title">{p.name}</h1>}
+      title={<h1 className="rec-title"><Label title={p.name} /></h1>}
       about={p.about && <Blurb text={p.about} />}
       who={<Owner profile={data.owner} id={owner} />}
       meta={<><Seen on /> · {count(p.tracks.length)}{saved.length > 0 && <> · <Savers who={saved} /></>}</>}
@@ -2932,7 +2932,7 @@ export function LocalPage() {
     <Record
       cover={<LocalCover />}
       name="Local Files"
-      title={<h1 className="rec-title">Local Files</h1>}
+      title={<h1 className="rec-title"><Label title="Local Files" /></h1>}
       meta={`On this Mac · ${count(tracks.length)} · ${plural(folders.length, "folder")}${scanning ? " · Looking for changes…" : ""}`}
       tracks={shown}
       from="local"
@@ -3307,6 +3307,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const data = shown && now ? { ...shown, name: now } : shown;
   const [all, setAll] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a mono "Artist" over the name (index.css .ns-kick)
   const head = useRef<HTMLHeadingElement>(null), act = useRef<HTMLDivElement>(null);
   // A name whose longest word won't fit its column shrinks until it does, rather than breaking mid-word.
   useEffect(() => {
@@ -3361,6 +3362,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
                 <BadgeCheck size={20} aria-hidden className="fill-[#3d91ff] text-paper" /> Verified Artist
               </div>
             )}
+            {ns && <span className="ns-kick">Artist</span>}
             <h1 ref={head} className="art-name">{data.name}</h1>
             {(data.listeners || data.subscribers) && <p className="sys text-[14px] font-semibold tabular-nums">{[data.listeners && `${data.listeners} monthly listeners`, data.subscribers && `${data.subscribers} subscribers`].filter(Boolean).join(" · ")}</p>}
             {/* Old Mixtape's line under the name: a heart and how many of their songs you've liked, opening them. */}
@@ -3390,7 +3392,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
         {((full ?? kept) ? data.songs.length > 0 : true) && (
           <section className="art-gl">
             <div className="flex items-baseline justify-between px-3 pt-1 pb-2">
-              <h2 className="text-xl font-bold">Popular Songs</h2>
+              <h2 className="text-xl font-bold"><Label title="Popular Songs" /></h2>
               {(full ?? kept) && data.songs.length > 5 && <button onClick={() => setAll(!all)} className="press text-[13px] text-muted transition-colors hover:text-ink">{all ? "Show Less" : "Show More"}</button>}
             </div>
             {songs}
@@ -3494,7 +3496,7 @@ export function LikedByPage({ artist, thumb, old, saved }: { artist: string; thu
       cover={<img src={thumb ?? art(all[0]?.thumb, 400)} alt="" className="size-full object-cover" />}
       glow={thumb ?? all[0]?.thumb}
       name={saved ? "In Your Playlists" : "You Liked"}
-      title={<h1 className="rec-title">{saved ? "In Your Playlists" : "You Liked"}</h1>}
+      title={<h1 className="rec-title"><Label title={saved ? "In Your Playlists" : "You Liked"} /></h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{saved ? `Every song by ${artist} you’ve put in a playlist.` : `Every song by ${artist} you’ve liked.`}</p>}
       who={<button onClick={() => open({ name: "artist", id: "", by: artist })} className="truncate hover:underline">{artist}</button>}
       meta={saved ? `${count(songs.length)} in ${groups.length} playlist${groups.length === 1 ? "" : "s"}` : count(tracks.length)}

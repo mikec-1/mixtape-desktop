@@ -1071,7 +1071,14 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
   --ns-raise: color-mix(in oklab, var(--color-ink) 5%, transparent);
   --ns-ring: color-mix(in oklab, var(--color-ink) 6%, transparent);
   --ns-txt: color-mix(in oklab, var(--color-accent) 7%, var(--color-ink));
+  --ns-b: oklch(from var(--color-accent) calc(l + 0.08) c calc(h + 40)); /* the accent's second colour, a neighbour on the wheel */
+  --ns-win: light-dark(#f3f2ef, #08080a);
 }
+/* Open, one faint sheet: the sidebar and player sit straight on the window, the page is a faint sheet over it,
+   and the song's colour pools from the bottom left. Over Liquid Glass too: the window turns solid, so it looks the same everywhere. */
+html[data-look="nonchalant"], html.mac.glass.liquid[data-look="nonchalant"] { --rail: transparent; --chrome: transparent; }
+html[data-look="nonchalant"] body, html.mac.glass[data-look="nonchalant"] body { background: radial-gradient(60% 50% at 8% 100%, color-mix(in oklab, var(--ns-a) 22%, transparent), transparent 70%), radial-gradient(40% 40% at 100% 0%, color-mix(in oklab, var(--ns-b) 8%, transparent), transparent 70%), var(--ns-win); }
+html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"] main { background: color-mix(in oklab, var(--color-ink) 2.8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 4.5%, transparent); }
 .ns-side { position: relative; display: flex; flex-shrink: 0; flex-direction: column; min-height: 0; padding: calc(12px / var(--z)) 10px 0 12px; border-radius: var(--frame); background: var(--rail); color: var(--color-ink); font-family: var(--font-display); font-stretch: 125%; transition: width 0.3s var(--ease-drawer); }
 .ns-side button { border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .ns-logo { display: flex; align-items: center; gap: 9px; padding: 6px 8px 18px 15px; font-size: 17px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }

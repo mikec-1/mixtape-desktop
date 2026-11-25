@@ -677,12 +677,13 @@ function PlayerBar() {
   const [show, panel] = usePanel();
   const open = useStore((s) => !!s.sheet); // over the lyrics: the same bar, white in a faint glass box
   const away = useStore((s) => s.sheet === "playing"); // Now Playing has its own controls, so the bar steps aside
+  const ns = useSettings((s) => s.look) === "nonchalant" && !open; // Nonchalant: the sketch's bar (index.css .ns-bar)
 
   // Stays above the lyrics sheet, so it keeps working while the sheet is up. Mini Player and Full Screen
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
   // tightens up and lets go of the volume slider (mute and ⌘↑/↓ stay).
   return (
-    <div data-player data-liquid="2" inert={away} className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-(--frame) transition-opacity duration-300 ${away ? "opacity-0" : ""} ${open ? "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]" : ""}`}>
+    <div data-player data-liquid="2" inert={away} className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-(--frame) transition-opacity duration-300 ${ns ? "ns-bar" : ""} ${away ? "opacity-0" : ""} ${open ? "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]" : ""}`}>
       {/* Over the sheet the card turns to a faint glass box, so it never vanishes or leaves a cream rim. */}
       <div className={`absolute inset-0 -z-20 rounded-(--frame) transition-[background-color,box-shadow] duration-300 ease-out ${open ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-(--chrome)"}`} />
       {/* The artwork's colour washes the bar, strongest behind the artwork. */}

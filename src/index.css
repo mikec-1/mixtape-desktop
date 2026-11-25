@@ -1190,6 +1190,16 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 .ns-hero > p { margin-top: 6px; font-size: 16px; font-weight: 500; letter-spacing: 0; }
 .ns-home :where(:not(.cover-name)) { font-stretch: 125%; }
 /* Search and Browse: the query in huge wide type with the accent's caret, and the Top Result as the sketch's plain block. */
+/* The player bar: no card, the playing song's colour glowing up from the corner, the artist in it, the facts in mono. */
+.ns-bar { font-family: var(--font-display); font-stretch: 125%; }
+.ns-bar > div:first-child { background: radial-gradient(50% 160% at 0% 100%, color-mix(in oklab, var(--ns-a) 16%, transparent), transparent); }
+.ns-bar > div:is(:nth-child(2), :nth-child(3)) { display: none; } /* the artwork's wash and fill: the waveform shows the time */
+.ns-bar [aria-label="Now Playing"] { width: 56px; height: 56px; border-radius: 6px; box-shadow: 0 8px 20px -8px #000; }
+.ns-bar [aria-label="Now Playing"] + div .truncate.font-semibold { font-size: 15px; }
+.ns-bar [aria-live] { font-size: 13.5px; font-weight: 500; color: var(--ns-a); transition: color 0.8s; }
+.ns-bar div:has(> [aria-label="Previous"]) { gap: 14px; }
+.ns-bar :is([aria-label="Play"], [aria-label="Pause"]) { width: 38px; height: 38px; background: var(--ns-a); color: #0d0d0f; }
+.ns-bar div:has(> span > input[aria-label="Seek"]) { font-family: var(--font-mono); font-stretch: 100%; }
 .ns-page { padding-top: 72px; }
 .ns-page :where(:not(.cover-name)) { font-stretch: 125%; }
 .ns-q { font-family: var(--font-display); font-size: clamp(48px, 6.4cqw, 88px); font-weight: 800; line-height: 0.9; letter-spacing: -0.04em; caret-color: var(--ns-a); }

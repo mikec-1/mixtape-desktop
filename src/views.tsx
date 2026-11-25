@@ -1306,20 +1306,22 @@ function FollowMix({ id, mix }: { id: string; mix: string }) {
 export function MixPage({ id }: { id: string }) {
   const made = useMixes(), m = [...(made?.mixes ?? []), ...(made?.smart ?? []), ...(made?.genres ?? [])].find((x) => x.id === id);
   const [again, setAgain] = useState(0), { tracks, done } = useMixFill(m, made?.taste, again), from = mixFrom(id);
+  const plain = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a mix's page is a playlist's, with who's in it under the name
   useFollow(m, tracks, useMade(from));
   if (!made) return null;
   if (!m) return <Lost title="Nothing here yet" text="This mix is empty for now. Play a few more songs and it comes back." action={findSongs} />;
+  const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))], kind = made.genres.includes(m) ? "Genre Mix" : id.startsWith("daily-") ? "Daily Mix" : "Mix";
   return (
     <Record
       cover={<MixCover m={m} tracks={tracks} />}
       name={m.name}
       title={<h1 className="rec-title">{m.name}</h1>}
-      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{m.about}</p>}
-      who={<ByMixtape />}
-      meta={<MadeFor tracks={tracks} />}
+      about={!plain && <p className="text-[13px] leading-[1.45] text-pretty text-muted">{m.about}</p>}
+      who={plain ? who.length > 0 && <span className="text-balance text-brand-ink">{who.slice(0, 3).join(", ")}{who.length > 3 && " and more"}</span> : <ByMixtape />}
+      meta={plain ? <>{kind} · <MadeFor tracks={tracks} /></> : <MadeFor tracks={tracks} />}
       tracks={tracks}
       from={from}
-      actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><SaveMade from={from} name={m.name} tracks={tracks} look={{ colour: m.colour }} /><MoreButton menu={() => popup(listItems(tracks, from))} /></>}
+      actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><SaveMade from={from} name={m.name} tracks={tracks} look={{ colour: m.colour }} />{plain && <DownloadButton id={from} about={() => ({ title: m.name, thumb: tracks.find((x) => x.thumb)?.thumb, collection: { title: m.name, by: [], meta: [], tracks } })} tracks={tracks} />}<MoreButton menu={() => popup(listItems(tracks, from))} /></>}
     >
       {tracks.length ? (
         <TrackList tracks={tracks} from={from} numbered />

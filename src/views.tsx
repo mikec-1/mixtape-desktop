@@ -804,7 +804,8 @@ const greeting = (h = new Date().getHours()) => (h < 5 ? "Good night" : h < 12 ?
 const BIG_TITLE = "text-[clamp(32px,4cqw,44px)] leading-none font-extrabold tracking-[-0.03em]";
 type TitleProps = { title: string; run?: () => void; open?: boolean; more?: string; big?: boolean; count?: number };
 // Nonchalant: the shelf's count beside its title, as 06 (index.css .ns-count; hidden in the classic look).
-const Label = ({ title, count }: TitleProps) => <>{title}{!!count && <sup className="ns-count">{String(count).padStart(2, "0")}</sup>}</>;
+// Nonchalant: the last word in the accent, as in the sketch's "Heavy Rotation" (index.css .ns-em).
+const Label = ({ title, count }: TitleProps) => { const ns = useSettings((s) => s.look) === "nonchalant", i = title.lastIndexOf(" "); return <>{ns && i > 0 ? <>{title.slice(0, i + 1)}<em className="ns-em">{title.slice(i + 1)}</em></> : title}{!!count && <sup className="ns-count">{String(count).padStart(2, "0")}</sup>}</>; };
 const HeadTitle = ({ title, run, open, more = "", big, count }: TitleProps) =>
   !run ? <h2 className={big ? BIG_TITLE : "text-xl font-bold"}><Label title={title} count={count} /></h2>
   : open === undefined ? <button onClick={run} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}><Label title={title} count={count} /><ChevronRight size={big ? 28 : 20} className="text-muted" /></button>
@@ -867,7 +868,8 @@ export function Home() {
   const l = useLibrary(), recents = useRecents();
   const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const hidden = useSettings((s) => s.homeHidden);
-  const queued = useStore((s) => !!s.queue[s.index]), resume = queued && !hidden?.includes("door:resume"), recent = useHistory((s) => s.recent);
+  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: Keep Going in the greeting stands in for Jump back in (index.css .ns-home)
+  const queued = useStore((s) => !!s.queue[s.index]) && !ns, resume = queued && !hidden?.includes("door:resume"), recent = useHistory((s) => s.recent);
   const made = useMixes(), t = made?.taste, handle = useAccount((s) => s.profile?.name?.trim());
   const items = libraryItems(l, recents, "recents", undefined, "", local);
   // The shelf under the cards, like old Mixtape's: the last two playlists or albums, then songs you played till it's two rows of four.
@@ -948,12 +950,12 @@ export function Home() {
   };
   const face = (k: string) => { const [name, Icon, , sub] = all[k]; return <><Icon size={28} data-move={k} /><span className="grid min-w-0 gap-1"><span className="truncate pb-0.5 text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span><span className="truncate text-[13px] font-semibold opacity-70">{sub}</span></span></>; };
   return (
-    <div className="animate-enter relative">
+    <div className={`animate-enter relative ${ns ? "ns-home" : ""}`}>
       <div aria-hidden className="home-glow" />
       <Foldable.Provider value>
       <div onContextMenu={(e) => { if (!e.defaultPrevented && cardMenu.length && top.current && e.clientY < (top.current.nextElementSibling ?? top.current).getBoundingClientRect()[top.current.nextElementSibling ? "top" : "bottom"]) (e.preventDefault(), popup(cardMenu)); }} className="relative grid gap-14 px-8 pt-14 pb-8">
-        <div className="grid gap-3">
-          <h1 className="text-display text-[clamp(56px,8cqw,80px)]! text-balance">{greeting()}{handle && <>, <span className="whitespace-nowrap">{handle}</span></>}</h1>
+        <div className={`grid gap-3 ${ns ? "ns-hero" : ""}`}>
+          {ns ? <h1 className="text-display">{greeting().split(" ")[0]} <em>{greeting().split(" ")[1]}</em></h1> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]! text-balance">{greeting()}{handle && <>, <span className="whitespace-nowrap">{handle}</span></>}</h1>}
           {/* A short week (under five plays) says only how it began; a real one counts it up. */}
           {t?.first && t.weekPlays < 5 && (
             <p className="text-[clamp(17px,1.8cqw,21px)] font-semibold tracking-[-0.01em] text-muted">
@@ -982,13 +984,13 @@ export function Home() {
             ))}
           </div> : null}
           {quick.length + songs.length > 0 && (
-            <ul ref={recentsEl} data-flip className="grid grid-cols-4 gap-2 @max-4xl:grid-cols-2">
+            <ul ref={recentsEl} data-flip className={`grid grid-cols-4 gap-2 @max-4xl:grid-cols-2 ${ns ? "ns-recents" : ""}`}>
               {songs.map((x) => (
                 <li key={x.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [offShelf(x.id, x.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
                   <button onClick={() => play([x], 0)} aria-label={`Play ${x.title}`} className="hit" />
                   <img src={art(x.thumb, 104)} alt="" className="pointer-events-none size-[52px] shrink-0 bg-disc object-cover" />
-                  <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{x.title}</span>
-                  <span aria-hidden className="pointer-events-none mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100">
+                  <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b>{x.title}</b><small>{x.artists.map((a) => a.name).join(", ")}</small></> : x.title}</span>
+                  <span aria-hidden className="rp pointer-events-none mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100">
                     <Play size={12} className="ml-px fill-current" />
                   </span>
                 </li>
@@ -997,10 +999,10 @@ export function Home() {
                 <li key={item.key} onContextMenu={(e) => (e.preventDefault(), itemMenu(item, [offShelf(item.key, item.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
                   <button onClick={() => open(itemView(item))} aria-label={`Open ${item.title}`} className="hit" />
                   <div className={`pointer-events-none shrink-0 overflow-hidden bg-disc ${item.kind === "artist" ? "ml-1.5 size-10 rounded-full" : "size-[52px]"}`}><ItemCover item={item} /></div>
-                  <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{item.title}</span>
+                  <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b>{item.title}</b><small>{item.sub}</small></> : item.title}</span>
                   {l.pinned.includes(item.key) && <PinMark />}
                   {item.kind !== "folder" && (
-                    <button onClick={() => void itemTracks(item).then((t) => playList(t, item.key), report)} aria-label={`Play ${item.title}`} className="press relative mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100 focus-visible:opacity-100">
+                    <button onClick={() => void itemTracks(item).then((t) => playList(t, item.key), report)} aria-label={`Play ${item.title}`} className="rp press relative mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100 focus-visible:opacity-100">
                       <Play size={12} className="ml-px fill-current" />
                     </button>
                   )}
@@ -1066,6 +1068,16 @@ function readTaste() {
     if (at < since) return false;
     const t = asNow(was, lib);
     played.add(t.id);
+// Nonchalant's greeting buttons: Keep Going (the queue, where it stopped) and Shuffle Liked Songs.
+function HomeActs() {
+  const queued = useStore((s) => !!s.queue[s.index]), paused = useAudio().paused, liked = useLibrary((s) => s.liked);
+  return (
+    <div className="ns-acts">
+      {queued && <button onClick={toggle} className="ns-go">{paused ? <Play size={16} className="fill-current" /> : <Pause size={16} className="fill-current" />}{paused ? "Keep Going" : "Pause"}</button>}
+      {liked.length > 0 && <button onClick={() => shufflePlay(liked, "liked")} className="ns-ghost"><Shuffle size={17} />Shuffle Liked Songs</button>}
+    </div>
+  );
+}
     if (t.albumId) albums.add(t.albumId);
     const l = last.get(t.id);
     last.set(t.id, [t, l?.[1] ?? at, (l?.[2] ?? 0) + 1]); // newest play first, so the first seen is the latest

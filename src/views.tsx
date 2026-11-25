@@ -1051,7 +1051,7 @@ let taste: { at: number; p: Promise<Taste> } | undefined;
 // A song as it is now, not as it was when played or kept for the week: a file with your edits and cover since,
 // else the library's copy (renamed artists, versions picked). ponytail: the library map is made each call.
 const libById = () => { const l = useLibrary.getState(); return new Map([...l.liked, ...l.playlists.flatMap((p) => p.tracks)].map((x) => [x.id, x])); };
-const asNow = (t: Track, lib: Map<string, Track>) => { const f = t.file && useLocal.getState().files[t.file]; return f ? fileTrack(f) : lib.get(t.id) ?? t; };
+const asNow = (t: Track, lib: Map<string, Track>) => { const f = t.file && useLocal.getState().files[t.file]; return f ? fileTrack(f) : shownAs(lib.get(t.id) ?? t, useSwaps.getState()[t.id]); };
 function readTaste() {
   if (taste && Date.now() - taste.at < 600e3) return taste.p; // ponytail: up to ten minutes old
   const now = Date.now(), since = now - 90 * 864e5, recent = now - 60 * 864e5, month = now - 30 * 864e5, week = now - 7 * 864e5;

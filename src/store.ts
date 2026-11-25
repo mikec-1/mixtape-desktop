@@ -467,6 +467,8 @@ export function patchAll(ps: Map<string, Partial<Track>>) {
   if (liked !== l.liked || hidden !== l.hidden || playlists.some((pl, i) => pl !== l.playlists[i])) lib({ liked, hidden, playlists });
   set((s) => ({ queue: fix(s.queue) }));
   useHistory.setState((s) => ({ recent: ((r) => (r === s.recent ? r : r.filter((x, i) => r.findIndex((y) => y.id === x.id) === i)))(fix(s.recent)) })); // two copies linked to one file are one song
+  // And in the plays kept for History, Most Played and the mixes. ponytail: reads every play each time; an index on id if that slows.
+  void db.then((d) => { const r = d.transaction("plays", "readwrite").objectStore("plays").openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return; const p = c.value as Play; if (ps.has(p.t.id)) c.update({ ...p, t: { ...p.t, ...ps.get(p.t.id) } }); c.continue(); }; }).catch(() => {});
 }
 
 // An artist found renamed (yt.ts checkNames) is renamed in every song you keep, and in the artists you follow.
@@ -531,6 +533,15 @@ void (async () => {
   const seen: Track[] = [];
   await plays((p) => (seen.length < RECENT && !seen.some((x) => sameSong(x, p.t)) && seen.push(p.t), seen.length < RECENT)).catch(() => {});
   useHistory.setState((s) => ({ recent: [...s.recent, ...seen.filter((t) => !s.recent.some((x) => sameSong(x, t)))].slice(0, RECENT) }));
+  // Plays kept before songs were kept up to date in them: each music video becomes its song, and a file's "X - Topic"
+  // just X. Once; after that only plays newer than the last sweep, since patchAll keeps them up to date.
+  const from = Number(localStorage.swept ?? -1), olds = new Map<string, Track>();
+  let last = from;
+  await plays((p, key) => (last = Math.max(last, key), olds.set(p.t.id, p.t), key > from)).catch(() => {});
+  const vids = [...olds.values()].filter((t) => !t.albumId && !t.file && /^[\w-]{11}$/.test(t.id)), songs = await asSongs(vids);
+  const topic = [...olds.values()].filter((t) => t.artists.some((a) => / - topic$/i.test(a.name)));
+  patchAll(new Map([...topic.map((t) => [t.id, { artists: t.artists.map((a) => ({ ...a, name: a.name.replace(/\s*-\s*topic$/i, "") })) }] as const), ...vids.flatMap((t, i) => (songs[i].id !== t.id ? [[t.id, shownAs(t, songs[i])] as const] : []))]));
+  localStorage.swept = last;
 })();
 // A private session (Settings → Privacy, until Mixtape quits or 6 hours pass) or history switched off: plays aren't kept.
 export const usePrivate = create<{ on: boolean }>()(() => ({ on: false }));

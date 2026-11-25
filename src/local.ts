@@ -25,7 +25,8 @@ export const useLocal = create<Local>()(
 
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 // "A; B" and "A / B" are two artists; "A, B" may be one band, so it stays one.
-const artists = (s: string) => (s ? s.split(/\s*;\s*|\s+\/\s+/).filter(Boolean).map((name) => ({ name })) : []);
+// "X - Topic" (a file saved from YouTube) is X.
+const artists = (s: string) => (s ? s.split(/\s*;\s*|\s+\/\s+/).filter(Boolean).map((name) => ({ name: name.replace(/\s*-\s*topic$/i, "") })) : []);
 export const fileTrack = (f: LocalFile): Track => {
   const e = useLocal.getState().edits?.[f.path];
   return {

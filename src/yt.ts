@@ -368,10 +368,13 @@ const released = async (ts: Track[]) => {
 const asSong = new Map<string, Promise<Track>>();
 // The song each video turned out to be, so every list and the player show it the same: its name, artists, album
 // and cover, on the video's own id and sound.
-export const useSwaps = create<Record<string, Track>>(() => ({}));
+// Kept, so old plays and mixes show it at once next launch. ponytail: grows with every video played; prune if localStorage fills.
+export const useSwaps = create<Record<string, Track>>(() => JSON.parse(localStorage.swaps ?? "{}"));
+useSwaps.subscribe((s) => (localStorage.swaps = JSON.stringify(s)));
 export const shownAs = (t: Track, s?: Track): Track => (s ? { ...t, title: s.title, artists: s.artists, album: s.album, thumb: s.thumb, explicit: s.explicit } : t);
 export function songOf(t: Track): Promise<Track> {
   if (t.albumId || t.file) return Promise.resolve(t);
+  if (useSwaps.getState()[t.id]) return Promise.resolve(useSwaps.getState()[t.id]);
   if (!asSong.has(t.id)) {
     const [who, name] = / [-–] /.test(t.title) ? t.title.split(/ [-–] (.*)/s) : [t.artists[0]?.name ?? "", t.title];
     const by = [...who.split(SEP), ...t.artists.map((a) => a.name)].map((a) => bare(channel(a))).filter(Boolean);

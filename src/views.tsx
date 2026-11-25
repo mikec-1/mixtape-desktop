@@ -6066,7 +6066,7 @@ function Appearance() {
         </Looks>
       </Group>}
       <Group title="Interface">
-        <Pick icon={WandSparkles} label="Reduce Motion" detail="On, things fade in place instead of sliding. System follows your computer’s setting" value={reduceMotion} options={[["system", "System"], ["on", "On"], ["off", "Off"]]} onPick={(reduceMotion) => set({ reduceMotion })} />
+        <Pick icon={WandSparkles} label="Reduce Motion" detail="Things fade instead of sliding. System follows your computer" value={reduceMotion} options={[["system", "System"], ["on", "On"], ["off", "Off"]]} onPick={(reduceMotion) => set({ reduceMotion })} />
         {canHaveFiles && <Choose icon={ZoomIn} label="Size" detail="Makes everything in the window bigger or smaller" value={String(zoomStep(zoom))} options={ZOOMS.map((z) => [String(z), `${Math.round(z * 100)}%`] as const)} onPick={(z) => set({ zoom: Number(z) })} />}
       </Group>
       {canHaveFiles && /Mac/.test(navigator.userAgent) && <MenuBarPlayer />}
@@ -6105,7 +6105,7 @@ function Row({ icon: Icon, lead, label, detail, tone = "", children }: RowProps 
   return (
     <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
       {(Icon || lead) && <span aria-hidden className={`grid min-w-6 shrink-0 place-items-center ${tone || "text-muted"}`}>{lead ?? (Icon && <Icon size={16} />)}</span>}
-      <div className="min-w-40 flex-1">
+      <div className="min-w-32 flex-1">
         <div className={`truncate text-[14px] font-[500] transition-colors ${looking && label.toLowerCase().includes(looking) ? "text-brand-ink" : tone}`}>{label}</div>
         {detail && <div className="mt-px text-xs leading-snug text-muted">{detail}</div>}
       </div>

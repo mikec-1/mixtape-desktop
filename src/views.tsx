@@ -7,6 +7,7 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Card } from "./alert";
 import { bars, eqBars, Mark } from "./mark";
+import { Bars } from "./bars";
 import qrcode from "qrcode-generator";
 export { Mark };
 import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
@@ -1246,6 +1247,7 @@ const SHAPE = [14, 24, 34, 20, 38, 26, 16, 30, 12];
 const WEEKLY = /^(daily-\d|discover|radar|repeat|capsule)$/, SMART = /^(most|gems|forgotten|deal)$/;
 function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id), no }: { m: Mix; tracks: Track[]; shape?: number[]; from?: string; no?: number }) {
   const top = WEEKLY.test(m.id) && tracks.find((x) => x.thumb)?.thumb, num = no !== undefined && <span className="ns-num">{String(no + 1).padStart(2, "0")}</span>; // Nonchalant: its place on its shelf (index.css .ns-num)
+  if (useSettings((s) => s.look) === "nonchalant") return <NsCover id={m.id} name={m.name} colour={m.colour} src={top ? art(top, 600) : undefined} from={from} num={num} />;
   if (top) return (
     <div className="@container relative size-full text-on-colour">
       <img src={art(top, 600)} alt="" className="absolute inset-0 size-full bg-disc object-cover" />
@@ -1269,9 +1271,21 @@ function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id), no }: { m: M
   );
 }
 
+// Nonchalant's made cover (the sketch's E+ and T2): fine bars from the picture (or the name's cloud of light) in its colour,
+// its number in mono in the corner and its name in wide type fading from white into its colour (index.css .ns-cover).
+function NsCover({ id, name, colour, src, at, from, num }: { id: string; name: string; colour: string; src?: string; at?: number; from?: string; num?: ReactNode }) {
+  return (
+    <div style={{ "--c": `var(--color-${colour})`, "--n": Math.max(1, ...name.split(" ").map((w) => w.length)) } as CSSProperties} className="ns-cover @container relative size-full">
+      <Bars src={src} name={id} colour={colour} from={from} at={at} />
+      {num}
+      {name && <span className="cover-name">{name}</span>}
+    </div>
+  );
+}
+
 // A mix on Home: its cover opens it, the orange button plays it (Pause, once it's playing), and under it, who's in it.
 function MixCard({ m, t, no }: { m: Mix; t: Taste; no?: number }) {
-  const tracks = useMixTracks(m, t), from = mixFrom(m.id);
+  const tracks = useMixTracks(m, t), from = mixFrom(m.id), ns = useSettings((s) => s.look) === "nonchalant";
   const here = useStore((s) => s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
   const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))];
   mixNames[from] = m.name;
@@ -1281,7 +1295,7 @@ function MixCard({ m, t, no }: { m: Mix; t: Taste; no?: number }) {
       <button onClick={() => open({ name: "mix", id: m.id })} aria-label={`Open ${m.name}`} className="hit" />
       <div className="pointer-events-none relative aspect-square overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
         <MixCover m={m} tracks={tracks} no={no} />
-        <button onClick={start} aria-label={here && !paused ? `Pause ${m.name}` : `Play ${m.name}`} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
+        <button onClick={start} aria-label={here && !paused ? `Pause ${m.name}` : `Play ${m.name}`} style={ns ? { background: `var(--color-${m.colour})` } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand ${ns ? "text-on-colour" : "text-white"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
         {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
         </button>
       </div>
@@ -1551,6 +1565,8 @@ function tuneIn(name: string, tracks: Track[], by?: { name: string; id?: string 
 function RadioCover({ r: { name, colour, tracks, by }, bare }: { r: RadioInfo; bare?: boolean }) {
   const photo = useAsync(() => (by ? (by.id?.startsWith("UC") ? Promise.resolve(by.id) : artistByName(by.name)).then((id) => (id ? loadArtist(id, by.name).page.then((p) => p.banner) : undefined)) : undefined), [by?.name]).data;
   const x = useAsync(() => (photo ? subjectX(photo) : undefined), [photo]).data;
+  const ns = useSettings((s) => s.look) === "nonchalant";
+  if (photo && ns) return <NsCover id={`radio-${name}`} name={bare ? "" : name} colour={colour} src={art(photo, 600)} at={x ?? 0.5} from={`radio:${name.replace(/ Radio$/, "")}`} />; // Nonchalant: the photo as bars, like the sketch's Daily Mixes
   return photo ? (
     <div className="@container relative size-full bg-disc text-left text-white">
       <img src={art(photo, 600)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="absolute inset-0 size-full object-cover" />
@@ -1564,7 +1580,7 @@ function RadioCover({ r: { name, colour, tracks, by }, bare }: { r: RadioInfo; b
 function RadioCard(r: RadioInfo) {
   const from = `radio:${r.name.replace(/ Radio$/, "")}`; // the queue says "Next from: <name> Radio"
   radios[from] = r;
-  const here = useStore((s) => s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
+  const here = useStore((s) => s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused), ns = useSettings((s) => s.look) === "nonchalant";
   const start = () => (here ? toggle() : void radioFrom(r.tracks, from)), kept = useMade(from), look = { colour: r.colour, by: r.by };
   const menu = () => popup([
     { text: here && !paused ? "Pause" : "Play", icon: here && !paused ? Pause : Play, action: start },
@@ -1578,7 +1594,7 @@ function RadioCard(r: RadioInfo) {
       <button onClick={() => open({ name: "radio", id: from })} aria-label={`Open ${r.name}`} className="hit" />
       <div className="pointer-events-none relative size-full overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
         <RadioCover r={r} />
-        <button onClick={start} aria-label={here && !paused ? `Pause ${r.name}` : `Play ${r.name}`} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
+        <button onClick={start} aria-label={here && !paused ? `Pause ${r.name}` : `Play ${r.name}`} style={ns ? { background: `var(--color-${r.colour})` } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand ${ns ? "text-on-colour" : "text-white"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
           {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
         </button>
       </div>
@@ -2412,6 +2428,8 @@ const GENRE_WAVES: Record<string, { h: number[]; w: number; move: string }> = {
 // the genre page's header (the Design Language's header bars: kind A, the cover carried on).
 function GenreCover({ id, small, bare, wide, colour }: { id: string; small?: boolean; bare?: boolean; wide?: boolean; colour?: string }) {
   const i = Math.max(0, genres.findIndex(([g]) => g === id)), { h, w, move } = GENRE_WAVES[id] ?? GENRE_WAVES.Indie;
+  const ns = useSettings((s) => s.look) === "nonchalant";
+  if (ns && !wide && !bare) return <NsCover id={`genre-${id}`} name={small ? "" : id} colour={colour ?? GENRE_FUN[i]} from={`genre:${id}`} />; // Nonchalant: the sketch's genre mixes
   const W = wide || bare ? 160 : 100, pad = bare ? 0 : wide ? 9 : 14, slot = (W - 2 * pad) / h.length, mid = wide ? 62 : 36, tall = bare ? 9 : wide ? 4.6 : 3;
   return (
     <div style={{ background: bare ? undefined : `var(--color-${colour ?? GENRE_FUN[i]})` }} className="@container relative size-full text-on-colour">
@@ -2425,15 +2443,19 @@ function GenreCover({ id, small, bare, wide, colour }: { id: string; small?: boo
 // An artist's picture is their page's banner: asked for wide, so a circle cut from it stays sharp.
 const artistArt = (u: string) => art(u, 640, 267);
 
+// Nonchalant's cover for something made here with nothing to show yet: its mark in its colour, glowing on graphite like
+// a made cover's light before the bars (index.css .ns-glow).
+const Glow = ({ colour, children }: { colour: string; children: ReactNode }) => <div style={{ "--c": `var(--color-${colour})` } as CSSProperties} className="ns-glow grid size-full place-items-center">{children}</div>;
 // A folder's cover: its first four playlists' covers, or a folder on its own colour.
 function FolderCover({ id }: { id: string }) {
-  const inside = useLibrary((s) => s.playlists).filter((p) => p.folder === id).slice(0, 4);
+  const inside = useLibrary((s) => s.playlists).filter((p) => p.folder === id).slice(0, 4), ns = useSettings((s) => s.look) === "nonchalant";
   if (inside.length === 4)
     return (
       <div className="grid size-full grid-cols-2">
         {inside.map((p) => <PlaylistCover key={p.id} id={p.id} tracks={p.tracks} cover={p.cover} small />)}
       </div>
     );
+  if (ns) return <Glow colour={FUN[funAt(id)]}><FolderIcon className="size-1/3" strokeWidth={1.5} /></Glow>;
   return (
     <div className={`grid size-full place-items-center text-on-colour ${funBg(id)}`}>
       <FolderIcon className="size-1/3" strokeWidth={2} />
@@ -2478,6 +2500,7 @@ export function itemMenu(i: Item, extra: Entry[] = [], side = false) {
 // Ones saved before the look was kept get a colour from their name.
 const madeLook = (p: Playlist) => p.look ?? { colour: GENRE_FUN[p.name.length % GENRE_FUN.length] };
 export function PlaylistCover({ id, tracks, cover, small }: { id: string; tracks: Track[]; cover?: string; small?: boolean }) {
+  const ns = useSettings((s) => s.look) === "nonchalant";
   // A saved mix or radio keeps its made cover.
   const made = useLibrary((l) => l.playlists.find((p) => p.id === id && p.made)), look = made && madeLook(made);
   // One of yours made with a made cover (the New Playlist sheet) keeps it until you choose an image.
@@ -2499,6 +2522,7 @@ export function PlaylistCover({ id, tracks, cover, small }: { id: string; tracks
       </div>
     );
   if (thumbs[0]) return <img src={art(thumbs[0], small ? 300 : 600)} alt="" className="size-full object-cover" />;
+  if (ns) return <Glow colour={FUN[funAt(id)]}><svg viewBox="0 0 100 100" className="size-full"><path d={BARS} fill="currentColor" /></svg></Glow>;
   return (
     // Made here with nothing in it yet: tone on tone, the logo's bars in black on its own palette colour.
     <svg viewBox="0 0 100 100" className={`size-full text-on-colour ${funBg(id)}`}><path d={BARS} fill="currentColor" /></svg>
@@ -2974,6 +2998,7 @@ export function YtLikedCover() {
   );
 }
 function LocalCover() {
+  if (useSettings((s) => s.look) === "nonchalant") return <Glow colour="sky"><HardDrive className="size-1/3" strokeWidth={1.5} /></Glow>;
   return (
     <div className="grid size-full place-items-center bg-linear-135 from-[#5e5ce6] to-[#30d158] text-white/90">
       <HardDrive className="size-1/3" strokeWidth={1.5} />

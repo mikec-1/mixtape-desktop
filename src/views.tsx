@@ -1015,6 +1015,7 @@ export function Home() {
         )}
         {mixes.length > 0 && <Shelf title="Made for you" count={mixes.length} big lead>{(grid) => <div className={grid}>{mixes.map((m) => <MixCard key={m.id} m={m} t={made!.taste} />)}</div>}</Shelf>}
         {made && made.genres.length > 0 && <Shelf title="Your Genres" count={made.genres.length} big>{(grid) => <div className={grid}>{made.genres.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
+        {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length} big>{(grid) => <div className={grid}>{made.smart.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
         {t && <Radios t={t} />}
         {t && <Recommended t={t} />}
         {t && <Rotation t={t} />}
@@ -1023,7 +1024,6 @@ export function Home() {
           <div className="@container empty:hidden"><Released t={t} /></div>
         </div>
         {t?.top.slice(0, 2).map((a) => <Fans key={a.name} name={a.name} id={a.id} />)}
-        {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length}>{(grid) => <div className={grid}>{made.smart.map((m) => <MixCard key={m.id} m={m} t={made.taste} />)}</div>}</Shelf>}
         <Trending title="Trending Now" />
         <Playlists />
         <PopularArtists />

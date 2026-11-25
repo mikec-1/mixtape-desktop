@@ -6188,7 +6188,7 @@ function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(13
   const see = liquid && <Desktop className="blur-[1.5px] saturate-[1.8] brightness-105" />;
   const dim = "rounded-full bg-[light-dark(#dcdedd,#2a2c2b)]", ink = "bg-[light-dark(#161616,#f2f2f2)]";
   return (
-    <div style={{ colorScheme: scheme }} className={`absolute inset-0 isolate flex [transform:translateZ(0)] flex-col gap-[5px] p-[6px] pt-[5px] ${liquid ? "bg-[light-dark(#e8e8ec,#121214)]" : glass ? "" : "bg-[light-dark(#e3e5e4,#060707)]"}`}>
+    <div className={`${scheme === "dark" ? "scheme-dark" : scheme ? "scheme-light" : ""} absolute inset-0 isolate flex [transform:translateZ(0)] flex-col gap-[5px] p-[6px] pt-[5px] ${liquid ? "bg-[light-dark(#e8e8ec,#121214)]" : glass ? "" : "bg-[light-dark(#e3e5e4,#060707)]"}`}>
       {glass === true && <><Desktop /><i aria-hidden className="absolute inset-0 -z-10 bg-[light-dark(rgb(255_255_255/0.3),rgb(20_20_22/0.35))] backdrop-blur-[6px] backdrop-saturate-150" /></>}
       <div className="flex gap-[3px] pl-[1px]">{["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} className="size-[4px] rounded-full" style={{ background: c }} />)}</div>
       <div className="flex min-h-0 flex-1 gap-[5px]">

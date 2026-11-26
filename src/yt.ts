@@ -371,7 +371,7 @@ const asSong = new Map<string, Promise<Track>>();
 // Kept, so old plays and mixes show it at once next launch. ponytail: grows with every video played; prune if localStorage fills.
 export const useSwaps = create<Record<string, Track>>(() => JSON.parse(localStorage.swaps ?? "{}"));
 useSwaps.subscribe((s) => (localStorage.swaps = JSON.stringify(s)));
-export const shownAs = (t: Track, s?: Track): Track => (s ? { ...t, title: s.title, artists: s.artists, album: s.album, thumb: s.thumb, explicit: s.explicit } : t);
+export const shownAs = (t: Track, s?: Track): Track => (s ? { ...t, title: s.title, artists: s.artists, album: s.album, thumb: s.thumb || t.thumb, explicit: s.explicit } : t);
 export function songOf(t: Track): Promise<Track> {
   if (t.albumId || t.file) return Promise.resolve(t);
   if (useSwaps.getState()[t.id]) return Promise.resolve(useSwaps.getState()[t.id]);

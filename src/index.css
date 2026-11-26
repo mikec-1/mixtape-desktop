@@ -820,6 +820,7 @@ input[type="range"].knob::-webkit-slider-thumb {
 .dots > i:nth-child(2) { animation-delay: -0.3s; } .dots > i:nth-child(3) { animation-delay: -0.6s; }
 @keyframes breathe { from { transform: scaleY(0.3); } to { transform: none; } }
 
+:is(img, a):not([draggable="true"]) { -webkit-user-drag: none; } /* pictures and links stay put; songs and playlists drag where they say so */
 /* Artwork still loading, or none: a faint record on a see-through square, in the page's own shade. */
 .bg-disc,
 img:not([src]),

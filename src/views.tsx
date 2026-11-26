@@ -5852,7 +5852,7 @@ const toAccount = () => (go("settings", true), useStore.setState({ pane: "accoun
 export function ProfileButton() {
   const profile = useAccount((s) => s.profile), me = useAccount((s) => s.user?.id);
   const email = useAccount((s) => s.user?.email), priv = usePrivate((s) => s.on);
-  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a ringed disc tinted by the song, not a black blob (index.css .face)
+  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a flat disc tinted by the song, not a black blob (index.css .face)
   // Who you are on top, opening your profile (your @, or your email until you pick one), then your pages, then Sign Out on its own, each group set apart by a line.
   const who = (
     <div className="flex max-w-56 items-center gap-3">
@@ -6251,8 +6251,8 @@ function Appearance() {
     <>
       <Group title="Look" footer="Nonchalant is Mixtape’s new look, still being built. Switch back any time.">
         <Looks label="Look" cols="grid-cols-2">
-          <Look label="Classic" on={look !== "nonchalant"} onPick={() => set({ look: "classic" })}><Mini /></Look>
-          <Look label="Nonchalant" on={look === "nonchalant"} onPick={() => set({ look: "nonchalant" })}><NsMini /></Look>
+          <Look label="Classic" on={look !== "nonchalant"} onPick={() => set({ look: "classic" })} shape="aspect-[2/1]"><Specimen /></Look>
+          <Look label="Nonchalant" on={look === "nonchalant"} onPick={() => set({ look: "nonchalant" })} shape="aspect-[2/1]"><Specimen ns /></Look>
         </Looks>
       </Group>
       <Group title="Theme">
@@ -6389,27 +6389,16 @@ function Look({ label, on, onPick, shape = "aspect-[16/10]", children }: { label
   );
 }
 
-// Nonchalant in miniature: the song's colour pooling over the near-black window, the sidebar as a list, one squarer sheet with
-// huge display type and the gradient Play, and a thin player line that glows. Its greys follow the theme, like Mini's.
-function NsMini() {
-  const dim = "rounded-full bg-[light-dark(#d4d3cf,#2a2a2e)]", a = "var(--color-accent)", b = "color-mix(in oklab, var(--color-accent), #fff 40%)";
+// A look by its type, not a picture of the window: Classic's tall narrow titles on the page's paper with the round Play,
+// Nonchalant's wide ones on its near-black with the song's colour pooling from the corner and the gradient Play.
+function Specimen({ ns }: { ns?: boolean }) {
+  const a = "var(--color-accent)", b = "oklch(from var(--color-accent) calc(l + 0.08) c calc(h + 40))";
   return (
-    <div className="absolute inset-0 isolate flex [transform:translateZ(0)] flex-col gap-[5px] p-[6px] pt-[5px]" style={{ background: `radial-gradient(90% 75% at 0% 0%, color-mix(in oklab, ${a} 38%, transparent), transparent 70%), light-dark(#f3f2ef, #08080a)` }}>
-      <div className="flex gap-[3px] pl-[1px]">{["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} className="size-[4px] rounded-full" style={{ background: c }} />)}</div>
-      <div className="flex min-h-0 flex-1 gap-[6px]">
-        <div className="flex w-[17%] flex-col gap-[5px] pt-[3px]">{[70, 55, 80, 45].map((w, i) => <i key={w} className={`h-[3px] ${i ? dim : "rounded-full"}`} style={{ width: `${w}%`, background: i ? undefined : a }} />)}</div>
-        <div className="flex min-w-0 flex-1 flex-col justify-end gap-[4px] overflow-hidden rounded-[2px] bg-[light-dark(rgb(255_255_255/0.75),rgb(255_255_255/0.04))] p-[7px] shadow-[inset_0_0_0_0.5px_light-dark(rgb(0_0_0/0.06),rgb(255_255_255/0.07))]">
-          <i className="mb-auto aspect-square w-[22%] rounded-[2px] shadow-[0_4px_10px_-3px_var(--color-lilac)]" style={{ background: "linear-gradient(135deg, var(--color-lilac), var(--color-bubblegum))" }} />
-          <i className={`h-[2px] w-1/4 ${dim}`} />
-          <i className="h-[10px] w-[85%] rounded-[1px] bg-[light-dark(#161616,#f2f2f2)]" />
-          <i className="mt-[2px] h-[7px] w-[30%] rounded-full shadow-[0_2px_6px_-2px_var(--color-accent)]" style={{ background: `linear-gradient(90deg, ${a}, ${b})` }} />
-          {[62, 48].map((w) => <i key={w} className={`mt-[2px] h-[2px] ${dim}`} style={{ width: `${w}%` }} />)}
-        </div>
-      </div>
-      <div className="flex h-[10%] items-center gap-[5px]">
-        <i className="aspect-square h-full rounded-[1.5px]" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} />
-        <i className="h-[2px] flex-1 rounded-full" style={{ background: `linear-gradient(90deg, ${a}, ${b}) 0 0 / 40% 100% no-repeat, light-dark(#d4d3cf, #2a2a2e)`, boxShadow: `0 0 4px -1px ${a}` }} />
-      </div>
+    <div className={`@container absolute inset-0 flex items-end justify-between p-[7%] ${ns ? "text-[light-dark(#161616,#f2f2f2)]" : "bg-paper text-ink"}`} style={ns ? { background: `radial-gradient(90% 110% at 0% 100%, color-mix(in oklab, ${a} 30%, transparent), transparent 75%), light-dark(#f3f2ef, #08080a)` } : { backgroundImage: `linear-gradient(color-mix(in oklab, ${a} 22%, transparent), transparent 70%)` }}>
+      <span className="font-display leading-[0.8] font-extrabold" style={ns ? { fontSize: "clamp(32px, 5.2cqi, 58px)", fontStretch: "125%", letterSpacing: "-0.04em" } : { fontSize: "clamp(40px, 6.4cqi, 72px)", fontStretch: "87.5%", letterSpacing: "-0.035em" }}>
+        A<span style={{ color: ns ? a : undefined }}>a</span>
+      </span>
+      <span className="grid aspect-square w-[16%] self-start place-items-center rounded-full" style={{ background: ns ? `linear-gradient(135deg, ${a}, ${b})` : a, color: ns ? "#0d0d0f" : "var(--color-paper)" }}><Play className="ml-[6%] size-[42%] fill-current" /></span>
     </div>
   );
 }

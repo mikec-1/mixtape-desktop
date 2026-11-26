@@ -173,7 +173,8 @@ export default function App() {
     <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] ${onWindows ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))]">
         {look === "nonchalant" ? <NSidebar root={root} inert={covered} /> : <Sidebar root={root} inert={covered} />}
-        <main inert={covered} data-liquid="3" className="relative min-h-0 flex-1 overflow-hidden rounded-(--frame) bg-paper">
+        {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
+        <main inert={covered} data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue ? "" : "-mr-[calc(8px/var(--z))]"} ${onWindows ? "" : "-mt-[calc(8px/var(--z))]"}`}`}>
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
           {look === "nonchalant" && <Room page={stack.at(-1)} />}
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position.

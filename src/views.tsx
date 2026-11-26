@@ -7,7 +7,7 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Card } from "./alert";
 import { bars, eqBars, Mark } from "./mark";
-import { Bars } from "./bars";
+import { Bars, stillOf } from "./bars";
 import qrcode from "qrcode-generator";
 export { Mark };
 import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
@@ -616,7 +616,7 @@ function usePageHue(src?: string, colour?: string) {
   return setEl;
 }
 
-function Record({ cover, glow, hue, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; hue?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
+function Record({ cover, glow, room, hue, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; room?: string; hue?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
   const head = useRef<HTMLDivElement>(null);
   const width = useSettings((s) => s.coverWidth);
   const hued = usePageHue(glow && art(glow, 120), hue);
@@ -628,7 +628,7 @@ function Record({ cover, glow, hue, name, title, who, about, meta, tracks, from,
   return (
     <div ref={hued} className="rec animate-enter" onPointerMove={wake} onPointerLeave={(e) => (clearTimeout(idle.current), delete e.currentTarget.dataset.awake)} style={width ? ({ "--kw": `${width}px` } as CSSProperties) : undefined}>
       <GlassBar watch={head} name={name} tracks={tracks} from={from} />
-      {glow && <div className="rec-glow"><img src={art(glow, 120)} alt="" /></div>}
+      {(glow || room) && <div className="rec-glow"><img src={room ?? art(glow!, 120)} alt="" /></div>}
       <div className="rec-grid">
         <div className="rec-col">
         <aside className="rec-side">
@@ -1361,12 +1361,16 @@ export function MixPage({ id }: { id: string }) {
   const plain = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a mix's page is a playlist's, with who's in it under the name
   const hidden = useSettings((s) => s.homeHidden), no = m && [made!.mixes.filter((x) => !hidden?.includes(mixFrom(x.id))), made!.smart, made!.genres].find((l) => l.includes(m))?.indexOf(m); // its number on Home
   useFollow(m, tracks, useMade(from));
+  // Nonchalant: the glow behind the page is the mix's own cover, blown up and blurred, as an album's is its artwork.
+  const top = m && WEEKLY.test(m.id) ? tracks.find((x) => x.thumb)?.thumb : undefined, [room, setRoom] = useState<string>();
+  useEffect(() => { let gone = false; if (plain && m) void stillOf(top && art(top, 600), m.id, m.colour).then((u) => !gone && setRoom(u)); return () => void (gone = true); }, [plain, m?.id, m?.colour, top]);
   if (!made) return null;
   if (!m) return <Lost title="Nothing here yet" text="This mix is empty for now. Play a few more songs and it comes back." action={findSongs} />;
   const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))], kind = made.genres.includes(m) ? "Genre Mix" : id.startsWith("daily-") ? "Daily Mix" : "Mix";
   return (
     <Record
       cover={<MixCover m={m} tracks={tracks} no={no} />}
+      room={plain ? room : undefined}
       hue={`var(--color-${m.colour})`}
       name={m.name}
       title={<h1 className="rec-title"><Label title={m.name} /></h1>}

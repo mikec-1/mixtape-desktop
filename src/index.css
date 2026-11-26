@@ -1108,6 +1108,20 @@ html[data-look="nonchalant"], html.mac.glass.liquid[data-look="nonchalant"] { --
 /* The default picture (views.tsx Avatar, ProfileButton): flat, like a picked row in the sidebar: the song's colour, faint, with the letter in it. No glow, no glass. */
 [data-look="nonchalant"] .face { background: color-mix(in oklab, var(--ns-a) 16%, var(--ns-win)) !important; color: var(--ns-a) !important; font-family: var(--font-display); font-stretch: 125%; font-weight: 800; transition: background-color 0.15s; &:is(button):hover { background: color-mix(in oklab, var(--ns-a) 24%, var(--ns-win)) !important; } }
 html[data-look="nonchalant"] body, html.mac.glass[data-look="nonchalant"] body { background: radial-gradient(80% 65% at 0% 100%, color-mix(in oklab, var(--ns-a) 12%, transparent), color-mix(in oklab, var(--ns-a) 6%, transparent) 40%, transparent 90%), /* the pool, soft and long, so it fades evenly instead of glaring in the corner */ radial-gradient(40% 40% at 100% 0%, color-mix(in oklab, var(--ns-b) 8%, transparent), transparent 70%), var(--ns-win); }
+/* The room (App.tsx Room): the playing song's cover, three blurred copies drifting at different speeds, fading out down the page, with a little grain over it. */
+.ns-room { position: sticky; top: 0; z-index: -1; height: 820px; margin-bottom: -820px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(#000 25%, transparent 85%); transition: opacity 0.6s; }
+.ns-room.off { opacity: 0; }
+html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark(), so light mode brightens it here */
+@media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .ns-room { --room: 1.1; } }
+.ns-room::after { content: ""; position: absolute; inset: 0; opacity: 0.07; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.ns-room > div { position: absolute; inset: -20%; transition: opacity 1.4s; @starting-style { opacity: 0; } }
+.ns-room i { position: absolute; left: 2%; top: 4%; width: clamp(560px, 54vw, 1100px); aspect-ratio: 1; border-radius: 50%; background-size: cover; background-position: center; filter: blur(90px) saturate(1.9) brightness(var(--room, 0.72)); will-change: transform; animation: ns-drift 34s ease-in-out infinite alternate; }
+.ns-room i:nth-child(2) { left: auto; right: 0; top: 16%; width: clamp(480px, 47vw, 960px); animation-duration: 41s; animation-delay: -12s; animation-direction: alternate-reverse; }
+.ns-room i:nth-child(3) { left: 30%; top: 38%; width: clamp(400px, 40vw, 820px); animation-duration: 27s; animation-delay: -20s; opacity: 0.8; }
+@keyframes ns-drift { from { transform: translate(-6%, -4%) rotate(0) scale(1); } 50% { transform: translate(8%, 6%) rotate(140deg) scale(1.18); } to { transform: translate(-2%, 10%) rotate(260deg) scale(0.92); } }
+:root[data-motion="reduce"] .ns-room i { animation: none; }
+html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: paused; }
+[data-look="nonchalant"] .home-glow { display: none; } /* the room is Home's wash */
 html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"] main { background: color-mix(in oklab, var(--color-ink) 2.8%, transparent); box-shadow: none; } /* no rim: the sheet is only a shade lighter, as the sketch has it */
 /* The sheet takes the page's colour, faint, all over (a mix, album or artist page's own, else the playing song's): the sketch's oklch(.16 .02 h). */
 [data-look="nonchalant"] [data-pages] > div { isolation: isolate; background: light-dark(oklch(from var(--accent-raw) 0.975 0.012 h), oklch(from var(--accent-raw) 0.16 0.02 h)); }
@@ -1127,20 +1141,6 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-lights svg { width: 70%; height: 70%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .ns-logo { display: flex; align-items: center; gap: 9px; padding: 6px 8px 18px 15px; font-size: 17px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
 .ns-logo > span { pointer-events: none; }
-/* The room (App.tsx Room): the playing song's cover, three blurred copies drifting at different speeds, fading out down the page, with a little grain over it. */
-.ns-room { position: sticky; top: 0; z-index: -1; height: 820px; margin-bottom: -820px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(#000 25%, transparent 85%); transition: opacity 0.6s; }
-.ns-room.off { opacity: 0; }
-html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark(), so light mode brightens it here */
-@media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .ns-room { --room: 1.1; } }
-.ns-room::after { content: ""; position: absolute; inset: 0; opacity: 0.07; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.ns-room > div { position: absolute; inset: -20%; transition: opacity 1.4s; @starting-style { opacity: 0; } }
-.ns-room i { position: absolute; left: 2%; top: 4%; width: clamp(560px, 54vw, 1100px); aspect-ratio: 1; border-radius: 50%; background-size: cover; background-position: center; filter: blur(90px) saturate(1.9) brightness(var(--room, 0.72)); will-change: transform; animation: ns-drift 34s ease-in-out infinite alternate; }
-.ns-room i:nth-child(2) { left: auto; right: 0; top: 16%; width: clamp(480px, 47vw, 960px); animation-duration: 41s; animation-delay: -12s; animation-direction: alternate-reverse; }
-.ns-room i:nth-child(3) { left: 30%; top: 38%; width: clamp(400px, 40vw, 820px); animation-duration: 27s; animation-delay: -20s; opacity: 0.8; }
-@keyframes ns-drift { from { transform: translate(-6%, -4%) rotate(0) scale(1); } 50% { transform: translate(8%, 6%) rotate(140deg) scale(1.18); } to { transform: translate(-2%, 10%) rotate(260deg) scale(0.92); } }
-:root[data-motion="reduce"] .ns-room i { animation: none; }
-html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: paused; }
-[data-look="nonchalant"] .home-glow { display: none; } /* the room is Home's wash */
 /* The mark is the fold button: hovered or focused, it blurs into the panel icon; pressed, it gives a little */
 .ns-swap { position: relative; width: 34px; height: 34px; margin: -6px; flex: none; display: grid; place-items: center; border-radius: 8px; transition: background 0.15s, transform 0.16s ease-out !important; }
 .ns-swap:hover, .ns-swap:focus-visible { background: var(--ns-raise) !important; }
@@ -1198,6 +1198,25 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 .slim .ns-lib .here .ns-cv { outline: 2px solid var(--ns-a); outline-offset: 1px; }
 /* The fold button sits beside Settings, and folded rises above it. */
 :root[data-motion="reduce"] :is(.ns-side, .ns-side *) { transition-duration: 0s !important; transition-delay: 0s !important; }
+/* The queue (views.tsx QueuePanel) in the sidebar's language: display type, mono section labels and count, the library's rows
+   (40px covers, the playing one tinted), and narrower: it stays within a quarter of the window, whatever width was kept. */
+.ns-queue { max-width: clamp(280px, 26vw, 380px); font-family: var(--font-display); font-stretch: 125%; animation: ns-queue 0.24s var(--ease-out); }
+@keyframes ns-queue { from { opacity: 0; translate: 16px 0; } }
+:root[data-motion="reduce"] .ns-queue { animation: none; }
+.ns-queue h2 { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+.ns-queue h2 > span { position: relative; top: -1px; margin-left: 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 70%, transparent); }
+.ns-queue h2 ~ button { color: var(--ns-dim); background: none !important; transition: color 0.15s; }
+.ns-queue h2 ~ button:hover { color: var(--color-ink); }
+.ns-queue h3 { padding: 22px 10px 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
+.ns-queue h3 > span { font: inherit; text-transform: none; opacity: 0.7; }
+.ns-queue p { padding-inline: 10px; font-size: 12.5px; color: var(--ns-dim); }
+.ns-queue li { gap: 12px; padding: 6px 4px 6px 6px; border-radius: 8px; transition: background 0.15s; }
+.ns-queue li:hover { background: var(--ns-raise); }
+.ns-queue li[aria-current] { background: color-mix(in oklab, var(--ns-a) 10%, transparent); }
+.ns-queue li img { width: 40px; height: 40px; border-radius: 5px; }
+.ns-queue li .font-semibold { font-size: 14px; }
+.ns-queue li .text-sm { font-size: 12.5px; color: var(--ns-dim); }
+.ns-queue li .text-accent { color: var(--ns-a); }
 /* Saved In (views.tsx SavedIn) in the queue's language: an 8px card a shade over the window, the display title with its last word
    in the colour, the sidebar's find box, mono section labels, the library's rows (the ticked ones tinted), and Done as the colour's pill. */
 .ns-saved { border-radius: 8px; background: color-mix(in oklab, var(--color-ink) 4%, var(--ns-win)); box-shadow: 0 0 0 1px var(--ns-ring), 0 30px 60px -20px rgb(0 0 0 / 0.6); }
@@ -1219,25 +1238,6 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 [data-look="nonchalant"] .ns-count { display: inline-block; align-self: flex-start; position: relative; top: 3px; margin-left: 6px; vertical-align: top; font: 600 12px/1 var(--font-mono); letter-spacing: 0; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 75%, transparent); }
 [data-look="nonchalant"] .ns-num { display: block; position: absolute; left: 9%; top: 8.5%; font: 600 6cqw/1 var(--font-mono); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; opacity: 0.82; }
 [data-look="nonchalant"] .ns-num ~ .ns-spark { display: none; }
-/* The queue (views.tsx QueuePanel) in the sidebar's language: display type, mono section labels and count, the library's rows
-   (40px covers, the playing one tinted), and narrower: it stays within a quarter of the window, whatever width was kept. */
-.ns-queue { max-width: clamp(280px, 26vw, 380px); font-family: var(--font-display); font-stretch: 125%; animation: ns-queue 0.24s var(--ease-out); }
-@keyframes ns-queue { from { opacity: 0; translate: 16px 0; } }
-:root[data-motion="reduce"] .ns-queue { animation: none; }
-.ns-queue h2 { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
-.ns-queue h2 > span { position: relative; top: -1px; margin-left: 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 70%, transparent); }
-.ns-queue h2 ~ button { color: var(--ns-dim); background: none !important; transition: color 0.15s; }
-.ns-queue h2 ~ button:hover { color: var(--color-ink); }
-.ns-queue h3 { padding: 22px 10px 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
-.ns-queue h3 > span { font: inherit; text-transform: none; opacity: 0.7; }
-.ns-queue p { padding-inline: 10px; font-size: 12.5px; color: var(--ns-dim); }
-.ns-queue li { gap: 12px; padding: 6px 4px 6px 6px; border-radius: 8px; transition: background 0.15s; }
-.ns-queue li:hover { background: var(--ns-raise); }
-.ns-queue li[aria-current] { background: color-mix(in oklab, var(--ns-a) 10%, transparent); }
-.ns-queue li img { width: 40px; height: 40px; border-radius: 5px; }
-.ns-queue li .font-semibold { font-size: 14px; }
-.ns-queue li .text-sm { font-size: 12.5px; color: var(--ns-dim); }
-.ns-queue li .text-accent { color: var(--ns-a); }
 /* Settings (views.tsx Settings): one page under "Your Settings", the sections as words beside the pane, each group a card under a
    mono label, and switches in the accent. The classic look keeps its own; only the switch is shared, so it's scoped. */
 /* The sketch's type and colour: Archivo at full width throughout, text warmed 7% toward the accent, greys 30%, and the
@@ -1245,16 +1245,11 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 /* Nonchalant pages: the sketch's wide type, text a touch of the accent, greys leaning toward it. */
 :is(.ns-sets, .ns-home, .ns-page) { --color-ink: var(--ns-txt); --color-muted: var(--ns-dim); color: var(--color-ink); font-family: var(--font-display); font-stretch: 125%; }
 :is(.ns-sets, .ns-home, .ns-page) .sys { font-family: inherit; }
-[data-look="nonchalant"] .ns-em { font-style: normal; color: var(--ns-a); }
-.ns-sets { isolation: isolate; padding: 64px 32px 56px; }
-.ns-sets::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: 520px; pointer-events: none; background: radial-gradient(60% 100% at 18% 0%, color-mix(in oklab, var(--ns-a) 16%, transparent), transparent 70%), radial-gradient(40% 70% at 70% 0%, color-mix(in oklab, var(--ns-a) 7%, transparent), transparent 70%); }
-.ns-sets > h1 { font-size: clamp(48px, 6.4cqw, 88px); line-height: 0.86; letter-spacing: -0.04em; font-stretch: 125%; }
-.ns-sets > h1 em { display: block; font-style: normal; color: var(--ns-a); }
 /* The Queue, the bar's panels (Sound, Speed, Sleep) and every sheet (Modal) speak the pages' wide type, the panels and sheets on the menus' surface. */
 [data-look="nonchalant"] :is(aside[aria-label="Queue"], [data-panel]) { --color-ink: var(--ns-txt); --color-muted: var(--ns-dim); font-family: var(--font-display); font-stretch: 125%; }
 [data-look="nonchalant"] aside[aria-label="Queue"] h2 { font-size: 22px; letter-spacing: -0.03em; }
 [data-look="nonchalant"] [data-panel] { background: color-mix(in oklab, var(--color-paper) 92%, var(--color-ink)); box-shadow: 0 0 0 1px var(--ns-ring), 0 18px 48px -12px rgb(0 0 0 / 0.5), 0 4px 12px rgb(0 0 0 / 0.18); }
-.ns-sets > div { display: grid; grid-template-columns: 200px minmax(0, 640px); gap: 48px; align-items: start; margin-top: 56px; }
+[data-look="nonchalant"] .ns-em { font-style: normal; color: var(--ns-a); }
 /* Type: the accent word leans. Big page titles keep their width and weight ("Good morning"); section heads and the names on
    mix covers also go narrow and black ("Made for You"). Lines Mixtape says to you lean in grey, the names in them stand up. */
 [data-look="nonchalant"] :is(h1 em, h1 .ns-em) { font-style: italic; letter-spacing: -0.045em; padding-right: 0.06em; }
@@ -1265,6 +1260,11 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 [data-look="nonchalant"] :is(.ns-hero, .rec, .art, ol[data-rows]) .hover\:underline { text-decoration: none; background: linear-gradient(currentColor, currentColor) no-repeat right bottom / 0 1.5px; transition: background-size 0.3s var(--ease-out); }
 [data-look="nonchalant"] :is(.ns-hero, .rec, .art, ol[data-rows]) .hover\:underline:hover { background-position: left bottom; background-size: 100% 1.5px; }
 :root[data-motion="reduce"][data-look="nonchalant"] .hover\:underline { transition: none; }
+.ns-sets { isolation: isolate; padding: 64px 32px 56px; }
+.ns-sets::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: 520px; pointer-events: none; background: radial-gradient(60% 100% at 18% 0%, color-mix(in oklab, var(--ns-a) 16%, transparent), transparent 70%), radial-gradient(40% 70% at 70% 0%, color-mix(in oklab, var(--ns-a) 7%, transparent), transparent 70%); }
+.ns-sets > h1 { font-size: clamp(48px, 6.4cqw, 88px); line-height: 0.86; letter-spacing: -0.04em; font-stretch: 125%; }
+.ns-sets > h1 em { display: block; font-style: normal; color: var(--ns-a); }
+.ns-sets > div { display: grid; grid-template-columns: 200px minmax(0, 640px); gap: 48px; align-items: start; margin-top: 56px; }
 .ns-setnav { position: sticky; top: 24px; display: grid; gap: 2px; }
 .ns-setnav > button { height: 34px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 8px; text-align: left; font-size: 14px; font-weight: 600; color: var(--ns-dim); transition: color 0.15s, background 0.15s, transform 0.16s ease-out; }
 .ns-setnav > button:active { transform: scale(0.97); }
@@ -1357,11 +1357,6 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 .ns-menubar label { border-radius: 10px; background: var(--ns-raise); }
 .ns-menubar .border-t > div:last-child > button:not(.text-accent) { color: var(--ns-dim); }
 .ns-menubar .border-t > div:last-child > button:not(.text-accent):hover { color: var(--ns-txt); }
-/* Now Playing, Nonchalant: the same room on the window's near-black, the cover's blur its only light; the title in wide type ending in the accent,
-   the artist in the accent, Play in the accent's two colours, and the times in mono. The lyrics sheet stays as it is. */
-[data-look="nonchalant"] [data-sheet][aria-label="Now Playing"] { background-color: var(--ns-win); }
-[data-look="nonchalant"] [data-sheet] :is(.np-title, .np-title + div, [aria-label="Up Next"] h2) { font-family: var(--font-display); font-stretch: 125%; }
-[data-look="nonchalant"] [data-sheet] .np-title { letter-spacing: -0.035em; overflow-wrap: anywhere; }
 /* The tools (Equalizer to Full Screen), as in the sketch: bare 18px icons 18px apart in the dim colour, lit in the accent when on,
    and the volume a plain 96px line filled in the text colour. */
 :is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [aria-label="Equalizer"]) { gap: 4px; color: var(--ns-dim); }
@@ -1371,6 +1366,11 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 :is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"] { width: 96px; }
 :is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"]::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, var(--ns-txt) var(--p, 0%), color-mix(in oklab, var(--color-ink) 12%, transparent) var(--p, 0%)); }
 :is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"]::-webkit-slider-thumb { margin-top: -3.5px; background: var(--ns-txt); }
+/* Now Playing, Nonchalant: the same room on the window's near-black, the cover's blur its only light; the title in wide type ending in the accent,
+   the artist in the accent, Play in the accent's two colours, and the times in mono. The lyrics sheet stays as it is. */
+[data-look="nonchalant"] [data-sheet][aria-label="Now Playing"] { background-color: var(--ns-win); }
+[data-look="nonchalant"] [data-sheet] :is(.np-title, .np-title + div, [aria-label="Up Next"] h2) { font-family: var(--font-display); font-stretch: 125%; }
+[data-look="nonchalant"] [data-sheet] .np-title { letter-spacing: -0.035em; overflow-wrap: anywhere; }
 /* The wide type overflows a narrow song column, so the title shrinks with the room beside the buttons */
 [data-look="nonchalant"] [data-sheet] div:has(> .np-title) { container-type: inline-size; }
 [data-look="nonchalant"] [data-sheet] .np-title[class*="4.4vw"] { font-size: min(clamp(36px, 4.4vw, 64px), 17cqi); }

@@ -1183,7 +1183,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-lib b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.3s; }
 .ns-tx span { display: block; font-size: 12.5px; color: var(--ns-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ns-lib .here b { color: var(--ns-a); }
-.ns-lib .eq > i { background: var(--ns-a); }
+[data-look="nonchalant"] .eq:not(.loader) > i { background: var(--ns-a); } /* the playing bars take the accent everywhere, like the sidebar's */
 .ns-foot { flex-shrink: 0; padding: 6px 0 14px; }
 /* Folding slides rather than jumps: rows stay left-aligned and their padding glides each icon and cover to the rail's middle (x 38), while the words fade out first and back in once there's room. */
 .ns-side { transition: width 0.3s var(--ease-drawer), padding 0.3s var(--ease-drawer); }

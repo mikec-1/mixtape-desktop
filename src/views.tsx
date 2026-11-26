@@ -617,6 +617,7 @@ function usePageHue(src?: string, colour?: string) {
 }
 
 function Record({ cover, glow, room, hue, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; room?: string; hue?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
+  const guest = useAccount((s) => canSignIn && !inApp && !s.user);
   const head = useRef<HTMLDivElement>(null);
   const width = useSettings((s) => s.coverWidth);
   const hued = usePageHue(glow && art(glow, 120), hue);
@@ -667,7 +668,8 @@ function Record({ cover, glow, room, hue, name, title, who, about, meta, tracks,
         </aside>
         </div>
         <section className="rec-songs">
-          {tools && <div className="rec-tools">{tools}</div>}
+          {/* Signed out on the web, the corner holds a Sign In pill rather than your picture, so they stop short of that instead (index.css .rec-tools.pill). */}
+          {tools && <div className={`rec-tools ${guest ? "pill" : ""}`}>{tools}</div>}
           {children}
         </section>
       </div>
@@ -1877,7 +1879,8 @@ function Trending({ title }: { title: string }) {
   return (
     <section className="grid gap-3">
       <ShelfTitle title={title} run={() => open({ name: "charts" })} />
-      <ol className="grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-4 gap-x-4">
+      {/* Three columns of four, or two of six when the page is narrow (a small window, the queue open), so titles aren't cut to a word. */}
+      <ol className="grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-6 gap-x-4 @3xl:grid-rows-4">
         {trending.map((t, i) => (
           <li key={t.id + i} {...warmSong(t)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className="group relative flex h-[68px] min-w-0 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-ink/[0.04]">
             <button onClick={() => play(trending, i)} aria-label={`Play ${t.title}`} className="hit" />

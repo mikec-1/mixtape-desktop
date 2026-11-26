@@ -329,10 +329,14 @@ function useFold(nav: React.RefObject<HTMLElement | null>, open: boolean, end: n
   }, [open]);
 }
 // As in Spotify, a window dragged narrower than 920 folds the sidebar to the rail, which gives a song list room
-// for its Album column again; dragged wider, a sidebar folded this way opens back up.
+// for its Album column again; dragged wider, a sidebar folded this way opens back up. In Nonchalant an open queue
+// counts against the width (index.css .ns-queue), so opening it in a small window folds the sidebar rather than crush the page.
 let autoFolded = false;
-const narrow = matchMedia("(max-width: 919px)");
-narrow.addEventListener("change", () => (narrow.matches ? useSettings.getState().sidebar && ((autoFolded = true), toggleSidebar(false)) : autoFolded && ((autoFolded = false), toggleSidebar(true))));
+const narrow = () => { const s = useSettings.getState(); return innerWidth - (s.queue && s.look === "nonchalant" ? 340 : 0) < 920; };
+let was = narrow();
+const refold = () => { const n = narrow(); if (n === was) return; was = n; n ? useSettings.getState().sidebar && ((autoFolded = true), toggleSidebar(false)) : autoFolded && ((autoFolded = false), toggleSidebar(true)); };
+addEventListener("resize", refold);
+useSettings.subscribe((s, p) => (s.queue !== p.queue || s.look !== p.look) && refold());
 // Dragged past halfway between the rail and 240 it snaps shut, like Spotify's; dragged back past it, it opens.
 const resize = (w: number, rail: number) => (w < (rail + 240) / 2 ? toggleSidebar(false) : useSettings.setState({ sidebar: true, sidebarWidth: Math.round(Math.min(widest(), Math.max(240, w))) }));
 

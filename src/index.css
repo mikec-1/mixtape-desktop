@@ -844,6 +844,7 @@ img[src=""] {
 .rec-songs { position: relative; z-index: 1; align-self: start; min-width: 0; }
 /* The tools sit in the top row, so they stop short of your picture there (16px in, 40px wide, then an 8px gap); on a narrow page they sit lower, by the list's edge. */
 .rec-tools { position: relative; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 4px; height: 44px; margin-top: -44px; padding-right: calc(64px - clamp(24px, 4cqi, 48px)); }
+@container (min-width: 761px) { .rec-tools.pill { padding-right: calc(110px - clamp(24px, 4cqi, 48px)); } } /* the Sign In pill is about 78px wide, not 40 */
 @container (max-width: 760px) {
   .rec-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 56px; }
   .rec-tools { padding-right: 0; }
@@ -1362,7 +1363,8 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 .ns-recents .rp { margin: 0; background: none; box-shadow: none; color: var(--ns-a); }
 .ns-recents .rp svg { width: 16px; height: 16px; }
 @container (max-width: 640px) { .ns-hero { grid-template-columns: minmax(0, 1fr); } .ns-acts { grid-column: 1; grid-row: auto; padding: 12px 0 0; } }
-@container (max-width: 640px) { .ns-sets { padding: 48px 16px 40px; } .ns-sets > div { grid-template-columns: minmax(0, 1fr); gap: 24px; } .ns-setnav { position: static; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); } }
+/* Narrow, the title stays clear of the back and forward buttons, the search spans the row and each section fits on one line. */
+@container (max-width: 640px) { .ns-sets { padding: 64px 16px 40px; } .ns-sets > div { grid-template-columns: minmax(0, 1fr); gap: 24px; } .ns-setnav { position: static; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); } .ns-setfind { grid-column: 1 / -1; } }
 /* The right-click menu in the sketch's wide type: a raised graphite panel with a hairline, rows that light up with
    a soft raise and an accent icon, a hairline between groups (corners concentric: 14px panel, 6px inset, 8px rows). */
 [data-look="nonchalant"] [role="menu"] { padding: 6px; border-radius: 14px; background: color-mix(in oklab, var(--color-paper) 92%, var(--color-ink)); box-shadow: 0 0 0 1px var(--ns-ring), 0 18px 48px -12px rgb(0 0 0 / 0.5), 0 4px 12px rgb(0 0 0 / 0.18); font-family: var(--font-display); font-stretch: 125%; font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; color: var(--ns-txt); }

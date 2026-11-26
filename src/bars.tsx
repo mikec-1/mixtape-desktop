@@ -1,7 +1,7 @@
 // Nonchalant's made covers (the sketch's E+): 56 fine bars in the cover's colour drawn from a picture's light, over the picture's
 // glow, with a dark scrim behind the words. A photo gives the picture; anything without one gets a soft cloud of light of its
 // own, the same every time for the same name. Still covers are drawn once, when the app is idle, and kept as images; a cover
-// only moves (its bars breathe) while it's hovered or playing, and never under Reduce Motion.
+// only moves (a wave of light rolls through its bars) while it’s on screen and hovered or playing, and never under Reduce Motion.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { audio, calm, subscribeAudio, useSettings, useStore } from "./store";
 
@@ -37,20 +37,23 @@ function wash(x: CanvasRenderingContext2D, img: Pic["img"], col: string) {
   const y = canvas(BW).getContext("2d")!; y.drawImage(img, 0, 0, BW, BW); y.globalCompositeOperation = "multiply"; y.fillStyle = col; y.fillRect(0, 0, BW, BW);
   x.save(); x.filter = "blur(56px)"; x.globalAlpha = 0.6; x.globalCompositeOperation = "screen"; x.drawImage(y.canvas, 0, 0); x.restore();
 }
-function draw(p: Pic, col: string, c: HTMLCanvasElement, t?: number) {
-  const x = c.getContext("2d")!, cell = BW / BN;
-  let b = p.base.get(col);
-  if (!b) { const y = (b = canvas(BW)).getContext("2d")!; y.fillStyle = "#0b0b0c"; y.fillRect(0, 0, BW, BW); wash(y, p.img, col); p.base.set(col, b); }
-  x.drawImage(b, 0, 0); x.fillStyle = col; x.beginPath();
+// Drawn at the size it shows (a still at BW). Moving, a wave of light rolls across it: the bars under the crest swell and turn
+// lighter, the rest sink a little, each column breathing a touch on its own. Small bars are plain rects, which draw twice as fast.
+function draw(p: Pic, col: string, c: HTMLCanvasElement, t?: number, a = 1) {
+  const W = c.width, x = c.getContext("2d")!, cell = W / BN, round = cell * 0.4 >= 4, key = `${col}@${W}`;
+  let b = p.base.get(key);
+  if (!b) { const y = (b = canvas(BW)).getContext("2d")!; y.fillStyle = "#0b0b0c"; y.fillRect(0, 0, BW, BW); wash(y, p.img, col); if (W !== BW) { const z = canvas(W); z.getContext("2d")!.drawImage(b, 0, 0, W, W); b = z; } p.base.set(key, b); }
+  x.drawImage(b, 0, 0);
+  const lit = new Path2D(), dim = new Path2D();
   for (let r = 0; r < BN; r++) for (let k = 0; k < BN; k++) {
-    let v = Math.max(0, p.g[r * BN + k] - 0.14) / 0.86;
-    if (t) v *= 0.74 + 0.26 * Math.sin(t / (210 + (k % 7) * 23) + k * 1.7 + r * 0.23);
-    const h = v ** 0.8 * cell * 0.98;
-    if (h >= 3) x.roundRect(k * cell + cell * 0.3, r * cell + (cell - h) / 2, cell * 0.4, h, cell * 0.2);
+    let v = Math.max(0, p.g[r * BN + k] - 0.14) / 0.86, w = 0;
+    if (t) { w = 0.5 + 0.5 * Math.sin(k * 0.3 + r * 0.12 - t / 380); v = Math.min(1, v * (1 + a * (0.55 * w - 0.5 + 0.08 * Math.sin(t / (210 + (k % 7) * 23) + k * 1.7)))); }
+    const h = v ** 0.8 * cell * 0.98, to = w * a > 0.8 ? lit : dim;
+    if (h >= cell * 0.2) round ? to.roundRect(k * cell + cell * 0.3, r * cell + (cell - h) / 2, cell * 0.4, h, cell * 0.2) : to.rect(k * cell + cell * 0.3, r * cell + (cell - h) / 2, cell * 0.4, h);
   }
-  x.fill();
-  let s = x.createLinearGradient(0, BW * 0.5, 0, BW); s.addColorStop(0, "#0000"); s.addColorStop(0.55, "#0009"); s.addColorStop(1, "#000e"); x.fillStyle = s; x.fillRect(0, 0, BW, BW);
-  s = x.createRadialGradient(BW * 0.1, BW * 0.08, 0, BW * 0.1, BW * 0.08, BW * 0.42); s.addColorStop(0, "#000e"); s.addColorStop(0.5, "#0008"); s.addColorStop(1, "#0000"); x.fillStyle = s; x.fillRect(0, 0, BW, BW);
+  x.fillStyle = col; x.fill(dim); x.fillStyle = `color-mix(in oklab, ${col} 55%, #fff)`; x.fill(lit);
+  let s = x.createLinearGradient(0, W * 0.5, 0, W); s.addColorStop(0, "#0000"); s.addColorStop(0.55, "#0009"); s.addColorStop(1, "#000e"); x.fillStyle = s; x.fillRect(0, 0, W, W);
+  s = x.createRadialGradient(W * 0.1, W * 0.08, 0, W * 0.1, W * 0.08, W * 0.42); s.addColorStop(0, "#000e"); s.addColorStop(0.5, "#0008"); s.addColorStop(1, "#0000"); x.fillStyle = s; x.fillRect(0, 0, W, W);
 }
 
 // A photo needs CORS to be read; one that won't load or can't be read gets the name's cloud instead.
@@ -79,24 +82,29 @@ const still = (src: string | undefined, name: string, col: string, at = 0.5) => 
   return stills.get(key)!;
 };
 
-// The ones moving now share one frame loop.
-const moving = new Map<HTMLCanvasElement, { p: Pic; col: string }>();
-let tick = 0;
-const loop = (t: number) => { for (const [c, m] of moving) draw(m.p, m.col, c, t); tick = moving.size ? requestAnimationFrame(loop) : 0; };
+// The ones moving now share one frame loop, at 30 frames a second: the wave is slow, and it leaves the app the other half.
+// Each eases in and out over a third of a second (a), so the bars never jump when a hover starts or ends.
+const moving = new Map<HTMLCanvasElement, { p: Pic; col: string; a: number; live: boolean }>();
+let tick = 0, drawn = 0;
+const loop = (t: number) => {
+  if (t - drawn > 30) { const dt = Math.min(100, t - drawn); drawn = t; for (const [c, m] of moving) { if (!c.isConnected) { moving.delete(c); continue; } m.a = Math.min(1, Math.max(0, m.a + ((m.live ? 1 : -1) * dt) / 350)); draw(m.p, m.col, c, t, m.a); if (!m.live && !m.a) moving.delete(c); } }
+  tick = moving.size ? requestAnimationFrame(loop) : 0;
+};
 
 export function Bars({ src, name, colour, from, at = 0.5 }: { src?: string; name: string; colour: string; from?: string; at?: number }) {
-  const col = hexOf(colour), [url, setUrl] = useState<string>(), [p, setP] = useState<Pic>(), [hover, setHover] = useState(false), me = useRef<HTMLSpanElement>(null), cv = useRef<HTMLCanvasElement>(null);
+  const col = hexOf(colour), [url, setUrl] = useState<string>(), [p, setP] = useState<Pic>(), [hover, setHover] = useState(false), [seen, setSeen] = useState(false), [W, setW] = useState(BW), me = useRef<HTMLSpanElement>(null), cv = useRef<HTMLCanvasElement>(null);
   const on = useStore((s) => !!from && s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused), still_ = useSettings((s) => calm(s));
-  const live = !still_ && (hover || (on && !paused));
+  const live = !still_ && seen && (hover || (on && !paused)); // only on screen: a page kept behind another, or scrolled away, stays still
   useEffect(() => { let gone = false; still(src, name, col, at).then((u) => !gone && setUrl(u)); return () => void (gone = true); }, [src, name, col, at]);
   useEffect(() => { const g = me.current?.closest(".group"); if (!g) return; const a = () => setHover(true), b = () => setHover(false); g.addEventListener("pointerenter", a); g.addEventListener("pointerleave", b); return () => (g.removeEventListener("pointerenter", a), g.removeEventListener("pointerleave", b)); }, []);
+  useEffect(() => { const el = me.current!, io = new IntersectionObserver(([e]) => (setSeen(e.isIntersecting), e.isIntersecting && setW(Math.min(BW, Math.max(BN, Math.round(el.clientWidth * devicePixelRatio)))))); io.observe(el); return () => io.disconnect(); }, []);
   useEffect(() => setP(undefined), [src, name, at]); // a new picture (a weekly mix filling in) moves as itself
   useEffect(() => { if (live && !p) pic(src, name, at).then(setP); }, [live, p, src, name, at]);
-  useEffect(() => { const c = cv.current; if (!live || !p || !c) return; moving.set(c, { p, col }); tick ||= requestAnimationFrame(loop); return () => void moving.delete(c); }, [live, p, col]);
+  useEffect(() => { const c = cv.current; if (!p || !c) return; const m = moving.get(c); if (m) Object.assign(m, { p, col, live }); else if (live) moving.set(c, { p, col, a: 0, live }), draw(p, col, c, performance.now(), 0); if (live) tick ||= requestAnimationFrame(loop); }, [live, p, col, W]);
   return (
     <span ref={me} className="ns-bars" style={{ background: `radial-gradient(70% 70% at 50% 38%, ${col}55, ${col}00) #0b0b0c` }}>
       {url && <img src={url} alt="" />}
-      {live && p && <canvas ref={cv} width={BW} height={BW} />}
+      {p && <canvas ref={cv} width={W} height={W} />}
     </span>
   );
 }

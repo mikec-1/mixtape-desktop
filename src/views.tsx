@@ -3928,12 +3928,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       {/* Everything on the sheet is white: the palette is remapped rather than restyled. */}
       {!drawn ? null : big ? (
         <div key="lyrics" data-tauri-drag-region className="relative flex h-full animate-enter flex-col pb-24 text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.75)]">
-          {/* The song and artist are in the player bar under it, so the words have the page to themselves, from the very top: the controls float over where the lines fade out. */}
-          <header data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 flex h-[90px] items-center gap-6 pt-[42px] pr-20 pl-16">
-            <div data-awake-top className={`ml-auto flex shrink-0 ${topRest}`}>
-              <LyricBar track={track} lyrics={lyrics.value} extras={extras} />
-            </div>
-          </header>
+          {/* The song and artist are in the player bar under it, so the words have the page to themselves, from the very top: the lyric tools sit in the top row by the close button (it would cover them in a header of their own). */}
           <LyricLines track={track} lyrics={lyrics} extras={extras} live={open} size="big" />
         </div>
       ) : (
@@ -4008,7 +4003,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
         <span />
         {drawn && !big && fromName ? <span data-tauri-drag-region className={`truncate text-sm font-medium text-white/85 ${topRest}`}>Playing from <b className="font-bold text-white">{radio ? `${fromName} Radio` : fromName}</b></span> : <span />}
         <div className="flex justify-end gap-2">
-          {drawn && !big && side === "lyrics" && <div data-awake-top className={`flex ${topRest}`}><LyricBar track={track} lyrics={lyrics.value} extras={extras} full={() => useStore.setState({ sheet: "lyrics" })} /></div>}
+          {drawn && (big || side === "lyrics") && <div data-awake-top className={`flex ${topRest}`}><LyricBar track={track} lyrics={lyrics.value} extras={extras} full={big ? undefined : () => useStore.setState({ sheet: "lyrics" })} /></div>}
           <button ref={close} onClick={() => useStore.setState({ sheet: undefined })} aria-label="Close" data-awake-top className={`glass press grid size-9 shrink-0 place-items-center rounded-full text-white ${topRest}`}>
             <ChevronDown size={20} strokeWidth={2.4} />
           </button>

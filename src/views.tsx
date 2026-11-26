@@ -10,7 +10,7 @@ import { bars, eqBars, Mark } from "./mark";
 import { Bars, stillOf } from "./bars";
 import qrcode from "qrcode-generator";
 export { Mark };
-import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -4008,16 +4008,16 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
           )}
         </div>
       )}
-      {/* The top row: the lyric tools beside the close button, and where the queue came from, like Spotify's "Playing from": centred over the
-          tools when they show, else over the middle of the room. The middle stays centred while the close button fits beside it. */}
+      {/* The top row: the lyric tools beside the close button, and where the queue came from, like Spotify's "Playing from", centred across
+          the window: over the row when the tools show, in it when they don't. */}
       <div data-tauri-drag-region className="@container/lyr absolute inset-x-6 top-12 z-10 grid h-9 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-3">
+        {drawn && !big && playingFrom && <span data-tauri-drag-region className={`absolute left-1/2 max-w-[40vw] -translate-x-1/2 truncate text-center whitespace-nowrap ${side === "lyrics" ? "bottom-full mb-2.5" : "top-1/2 -translate-y-1/2"} ${topRest}`}>{playingFrom}</span>}
         <span />
-        {drawn && !big && side !== "lyrics" && playingFrom ? <span data-tauri-drag-region className={`truncate text-center ${topRest}`}>{playingFrom}</span> : <span />}
+        <span />
         <div className="flex justify-end gap-2">
           {drawn && (big || side === "lyrics") && (
-            <div data-awake-top className={`relative flex ${topRest}`}>
-              {!big && playingFrom && <span data-tauri-drag-region className="absolute bottom-full left-1/2 mb-2.5 max-w-[40vw] -translate-x-1/2 truncate text-center whitespace-nowrap">{playingFrom}</span>}
-              <LyricBar track={track} lyrics={lyrics.value} extras={extras} full={big ? undefined : () => useStore.setState({ sheet: "lyrics" })} />
+            <div data-awake-top className={`flex ${topRest}`}>
+              <LyricBar track={track} lyrics={lyrics.value} extras={extras} full={() => useStore.setState({ sheet: big ? "playing" : "lyrics" })} small={big} />
             </div>
           )}
           <button ref={close} onClick={() => useStore.setState({ sheet: undefined })} aria-label="Close" data-awake-top className={`glass press grid size-9 shrink-0 place-items-center rounded-full text-white ${topRest}`}>
@@ -4084,7 +4084,7 @@ type Extras = ReturnType<typeof useExtras>;
 const tb = (pressed?: boolean) => `press flex h-7 min-w-7 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-semibold tabular-nums transition-colors duration-150 ${pressed ? "bg-white text-black" : "hover:bg-white/15"}`;
 const icon = "press grid size-7 shrink-0 place-items-center rounded-full transition-colors duration-150 hover:bg-white/15";
 const label = "@max-3xl/lyr:hidden";
-function LyricBar({ track, lyrics, extras: { can, on, to, loading, failed, retry }, full }: { track?: Track; lyrics?: Lyrics | null; extras: Extras; full?: () => void }) {
+function LyricBar({ track, lyrics, extras: { can, on, to, loading, failed, retry }, full, small }: { track?: Track; lyrics?: Lyrics | null; extras: Extras; full?: () => void; small?: boolean }) {
   const by = useTiming((s) => (track ? s.songs[songKey(track)] ?? 0 : 0));
   const [timing, setTiming] = useState<DOMRect>(), [from, setFrom] = useState<DOMRect>();
   const words = useSettings((s) => s.lyricsWords), meanings = useSettings((s) => s.lyricsGenius);
@@ -4114,7 +4114,8 @@ function LyricBar({ track, lyrics, extras: { can, on, to, loading, failed, retry
       <button key="src" onClick={(e) => setFrom(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Source" title="Lyrics Source" className={icon}><BookText size={15} /></button>,
       <button key="edit" onClick={() => editLyrics(track)} aria-label="Edit Lyrics" title="Edit Lyrics" className={icon}><PencilLine size={15} /></button>,
       lyrics?.lines.some((l) => l.text) && <button key="card" onClick={() => makeCard(track)} aria-label="Lyric Card" title="Lyric Card" className={icon}><Share size={15} /></button>,
-      full && lyrics?.lines.length && <button key="full" onClick={full} aria-label="Full Screen Lyrics" title="Full Screen Lyrics" className={icon}><Maximize2 size={15} /></button>,
+      // Full screen, the opposite arrows go back to Now Playing.
+      full && (small ? <button key="full" onClick={full} aria-label="Now Playing" title="Now Playing" className={icon}><Minimize2 size={15} /></button> : lyrics?.lines.length && <button key="full" onClick={full} aria-label="Full Screen Lyrics" title="Full Screen Lyrics" className={icon}><Maximize2 size={15} /></button>),
     ],
   ].map((g) => g.filter(Boolean)).filter((g) => g.length);
   return (

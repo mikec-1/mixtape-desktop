@@ -1364,6 +1364,8 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 /* Full-screen lyrics in the same room as Now Playing (views.tsx: no vivid wash, no drift), the words in the wide type. */
 [data-look="nonchalant"] [data-sheet][aria-label="Lyrics"] { background-color: var(--ns-win); }
 [data-look="nonchalant"] [data-sheet] .lyrics { font-family: var(--font-display); font-stretch: 125%; }
+/* Beside the song, the scroller reaches past the lines by the hover's bleed, so a hovered line keeps its round left corners. */
+.lyrics[data-size="panel"] { margin-inline: -10px; padding-inline: 10px; }
 /* The top row: "Playing from" as a mono label over the source's name, the tools a flat smoked pill with a hairline, the picked ones in the
    accent (no white slab), the timing in mono, and close a bare chevron, so the row never puts a circle beside the pill. */
 [data-look="nonchalant"] .np-from { display: inline-flex; align-items: baseline; gap: 8px; font: 500 10.5px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: rgb(255 255 255 / 0.55); }

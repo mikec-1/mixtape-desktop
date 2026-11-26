@@ -323,7 +323,7 @@ function WindowButtons() {
 const onLinux = "__TAURI_INTERNALS__" in window && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 function Lights() {
   const [win] = useState(getCurrentWindow);
-  const [on, setOn] = useState(document.hasFocus);
+  const [on, setOn] = useState(() => document.hasFocus());
   useEffect(() => {
     const off = win.onFocusChanged(({ payload }) => setOn(payload));
     return () => void off.then((f) => f());

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
 import { ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
@@ -87,7 +87,6 @@ export default function App() {
   }, [locked]);
   const stack = useStore((s) => s.stack), backable = useStore(canBack), forwardable = useStore(canForward);
   const tabs = useStore((s) => s.tabs);
-  const covered = useStore((s) => !!s.sheet || !!s.dialog); // the sheet or a dialog is over the page
   const root = stack[0].name;
   const look = useSettings((s) => s.look); // the sidebars read their own open and width, so folding or dragging one doesn't redraw the page
   const queue = useSettings((s) => s.queue);
@@ -174,9 +173,9 @@ export default function App() {
     <div id="gaps" />
     <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] ${onWindows && look !== "nonchalant" ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))]">
-        {look === "nonchalant" ? <NSidebar root={root} inert={covered} /> : <Sidebar root={root} inert={covered} />}
+        {look === "nonchalant" ? <NSidebar root={root} /> : <Sidebar root={root} />}
         {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
-        <main inert={covered} data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue ? "" : "-mr-[calc(8px/var(--z))]"} -mt-[calc(8px/var(--z))]`}`}>
+        <Main data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue ? "" : "-mr-[calc(8px/var(--z))]"} -mt-[calc(8px/var(--z))]`}`}>
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position.
               They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
@@ -208,7 +207,7 @@ export default function App() {
               </div>
             </div>
           )}
-        </main>
+        </Main>
         {queue && <QueuePanel />}
       </div>
       <PlayerBar />
@@ -406,7 +405,8 @@ const setHidden = (k: string, off: boolean) => useSettings.setState((s) => ({ si
 const plays: Record<string, () => Track[]> = { liked: () => useLibrary.getState().liked, added: addedTracks, local: localTracks };
 
 // The sidebar, as the Mixtape simulator draws it: one scrolling list from Home down to the last playlist.
-function Sidebar({ root, inert }: { root: string; inert: boolean }) {
+function Sidebar({ root }: { root: string }) {
+  const inert = useStore(covered);
   const { open, width } = useSidebar();
   const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = useAudio().paused;
   const { libraryFilter, librarySort, folded = [], openFolders = [] } = useSettings();
@@ -638,7 +638,8 @@ const NsHistory = ni(<><circle cx="12" cy="12" r="9" fill="currentColor" fillOpa
 const NsSearch = ni(<><circle cx="11" cy="11" r="7" /><path d="m20.5 20.5-4.5-4.5" /></>);
 const NsLibrary = ni(<><path d="M5 4v16M10 4v16" /><path d="m15 4.6 4.4 15" /></>);
 const NsSettings = ni(<><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" fill="currentColor" /><circle cx="9" cy="17" r="2.2" fill="currentColor" /></>);
-function NSidebar({ root, inert }: { root: string; inert: boolean }) {
+function NSidebar({ root }: { root: string }) {
+  const inert = useStore(covered);
   const { open, width } = useSidebar(), ref = useRef<HTMLElement>(null);
   useFold(ref, open, open ? width : 76);
   const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = useAudio().paused;
@@ -719,26 +720,39 @@ function usePanel() {
   return [show, panel && <BarPanel label={PANELS[panel.kind]} at={panel.at} onClose={() => setPanel(undefined)}>{panel.kind === "sound" ? <SoundPanel /> : panel.kind === "speed" ? <SpeedPanel /> : <SleepPanel />}</BarPanel>] as const;
 }
 
+// The sheet or a dialog is over the page. The sidebar and page read it themselves, so opening the lyrics doesn't redraw every page in every tab.
+const covered = (s: { sheet?: unknown; dialog?: unknown }) => !!s.sheet || !!s.dialog;
+// Going inert restyles the whole page (some 20ms), so under the sheet it waits till the sheet has opened, keeping that off its first frame.
+function Main(props: ComponentProps<"main">) {
+  const dialog = useStore((s) => !!s.dialog), sheet = useStore((s) => !!s.sheet), [late, setLate] = useState(sheet);
+  useEffect(() => {
+    if (!sheet) return setLate(false);
+    const t = setTimeout(() => setLate(true), 600);
+    return () => clearTimeout(t);
+  }, [sheet]);
+  return <main inert={dialog || (sheet && late)} {...props} />;
+}
+
 function PlayerBar() {
   const track = useStore((s) => s.held ?? s.queue[s.index]); // the old song till the new list plays
   const error = useStore((s) => s.error);
   const { time, duration } = useAudio();
   const [show, panel] = usePanel();
-  const open = useStore((s) => !!s.sheet); // over the lyrics: the same bar, white in a faint glass box
+  const open = useStore((s) => !!s.sheet); // over the lyrics: the same bar, white in a faint glass box (in Nonchalant, bare on the room in its dark colours)
   const away = useStore((s) => s.sheet === "playing"); // Now Playing has its own controls, so the bar steps aside
-  const ns = useSettings((s) => s.look) === "nonchalant" && !open; // Nonchalant: the sketch's bar (index.css .ns-bar)
+  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: the sketch's bar (index.css .ns-bar)
 
   // Stays above the lyrics sheet, so it keeps working while the sheet is up. Mini Player and Full Screen
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
   // tightens up and lets go of the volume slider (mute and ⌘↑/↓ stay).
   return (
-    <div data-player data-liquid="2" inert={away} className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-(--frame) transition-opacity duration-300 ${ns ? "ns-bar" : ""} ${away ? "opacity-0" : ""} ${open ? "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]" : ""}`}>
+    <div data-player data-liquid="2" inert={away} className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-(--frame) transition-opacity duration-300 ${ns ? "ns-bar" : ""} ${away ? "opacity-0" : ""} ${open ? (ns ? "[color-scheme:dark]" : "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]") : ""}`}>
       {/* Over the sheet the card turns to a faint glass box, so it never vanishes or leaves a cream rim. */}
       <div className={`absolute inset-0 -z-20 rounded-(--frame) transition-[background-color,box-shadow] duration-300 ease-out ${open ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-(--chrome)"}`} />
       {/* The artwork's colour washes the bar, strongest behind the artwork. */}
       <div className="absolute inset-0 -z-10 bg-linear-to-r from-accent/30 via-accent/12 to-accent/5 transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0 }} />
       {/* And fills it as the song plays: the artwork's colour follows the song, under a lighter trail running ahead at twice the speed. */}
-      <div className="absolute inset-0 -z-10 rounded-(--frame) transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0, background: ((p) => `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`)(duration ? (time / duration) * 100 : 0) }} />
+      <div className="absolute inset-0 -z-10 rounded-(--frame) transition-opacity duration-500" style={{ opacity: track && (!open || ns) ? 1 : 0, background: ((p) => `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`)(duration ? (time / duration) * 100 : 0) }} />
       <div className="grid grid-cols-[minmax(14rem,1fr)_minmax(0,1.4fr)_minmax(14rem,1fr)] items-center gap-4 py-2.5 pr-3 pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
         <div onContextMenu={(e) => track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
           <button onClick={() => toggleSheet("playing")} aria-label="Now Playing" className={`press size-12 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>

@@ -285,14 +285,14 @@ html.mac.glass.liquid {
 .lyrics[data-size="big"]:not([data-scrolling]) .lyric:not([data-state])[data-dist="2"] > .lyric-body { transform: scale(0.955); }
 .lyrics[data-size="big"]:not([data-scrolling]) .lyric:not([data-state])[data-dist="3"] > .lyric-body { transform: scale(0.93); }
 .lyrics[data-size="big"]:not([data-scrolling]) .lyric:not([data-state])[data-dist="4"] > .lyric-body { transform: scale(0.905); }
-/* Opening full screen, the lines rise out of a blur, spreading out from the one being sung as Now Playing's record slides out. Reduce Motion: they fade. */
-.lyrics[data-size="big"] .lyric { animation: lyric-in 700ms var(--ease-drawer) backwards; }
-.lyrics[data-size="big"] .lyric[data-dist="1"] { animation-delay: 60ms; }
-.lyrics[data-size="big"] .lyric[data-dist="2"] { animation-delay: 120ms; }
-.lyrics[data-size="big"] .lyric[data-dist="3"] { animation-delay: 180ms; }
-.lyrics[data-size="big"] .lyric[data-dist="4"] { animation-delay: 240ms; }
+/* Opening, full screen or beside the song, the lines rise out of a blur, spreading out from the one being sung as Now Playing's record slides out. Reduce Motion: they fade. */
+.lyrics .lyric { animation: lyric-in 700ms var(--ease-drawer) backwards; }
+.lyrics .lyric[data-dist="1"] { animation-delay: 60ms; }
+.lyrics .lyric[data-dist="2"] { animation-delay: 120ms; }
+.lyrics .lyric[data-dist="3"] { animation-delay: 180ms; }
+.lyrics .lyric[data-dist="4"] { animation-delay: 240ms; }
 @keyframes lyric-in { from { opacity: 0; translate: 0 0.6em; filter: blur(10px); } }
-:root[data-motion="reduce"] .lyrics[data-size="big"] .lyric { animation-name: fade; }
+:root[data-motion="reduce"] .lyrics .lyric { animation-name: fade; }
 /* Duets: the other singer on the right, each side kept clear of the other's lane. */
 .lyric[data-side="end"] {
   text-align: end;

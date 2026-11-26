@@ -1386,7 +1386,7 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 /* The list itself, since headings' 87.5% (above) would narrow it again; crisp, without the blur by distance, so the three levels read clean. */
 [data-look="nonchalant"] [data-sheet] .lyrics ol { font-stretch: 125%; }
 [data-look="nonchalant"] [data-sheet] .lyrics[data-blur] .lyric:not([data-state]) { filter: none; }
-[data-look="nonchalant"] [data-sheet] .lyrics[data-size="big"] ol { font-size: clamp(34px, 4.3vw, 68px); }
+[data-look="nonchalant"] [data-sheet] .lyrics[data-size="big"] ol { font-size: clamp(28px, 3.4vw, 54px); }
 [data-look="nonchalant"] [data-sheet] .lyrics[data-size="panel"] ol { font-size: clamp(26px, 2.7vw, 40px); }
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric-body { padding-block: 0.3em; }
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric { opacity: 1; }

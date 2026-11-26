@@ -4,7 +4,7 @@ import { progress, useOffline } from "./offline";
 import { ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
+import { boxBlur, useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
 import { canSignIn, handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -239,16 +239,54 @@ const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent)
 // so it never repeats (index.css .ns-room). A new song fades in over the last. A mix or radio's page shows its own cover
 // there instead (store.ts useRooms); other pages with their own glow or banner hide it. It sits in the page's own slot, over the
 // sheet tinted with the page's colour, so the whole page takes that colour, as the sketch, not only the room.
+// The cover blurred once on a small canvas, soft round edge and all, then stretched to the copy's size. CSS's blur(90px) on a layer
+// this big paints in tiles in WebKit, so a new song showed blocky squares before it smoothed. Undefined if the cover can't be read.
+const glows = new Map<string, Promise<string | undefined>>();
+const glow = (u: string) => {
+  if (!glows.has(u)) glows.set(u, new Promise((done) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onerror = () => done(undefined);
+    img.onload = () => {
+      try {
+        // The copy is 1.8× the cover (index.css .ns-room i), and the blur reaches about an eighth of the cover's width.
+        const n = 96, d = n / 1.8, c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true })!, s = d / Math.min(img.width, img.height);
+        c.width = c.height = n;
+        g.imageSmoothingQuality = "high";
+        g.beginPath(), g.arc(n / 2, n / 2, d / 2, 0, 2 * Math.PI), g.clip();
+        g.drawImage(img, (n - img.width * s) / 2, (n - img.height * s) / 2, img.width * s, img.height * s);
+        // Blurred premultiplied, as CSS does, so the edge fades out in the cover's colour, not toward black.
+        const im = g.getImageData(0, 0, n, n), px = im.data, each = (f: (a: number) => number) => { for (let i = 0; i < px.length; i += 4) { const k = f(px[i + 3] / 255); px[i] *= k; px[i + 1] *= k; px[i + 2] *= k; } };
+        each((a) => a);
+        boxBlur(im, 6);
+        each((a) => (a ? 1 / a : 0));
+        g.putImageData(im, 0, 0);
+        done(c.toDataURL());
+      } catch {
+        done(undefined);
+      }
+    };
+    img.src = u;
+  }));
+  return glows.get(u)!;
+};
 function Room({ page }: { page?: View }) {
   const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" ? s[page.id] : undefined)), hide = !!page && "id" in page && !own;
   const thumb = useStore((s) => s.queue[s.index]?.thumb), [lays, setLays] = useState<string[]>([]);
   useEffect(() => {
     if (!own && !thumb) return;
-    const u = own ?? art(thumb, 300)!, t = setTimeout(() => setLays((l) => l.slice(-1)), 1500);
-    setLays((l) => (l.at(-1) === u ? l : [...l, u]));
-    return () => clearTimeout(t);
+    // A cover that can't be read on a canvas falls back to CSS's blur ("raw").
+    const u = own ?? art(thumb, 300)!;
+    let t = 0, gone = false;
+    glow(u).then((b) => {
+      if (gone) return;
+      const lay = b ?? `raw ${u}`;
+      setLays((l) => (l.at(-1) === lay ? l : [...l, lay]));
+      t = window.setTimeout(() => setLays((l) => l.slice(-1)), 1500);
+    });
+    return () => ((gone = true), clearTimeout(t));
   }, [own, thumb]);
-  return <div aria-hidden className={`ns-room ${hide ? "off" : ""}`}>{lays.map((u) => <div key={u}>{[0, 1, 2].map((i) => <i key={i} style={{ "--img": `url("${u}")` } as CSSProperties} />)}</div>)}</div>;
+  return <div aria-hidden className={`ns-room ${hide ? "off" : ""}`}>{lays.map((u) => <div key={u} className={u.startsWith("raw ") ? "raw" : ""}>{[0, 1, 2].map((i) => <i key={i} style={{ "--img": `url("${u.replace(/^raw /, "")}")` } as CSSProperties} />)}</div>)}</div>;
 }
 
 function useLiquid() {

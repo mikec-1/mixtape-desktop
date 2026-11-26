@@ -5635,6 +5635,19 @@ function LyricCard({ d }: { d: Extract<Dialog, { kind: "card" }> }) {
   );
 }
 
+// Blurs an image's pixels in place: three box blurs of radius r make a Gaussian. WebKit's canvas has no filter, so this stands in.
+export function boxBlur(img: ImageData, r: number) {
+  const { width: w, height: h, data: px } = img, tmp = new Float32Array(px.length);
+  const pass = (from: ArrayLike<number>, to: Float32Array | Uint8ClampedArray, along: number, across: number, step: number, stride: number) => {
+    for (let a = 0; a < across; a++) for (let c = 0; c < 4; c++) for (let i = 0; i < along; i++) {
+      let sum = 0;
+      for (let k = -r; k <= r; k++) sum += from[a * stride + Math.min(along - 1, Math.max(0, i + k)) * step + c];
+      to[a * stride + i * step + c] = sum / (2 * r + 1);
+    }
+  };
+  for (let n = 0; n < 3; n++) pass(px, tmp, w, h, 4, w * 4), pass(tmp, px, h, w, w * 4, 4);
+}
+
 // The card, 1080 × 1350: the backdrop, the song at the top, the lines big in the middle, Mixtape at the foot.
 // The artwork backdrop is the cover drawn tiny and stretched, which blurs it the same in every WebView.
 const cardArt = (t: Track) =>
@@ -5669,15 +5682,8 @@ async function drawCard(c: HTMLCanvasElement, t: Track, texts: string[], backdro
     const small = document.createElement("canvas"), g = small.getContext("2d")!, w = (small.width = 64), h = (small.height = 80);
     g.imageSmoothingQuality = "high";
     g.drawImage(cover, -8, -10, w + 16, h + 20);
-    const img = g.getImageData(0, 0, w, h), px = img.data, r = 6, tmp = new Float32Array(px.length);
-    const pass = (from: ArrayLike<number>, to: Float32Array | Uint8ClampedArray, along: number, across: number, step: number, stride: number) => {
-      for (let a = 0; a < across; a++) for (let c = 0; c < 4; c++) for (let i = 0; i < along; i++) {
-        let sum = 0;
-        for (let k = -r; k <= r; k++) sum += from[a * stride + Math.min(along - 1, Math.max(0, i + k)) * step + c];
-        to[a * stride + i * step + c] = sum / (2 * r + 1);
-      }
-    };
-    for (let n = 0; n < 3; n++) pass(px, tmp, w, h, 4, w * 4), pass(tmp, px, h, w, w * 4, 4);
+    const img = g.getImageData(0, 0, w, h);
+    boxBlur(img, 6);
     g.putImageData(img, 0, 0);
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(small, 0, 0, W, H);

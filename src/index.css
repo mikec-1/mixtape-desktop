@@ -1246,6 +1246,15 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 [data-look="nonchalant"] [data-sheet][aria-label="Now Playing"] { background-color: var(--ns-win); }
 [data-look="nonchalant"] [data-sheet] :is(.np-title, .np-title + div, [aria-label="Up Next"] h2) { font-family: var(--font-display); font-stretch: 125%; }
 [data-look="nonchalant"] [data-sheet] .np-title { letter-spacing: -0.035em; overflow-wrap: anywhere; }
+/* The tools (Equalizer to Full Screen), as in the sketch: bare 18px icons 18px apart in the dim colour, lit in the accent when on,
+   and the volume a plain 96px line filled in the text colour. */
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [aria-label="Equalizer"]) { gap: 4px; color: var(--ns-dim); }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [aria-label="Equalizer"]) > button:not(.text-accent) { color: inherit; transition: color 0.15s; }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [aria-label="Equalizer"]) > button:not(.text-accent):hover { color: var(--ns-txt); }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [aria-label="Equalizer"]) > button svg { width: 18px; height: 18px; }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"] { width: 96px; }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"]::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, var(--ns-txt) var(--p, 0%), color-mix(in oklab, var(--color-ink) 12%, transparent) var(--p, 0%)); }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"]::-webkit-slider-thumb { margin-top: -3.5px; background: var(--ns-txt); }
 /* The wide type overflows a narrow song column, so the title shrinks with the room beside the buttons */
 [data-look="nonchalant"] [data-sheet] div:has(> .np-title) { container-type: inline-size; }
 [data-look="nonchalant"] [data-sheet] .np-title[class*="4.4vw"] { font-size: min(clamp(36px, 4.4vw, 64px), 17cqi); }

@@ -1380,8 +1380,8 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 [data-look="nonchalant"] [data-sheet][aria-label="Lyrics"] { background-color: var(--ns-win); }
 [data-look="nonchalant"] [data-sheet] .lyrics { font-family: var(--font-display); font-stretch: 125%; }
 /* Nonchalant lyrics read like a poster (the N3 board): bigger wide type with a wide margin, each line its own block with air around it and
-   more between verses, in three levels: the line being sung in the accent, the ones already sung half-bright, the ones to come faint. */
-[data-look="nonchalant"] [data-sheet] .lyrics { --on: var(--ns-a); --off: rgb(255 255 255 / 0.18); }
+   more between verses, in three levels: the line being sung in white, the ones already sung a little dimmer, the ones to come dimmer still. */
+[data-look="nonchalant"] [data-sheet] .lyrics { --on: white; --off: rgb(255 255 255 / 0.36); }
 [data-look="nonchalant"] [data-sheet] .lyrics[data-size="big"] { padding-inline: max(5rem, 10vw); }
 /* The list itself, since headings' 87.5% (above) would narrow it again; crisp, without the blur by distance, so the three levels read clean. */
 [data-look="nonchalant"] [data-sheet] .lyrics ol { font-stretch: 125%; }
@@ -1390,14 +1390,14 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 [data-look="nonchalant"] [data-sheet] .lyrics[data-size="panel"] ol { font-size: clamp(26px, 2.7vw, 40px); }
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric-body { padding-block: 0.3em; }
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric { opacity: 1; }
-[data-look="nonchalant"] [data-sheet] .lyrics .lyric[data-past] { --off: rgb(255 255 255 / 0.42); }
+[data-look="nonchalant"] [data-sheet] .lyrics .lyric[data-past] { --off: rgb(255 255 255 / 0.62); }
 /* The line being sung eases up into place as it lights. */
 [data-look="nonchalant"] [data-sheet] .lyrics:not([data-still]) .lyric[data-state="now"] > .lyric-body { animation: lyric-up 500ms var(--ease-drawer); }
 @keyframes lyric-up { from { translate: 0 0.3em; } }
 :root[data-motion="reduce"] [data-look="nonchalant"] [data-sheet] .lyrics .lyric > .lyric-body { animation: none; }
-/* A break between verses keeps its room, with a quiet "· · ·" in it; a long instrumental's dots still breathe in its place while it plays. */
+/* A break between verses keeps its room, with three quiet dots in it, round and the size of a long instrumental's, which breathe in their place while it plays. */
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric-gap { height: 1.4em; }
-[data-look="nonchalant"] [data-sheet] .lyrics .lyric-gap:not([data-on])::before { content: "· · ·"; font-size: 0.6em; color: rgb(255 255 255 / 0.18); }
+[data-look="nonchalant"] [data-sheet] .lyrics .lyric-gap:not([data-on])::before { content: ""; width: 1.52em; height: 0.4em; background: radial-gradient(circle closest-side, rgb(255 255 255 / 0.22) 96%, transparent) -0.08em 0 / 0.56em 0.4em repeat-x; }
 /* Beside the song, the scroller reaches past the lines by the hover's bleed, so a hovered line keeps its round left corners. */
 .lyrics[data-size="panel"] { margin-inline: -10px; padding-inline: 10px; }
 /* The top row: "Playing from" as a mono label over the source's name, the tools a flat smoked pill with a hairline, the picked ones in the

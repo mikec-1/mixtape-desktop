@@ -574,12 +574,6 @@ html.mac.glass.liquid {
 .room { scale: 2; will-change: transform; animation: turn 120s linear infinite; }
 .room[data-paused] { animation-play-state: paused; }
 @keyframes turn { to { rotate: 1turn; } }
-/* Orbit (welcome.tsx): the import services circle the logo, each turned back so it stays upright. Pointing at one stops them;
-   Reduce Motion leaves them still, in a ring. */
-.orbit, .orbit > * { animation: turn 80s linear infinite; }
-.orbit > * { animation-direction: reverse; }
-.orbit:has(:hover, :focus-visible, [aria-pressed="true"]), .orbit:has(:hover, :focus-visible, [aria-pressed="true"]) > * { animation-play-state: paused; }
-:root[data-motion="reduce"] :is(.orbit, .orbit > *) { animation: none; }
 
 /* The sleeve leaves room on its right for the record to come out into. */
 .np-stack { transition: translate 700ms var(--ease-drawer); }

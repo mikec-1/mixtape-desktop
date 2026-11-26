@@ -4534,6 +4534,7 @@ function Modal({ label, onClose, className, children }: { label: string; onClose
     <div onPointerDown={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-6 backdrop-blur-[2px]">
       <div
         role="dialog"
+        data-panel
         aria-modal="true"
         aria-label={label}
         onKeyDown={(e) => (e.stopPropagation(), e.key === "Escape" && onClose())}

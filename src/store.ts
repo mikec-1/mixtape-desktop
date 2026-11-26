@@ -1297,8 +1297,9 @@ const applySettings = (s: Settings, was?: Settings) => {
   // The Mac's glass window (and its menus) follow your theme too, not just the system's.
   if (s.theme !== was?.theme && document.documentElement.classList.contains("mac")) void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().setTheme(s.theme === "system" ? null : s.theme));
   document.documentElement.dataset.motion = calm() ? "reduce" : ""; // index.css: the only switch it reads, so On and Off win over the system
-  document.documentElement.classList.toggle("glass", s.glass !== false); // index.css: the Mac's glass window, on unless you turn it off
-  document.documentElement.classList.toggle("liquid", s.glass === "liquid"); // index.css and App.tsx: macOS's own glass panels behind the sidebar, queue and player
+  const solid = s.look === "nonchalant"; // Nonchalant paints its own window, so it's always solid; Glass stays a Classic choice
+  document.documentElement.classList.toggle("glass", !solid && s.glass !== false); // index.css: the Mac's glass window, on unless you turn it off
+  document.documentElement.classList.toggle("liquid", !solid && s.glass === "liquid"); // index.css and App.tsx: macOS's own glass panels behind the sidebar, queue and player
   if (s.zoom !== was?.zoom && "__TAURI_INTERNALS__" in window) {
     // The page's blurs pause while it re-lays out (index.css .zooming): over the see-through Liquid Glass window each would sample the desktop again and flash dark.
     document.documentElement.classList.add("zooming"), clearTimeout(zooming), (zooming = window.setTimeout(() => document.documentElement.classList.remove("zooming"), 400));

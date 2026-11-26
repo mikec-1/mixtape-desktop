@@ -6254,7 +6254,7 @@ function Appearance() {
           <Look label="From Artwork" on={artworkAccent} onPick={() => set({ artworkAccent: true })}><Mini tint="var(--color-cobalt)" cover="linear-gradient(135deg, var(--color-sky), var(--color-cobalt))" /></Look>
         </Looks>
       </Group>
-      {document.documentElement.classList.contains("mac") && <Group title="Window" footer={`Solid keeps the whole window opaque. Glass lets your desktop show through the sidebar, queue and player bar, frosted.${canLiquid ? " Liquid Glass turns them into floating panes of macOS’s own glass." : ""}`}>
+      {document.documentElement.classList.contains("mac") && look !== "nonchalant" && <Group title="Window" footer={`Solid keeps the whole window opaque. Glass lets your desktop show through the sidebar, queue and player bar, frosted.${canLiquid ? " Liquid Glass turns them into floating panes of macOS’s own glass." : ""}`}>
         <Looks label="Window" cols={canLiquid ? "grid-cols-3" : "grid-cols-2"}>
           <Look label="Solid" on={glass === false} onPick={() => set({ glass: false })}><Mini /></Look>
           <Look label="Glass" on={glass === true || glass === undefined} onPick={() => set({ glass: true })}><Mini glass /></Look>

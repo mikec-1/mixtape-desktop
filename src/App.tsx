@@ -244,7 +244,7 @@ function Room({ hide }: { hide: boolean }) {
 }
 
 function useLiquid() {
-  const liquid = useSettings((s) => s.glass === "liquid"), queue = useSettings((s) => s.queue), theme = useSettings((s) => s.theme);
+  const liquid = useSettings((s) => s.glass === "liquid" && s.look !== "nonchalant"), queue = useSettings((s) => s.queue), theme = useSettings((s) => s.theme);
   // Before paint, so a pane that just opened (the queue) gets its glass on the frame it first shows.
   useLayoutEffect(() => {
     if (!onMac) return;

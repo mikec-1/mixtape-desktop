@@ -262,8 +262,8 @@ function start(user: User, was: Account["user"]) {
     if (owner !== user.id) {
       switching = true;
       try {
-        // A library from before any account goes up into the first one; one that already has a copy here gets it back.
-        if (owner || (await idbGet(`library:${user.id}`))) await park(owner ?? "guest"), await unpark(user.id);
+        // The signed-out library (guest) is put away too, never taken over: a new account starts empty.
+        await park(owner ?? "guest"), await unpark(user.id);
       } finally {
         switching = false;
       }

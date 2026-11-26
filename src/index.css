@@ -1401,15 +1401,16 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 /* Beside the song, the scroller reaches past the lines by the hover's bleed, so a hovered line keeps its round left corners. */
 .lyrics[data-size="panel"] { margin-inline: -10px; padding-inline: 10px; }
 /* The top row: "Playing from" as a mono label over the source's name, the tools a flat smoked pill with a hairline, the picked ones in the
-   accent (no white slab), the timing in mono, and close a small square, so the row never puts a circle beside the pill. */
+   accent (no white slab), the timing in mono, and close a small square, so the row never puts a circle beside the pill. The pill's corners
+   are square too, the close button's 8px, and its buttons' 4px, the pill's less the 4px between them, so the curves run parallel. */
 [data-look="nonchalant"] .np-from { display: inline-flex; align-items: baseline; gap: 8px; font: 500 10.5px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: rgb(255 255 255 / 0.55); }
 [data-look="nonchalant"] .np-from b { font: 700 13px/1 var(--font-display); font-stretch: 125%; letter-spacing: -0.01em; text-transform: none; color: white; }
-[data-look="nonchalant"] [aria-label="Lyric tools"] { background: rgb(0 0 0 / 0.22); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09); font-family: var(--font-display); font-stretch: 112%; }
-[data-look="nonchalant"] [aria-label="Lyric tools"] > button { color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }
+[data-look="nonchalant"] [aria-label="Lyric tools"] { border-radius: 8px; background: rgb(0 0 0 / 0.22); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09); font-family: var(--font-display); font-stretch: 112%; }
+[data-look="nonchalant"] [aria-label="Lyric tools"] > button { border-radius: 4px; color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > button:hover { color: white; background: rgb(255 255 255 / 0.08); }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Genius"]) { background: color-mix(in oklab, var(--ns-a) 22%, transparent); color: white; }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Genius"]) svg { color: var(--ns-a); }
-[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-label="Lyrics Timing"] { font-family: var(--font-mono); font-stretch: 100%; font-size: 12px; font-weight: 500; }
+[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-label="Lyrics Timing"] { font-family: var(--font-mono); font-stretch: 100%; font-size: 13.5px; font-weight: 500; }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > span { background: rgb(255 255 255 / 0.12); }
 /* Close: a small square on a faint raise (the N1–N3 boards). */
 [data-look="nonchalant"] [data-sheet] button[aria-label="Close"] { width: 32px; height: 32px; border-radius: 8px; background: rgb(255 255 255 / 0.05); box-shadow: none; backdrop-filter: none; color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }

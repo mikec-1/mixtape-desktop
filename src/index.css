@@ -361,7 +361,7 @@ html.mac.glass.liquid {
 .lyric-spark svg { width: 50%; height: 50%; fill: currentColor; stroke-width: 0; }
 .lyric-spark:hover { scale: 1.18; rotate: -10deg; }
 .lyric-spark:active { scale: 0.92; }
-/* The Meanings toggle's chip, a small bubble: grey while they're hidden, and it turns yellow with a pop when they show. */
+/* The Genius toggle's chip, a small bubble: grey while they're hidden, and it turns yellow with a pop when they show. */
 .spark-chip { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50% 50% 50% 14%; background: rgb(255 255 255 / 0.22); color: rgb(255 255 255 / 0.75); transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
 .spark-chip svg { width: 50%; height: 50%; fill: currentColor; stroke-width: 0; }
 [aria-pressed="true"] > .spark-chip { background: linear-gradient(135deg, #fff27a, #ffb35c); color: #1a1a1a; box-shadow: 0 2px 10px -2px rgb(255 190 80 / 0.7); animation: chip-pop 0.35s linear(0, 0.6 20%, 1.15 45%, 0.98 70%, 1); }
@@ -1407,8 +1407,8 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 [data-look="nonchalant"] [aria-label="Lyric tools"] { background: rgb(0 0 0 / 0.22); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09); font-family: var(--font-display); font-stretch: 112%; }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > button { color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > button:hover { color: white; background: rgb(255 255 255 / 0.08); }
-[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Meanings"]) { background: color-mix(in oklab, var(--ns-a) 22%, transparent); color: white; }
-[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Meanings"]) svg { color: var(--ns-a); }
+[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Genius"]) { background: color-mix(in oklab, var(--ns-a) 22%, transparent); color: white; }
+[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Genius"]) svg { color: var(--ns-a); }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-label="Lyrics Timing"] { font-family: var(--font-mono); font-stretch: 100%; font-size: 12px; font-weight: 500; }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > span { background: rgb(255 255 255 / 0.12); }
 /* Close: a small square on a faint raise (the N1–N3 boards). */

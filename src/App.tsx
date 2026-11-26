@@ -164,17 +164,19 @@ export default function App() {
   useLiquid();
   // Nonchalant's squarer window: a 16pt corner, not 26pt, with 8px cards inside (lib.rs square, index.css --frame).
   useEffect(() => void (onMac && invoke("square", { on: look === "nonchalant" }).catch(() => {})), [look]);
+  // Linux keeps its own title bar outside Nonchalant, which draws its own buttons (Lights).
+  useEffect(() => void (onLinux && getCurrentWindow().setDecorations(look !== "nonchalant").catch(() => {})), [look]);
 
   return (
     // The sidebar, one big page card and the queue side by side, the player under all three. The gaps drag the window.
     // The toast sits at the bottom of the page card. The welcome goes over all of it.
     <>
     <div id="gaps" />
-    <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] ${onWindows ? "pt-8" : ""}`}>
+    <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] ${onWindows && look !== "nonchalant" ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))]">
         {look === "nonchalant" ? <NSidebar root={root} inert={covered} /> : <Sidebar root={root} inert={covered} />}
         {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
-        <main inert={covered} data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue ? "" : "-mr-[calc(8px/var(--z))]"} ${onWindows ? "" : "-mt-[calc(8px/var(--z))]"}`}`}>
+        <main inert={covered} data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue ? "" : "-mr-[calc(8px/var(--z))]"} -mt-[calc(8px/var(--z))]`}`}>
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position.
               They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
@@ -223,7 +225,8 @@ export default function App() {
     <ZoomLevel />
     <WebMenu />
     {(locked || leaving) && <Hello leaving={leaving} onSkip={mustSignIn || handingOff() ? undefined : () => useAccount.setState({ out: false })} />}
-    {onWindows && <WindowButtons />}
+    {onWindows && look !== "nonchalant" && <WindowButtons />}
+    {look === "nonchalant" && "__TAURI_INTERNALS__" in window && <Lights />}
     </>
   );
 }
@@ -311,6 +314,28 @@ function WindowButtons() {
       <button aria-label="Minimise" onClick={() => win.minimize()} className={`${button} hover:bg-ink/10`}>{"\uE921"}</button>
       <button aria-label={max ? "Restore" : "Maximise"} onClick={() => win.toggleMaximize()} className={`${button} hover:bg-ink/10`}>{max ? "\uE923" : "\uE922"}</button>
       <button aria-label="Close" onClick={() => win.close()} className={`${button} hover:bg-[#c42b1c] hover:text-white`}>{"\uE8BB"}</button>
+    </div>
+  );
+}
+
+// Nonchalant's window buttons, the same on every platform: three quiet dots in the sidebar's top corner that show what they do
+// when you reach for them, close taking the accent. Outside the frame, so they work over the welcome too. macOS hides its own (lib.rs toolbar).
+const onLinux = "__TAURI_INTERNALS__" in window && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+function Lights() {
+  const [win] = useState(getCurrentWindow);
+  const [on, setOn] = useState(document.hasFocus);
+  useEffect(() => {
+    const off = win.onFocusChanged(({ payload }) => setOn(payload));
+    return () => void off.then((f) => f());
+  }, [win]);
+  // Green fills the screen on a Mac, as Apple's does; elsewhere it maximises.
+  const grow = () => void (onMac ? win.isFullscreen().then((f) => win.setFullscreen(!f)) : win.toggleMaximize());
+  const dot = (label: string, click: () => void, d: string) => <button aria-label={label} onClick={click}><svg viewBox="0 0 8 8"><path d={d} /></svg></button>;
+  return (
+    <div className={`ns-lights ${on ? "" : "off"}`}>
+      {dot("Close", () => void win.close(), "M2 2l4 4M6 2 2 6")}
+      {dot("Minimise", () => void win.minimize(), "M1.5 4h5")}
+      {dot(onMac ? "Full Screen" : "Maximise", grow, "M4 1.5v5M1.5 4h5")}
     </div>
   );
 }
@@ -625,7 +650,7 @@ function NSidebar({ root, inert }: { root: string; inert: boolean }) {
   const combo = comboOf("search");
   return (
     <nav ref={ref} inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : 76 }} className={`ns-side ${open ? "" : "slim"}`}>
-      <div data-tauri-drag-region className="h-[calc(28px/var(--z))] shrink-0" />{/* the traffic lights (lib.rs) */}
+      <div data-tauri-drag-region className="h-[calc(28px/var(--z))] shrink-0" />{/* the window's buttons (Lights) */}
       <div data-tauri-drag-region className="ns-logo">{/* the mark is the fold button: hovered, it blurs into the panel icon */}
         <button onClick={() => toggleSidebar()} aria-label={open ? "Hide Sidebar" : "Show Sidebar"} title={open ? "Hide Sidebar" : "Show Sidebar"} className="ns-swap"><Mark size={22} />{open ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}</button>
         <span>Mixtape</span>

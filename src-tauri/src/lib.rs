@@ -92,9 +92,11 @@ fn square(app: tauri::AppHandle, on: bool) -> Result<(), String> {
 }
 /// An empty, invisible toolbar, only so macOS rounds the window at 26pt like Finder's: the cards inside (index.css --frame)
 /// are drawn concentric with it. macOS places Apple's buttons for it too, 19pt in from the corner, in the rail card's top.
+/// Without it (Nonchalant) Apple's buttons hide too: the page draws its own (App.tsx Lights).
 #[cfg(target_os = "macos")]
 unsafe fn toolbar(ns: &objc2::runtime::AnyObject, on: bool) {
-    use objc2::{msg_send, rc::Retained, runtime::{AnyClass, AnyObject}};
+    use objc2::{msg_send, rc::Retained, runtime::{AnyClass, AnyObject, Bool}};
+    for i in 0..3usize { let b: Option<&AnyObject> = msg_send![ns, standardWindowButton: i]; if let Some(b) = b { let _: () = msg_send![b, setHidden: Bool::new(!on)]; } }
     if !on { let _: () = msg_send![ns, setToolbar: std::ptr::null::<AnyObject>()]; return; }
     let bar: Retained<AnyObject> = msg_send![AnyClass::get(c"NSToolbar").unwrap(), new];
     let _: () = msg_send![ns, setToolbar: &*bar];
@@ -424,9 +426,9 @@ pub fn run() {
                 use tauri_plugin_window_state::WindowExt;
                 let _ = main.restore_state(WINDOW);
             }
-            // The 26pt corner's toolbar, unless Nonchalant squared it (square).
+            // The 26pt corner's toolbar, unless Nonchalant squared it (square) and hid Apple's buttons.
             #[cfg(target_os = "macos")]
-            if !app.path().app_config_dir().map(|d| d.join("square-window").exists()).unwrap_or(false) { unsafe { toolbar(&*(main.ns_window()? as *const objc2::runtime::AnyObject), true) } }
+            unsafe { toolbar(&*(main.ns_window()? as *const objc2::runtime::AnyObject), !app.path().app_config_dir().map(|d| d.join("square-window").exists()).unwrap_or(false)) }
             if !std::env::args().any(|a| a == "--login") { main.show()?; }
             // A window macOS hides completely (another app full screen on its own Space) counts to WebKit as a hidden page: it slows
             // the page's timers to about one a second, so the menu bar's bars stutter and a pause's fade drags on. Off for this window.

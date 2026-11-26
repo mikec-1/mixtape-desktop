@@ -1059,7 +1059,7 @@ export function Home() {
         )}
         <OnThisDay />
         <Stats />
-        <Genres title="Browse All" grid={ns ? FOUR_ALL : undefined} />{/* Nonchalant: in the mixes' columns */}
+        <Genres title="Browse All" />
       </div>
       {drag && createPortal(<div style={{ left: drag.land?.left ?? drag.x - drag.dx, top: drag.land?.top ?? drag.y - drag.dy, width: drag.w, height: drag.h, background: `var(--color-${colourOf(drag.k)})` }} className={`door-ghost pointer-events-none fixed z-50 grid content-between rounded-2xl p-5 text-on-colour ${drag.land ? "landing" : ""}`}>{face(drag.k)}</div>, document.body)}
       </Foldable.Provider>
@@ -1886,11 +1886,11 @@ function Trending({ title }: { title: string }) {
   );
 }
 // The genres as tiles, each searching for its hits: Browse's Genres, Home's Browse All.
-function Genres({ title, grid = "grid grid-cols-4 gap-4 @max-3xl:grid-cols-2" }: { title: string; grid?: string }) {
+function Genres({ title }: { title: string }) {
   return (
     <section className="grid gap-3">
       <ShelfTitle title={title} />
-      <div className={grid}>
+      <div className="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2">
         {genres.map(([g], i) => (
           <Tile key={g} name={g} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
         ))}

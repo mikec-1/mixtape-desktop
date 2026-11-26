@@ -993,6 +993,7 @@ export function Home() {
               {t.weekBy.length > 0 && <>, mostly {t.weekBy.map((a, i, all) => <Fragment key={a.name}>{i ? (i === all.length - 1 ? " and " : ", ") : ""}<button onClick={() => goToArtist(a)} {...warm(a)} className="text-ink hover:underline">{a.name}</button></Fragment>)}</>}
             </p>
           )}
+          {ns && <HomeActs />}
         </div>
         <NewComputer />
         <div ref={top} className="grid gap-4">
@@ -1072,6 +1073,16 @@ export function Home() {
     </div>
   );
 }
+// Nonchalant's greeting buttons: Keep Going (the queue, where it stopped) and Shuffle Liked Songs.
+function HomeActs() {
+  const queued = useStore((s) => !!s.queue[s.index]), paused = useAudio().paused, liked = useLibrary((s) => s.liked);
+  return (
+    <div className="ns-acts">
+      {queued && <button onClick={toggle} className="ns-go">{paused ? <Play size={16} className="fill-current" /> : <Pause size={16} className="fill-current" />}{paused ? "Keep Going" : "Pause"}</button>}
+      {liked.length > 0 && <button onClick={() => shufflePlay(liked, "liked")} className="ns-ghost"><Shuffle size={17} />Shuffle Liked Songs</button>}
+    </div>
+  );
+}
 const hm = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.max(1, Math.round(s / 60))} min`);
 
 // What Home makes from your last 90 days of plays: your week, what's on repeat, every song you played, and
@@ -1094,16 +1105,6 @@ function readTaste() {
     if (at < since) return false;
     const t = asNow(was, lib);
     played.add(t.id);
-// Nonchalant's greeting buttons: Keep Going (the queue, where it stopped) and Shuffle Liked Songs.
-function HomeActs() {
-  const queued = useStore((s) => !!s.queue[s.index]), paused = useAudio().paused, liked = useLibrary((s) => s.liked);
-  return (
-    <div className="ns-acts">
-      {queued && <button onClick={toggle} className="ns-go">{paused ? <Play size={16} className="fill-current" /> : <Pause size={16} className="fill-current" />}{paused ? "Keep Going" : "Pause"}</button>}
-      {liked.length > 0 && <button onClick={() => shufflePlay(liked, "liked")} className="ns-ghost"><Shuffle size={17} />Shuffle Liked Songs</button>}
-    </div>
-  );
-}
     if (t.albumId) albums.add(t.albumId);
     const l = last.get(t.id);
     last.set(t.id, [t, l?.[1] ?? at, (l?.[2] ?? 0) + 1]); // newest play first, so the first seen is the latest
@@ -4588,9 +4589,9 @@ function Modal({ label, onClose, className, children }: { label: string; onClose
     <div onPointerDown={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-6 backdrop-blur-[2px]">
       <div
         role="dialog"
-        data-panel
         aria-modal="true"
         aria-label={label}
+        data-panel
         onKeyDown={(e) => (e.stopPropagation(), e.key === "Escape" && onClose())}
         className={`flex max-h-full animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10 ${className}`}
       >
@@ -5753,6 +5754,7 @@ const Looking = createContext("");
 // matching rows lit for a few seconds. Opened at a pane (Edit Profile opens Account), it starts there.
 export function Settings() {
   const pane = useStore((s) => s.pane);
+  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: one page under "Your Settings", the sections as words beside it (index.css .ns-sets)
   const [now, setNow] = useState(pane ?? "appearance");
   const [q, setQ] = useState("");
   const [lit, setLit] = useState(""); // what a search opened the pane for
@@ -5768,7 +5770,6 @@ export function Settings() {
     page.current?.scrollTo({ top: 0 });
   };
   const pick = (id: string) => (go(id, find), setQ(""));
-  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: one page under "Your Settings", the sections as words beside it (index.css .ns-sets)
   useEffect(() => void (pane && (go(pane), useStore.setState({ pane: undefined }))), [pane]);
   const { id, label, about, view: View } = PANES.find((p) => p.id === now) ?? PANES[0];
   // Solid palette colour with a black glyph; About's is grey with an ink one.
@@ -6245,15 +6246,15 @@ function LinkedAccountsPane() {
 
 function Appearance() {
   const { theme, artworkAccent, reduceMotion, glass, zoom, look = "classic" } = useSettings();
+  const set = useSettings.setState;
+  return (
+    <>
       <Group title="Look" footer="Nonchalant is Mixtape’s new look, still being built. Switch back any time.">
         <Looks label="Look" cols="grid-cols-2">
           <Look label="Classic" on={look !== "nonchalant"} onPick={() => set({ look: "classic" })}><Mini /></Look>
           <Look label="Nonchalant" on={look === "nonchalant"} onPick={() => set({ look: "nonchalant" })}><NsMini /></Look>
         </Looks>
       </Group>
-  const set = useSettings.setState;
-  return (
-    <>
       <Group title="Theme">
         <Looks label="Theme" cols="grid-cols-3">
           <Look label="System" on={theme === "system"} onPick={() => set({ theme: "system" })}><Mini scheme="light" /><div className="absolute inset-0 [clip-path:polygon(58%_0,100%_0,100%_100%,42%_100%)]"><Mini scheme="dark" /></div></Look>
@@ -6531,10 +6532,10 @@ function Playback() {
         <Choose icon={ShieldCheck} label="Explicit Songs" value={explicit} options={[["play", "Play"], ["clean", "Prefer Clean"], ["skip", "Skip"]] as const} onPick={(explicit) => set({ explicit })} />
       </Group>
       <Group title="Devices">
+        <Toggle icon={Headphones} label="Pause When Headphones Disconnect" detail="Pauses when an audio device is plugged in or out" on={pauseOnDevice} onChange={(pauseOnDevice) => set({ pauseOnDevice })} />
+      </Group>
       <Group title="New Releases" footer="Checked about once a day, with three alerts at most. The first check only notes what’s already out.">
         <Toggle icon={Bell} label="New Release Alerts" detail="A notification when an artist you follow puts out something new" on={releaseAlerts} onChange={(on) => void (on ? allowAlerts() : Promise.resolve(true)).then((ok) => (ok ? (set({ releaseAlerts: on }), on && void watchReleases()) : notify({ text: `Notifications are off for Mixtape. Turn them on in your ${canHaveFiles ? "system" : "browser’s"} settings.` })))} />
-      </Group>
-        <Toggle icon={Headphones} label="Pause When Headphones Disconnect" detail="Pauses when an audio device is plugged in or out" on={pauseOnDevice} onChange={(pauseOnDevice) => set({ pauseOnDevice })} />
       </Group>
       <Group title="Speed" footer="Faster or slower, at the same pitch. The player bar shows the speed beside the time.">
         <Choose icon={Gauge} label="Playback Speed" value={String(speed)} options={SPEEDS.map((s) => [s, s === "1" ? "Normal" : `${s}×`] as const)} onPick={(s) => set({ speed: +s })} />
@@ -7446,9 +7447,9 @@ function QueueSongs({ room }: { room?: boolean }) {
       onDragOver={(e) => drag !== undefined && i > index && (e.preventDefault(), setOver(i))}
       // Clear here too: the move re-keys the rows, so dragend never reaches the moved one.
       onDrop={() => (drag !== undefined && moveInQueue(drag, i), setDrag(undefined), setOver(undefined))}
-      aria-current={i === index || undefined}
       onDragEnd={() => (setDrag(undefined), setOver(undefined))}
       onContextMenu={(e) => (e.preventDefault(), trackMenu(t, i === index ? undefined : { queue: i }))}
+      aria-current={i === index || undefined}
       className={`group relative flex items-center gap-3 ${room ? "rounded-xl px-3 py-2 hover:bg-white/10" : "rounded-lg px-3 py-1.5 hover:bg-ink/[0.04]"} ${drag === i ? "opacity-40" : ""} ${
         over === i && drag !== undefined && drag !== i ? (drag > i ? "shadow-[inset_0_2px_var(--color-accent)]" : "shadow-[inset_0_-2px_var(--color-accent)]") : ""
       }`}

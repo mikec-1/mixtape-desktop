@@ -3200,7 +3200,7 @@ export function WrappedPage() {
     <div className={`animate-enter px-8 pt-14 pb-10 ${ns ? "ns-page" : ""}`}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         {ns ? <div className="ns-hero grid"><h1 className="text-display">Your <em>Wrapped</em></h1></div> : <h1 className="text-display">Wrapped</h1>}
-        <Segments label="Time range" value={span} options={SPANS} onPick={setSpan} />
+        <Segments label="Time range" value={span} options={SPANS} onPick={setSpan} tabs />
       </div>
       {list && !hero && <Empty className="mt-6" title={`Nothing played ${label.toLowerCase()} yet`} text="Songs you listen to for 30 seconds or more count." />}
       {hero && (
@@ -6573,15 +6573,23 @@ function Curve({ eq }: { eq: number[] }) {
   );
 }
 
-// A small row of choices, one picked, like the system's segmented controls. The thumb slides to it.
-function Segments<T extends string | number>({ label, value, options, onPick, square }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void; square?: boolean }) {
+// A small row of choices, one picked, like the system's segmented controls. The thumb slides to it. With tabs, in Nonchalant
+// it's Library's words with one line under the picked one (index.css .ns-tabs), sliding after the first paint.
+function Segments<T extends string | number>({ label, value, options, onPick, square, tabs }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void; square?: boolean; tabs?: boolean }) {
   const r = square ? "rounded-[7px]" : "rounded-full", ri = square ? "rounded-[5px]" : "rounded-full";
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), line = useSettings((s) => s.look) === "nonchalant" && tabs;
   const [thumb, setThumb] = useState<{ x: number; w: number }>();
   useLayoutEffect(() => {
     const b = box.current?.querySelector<HTMLElement>("[aria-checked=true]");
     setThumb(b ? { x: b.offsetLeft, w: b.offsetWidth } : undefined);
-  }, [value]);
+    if (line && box.current && !box.current.dataset.ready) requestAnimationFrame(() => box.current && (box.current.dataset.ready = ""));
+  }, [value, line]);
+  if (line)
+    return (
+      <div ref={box} role="radiogroup" aria-label={label} style={{ "--x": `${thumb?.x ?? 0}px`, "--w": thumb?.w ?? 0 } as CSSProperties} className="ns-tabs">
+        {options.map(([v, text]) => <button key={v} role="radio" aria-checked={value === v} onClick={() => onPick(v)}>{text}</button>)}
+      </div>
+    );
   return (
     <div ref={box} role="radiogroup" aria-label={label} className={`relative flex shrink-0 ${r} bg-ink/[0.07] p-0.5`}>
       {thumb && <span aria-hidden className={`absolute inset-y-0.5 left-0 ${ri} bg-raised shadow-[0_1px_3px_rgb(0_0_0/0.15)] transition-[translate,width] duration-200 ease-out`} style={{ translate: `${thumb.x}px`, width: thumb.w }} />}

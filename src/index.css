@@ -1254,6 +1254,11 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] :is(aside[aria-label="Queue"], [data-panel]) { --color-ink: var(--ns-txt); --color-muted: var(--ns-dim); font-family: var(--font-display); font-stretch: 125%; }
 [data-look="nonchalant"] aside[aria-label="Queue"] h2 { font-size: 22px; letter-spacing: -0.03em; }
 [data-look="nonchalant"] [data-panel] { background: color-mix(in oklab, var(--color-paper) 92%, var(--color-ink)); box-shadow: 0 0 0 1px var(--ns-ring), 0 18px 48px -12px rgb(0 0 0 / 0.5), 0 4px 12px rgb(0 0 0 / 0.18); }
+/* Dialogs: the main action is the accent pill, the others plain words (one filled shape a row); a red Delete stays red but round. */
+[data-look="nonchalant"] [data-panel] button:is([class~="bg-ink"][class~="text-paper"], [class~="bg-white"][class~="text-black"]) { background: var(--ns-a); color: #0d0d0f; }
+[data-look="nonchalant"] [data-panel] button:is(.rounded-full, .rounded-lg)[class~="bg-ink/[0.07]"] { background: none; color: var(--ns-dim); transition: color 0.15s; }
+[data-look="nonchalant"] [data-panel] button:is(.rounded-full, .rounded-lg)[class~="bg-ink/[0.07]"]:hover { color: var(--ns-txt); }
+[data-look="nonchalant"] [data-panel] button.rounded-lg.h-9 { border-radius: 99px; }
 [data-look="nonchalant"] .ns-em { font-style: normal; color: var(--ns-a); }
 /* Type: the accent word leans. Big page titles keep their width and weight ("Good morning"); section heads and the names on
    mix covers also go narrow and black ("Made for You"). Lines Mixtape says to you lean in grey, the names in them stand up. */

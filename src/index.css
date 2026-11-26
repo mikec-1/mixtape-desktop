@@ -1278,6 +1278,30 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 .ns-mini input[aria-label="Seek"]::-webkit-slider-thumb { background: var(--ns-txt); }
 .ns-mini.minimal input[aria-label="Seek"] { left: 100vh; width: calc(100% - 100vh); } /* in Minimal, the line runs under the words, clear of the cover */
 .ns-mini [aria-label="Close Mini Player"], .ns-mini [aria-label="Minimal"], .ns-mini [aria-label="More"] { background: color-mix(in oklab, var(--ns-win) 60%, transparent); backdrop-filter: blur(8px); }
+/* The menu bar player (bar.tsx) the same way: the song's colour pooling over near-black in place of the blurred artwork, display type,
+   the gradient Play, mono times and section labels, and the queue's rows. */
+.ns-menubar { background: radial-gradient(110% 55% at 0% 0%, color-mix(in oklab, var(--ns-a) 24%, transparent), transparent 70%), radial-gradient(70% 40% at 100% 25%, color-mix(in oklab, var(--ns-b) 9%, transparent), transparent 70%), var(--ns-win); box-shadow: inset 0 0 0 1px var(--ns-ring); font-family: var(--font-display); font-stretch: 125%; }
+.ns-menubar > img, .ns-menubar > .bg-linear-to-b { display: none; }
+.ns-menubar [aria-label="Open Now Playing"] { border-radius: 8px; box-shadow: 0 10px 24px -10px #000; }
+.ns-menubar .font-extrabold { font-size: 19px; letter-spacing: -0.02em; }
+.ns-menubar .text-muted { color: var(--ns-dim); }
+.ns-menubar .text-accent { color: var(--ns-a); }
+.ns-menubar .tabular-nums { font-family: var(--font-mono); font-stretch: 100%; color: var(--ns-dim); }
+.ns-menubar :is([aria-label="Play"], [aria-label="Pause"], [aria-label="Loading…"]) { width: 44px; height: 44px; background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: #0d0d0f; box-shadow: 0 8px 20px -8px color-mix(in oklab, var(--ns-a) 70%, transparent); }
+.ns-menubar input[aria-label="Seek"]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) 0 0 / var(--p, 0%) 100% no-repeat, color-mix(in oklab, var(--color-ink) 12%, transparent); box-shadow: 0 0 8px -2px color-mix(in oklab, var(--ns-a) 60%, transparent); }
+.ns-menubar input:is([aria-label="Seek"], [aria-label="Volume"])::-webkit-slider-thumb { background: var(--ns-txt); }
+.ns-menubar input[aria-label="Volume"]::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--ns-txt) var(--p, 0%), color-mix(in oklab, var(--color-ink) 12%, transparent) var(--p, 0%)); }
+.ns-menubar .border-t { border-color: var(--ns-ring); background: none; }
+.ns-menubar .border-t > :first-child { padding-top: 16px; padding-bottom: 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
+.ns-menubar .border-t > :first-child > span { text-transform: none; letter-spacing: 0; }
+.ns-menubar .h-52 > div { border-radius: 8px; transition: background 0.15s; }
+.ns-menubar .h-52 > div:hover { background: var(--ns-raise); }
+.ns-menubar .h-52 > [data-picked] { background: color-mix(in oklab, var(--ns-a) 10%, transparent); }
+.ns-menubar .h-52 img { border-radius: 5px; }
+.ns-menubar .h-52 p { color: var(--ns-dim); }
+.ns-menubar label { border-radius: 10px; background: var(--ns-raise); }
+.ns-menubar .border-t > div:last-child > button:not(.text-accent) { color: var(--ns-dim); }
+.ns-menubar .border-t > div:last-child > button:not(.text-accent):hover { color: var(--ns-txt); }
 /* Now Playing, Nonchalant: the same room on the window's near-black, the cover's blur its only light; the title in wide type ending in the accent,
    the artist in the accent, Play in the accent's two colours, and the times in mono. The lyrics sheet stays as it is. */
 [data-look="nonchalant"] [data-sheet][aria-label="Now Playing"] { background-color: var(--ns-win); }

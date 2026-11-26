@@ -107,6 +107,7 @@ export default function Bar() {
   const play = (song: Track, soon = false) => (send("play", { t: song, soon }), setQ(""));
   const away = (...command: Remote) => (send(...command), hide());
   const time = seeking ?? s?.time ?? 0;
+  const ns = s?.look === "nonchalant"; // Nonchalant: the mini player's look, with Up Next and search (index.css .ns-menubar)
   const left = typeof s?.sleep === "number" ? Math.max(1, Math.ceil((s.sleep - Date.now()) / 60_000)) : undefined;
   // With nothing typed, Space and the arrows do what they do in the main window (keys.ts: play, ← → 5 seconds,
   // ⌘← ⌘→ skip, ↑ ↓ volume); with something typed, ↑ ↓ and Return pick from what's found.
@@ -143,7 +144,7 @@ export default function Bar() {
   );
 
   return (
-    <div ref={box} onKeyDown={(e) => e.key === "Escape" && (q ? setQ("") : hide())} className="relative flex flex-col overflow-hidden rounded-[18px] text-ink ring-1 ring-ink/10 ring-inset select-none">
+    <div ref={box} onKeyDown={(e) => e.key === "Escape" && (q ? setQ("") : hide())} data-look={ns ? "nonchalant" : undefined} className={`relative flex flex-col overflow-hidden rounded-[18px] text-ink ring-1 ring-ink/10 ring-inset select-none ${ns ? "ns-menubar" : ""}`}>
       {/* The artwork, blurred, colours the glass behind the song. */}
       {t?.thumb && <img key={t.thumb} src={art(t.thumb, 120)} alt="" className="animate-enter pointer-events-none absolute -inset-x-10 -top-10 h-80 w-[calc(100%+5rem)] object-cover opacity-50 blur-3xl saturate-150" />}
       <div className="pointer-events-none absolute inset-0 bg-linear-to-b from-paper/0 via-paper/35 to-paper/55" />

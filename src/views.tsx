@@ -3876,10 +3876,11 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
   const side = useSettings((s) => s.nowSide ?? "none"), stage = side === "none";
   const lyrics = useLyrics(track, true);
   const extras = useExtras(track, lyrics.value);
-  const drift = useSettings((s) => s.lyricsDrift);
+  const drift = useSettings((s) => s.lyricsDrift), ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: full-screen lyrics keep Now Playing's room (index.css)
   // Loading the next song isn't a pause: the record keeps turning through the change instead of tucking in and out.
   const loading = useStore((s) => s.loading), paused = useSyncExternalStore(subscribeAudio, () => audio.paused) && !loading;
   const close = useRef<HTMLButtonElement>(null);
+  const playingFrom = fromName && <span className="np-from text-sm font-medium text-white/85">Playing from <b className="font-bold text-white">{radio ? `${fromName} Radio` : fromName}</b></span>;
 
   // Focus moves into the sheet, and back to wherever it was when the sheet closes.
   useEffect(() => {
@@ -3924,7 +3925,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       role="dialog"
       aria-modal="true"
       aria-label={big ? "Lyrics" : "Now Playing"}
-      className={`fixed inset-0 z-30 overflow-clip ${idle ? "cursor-none [&_*]:cursor-none" : ""} ${big ? "bg-accent-vivid" : "bg-accent-deep"} ${
+      className={`fixed inset-0 z-30 overflow-clip ${idle ? "cursor-none [&_*]:cursor-none" : ""} ${big && !ns ? "bg-accent-vivid" : "bg-accent-deep"} ${
         open
           ? "visible [clip-path:inset(0_round_0)] [transition:clip-path_550ms_var(--ease-drawer),background-color_300ms]"
           : "invisible [clip-path:var(--from)] [transition:clip-path_400ms_var(--ease-drawer),visibility_0s_400ms]"
@@ -3932,8 +3933,8 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       style={{ "--from": from() } as CSSProperties}
     >
       {/* The blurred cover is the room's light; on Now Playing it turns slowly while the song plays, and stops with it. */}
-      {drawn && track && <img src={art(track.thumb, 120)} alt="" data-paused={paused || big || !open || !drift || undefined} className={`room absolute inset-0 size-full object-cover blur-3xl saturate-150 transition-opacity duration-300 ${big ? "opacity-0" : "opacity-45"}`} />}
-      {drawn && big && <Drift moving={open && drift} />}
+      {drawn && track && <img src={art(track.thumb, 120)} alt="" data-paused={paused || (big && !ns) || !open || !drift || undefined} className={`room absolute inset-0 size-full object-cover blur-3xl saturate-150 transition-opacity duration-300 ${big && !ns ? "opacity-0" : "opacity-45"}`} />}
+      {drawn && big && !ns && <Drift moving={open && drift} />}
       <div className={`absolute inset-0 transition-opacity duration-300 ${big ? "bg-linear-to-b from-black/0 to-black/15" : "bg-linear-to-t from-black/45 to-black/5"}`} />
       {/* Everything on the sheet is white: the palette is remapped rather than restyled. */}
       {!drawn ? null : big ? (
@@ -4007,13 +4008,18 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
           )}
         </div>
       )}
-      {/* The top row: where the queue came from, over the middle of the room like Spotify's "Playing from", and the lyric tools
-          beside the close button. The middle stays centred while the tools fit beside it, and gives way to the left once they don't. */}
+      {/* The top row: the lyric tools beside the close button, and where the queue came from, like Spotify's "Playing from": centred over the
+          tools when they show, else over the middle of the room. The middle stays centred while the close button fits beside it. */}
       <div data-tauri-drag-region className="@container/lyr absolute inset-x-6 top-12 z-10 grid h-9 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-3">
         <span />
-        {drawn && !big && fromName ? <span data-tauri-drag-region className={`truncate text-sm font-medium text-white/85 ${topRest}`}>Playing from <b className="font-bold text-white">{radio ? `${fromName} Radio` : fromName}</b></span> : <span />}
+        {drawn && !big && side !== "lyrics" && playingFrom ? <span data-tauri-drag-region className={`truncate text-center ${topRest}`}>{playingFrom}</span> : <span />}
         <div className="flex justify-end gap-2">
-          {drawn && (big || side === "lyrics") && <div data-awake-top className={`flex ${topRest}`}><LyricBar track={track} lyrics={lyrics.value} extras={extras} full={big ? undefined : () => useStore.setState({ sheet: "lyrics" })} /></div>}
+          {drawn && (big || side === "lyrics") && (
+            <div data-awake-top className={`relative flex ${topRest}`}>
+              {!big && playingFrom && <span data-tauri-drag-region className="absolute bottom-full left-1/2 mb-2.5 max-w-[40vw] -translate-x-1/2 truncate text-center whitespace-nowrap">{playingFrom}</span>}
+              <LyricBar track={track} lyrics={lyrics.value} extras={extras} full={big ? undefined : () => useStore.setState({ sheet: "lyrics" })} />
+            </div>
+          )}
           <button ref={close} onClick={() => useStore.setState({ sheet: undefined })} aria-label="Close" data-awake-top className={`glass press grid size-9 shrink-0 place-items-center rounded-full text-white ${topRest}`}>
             <ChevronDown size={20} strokeWidth={2.4} />
           </button>
@@ -7489,7 +7495,7 @@ function QueueSongs({ room }: { room?: boolean }) {
       {!room && <h3 ref={(h) => void (h && !h.dataset.seen && ((h.dataset.seen = "1"), h.parentElement!.scrollTop = h.offsetTop - h.parentElement!.offsetTop - 8))} className={heading}>Now Playing</h3>}
       {!room && (queue[index] ? <ol>{row(queue[index], index)}</ol> : <p className="px-3 text-sm text-muted">Nothing playing.</p>)}
       {lead && (
-        <div onContextMenu={(e) => (e.preventDefault(), trackMenu(lead, { queue: index + 1 }))} style={hue ? { backgroundImage: `linear-gradient(110deg, color-mix(in oklab, ${hue} 75%, transparent), transparent 90%)` } : undefined} className="group relative mt-6 flex items-center gap-5 rounded-[24px] bg-white/10 p-3 pr-5 transition-colors duration-150 hover:bg-white/15">
+        <div onContextMenu={(e) => (e.preventDefault(), trackMenu(lead, { queue: index + 1 }))} style={hue ? { backgroundImage: `linear-gradient(110deg, color-mix(in oklab, ${hue} 75%, transparent), transparent 90%)` } : undefined} className="np-next group relative mt-6 flex items-center gap-5 rounded-[24px] bg-white/10 p-3 pr-5 transition-colors duration-150 hover:bg-white/15">
           <button onClick={() => jump(index + 1)} aria-label={`Play ${lead.title}`} className="hit" />
           <div className="pointer-events-none relative shrink-0 rounded-xl">
             <img src={art(lead.thumb, 240)} alt="" className="size-24 rounded-xl bg-disc object-cover shadow-[0_14px_28px_-14px_rgb(0_0_0/0.7)]" />
@@ -7514,7 +7520,7 @@ function QueueSongs({ room }: { room?: boolean }) {
       {next.length > 100 && <p className="px-3 pt-2 text-sm text-muted">{plural(next.length - 100, "more song")}</p>}
       {/* In the room, Autoplay is a card with its switch, saying what happens when the queue ends. */}
       {room && !isRadio && (
-        <div className="mt-8 flex items-center gap-4 rounded-2xl bg-white/10 px-4 py-3.5">
+        <div className="np-auto mt-8 flex items-center gap-4 rounded-2xl bg-white/10 px-4 py-3.5">
           <Endless size={20} aria-hidden className="shrink-0 text-white/80" />
           <div className="min-w-0 flex-1">
             <div className="font-semibold">Keep playing similar songs</div>

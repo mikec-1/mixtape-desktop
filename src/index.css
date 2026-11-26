@@ -1361,6 +1361,37 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 [data-look="nonchalant"] [data-sheet] .np-title + div { font-size: 17px; font-weight: 500; }
 [data-look="nonchalant"] [data-sheet] :is([aria-label="Play"], [aria-label="Pause"]) { background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: #0d0d0f; box-shadow: 0 10px 30px -10px color-mix(in oklab, var(--ns-a) 60%, transparent); }
 [data-look="nonchalant"] [data-sheet] div:has(> span > input[aria-label="Seek"]) { font-family: var(--font-mono); }
+/* Full-screen lyrics in the same room as Now Playing (views.tsx: no vivid wash, no drift), the words in the wide type. */
+[data-look="nonchalant"] [data-sheet][aria-label="Lyrics"] { background-color: var(--ns-win); }
+[data-look="nonchalant"] [data-sheet] .lyrics { font-family: var(--font-display); font-stretch: 125%; }
+/* The top row: "Playing from" as a mono label over the source's name, the tools a flat smoked pill with a hairline, the picked ones in the
+   accent (no white slab), the timing in mono, and close a bare chevron, so the row never puts a circle beside the pill. */
+[data-look="nonchalant"] .np-from { display: inline-flex; align-items: baseline; gap: 8px; font: 500 10.5px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: rgb(255 255 255 / 0.55); }
+[data-look="nonchalant"] .np-from b { font: 700 13px/1 var(--font-display); font-stretch: 125%; letter-spacing: -0.01em; text-transform: none; color: white; }
+[data-look="nonchalant"] [aria-label="Lyric tools"] { background: rgb(0 0 0 / 0.22); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09); font-family: var(--font-display); font-stretch: 112%; }
+[data-look="nonchalant"] [aria-label="Lyric tools"] > button { color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }
+[data-look="nonchalant"] [aria-label="Lyric tools"] > button:hover { color: white; background: rgb(255 255 255 / 0.08); }
+[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Meanings"]) { background: color-mix(in oklab, var(--ns-a) 22%, transparent); color: white; }
+[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Meanings"]) svg { color: var(--ns-a); }
+[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-label="Lyrics Timing"] { font-family: var(--font-mono); font-stretch: 100%; font-size: 12px; font-weight: 500; }
+[data-look="nonchalant"] [aria-label="Lyric tools"] > span { background: rgb(255 255 255 / 0.12); }
+[data-look="nonchalant"] [data-sheet] button[aria-label="Close"] { background: none; box-shadow: none; backdrop-filter: none; color: rgb(255 255 255 / 0.62); transition: color 0.15s; }
+[data-look="nonchalant"] [data-sheet] button[aria-label="Close"]:hover { color: white; }
+/* Up Next as the queue speaks it: mono section labels, Clear as a bare word, rows with a soft raise (14px row, 8px inset, 6px cover),
+   the length in mono, and the next song and Autoplay as flat cards a shade over the room, the next still tinted with its cover. */
+[data-look="nonchalant"] [aria-label="Up Next"] h2 ~ button { background: none; color: rgb(255 255 255 / 0.6); font-family: var(--font-display); font-stretch: 112%; transition: color 0.15s; }
+[data-look="nonchalant"] [aria-label="Up Next"] h2 ~ button:hover { color: white; }
+[data-look="nonchalant"] [aria-label="Up Next"] h3 { padding: 30px 12px 10px; font: 500 11px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: rgb(255 255 255 / 0.5); }
+[data-look="nonchalant"] [aria-label="Up Next"] :is(li, .np-next, .np-auto) { font-family: var(--font-display); font-stretch: 112%; }
+[data-look="nonchalant"] [aria-label="Up Next"] li { padding: 8px; border-radius: 14px; transition: background-color 0.15s; }
+[data-look="nonchalant"] [aria-label="Up Next"] li:hover { background: rgb(255 255 255 / 0.06); }
+[data-look="nonchalant"] [aria-label="Up Next"] li img { border-radius: 6px; }
+[data-look="nonchalant"] [aria-label="Up Next"] li .tabular-nums { font-family: var(--font-mono); font-stretch: 100%; font-size: 12px; }
+[data-look="nonchalant"] .np-next { padding: 8px 20px 8px 8px; border-radius: 14px; background-color: rgb(255 255 255 / 0.06); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); }
+[data-look="nonchalant"] .np-next:hover { background-color: rgb(255 255 255 / 0.1); }
+[data-look="nonchalant"] .np-next img { border-radius: 6px; }
+[data-look="nonchalant"] .np-next .uppercase { font: 500 11px/1 var(--font-mono); letter-spacing: 0.06em; color: var(--ns-a); }
+[data-look="nonchalant"] .np-auto { border-radius: 14px; background: rgb(255 255 255 / 0.06); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); }
 .ns-bar div:has(> span > input[aria-label="Seek"]) { font-family: var(--font-mono); font-stretch: 100%; }
 .ns-page { padding-top: 72px; }
 .ns-page :where(:not(.cover-name)) { font-stretch: 125%; }

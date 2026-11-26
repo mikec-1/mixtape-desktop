@@ -176,12 +176,12 @@ export default function App() {
         {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
         <main inert={covered} data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue ? "" : "-mr-[calc(8px/var(--z))]"} ${onWindows ? "" : "-mt-[calc(8px/var(--z))]"}`}`}>
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
-          {look === "nonchalant" && <Room page={stack.at(-1)} />}
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position.
               They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
           <div data-pages className="absolute inset-0 [container-type:size]">
           {ROOTS.flatMap((tab) => (tab === root ? stack : (tabs[tab]?.stack ?? [])).map((view, i, list) => (
             <div key={tab + i + view.name + ("id" in view ? view.id : "")} hidden={tab !== root || i !== list.length - 1} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
+              {look === "nonchalant" && tab === root && i === list.length - 1 && <Room page={view} />}
               {"id" in view ? (
                 view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
               ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
@@ -235,7 +235,8 @@ let wasLiquid = false;
 const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent);
 // Nonchalant's room: the playing song's cover blown up and blurred into light, three copies drifting at different speeds
 // so it never repeats (index.css .ns-room). A new song fades in over the last. A mix or radio's page shows its own cover
-// there instead (store.ts useRooms); other pages with their own glow or banner hide it.
+// there instead (store.ts useRooms); other pages with their own glow or banner hide it. It sits in the page's own slot, over the
+// sheet tinted with the page's colour, so the whole page takes that colour, as the sketch, not only the room.
 function Room({ page }: { page?: View }) {
   const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" ? s[page.id] : undefined)), hide = !!page && "id" in page && !own;
   const thumb = useStore((s) => s.queue[s.index]?.thumb), [lays, setLays] = useState<string[]>([]);

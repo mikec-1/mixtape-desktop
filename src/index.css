@@ -1081,7 +1081,7 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
   --ns-ring: color-mix(in oklab, var(--color-ink) 6%, transparent);
   --ns-txt: color-mix(in oklab, var(--color-accent) 7%, var(--color-ink));
   --ns-b: oklch(from var(--color-accent) calc(l + 0.08) c calc(h + 40)); /* the accent's second colour, a neighbour on the wheel */
-  --ns-win: light-dark(#f3f2ef, #08080a);
+  --ns-win: light-dark(#f3f2ef, oklch(from var(--accent-raw) 0.13 0.012 h)); /* a near-black tinted toward the song, as the sketch */
 }
 /* Open, one faint sheet: the sidebar and player sit straight on the window, the page is a faint sheet over it,
    and the song's colour pools from the bottom left. Over Liquid Glass too: the window turns solid, so it looks the same everywhere. */
@@ -1090,12 +1090,14 @@ html[data-look="nonchalant"], html.mac.glass.liquid[data-look="nonchalant"] { --
 [data-look="nonchalant"] .face { background: color-mix(in oklab, var(--ns-a) 16%, var(--ns-win)) !important; color: var(--ns-a) !important; font-family: var(--font-display); font-stretch: 125%; font-weight: 800; transition: background-color 0.15s; &:is(button):hover { background: color-mix(in oklab, var(--ns-a) 24%, var(--ns-win)) !important; } }
 html[data-look="nonchalant"] body, html.mac.glass[data-look="nonchalant"] body { background: radial-gradient(80% 65% at 0% 100%, color-mix(in oklab, var(--ns-a) 12%, transparent), color-mix(in oklab, var(--ns-a) 6%, transparent) 40%, transparent 90%), /* the pool, soft and long, so it fades evenly instead of glaring in the corner */ radial-gradient(40% 40% at 100% 0%, color-mix(in oklab, var(--ns-b) 8%, transparent), transparent 70%), var(--ns-win); }
 html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"] main { background: color-mix(in oklab, var(--color-ink) 2.8%, transparent); box-shadow: none; } /* no rim: the sheet is only a shade lighter, as the sketch has it */
+/* The sheet takes the page's colour, faint, all over (a mix, album or artist page's own, else the playing song's): the sketch's oklch(.16 .02 h). */
+[data-look="nonchalant"] [data-pages] > div { isolation: isolate; background: light-dark(oklch(from var(--accent-raw) 0.975 0.012 h), oklch(from var(--accent-raw) 0.16 0.02 h)); }
 .ns-side { position: relative; display: flex; flex-shrink: 0; flex-direction: column; min-height: 0; padding: calc(12px / var(--z)) 10px 0 12px; border-radius: var(--frame); background: var(--rail); color: var(--color-ink); font-family: var(--font-display); font-stretch: 125%; transition: width 0.3s var(--ease-drawer); }
 .ns-side button { border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .ns-logo { display: flex; align-items: center; gap: 9px; padding: 6px 8px 18px 15px; font-size: 17px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
 .ns-logo > span { pointer-events: none; }
 /* The room (App.tsx Room): the playing song's cover, three blurred copies drifting at different speeds, fading out down the page, with a little grain over it. */
-.ns-room { position: absolute; inset: 0 0 auto; height: 820px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(#000 25%, transparent 85%); transition: opacity 0.6s; }
+.ns-room { position: sticky; top: 0; z-index: -1; height: 820px; margin-bottom: -820px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(#000 25%, transparent 85%); transition: opacity 0.6s; }
 .ns-room.off { opacity: 0; }
 html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark(), so light mode brightens it here */
 @media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .ns-room { --room: 1.1; } }
@@ -1164,6 +1166,22 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 .slim .ns-lib .here .ns-cv { outline: 2px solid var(--ns-a); outline-offset: 1px; }
 /* The fold button sits beside Settings, and folded rises above it. */
 :root[data-motion="reduce"] :is(.ns-side, .ns-side *) { transition-duration: 0s !important; transition-delay: 0s !important; }
+/* Saved In (views.tsx SavedIn) in the queue's language: an 8px card a shade over the window, the display title with its last word
+   in the colour, the sidebar's find box, mono section labels, the library's rows (the ticked ones tinted), and Done as the colour's pill. */
+.ns-saved { border-radius: 8px; background: color-mix(in oklab, var(--color-ink) 4%, var(--ns-win)); box-shadow: 0 0 0 1px var(--ns-ring), 0 30px 60px -20px rgb(0 0 0 / 0.6); }
+.ns-saved h2 { font-family: var(--font-display); font-stretch: 125%; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
+.ns-saved header p { font-size: 12.5px; color: var(--ns-dim); }
+.ns-saved input[aria-label="Find a playlist"] { height: 40px; border-radius: 8px; background: var(--ns-raise); box-shadow: inset 0 0 0 1px var(--ns-ring); font-weight: 600; &:focus { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ns-a) 55%, transparent); } }
+.ns-saved .hd { padding: 18px 10px 8px; font: 500 11px/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
+.ns-saved li > :is(button, form) { gap: 12px; padding: 6px 4px 6px 6px; border-radius: 8px; transition: background 0.15s; }
+.ns-saved li > button:enabled:hover { background: var(--ns-raise); }
+.ns-saved li > button[aria-pressed="true"] { background: color-mix(in oklab, var(--ns-a) 10%, transparent); & .text-sm { color: var(--ns-a); } }
+.ns-saved li .size-10 { border-radius: 5px; }
+.ns-saved li .text-sm { font-size: 14px; }
+.ns-saved li .text-xs { font-size: 12.5px; color: var(--ns-dim); }
+.ns-saved footer { border-color: var(--ns-ring); }
+.ns-saved footer > button:first-child { background: none; color: var(--ns-dim); transition: color 0.15s; &:hover { color: var(--color-ink); } } /* one filled shape in a row: Done */
+.ns-saved footer > button:last-child { height: 36px; padding-inline: 20px; background: var(--ns-a); color: #0d0d0f; font-weight: 700; }
 /* A shelf's count beside its title (06), and a mix cover's place on its shelf (01) in its corner, where the sparkle was. */
 .ns-count, .ns-num { display: none; }
 [data-look="nonchalant"] .ns-count { display: inline-block; align-self: flex-start; position: relative; top: 3px; margin-left: 6px; vertical-align: top; font: 600 12px/1 var(--font-mono); letter-spacing: 0; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 75%, transparent); }

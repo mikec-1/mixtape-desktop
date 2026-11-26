@@ -8002,6 +8002,7 @@ const savedIn = (track: Track) => useStore.setState({ dialog: { kind: "saved", t
 function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved" }> }) {
   const liked = useLibrary((s) => !!likedAs(t, s.liked));
   const playlists = useLibrary((s) => s.playlists);
+  const ns = useSettings((s) => s.look) === "nonchalant"; // in the queue's language (index.css .ns-saved)
   const holds = (p: { tracks: Track[] }) => p.tracks.some((x) => sameSong(x, t));
   const [first, setFirst] = useState(() => new Set([...(liked ? ["liked"] : []), ...playlists.filter(holds).map((p) => p.id)]));
   const [picked, setPicked] = useState(first);
@@ -8034,16 +8035,16 @@ function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved" }> })
   );
   const likedRow = found("Liked Songs") && row("liked", <PlaylistCover id="liked" tracks={[]} />, "Liked Songs", plural(useLibrary.getState().liked.length, "song"), picked.has("liked"), () => pick("liked"));
   const list = (ps: typeof playlists) => ps.map((p) => row(p.id, <PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />, p.name, plural(p.tracks.length, "song"), picked.has(p.id), () => pick(p.id)));
-  const head = (text: string) => <li className="px-2 pt-3 pb-1 text-xs font-semibold text-muted">{text}</li>;
+  const head = (text: string) => <li className="hd px-2 pt-3 pb-1 text-xs font-semibold text-muted">{text}</li>;
   const mine = shown.filter((p) => first.has(p.id)), rest = shown.filter((p) => !first.has(p.id));
   const bar = document.querySelector("[data-player]")?.getBoundingClientRect() ?? { left: 8, top: innerHeight - 84 };
   const place: CSSProperties = { left: bar.left, bottom: innerHeight - bar.top + 8, height: Math.min(520, bar.top - 16) };
   return createPortal(
     <div onPointerDown={(e) => e.target === e.currentTarget && closeDialog()} className="fixed inset-0 z-50">
-      <div role="dialog" aria-label="Saved In" onKeyDown={(e) => e.stopPropagation()} style={place} className="fixed flex w-[340px] animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10">
+      <div role="dialog" aria-label="Saved In" onKeyDown={(e) => e.stopPropagation()} style={place} className={`${ns ? "ns-saved" : ""} fixed flex w-[340px] animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10`}>
         <header className="flex items-start gap-2 px-4 pt-4">
           <div className="min-w-0 flex-1">
-            <h2 className="font-bold tracking-tight">Saved In</h2>
+            <h2 className="font-bold tracking-tight"><Label title="Saved In" /></h2>
             <p className="truncate text-sm text-muted">{t.title} • {t.artists.map((a) => a.name).join(", ")}</p>
           </div>
         </header>

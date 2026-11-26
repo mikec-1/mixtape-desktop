@@ -570,6 +570,7 @@ html.mac.glass.liquid {
 }
 
 /* Now Playing (views.tsx Sleeve). The blurred cover is turned slowly, scaled so its corners never show. */
+/* The blur sits on the picture inside, so it's drawn once and the turn only moves it (blurring what moves redrew it every frame). */
 .room { scale: 2; will-change: transform; animation: turn 120s linear infinite; }
 .room[data-paused] { animation-play-state: paused; }
 @keyframes turn { to { rotate: 1turn; } }
@@ -1115,7 +1116,9 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 @media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .ns-room { --room: 1.1; } }
 .ns-room::after { content: ""; position: absolute; inset: 0; opacity: 0.07; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .ns-room > div { position: absolute; inset: -20%; transition: opacity 1.4s; @starting-style { opacity: 0; } }
-.ns-room i { position: absolute; left: 2%; top: 4%; width: clamp(560px, 54vw, 1100px); aspect-ratio: 1; border-radius: 50%; background-size: cover; background-position: center; filter: blur(90px) saturate(1.9) brightness(var(--room, 0.72)); will-change: transform; animation: ns-drift 34s ease-in-out infinite alternate; }
+.ns-room i { position: absolute; left: 2%; top: 4%; width: clamp(560px, 54vw, 1100px); aspect-ratio: 1; border-radius: 50%; will-change: transform; animation: ns-drift 34s ease-in-out infinite alternate; }
+/* The blurred cover is its own layer inside the copy, drawn once; only the copy moves, so the GPU doesn't blur it again every frame. */
+.ns-room i::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--img) center / cover; filter: blur(90px) saturate(1.9) brightness(var(--room, 0.72)); }
 .ns-room i:nth-child(2) { left: auto; right: 0; top: 16%; width: clamp(480px, 47vw, 960px); animation-duration: 41s; animation-delay: -12s; animation-direction: alternate-reverse; }
 .ns-room i:nth-child(3) { left: 30%; top: 38%; width: clamp(400px, 40vw, 820px); animation-duration: 27s; animation-delay: -20s; opacity: 0.8; }
 @keyframes ns-drift { from { transform: translate(-6%, -4%) rotate(0) scale(1); } 50% { transform: translate(8%, 6%) rotate(140deg) scale(1.18); } to { transform: translate(-2%, 10%) rotate(260deg) scale(0.92); } }
@@ -1394,10 +1397,6 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric-body { padding-block: 0.5em; }
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric { opacity: 1; }
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric[data-past] { --off: rgb(255 255 255 / 0.48); }
-/* The line being sung eases up into place as it lights. */
-[data-look="nonchalant"] [data-sheet] .lyrics:not([data-still]) .lyric[data-state="now"] > .lyric-body { animation: lyric-up 500ms var(--ease-drawer); }
-@keyframes lyric-up { from { translate: 0 0.3em; } }
-:root[data-motion="reduce"] [data-look="nonchalant"] [data-sheet] .lyrics .lyric > .lyric-body { animation: none; }
 /* A break between verses keeps its room, with three quiet dots in it, round and the size of a long instrumental's, which breathe in their place while it plays. */
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric-gap { height: 1.4em; }
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric-gap:not([data-on])::before { content: ""; width: 1.52em; height: 0.4em; background: radial-gradient(circle closest-side, rgb(255 255 255 / 0.22) 96%, transparent) -0.08em 0 / 0.56em 0.4em repeat-x; }

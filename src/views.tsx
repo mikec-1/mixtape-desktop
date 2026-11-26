@@ -3931,7 +3931,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       style={{ "--from": from() } as CSSProperties}
     >
       {/* The blurred cover is the room's light; on Now Playing it turns slowly while the song plays, and stops with it. */}
-      {drawn && track && <img src={art(track.thumb, 120)} alt="" data-paused={paused || (big && !ns) || !open || !drift || undefined} className={`room absolute inset-0 size-full object-cover blur-3xl saturate-150 transition-opacity duration-300 ${big && !ns ? "opacity-0" : "opacity-45"}`} />}
+      {drawn && track && <div data-paused={paused || (big && !ns) || !open || !drift || undefined} className={`room absolute inset-0 transition-opacity duration-300 ${big && !ns ? "opacity-0" : "opacity-45"}`}><img src={art(track.thumb, 120)} alt="" className="size-full object-cover blur-3xl saturate-150" /></div>}
       {drawn && big && !ns && <Drift moving={open && drift} />}
       <div className={`absolute inset-0 transition-opacity duration-300 ${big ? "bg-linear-to-b from-black/0 to-black/15" : "bg-linear-to-t from-black/45 to-black/5"}`} />
       {/* Everything on the sheet is white: the palette is remapped rather than restyled. */}
@@ -4256,7 +4256,8 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
       if (prev && tailEl) {
         const p = wordProgress(prev.bgWords!, lines, at - 1, now);
         tail.forEach((s) => s.style.setProperty("--p", String(p[+s.dataset.b!])));
-        tailEl.toggleAttribute("data-tail", now < tailEnd);
+        // Closing the tail moves the lines under it, so they spring there rather than jump.
+        if (tailEl.hasAttribute("data-tail") !== now < tailEnd) tailEl.toggleAttribute("data-tail", now < tailEnd), cascade(root, null, at, motion.current, true, still);
       }
       if (gap) breathe(gap, line.time, lines[at + 1].time, now, still);
       frame = audio.paused ? 0 : requestAnimationFrame(paint);
@@ -4360,6 +4361,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
               data-line={i}
               data-state={state}
               data-past={(synced && i < at) || undefined}
+              data-tail={(synced && i === at - 1 && !!l.bgWords?.length && audio.currentTime < Math.max(...l.bgWords.map((w) => w.end ?? w.time + 1))) || undefined} // the last line's backing vocals still running stay open, laid out with the line change so nothing jumps after
               data-dist={synced && d ? Math.min(4, Math.abs(d)) : undefined}
               data-side={l.side}
               dir={isRtl(text) ? "rtl" : undefined}
@@ -6860,7 +6862,7 @@ function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics | null }
     if (track.file) void fromFile(track.file).then((l) => setOwn(l ?? null));
   };
   useEffect(() => look(), [track]);
-  useEffect(() => { let raf = 0; const go = () => (tick((n) => n + 1), (raf = requestAnimationFrame(go))); go(); return () => cancelAnimationFrame(raf); }, []);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 100); return () => clearInterval(t); }, []); // the previews follow the song ten times a second, not every frame
   const pick = (id?: LyricsSource) => pin !== id && pickSource(track, id), now = audio.currentTime;
   const card = (on: boolean) => `press block w-full rounded-xl p-3 text-left transition-[background-color,box-shadow] duration-200 ${on ? "bg-accent/15 ring-1 ring-accent/60" : "bg-ink/[0.04] hover:bg-ink/[0.07]"}`;
   return (

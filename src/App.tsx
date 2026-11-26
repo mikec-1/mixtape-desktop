@@ -248,7 +248,7 @@ function Room({ page }: { page?: View }) {
     setLays((l) => (l.at(-1) === u ? l : [...l, u]));
     return () => clearTimeout(t);
   }, [own, thumb]);
-  return <div aria-hidden className={`ns-room ${hide ? "off" : ""}`}>{lays.map((u) => <div key={u}>{[0, 1, 2].map((i) => <i key={i} style={{ backgroundImage: `url("${u}")` }} />)}</div>)}</div>;
+  return <div aria-hidden className={`ns-room ${hide ? "off" : ""}`}>{lays.map((u) => <div key={u}>{[0, 1, 2].map((i) => <i key={i} style={{ "--img": `url("${u}")` } as CSSProperties} />)}</div>)}</div>;
 }
 
 function useLiquid() {

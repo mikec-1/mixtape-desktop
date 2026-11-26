@@ -1841,8 +1841,9 @@ const GENRE_FUN = ["bubblegum", "tomato", "lilac", "sky", "cobalt", "butter", "l
 // whose bars kick while hovered).
 function Tile({ name, colour, under, thumb, genre, run, className = "aspect-[16/10]" }: { name: string; colour: string; under: string; thumb?: string; genre?: string; run: () => void; className?: string }) {
   const ns = useSettings((s) => s.look) === "nonchalant";
-  // Nonchalant: a genre wears its genre mix's cover (the cloud of bars in its colour, its name in wide type), as in the sketch's Browse All.
-  if (ns && genre) return <button onClick={run} aria-label={name} className={`group press relative overflow-hidden rounded-2xl ${className}`}><NsCover id={`genre-${genre}`} name={name} colour={colour} from={`genre:${genre}`} /></button>;
+  // Nonchalant: a genre wears its genre mix's cover (the cloud of bars in its colour, its name in wide type), as in the sketch's Browse All;
+  // Charts and New Releases are made covers too, their picture as bars.
+  if (ns) return <button onClick={run} aria-label={name} className={`group press relative overflow-hidden ${genre ? "rounded-2xl" : "rounded-xl"} ${className}`}><NsCover id={genre ? `genre-${genre}` : name} name={name} colour={colour} src={!genre && thumb ? art(thumb, 600) : undefined} from={genre && `genre:${genre}`} /></button>;
   return (
     <button onClick={run} style={{ background: `var(--color-${colour})` }} className={`group press relative flex items-start overflow-hidden rounded-2xl p-4 text-left text-xl font-extrabold tracking-[-0.01em] text-on-colour hover:brightness-[1.03] ${className}`}>
       <span className="relative z-10">{name}</span>
@@ -1914,6 +1915,30 @@ export function Browse() {
   return (
     <div className={`animate-enter grid gap-8 px-8 pt-14 pb-8 ${ns ? "ns-page" : ""}`}>
       {ns ? <div className="ns-hero grid"><h1 className="text-display">Browse <em>All</em></h1></div> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Browse</h1>}
+      {/* Nonchalant: the new release is a banner on its own cover's blur, with the cover a mix's size in its first column, and Charts and New Releases are made covers beside it. */}
+      {ns ? (
+        <div className={FOUR_ALL}>
+          {hero ? (
+            <div onContextMenu={(e) => (e.preventDefault(), albumMenu(hero))} className="group relative isolate col-span-2 grid grid-cols-subgrid overflow-hidden rounded-xl bg-disc text-white @min-[1200px]:col-span-3 @max-[760px]:col-span-1">
+              <button onClick={() => open({ name: "collection", id: hero.id })} aria-label={`Open ${hero.title}`} className="hit" />
+              <img src={art(hero.thumb, 200)} alt="" className="pointer-events-none absolute inset-0 -z-10 size-full scale-150 object-cover blur-2xl brightness-[.45] saturate-150" />
+              <img src={art(hero.thumb, 600)} alt="" className="pointer-events-none aspect-square w-full object-cover" />
+              <div className="pointer-events-none col-[2/-1] flex min-w-0 flex-col py-6 pr-6 @max-[760px]:hidden">
+                <span className="font-mono text-[12px] tracking-[0.06em] text-white/70 uppercase">{mine ? "New from an artist you follow" : "New release"}</span>
+                <b className="mt-auto line-clamp-2 max-w-[18ch] text-[clamp(22px,3cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em] break-words [font-stretch:87.5%]">{hero.title}</b>
+                <div className="mt-4 flex items-center gap-4">
+                  <span className="min-w-0 truncate text-[16px] font-semibold text-white/85">{hero.by}</span>
+                  <button onClick={() => void playCollection(hero.id)} aria-label={`Play ${hero.title}`} className="press pointer-events-auto relative ml-auto grid size-12 shrink-0 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/30"><Play size={19} className="ml-0.5 fill-current" /></button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <Skeleton className="col-span-2 rounded-xl @min-[1200px]:col-span-3 @max-[760px]:col-span-1" />
+          )}
+          <Tile name="Charts" colour="cobalt" under="" thumb={thumbs.Charts} run={() => open({ name: "charts" })} className="aspect-square" />
+          <Tile name="New Releases" colour="bubblegum" under="" thumb={thumbs["New Releases"]} run={() => open({ name: "releases" })} className="aspect-square" />
+        </div>
+      ) : (
       <div className="grid h-48 grid-cols-[2fr_1fr_1fr] gap-4">
         {hero ? (
           <div className="relative flex items-center gap-6 overflow-hidden rounded-2xl bg-butter p-6 text-on-colour">
@@ -1934,11 +1959,12 @@ export function Browse() {
         <Tile name="Charts" colour="cobalt" under="lime" thumb={thumbs.Charts} run={() => open({ name: "charts" })} className="" />
         <Tile name="New Releases" colour="bubblegum" under="butter" thumb={thumbs["New Releases"]} run={() => open({ name: "releases" })} className="" />
       </div>
+      )}
       <Trending title="Trending" />
       {albums && (
         <section className="grid gap-3">
           <ShelfTitle title="Albums for You" />
-          <Albums items={albums} grid className={SIX} />
+          <Albums items={albums} grid className={ns ? FOUR : SIX} />
         </section>
       )}
       <Genres title="Genres" />

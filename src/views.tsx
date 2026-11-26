@@ -1059,7 +1059,7 @@ export function Home() {
         )}
         <OnThisDay />
         <Stats />
-        <Genres title="Browse All" />
+        <Genres title="Browse All" grid={ns ? FOUR_ALL : undefined} />{/* Nonchalant: in the mixes' columns */}
       </div>
       {drag && createPortal(<div style={{ left: drag.land?.left ?? drag.x - drag.dx, top: drag.land?.top ?? drag.y - drag.dy, width: drag.w, height: drag.h, background: `var(--color-${colourOf(drag.k)})` }} className={`door-ghost pointer-events-none fixed z-50 grid content-between rounded-2xl p-5 text-on-colour ${drag.land ? "landing" : ""}`}>{face(drag.k)}</div>, document.body)}
       </Foldable.Provider>
@@ -1401,20 +1401,21 @@ function Shelf({ title, count, big, lead, round, children }: { title: string; co
 // Back in Rotation: songs you've played more than once, last played first. From Your Shelves: four saved
 // albums you haven't played in three months, a different four each day.
 function Rotation({ t }: { t: Taste }) {
+  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: From Your Shelves gets its own row, its covers a mix's size (FOUR shows 3, 4 or 5 of them)
   const saved = useLibrary((s) => s.saved), current = useStore((s) => s.queue[s.index]);
   const shelves = useMemo(() => {
     const day = new Date().toDateString(), daily = (id: string) => [...id + day].reduce((n, c) => (n * 31 + c.charCodeAt(0)) | 0, 0);
     const resting = saved.filter((a) => !t.albums.has(a.id));
-    return [...(resting.length >= 4 ? resting : saved)].sort((a, b) => daily(a.id) - daily(b.id)).slice(0, 4);
-  }, [saved, t]);
+    return [...(resting.length >= 4 ? resting : saved)].sort((a, b) => daily(a.id) - daily(b.id)).slice(0, ns ? 5 : 4);
+  }, [saved, t, ns]);
   const songs = t.rotation.map(([x]) => x);
   if (!songs.length && !shelves.length) return null;
   return (
-    <div className={`grid gap-12 @max-4xl:grid-cols-1 ${songs.length && shelves.length ? "grid-cols-[3fr_2fr]" : ""}`}>
+    <div className={`grid gap-12 @max-4xl:grid-cols-1 ${songs.length && shelves.length && !ns ? "grid-cols-[3fr_2fr]" : ""}`}>
       {songs.length > 0 && (
         <section className="grid content-start gap-4">
           <ShelfTitle title="Back in Rotation" run={() => open({ name: "history" })} />
-          <ol className={`-mx-2 grid gap-x-6 gap-y-1 ${shelves.length ? "grid-cols-2 @max-6xl:grid-cols-1" : "grid-cols-[repeat(auto-fill,minmax(300px,1fr))]"}`}>
+          <ol className={`-mx-2 grid gap-x-6 gap-y-1 ${shelves.length && !ns ? "grid-cols-2 @max-6xl:grid-cols-1" : "grid-cols-[repeat(auto-fill,minmax(300px,1fr))]"}`}>
             {t.rotation.map(([x, at], i) => (
               <li key={x.id} {...warmSong(x)} onContextMenu={(e) => (e.preventDefault(), trackMenu(x))} className="group relative flex items-center gap-3.5 rounded-xl px-2 py-2 transition-colors hover:bg-ink/[0.04]">
                 <button onClick={() => play(songs, i)} aria-label={`Play ${x.title}`} className="hit" />
@@ -1432,7 +1433,7 @@ function Rotation({ t }: { t: Taste }) {
       {shelves.length > 0 && (
         <section className="grid content-start gap-4">
           <ShelfTitle title="From Your Shelves" run={() => showLibrary("albums")} />
-          <Albums items={shelves} className="grid grid-cols-2 gap-4 @min-[1400px]:grid-cols-4" />
+          <Albums items={shelves} className={ns ? FOUR : "grid grid-cols-2 gap-4 @min-[1400px]:grid-cols-4"} />
         </section>
       )}
     </div>
@@ -1523,24 +1524,24 @@ function Released({ t }: { t?: Taste }) {
   const shown = list.length ? list : week ?? [], r = useSettings((s) => s.look) === "nonchalant" ? yours?.[0] : undefined;
   if (!shown.length) return null;
   const albums = (className: string) => <Albums items={shown.filter((a) => a.id !== r?.id).slice(0, r ? 14 : 16).map((a) => ({ ...a, year: undefined }))} className={className} />;
-  return <Shelf title={list.length ? "Recently Released" : "New Releases"} count={shown.length}>{(grid) => (r ? <div className={grid}><Newest r={r} />{albums("contents")}</div> : albums(grid))}</Shelf>;
+  return <Shelf title={list.length ? "Recently Released" : "New Releases"} count={shown.length}>{(grid) => <>{r && <Newest r={r} />}{albums(grid)}</>}</Shelf>;
 }
 
-// Nonchalant's New Release From: two covers wide at the head of Recently Released, the record's cover beside a card
-// with its day, name and artist, so it lines up with the covers after it.
+// Nonchalant's New Release From: a banner the width of the row above Recently Released's covers, on the artist's photo,
+// with the record's cover in its first column (a mix's size, in line with the covers under it), then its day, name and artist.
 function Newest({ r }: { r: Release }) {
   return (
-    <div onContextMenu={(e) => (e.preventDefault(), albumMenu(r))} className="group relative col-span-2 grid grid-cols-2 content-start gap-x-5 @max-[760px]:col-span-3 @max-[760px]:grid-cols-[2fr_1fr]">
+    <div onContextMenu={(e) => (e.preventDefault(), albumMenu(r))} className={`group relative isolate mb-4 overflow-hidden rounded-xl bg-disc text-white ${FOUR_ALL}`}>
       <button onClick={() => open({ name: "collection", id: r.id })} aria-label={`Open ${r.title}`} className="hit" />
-      <img src={art(r.thumb, 600)} alt="" className="pointer-events-none aspect-square w-full rounded-xl bg-disc object-cover shadow-[0_10px_30px_-12px_rgb(0_0_0/0.5)]" />
-      <div className="pointer-events-none flex aspect-square flex-col rounded-xl bg-ink/[0.05] p-5 @max-[760px]:aspect-auto">
-        <span className="font-mono text-[12px] tracking-[0.04em] text-muted uppercase">New {r.kind ?? "release"} · {new Date(`${r.out}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
-        <b className="mt-auto line-clamp-3 text-[clamp(20px,2.2cqw,30px)] leading-[1.02] font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{r.title}</b>
-        <div className="mt-3 flex items-center gap-3">
-          <button onClick={() => r.artist && open({ name: "artist", id: r.artist, by: r.by })} className="press pointer-events-auto relative flex min-w-0 items-center gap-2 text-[14px] font-semibold hover:underline">
-            <img src={art(r.face, 96)} alt="" className="size-7 shrink-0 rounded-full bg-disc object-cover" /><span className="truncate">{r.by}</span>
-          </button>
-          <button onClick={() => void playCollection(r.id)} aria-label={`Play ${r.title}`} className="press pointer-events-auto relative ml-auto grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/25"><Play size={18} className="ml-0.5 fill-current" /></button>
+      {r.face && <img src={art(r.face, 1200)} alt="" className="pointer-events-none absolute inset-0 -z-10 size-full object-cover object-[50%_30%] transition-transform duration-500 ease-(--ease-out) group-hover:scale-[1.03]" />}
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-r from-black/90 via-black/60 to-black/15" />
+      <img src={art(r.thumb, 600)} alt="" className="pointer-events-none aspect-square w-full object-cover" />
+      <div className="pointer-events-none col-span-3 flex min-w-0 flex-col py-6 pr-6 @min-[1200px]:col-span-4 @max-[760px]:col-span-2">
+        <span className="font-mono text-[12px] tracking-[0.06em] text-white/70 uppercase">New {r.kind ?? "release"} · {new Date(`${r.out}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+        <b className="mt-auto line-clamp-2 max-w-[18ch] text-[clamp(28px,3.6cqw,52px)] leading-[0.95] font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">{r.title}</b>
+        <div className="mt-4 flex items-center gap-4">
+          <button onClick={() => r.artist && open({ name: "artist", id: r.artist, by: r.by })} className="press pointer-events-auto relative min-w-0 truncate text-[16px] font-semibold text-white/85 hover:text-white hover:underline">{r.by}</button>
+          <button onClick={() => void playCollection(r.id)} aria-label={`Play ${r.title}`} className="press pointer-events-auto relative ml-auto grid size-12 shrink-0 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/30"><Play size={19} className="ml-0.5 fill-current" /></button>
         </div>
       </div>
     </div>
@@ -1885,11 +1886,11 @@ function Trending({ title }: { title: string }) {
   );
 }
 // The genres as tiles, each searching for its hits: Browse's Genres, Home's Browse All.
-function Genres({ title }: { title: string }) {
+function Genres({ title, grid = "grid grid-cols-4 gap-4 @max-3xl:grid-cols-2" }: { title: string; grid?: string }) {
   return (
     <section className="grid gap-3">
       <ShelfTitle title={title} />
-      <div className="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2">
+      <div className={grid}>
         {genres.map(([g], i) => (
           <Tile key={g} name={g} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
         ))}

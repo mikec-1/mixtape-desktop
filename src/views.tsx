@@ -7916,7 +7916,7 @@ function TrackHeader({ grid, num, flex, played, order = "custom", onOrder }: { g
     );
   };
   return (
-    <div ref={row} style={grid} className="mb-2 grid h-9 items-center gap-4 px-3 text-xs font-semibold text-muted select-none">
+    <div ref={row} style={grid} className="track-head mb-2 grid h-9 items-center gap-4 px-3 text-xs font-semibold text-muted select-none">
       {num && head("custom", "#", "justify-end")}
       {flex.map((c, k) => (
         <div key={c} className="relative min-w-0">

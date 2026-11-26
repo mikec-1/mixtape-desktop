@@ -681,6 +681,10 @@ input {
     outline: none;
   }
 }
+/* Clickable things show the pointing hand; in the base layer so a cursor-* utility still wins. */
+@layer base {
+  :is(button, a[href], summary, select, label:has(input), [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="option"], [role="switch"]):not(:disabled, [aria-disabled="true"]) { cursor: pointer; }
+}
 /* In the base layer, so a [scrollbar-width:none] utility (the lyrics, the rows) can still hide one. */
 @layer base {
   * {
@@ -1102,12 +1106,13 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark(), so light mode brightens it here */
 @media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .ns-room { --room: 1.1; } }
 .ns-room::after { content: ""; position: absolute; inset: 0; opacity: 0.07; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.ns-room > div { position: absolute; inset: -20%; filter: blur(90px) saturate(1.6) brightness(var(--room, 0.5)); transition: opacity 1.4s; @starting-style { opacity: 0; } }
-.ns-room i { position: absolute; left: 2%; top: 4%; width: 62%; aspect-ratio: 1; border-radius: 50%; background-size: cover; background-position: center; will-change: transform; animation: ns-drift 34s ease-in-out infinite alternate; }
+.ns-room > div { position: absolute; inset: -20%; transition: opacity 1.4s; @starting-style { opacity: 0; } }
+.ns-room i { position: absolute; left: 2%; top: 4%; width: 62%; aspect-ratio: 1; border-radius: 50%; background-size: cover; background-position: center; filter: blur(90px) saturate(1.6) brightness(var(--room, 0.5)); will-change: transform; animation: ns-drift 34s ease-in-out infinite alternate; }
 .ns-room i:nth-child(2) { left: auto; right: 0; top: 16%; width: 54%; animation-duration: 41s; animation-delay: -12s; animation-direction: alternate-reverse; }
 .ns-room i:nth-child(3) { left: 30%; top: 38%; width: 46%; animation-duration: 27s; animation-delay: -20s; opacity: 0.8; }
 @keyframes ns-drift { from { transform: translate(-6%, -4%) rotate(0) scale(1); } 50% { transform: translate(8%, 6%) rotate(140deg) scale(1.18); } to { transform: translate(-2%, 10%) rotate(260deg) scale(0.92); } }
 :root[data-motion="reduce"] .ns-room i { animation: none; }
+html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: paused; }
 [data-look="nonchalant"] .home-glow { display: none; } /* the room is Home's wash */
 /* The mark is the fold button: hovered or focused, it blurs into the panel icon; pressed, it gives a little */
 .ns-swap { position: relative; width: 34px; height: 34px; margin: -6px; flex: none; display: grid; place-items: center; border-radius: 8px; transition: background 0.15s, transform 0.16s ease-out !important; }
@@ -1141,7 +1146,7 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 .ns-lib { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 2px; align-content: start; padding-bottom: 12px; scrollbar-width: none; }
 .ns-lib > button { height: 52px; display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-auto-flow: column; align-items: center; gap: 12px; padding: 0 4px 0 6px; border-radius: 8px; transition: background 0.15s; }
 .ns-lib > button:hover { background: var(--ns-raise); }
-.ns-lib > button.on { background: color-mix(in oklab, var(--ns-a) 10%, transparent); }
+.ns-lib > button.on { background: color-mix(in oklab, var(--ns-a) 14%, transparent); & b { color: var(--ns-a); } }
 .ns-cv { display: block; width: 40px; height: 40px; overflow: hidden; border-radius: 5px; }
 .ns-lib b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.3s; }
 .ns-tx span { display: block; font-size: 12.5px; color: var(--ns-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1173,9 +1178,9 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 .ns-saved header p { font-size: 12.5px; color: var(--ns-dim); }
 .ns-saved input[aria-label="Find a playlist"] { height: 40px; border-radius: 8px; background: var(--ns-raise); box-shadow: inset 0 0 0 1px var(--ns-ring); font-weight: 600; &:focus { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ns-a) 55%, transparent); } }
 .ns-saved .hd { padding: 18px 10px 8px; font: 500 11px/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
-.ns-saved li > :is(button, form) { gap: 12px; padding: 6px 4px 6px 6px; border-radius: 8px; transition: background 0.15s; }
+.ns-saved li > :is(button, form) { gap: 12px; padding: 5px 8px 5px 5px; border-radius: 10px; transition: background 0.15s; }
 .ns-saved li > button:enabled:hover { background: var(--ns-raise); }
-.ns-saved li > button[aria-pressed="true"] { background: color-mix(in oklab, var(--ns-a) 10%, transparent); & .text-sm { color: var(--ns-a); } }
+.ns-saved li > button[aria-pressed="true"] .text-sm { color: var(--ns-a); }
 .ns-saved li .size-10 { border-radius: 5px; }
 .ns-saved li .text-sm { font-size: 14px; }
 .ns-saved li .text-xs { font-size: 12.5px; color: var(--ns-dim); }
@@ -1189,7 +1194,9 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 [data-look="nonchalant"] .ns-num ~ .ns-spark { display: none; }
 /* The queue (views.tsx QueuePanel) in the sidebar's language: display type, mono section labels and count, the library's rows
    (40px covers, the playing one tinted), and narrower: it stays within a quarter of the window, whatever width was kept. */
-.ns-queue { max-width: clamp(280px, 26vw, 380px); font-family: var(--font-display); font-stretch: 125%; }
+.ns-queue { max-width: clamp(280px, 26vw, 380px); font-family: var(--font-display); font-stretch: 125%; animation: ns-queue 0.24s var(--ease-out); }
+@keyframes ns-queue { from { opacity: 0; translate: 16px 0; } }
+:root[data-motion="reduce"] .ns-queue { animation: none; }
 .ns-queue h2 { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
 .ns-queue h2 > span { position: relative; top: -1px; margin-left: 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 70%, transparent); }
 .ns-queue h2 ~ button { color: var(--ns-dim); background: none !important; transition: color 0.15s; }
@@ -1445,6 +1452,9 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 [data-look="nonchalant"] .rec-side .sys { font-family: var(--font-display); }
 [data-look="nonchalant"] .rec-who, [data-look="nonchalant"] .rec-who button { color: var(--ns-a); font-size: 15px; font-weight: 600; }
 [data-look="nonchalant"] .rec-side .sys > p:last-child { font: 500 12px/1.4 var(--font-mono); font-stretch: 100%; letter-spacing: 0.02em; color: var(--ns-dim); }
+[data-look="nonchalant"] .track-head { font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
+[data-look="nonchalant"] .rec-side .sys > p:last-child { text-transform: uppercase; font-size: 11px; letter-spacing: 0.04em; }
+[data-look="nonchalant"] .rec-who .text-brand-ink { color: inherit; }
 [data-look="nonchalant"] .rec-play { background: var(--ns-a); color: #0d0d0f; box-shadow: none; }
 [data-look="nonchalant"] .ns-liked { background: linear-gradient(135deg, color-mix(in oklab, var(--ns-a) 62%, #1a1a1d), color-mix(in oklab, var(--ns-a) 14%, #0e0e10)); }
 @container (min-width: 761px) {

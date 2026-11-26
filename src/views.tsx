@@ -1041,7 +1041,7 @@ export function Home() {
         {t && <Radios t={t} />}
         {t && <Recommended t={t} />}
         {t && <Rotation t={t} />}
-        <div className="grid grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-8 empty:hidden @max-4xl:grid-cols-1 [&>:only-child]:col-span-full">
+        <div className={`grid gap-8 empty:hidden ${ns ? "" : "grid-cols-[minmax(0,400px)_minmax(0,1fr)] @max-4xl:grid-cols-1 [&>:only-child]:col-span-full"}`}>{/* Nonchalant stacks them, so Recently Released gets the mixes' cover size */}
           <NewRelease t={t} />
           <div className="@container empty:hidden"><Released t={t} /></div>
         </div>
@@ -1385,13 +1385,13 @@ export function MixPage({ id }: { id: string }) {
 
 // A shelf that fills one row and shows the rest in place with its heading's ›, only where there's more than a row.
 // big: FOUR's bigger cards; lead: a display heading too.
-function Shelf({ title, count, big, lead, children }: { title: string; count: number; big?: boolean; lead?: boolean; children: (grid: string) => ReactNode }) {
+function Shelf({ title, count, big, lead, round, children }: { title: string; count: number; big?: boolean; lead?: boolean; round?: boolean; children: (grid: string) => ReactNode }) {
   const [asked, setMore] = useState(false), home = useContext(Foldable), more = home || asked, [narrow, mid, wide] = big ? [3, 4, 5] : [4, 6, 8]; // Home's shelves show everything
-  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: every cover on Home is a mix's size
+  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: every cover on Home is a mix's size, artists (round) stay smaller
   return (
     <section className={`grid ${lead ? "gap-5" : big ? "gap-4" : "gap-3"}`}>
       <ShelfTitle title={title} count={count} big={lead} {...(count > narrow && !home && { run: () => setMore(!more), open: more, more: `${count <= mid ? "@min-[760px]:@max-[1200px]:hidden" : ""} ${count <= wide ? "@min-[1200px]:hidden" : ""}` })} />
-      {children(more ? (big || (home && ns) ? FOUR_ALL : ALL) : big ? FOUR : SIX)}
+      {children(more ? (big || (home && ns && !round) ? FOUR_ALL : ALL) : big ? FOUR : SIX)}
     </section>
   );
 }
@@ -1528,7 +1528,7 @@ function Fans({ name, id }: { name: string; id?: string }) {
   const online = useOnline();
   const fans = useAsync(() => (online ? (id?.startsWith("UC") ? Promise.resolve(id) : artistByName(name)).then((x) => (x ? loadArtist(x, name).page.then((a) => a.fans) : [])) : undefined), [name, id, online]).data;
   if (!fans?.length) return null;
-  return <Shelf title={`Because You Listened to ${name}`} count={fans.length}>{(grid) => <ArtistCards items={fans.slice(0, 16)} className={grid} />}</Shelf>;
+  return <Shelf title={`Because You Listened to ${name}`} count={fans.length} round>{(grid) => <ArtistCards items={fans.slice(0, 16)} className={grid} />}</Shelf>;
 }
 
 // Old Mixtape's Recommended Songs: your two top artists' radio, minus what you've played, twelve at a time.
@@ -1687,7 +1687,7 @@ export function MixtapePage() {
 function PopularArtists() {
   const list = useCharts()?.find((s) => s.title === "Top Artists")?.artists;
   if (!list?.length) return null;
-  return <Shelf title="Popular Artists" count={list.length}>{(grid) => <ArtistCards items={list.slice(0, 16)} className={grid} />}</Shelf>;
+  return <Shelf title="Popular Artists" count={list.length} round>{(grid) => <ArtistCards items={list.slice(0, 16)} className={grid} />}</Shelf>;
 }
 
 // YouTube Music's own playlist shelves (Today's biggest hits, Throwback, the season's), up to three, from its start page.

@@ -1415,8 +1415,8 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 [data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Genius"]) svg { color: var(--ns-a); }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-label="Lyrics Timing"] { font-family: var(--font-mono); font-stretch: 100%; font-size: 13.5px; font-weight: 500; }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > span { background: rgb(255 255 255 / 0.12); }
-/* Close: a small square, smoked and outlined like the tools beside it, so both stand clear of the lyrics scrolling under them. */
-[data-look="nonchalant"] [data-sheet] button[aria-label="Close"] { width: 32px; height: 32px; border-radius: 8px; background: rgb(0 0 0 / 0.36); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 4px 16px -4px rgb(0 0 0 / 0.35); backdrop-filter: blur(24px) saturate(1.5); color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }
+/* Close: a square as tall as the tools pill (36px), smoked and outlined the same, so both stand clear of the lyrics scrolling under them. */
+[data-look="nonchalant"] [data-sheet] button[aria-label="Close"] { width: 36px; height: 36px; border-radius: 8px; background: rgb(0 0 0 / 0.36); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 4px 16px -4px rgb(0 0 0 / 0.35); backdrop-filter: blur(24px) saturate(1.5); color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }
 [data-look="nonchalant"] [data-sheet] button[aria-label="Close"]:hover { color: white; background: rgb(0 0 0 / 0.5); }
 /* Up Next as the queue speaks it: mono section labels, Clear as a bare word, rows with a soft raise (14px row, 8px inset, 6px cover),
    the length in mono, and the next song and Autoplay as flat cards a shade over the room, the next still tinted with its cover. */

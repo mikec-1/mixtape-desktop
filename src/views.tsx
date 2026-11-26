@@ -1052,7 +1052,7 @@ export function Home() {
         {added.length > 0 && (
           <section className="grid gap-3">
             <ShelfTitle title="Recently Added" run={() => open({ name: "added" })} />
-            <LibraryItems items={[...items.filter((i) => i.kind === "liked"), ...added].slice(0, 8)} view="grid" grid={SIX} />
+            <LibraryItems items={[...items.filter((i) => i.kind === "liked"), ...added].slice(0, 8)} view="grid" grid={ns ? FOUR_ALL : SIX} />
           </section>
         )}
         <OnThisDay />
@@ -1387,10 +1387,11 @@ export function MixPage({ id }: { id: string }) {
 // big: FOUR's bigger cards; lead: a display heading too.
 function Shelf({ title, count, big, lead, children }: { title: string; count: number; big?: boolean; lead?: boolean; children: (grid: string) => ReactNode }) {
   const [asked, setMore] = useState(false), home = useContext(Foldable), more = home || asked, [narrow, mid, wide] = big ? [3, 4, 5] : [4, 6, 8]; // Home's shelves show everything
+  const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: every cover on Home is a mix's size
   return (
     <section className={`grid ${lead ? "gap-5" : big ? "gap-4" : "gap-3"}`}>
       <ShelfTitle title={title} count={count} big={lead} {...(count > narrow && !home && { run: () => setMore(!more), open: more, more: `${count <= mid ? "@min-[760px]:@max-[1200px]:hidden" : ""} ${count <= wide ? "@min-[1200px]:hidden" : ""}` })} />
-      {children(more ? (big ? FOUR_ALL : ALL) : big ? FOUR : SIX)}
+      {children(more ? (big || (home && ns) ? FOUR_ALL : ALL) : big ? FOUR : SIX)}
     </section>
   );
 }

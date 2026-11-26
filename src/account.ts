@@ -10,6 +10,8 @@ import { useVersions } from "./deezer";
 import { useWeekly } from "./weekly";
 import { useGenres } from "./genres";
 import { fromCode, toCode } from "./short";
+import { useYtMusic, useYtPrefs, ytPrefsAtFirst } from "./yt";
+import { useSource } from "./lyrics";
 
 // Accounts: the desktop app needs one; the web works without. Signed in, your library syncs between your
 // devices through Supabase (supabase/migrations: one table of items and a sync function; docs/accounts.md
@@ -216,16 +218,17 @@ export async function unsynced() {
 // everywhere: every device and browser signed in to this account is signed out too, at its next refresh.
 export async function signOut(everywhere = false) {
   const id = useAccount.getState().user?.id;
-  if (id && localStorage.libraryOwner === id) await park(id);
+  if (id && localStorage.libraryOwner === id) await park(id); // before the server's sign-out, in case it fails halfway
   await (await auth()).signOut({ scope: everywhere ? "global" : "local" });
-  signedOut(), await unpark("guest");
+  await signedOut();
   notify({ text: everywhere ? "Signed Out Everywhere" : "Signed Out", detail: "Your library is safe in your account and on this computer" });
 }
 export async function deleteAccount() {
   const id = useAccount.getState().user?.id;
   await rpc("delete_me", {}, await token());
+  localStorage.removeItem("libraryOwner"); // nothing of it is put away
   await (await auth()).signOut({ scope: "local" }).catch(() => {});
-  signedOut(), wipe(), void idbDelete(`library:${id}`);
+  await signedOut(), wipe(), void idbDelete(`library:${id}`);
   notify({ text: "Account Deleted", detail: `Nothing of it is left on ${here}` });
 }
 
@@ -299,14 +302,15 @@ function wipe() {
   dropSpotify(), useRecents.setState({}, true), useRecentSearches.setState({ items: [] }), clearHistory(true);
   resetPlayer(), useSettings.setState({ ...useSettings.getInitialState(), lyricsWords: canAlign });
   useLocal.setState({ folders: [], files: {}, edits: {}, skip: [] }), removeAllDownloads();
-  for (const k of ["libraryOwner", "onboarded", "upNext"]) localStorage.removeItem(k);
+  useYtMusic.setState({ cookie: undefined, auth: undefined }), useYtPrefs.setState(ytPrefsAtFirst), useSource.setState({ songs: {} }); // YouTube Music is the account's, like Spotify
+  for (const k of ["libraryOwner", "onboarded", "upNext", "ytSeen"]) localStorage.removeItem(k);
 }
 // One saved library per account. What's on screen is the signed-in account's; every other one waits in
 // IndexedDB (library:<id>, or library:guest signed out) with its plays, settings, Spotify and place in the
 // sync, so switching back is instant, works offline and nothing comes down again. Downloads stay with
 // whoever is signed in: switching removes them, as before.
 // ponytail: each switch writes the whole library and history once; fine for tens of thousands of songs.
-const KEPT = { library: useLibrary, imports: useImports, mine: useMine, timing: useTiming, versions: useVersions, recents: useRecents, searches: useRecentSearches, local: useLocal, settings: useSettings, weekly: useWeekly, genres: useGenres } as unknown as Record<string, { getState: () => object; setState: (s: object) => void }>;
+const KEPT = { library: useLibrary, imports: useImports, mine: useMine, timing: useTiming, versions: useVersions, recents: useRecents, searches: useRecentSearches, local: useLocal, settings: useSettings, weekly: useWeekly, genres: useGenres, ytMusic: useYtMusic, ytPrefs: useYtPrefs, lyricSources: useSource } as unknown as Record<string, { getState: () => object; setState: (s: object) => void }>;
 let switching = false; // no syncing while one library is swapped for another
 async function park(owner: string) {
   const all: Play[] = [], sync = meta?.user === owner ? meta : await idbGet<Meta>("sync");
@@ -324,7 +328,19 @@ async function unpark(owner: string) {
   meta = undefined;
   await idbPut("sync", p.sync);
 }
-function signedOut() {
+// However it happens (Sign Out, expired, signed out everywhere from another device), the account's library is
+// put away and the signed-out one comes back: nothing of it stays on screen for whoever's next.
+// Sign Out and its SIGNED_OUT event both land here: the second waits for the first.
+let leaving: Promise<void> | undefined;
+const signedOut = () => (leaving ??= leave().finally(() => (leaving = undefined)));
+async function leave() {
+  const owner = localStorage.libraryOwner;
+  localStorage.removeItem("libraryOwner");
+  useAccount.setState({ user: undefined });
+  if (owner) {
+    switching = true;
+    try { await park(owner), await unpark("guest"); } finally { switching = false; }
+  }
   dropSpotify(); // Spotify belongs to the account, not this computer
   meta = undefined;
   seen.clear();
@@ -567,7 +583,8 @@ export const syncSoon = (ms = 2000) => (clearTimeout(soon), (soon = window.setTi
 export function syncNow(): Promise<void> {
   if (running) return (again = true), running;
   const { user } = useAccount.getState();
-  if (!user || !navigator.onLine || switching) return Promise.resolve();
+  // Only into the account whose library is on screen: never one still being swapped in, or the last one's would go up as its.
+  if (!user || !navigator.onLine || switching || localStorage.libraryOwner !== user.id) return Promise.resolve();
   running = (async () => {
     useAccount.setState({ state: "syncing" });
     try {
@@ -583,7 +600,7 @@ export function syncNow(): Promise<void> {
       }
     } catch (e) {
       // Deleted from another device: signed out here too, and cleared.
-      if ((e as { code?: string }).code === "SV001") void (await auth()).signOut({ scope: "local" }), signedOut(), wipe(), void idbDelete(`library:${user.id}`), notify({ text: "Your Account Was Deleted" });
+      if ((e as { code?: string }).code === "SV001") localStorage.removeItem("libraryOwner"), void (await auth()).signOut({ scope: "local" }), await signedOut(), wipe(), void idbDelete(`library:${user.id}`), notify({ text: "Your Account Was Deleted" });
       // Lots went missing here without you removing them: forget they were here and read everything again,
       // which puts them back.
       else if ((e as { code?: string }).code === "SV002" && meta) {

@@ -304,7 +304,7 @@ export const home = () =>
     (e) => ((homeFeed = undefined), Promise.reject(e)),
   ));
 // Last launch's Home: drawn instantly, and all there is when offline.
-export const lastHome: Shelf[] | undefined = JSON.parse(localStorage.home ?? "null") ?? undefined;
+export let lastHome: Shelf[] | undefined = JSON.parse(localStorage.home ?? "null") ?? undefined;
 
 async function loadHome(): Promise<Shelf[]> {
   const music = (await yt).music;
@@ -930,6 +930,8 @@ export const useYtMusic = create<{ cookie?: string; auth?: Auth }>(() => ({ cook
 let mine: Promise<Innertube> | undefined;
 useYtMusic.subscribe((s, was) => {
   if (s.cookie !== was.cookie || s.auth?.refresh !== was.auth?.refresh) mine = undefined; // a fresh token is the same account
+  // Another YouTube account (or none): its Home, made for it, isn't shown to the next.
+  if (s.cookie !== was.cookie || !s.auth !== !was.auth) (homeFeed = lastHome = undefined), delete localStorage.home;
   s.cookie ? (localStorage.ytCookie = s.cookie) : delete localStorage.ytCookie;
   s.auth ? (localStorage.ytAuth = JSON.stringify(s.auth)) : delete localStorage.ytAuth;
 });
@@ -994,7 +996,8 @@ export async function ytWho(): Promise<YtWho | undefined> {
 // Linked Accounts' YouTube Music switches, each doing something only while you're connected (ask: only while you aren't).
 // Kept here rather than in Settings, since store.ts reads this file.
 export type YtPrefs = { play: boolean; ask: boolean; sync: boolean; plays: boolean; likes: boolean; personal: boolean; separate: boolean };
-export const useYtPrefs = create<YtPrefs>(() => ({ play: true, ask: true, sync: true, plays: true, likes: true, personal: true, separate: false, ...JSON.parse(localStorage.ytPrefs ?? "{}") }));
+export const ytPrefsAtFirst: YtPrefs = { play: true, ask: true, sync: true, plays: true, likes: true, personal: true, separate: false };
+export const useYtPrefs = create<YtPrefs>(() => ({ ...ytPrefsAtFirst, ...JSON.parse(localStorage.ytPrefs ?? "{}") }));
 useYtPrefs.subscribe((s, was) => { localStorage.ytPrefs = JSON.stringify(s); if (s.personal !== was.personal) homeFeed = undefined; }); // Home asks again next time
 export const ytOn = (k: Exclude<keyof YtPrefs, "ask">) => !!useYtMusic.getState().auth && useYtPrefs.getState()[k];
 // A song played through your own account: YouTube's TV app, the only one that takes its sign-in, plays what it holds

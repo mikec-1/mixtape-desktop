@@ -1205,6 +1205,9 @@ export function easeAccent(el: HTMLElement, c: string) {
   if (from) el.animate([0, 25, 50, 75, 100].map((p) => ({ "--accent-raw": `color-mix(in oklab, ${c} ${p}%, ${from})` })), { id: "tint", duration: 600, easing: "ease" });
 }
 
+// Nonchalant: a page's own room (App.tsx Room), by page id: a mix's or radio's cover as a still picture (views.tsx MixPage, RadioCover).
+export const useRooms = create<Record<string, string>>(() => ({}));
+
 export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]; // old Mixtape's 10 bands
 
 // Small and read synchronously at startup, so the theme is right on the first frame: localStorage.

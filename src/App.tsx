@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
-import { ROOTS, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
+import { ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
@@ -173,7 +173,7 @@ export default function App() {
         {look === "nonchalant" ? <NSidebar root={root} inert={covered} /> : <Sidebar root={root} inert={covered} />}
         <main inert={covered} data-liquid="3" className="relative min-h-0 flex-1 overflow-hidden rounded-(--frame) bg-paper">
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
-          {look === "nonchalant" && <Room hide={"id" in (stack.at(-1) ?? {})} />}
+          {look === "nonchalant" && <Room page={stack.at(-1)} />}
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position.
               They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
           <div data-pages className="absolute inset-0 [container-type:size]">
@@ -231,15 +231,17 @@ export default function App() {
 let wasLiquid = false;
 const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent);
 // Nonchalant's room: the playing song's cover blown up and blurred into light, three copies drifting at different speeds
-// so it never repeats (index.css .ns-room). A new song fades in over the last. Pages with their own glow or banner hide it.
-function Room({ hide }: { hide: boolean }) {
+// so it never repeats (index.css .ns-room). A new song fades in over the last. A mix or radio's page shows its own cover
+// there instead (store.ts useRooms); other pages with their own glow or banner hide it.
+function Room({ page }: { page?: View }) {
+  const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" ? s[page.id] : undefined)), hide = !!page && "id" in page && !own;
   const thumb = useStore((s) => s.queue[s.index]?.thumb), [lays, setLays] = useState<string[]>([]);
   useEffect(() => {
-    if (!thumb) return;
-    const u = art(thumb, 300)!, t = setTimeout(() => setLays((l) => l.slice(-1)), 1500);
+    if (!own && !thumb) return;
+    const u = own ?? art(thumb, 300)!, t = setTimeout(() => setLays((l) => l.slice(-1)), 1500);
     setLays((l) => (l.at(-1) === u ? l : [...l, u]));
     return () => clearTimeout(t);
-  }, [thumb]);
+  }, [own, thumb]);
   return <div aria-hidden className={`ns-room ${hide ? "off" : ""}`}>{lays.map((u) => <div key={u}>{[0, 1, 2].map((i) => <i key={i} style={{ backgroundImage: `url("${u}")` }} />)}</div>)}</div>;
 }
 

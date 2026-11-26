@@ -82,8 +82,8 @@ const still = (src: string | undefined, name: string, col: string, at = 0.5) => 
   return stills.get(key)!;
 };
 
-// A made cover as a still picture, the same one its cover shows: a mix page's glow is made from it (views.tsx MixPage).
-export const stillOf = (src: string | undefined, name: string, colour: string) => still(src, name, hexOf(colour));
+// A made cover as a still picture, the same one its cover shows: a mix or radio page's room is made from it (views.tsx MixPage, RadioCover).
+export const stillOf = (src: string | undefined, name: string, colour: string, at?: number) => still(src, name, hexOf(colour), at);
 
 // The ones moving now share one frame loop, at 30 frames a second: the wave is slow, and it leaves the app the other half.
 // Each eases in and out over a third of a second (a), so the bars never jump when a hover starts or ends.

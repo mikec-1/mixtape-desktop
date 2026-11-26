@@ -19,6 +19,7 @@ import {
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type SortKey, type TrackSort, type View,
   hueOf,
   easeAccent,
+  useRooms,
   begin, dropImports, undoRun, useImports, setTwin, locate,
 } from "./store";
 import { asText, BORROWED, useGenius, type Note, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
@@ -616,7 +617,7 @@ function usePageHue(src?: string, colour?: string) {
   return setEl;
 }
 
-function Record({ cover, glow, room, hue, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; room?: string; hue?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
+function Record({ cover, glow, hue, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; hue?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
   const guest = useAccount((s) => canSignIn && !inApp && !s.user);
   const head = useRef<HTMLDivElement>(null);
   const width = useSettings((s) => s.coverWidth);
@@ -629,7 +630,7 @@ function Record({ cover, glow, room, hue, name, title, who, about, meta, tracks,
   return (
     <div ref={hued} className="rec animate-enter" onPointerMove={wake} onPointerLeave={(e) => (clearTimeout(idle.current), delete e.currentTarget.dataset.awake)} style={width ? ({ "--kw": `${width}px` } as CSSProperties) : undefined}>
       <GlassBar watch={head} name={name} tracks={tracks} from={from} />
-      {(glow || room) && <div className="rec-glow"><img src={room ?? art(glow!, 120)} alt="" /></div>}
+      {glow && <div className="rec-glow"><img src={art(glow, 120)} alt="" /></div>}
       <div className="rec-grid">
         <div className="rec-col">
         <aside className="rec-side">
@@ -1363,16 +1364,15 @@ export function MixPage({ id }: { id: string }) {
   const plain = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a mix's page is a playlist's, with who's in it under the name
   const hidden = useSettings((s) => s.homeHidden), no = m && [made!.mixes.filter((x) => !hidden?.includes(mixFrom(x.id))), made!.smart, made!.genres].find((l) => l.includes(m))?.indexOf(m); // its number on Home
   useFollow(m, tracks, useMade(from));
-  // Nonchalant: the glow behind the page is the mix's own cover, blown up and blurred, as an album's is its artwork.
-  const top = m && WEEKLY.test(m.id) ? tracks.find((x) => x.thumb)?.thumb : undefined, [room, setRoom] = useState<string>();
-  useEffect(() => { let gone = false; if (plain && m) void stillOf(top && art(top, 600), m.id, m.colour).then((u) => !gone && setRoom(u)); return () => void (gone = true); }, [plain, m?.id, m?.colour, top]);
+  // Nonchalant: the room behind the page (App.tsx Room) is the mix's own cover, blown up and blurred, as the sketch has it.
+  const top = m && WEEKLY.test(m.id) ? tracks.find((x) => x.thumb)?.thumb : undefined;
+  useEffect(() => void (plain && m && stillOf(top && art(top, 600), m.id, m.colour).then((u) => useRooms.setState({ [id]: u }))), [plain, id, m?.id, m?.colour, top]);
   if (!made) return null;
   if (!m) return <Lost title="Nothing here yet" text="This mix is empty for now. Play a few more songs and it comes back." action={findSongs} />;
   const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))], kind = made.genres.includes(m) ? "Genre Mix" : id.startsWith("daily-") ? "Daily Mix" : "Mix";
   return (
     <Record
       cover={<MixCover m={m} tracks={tracks} no={no} />}
-      room={plain ? room : undefined}
       hue={`var(--color-${m.colour})`}
       name={m.name}
       title={<h1 className="rec-title"><Label title={m.name} /></h1>}
@@ -1615,10 +1615,12 @@ function tuneIn(name: string, tracks: Track[], by?: { name: string; id?: string 
 
 // A radio's cover, as the Design Language's: an artist's is their photo, placed on them, with "<name> Radio" over a dark
 // fade at the bottom (on Home its name stops short of the corner Play comes up in); one with no photo (trending, a genre, an artist without one) is a made cover in its colour. Bare (its own page, its name under it): the cover alone.
-function RadioCover({ r: { name, colour, tracks, by }, bare, no }: { r: RadioInfo; bare?: boolean; no?: number }) {
+function RadioCover({ r: { name, colour, tracks, by }, bare, no, room }: { r: RadioInfo; bare?: boolean; no?: number; room?: string }) {
   const photo = useAsync(() => (by ? (by.id?.startsWith("UC") ? Promise.resolve(by.id) : artistByName(by.name)).then((id) => (id ? loadArtist(id, by.name).page.then((p) => p.banner) : undefined)) : undefined), [by?.name]).data;
   const x = useAsync(() => (photo ? subjectX(photo) : undefined), [photo]).data;
   const ns = useSettings((s) => s.look) === "nonchalant", num = no !== undefined && <span className="ns-num">{String(no + 1).padStart(2, "0")}</span>; // Nonchalant: its place on Home's shelf, like the mixes
+  // On the radio's own page, its cover is the room behind it (App.tsx Room), as a mix's is.
+  useEffect(() => void (ns && room && !(photo && x === undefined) && stillOf(photo && art(photo, 600), `radio-${name}`, colour, x).then((u) => useRooms.setState({ [room]: u }))), [ns, room, photo, x, name, colour]);
   if (photo && ns) return <NsCover id={`radio-${name}`} name={bare ? "" : name} colour={colour} src={art(photo, 600)} at={x ?? 0.5} from={`radio:${name.replace(/ Radio$/, "")}`} num={num} />; // Nonchalant: the photo as bars, like the sketch's Daily Mixes
   return photo ? (
     <div className="@container relative size-full bg-disc text-left text-white">
@@ -1669,7 +1671,7 @@ export function RadioPage({ id }: { id: string }) {
   const who = [...new Map(r.tracks.flatMap((x) => x.artists.slice(0, 1)).map((a) => [a.name, a])).values()].slice(0, 3);
   return (
     <Record
-      cover={<RadioCover r={r} bare />}
+      cover={<RadioCover r={r} bare room={id} />}
       name={r.name}
       title={<h1 className="rec-title"><Label title={r.name} /></h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Songs like {who.length ? <span className="font-semibold text-ink/90 [&_[role=link]]:underline [&_[role=link]]:decoration-ink/30 [&_[role=link]]:underline-offset-2 [&_[role=link]:hover]:decoration-current"><Artists list={who} /></span> : "these"}. It keeps going, and it's new every time you start it.</p>}

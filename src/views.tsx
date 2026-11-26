@@ -1370,16 +1370,16 @@ export function MixPage({ id }: { id: string }) {
   useEffect(() => void (plain && m && stillOf(top && art(top, 600), m.id, m.colour).then((u) => useRooms.setState({ [id]: u }))), [plain, id, m?.id, m?.colour, top]);
   if (!made) return null;
   if (!m) return <Lost title="Nothing here yet" text="This mix is empty for now. Play a few more songs and it comes back." action={findSongs} />;
-  const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))], kind = made.genres.includes(m) ? "Genre Mix" : id.startsWith("daily-") ? "Daily Mix" : "Mix";
+  const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))];
   return (
     <Record
       cover={<MixCover m={m} tracks={tracks} no={no} />}
       hue={`var(--color-${m.colour})`}
       name={m.name}
       title={<h1 className="rec-title"><Label title={m.name} /></h1>}
-      about={!plain && <p className="text-[13px] leading-[1.45] text-pretty text-muted">{m.about}</p>}
-      who={plain ? who.length > 0 && <span className="text-balance text-brand-ink">{who.slice(0, 3).join(", ")}{who.length > 3 && " and more"}</span> : <ByMixtape />}
-      meta={plain ? <>{kind} · <MadeFor tracks={tracks} /></> : <MadeFor tracks={tracks} />}
+      about={plain ? who.length > 0 && <p className="text-balance text-brand-ink">{who.slice(0, 3).join(", ")}{who.length > 3 && " and more"}</p> : <p className="text-[13px] leading-[1.45] text-pretty text-muted">{m.about}</p>}
+      who={<ByMixtape />}
+      meta={<MadeFor tracks={tracks} />}
       tracks={tracks}
       from={from}
       actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><SaveMade from={from} name={m.name} tracks={tracks} look={{ colour: m.colour }} />{plain && <DownloadButton id={from} about={() => ({ title: m.name, thumb: tracks.find((x) => x.thumb)?.thumb, collection: { title: m.name, by: [], meta: [], tracks } })} tracks={tracks} />}<MoreButton menu={() => popup(listItems(tracks, from))} /></>}
@@ -2296,6 +2296,7 @@ const ByMixtape = () => <><MarkTile /><button onClick={() => open({ name: "mixta
 function MadeFor({ tracks, meta }: { tracks: Track[]; meta?: string }) {
   const name = useAccount((s) => s.profile?.name?.trim() || s.profile?.handle), me = useAccount((s) => s.user?.id);
   const size = meta ?? (tracks.length ? `${count(tracks.length)}, ${hm(tracks.reduce((n, x) => n + secs(x.duration), 0))}` : count(0));
+  if (useSettings((s) => s.look) === "nonchalant") return <>{size}</>; // Nonchalant: Mixtape above says who made it, so just the size
   return <>Made for {me && name ? <button onClick={() => open({ name: "profile", id: me })} className="font-semibold hover:underline">{name}</button> : name || "you"} · {size}</>;
 }
 const MarkTile = () => <span className="grid size-5 shrink-0 place-items-center rounded-[23%] bg-brand"><Mark size={16} className="fill-on-colour" /></span>;

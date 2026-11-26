@@ -747,8 +747,8 @@ function PlayButton({ tracks, from, small }: { tracks: Track[]; from?: string; s
   const { paused } = useAudio();
   const pausing = here && !paused;
   const Icon = pausing ? Pause : Play, ns = useSettings((s) => s.look) === "nonchalant";
-  // Nonchalant: the big one is the accent pill with its word, like Home's Keep Going; the glass bar's small one stays round.
-  if (ns && !small) return <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!tracks.length} className="ns-go mr-2 disabled:opacity-50"><Icon size={16} className="fill-current" />{pausing ? "Pause" : "Play"}</button>;
+  // Nonchalant: the accent pill with its word, like Home's Keep Going; the glass bar's a smaller one.
+  if (ns) return <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!tracks.length} className={`ns-go disabled:opacity-50 ${small ? "h-9! gap-2! pr-4! pl-3.5! text-[14px]!" : "mr-2"}`}><Icon size={16} className="fill-current" />{pausing ? "Pause" : "Play"}</button>;
   return (
     <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!tracks.length} aria-label={pausing ? "Pause" : "Play"} title={pausing ? "Pause" : "Play"} className={`press grid shrink-0 place-items-center rounded-full bg-brand text-white disabled:opacity-50 ${small ? "size-9" : "rec-play mr-3 size-14"}`}>
       <Icon size={small ? 16 : 24} className={`fill-current ${pausing ? "" : "ml-0.5"}`} />
@@ -2179,9 +2179,7 @@ export function Library() {
   const set = useSettings.setState;
   const seg = (on: boolean) => `press grid h-[30px] w-9 place-items-center rounded-full transition-colors ${on ? "bg-ink text-paper" : "text-muted hover:text-ink"}`;
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: "Your Library" big, the kinds as words with their counts (index.css .ns-lib)
-  // Nonchalant: one line under the tabs slides to the picked one (index.css .ns-tabs::after); placed before paint, it only moves after the first.
-  const tabs = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { const el = tabs.current, on = el?.querySelector<HTMLElement>('[aria-checked="true"]'); if (!el || !on) return; el.style.setProperty("--x", `${on.offsetLeft}px`); el.style.setProperty("--w", `${on.offsetWidth}`); if (!el.dataset.ready) requestAnimationFrame(() => (el.dataset.ready = "")); });
+  const tabs = useTabLine();
   const tally = (f?: LibraryFilter) => String(f === "songs" ? library.liked.length : libraryItems(library, {}, "added", f, "", local, lists).length).padStart(2, "0");
 
   return (
@@ -2322,7 +2320,7 @@ function useAddedTracks() {
   const liked = useLibrary((s) => s.liked), playlists = useLibrary((s) => s.playlists), files = useLocal((s) => s.files), edits = useLocal((s) => s.edits);
   return useMemo(addedTracks, [liked, playlists, files, edits]); // eslint-disable-line react-hooks/exhaustive-deps
 }
-const AddedCover = () => <div className="grid size-full place-items-center bg-lime text-on-colour"><Plus className="size-[36%]" strokeWidth={2.5} /></div>;
+const AddedCover = ({ tracks }: { tracks: Track[] }) => <MixCover m={{ id: "added", name: "Recently Added", colour: "cobalt", about: "", tracks: [] }} tracks={tracks} />;
 
 export function AddedPage() {
   const tracks = useAddedTracks();
@@ -2330,7 +2328,7 @@ export function AddedPage() {
   const shown = useMemo(() => (query.trim() ? tracks.filter((t) => matches(t, query.trim())) : tracks), [tracks, query]);
   return (
     <Record
-      cover={<AddedCover />}
+      cover={<AddedCover tracks={tracks} />}
       name="Recently Added"
       title={<h1 className="rec-title"><Label title="Recently Added" /></h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Everything you’ve added lately, newest first.</p>}
@@ -3250,8 +3248,13 @@ export function WrappedPage() {
               <div className="font-semibold text-white/80">minutes · {plural(r.plays, "play")}</div>
             </div>
             <div className="flex gap-2">
-              <button onClick={copy} aria-label="Copy Card" title="Copy Card" className={`${pill} bg-white/15 px-3 hover:bg-white/25`}><Copy size={16} /></button>
-              <button onClick={save} className={`${pill} bg-white text-black hover:bg-white/85`}><ImageDown size={16} /> Share Card</button>
+              {ns ? <>
+                <button onClick={save} className="ns-go"><ImageDown size={16} />Share Card</button>
+                <button onClick={copy} className="ns-ghost"><Copy size={16} />Copy</button>
+              </> : <>
+                <button onClick={copy} aria-label="Copy Card" title="Copy Card" className={`${pill} bg-white/15 px-3 hover:bg-white/25`}><Copy size={16} /></button>
+                <button onClick={save} className={`${pill} bg-white text-black hover:bg-white/85`}><ImageDown size={16} /> Share Card</button>
+              </>}
             </div>
           </div>
           <Section title="Top Songs">
@@ -3822,14 +3825,15 @@ export function YouTubeMusicPage() {
   const mine = useMyLists(!!useYtMusic((s) => s.auth)), ns = useSettings((s) => s.look) === "nonchalant";
   return (
     <div className={`animate-enter ${ns ? "ns-page" : ""}`}>
-      <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${MAST.tomato}, color-mix(in oklab, ${MAST.tomato} 62%, #000))` }}>
+      {/* Nonchalant: the big title like every other page, no red wash or logo tile. */}
+      {ns ? <div className="ns-hero grid px-8 pt-14 pb-2"><h1 className="text-display">YouTube <em>Music</em></h1><p>Playlists for every mood and genre</p></div> : <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${MAST.tomato}, color-mix(in oklab, ${MAST.tomato} 62%, #000))` }}>
         <YTMusicLogo className="size-[clamp(120px,16cqw,184px)] shadow-[0_24px_48px_-16px_rgb(0_0_0/.55)]" />
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-white/75">Profile</div>
           <h1 className={title("YouTube Music")}>YouTube Music</h1>
           <div className="mt-2 text-white/75">Playlists for every mood and genre</div>
         </div>
-      </div>
+      </div>}
       <div className="px-8 pb-8">
         {mine.length > 0 && <Section title="Your Playlists"><Albums items={mine.map((l) => ({ id: l.id, title: l.title, thumb: l.thumb, kind: "Playlist", by: l.count ? plural(l.count, "song") : undefined }))} /></Section>}
         {error ? <div title={error}><Empty className="mt-8" title="Couldn’t load these" text="YouTube Music’s playlists didn’t come through. Check your connection and try again." /></div> : !data ? <Skeleton className="mt-12 h-64 rounded-2xl" /> : data.map((m) => <MoodShelf key={m.browseId + m.params} mood={m} />)}
@@ -3847,15 +3851,21 @@ function MoodShelf({ mood }: { mood: Mood }) {
 
 const RELEASES = { All: () => true, Albums: (a: Album) => a.kind === "Album", "Singles & EPs": (a: Album) => a.kind === "Single" || a.kind === "EP" };
 
+// Nonchalant: one line under the tabs slides to the picked one (index.css .ns-tabs::after); placed before paint, it only moves after the first.
+function useTabLine() {
+  const tabs = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { const el = tabs.current, on = el?.querySelector<HTMLElement>('[aria-checked="true"]'); if (!el || !on) return; el.style.setProperty("--x", `${on.offsetLeft}px`); el.style.setProperty("--w", `${on.offsetWidth}`); if (!el.dataset.ready) requestAnimationFrame(() => (el.dataset.ready = "")); });
+  return tabs;
+}
 export function ReleasesPage() {
   const { data, error } = useAsync(newReleases, []);
-  const [filter, setFilter] = useState<keyof typeof RELEASES>("All"), ns = useSettings((s) => s.look) === "nonchalant";
+  const [filter, setFilter] = useState<keyof typeof RELEASES>("All"), ns = useSettings((s) => s.look) === "nonchalant", tabs = useTabLine();
   return (
     <div className={`animate-enter px-8 pt-14 ${ns ? "ns-page" : ""}`}>
       {ns ? <div className="ns-hero grid"><h1 className="text-display">New <em>Releases</em></h1></div> : <h1 className="text-display">New Releases</h1>}
-      <div className="mt-6 flex gap-2">
+      <div ref={tabs} role="radiogroup" aria-label="Show" className={ns ? "ns-tabs mt-6" : "mt-6 flex gap-2"}>
         {Object.keys(RELEASES).map((f) => (
-          <button key={f} onClick={() => setFilter(f as keyof typeof RELEASES)} className={`${pill} ${filter === f ? "bg-ink text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`}>{f}</button>
+          <button key={f} role="radio" aria-checked={filter === f} onClick={() => setFilter(f as keyof typeof RELEASES)} className={ns ? "" : `${pill} ${filter === f ? "bg-ink text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`}>{f}</button>
         ))}
       </div>
       <div className="mt-6">
@@ -4187,7 +4197,7 @@ type Words = { words: Word[]; groups: Group[] };
 function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: Track; lyrics: ReturnType<typeof useLyrics>; extras: Extras; live: boolean; size?: keyof typeof SIZES }) {
   const { value, loading } = lyrics;
   const at = useLine(value);
-  const still = useSettings((s) => s.lyricsStill);
+  const still = useSettings((s) => s.lyricsStill), ns = useSettings((s) => s.look) === "nonchalant";
   // Reduce Lyric Motion: the lines move as one block, as the line lights up rather than before it (it read as two moves).
   const early = useLine(value, LEAD);
   const ahead = still ? at : early;
@@ -4325,7 +4335,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
     return (
       <div className={`flex flex-col items-start gap-4 ${sz.top} ${sz.pad}`}>
         <p className={note}>No lyrics for this one yet.</p>
-        <button onClick={() => lookAgain(track)} className="press h-8 rounded-full bg-white/15 px-3.5 text-sm font-semibold text-white/80 hover:bg-white/25 hover:text-white">
+        <button onClick={() => lookAgain(track)} className={ns ? "ns-ghost" : "press h-8 rounded-full bg-white/15 px-3.5 text-sm font-semibold text-white/80 hover:bg-white/25 hover:text-white"}>
           Look Again
         </button>
       </div>
@@ -7348,16 +7358,20 @@ export const openLink = (url: string) => void (canHaveFiles ? import("@tauri-app
 
 function About() {
   const owner = useOwner();
-  const autoUpdate = useSettings((s) => s.autoUpdate);
+  const autoUpdate = useSettings((s) => s.autoUpdate), ns = useSettings((s) => s.look) === "nonchalant";
   const [update, setUpdate] = useState<string>();
   const look = () => (setUpdate("Checking…"), import("./update").then((u) => u.checkForUpdate()).then(setUpdate, () => setUpdate("Couldn't check. Try again later.")));
   const platform = inApp ? (/Mac/.test(navigator.userAgent) ? "Mac" : /Win/.test(navigator.userAgent) ? "Windows" : "Linux") : "Web";
   return (
     <>
-      <Band colour="sky" className="mb-[22px] min-h-[150px] rounded-2xl p-5">
+      {/* Nonchalant: the name and version on the page itself, no colour card. */}
+      {ns ? <div className="mb-[22px]">
+        <b className="block text-[30px] leading-none font-extrabold tracking-[-0.03em]">Mixtape</b>
+        <span className="mt-1.5 block text-[13px] font-semibold text-muted tabular-nums">v{version} Beta · {platform} · {__BUILD__}</span>
+      </div> : <Band colour="sky" className="mb-[22px] min-h-[150px] rounded-2xl p-5">
         <b className="block text-[30px] leading-none font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">Mixtape</b>
         <span className="mt-1.5 block text-[13px] font-semibold tabular-nums">v{version} Beta <span className="opacity-60">· {platform} · {__BUILD__}</span></span>
-      </Band>
+      </Band>}
       {canHaveFiles && (
         <Group title="Updates">
           <Toggle icon={RefreshCw} label="Update Automatically" detail="Small updates install as you quit Mixtape. New features still ask first" on={autoUpdate} onChange={(autoUpdate) => useSettings.setState({ autoUpdate })} />

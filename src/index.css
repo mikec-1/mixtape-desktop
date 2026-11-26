@@ -1379,10 +1379,29 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 /* Full-screen lyrics in the same room as Now Playing (views.tsx: no vivid wash, no drift), the words in the wide type. */
 [data-look="nonchalant"] [data-sheet][aria-label="Lyrics"] { background-color: var(--ns-win); }
 [data-look="nonchalant"] [data-sheet] .lyrics { font-family: var(--font-display); font-stretch: 125%; }
+/* Nonchalant lyrics read like a poster (the N3 board): bigger wide type with a wide margin, each line its own block with air around it and
+   more between verses, in three levels: the line being sung in the accent, the ones already sung half-bright, the ones to come faint. */
+[data-look="nonchalant"] [data-sheet] .lyrics { --on: var(--ns-a); --off: rgb(255 255 255 / 0.18); }
+[data-look="nonchalant"] [data-sheet] .lyrics[data-size="big"] { padding-inline: max(5rem, 10vw); }
+/* The list itself, since headings' 87.5% (above) would narrow it again; crisp, without the blur by distance, so the three levels read clean. */
+[data-look="nonchalant"] [data-sheet] .lyrics ol { font-stretch: 125%; }
+[data-look="nonchalant"] [data-sheet] .lyrics[data-blur] .lyric:not([data-state]) { filter: none; }
+[data-look="nonchalant"] [data-sheet] .lyrics[data-size="big"] ol { font-size: clamp(34px, 4.3vw, 68px); }
+[data-look="nonchalant"] [data-sheet] .lyrics[data-size="panel"] ol { font-size: clamp(26px, 2.7vw, 40px); }
+[data-look="nonchalant"] [data-sheet] .lyrics .lyric-body { padding-block: 0.3em; }
+[data-look="nonchalant"] [data-sheet] .lyrics .lyric { opacity: 1; }
+[data-look="nonchalant"] [data-sheet] .lyrics .lyric[data-past] { --off: rgb(255 255 255 / 0.42); }
+/* The line being sung eases up into place as it lights. */
+[data-look="nonchalant"] [data-sheet] .lyrics:not([data-still]) .lyric[data-state="now"] > .lyric-body { animation: lyric-up 500ms var(--ease-drawer); }
+@keyframes lyric-up { from { translate: 0 0.3em; } }
+:root[data-motion="reduce"] [data-look="nonchalant"] [data-sheet] .lyrics .lyric > .lyric-body { animation: none; }
+/* A break between verses keeps its room, with a quiet "· · ·" in it; a long instrumental's dots still breathe in its place while it plays. */
+[data-look="nonchalant"] [data-sheet] .lyrics .lyric-gap { height: 1.4em; }
+[data-look="nonchalant"] [data-sheet] .lyrics .lyric-gap:not([data-on])::before { content: "· · ·"; font-size: 0.6em; color: rgb(255 255 255 / 0.18); }
 /* Beside the song, the scroller reaches past the lines by the hover's bleed, so a hovered line keeps its round left corners. */
 .lyrics[data-size="panel"] { margin-inline: -10px; padding-inline: 10px; }
 /* The top row: "Playing from" as a mono label over the source's name, the tools a flat smoked pill with a hairline, the picked ones in the
-   accent (no white slab), the timing in mono, and close a bare chevron, so the row never puts a circle beside the pill. */
+   accent (no white slab), the timing in mono, and close a small square, so the row never puts a circle beside the pill. */
 [data-look="nonchalant"] .np-from { display: inline-flex; align-items: baseline; gap: 8px; font: 500 10.5px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: rgb(255 255 255 / 0.55); }
 [data-look="nonchalant"] .np-from b { font: 700 13px/1 var(--font-display); font-stretch: 125%; letter-spacing: -0.01em; text-transform: none; color: white; }
 [data-look="nonchalant"] [aria-label="Lyric tools"] { background: rgb(0 0 0 / 0.22); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09); font-family: var(--font-display); font-stretch: 112%; }
@@ -1392,8 +1411,9 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 [data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Meanings"]) svg { color: var(--ns-a); }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-label="Lyrics Timing"] { font-family: var(--font-mono); font-stretch: 100%; font-size: 12px; font-weight: 500; }
 [data-look="nonchalant"] [aria-label="Lyric tools"] > span { background: rgb(255 255 255 / 0.12); }
-[data-look="nonchalant"] [data-sheet] button[aria-label="Close"] { background: none; box-shadow: none; backdrop-filter: none; color: rgb(255 255 255 / 0.62); transition: color 0.15s; }
-[data-look="nonchalant"] [data-sheet] button[aria-label="Close"]:hover { color: white; }
+/* Close: a small square on a faint raise (the N1–N3 boards). */
+[data-look="nonchalant"] [data-sheet] button[aria-label="Close"] { width: 32px; height: 32px; border-radius: 8px; background: rgb(255 255 255 / 0.05); box-shadow: none; backdrop-filter: none; color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }
+[data-look="nonchalant"] [data-sheet] button[aria-label="Close"]:hover { color: white; background: rgb(255 255 255 / 0.1); }
 /* Up Next as the queue speaks it: mono section labels, Clear as a bare word, rows with a soft raise (14px row, 8px inset, 6px cover),
    the length in mono, and the next song and Autoplay as flat cards a shade over the room, the next still tinted with its cover. */
 [data-look="nonchalant"] [aria-label="Up Next"] h2 ~ button { background: none; color: rgb(255 255 255 / 0.6); font-family: var(--font-display); font-stretch: 112%; transition: color 0.15s; }

@@ -4365,6 +4365,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
               key={i}
               data-line={i}
               data-state={state}
+              data-past={(synced && i < at) || undefined}
               data-dist={synced && d ? Math.min(4, Math.abs(d)) : undefined}
               data-side={l.side}
               dir={isRtl(text) ? "rtl" : undefined}

@@ -1390,7 +1390,7 @@ html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: pause
 [data-look="nonchalant"] [data-sheet] .lyrics[data-size="panel"] ol { font-size: clamp(26px, 2.7vw, 40px); }
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric-body { padding-block: 0.3em; }
 [data-look="nonchalant"] [data-sheet] .lyrics .lyric { opacity: 1; }
-[data-look="nonchalant"] [data-sheet] .lyrics .lyric[data-past] { --off: rgb(255 255 255 / 0.62); }
+[data-look="nonchalant"] [data-sheet] .lyrics .lyric[data-past] { --off: rgb(255 255 255 / 0.48); }
 /* The line being sung eases up into place as it lights. */
 [data-look="nonchalant"] [data-sheet] .lyrics:not([data-still]) .lyric[data-state="now"] > .lyric-body { animation: lyric-up 500ms var(--ease-drawer); }
 @keyframes lyric-up { from { translate: 0 0.3em; } }

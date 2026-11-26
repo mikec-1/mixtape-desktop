@@ -300,6 +300,11 @@ export async function linkFiles(again = false) {
   const want = [...new Map(all.filter((t) => (t.local || t.id.startsWith("sp:spotify:local:")) && !t.file && !tried.has(t.id)).map((t) => [t.id, t])).values()];
   for (const t of [...want, ...fresh.keys()]) tried.add(typeof t === "string" ? t : t.id);
   if (fresh.size) patchAll(fresh);
+  // A song linked to a file Local Files lost (its list wiped, the app's data moved) gets the file back if it's still there.
+  const { files, skip } = useLocal.getState(), lost = [...new Set(all.flatMap((t) => (t.file && !files[t.file] && !skip.includes(t.file) && !tried.has(t.file) ? [t.file] : [])))];
+  lost.forEach((p) => tried.add(p));
+  const back = lost.length ? await invoke<{ files: LocalFile[] }>("scan_music", { folders: lost, known: {} }).then((r) => r.files, () => []) : [];
+  if (back.length) useLocal.setState((s) => ({ folders: tidy([...s.folders, ...back.map((f) => f.path)]), files: { ...s.files, ...Object.fromEntries(back.map((f) => [f.path, f])) } }));
   if (!want.length) return;
   spotifyFiles ??= invoke<string[]>("spotify_files").then((folders) => (folders.length ? invoke<{ files: LocalFile[] }>("scan_music", { folders, known: {} }).then((r) => r.files) : []), () => []);
   const mine = Object.values(useLocal.getState().files), theirs = await spotifyFiles, add = new Map<string, LocalFile>(), ps = new Map<string, Partial<Track>>();

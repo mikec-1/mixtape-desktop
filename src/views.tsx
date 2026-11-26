@@ -748,7 +748,7 @@ function PlayButton({ tracks, from, small }: { tracks: Track[]; from?: string; s
   const pausing = here && !paused;
   const Icon = pausing ? Pause : Play, ns = useSettings((s) => s.look) === "nonchalant";
   // Nonchalant: the accent pill with its word, like Home's Keep Going; the glass bar's a smaller one.
-  if (ns) return <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!tracks.length} className={`ns-go disabled:opacity-50 ${small ? "h-9! gap-2! pr-4! pl-3.5! text-[14px]!" : "mr-2"}`}><Icon size={16} className="fill-current" />{pausing ? "Pause" : "Play"}</button>;
+  if (ns) return <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!tracks.length} className={`ns-go disabled:opacity-50 ${small ? "h-9! gap-2! pr-4! pl-3.5! text-[14px]!" : "mr-2"}`}><Icon size={16} className="fill-current" /><span className="grid">{/* as wide as "Pause" either way, so the hero doesn't resize */}{["Play", "Pause"].map((w) => <span key={w} className={`[grid-area:1/1] ${(w === "Pause") === pausing ? "" : "invisible"}`}>{w}</span>)}</span></button>;
   return (
     <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!tracks.length} aria-label={pausing ? "Pause" : "Play"} title={pausing ? "Pause" : "Play"} className={`press grid shrink-0 place-items-center rounded-full bg-brand text-white disabled:opacity-50 ${small ? "size-9" : "rec-play mr-3 size-14"}`}>
       <Icon size={small ? 16 : 24} className={`fill-current ${pausing ? "" : "ml-0.5"}`} />
@@ -7658,7 +7658,7 @@ function TrackList(p: TrackListProps) {
 
 function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, times, added, header = true, noAlbum, order, onOrder, onPlay = (i) => play(tracks, i, from) }: TrackListProps) {
   const current = useStore((s) => s.queue[s.index]), on = (t: Track) => !!current && sameSong(current, t);
-  useLibrary((s) => s.hidden), useLibrary((s) => s.blocked), useOnline(), useMissing((s) => s.songs); // re-dim as they change
+  useLibrary((s) => s.hidden), useLibrary((s) => s.blocked), useOnline(), useMissing((s) => s.songs), useLocal((s) => s.files); // re-dim as they change
   useOffline((s) => s.art); // a cover just kept is drawn from disk
   const cols = useSettings((s) => s.trackCols);
   useEffect(() => void (tracks[0] && browsing(tracks[0])), [tracks[0]?.id]); // the song a page opens on is the one most likely played

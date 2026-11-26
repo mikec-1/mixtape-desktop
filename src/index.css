@@ -1378,6 +1378,9 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 :is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"]::-webkit-slider-thumb { margin-top: -3.5px; background: var(--ns-txt); }
 /* Now Playing, Nonchalant: the same room on the window's near-black, the cover's blur its only light; the title in wide type ending in the accent,
    the artist in the accent, Play in the accent's two colours, and the times in mono. The lyrics sheet stays as it is. */
+/* Nonchalant's bar has no box for the sheet to grow out of (it showed as a pill rising), so the room fades up over the page instead. */
+[data-look="nonchalant"] [data-sheet] { clip-path: none; opacity: 0; translate: 0 16px; transition: opacity 0.22s ease-out, translate 0.22s ease-out, visibility 0s 0.22s; }
+[data-look="nonchalant"] [data-sheet]:not([inert]) { opacity: 1; translate: 0; transition: opacity 0.3s var(--ease-out), translate 0.45s var(--ease-drawer), background-color 0.3s; }
 [data-look="nonchalant"] [data-sheet][aria-label="Now Playing"] { background-color: var(--ns-win); }
 [data-look="nonchalant"] [data-sheet] :is(.np-title, .np-title + div, [aria-label="Up Next"] h2) { font-family: var(--font-display); font-stretch: 125%; }
 [data-look="nonchalant"] [data-sheet] .np-title { letter-spacing: -0.035em; overflow-wrap: anywhere; }

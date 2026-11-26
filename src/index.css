@@ -1116,12 +1116,13 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 @media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .ns-room { --room: 1.1; } }
 .ns-room::after { content: ""; position: absolute; inset: 0; opacity: 0.07; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .ns-room > div { position: absolute; inset: -20%; transition: opacity 1.4s; @starting-style { opacity: 0; } }
-.ns-room i { position: absolute; left: 2%; top: 4%; width: clamp(560px, 54vw, 1100px); aspect-ratio: 1; border-radius: 50%; will-change: transform; animation: ns-drift 34s ease-in-out infinite alternate; }
-/* The blurred cover is its own layer inside the copy, drawn once; only the copy moves, so the GPU doesn't blur it again every frame. */
-.ns-room i::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--img) center / cover; filter: blur(90px) saturate(1.9) brightness(var(--room, 0.72)); }
-.ns-room i:nth-child(2) { left: auto; right: 0; top: 16%; width: clamp(480px, 47vw, 960px); animation-duration: 41s; animation-delay: -12s; animation-direction: alternate-reverse; }
-.ns-room i:nth-child(3) { left: 30%; top: 38%; width: clamp(400px, 40vw, 820px); animation-duration: 27s; animation-delay: -20s; opacity: 0.8; }
-@keyframes ns-drift { from { transform: translate(-6%, -4%) rotate(0) scale(1); } 50% { transform: translate(8%, 6%) rotate(140deg) scale(1.18); } to { transform: translate(-2%, 10%) rotate(260deg) scale(0.92); } }
+.ns-room i { --w: clamp(560px, 54vw, 1100px); position: absolute; left: 2%; top: 4%; width: calc(var(--w) * 1.8); margin: calc(var(--w) * -0.4); aspect-ratio: 1; border-radius: 50%; will-change: transform; animation: ns-drift 34s ease-in-out infinite alternate; }
+/* The blurred cover is drawn once inside the copy; only the copy moves, so the GPU doesn't blur it again every frame. The copy is wider than
+   the cover by the blur's reach (and its drift scaled to match), or its edge cuts the light off in hard lines. */
+.ns-room i::before { content: ""; position: absolute; inset: 22.222%; border-radius: 50%; background: var(--img) center / cover; filter: blur(90px) saturate(1.9) brightness(var(--room, 0.72)); }
+.ns-room i:nth-child(2) { left: auto; right: 0; top: 16%; --w: clamp(480px, 47vw, 960px); animation-duration: 41s; animation-delay: -12s; animation-direction: alternate-reverse; }
+.ns-room i:nth-child(3) { left: 30%; top: 38%; --w: clamp(400px, 40vw, 820px); animation-duration: 27s; animation-delay: -20s; opacity: 0.8; }
+@keyframes ns-drift { from { transform: translate(-3.333%, -2.222%) rotate(0) scale(1); } 50% { transform: translate(4.444%, 3.333%) rotate(140deg) scale(1.18); } to { transform: translate(-1.111%, 5.556%) rotate(260deg) scale(0.92); } }
 :root[data-motion="reduce"] .ns-room i { animation: none; }
 html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: paused; }
 [data-look="nonchalant"] .home-glow { display: none; } /* the room is Home's wash */

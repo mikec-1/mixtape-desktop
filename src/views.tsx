@@ -1687,16 +1687,16 @@ export function RadioPage({ id }: { id: string }) {
 // Mixtape's own page, as old Mixtape's: everything it made for you, the mixes, its own playlists and the radios.
 export function MixtapePage() {
   const made = useMixes(), t = made?.taste, l = useLibrary(), recents = useRecents();
-  const ids = new Set(l.playlists.filter((p) => p.made).map((p) => p.id)), kept = libraryItems(l, recents, "recents", undefined, "").filter((i) => i.kind === "playlist" && ids.has(i.id));
+  const ns = useSettings((s) => s.look) === "nonchalant", ids = new Set(l.playlists.filter((p) => p.made).map((p) => p.id)), kept = libraryItems(l, recents, "recents", undefined, "").filter((i) => i.kind === "playlist" && ids.has(i.id));
   return (
-    <div className="@container animate-enter grid gap-8 px-8 pt-14 pb-10">
-      <div className="flex items-center gap-4">
+    <div className={`@container animate-enter grid gap-8 px-8 pt-14 pb-10 ${ns ? "ns-page" : ""}`}>
+      {ns ? <div className="ns-hero grid"><h1 className="text-display">Your <em>Mixes</em></h1></div> : <div className="flex items-center gap-4">
         <span className="grid size-16 shrink-0 place-items-center rounded-[23%] bg-brand"><Mark size={44} className="fill-on-colour" /></span>
         <div><span className="text-[13px] font-semibold text-muted">Profile</span><h1 className="text-display">Mixtape</h1></div>
-      </div>
+      </div>}
       {!made ? <Skeleton className="h-64 rounded-2xl" /> : !made.mixes.length && !made.smart.length ? <Empty title="Made for you" text="Play a few songs and Mixtape makes mixes for you here." /> : null}
-      {made && made.mixes.length > 0 && <Shelf title="Made for you" count={made.mixes.length}>{(grid) => <div className={grid}>{made.mixes.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
-      {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length}>{(grid) => <div className={grid}>{made.smart.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
+      {made && made.mixes.length > 0 && <Shelf title="Made for you" count={made.mixes.length} big={ns}>{(grid) => <div className={grid}>{made.mixes.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
+      {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length} big={ns}>{(grid) => <div className={grid}>{made.smart.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
       {t && <Radios t={t} />}
       {kept.length > 0 && (
         <section className="grid gap-3">
@@ -3085,6 +3085,7 @@ function LocalCover() {
 
 // Everything you've listened to, newest first, by day; read from disk a page at a time.
 export function HistoryPage() {
+  const ns = useSettings((s) => s.look) === "nonchalant";
   const [rows, setRows] = useState<{ p: PlayRow; key: number }[]>([]);
   const [done, setDone] = useState(false);
   const recent = useHistory((s) => s.recent); // a new play, or the history cleared: read it again
@@ -3103,10 +3104,10 @@ export function HistoryPage() {
     return out;
   }, [rows]);
   return (
-    <div className="animate-enter grid gap-6 px-8 pt-14 pb-8 [&>section]:mt-0">
-      <div className="flex items-end justify-between gap-6">
-        <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">History</h1>
-        {rows.length > 0 && <button onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} className={`${soft} mb-2`}>Clear…</button>}
+    <div className={`animate-enter grid gap-6 px-8 pt-14 pb-8 [&>section]:mt-0 ${ns ? "ns-page" : ""}`}>
+      <div className={ns ? "ns-hero grid" : "flex items-end justify-between gap-6"}>
+        {ns ? <h1 className="text-display">Your <em>History</em></h1> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">History</h1>}
+        {rows.length > 0 && <button onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} className={ns ? "ns-acts ns-ghost" : `${soft} mb-2`}>Clear…</button>}
       </div>
       {!rows.length && done && <Empty title="Nothing played yet" text="Songs you play for 30 seconds show up here." action={findSongs} />}
       {days.map(({ day, rows }) => (
@@ -3155,6 +3156,7 @@ function replay(list: PlayRow[], tags?: ReturnType<typeof useGenres.getState>["a
 }
 
 export function WrappedPage() {
+  const ns = useSettings((s) => s.look) === "nonchalant";
   const [span, setSpan] = useState<Span>("year");
   const [list, setList] = useState<PlayRow[]>();
   const recent = useHistory((s) => s.recent);
@@ -3192,9 +3194,9 @@ export function WrappedPage() {
       .then(() => notify({ text: "Card Copied" }), () => notify({ text: "Couldn’t Copy the Card", detail: "Save it instead" }));
   const hero = r.songs[0]?.v;
   return (
-    <div className="animate-enter px-8 pt-14 pb-10">
+    <div className={`animate-enter px-8 pt-14 pb-10 ${ns ? "ns-page" : ""}`}>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-display">Wrapped</h1>
+        {ns ? <div className="ns-hero grid"><h1 className="text-display">Your <em>Wrapped</em></h1></div> : <h1 className="text-display">Wrapped</h1>}
         <Segments label="Time range" value={span} options={SPANS} onPick={setSpan} />
       </div>
       {list && !hero && <Empty className="mt-6" title={`Nothing played ${label.toLowerCase()} yet`} text="Songs you listen to for 30 seconds or more count." />}
@@ -3634,11 +3636,11 @@ export function LikedByPage({ artist, thumb, old, saved }: { artist: string; thu
 }
 
 export function DiscographyPage({ id, params, artist }: { id: string; params?: string; artist?: string }) {
-  const { data, error } = useAsync(() => discography(id, params), [id, params]);
+  const { data, error } = useAsync(() => discography(id, params), [id, params]), ns = useSettings((s) => s.look) === "nonchalant";
   return (
-    <div className="animate-enter px-8 pt-14">
-      {artist && <p className="text-sm font-semibold text-muted">{artist}</p>}
-      <h1 className="text-display">Discography</h1>
+    <div className={`animate-enter px-8 pt-14 ${ns ? "ns-page" : ""}`}>
+      {ns ? <div className="ns-hero grid"><h1 className="text-display">Disco<em>graphy</em></h1>{artist && <p>{artist}</p>}</div> : <>{artist && <p className="text-sm font-semibold text-muted">{artist}</p>}
+      <h1 className="text-display">Discography</h1></>}
       <div className="mt-6">
         {error ? <Empty title="Couldn’t load these" text="Check your connection and try again." action={goBack} /> : data ? <Albums items={data} grid /> : <Skeleton className="h-60 w-full rounded-xl" />}
       </div>
@@ -3652,11 +3654,11 @@ const countryName = (code: string) => (code === "ZZ" ? "Global" : (region.of(cod
 
 export function ChartsPage() {
   const country = useSettings((s) => s.country);
-  const { data, error, loading } = useAsync(() => chartsFor(country), [country]);
+  const { data, error, loading } = useAsync(() => chartsFor(country), [country]), ns = useSettings((s) => s.look) === "nonchalant";
   return (
-    <div className="animate-enter px-8 pt-14">
+    <div className={`animate-enter px-8 pt-14 ${ns ? "ns-page" : ""}`}>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-display">Charts</h1>
+        {ns ? <div className="ns-hero grid"><h1 className="text-display">The <em>Charts</em></h1></div> : <h1 className="text-display">Charts</h1>}
         {/* The last country's charts stay, faded, under a loader until the new ones come. */}
         <div className="flex items-center gap-3">{loading && data && <Loader />}<Picker label="Country" value={country} options={(COUNTRIES.includes(country) ? COUNTRIES : [country, ...COUNTRIES]).map((c) => [c, countryName(c)] as const)} onPick={(country) => useSettings.setState({ country })} className={pill} /></div>
       </div>
@@ -3760,10 +3762,10 @@ const RELEASES = { All: () => true, Albums: (a: Album) => a.kind === "Album", "S
 
 export function ReleasesPage() {
   const { data, error } = useAsync(newReleases, []);
-  const [filter, setFilter] = useState<keyof typeof RELEASES>("All");
+  const [filter, setFilter] = useState<keyof typeof RELEASES>("All"), ns = useSettings((s) => s.look) === "nonchalant";
   return (
-    <div className="animate-enter px-8 pt-14">
-      <h1 className="text-display">New Releases</h1>
+    <div className={`animate-enter px-8 pt-14 ${ns ? "ns-page" : ""}`}>
+      {ns ? <div className="ns-hero grid"><h1 className="text-display">New <em>Releases</em></h1></div> : <h1 className="text-display">New Releases</h1>}
       <div className="mt-6 flex gap-2">
         {Object.keys(RELEASES).map((f) => (
           <button key={f} onClick={() => setFilter(f as keyof typeof RELEASES)} className={`${pill} ${filter === f ? "bg-ink text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`}>{f}</button>

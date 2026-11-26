@@ -985,7 +985,7 @@ function UpdateNotice() {
   if (!update || update.done) return null;
   // Nonchalant: the toast's raised card, the accent pill for Update and plain words for See Changes.
   return (
-    <div role="status" className={`relative flex w-max max-w-[min(460px,calc(100vw-32px))] animate-enter flex-col items-center gap-2.5 px-10 py-3 ${ns ? "rounded-xl bg-raised text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08]" : "rounded-[10px] bg-white scheme-light text-black shadow-xl shadow-black/25"}`}>
+    <div role="status" data-silver className={`relative flex w-max max-w-[min(460px,calc(100vw-32px))] animate-enter flex-col items-center gap-2.5 px-10 py-3 ${ns ? "rounded-xl bg-raised text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08]" : "rounded-[10px] bg-white scheme-light text-black shadow-xl shadow-black/25"}`}>
       <div className="max-w-full truncate text-[15px] font-semibold">{update.run ? `Mixtape ${update.version} is out` : `Updating to ${update.version}…`}</div>
       {update.run && <>
         <div className="flex items-center gap-2 text-[14px] font-semibold">
@@ -1012,7 +1012,7 @@ function ZoomLevel() {
     return () => (off(), clearTimeout(timer));
   }, []);
   const Icon = !zoom || zoom === 1 ? Undo2 : zoom > 1 ? ZoomIn : ZoomOut;
-  return <div role="status" className={`pointer-events-none fixed top-[68px] left-1/2 z-[200] flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-raised px-3.5 py-1.5 text-[12px] font-semibold text-ink tabular-nums shadow-[0_8px_24px_-8px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(255_255_255/0.12)] transition-[opacity,scale] duration-200 ease-out ${on ? "scale-100 opacity-100" : "scale-[0.92] opacity-0"}`}>{zoom && <><Icon size={13} strokeWidth={2.25} aria-hidden />{zoom === 1 ? "Zoom reset" : `${Math.round(zoom * 100)}%`}</>}</div>;
+  return <div role="status" data-silver className={`pointer-events-none fixed top-[68px] left-1/2 z-[200] flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-raised px-3.5 py-1.5 text-[12px] font-semibold text-ink tabular-nums shadow-[0_8px_24px_-8px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(255_255_255/0.12)] transition-[opacity,scale] duration-200 ease-out ${on ? "scale-100 opacity-100" : "scale-[0.92] opacity-0"}`}>{zoom && <><Icon size={13} strokeWidth={2.25} aria-hidden />{zoom === 1 ? "Zoom reset" : `${Math.round(zoom * 100)}%`}</>}</div>;
 }
 
 function Tip() {
@@ -1055,7 +1055,7 @@ function Tip() {
     return () => { drop(); removeEventListener("pointerover", over), removeEventListener("pointerout", out), removeEventListener("pointerdown", drop, true), removeEventListener("keydown", drop, true), removeEventListener("scroll", scroll, true), removeEventListener("blur", drop), removeEventListener("focusin", focus), removeEventListener("focusout", drop); };
   }, []);
   if (!tip) return null;
-  return <div role="tooltip" style={{ left: tip.x, top: tip.y }} className={`pointer-events-none fixed z-[200] max-w-64 truncate rounded-md bg-ink px-2 py-1 text-[12px] font-semibold text-paper shadow-[0_6px_16px_-6px_rgb(0_0_0/0.35)] ${tip.at}`}>{tip.text}</div>;
+  return <div role="tooltip" data-silver style={{ left: tip.x, top: tip.y }} className={`pointer-events-none fixed z-[200] max-w-64 truncate rounded-md bg-ink px-2 py-1 text-[12px] font-semibold text-paper shadow-[0_6px_16px_-6px_rgb(0_0_0/0.35)] ${tip.at}`}>{tip.text}</div>;
 }
 
 function Toast() {
@@ -1093,6 +1093,7 @@ function Toast() {
           onPointerLeave={() => setHold(false)}
           onFocus={() => setHold(true)}
           onBlur={() => setHold(false)}
+          data-silver
           className={`flex min-h-[52px] items-center gap-3 rounded-xl py-2.5 bg-raised pr-1.5 pl-2.5 text-[14px] text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08] ${
             toast ? "pointer-events-auto translate-y-0 opacity-100 transition-[opacity,translate] duration-200 ease-(--ease-out)" : "translate-y-2 opacity-0 transition-[opacity,translate] duration-150 ease-(--ease-out)"
           }`}
@@ -1115,7 +1116,7 @@ function Toast() {
             </button>
           ))}
           {/* View (or Retry) in ink, Undo in grey. */}
-          {t.action && <button onClick={t.action.run} className={`${text} text-ink`}>{t.action.label}</button>}
+          {t.action && <button onClick={t.action.run} data-pane className={`${text} text-ink`}>{t.action.label}</button>}
           {t.undo && <button onClick={t.undo} className={`${text} text-muted hover:text-ink`}>Undo</button>}
         </div>
       )}

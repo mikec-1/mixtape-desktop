@@ -812,7 +812,7 @@ export function startRadio(t: Track, from?: string) {
 // An artist's or playlist's radio: the "watch next" mixes of a few of its songs, taken in turn.
 async function mix(seeds: Track[], skip = new Set<string>()) {
   const mixes = await Promise.all(seeds.map((t) => youtubeId(t).then(radio).catch(() => [])));
-  const list = mixes.flatMap((m) => m.map((t, i) => [i, t] as const)).sort((a, b) => a[0] - b[0]).flatMap(([, t]) => (skip.has(t.id) || skipped(t) ? [] : (skip.add(t.id), [t])));
+  const list = mixes.flatMap((m) => m.map((t, i) => [i, t] as const)).sort((a, b) => a[0] - b[0]).flatMap(([, t]) => (skip.has(t.id) || skip.has(songOf(t)) || skipped(t) ? [] : (skip.add(t.id), skip.add(songOf(t)), [t]))); // one song once, whatever its id
   void original(list.slice(0, 20)); // radio titles are Latin too ("Isterichka" for "Истеричка")
   return list;
 }
@@ -979,7 +979,7 @@ async function extend(seed: Track) {
 }
 // The ids a queue holds, with the YouTube ones its imported songs were found as, so a radio doesn't
 // bring back the song it started from.
-const inQueue = (queue: Track[]) => new Set(queue.flatMap((t) => [t.id, known(t.id) ?? t.id]));
+const inQueue = (queue: Track[]) => new Set(queue.flatMap((t) => [t.id, known(t.id) ?? t.id, songOf(t)]));
 
 // Reopened on the last song: fill Next Up now, not when you press Play. Only the main window calls it (startup.ts).
 export function fillUpNext() {

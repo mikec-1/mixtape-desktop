@@ -1241,7 +1241,8 @@ function fillMix(m: Mix, t: Taste) {
     if (had?.week === week) return had.tracks;
     return (m.fill ? m.fill() : m.seeds?.length ? withRadio(m, t) : Promise.resolve(m.tracks)).then((l) => (l.length ? keepWeek(m.id, week, l) : filled.delete(m.id), l.length ? l : m.tracks));
   })));
-  return p.then((l) => { const lib = libById(); return l.filter((x) => !skipped(x)).map((x) => asNow(x, lib)); });
+  // One song once: a radio find can be the same song as one of yours under another id (Spotify's and YouTube's).
+  return p.then((l) => { const lib = libById(), seen = new Set<string>(); return l.filter((x) => !skipped(x) && !seen.has(songOf(x)) && !!seen.add(songOf(x))).map((x) => asNow(x, lib)); });
 }
 // done: the fill came back (empty, if YouTube Music didn't answer). again: bump it to try again.
 function useMixFill(m?: Mix, t?: Taste, again = 0) {

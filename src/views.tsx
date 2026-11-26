@@ -1565,7 +1565,7 @@ function Radios({ t }: { t: Taste }) {
   const list: [string, Track[], { name: string; id?: string }?][] = [...(trending?.length ? [["Trending Radio", trending] as [string, Track[]]] : []), ...(g ? [[`${g.name} Radio`, g.tracks] as [string, Track[]]] : []), ...t.top.filter((a) => a.tracks.length).slice(0, 3).map((a): [string, Track[], { name: string; id?: string }] => [`${a.name} Radio`, a.tracks, a])];
   const hidden = useSettings((s) => s.homeHidden), shown = list.filter(([name]) => !hidden?.includes(`radio:${name.replace(/ Radio$/, "")}`));
   if (!useOnline() || list.length < 2 || !shown.length) return null;
-  return <Shelf title="Radios" count={shown.length} big>{(grid) => <div className={grid}>{shown.map(([name, tracks, by], i) => <RadioCard key={name} name={name} colour={GENRE_FUN[i + 2]} tracks={tracks} by={by} />)}</div>}</Shelf>;
+  return <Shelf title="Radios" count={shown.length} big>{(grid) => <div className={grid}>{shown.map(([name, tracks, by], i) => <RadioCard key={name} no={i} name={name} colour={GENRE_FUN[i + 2]} tracks={tracks} by={by} />)}</div>}</Shelf>;
 }
 
 // The radios Home showed, by their queue key, for their pages. ponytail: kept for this run only, like the history that opens them.
@@ -1581,22 +1581,22 @@ function tuneIn(name: string, tracks: Track[], by?: { name: string; id?: string 
 
 // A radio's cover, as the Design Language's: an artist's is their photo, placed on them, with "<name> Radio" over a dark
 // fade at the bottom (on Home its name stops short of the corner Play comes up in); one with no photo (trending, a genre, an artist without one) is a made cover in its colour. Bare (its own page, its name under it): the cover alone.
-function RadioCover({ r: { name, colour, tracks, by }, bare }: { r: RadioInfo; bare?: boolean }) {
+function RadioCover({ r: { name, colour, tracks, by }, bare, no }: { r: RadioInfo; bare?: boolean; no?: number }) {
   const photo = useAsync(() => (by ? (by.id?.startsWith("UC") ? Promise.resolve(by.id) : artistByName(by.name)).then((id) => (id ? loadArtist(id, by.name).page.then((p) => p.banner) : undefined)) : undefined), [by?.name]).data;
   const x = useAsync(() => (photo ? subjectX(photo) : undefined), [photo]).data;
-  const ns = useSettings((s) => s.look) === "nonchalant";
-  if (photo && ns) return <NsCover id={`radio-${name}`} name={bare ? "" : name} colour={colour} src={art(photo, 600)} at={x ?? 0.5} from={`radio:${name.replace(/ Radio$/, "")}`} />; // Nonchalant: the photo as bars, like the sketch's Daily Mixes
+  const ns = useSettings((s) => s.look) === "nonchalant", num = no !== undefined && <span className="ns-num">{String(no + 1).padStart(2, "0")}</span>; // Nonchalant: its place on Home's shelf, like the mixes
+  if (photo && ns) return <NsCover id={`radio-${name}`} name={bare ? "" : name} colour={colour} src={art(photo, 600)} at={x ?? 0.5} from={`radio:${name.replace(/ Radio$/, "")}`} num={num} />; // Nonchalant: the photo as bars, like the sketch's Daily Mixes
   return photo ? (
     <div className="@container relative size-full bg-disc text-left text-white">
       <img src={art(photo, 600)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="absolute inset-0 size-full object-cover" />
       {!bare && <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 via-45% to-transparent" />}
       {!bare && <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>}
     </div>
-  ) : <MixCover m={{ id: `radio-${name}`, name: bare ? "" : name, colour, about: "", tracks: [] }} tracks={tracks} />;
+  ) : <MixCover m={{ id: `radio-${name}`, name: bare ? "" : name, colour, about: "", tracks: [] }} tracks={tracks} no={no} />;
 }
 
 // A radio on Home, like a mix: the cover opens its page, the orange button starts it (Pause, once it's playing).
-function RadioCard(r: RadioInfo) {
+function RadioCard({ no, ...r }: RadioInfo & { no?: number }) {
   const from = `radio:${r.name.replace(/ Radio$/, "")}`; // the queue says "Next from: <name> Radio"
   radios[from] = r;
   const here = useStore((s) => s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused), ns = useSettings((s) => s.look) === "nonchalant";
@@ -1612,7 +1612,7 @@ function RadioCard(r: RadioInfo) {
     <div onContextMenu={(e) => (e.preventDefault(), menu())} className="group relative aspect-square">
       <button onClick={() => open({ name: "radio", id: from })} aria-label={`Open ${r.name}`} className="hit" />
       <div className="pointer-events-none relative size-full overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
-        <RadioCover r={r} />
+        <RadioCover r={r} no={no} />
         <button onClick={start} aria-label={here && !paused ? `Pause ${r.name}` : `Play ${r.name}`} style={ns ? { background: `var(--color-${r.colour})` } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand ${ns ? "text-on-colour" : "text-white"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
           {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
         </button>

@@ -1448,14 +1448,14 @@ if (restored) setMediaSession(restored), setAccent(art(restored.thumb, 64));
 // The mini player (mini.tsx) and the menu bar player (bar.tsx) are windows of their own with no audio:
 // this window sends them what's playing and runs the buttons they press (remote).
 // line is the lyric being sung ("" between lines) when the song has synced lyrics (lyrics.ts sets lyricLine).
-export type MiniState = ReturnType<typeof read> & { track?: Track; loading: boolean; accent: string; line?: string; part?: string; calm: boolean; liked: boolean; index: number; next: Track[] } & Pick<State, "shuffle" | "repeat" | "sleep">;
+export type MiniState = ReturnType<typeof read> & { track?: Track; loading: boolean; accent: string; line?: string; part?: string; calm: boolean; liked: boolean; index: number; next: Track[]; look?: "classic" | "nonchalant" } & Pick<State, "shuffle" | "repeat" | "sleep">;
 let lyricLine: (max?: number) => string | undefined = () => undefined;
 let miniFit = Infinity; // letters the mini player has room for (its fit), so it gets the line in parts that fit
 export const setLyricLine = (fn: typeof lyricLine) => void (lyricLine = fn);
 const share = () => {
   const { queue, index, loading, shuffle, repeat, sleep } = get();
   const t = queue[index];
-  const state: MiniState = { ...snapshot, track: t, loading, accent: document.documentElement.style.getPropertyValue("--accent-raw"), line: lyricLine(), part: lyricLine(miniFit), calm: calm(), liked: !!t && !!likedAs(t), index, next: queue.slice(index + 1, index + 6), shuffle, repeat, sleep };
+  const state: MiniState = { ...snapshot, track: t, loading, accent: document.documentElement.style.getPropertyValue("--accent-raw"), line: lyricLine(), part: lyricLine(miniFit), calm: calm(), liked: !!t && !!likedAs(t), index, next: queue.slice(index + 1, index + 6), shuffle, repeat, sleep, look: useSettings.getState().look };
   for (const to of ["mini", "bar"]) void emitTo(to, "player", state);
 };
 const main = () => void WebviewWindow.getByLabel("main").then((w) => w?.show().then(() => w.setFocus()));

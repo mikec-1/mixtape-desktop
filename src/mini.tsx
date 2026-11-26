@@ -79,6 +79,7 @@ export default function Mini() {
   );
   const t = s?.track;
   const playing = s?.paused === false;
+  const ns = s?.look === "nonchalant"; // Nonchalant: the main window's player in small (index.css .ns-mini)
   const side = "press grid size-9 place-items-center rounded-full text-ink/75 hover:text-ink";
   const hover = "press grid size-6 place-items-center rounded-full bg-ink/10 text-ink/70 hover:bg-ink/20 hover:text-ink";
   const play = (
@@ -100,8 +101,9 @@ export default function Mini() {
   return (
     <div
       data-tauri-drag-region
-      className="group relative flex h-screen overflow-hidden rounded-[18px] bg-paper text-ink ring-1 ring-ink/10 ring-inset select-none"
-      style={{ backgroundImage: "linear-gradient(to right, color-mix(in oklab, var(--color-accent) 30%, transparent), transparent 85%)" }}
+      data-look={ns ? "nonchalant" : undefined}
+      className={`group relative flex h-screen overflow-hidden rounded-[18px] bg-paper text-ink ring-1 ring-ink/10 ring-inset select-none ${ns ? `ns-mini ${look}` : ""}`}
+      style={ns ? undefined : { backgroundImage: "linear-gradient(to right, color-mix(in oklab, var(--color-accent) 30%, transparent), transparent 85%)" }}
     >
       <div className={`pointer-events-none aspect-square h-full shrink-0 ${t?.thumb ? "" : "ring-1 ring-ink/15 ring-inset"}`}>
         {t?.thumb && <img src={art(t.thumb, 300)} alt="" className="size-full object-cover" />}

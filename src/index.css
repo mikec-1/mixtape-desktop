@@ -1262,6 +1262,22 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 .ns-bar [aria-live] { font-size: 13.5px; font-weight: 500; color: var(--ns-a); transition: color 0.8s; }
 .ns-bar div:has(> [aria-label="Previous"]) { gap: 14px; }
 .ns-bar :is([aria-label="Play"], [aria-label="Pause"]) { width: 38px; height: 38px; background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: #0d0d0f; }
+/* The mini player (mini.tsx) in Nonchalant: the main window's player in small. The song's colour pools from the bottom left over the
+   window's near-black, the cover sits 8px in with corners that follow the card's (18 - 8), display type, mono times, the gradient Play,
+   and the played line runs from the accent to its second colour and glows, as the bar's wave does. */
+.ns-mini { background: radial-gradient(90% 150% at 0% 100%, color-mix(in oklab, var(--ns-a) 26%, transparent), transparent 70%), radial-gradient(60% 100% at 100% 0%, color-mix(in oklab, var(--ns-b) 9%, transparent), transparent 70%), var(--ns-win); box-shadow: inset 0 0 0 1px var(--ns-ring); font-family: var(--font-display); font-stretch: 125%; }
+.ns-mini > div:first-child { height: calc(100% - 16px); margin: 8px; border-radius: 10px; overflow: hidden; box-shadow: 0 8px 20px -8px #000; }
+.ns-mini > div:nth-child(2) { padding-left: 6px; }
+.ns-mini .font-bold { font-weight: 700; letter-spacing: -0.01em; }
+.ns-mini .text-muted { color: var(--ns-dim); }
+.ns-mini .text-accent { color: var(--ns-a); }
+.ns-mini .tabular-nums { font-family: var(--font-mono); font-stretch: 100%; color: var(--ns-dim); }
+.ns-mini :is([aria-label="Play"], [aria-label="Pause"], [aria-label="Loading…"]) { width: 38px; height: 38px; background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: #0d0d0f; }
+.ns-mini div:has(> [aria-label="Previous"]) { gap: 14px; }
+.ns-mini input[aria-label="Seek"]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) 0 0 / var(--p, 0%) 100% no-repeat, color-mix(in oklab, var(--color-ink) 12%, transparent); box-shadow: 0 0 8px -2px color-mix(in oklab, var(--ns-a) 60%, transparent); }
+.ns-mini input[aria-label="Seek"]::-webkit-slider-thumb { background: var(--ns-txt); }
+.ns-mini.minimal input[aria-label="Seek"] { left: 100vh; width: calc(100% - 100vh); } /* in Minimal, the line runs under the words, clear of the cover */
+.ns-mini [aria-label="Close Mini Player"], .ns-mini [aria-label="Minimal"], .ns-mini [aria-label="More"] { background: color-mix(in oklab, var(--ns-win) 60%, transparent); backdrop-filter: blur(8px); }
 /* Now Playing, Nonchalant: the same room on the window's near-black, the cover's blur its only light; the title in wide type ending in the accent,
    the artist in the accent, Play in the accent's two colours, and the times in mono. The lyrics sheet stays as it is. */
 [data-look="nonchalant"] [data-sheet][aria-label="Now Playing"] { background-color: var(--ns-win); }

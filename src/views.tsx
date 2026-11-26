@@ -10,7 +10,7 @@ import { bars, eqBars, Mark } from "./mark";
 import { Bars, stillOf } from "./bars";
 import qrcode from "qrcode-generator";
 export { Mark };
-import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Minus, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -4079,7 +4079,7 @@ const round = "press grid size-8 shrink-0 place-items-center rounded-full bg-whi
 type Extras = ReturnType<typeof useExtras>;
 
 // The lyric tools as one glass pill (the Lyrics boards' toolbar): Romanise, Translate and Meanings, then the style, then the
-// timing, then the source, editing, the lyric card and full screen, with a hairline between each group. Romanise and
+// timing (its offset once you've moved it; Earlier and Later are in its panel), then the source, editing, the lyric card and full screen, with a hairline between each group. Romanise and
 // Translate are settings, so they carry to the next song. Narrow windows drop the words and keep the icons.
 const tb = (pressed?: boolean) => `press flex h-7 min-w-7 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-semibold tabular-nums transition-colors duration-150 ${pressed ? "bg-white text-black" : "hover:bg-white/15"}`;
 const icon = "press grid size-7 shrink-0 place-items-center rounded-full transition-colors duration-150 hover:bg-white/15";
@@ -4099,16 +4099,12 @@ function LyricBar({ track, lyrics, extras: { can, on, to, loading, failed, retry
       // Its chip is the lines' own bubble: Genius-yellow while they show, grey while they're hidden.
       (genius.about || genius.notes.some(Boolean)) && <button key="gen" onClick={() => useSettings.setState({ lyricsGenius: !meanings })} aria-pressed={meanings} aria-label="Meanings" title="Meanings from Genius: what the song is about, and the lines people explained" className={`${tb()} pl-1 ${meanings ? "" : "text-white/60"}`}><span className="spark-chip"><Quote aria-hidden /></span><span className={label}>Meanings</span></button>,
     ],
-    // Settings → Lyrics → Word by Word, here too: Words lights each word, Lines whole lines. Borrowed lyrics without words (a slowed version whose original has none) can only show lines.
+    // Settings → Lyrics → Word by Word, here too, as one button that flips and says which is on: Words lights each word, Lines whole lines. Borrowed lyrics without words (a slowed version whose original has none) can only show lines.
     lyrics?.synced && canAlign && (lyrics.borrowed !== BORROWED || lyrics.lines.some((x) => x.words?.length))
-      ? ([["Words", true], ["Lines", false]] as const).map(([name, w]) => <button key={name} onClick={() => useSettings.setState({ lyricsWords: w })} aria-pressed={words === w} title={w ? "Word by Word" : "Line by Line"} className={`${tb()} px-2.5 ${words === w ? "bg-white/20" : "text-white/55 hover:text-white"}`}>{name}</button>)
+      ? [<button key="words" onClick={() => useSettings.setState({ lyricsWords: !words })} aria-label="Word by Word" aria-pressed={words} title={words ? "Word by Word (click for Line by Line)" : "Line by Line (click for Word by Word)"} className={`${tb()} px-2.5`}>{words ? "Words" : "Lines"}</button>]
       : [],
     lyrics?.synced
-      ? [
-          <button key="early" onClick={() => nudgeLyrics(track, -0.25)} aria-label="Lyrics Earlier" title="Lyrics Earlier" className={icon}><Minus size={14} /></button>,
-          <button key="t" onClick={(e) => setTiming(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Timing" title="Lyrics Timing (double-click to reset)" className={tb()}>{by ? `${by > 0 ? "+" : ""}${by.toFixed(2)}s` : "0s"}</button>,
-          <button key="late" onClick={() => nudgeLyrics(track, 0.25)} aria-label="Lyrics Later" title="Lyrics Later" className={icon}><Plus size={14} /></button>,
-        ]
+      ? [<button key="t" onClick={(e) => setTiming(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Timing" title="Lyrics Timing (double-click to reset)" className={tb()}><Timer size={15} />{by ? `${by > 0 ? "+" : ""}${by.toFixed(2)}s` : null}</button>]
       : [],
     [
       <button key="src" onClick={(e) => setFrom(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Source" title="Lyrics Source" className={icon}><BookText size={15} /></button>,
@@ -6819,7 +6815,10 @@ function TimingPanel({ track }: { track: Track }) {
       <PanelHead title="Lyrics Timing"><button onClick={() => nudgeLyrics(track, null)} disabled={!by} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted enabled:hover:bg-ink/[0.06] enabled:hover:text-ink disabled:opacity-35">Reset</button></PanelHead>
       <p aria-live="polite" className="mb-2 text-center text-4xl font-bold tracking-tight tabular-nums">{by ? `${by > 0 ? "+" : "−"}${Math.abs(by).toFixed(2)}s` : "0.00s"}</p>
       <Dial label="Lyrics Timing" value={by} min={-5} max={5} step={0.05} major={20} gap={8} reset={0} text={sec} onChange={(v) => nudgeLyrics(track, v - by)} />
-      <div className="mt-1 flex justify-between text-xs font-semibold text-muted"><span>← Earlier</span><span>Later →</span></div>
+      <div className="mt-1 flex justify-between text-xs font-semibold text-muted">
+        <button onClick={() => nudgeLyrics(track, -0.25)} className="press -mx-1.5 rounded-full px-1.5 py-0.5 hover:bg-ink/[0.06] hover:text-ink">← Earlier</button>
+        <button onClick={() => nudgeLyrics(track, 0.25)} className="press -mx-1.5 rounded-full px-1.5 py-0.5 hover:bg-ink/[0.06] hover:text-ink">Later →</button>
+      </div>
     </>
   );
 }

@@ -873,7 +873,7 @@ export function Eq({ paused }: { paused: boolean }) {
 const RowEq = () => <Eq paused={useAudio().paused} />;
 // A white play triangle over a song's cover while its row is hovered.
 // Always on its own layer: WebKit makes one only while it fades, and the row's buttons after it shift half a pixel.
-const CoverPlay = () => <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-[inherit] bg-black/40 text-white opacity-0 transition-opacity duration-150 will-change-[opacity] group-hover:opacity-100"><Play size={16} className="fill-current" /></span>;
+const CoverPlay = () => <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-[inherit] bg-black/40 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100"><Play size={16} className="fill-current" /></span>;
 export const Loader = ({ size = 16, className = "text-muted" }: { size?: number; className?: string }) => <span role="status" aria-label="Loading" style={{ width: size, height: size }} className={`eq loader ${className}`}>{eqBars(size)}</span>;
 // A button that's working shows these in place of its label.
 export const Dots = () => <span aria-label="Working" className="dots"><i /><i /><i /></span>;
@@ -7428,6 +7428,7 @@ function QueueSongs({ room }: { room?: boolean }) {
   const lead = room ? queue[index + 1] : undefined, { data: hue } = useAsync(() => { const src = lead && art(lead.thumb, 120); return src ? hueOf(src) : undefined; }, [lead?.thumb]);
   const [m, n, a] = !lead ? [mine, next, auto] : added ? [mine.slice(1), next, auto] : next.length ? [mine, next.slice(1), auto] : [mine, next, auto.slice(1)];
 
+  // Rows out of sight skip layout and paint, so a long queue opens and drags its edge without lag.
   const row = (t: Track, i: number) => (
     <li
       key={t.id + i}
@@ -7439,7 +7440,7 @@ function QueueSongs({ room }: { room?: boolean }) {
       onDragEnd={() => (setDrag(undefined), setOver(undefined))}
       onContextMenu={(e) => (e.preventDefault(), trackMenu(t, i === index ? undefined : { queue: i }))}
       aria-current={i === index || undefined}
-      className={`group relative flex items-center gap-3 ${room ? "rounded-xl px-3 py-2 hover:bg-white/10" : "rounded-lg px-3 py-1.5 hover:bg-ink/[0.04]"} ${drag === i ? "opacity-40" : ""} ${
+      className={`group relative flex items-center gap-3 [contain-intrinsic-size:auto_56px] [content-visibility:auto] ${room ? "rounded-xl px-3 py-2 hover:bg-white/10" : "rounded-lg px-3 py-1.5 hover:bg-ink/[0.04]"} ${drag === i ? "opacity-40" : ""} ${
         over === i && drag !== undefined && drag !== i ? (drag > i ? "shadow-[inset_0_2px_var(--color-accent)]" : "shadow-[inset_0_-2px_var(--color-accent)]") : ""
       }`}
     >

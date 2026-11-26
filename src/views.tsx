@@ -6570,7 +6570,7 @@ export function BarPanel({ label, at, onClose, again, children }: { label: strin
   const top = Math.min(at.top, document.querySelector("[data-player]")?.getBoundingClientRect().top ?? at.top), place = top > 360 ? { bottom: innerHeight - top + 8 } : { top: at.bottom + 8 };
   return createPortal(
     <div onPointerDown={(e) => e.target === e.currentTarget && (e.timeStamp - opened.current < 400 && e.clientX >= at.left && e.clientX <= at.right && e.clientY >= at.top && e.clientY <= at.bottom && again?.(), onClose())} className="fixed inset-0 z-50">
-      <div role="dialog" aria-label={label} onKeyDown={(e) => e.stopPropagation()} style={{ left: Math.min(innerWidth - 348, Math.max(8, at.left + at.width / 2 - 170)), ...place }} className="fixed w-[340px] animate-enter overflow-hidden rounded-2xl bg-paper p-4 text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10">
+      <div role="dialog" aria-label={label} data-panel onKeyDown={(e) => e.stopPropagation()} style={{ left: Math.min(innerWidth - 348, Math.max(8, at.left + at.width / 2 - 170)), ...place }} className="fixed w-[340px] animate-enter overflow-hidden rounded-2xl bg-paper p-4 text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10">
         {children}
       </div>
     </div>,

@@ -1530,9 +1530,9 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] :is(.rec, .art) :where(:not(.cover-name)) { font-stretch: 125%; }
 [data-look="nonchalant"] .rec-cover { border-radius: 10px; box-shadow: 0 2px 4px rgb(0 0 0 / 0.2), 0 24px 56px -20px rgb(0 0 0 / 0.8); }
 [data-look="nonchalant"] .rec-title { font-size: clamp(32px, 4.6cqi, 46px); letter-spacing: -0.035em; line-height: 0.92; }
-[data-look="nonchalant"] .rec-side .sys { font-family: var(--font-display); }
+[data-look="nonchalant"] .rec-side .sys { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; } /* the Mac's own type reads better small than the wide display face */
 [data-look="nonchalant"] .rec-who, [data-look="nonchalant"] .rec-who button { color: var(--ns-a); font-size: 15px; font-weight: 600; }
-[data-look="nonchalant"] .rec-side .sys > p:last-child { font: 500 12px/1.4 var(--font-mono); font-stretch: 100%; letter-spacing: 0.02em; color: var(--ns-dim); }
+[data-look="nonchalant"] .rec-side .sys > p:last-child { font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--ns-dim); }
 [data-look="nonchalant"] .rec-play { background: var(--ns-a); color: #0d0d0f; box-shadow: none; }
 [data-look="nonchalant"] .ns-liked { background: linear-gradient(135deg, color-mix(in oklab, var(--ns-a) 62%, #1a1a1d), color-mix(in oklab, var(--ns-a) 14%, #0e0e10)); }
 @container (min-width: 761px) {

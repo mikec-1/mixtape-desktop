@@ -173,6 +173,7 @@ export default function App() {
         {look === "nonchalant" ? <NSidebar root={root} inert={covered} /> : <Sidebar root={root} inert={covered} />}
         <main inert={covered} data-liquid="3" className="relative min-h-0 flex-1 overflow-hidden rounded-(--frame) bg-paper">
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
+          {look === "nonchalant" && <Room hide={"id" in (stack.at(-1) ?? {})} />}
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position.
               They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
           <div data-pages className="absolute inset-0 [container-type:size]">
@@ -229,6 +230,19 @@ export default function App() {
 // Before macOS 26 it falls back to Glass.
 let wasLiquid = false;
 const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent);
+// Nonchalant's room: the playing song's cover blown up and blurred into light, three copies drifting at different speeds
+// so it never repeats (index.css .ns-room). A new song fades in over the last. Pages with their own glow or banner hide it.
+function Room({ hide }: { hide: boolean }) {
+  const thumb = useStore((s) => s.queue[s.index]?.thumb), [lays, setLays] = useState<string[]>([]);
+  useEffect(() => {
+    if (!thumb) return;
+    const u = art(thumb, 300)!, t = setTimeout(() => setLays((l) => l.slice(-1)), 1500);
+    setLays((l) => (l.at(-1) === u ? l : [...l, u]));
+    return () => clearTimeout(t);
+  }, [thumb]);
+  return <div aria-hidden className={`ns-room ${hide ? "off" : ""}`}>{lays.map((u) => <div key={u}>{[0, 1, 2].map((i) => <i key={i} style={{ backgroundImage: `url("${u}")` }} />)}</div>)}</div>;
+}
+
 function useLiquid() {
   const liquid = useSettings((s) => s.glass === "liquid"), queue = useSettings((s) => s.queue), theme = useSettings((s) => s.theme);
   // Before paint, so a pane that just opened (the queue) gets its glass on the frame it first shows.

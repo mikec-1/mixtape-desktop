@@ -1091,6 +1091,19 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-side button { border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .ns-logo { display: flex; align-items: center; gap: 9px; padding: 6px 8px 18px 15px; font-size: 17px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
 .ns-logo > span { pointer-events: none; }
+/* The room (App.tsx Room): the playing song's cover, three blurred copies drifting at different speeds, fading out down the page, with a little grain over it. */
+.ns-room { position: absolute; inset: 0 0 auto; height: 820px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(#000 25%, transparent 85%); transition: opacity 0.6s; }
+.ns-room.off { opacity: 0; }
+html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark(), so light mode brightens it here */
+@media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .ns-room { --room: 1.1; } }
+.ns-room::after { content: ""; position: absolute; inset: 0; opacity: 0.07; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.ns-room > div { position: absolute; inset: -20%; filter: blur(90px) saturate(1.6) brightness(var(--room, 0.5)); transition: opacity 1.4s; @starting-style { opacity: 0; } }
+.ns-room i { position: absolute; left: 2%; top: 4%; width: 62%; aspect-ratio: 1; border-radius: 50%; background-size: cover; background-position: center; will-change: transform; animation: ns-drift 34s ease-in-out infinite alternate; }
+.ns-room i:nth-child(2) { left: auto; right: 0; top: 16%; width: 54%; animation-duration: 41s; animation-delay: -12s; animation-direction: alternate-reverse; }
+.ns-room i:nth-child(3) { left: 30%; top: 38%; width: 46%; animation-duration: 27s; animation-delay: -20s; opacity: 0.8; }
+@keyframes ns-drift { from { transform: translate(-6%, -4%) rotate(0) scale(1); } 50% { transform: translate(8%, 6%) rotate(140deg) scale(1.18); } to { transform: translate(-2%, 10%) rotate(260deg) scale(0.92); } }
+:root[data-motion="reduce"] .ns-room i { animation: none; }
+[data-look="nonchalant"] .home-glow { display: none; } /* the room is Home's wash */
 /* The mark is the fold button: hovered or focused, it blurs into the panel icon; pressed, it gives a little */
 .ns-swap { position: relative; width: 34px; height: 34px; margin: -6px; flex: none; display: grid; place-items: center; border-radius: 8px; transition: background 0.15s, transform 0.16s ease-out !important; }
 .ns-swap:hover, .ns-swap:focus-visible { background: var(--ns-raise) !important; }

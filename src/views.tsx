@@ -1041,10 +1041,12 @@ export function Home() {
         {t && <Radios t={t} />}
         {t && <Recommended t={t} />}
         {t && <Rotation t={t} />}
-        <div className={`grid gap-8 empty:hidden ${ns ? "" : "grid-cols-[minmax(0,400px)_minmax(0,1fr)] @max-4xl:grid-cols-1 [&>:only-child]:col-span-full"}`}>{/* Nonchalant stacks them, so Recently Released gets the mixes' cover size */}
-          <NewRelease t={t} />
-          <div className="@container empty:hidden"><Released t={t} /></div>
-        </div>
+        {ns ? <Released t={t} /> : ( // Nonchalant: New Release From leads Recently Released's row (Newest), in Home's own container so its covers are a mix's size
+          <div className="grid grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-8 empty:hidden @max-4xl:grid-cols-1 [&>:only-child]:col-span-full">
+            <NewRelease t={t} />
+            <div className="@container empty:hidden"><Released t={t} /></div>
+          </div>
+        )}
         {t?.top.slice(0, 2).map((a) => <Fans key={a.name} name={a.name} id={a.id} />)}
         <Trending title="Trending Now" />
         <Playlists />
@@ -1518,9 +1520,31 @@ function Released({ t }: { t?: Taste }) {
     const names = new Set([...followed.map((a) => fold(a.name)), ...(t?.top.map((a) => fold(a.name)) ?? [])]), by = (a: Album) => fold(a.by).split(/, | & /).some((n) => names.has(n));
     return [...new Map([...(yours ?? []), ...(week?.filter(by) ?? [])].map((a) => [a.id, a])).values()];
   }, [yours, week, followed, t]);
-  const shown = list.length ? list : week ?? [];
+  const shown = list.length ? list : week ?? [], r = useSettings((s) => s.look) === "nonchalant" ? yours?.[0] : undefined;
   if (!shown.length) return null;
-  return <Shelf title={list.length ? "Recently Released" : "New Releases"} count={shown.length}>{(grid) => <Albums items={shown.slice(0, 16).map((a) => ({ ...a, year: undefined }))} className={grid} />}</Shelf>;
+  const albums = (className: string) => <Albums items={shown.filter((a) => a.id !== r?.id).slice(0, r ? 14 : 16).map((a) => ({ ...a, year: undefined }))} className={className} />;
+  return <Shelf title={list.length ? "Recently Released" : "New Releases"} count={shown.length}>{(grid) => (r ? <div className={grid}><Newest r={r} />{albums("contents")}</div> : albums(grid))}</Shelf>;
+}
+
+// Nonchalant's New Release From: two covers wide at the head of Recently Released, the record's cover beside a card
+// with its day, name and artist, so it lines up with the covers after it.
+function Newest({ r }: { r: Release }) {
+  return (
+    <div onContextMenu={(e) => (e.preventDefault(), albumMenu(r))} className="group relative col-span-2 grid grid-cols-2 content-start gap-x-5 @max-[760px]:col-span-3 @max-[760px]:grid-cols-[2fr_1fr]">
+      <button onClick={() => open({ name: "collection", id: r.id })} aria-label={`Open ${r.title}`} className="hit" />
+      <img src={art(r.thumb, 600)} alt="" className="pointer-events-none aspect-square w-full rounded-xl bg-disc object-cover shadow-[0_10px_30px_-12px_rgb(0_0_0/0.5)]" />
+      <div className="pointer-events-none flex aspect-square flex-col rounded-xl bg-ink/[0.05] p-5 @max-[760px]:aspect-auto">
+        <span className="font-mono text-[12px] tracking-[0.04em] text-muted uppercase">New {r.kind ?? "release"} · {new Date(`${r.out}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+        <b className="mt-auto line-clamp-3 text-[clamp(20px,2.2cqw,30px)] leading-[1.02] font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{r.title}</b>
+        <div className="mt-3 flex items-center gap-3">
+          <button onClick={() => r.artist && open({ name: "artist", id: r.artist, by: r.by })} className="press pointer-events-auto relative flex min-w-0 items-center gap-2 text-[14px] font-semibold hover:underline">
+            <img src={art(r.face, 96)} alt="" className="size-7 shrink-0 rounded-full bg-disc object-cover" /><span className="truncate">{r.by}</span>
+          </button>
+          <button onClick={() => void playCollection(r.id)} aria-label={`Play ${r.title}`} className="press pointer-events-auto relative ml-auto grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/25"><Play size={18} className="ml-0.5 fill-current" /></button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // Artists like one you play most, from their YouTube Music page's "Fans also like", as old Mixtape's "Because you listened to".

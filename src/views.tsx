@@ -7544,7 +7544,7 @@ export function QueuePanel() {
   const index = useStore((s) => s.index);
   const width = useSettings((s) => s.queueWidth), ns = useSettings((s) => s.look) === "nonchalant";
 
-  const [resizing, setResizing] = useState(false);
+  const [resizing, setResizing] = useState(false), live = useRef(0);
   const sizing = (on: boolean) => (setResizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
 
   return (
@@ -7559,8 +7559,8 @@ export function QueuePanel() {
         aria-valuemax={QUEUE_MAX}
         tabIndex={0}
         onPointerDown={(e) => e.button === 0 && (e.currentTarget.setPointerCapture(e.pointerId), sizing(true))}
-        onPointerMove={(e) => { if (!resizing) return; const w = e.currentTarget.parentElement!.getBoundingClientRect().right - e.clientX; w < 200 ? (sizing(false), useSettings.setState({ queue: false })) : resizeQueue(w); }} // dragged to the far right, it shuts, like the sidebar to the far left
-        onLostPointerCapture={() => sizing(false)}
+        onPointerMove={(e) => { if (!resizing) return; const el = e.currentTarget.parentElement!, w = el.getBoundingClientRect().right - e.clientX; if (w < 200) return (live.current = 0), sizing(false), useSettings.setState({ queue: false }); live.current = Math.round(Math.min(QUEUE_MAX, Math.max(QUEUE_MIN, w))); el.style.width = `${live.current}px`; }} // dragged to the far right, it shuts, like the sidebar to the far left
+        onLostPointerCapture={() => (sizing(false), live.current && resizeQueue(live.current), (live.current = 0))} // moved by hand while dragging, kept once let go
         onKeyDown={(e) => {
           const by = { ArrowLeft: 16, ArrowRight: -16 }[e.key];
           if (by) resizeQueue(width + by), e.preventDefault();
@@ -7916,7 +7916,7 @@ function TrackHeader({ grid, num, flex, played, order = "custom", onOrder }: { g
     );
   };
   return (
-    <div ref={row} style={grid} className="track-head mb-2 grid h-9 items-center gap-4 px-3 text-xs font-semibold text-muted select-none">
+    <div ref={row} style={grid} className="mb-2 grid h-9 items-center gap-4 px-3 text-xs font-semibold text-muted select-none">
       {num && head("custom", "#", "justify-end")}
       {flex.map((c, k) => (
         <div key={c} className="relative min-w-0">

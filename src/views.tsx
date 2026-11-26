@@ -706,9 +706,12 @@ function GlassBar({ watch, name, tracks, from }: { watch: RefObject<HTMLElement 
 // A list's name you can change, as big as the title it is; it wraps like one (the hidden copy sets its height).
 // Both get room above and below that their margins take back, so an emoji, taller than the tight lines, isn't cut off.
 function NameField({ value, onChange, onDone, label }: { value: string; onChange: (v: string) => void; onDone: (v: string) => void; label: string }) {
+  const ns = useSettings((s) => s.look) === "nonchalant";
   return (
-    <h1 className="rec-title grid">
+    <h1 className="rec-title group grid">
       <span aria-hidden className="invisible col-start-1 row-start-1 -my-[0.12em] py-[0.12em] whitespace-pre-wrap">{value} </span>
+      {/* Nonchalant: the name with its last word in the accent, like every other page's; it steps aside while you type. */}
+      {ns && <span aria-hidden className="pointer-events-none col-start-1 row-start-1 -my-[0.12em] py-[0.12em] whitespace-pre-wrap group-focus-within:invisible"><Label title={value} /></span>}
       <textarea
         value={value}
         rows={1}
@@ -718,7 +721,7 @@ function NameField({ value, onChange, onDone, label }: { value: string; onChange
         aria-label={label}
         autoComplete="off"
         spellCheck={false}
-        className="col-start-1 row-start-1 -my-[0.12em] resize-none overflow-hidden bg-transparent py-[0.12em] [text-align:inherit] outline-none"
+        className={`col-start-1 row-start-1 -my-[0.12em] resize-none overflow-hidden bg-transparent py-[0.12em] [text-align:inherit] outline-none ${ns ? "text-transparent focus:text-inherit" : ""}`}
       />
     </h1>
   );

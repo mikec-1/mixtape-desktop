@@ -981,17 +981,18 @@ function Offline() {
 // The news on top and what to do about it underneath, so they don't read as three equal words in a row.
 // Closing it hides it till the next launch, or Settings → About.
 function UpdateNotice() {
-  const update = useStore((s) => s.update);
+  const update = useStore((s) => s.update), ns = useSettings((s) => s.look) === "nonchalant";
   if (!update || update.done) return null;
+  // Nonchalant: the toast's raised card, the accent pill for Update and plain words for See Changes.
   return (
-    <div role="status" className="relative flex w-max max-w-[min(460px,calc(100vw-32px))] animate-enter flex-col items-center gap-2.5 rounded-[10px] bg-white scheme-light px-10 py-3 text-black shadow-xl shadow-black/25">
+    <div role="status" className={`relative flex w-max max-w-[min(460px,calc(100vw-32px))] animate-enter flex-col items-center gap-2.5 px-10 py-3 ${ns ? "rounded-xl bg-raised text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08]" : "rounded-[10px] bg-white scheme-light text-black shadow-xl shadow-black/25"}`}>
       <div className="max-w-full truncate text-[15px] font-semibold">{update.run ? `Mixtape ${update.version} is out` : `Updating to ${update.version}…`}</div>
       {update.run && <>
-        <div className="flex gap-2 text-[14px] font-semibold">
-          {update.notes && <button onClick={() => useStore.setState({ dialog: { kind: "update" } })} className="press h-8 rounded-lg bg-black/[0.07] px-3.5 hover:bg-black/[0.12]">See Changes</button>}
-          <button onClick={update.run} className="press h-8 rounded-lg bg-accent px-3.5 text-white">Update</button>
+        <div className="flex items-center gap-2 text-[14px] font-semibold">
+          {update.notes && <button onClick={() => useStore.setState({ dialog: { kind: "update" } })} className={ns ? "ns-ghost h-8 px-2 text-[14px]!" : "press h-8 rounded-lg bg-black/[0.07] px-3.5 hover:bg-black/[0.12]"}>See Changes</button>}
+          <button onClick={update.run} className={ns ? "ns-go h-8! px-4! text-[14px]!" : "press h-8 rounded-lg bg-accent px-3.5 text-white"}>Update</button>
         </div>
-        <button onClick={() => useStore.setState({ update: undefined })} aria-label="Close" className="press absolute top-2 right-2 grid size-6 place-items-center rounded-full text-black/40 hover:bg-black/[0.06] hover:text-black"><X size={15} /></button>
+        <button onClick={() => useStore.setState({ update: undefined })} aria-label="Close" className={`press absolute top-2 right-2 grid size-6 place-items-center rounded-full ${ns ? "text-muted hover:bg-ink/[0.06] hover:text-ink" : "text-black/40 hover:bg-black/[0.06] hover:text-black"}`}><X size={15} /></button>
       </>}
     </div>
   );

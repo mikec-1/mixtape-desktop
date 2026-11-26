@@ -4920,12 +4920,14 @@ function UpdateNotes() {
   const groups: { title?: string; items: string[] }[] = [];
   if (!lines.some((l) => bullet.test(l))) groups.push({ items: lines });
   else for (const l of lines) section.test(l) ? groups.push({ title: l.replace(section, "$1"), items: [] }) : bullet.test(l) && (groups.at(-1) ?? groups[groups.push({ items: [] }) - 1]).items.push(l.replace(bullet, ""));
-  const done = () => useStore.setState({ dialog: undefined, update: undefined });
+  const done = () => useStore.setState({ dialog: undefined, update: undefined }), ns = useSettings((s) => s.look) === "nonchalant", v = update.version.split(".").slice(0, 2).join(".");
+  const title = "block max-w-[9ch] text-[34px] leading-[0.95] font-display font-extrabold tracking-[-0.03em] [font-stretch:87.5%]";
   return (
     <Modal label={`Mixtape ${update.version}`} onClose={closeDialog} className="w-[420px]">
-      <Band colour="lilac" className="h-[132px] px-5 py-[18px]">
-        <b className="block max-w-[9ch] text-[34px] leading-[0.95] font-display font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">What’s new in {update.version.split(".").slice(0, 2).join(".")}</b>
-      </Band>
+      {/* Nonchalant: the big title on the dialog itself, the version in the accent, no colour band. */}
+      {ns ? <b className={`${title} max-w-none! px-5 pt-6`}>What’s new in <em className="ns-em">{v}</em></b> : <Band colour="lilac" className="h-[132px] px-5 py-[18px]">
+        <b className={title}>What’s new in {v}</b>
+      </Band>}
       <div className="grid min-h-0 gap-5 px-5 pt-[18px] pb-5 text-[14px]">
         <div className="grid min-h-0 gap-4 overflow-y-auto">
           {groups.filter((g) => g.items.length).map((g, i) => (

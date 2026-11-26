@@ -2109,6 +2109,9 @@ export function Library() {
   const set = useSettings.setState;
   const seg = (on: boolean) => `press grid h-[30px] w-9 place-items-center rounded-full transition-colors ${on ? "bg-ink text-paper" : "text-muted hover:text-ink"}`;
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: "Your Library" big, the kinds as words with their counts (index.css .ns-lib)
+  // Nonchalant: one line under the tabs slides to the picked one (index.css .ns-tabs::after); placed before paint, it only moves after the first.
+  const tabs = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { const el = tabs.current, on = el?.querySelector<HTMLElement>('[aria-checked="true"]'); if (!el || !on) return; el.style.setProperty("--x", `${on.offsetLeft}px`); el.style.setProperty("--w", `${on.offsetWidth}`); if (!el.dataset.ready) requestAnimationFrame(() => (el.dataset.ready = "")); });
   const tally = (f?: LibraryFilter) => String(f === "songs" ? library.liked.length : libraryItems(library, {}, "added", f, "", local, lists).length).padStart(2, "0");
 
   return (
@@ -2116,7 +2119,7 @@ export function Library() {
       {ns ? <div className="ns-hero grid"><h1 className="text-display">Your <em>Library</em></h1></div> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Library</h1>}
       {hero && <RecentHero tracks={played} />}
       <div className="flex flex-wrap items-center gap-3">
-        <div role="radiogroup" aria-label="Show" className={ns ? "ns-tabs" : TABS_TRACK}>
+        <div ref={tabs} role="radiogroup" aria-label="Show" className={ns ? "ns-tabs" : TABS_TRACK}>
           {ns && <button role="radio" aria-checked={!filter} onClick={() => set({ libraryFilter: undefined })}>All<span>{tally()}</span></button>}
           {/* Only kinds you have, as Spotify's: Playlists and Songs always, since Liked Songs is always there. */}
           {FILTERS.filter(([f]) => f === "playlists" || f === "songs" || (filter === f && f !== "youtube") || (f === "youtube" && apart) || libraryItems(library, {}, "added", f, "", local, lists).length).map(([f, label]) => (

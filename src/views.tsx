@@ -7407,6 +7407,7 @@ function QueueSongs({ room }: { room?: boolean }) {
       onDragOver={(e) => drag !== undefined && i > index && (e.preventDefault(), setOver(i))}
       // Clear here too: the move re-keys the rows, so dragend never reaches the moved one.
       onDrop={() => (drag !== undefined && moveInQueue(drag, i), setDrag(undefined), setOver(undefined))}
+      aria-current={i === index || undefined}
       onDragEnd={() => (setDrag(undefined), setOver(undefined))}
       onContextMenu={(e) => (e.preventDefault(), trackMenu(t, i === index ? undefined : { queue: i }))}
       className={`group relative flex items-center gap-3 ${room ? "rounded-xl px-3 py-2 hover:bg-white/10" : "rounded-lg px-3 py-1.5 hover:bg-ink/[0.04]"} ${drag === i ? "opacity-40" : ""} ${
@@ -7512,13 +7513,13 @@ function QueueSongs({ room }: { room?: boolean }) {
 export function QueuePanel() {
   const queue = useStore((s) => s.queue);
   const index = useStore((s) => s.index);
-  const width = useSettings((s) => s.queueWidth);
+  const width = useSettings((s) => s.queueWidth), ns = useSettings((s) => s.look) === "nonchalant";
 
   const [resizing, setResizing] = useState(false);
   const sizing = (on: boolean) => (setResizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
 
   return (
-    <aside aria-label="Queue" data-liquid="1" style={{ width }} className="relative flex shrink-0 flex-col rounded-(--frame) bg-(--rail)">
+    <aside aria-label="Queue" data-liquid="1" style={{ width }} className={`relative flex shrink-0 flex-col rounded-(--frame) bg-(--rail) ${ns ? "ns-queue" : ""}`}>{/* Nonchalant: the sidebar's look (index.css .ns-queue) */}
       {/* Drag its left edge to resize, like the sidebar (App.tsx); arrows work too. */}
       <div
         role="separator"
@@ -7538,7 +7539,7 @@ export function QueuePanel() {
         className={`absolute inset-y-0 -left-2 z-10 w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 ${resizing ? "before:opacity-100" : "before:opacity-0"}`}
       />
       <div className="flex items-center gap-2 px-5 pt-4">
-        <h2 className="flex-1 text-xl font-bold tracking-tight">Queue</h2>
+        <h2 className="flex-1 text-xl font-bold tracking-tight">Queue{ns && index + 1 < queue.length && <span>{String(queue.length - index - 1).padStart(2, "0")}</span>}</h2>
         {index + 1 < queue.length && (
           <button onClick={clearQueue} className="press h-8 rounded-full px-3 text-sm font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">
             Clear

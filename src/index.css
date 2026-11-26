@@ -1166,6 +1166,23 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 [data-look="nonchalant"] .ns-count { display: inline-block; align-self: flex-start; position: relative; top: 3px; margin-left: 6px; vertical-align: top; font: 600 12px/1 var(--font-mono); letter-spacing: 0; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 75%, transparent); }
 [data-look="nonchalant"] .ns-num { display: block; position: absolute; left: 9%; top: 8.5%; font: 600 6cqw/1 var(--font-mono); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; opacity: 0.82; }
 [data-look="nonchalant"] .ns-num ~ .ns-spark { display: none; }
+/* The queue (views.tsx QueuePanel) in the sidebar's language: display type, mono section labels and count, the library's rows
+   (40px covers, the playing one tinted), and narrower: it stays within a quarter of the window, whatever width was kept. */
+.ns-queue { max-width: clamp(280px, 26vw, 380px); font-family: var(--font-display); font-stretch: 125%; }
+.ns-queue h2 { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+.ns-queue h2 > span { position: relative; top: -1px; margin-left: 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 70%, transparent); }
+.ns-queue h2 ~ button { color: var(--ns-dim); background: none !important; transition: color 0.15s; }
+.ns-queue h2 ~ button:hover { color: var(--color-ink); }
+.ns-queue h3 { padding: 22px 10px 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
+.ns-queue h3 > span { font: inherit; text-transform: none; opacity: 0.7; }
+.ns-queue p { padding-inline: 10px; font-size: 12.5px; color: var(--ns-dim); }
+.ns-queue li { gap: 12px; padding: 6px 4px 6px 6px; border-radius: 8px; transition: background 0.15s; }
+.ns-queue li:hover { background: var(--ns-raise); }
+.ns-queue li[aria-current] { background: color-mix(in oklab, var(--ns-a) 10%, transparent); }
+.ns-queue li img { width: 40px; height: 40px; border-radius: 5px; }
+.ns-queue li .font-semibold { font-size: 14px; }
+.ns-queue li .text-sm { font-size: 12.5px; color: var(--ns-dim); }
+.ns-queue li .text-accent { color: var(--ns-a); }
 /* Settings (views.tsx Settings): one page under "Your Settings", the sections as words beside the pane, each group a card under a
    mono label, and switches in the accent. The classic look keeps its own; only the switch is shared, so it's scoped. */
 /* The sketch's type and colour: Archivo at full width throughout, text warmed 7% toward the accent, greys 30%, and the

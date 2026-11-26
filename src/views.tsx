@@ -2941,7 +2941,7 @@ function Avatar({ profile, className }: { profile?: Profile; className: string }
 
 // Someone's profile: their name and picture, and the playlists they've made public.
 export function ProfilePage({ id }: { id: string }) {
-  const online = useOnline();
+  const online = useOnline(), ns = useSettings((s) => s.look) === "nonchalant";
   const mine = useAccount((s) => s.user?.id === id || (!!s.profile?.handle && id === `@${s.profile.handle}`));
   const synced = useAccount((s) => (mine ? s.synced : 0)); // your own: as it is after each sync
   const { data, error } = useAsync(() => (canSignIn ? publicProfile(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online, synced]);
@@ -2953,7 +2953,7 @@ export function ProfilePage({ id }: { id: string }) {
   // The picture's hue, deepened so white sits on it; no picture (or one that can't be read): the name's colour.
   const band = hue ? `color-mix(in oklab, ${hue} 50%, #000)` : MAST[FUN[funAt(name)]];
   return (
-    <div className="animate-enter">
+    <div className={`animate-enter ${ns ? "ns-page pt-0!" : ""}`}>
       {/* The board's masthead: a band in the name's colour, deepening to the bottom edge, where the page starts. */}
       <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${band}, color-mix(in oklab, ${band} 62%, #000))` }}>
         <Avatar profile={data.profile} className="size-[clamp(120px,16cqw,184px)] text-7xl shadow-[0_24px_48px_-16px_rgb(0_0_0/.55)]" />
@@ -3687,15 +3687,15 @@ export function GenrePage({ id }: { id: string }) {
   const { data, error } = useAsync(() => (genresKept[id] ??= genrePage(id).catch((e) => (delete genresKept[id], Promise.reject(e)))), [id]);
   const artists = useAsync(() => genreArtists(id).catch(() => []), [id]).data ?? [];
   const i = genres.findIndex(([g]) => g === id), colour = GENRE_FUN[i] ?? "sky", from = `genre:${id}`, songs = data?.find((s) => s.tracks.length)?.tracks ?? [];
-  const saved = useLibrary((l) => l.genres.some((g) => g.id === id));
+  const saved = useLibrary((l) => l.genres.some((g) => g.id === id)), ns = useSettings((s) => s.look) === "nonchalant";
   return (
-    <div className="animate-enter">
+    <div className={`animate-enter ${ns ? "ns-page pt-0!" : ""}`}>
       {/* Its tile's colour fading into the page, and its bars standing on the bottom, fading with it, clear of the sides
           and never under the name (they go when the window is too narrow). Hovering anywhere on the header plays them. */}
       <div style={{ background: `linear-gradient(var(--color-${colour}), transparent)` }} className="group relative overflow-hidden px-8 pt-24 pb-8">
         <div className="absolute right-[5%] bottom-0 h-[85%] w-[44%] [mask-image:linear-gradient(black_30%,transparent)] @max-[760px]:hidden"><GenreCover id={id} bare /></div>
         <div className="relative">
-          <h1 className="text-[clamp(56px,9cqw,120px)] leading-[0.9] font-extrabold tracking-[-0.045em]">{id}</h1>
+          <h1 className={ns ? "art-name" : "text-[clamp(56px,9cqw,120px)] leading-[0.9] font-extrabold tracking-[-0.045em]"}>{id}</h1>
           {/* Its line is kept while the artists load, so the header doesn't grow and push the page down. */}
           <p className="mt-4 min-h-lh max-w-[46ch] text-[15px] font-medium text-ink/80">{artists.length > 2 && `${artists.slice(0, 3).map((a) => a.name).join(", ")} and more`}</p>
           {!(data && !songs.length) && (
@@ -3732,9 +3732,9 @@ const YTMusicLogo = ({ className }: { className: string }) => <svg viewBox="0 0 
 // each loaded as it scrolls near.
 export function YouTubeMusicPage() {
   const { data, error } = useAsync(moods, []);
-  const mine = useMyLists(!!useYtMusic((s) => s.auth));
+  const mine = useMyLists(!!useYtMusic((s) => s.auth)), ns = useSettings((s) => s.look) === "nonchalant";
   return (
-    <div className="animate-enter">
+    <div className={`animate-enter ${ns ? "ns-page pt-0!" : ""}`}>
       <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${MAST.tomato}, color-mix(in oklab, ${MAST.tomato} 62%, #000))` }}>
         <YTMusicLogo className="size-[clamp(120px,16cqw,184px)] shadow-[0_24px_48px_-16px_rgb(0_0_0/.55)]" />
         <div className="min-w-0 flex-1">

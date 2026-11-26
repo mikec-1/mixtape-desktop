@@ -18,6 +18,7 @@ import {
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
   type Dialog, type Library as LibraryData, type LibraryFilter, type LibraryKind, type LibrarySort, type Play as PlayRow, type Playlist, type SortKey, type TrackSort, type View,
   hueOf,
+  easeAccent,
   begin, dropImports, undoRun, useImports, setTwin, locate,
 } from "./store";
 import { asText, BORROWED, useGenius, type Note, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
@@ -599,31 +600,33 @@ const title = (text?: string) => `${TITLE} ${titleSize(text)}`;
 // Every album and playlist page (index.css .rec): the record on the left (cover, name, who, what, the controls),
 // the songs on the right. Albums and YouTube Music playlists pass glow for a wash of the cover's colours.
 // Once the big Play scrolls away (so there is only ever one on screen), a glass bar with Play and the name slides down. tools: search and order, over the songs.
-// Nonchalant: a mix, album or artist page wears its own colour on the page card (index.css main), while the frame keeps
+// Nonchalant: a mix, album or artist page wears its own colour (index.css [data-pages] > div), while the frame keeps
 // the playing song's; playing from the page brings the frame round to it. colour is a CSS colour, src a cover to take it from.
-let pageHue = 0;
+// It sits on the page's own slot, not the card, so it goes the moment the page does: back on Home, or another tab, it's gone.
 function usePageHue(src?: string, colour?: string) {
-  const ns = useSettings((s) => s.look === "nonchalant" && s.artworkAccent);
+  const ns = useSettings((s) => s.look === "nonchalant" && s.artworkAccent), [el, setEl] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    const main = document.querySelector("main");
-    if (!ns || !main || !(src || colour)) return;
-    const me = String(++pageHue);
-    void (colour ? Promise.resolve(colour) : hueOf(src!)).then((c) => c && me === String(pageHue) && (main.style.setProperty("--accent-raw", c), (main.dataset.hue = me)));
-    return () => void (main.dataset.hue === me && (main.style.removeProperty("--accent-raw"), delete main.dataset.hue));
-  }, [ns, src, colour]);
+    const page = el?.closest<HTMLElement>("[data-pages] > div");
+    if (!page) return;
+    if (!ns || !(src || colour)) return void page.style.removeProperty("--accent-raw");
+    let live = true;
+    void (colour ? Promise.resolve(colour) : hueOf(src!)).then((c) => c && live && easeAccent(page, c));
+    return () => void (live = false);
+  }, [ns, src, colour, el]);
+  return setEl;
 }
 
-function Record({ cover, glow, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
+function Record({ cover, glow, hue, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; hue?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
   const head = useRef<HTMLDivElement>(null);
   const width = useSettings((s) => s.coverWidth);
-  usePageHue(glow && art(glow, 120));
+  const hued = usePageHue(glow && art(glow, 120), hue);
   const [sizing, setSizing] = useState(false), grab = useRef({ x: 0, w: 0 }); // where the drag started and the cover's width then: it moves by the pointer's travel, so nothing jumps
   // The grip shows while the pointer moves over the page and fades a moment after it stops, like a Mac scroll bar.
   const idle = useRef(0), wake = (e: React.PointerEvent<HTMLElement>) => { const el = e.currentTarget; el.dataset.awake = ""; clearTimeout(idle.current); idle.current = window.setTimeout(() => delete el.dataset.awake, 1200); };
   const size = (w?: number) => useSettings.setState({ coverWidth: w && Math.round(Math.min(440, Math.max(200, w))) });
   const drag = (on: boolean) => (setSizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
   return (
-    <div className="rec animate-enter" onPointerMove={wake} onPointerLeave={(e) => (clearTimeout(idle.current), delete e.currentTarget.dataset.awake)} style={width ? ({ "--kw": `${width}px` } as CSSProperties) : undefined}>
+    <div ref={hued} className="rec animate-enter" onPointerMove={wake} onPointerLeave={(e) => (clearTimeout(idle.current), delete e.currentTarget.dataset.awake)} style={width ? ({ "--kw": `${width}px` } as CSSProperties) : undefined}>
       <GlassBar watch={head} name={name} tracks={tracks} from={from} />
       {glow && <div className="rec-glow"><img src={art(glow, 120)} alt="" /></div>}
       <div className="rec-grid">
@@ -1358,13 +1361,13 @@ export function MixPage({ id }: { id: string }) {
   const plain = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a mix's page is a playlist's, with who's in it under the name
   const hidden = useSettings((s) => s.homeHidden), no = m && [made!.mixes.filter((x) => !hidden?.includes(mixFrom(x.id))), made!.smart, made!.genres].find((l) => l.includes(m))?.indexOf(m); // its number on Home
   useFollow(m, tracks, useMade(from));
-  usePageHue(undefined, m && `var(--color-${m.colour})`);
   if (!made) return null;
   if (!m) return <Lost title="Nothing here yet" text="This mix is empty for now. Play a few more songs and it comes back." action={findSongs} />;
   const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))], kind = made.genres.includes(m) ? "Genre Mix" : id.startsWith("daily-") ? "Daily Mix" : "Mix";
   return (
     <Record
       cover={<MixCover m={m} tracks={tracks} no={no} />}
+      hue={`var(--color-${m.colour})`}
       name={m.name}
       title={<h1 className="rec-title"><Label title={m.name} /></h1>}
       about={!plain && <p className="text-[13px] leading-[1.45] text-pretty text-muted">{m.about}</p>}
@@ -3412,7 +3415,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const [all, setAll] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a mono "Artist" over the name (index.css .ns-kick)
-  usePageHue(art(data?.banner ?? data?.songs[0]?.thumb, 120));
+  const hued = usePageHue(art(data?.banner ?? data?.songs[0]?.thumb, 120));
   const head = useRef<HTMLHeadingElement>(null), act = useRef<HTMLDivElement>(null);
   // A name whose longest word won't fit its column shrinks until it does, rather than breaking mid-word.
   useEffect(() => {
@@ -3456,7 +3459,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
     <>
     <GlassBar watch={act} name={data.name} tracks={data.songs} from={from} />
     {/* As tall as the page, so the header can be too; the rest runs on below it. */}
-    <div className="relative h-full animate-enter">
+    <div ref={hued} className="relative h-full animate-enter">
       {/* The banner fills the top; the name and buttons sit at its foot, Popular Songs on glass beside them (above them in a narrow window). */}
       <header className="art">
         {data.banner ? <Banner src={data.banner} /> : <div className="rec-glow">{data.songs[0]?.thumb ? <img src={art(data.songs[0].thumb, 120)} alt="" /> : <div className={LIKED} />}</div>}

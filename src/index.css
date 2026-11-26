@@ -88,8 +88,9 @@
   inherits: true;
   initial-value: #ff6b00;
 }
+/* The mini player and the menu-bar player fade it here; the main window (it has data-look) goes round the colour wheel instead (store.ts easeAccent). */
+:root:not([data-look]) { transition: --accent-raw 0.5s ease; }
 :root {
-  transition: --accent-raw 0.5s ease;
   --glass: light-dark(rgb(255 255 255 / 0.55), rgb(38 38 42 / 0.6));
   --glass-edge: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.1));
   --rail: color-mix(in oklab, var(--color-paper) 70%, transparent); /* the sidebar */
@@ -1065,15 +1066,14 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 @keyframes clip-fade { from, to { --fade: 20px; } }
 
 /* Nonchalant (Settings → Appearance → Look): Archivo wide, a quiet dim ink tinted by the accent, the accent for what's on. */
-/* The page card works these out again from its own --accent-raw: a mix, album or artist page's colour (views.tsx usePageHue). */
-[data-look="nonchalant"] main {
-  transition: --accent-raw 0.8s ease;
+/* A page works these out again from its own --accent-raw: a mix, album or artist page's colour (views.tsx usePageHue). */
+[data-look="nonchalant"] [data-pages] > div {
   --color-accent: light-dark(
     oklch(from var(--accent-raw) clamp(0.22, l, 0.55) min(c, 0.22) h),
     oklch(from var(--accent-raw) max(clamp(0.66, l, 0.82), 0.97 - c * 10) min(c, 0.2) h)
   );
 }
-[data-look="nonchalant"], [data-look="nonchalant"] main {
+[data-look="nonchalant"], [data-look="nonchalant"] [data-pages] > div {
   --ns-a: var(--color-accent);
   --ns-dim: color-mix(in oklab, var(--color-accent) 30%, var(--color-muted));
   --ns-raise: color-mix(in oklab, var(--color-ink) 5%, transparent);

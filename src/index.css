@@ -1114,14 +1114,17 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] [data-pages] > div:has(> .ns-room:not(.off)) { background: light-dark(oklch(from var(--accent-raw) 0.96 0.03 h), oklch(from var(--accent-raw) 0.19 0.05 h)); }
 .ns-side { position: relative; display: flex; flex-shrink: 0; flex-direction: column; min-height: 0; padding: calc(12px / var(--z)) 10px 0 12px; border-radius: var(--frame); background: var(--rail); color: var(--color-ink); font-family: var(--font-display); font-stretch: 125%; transition: width 0.3s var(--ease-drawer); }
 .ns-side button { border: 0; background: none; color: inherit; font: inherit; text-align: left; }
-/* The window's buttons (App.tsx Lights): grey dots at rest, fainter when the window isn't in front; reached for, each shows its sign and close takes the accent. Sized in screen pixels, like real window chrome. */
-.ns-lights { position: fixed; z-index: 60; top: calc(26px / var(--z)); left: calc(26px / var(--z)); display: flex; gap: calc(8px / var(--z)); }
+/* The window's buttons (App.tsx Lights): grey dots at rest, fainter when the window isn't in front; reached for, each takes its colour (red, amber,
+   green) and shows its sign in dark, bold strokes. Centred over the rail's icons (their middle is 46px in). Sized in screen pixels, like real window chrome. */
+.ns-lights { position: fixed; z-index: 60; top: calc(26px / var(--z)); left: calc(20px / var(--z)); display: flex; gap: calc(8px / var(--z)); }
 .ns-lights button { display: grid; place-items: center; width: calc(12px / var(--z)); height: calc(12px / var(--z)); padding: 0; border: 0; border-radius: 50%; background: color-mix(in oklab, var(--color-ink) 20%, transparent); color: transparent; cursor: pointer; transition: background 0.15s, color 0.15s; }
 .ns-lights.off button { background: color-mix(in oklab, var(--color-ink) 10%, transparent); }
-.ns-lights:hover button { background: color-mix(in oklab, var(--color-ink) 45%, transparent); color: var(--color-paper); }
-.ns-lights:hover button:first-child { background: var(--ns-a); }
+.ns-lights:hover button { color: rgb(0 0 0 / 0.62); }
+.ns-lights:hover button:nth-child(1) { background: #ff5f57; }
+.ns-lights:hover button:nth-child(2) { background: #febc2e; }
+.ns-lights:hover button:nth-child(3) { background: #28c840; }
 .ns-lights button:active { transform: scale(0.9); }
-.ns-lights svg { width: 66%; height: 66%; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.ns-lights svg { width: 70%; height: 70%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .ns-logo { display: flex; align-items: center; gap: 9px; padding: 6px 8px 18px 15px; font-size: 17px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
 .ns-logo > span { pointer-events: none; }
 /* The room (App.tsx Room): the playing song's cover, three blurred copies drifting at different speeds, fading out down the page, with a little grain over it. */

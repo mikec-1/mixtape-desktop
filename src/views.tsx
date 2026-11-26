@@ -3853,12 +3853,6 @@ export function setSide(nowSide: "lyrics" | "queue" | "none") {
   const go = () => flushSync(() => useSettings.setState({ nowSide }));
   document.startViewTransition ? document.startViewTransition(go) : go();
 }
-// Full-screen lyrics back to Now Playing glides the same way, the song fading in as Lyrics slide back in beside it. Now Playing takes a
-// moment to build, and the transition holds the lyrics on screen till it has, so none of the motion is lost to that.
-function backToPlaying() {
-  const go = () => flushSync(() => useStore.setState({ sheet: "playing" }));
-  document.startViewTransition ? document.startViewTransition(go) : go();
-}
 
 export function NowPlaying({ controls }: { controls: ReactNode }) {
   const sheet = useStore((s) => s.sheet);
@@ -4023,7 +4017,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
         <div className="flex justify-end gap-2">
           {drawn && (big || side === "lyrics") && (
             <div data-awake-top className={`flex ${topRest}`}>
-              <LyricBar track={track} lyrics={lyrics.value} extras={extras} full={() => (big ? backToPlaying() : useStore.setState({ sheet: "lyrics" }))} small={big} />
+              <LyricBar track={track} lyrics={lyrics.value} extras={extras} full={() => useStore.setState({ sheet: big ? "playing" : "lyrics" })} small={big} />
             </div>
           )}
           <button ref={close} onClick={() => useStore.setState({ sheet: undefined })} aria-label="Close" data-awake-top className={`glass press grid size-9 shrink-0 place-items-center rounded-full text-white ${topRest}`}>

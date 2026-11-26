@@ -1196,13 +1196,13 @@ function setAccent(src?: string) {
   if (!src) return;
   void hueOf(src).then((c) => c && src === accentSrc && easeAccent(document.documentElement, c));
 }
-// Eases an element's --accent-raw to c round the colour wheel. A CSS fade goes straight across it (oklab), so blue to orange
-// greys out half way and the text flickers pale before it sets; colour-mix in oklch keeps the colour full the whole way.
+// Eases an element's --accent-raw straight across to c (oklab), so it never passes through other hues on the way (going round the
+// colour wheel in oklch did: yellow to red by way of green). Opposite colours meet in a soft grey half way, as a crossfade would.
 export function easeAccent(el: HTMLElement, c: string) {
   const from = getComputedStyle(el).getPropertyValue("--accent-raw").trim();
   el.getAnimations().forEach((a) => a.id === "tint" && a.cancel());
   el.style.setProperty("--accent-raw", c);
-  if (from) el.animate([0, 25, 50, 75, 100].map((p) => ({ "--accent-raw": `color-mix(in oklch, ${c} ${p}%, ${from})` })), { id: "tint", duration: 600, easing: "ease" });
+  if (from) el.animate([0, 25, 50, 75, 100].map((p) => ({ "--accent-raw": `color-mix(in oklab, ${c} ${p}%, ${from})` })), { id: "tint", duration: 600, easing: "ease" });
 }
 
 export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]; // old Mixtape's 10 bands

@@ -88,7 +88,7 @@
   inherits: true;
   initial-value: #ff6b00;
 }
-/* The mini player and the menu-bar player fade it here; the main window (it has data-look) goes round the colour wheel instead (store.ts easeAccent). */
+/* The mini player and the menu-bar player fade it here; the main window (it has data-look) eases it in script instead (store.ts easeAccent). */
 :root:not([data-look]) { transition: --accent-raw 0.5s ease; }
 :root {
   --glass: light-dark(rgb(255 255 255 / 0.55), rgb(38 38 42 / 0.6));

@@ -3221,26 +3221,27 @@ export function WrappedPage() {
             <TrackList tracks={r.songs.map((s) => s.v)} numbered />
           </Section>
           <Section title="Top Artists">
-            <ol className="grid gap-1">
-              {r.artists.map(({ v, n }, i) => (
-                <li key={v.name} className="flex items-center gap-4 py-1.5">
-                  <span className="w-5 text-right text-muted tabular-nums">{i + 1}</span>
-                  {v.id ? <button onClick={() => open({ name: "artist", id: v.id!, by: v.name })} className="font-semibold hover:underline">{v.name}</button> : <span className="font-semibold">{v.name}</span>}
-                  <span className="ml-auto text-sm text-muted">{plural(n, "play")}</span>
-                </li>
-              ))}
+            <ol className="grid grid-cols-5 gap-5 @max-[760px]:gap-3">
+              {r.artists.map(({ v, n }, i) => <WrapArtist key={v.name} a={v} n={n} rank={i + 1} />)}
             </ol>
           </Section>
           {r.genres.length > 0 && (
             <Section title="Top Genres">
-              <ol className="grid gap-1">
-                {r.genres.map(([g, n], i) => (
-                  <li key={g} className="flex items-center gap-4 py-1.5">
-                    <span className="w-5 text-right text-muted tabular-nums">{i + 1}</span>
-                    <span className="font-semibold">{g}</span>
-                    <span className="ml-auto text-sm text-muted">{plural(n, "play")}</span>
-                  </li>
-                ))}
+              {/* Each genre a bar in its own colour, as long as its share of the top genre's plays, its bars moving inside. */}
+              <ol className="grid gap-2">
+                {r.genres.map(([g, n], i) => {
+                  const k = genres.findIndex(([x]) => x === g), colour = GENRE_FUN[k] ?? FUN[funAt(g)];
+                  return (
+                    <li key={g} className="flex items-center gap-4">
+                      <span className="w-5 text-right font-display text-lg font-extrabold text-muted tabular-nums">{i + 1}</span>
+                      <button onClick={() => k >= 0 && open({ name: "genre", id: g })} disabled={k < 0} style={{ width: `${Math.max(28, (n / r.genres[0][1]) * 100)}%`, background: `var(--color-${colour})` }} className="press relative flex h-14 items-center overflow-hidden rounded-xl px-4 text-left text-on-colour">
+                        <span className="absolute inset-y-0 right-0 w-28 opacity-40"><GenreCover id={g} bare /></span>
+                        <span className="relative font-display text-xl font-extrabold [font-stretch:75%]">{g}</span>
+                      </button>
+                      <span className="shrink-0 text-sm text-muted tabular-nums">{plural(n, "play")}</span>
+                    </li>
+                  );
+                })}
               </ol>
             </Section>
           )}
@@ -3259,8 +3260,9 @@ export function WrappedPage() {
             <Section title="By Day">
               <div className="flex h-28 items-end gap-2">
                 {r.days.map((n, i) => (
-                  <div key={i} className="flex flex-1 flex-col items-center gap-1.5" title={plural(n, "play")}>
-                    <div style={{ height: `${busiest ? (n / busiest) * 100 : 0}%` }} className={`min-h-1 w-full max-w-8 rounded-md ${n === busiest ? "bg-accent" : "bg-ink/15"}`} />
+                  <div key={i} className="flex h-full flex-1 flex-col items-center gap-1.5" title={plural(n, "play")}>
+                    {/* The bar stands in a box of its own: a % height needs a parent with a height, and the column's has the label in it. */}
+                    <div className="flex w-full flex-1 items-end justify-center"><div style={{ height: `${busiest ? (n / busiest) * 100 : 0}%` }} className={`min-h-1 w-full max-w-8 rounded-md ${n === busiest ? "bg-accent" : "bg-ink/15"}`} /></div>
                     <span className="text-xs text-muted">{WEEK[i]}</span>
                   </div>
                 ))}
@@ -3270,6 +3272,26 @@ export function WrappedPage() {
         </>
       )}
     </div>
+  );
+}
+
+// One of Wrapped's top artists: their photo in a circle (the number one's ringed in the accent), the rank in big type on it, and their plays.
+function WrapArtist({ a, n, rank }: { a: Artist; n: number; rank: number }) {
+  const online = useOnline();
+  const photo = useAsync(() => (online ? (a.id?.startsWith("UC") ? Promise.resolve(a.id) : artistByName(a.name)).then((id) => (id ? loadArtist(id, a.name).page.then((p) => p.banner) : undefined)) : undefined), [a.name, online]).data;
+  return (
+    <li>
+      <button onClick={() => open({ name: "artist", id: a.id ?? "", by: a.name })} className="press group w-full text-center">
+        <div className="relative">
+          <div className={`aspect-square overflow-hidden rounded-full bg-ink/[0.06] ${rank === 1 ? "ring-3 ring-accent ring-offset-3 ring-offset-paper" : ""}`}>
+            {photo && <img src={artistArt(photo)} alt="" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />}
+          </div>
+          <span className="absolute -bottom-1 -left-1 font-display text-[min(3rem,7cqw)] leading-none font-black text-ink tabular-nums [text-shadow:0_2px_12px_rgb(0_0_0/0.35)]">{rank}</span>
+        </div>
+        <div className="mt-3 truncate font-semibold">{a.name}</div>
+        <div className="text-xs text-muted">{plural(n, "play")}</div>
+      </button>
+    </li>
   );
 }
 

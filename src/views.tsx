@@ -3691,14 +3691,37 @@ export function GenrePage({ id }: { id: string }) {
   const artists = useAsync(() => genreArtists(id).catch(() => []), [id]).data ?? [];
   const i = genres.findIndex(([g]) => g === id), colour = GENRE_FUN[i] ?? "sky", from = `genre:${id}`, songs = data?.find((s) => s.tracks.length)?.tracks ?? [];
   const saved = useLibrary((l) => l.genres.some((g) => g.id === id)), ns = useSettings((s) => s.look) === "nonchalant";
+  const here = useStore((s) => s.source === from && s.index >= 0), { paused } = useAudio(), playing = here && !paused;
+  const hued = usePageHue(undefined, `var(--color-${colour})`); // Nonchalant: the page wears its tile's colour
+  const more = () => popup([...listItems(songs, from), saved ? { text: "Remove from Library", icon: CircleMinus, action: () => toggleGenre(id) } : { text: "Save to Library", icon: CirclePlus, action: () => toggleGenre(id) }]);
   return (
-    <div className={`animate-enter ${ns ? "ns-page pt-0!" : ""}`}>
+    <div ref={hued} className={`animate-enter ${ns ? "ns-page" : ""}`}>
+      {ns ? (
+        // Nonchalant: Home's and Wrapped's hero, the name in the genre's own colour, its bars rising faintly behind on the right.
+        <div className="relative px-8 pb-6">
+          <div className="pointer-events-none absolute right-8 -bottom-2 h-[150%] w-[40%] text-(--ns-a) opacity-25 [mask-image:linear-gradient(black_20%,transparent)] @max-[760px]:hidden [&_rect]:fill-current"><GenreCover id={id} bare /></div>
+          <div className="ns-hero relative grid">
+            <span className="ns-kick">Genre</span>
+            <h1 className="text-display"><em>{id}</em></h1>
+            <p className="min-h-lh">{artists.length > 2 && <>{artists.slice(0, 3).map((a, k) => <Fragment key={a.name}>{k > 0 && ", "}<button onClick={() => open({ name: "artist", id: "", by: a.name })} className="hover:underline">{a.name}</button></Fragment>)} and more</>}</p>
+            {!(data && !songs.length) && (
+              <div className="ns-acts">
+                <button onClick={() => (here ? toggle() : playList(songs, from))} disabled={!songs.length} className="ns-go">{playing ? <Pause size={16} className="fill-current" /> : <Play size={16} className="fill-current" />}{playing ? "Pause" : "Play"}</button>
+                <button onClick={() => toggleListShuffle(from)} className="ns-ghost"><Shuffle size={17} />Shuffle</button>
+                <button onClick={() => toggleGenre(id)} aria-pressed={saved} className="ns-ghost">{saved ? <Check size={17} strokeWidth={2.6} /> : <Plus size={17} strokeWidth={2.4} />}{saved ? "Saved" : "Save"}</button>
+                <MoreButton menu={more} />
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+      <>
       {/* Its tile's colour fading into the page, and its bars standing on the bottom, fading with it, clear of the sides
           and never under the name (they go when the window is too narrow). Hovering anywhere on the header plays them. */}
       <div style={{ background: `linear-gradient(var(--color-${colour}), transparent)` }} className="group relative overflow-hidden px-8 pt-24 pb-8">
         <div className="absolute right-[5%] bottom-0 h-[85%] w-[44%] [mask-image:linear-gradient(black_30%,transparent)] @max-[760px]:hidden"><GenreCover id={id} bare /></div>
         <div className="relative">
-          <h1 className={ns ? "art-name" : "text-[clamp(56px,9cqw,120px)] leading-[0.9] font-extrabold tracking-[-0.045em]"}>{id}</h1>
+          <h1 className="text-[clamp(56px,9cqw,120px)] leading-[0.9] font-extrabold tracking-[-0.045em]">{id}</h1>
           {/* Its line is kept while the artists load, so the header doesn't grow and push the page down. */}
           <p className="mt-4 min-h-lh max-w-[46ch] text-[15px] font-medium text-ink/80">{artists.length > 2 && `${artists.slice(0, 3).map((a) => a.name).join(", ")} and more`}</p>
           {!(data && !songs.length) && (
@@ -3708,11 +3731,13 @@ export function GenrePage({ id }: { id: string }) {
               <button onClick={() => toggleGenre(id)} aria-pressed={saved} aria-label={saved ? "Remove from Library" : "Save to Library"} title={saved ? "Remove from Library" : "Save to Library"} className={ghost}>
                 <Ring on={saved}>{saved ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
               </button>
-              <MoreButton menu={() => popup([...listItems(songs, from), saved ? { text: "Remove from Library", icon: CircleMinus, action: () => toggleGenre(id) } : { text: "Save to Library", icon: CirclePlus, action: () => toggleGenre(id) }])} />
+              <MoreButton menu={more} />
             </div>
           )}
         </div>
       </div>
+      </>
+      )}
       <div className="px-8">
         {error ? <div title={error}><Empty className="mt-4" title={`Couldn’t load ${id}`} text="Check your connection and try again." /></div>
           : !data ? <Skeleton className="mt-4 h-64 rounded-2xl" />

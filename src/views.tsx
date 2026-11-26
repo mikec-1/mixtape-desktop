@@ -743,7 +743,9 @@ function PlayButton({ tracks, from, small }: { tracks: Track[]; from?: string; s
   const here = useStore((s) => !!from && s.source === from && (!s.radio || from.startsWith("radio:")) && s.index >= 0);
   const { paused } = useAudio();
   const pausing = here && !paused;
-  const Icon = pausing ? Pause : Play;
+  const Icon = pausing ? Pause : Play, ns = useSettings((s) => s.look) === "nonchalant";
+  // Nonchalant: the big one is the accent pill with its word, like Home's Keep Going; the glass bar's small one stays round.
+  if (ns && !small) return <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!tracks.length} className="ns-go mr-2 disabled:opacity-50"><Icon size={16} className="fill-current" />{pausing ? "Pause" : "Play"}</button>;
   return (
     <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!tracks.length} aria-label={pausing ? "Pause" : "Play"} title={pausing ? "Pause" : "Play"} className={`press grid shrink-0 place-items-center rounded-full bg-brand text-white disabled:opacity-50 ${small ? "size-9" : "rec-play mr-3 size-14"}`}>
       <Icon size={small ? 16 : 24} className={`fill-current ${pausing ? "" : "ml-0.5"}`} />
@@ -2235,7 +2237,14 @@ const tabButton = (on: boolean) => `press h-7 shrink-0 rounded-full px-3.5 text-
 // short display title, one plain line and at most one action. The colour follows the title, so each keeps its own.
 type Do = { label: string; icon?: LucideIcon; run: () => void };
 const findSongs: Do = { label: "Search", icon: SearchIcon, run: () => go("search") }, goBack: Do = { label: "Go Back", run: back };
-const Empty = ({ title, text, action, className = "" }: { title: string; text?: ReactNode; action?: Do | false; className?: string }) => (
+const Empty = ({ title, text, action, className = "" }: { title: string; text?: ReactNode; action?: Do | false; className?: string }) => useSettings((s) => s.look) === "nonchalant" ? (
+  // Nonchalant: no colour card, just the title in the display face, a dim line under it and the way out in the accent.
+  <div className={`grid justify-items-start gap-2 py-6 ${className}`}>
+    <b className="text-[clamp(28px,4cqw,40px)] leading-[0.95] font-extrabold tracking-[-0.035em] text-balance">{title}</b>
+    {text && <p className="max-w-[44ch] text-[15px] font-medium text-pretty text-(--ns-dim)">{text}</p>}
+    {action && <button onClick={action.run} className="ns-ghost mt-2 text-(--ns-a)! hover:opacity-80">{action.icon && <action.icon size={17} />}{action.label}</button>}
+  </div>
+) : (
   <Band colour={FUN[funAt(title)]} className={`min-h-[180px] rounded-2xl p-[22px] ${className}`}>
     <b className="block max-w-[min(14ch,60cqw)] text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em] text-balance [font-stretch:87.5%]">{title}</b>
     {text && <p className="mt-2 max-w-[min(40ch,60cqw)] text-[14px] font-semibold text-pretty">{text}</p>}
@@ -2966,8 +2975,22 @@ export function ProfilePage({ id }: { id: string }) {
   // The picture's hue, deepened so white sits on it; no picture (or one that can't be read): the name's colour.
   const band = hue ? `color-mix(in oklab, ${hue} 50%, #000)` : MAST[FUN[funAt(name)]];
   return (
-    <div className={`animate-enter ${ns ? "ns-page pt-0!" : ""}`}>
-      {/* The board's masthead: a band in the name's colour, deepening to the bottom edge, where the page starts. */}
+    <div className={`animate-enter ${ns ? "ns-page" : ""}`}>
+      {ns ? (
+        // Nonchalant: Home's hero beside the picture, the last name in the accent, Copy Link and Edit Profile bare like Shuffle.
+        <div className="flex items-end gap-8 px-8 pb-6">
+          <Avatar profile={data.profile} className="size-[clamp(120px,14cqw,168px)] text-7xl" />
+          <div className="ns-hero grid min-w-0 flex-1">
+            <span className="ns-kick">Profile</span>
+            <h1 className="text-display"><Label title={name} /></h1>
+            <p>{data.profile.handle && <>@{data.profile.handle} · </>}{plural(data.playlists.length, "public playlist")}</p>
+            <div className="ns-acts">
+              <button onClick={() => copyLink(profileLink(id, data.profile.handle))} className="ns-ghost"><Link size={17} />Copy Link</button>
+              {mine && <button onClick={() => (go("settings", true), useStore.setState({ pane: "account" }))} className="ns-ghost"><Pencil size={16} />Edit Profile</button>}
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${band}, color-mix(in oklab, ${band} 62%, #000))` }}>
         <Avatar profile={data.profile} className="size-[clamp(120px,16cqw,184px)] text-7xl shadow-[0_24px_48px_-16px_rgb(0_0_0/.55)]" />
         <div className="min-w-0 flex-1">
@@ -2980,6 +3003,7 @@ export function ProfilePage({ id }: { id: string }) {
           </div>
         </div>
       </div>
+      )}
       <div className="px-8 pb-8">
       <Section title="Public Playlists">
         {data.playlists.length ? (
@@ -3794,7 +3818,7 @@ export function YouTubeMusicPage() {
   const { data, error } = useAsync(moods, []);
   const mine = useMyLists(!!useYtMusic((s) => s.auth)), ns = useSettings((s) => s.look) === "nonchalant";
   return (
-    <div className={`animate-enter ${ns ? "ns-page pt-0!" : ""}`}>
+    <div className={`animate-enter ${ns ? "ns-page" : ""}`}>
       <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${MAST.tomato}, color-mix(in oklab, ${MAST.tomato} 62%, #000))` }}>
         <YTMusicLogo className="size-[clamp(120px,16cqw,184px)] shadow-[0_24px_48px_-16px_rgb(0_0_0/.55)]" />
         <div className="min-w-0 flex-1">

@@ -162,6 +162,8 @@ export default function App() {
   }, []);
 
   useLiquid();
+  // Nonchalant's squarer window: a 16pt corner, not 26pt, with 8px cards inside (lib.rs square, index.css --frame).
+  useEffect(() => void (onMac && invoke("square", { on: look === "nonchalant" }).catch(() => {})), [look]);
 
   return (
     // The sidebar, one big page card and the queue side by side, the player under all three. The gaps drag the window.

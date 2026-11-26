@@ -80,6 +80,26 @@ fn remember_window(app: tauri::AppHandle, on: Option<bool>) -> Result<bool, Stri
     match on { Some(true) => { let _ = std::fs::remove_file(&off); } Some(false) => { std::fs::create_dir_all(off.parent().unwrap()).and_then(|_| std::fs::write(&off, "")).map_err(|e| e.to_string())?; } None => {} }
     Ok(!off.exists())
 }
+/// Nonchalant's squarer window: without the toolbar (setup) macOS rounds the window at 16pt, not 26pt, and the cards inside
+/// at 8px (index.css --frame). A marker file keeps it, so it's known before the page loads and the corner never jumps.
+#[tauri::command]
+fn square(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+    let mark = app.path().app_config_dir().map_err(|e| e.to_string())?.join("square-window");
+    if on { std::fs::create_dir_all(mark.parent().unwrap()).and_then(|_| std::fs::write(&mark, "")).map_err(|e| e.to_string())?; } else { let _ = std::fs::remove_file(&mark); }
+    #[cfg(target_os = "macos")]
+    if let Some(main) = app.get_webview_window("main") { if let Ok(ns) = main.ns_window() { unsafe { toolbar(&*(ns as *const objc2::runtime::AnyObject), !on) } } }
+    Ok(())
+}
+/// An empty, invisible toolbar, only so macOS rounds the window at 26pt like Finder's: the cards inside (index.css --frame)
+/// are drawn concentric with it. macOS places Apple's buttons for it too, 19pt in from the corner, in the rail card's top.
+#[cfg(target_os = "macos")]
+unsafe fn toolbar(ns: &objc2::runtime::AnyObject, on: bool) {
+    use objc2::{msg_send, rc::Retained, runtime::{AnyClass, AnyObject}};
+    if !on { let _: () = msg_send![ns, setToolbar: std::ptr::null::<AnyObject>()]; return; }
+    let bar: Retained<AnyObject> = msg_send![AnyClass::get(c"NSToolbar").unwrap(), new];
+    let _: () = msg_send![ns, setToolbar: &*bar];
+    let _: () = msg_send![ns, setToolbarStyle: 3isize]; // NSWindowToolbarStyleUnified
+}
 const WINDOW: tauri_plugin_window_state::StateFlags = tauri_plugin_window_state::StateFlags::SIZE.union(tauri_plugin_window_state::StateFlags::POSITION).union(tauri_plugin_window_state::StateFlags::MAXIMIZED).union(tauri_plugin_window_state::StateFlags::FULLSCREEN);
 
 /// Whether this Mac has Liquid Glass (macOS 26 or later), so Settings only offers it there.
@@ -383,7 +403,7 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             let _ = webview;
         })
-        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, ytmusic::yt_signin, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, remember_window, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
+        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, ytmusic::yt_signin, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, remember_window, square, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
         .setup(|app| {
             // Built here rather than from config alone so downloads (Settings → Export) save to Downloads;
             // WKWebView cancels them without a handler.
@@ -404,16 +424,9 @@ pub fn run() {
                 use tauri_plugin_window_state::WindowExt;
                 let _ = main.restore_state(WINDOW);
             }
-            // An empty, invisible toolbar, only so macOS rounds the window at 26pt like Finder's: the cards inside (index.css --frame)
-            // are drawn concentric with it. macOS places Apple's buttons for it too, 19pt in from the corner, in the rail card's top.
+            // The 26pt corner's toolbar, unless Nonchalant squared it (square).
             #[cfg(target_os = "macos")]
-            unsafe {
-                use objc2::{msg_send, rc::Retained, runtime::{AnyClass, AnyObject}};
-                let ns = &*(main.ns_window()? as *const AnyObject);
-                let bar: Retained<AnyObject> = msg_send![AnyClass::get(c"NSToolbar").unwrap(), new];
-                let _: () = msg_send![ns, setToolbar: &*bar];
-                let _: () = msg_send![ns, setToolbarStyle: 3isize]; // NSWindowToolbarStyleUnified
-            }
+            if !app.path().app_config_dir().map(|d| d.join("square-window").exists()).unwrap_or(false) { unsafe { toolbar(&*(main.ns_window()? as *const objc2::runtime::AnyObject), true) } }
             if !std::env::args().any(|a| a == "--login") { main.show()?; }
             // A window macOS hides completely (another app full screen on its own Space) counts to WebKit as a hidden page: it slows
             // the page's timers to about one a second, so the menu bar's bars stutter and a pause's fade drags on. Off for this window.

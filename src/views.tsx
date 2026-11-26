@@ -705,8 +705,11 @@ function GlassBar({ watch, name, tracks, from }: { watch: RefObject<HTMLElement 
 
 // A list's name you can change, as big as the title it is; it wraps like one (the hidden copy sets its height).
 // Both get room above and below that their margins take back, so an emoji, taller than the tight lines, isn't cut off.
-function NameField({ value, onChange, onDone, label }: { value: string; onChange: (v: string) => void; onDone: (v: string) => void; label: string }) {
+// It's a draft while you type, saved when you leave it: saving rewrites the whole library, too slow for every key.
+function NameField({ value: saved, onDone, label }: { value: string; onDone: (v: string) => void; label: string }) {
   const ns = useSettings((s) => s.look) === "nonchalant";
+  const [value, setValue] = useState(saved);
+  useEffect(() => setValue(saved), [saved]);
   return (
     <h1 className="rec-title group grid">
       <span aria-hidden className="invisible col-start-1 row-start-1 -my-[0.12em] py-[0.12em] whitespace-pre-wrap">{value} </span>
@@ -715,7 +718,7 @@ function NameField({ value, onChange, onDone, label }: { value: string; onChange
       <textarea
         value={value}
         rows={1}
-        onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
+        onChange={(e) => setValue(e.target.value.replace(/\n/g, " "))}
         onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), e.currentTarget.blur())}
         onBlur={(e) => onDone(e.target.value)}
         aria-label={label}
@@ -2488,6 +2491,13 @@ async function itemTracks(i: Item): Promise<Track[]> {
 }
 
 // small: the sidebar's, one cover instead of four.
+// A picture that starts loading a couple of screens before you reach it. loading="lazy" can't: inside a scrolling pane
+// it only starts once the picture is already on screen, so covers fill in while you look.
+function Pic({ src, className }: { src?: string; className?: string }) {
+  const ref = useRef<HTMLImageElement>(null), [near, setNear] = useState(false);
+  useEffect(() => { const el = ref.current!, io = new IntersectionObserver(([e]) => e.isIntersecting && (setNear(true), io.disconnect()), { root: el.parentElement?.closest(".overflow-y-auto, .ns-lib"), rootMargin: "1500px 0px" }); io.observe(el); return () => io.disconnect(); }, []);
+  return <img ref={ref} src={near ? src : undefined} alt="" decoding="async" className={className} />;
+}
 export function ItemCover({ item, small }: { item: Item; small?: boolean }) {
   const l = useLibrary();
   if (item.kind === "liked") return <PlaylistCover id="liked" tracks={[]} small={small} />;
@@ -2500,12 +2510,12 @@ export function ItemCover({ item, small }: { item: Item; small?: boolean }) {
   if (item.kind === "folder") return <FolderCover id={item.id} />;
   if (item.kind === "artist") {
     const thumb = l.followed.find((a) => a.id === item.id)?.thumb;
-    return thumb ? <img src={artistArt(thumb)} alt="" loading="lazy" className="size-full object-cover object-[50%_25%]" /> : <div className={`size-full ${tint(item.id)}`} />;
+    return thumb ? <Pic src={artistArt(thumb)} className="size-full object-cover object-[50%_25%]" /> : <div className={`size-full ${tint(item.id)}`} />;
   }
   // A saved genre is its tile's colour with its name, as on Browse.
   if (item.kind === "genre") return <GenreCover id={item.id} small={small} />;
   if (item.id === "VLLM") return <YtLikedCover />;
-  return <img src={art(item.thumb ?? l.saved.find((a) => a.id === item.id)?.thumb, 400)} alt="" loading="lazy" className="size-full object-cover" />;
+  return <Pic src={art(item.thumb ?? l.saved.find((a) => a.id === item.id)?.thumb, 400)} className="size-full object-cover" />;
 }
 // Each genre's bars are its rhythm (heights 0–10, w how much of its slot a bar fills: fewer, wider bars for slower
 // genres), and they move its way while hovered or playing (index.css .wave).
@@ -2798,13 +2808,16 @@ export function PlaylistPage({ id }: { id: string }) {
         )
       }
       name={playlist?.name ?? "Liked Songs"}
-      title={playlist && !fixed ? <NameField value={playlist.name} onChange={(v) => renamePlaylist(id, v)} onDone={(v) => !v.trim() && renamePlaylist(id, "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title"><Label title={playlist?.name ?? "Liked Songs"} /></h1>}
+      title={playlist && !fixed ? <NameField value={playlist.name} onDone={(v) => v !== playlist.name && renamePlaylist(id, v.trim() ? v : "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title"><Label title={playlist?.name ?? "Liked Songs"} /></h1>}
       who={playlist?.made ? <ByMixtape /> : playlist?.saved ? <Owner profile={playlist.saved.by} id={playlist.saved.at.split("/")[0]} /> : me && <Owner profile={me} id={meId} />}
       about={
         playlist?.saved ? playlist.about && <Blurb text={playlist.about} /> : playlist && !playlist.made && (
+          // A draft while you type, saved when you leave it or press Return (as the name is).
           <input
-            value={playlist.about ?? ""}
-            onChange={(e) => describePlaylist(id, e.target.value)}
+            key={`${id}:${playlist.about}`}
+            defaultValue={playlist.about ?? ""}
+            onBlur={(e) => e.target.value !== (playlist.about ?? "") && describePlaylist(id, e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
             placeholder="Add a description"
             aria-label="Description"
             name="playlist-about"
@@ -3042,7 +3055,7 @@ export function FolderPage({ id }: { id: string }) {
     <Record
       cover={<FolderCover id={id} />}
       name={folder.name}
-      title={<NameField value={folder.name} onChange={(v) => renameFolder(id, v)} onDone={(v) => !v.trim() && renameFolder(id, "Untitled Folder")} label="Folder name" />}
+      title={<NameField value={folder.name} onDone={(v) => v !== folder.name && renameFolder(id, v.trim() ? v : "Untitled Folder")} label="Folder name" />}
       meta={`Folder · ${plural(items.length, "playlist")}`}
       tracks={tracks}
       from={key}
@@ -8153,7 +8166,7 @@ function Albums({ items, grid, remember, className }: { items: Album[]; grid?: b
         <div key={a.id} onContextMenu={(e) => (e.preventDefault(), albumMenu(a))} className={`group relative ${grid || className ? "" : "w-44 shrink-0"}`}>
           <button onClick={() => (pick(a), open({ name: "collection", id: a.id }))} className="press block w-full rounded-xl text-left">
             <div className="overflow-hidden rounded-xl bg-ink/[0.06]">
-              <img src={art(a.thumb, 400)} alt="" loading="lazy" className="aspect-square w-full object-cover" />
+              <img src={art(a.thumb, 400)} alt="" decoding="async" className="aspect-square w-full object-cover" />
             </div>
             <div className="sys mt-2.5 truncate text-[16px] font-semibold tracking-[-0.01em]">{a.title}</div>
             <div className="sys truncate text-[14px] text-muted">{[a.kind, a.year ?? a.by].filter(Boolean).join(" · ")}</div>
@@ -8185,7 +8198,7 @@ function ArtistCards({ items, grid, remember, className }: { items: SearchArtist
           className={`press group text-center ${grid || className ? "" : "w-36 shrink-0"}`}
         >
           <div className="aspect-square w-full overflow-hidden rounded-full bg-ink/[0.06]">
-            {a.thumb && <img src={art(a.thumb, 300)} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />}
+            {a.thumb && <img src={art(a.thumb, 300)} alt="" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />}
           </div>
           <div className="mt-2.5 truncate font-semibold">{a.name}</div>
           <div className="text-xs text-muted">Artist</div>

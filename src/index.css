@@ -604,12 +604,19 @@ html.mac.glass.liquid {
 :root[data-motion="reduce"] [data-sheet] * { view-transition-name: none !important; }
 .sleeve-art { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; border-radius: 1rem; box-shadow: 0 30px 60px -24px rgb(0 0 0 / 0.55); transition: scale 600ms var(--ease-drawer), opacity 400ms ease-out; }
 .sleeve-new:not([data-in]) { opacity: 0; }
+/* Opening on a cover that's still loading, the record waits for it, so it never shows on its own first. */
+.sleeve:not(:has(.sleeve-art:not(.sleeve-new))):has(.sleeve-new[src]:not([data-in])) .record { opacity: 0; transition: none; }
+/* Beside the song, the lyrics fade in under the top row; once it hides they run to the top of the room. */
+@property --fade-a { syntax: "<length>"; inherits: true; initial-value: 96px; }
+@property --fade-b { syntax: "<length>"; inherits: true; initial-value: 160px; }
+.np-panel { transition: --fade-a 500ms ease, --fade-b 500ms ease; }
+.np-panel[data-bare] { --fade-a: 0px; --fade-b: 48px; }
 .sleeve[data-paused] .sleeve-art { scale: 0.94; }
 /* The cover's own colours spill onto the floor under it, and dim while paused. */
 .sleeve-glow { position: absolute; inset: 14% 6% -14%; width: 88%; height: 100%; object-fit: cover; filter: blur(48px) saturate(1.6); opacity: 0.7; transition: opacity 600ms ease; }
 .sleeve[data-paused] .sleeve-glow { opacity: 0.3; }
 /* The record: vinyl tinted by the artwork, fine grooves, the cover as its label. The light on it stays still while it turns. */
-.record { position: absolute; inset: 3%; border-radius: 50%; background: oklch(from var(--accent-raw) 0.17 min(c, 0.05) h); box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.6); translate: 40% 0; transition: translate 700ms var(--ease-drawer); }
+.record { position: absolute; inset: 3%; border-radius: 50%; background: oklch(from var(--accent-raw) 0.17 min(c, 0.05) h); box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.6); translate: 40% 0; transition: translate 700ms var(--ease-drawer), opacity 300ms ease-out 250ms; }
 .sleeve[data-paused] .record { translate: 0 0; transition-duration: 500ms; }
 .record > i { position: absolute; inset: 0; border-radius: 50%; animation: turn 1.8s linear infinite; background: radial-gradient(circle, transparent 35%, rgb(0 0 0 / 0.35) 35.5% 36.5%, transparent 37%), repeating-radial-gradient(circle, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 3px); }
 .sleeve[data-paused] .record > i { animation-play-state: paused; }

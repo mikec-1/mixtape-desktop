@@ -790,6 +790,7 @@ async function playFile(el: HTMLAudioElement, path: string, start = 0, autoplay 
 export function play(queue: Track[], index: number, from?: string, shuffle = from ? (get().shuffles[from] ?? false) : get().shuffle) {
   if (!queue[index] || needAccount(queue[index]) || notHere(queue[index])) return;
   if (from) touch(from);
+  queue = queue.map((t) => (t.auto ? { ...t, auto: undefined } : t)); // a song Autoplay once added (kept so in History) is a plain song in a new queue
   const original = shuffle ? queue : undefined;
   if (original) (queue = [queue[index], ...shuffled(queue.filter((_, i) => i !== index))]), (index = 0);
   set({ queue, original, shuffle, added: 0, queuedNow: undefined, source: from, radio: from?.startsWith("radio:") || undefined, more: undefined, passed: undefined, heard: [], held: get().queue[get().index] });

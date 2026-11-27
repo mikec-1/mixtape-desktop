@@ -1468,6 +1468,8 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-go { height: 46px; padding: 0 24px 0 20px; border-radius: 99px; background: var(--ns-a); color: #0d0d0f; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 10px; transition: scale 0.12s ease-out; }
 .ns-ghost { color: color-mix(in oklab, var(--color-ink) 70%, transparent); font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; transition: color 0.15s, scale 0.12s ease-out; }
 .ns-ghost:hover { color: var(--color-ink); }
+/* Beside underline tabs, the same bottom room as a tab so the words sit on one line. */
+.ns-acts:has(> .ns-tabs) > .ns-ghost { padding-bottom: 10px; }
 .ns-home > .grid { padding-top: 96px; }
 :is(.ns-go, .ns-ghost):active { scale: 0.96; }
 :is(.ns-home, .ns-page) :is(h2, [data-fold] > button:first-child, section > button:first-child) { font-size: 27px; line-height: 1; letter-spacing: -0.03em; }
@@ -1570,7 +1572,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 /* The artist: the sketch's .ah, a mono "Artist" over a huge name, the banner dimmed */
 .ns-kick { font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
 /* History's "Now": the accent, pulled toward ink in light mode, where a pale accent from the cover washes out. */
-.ns-kick.ns-now { font-weight: 700; color: light-dark(color-mix(in oklab, var(--ns-a) 45%, var(--color-ink)), var(--ns-a)); }
+.ns-now { font-weight: 700; color: light-dark(color-mix(in oklab, var(--ns-a) 45%, var(--color-ink)), var(--ns-a)); }
 [data-look="nonchalant"] .art-name { font-size: clamp(88px, 12cqi, 176px); letter-spacing: -0.05em; line-height: 0.84; }
 [data-look="nonchalant"] .art-banner { filter: brightness(0.7) saturate(1.1); }
 [data-look="nonchalant"] .art-l .grid > button { font-size: 15px; font-weight: 500; color: color-mix(in oklab, var(--color-ink) 66%, transparent); }

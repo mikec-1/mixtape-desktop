@@ -3348,7 +3348,7 @@ export function HistoryPage() {
         <div className="grid gap-2">
           {sittings.map(({ day, rows }, i) => {
             const tracks = rows.map((r) => r.p.t), from = rows[0].p.from, end = rows[0].p.at, start = rows.at(-1)!.p.at, h = new Date(start).getHours();
-            const now = i === 0 && Date.now() - end < 30 * 60_000, playing = now && !!from && source === from, open = now || opened.includes(i);
+            const now = i === 0 && Date.now() - end < 30 * 60_000, playing = now && !!from && source === from, open = now !== opened.includes(i), fold = () => setOpened((o) => (o.includes(i) ? o.filter((x) => x !== i) : [...o, i]));
             const when = now ? "Now" : (day === "Today" ? ["Last night", "This morning", "This afternoon", "This evening", "Tonight"] : ["Late", "Morning", "Afternoon", "Evening", "Late"])[h < 5 ? 0 : h < 12 ? 1 : h < 17 ? 2 : h < 22 ? 3 : 4];
             const n = new Map<string, number>(); for (const t of tracks) n.set(t.id, (n.get(t.id) ?? 0) + 1);
             const [again, times] = [...n].reduce((a, b) => (b[1] > a[1] ? b : a), ["", 1]), liked = new Set(tracks.filter((t) => likedAs(t, l.liked)).map((t) => t.id)).size;
@@ -3356,13 +3356,14 @@ export function HistoryPage() {
             const sub = [`${plural(tracks.length, "song")}${now ? " so far" : ""}`, `since ${new Date(start).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`, times > 1 && `${tracks.find((t) => t.id === again)!.title} ${times === 2 ? "twice" : `${times} times`}`].filter(Boolean).join(" · ");
             return (
               <Fragment key={rows[0].key}>
-                {sittings[i - 1]?.day !== day && <h2 className={`pt-4 pl-32 @max-[640px]:pl-0 ${ns ? "ns-kick pt-6! pb-1 text-[11px]! leading-none! tracking-[0.04em]!" : "text-[15px] font-bold"}`}>{day}</h2>}
+                {sittings[i - 1]?.day !== day && <h2 className={`pt-4 pl-32 @max-[640px]:pl-0 ${ns ? "pt-8! pb-1 font-bold" : "text-[15px] font-bold"}`}>{day}</h2>}
                 <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-4 @max-[640px]:grid-cols-1 @max-[640px]:gap-1">
-                  <span className={`pt-5 text-right @max-[640px]:pt-0 @max-[640px]:text-left ${ns ? `ns-kick pt-6! ${now ? "ns-now" : ""}` : "text-[13px] font-semibold"}`}>{when}</span>
+                  <span className={`pt-5 text-right @max-[640px]:pt-0 @max-[640px]:text-left ${ns ? `pt-[22px]! text-[17px] font-bold tracking-[-0.02em] ${now ? "ns-now" : "text-muted"}` : "text-[13px] font-semibold"}`}>{when}</span>
                   <div style={now ? { background: ns ? "color-mix(in oklab, var(--ns-a) 9%, transparent)" : "color-mix(in oklab, var(--color-lilac) 22%, transparent)" } : undefined} className={`grid rounded-xl px-3 py-2 ${ns ? `bg-(--ns-raise) ${now ? "shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--ns-a)_40%,transparent)]" : "shadow-[inset_0_0_0_1px_var(--ns-ring)]"}` : "bg-ink/[0.05]"}`}>
                     <div className="flex h-14 items-center gap-3">
                       <img src={art(tracks[0].thumb, 120)} alt="" loading="lazy" className="size-11 shrink-0 rounded-md bg-disc object-cover" />
                       <span className="grid min-w-0 flex-1"><b className="truncate text-[15px] font-semibold">{name}</b><span className="truncate text-[13px] text-muted">{sub}</span></span>
+                      {open && tracks.length > 1 && <button onClick={fold} className={`flex items-center gap-0.5 hover:underline ${ns ? "ns-kick text-(--ns-a)!" : "text-[13px] font-semibold"}`}>Show less<ChevronUp size={14} /></button>}
                       {playing && <Eq paused={paused} />}
                       <button onClick={() => (playing ? toggle() : play(tracks.slice().reverse(), 0, from))} aria-label={playing && !paused ? "Pause" : `Play ${name} again`} title={playing && !paused ? "Pause" : "Play again"} className={`press grid size-9 shrink-0 place-items-center rounded-full hover:bg-ink/[0.08] ${ns ? "text-(--ns-a)" : "text-ink/80 hover:text-ink"}`}>{playing && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}</button>
                     </div>
@@ -3370,7 +3371,7 @@ export function HistoryPage() {
                       <div className="flex items-center gap-1.5 pt-1 pb-2 pl-14">
                         {tracks.slice(0, 8).map((t, j) => <img key={j} src={art(t.thumb, 96)} alt="" loading="lazy" className="size-7 rounded bg-disc object-cover" />)}
                         {liked > 0 && <span className="ml-2 text-[12px] text-muted">{liked} went into Liked Songs</span>}
-                        <button onClick={() => setOpened((o) => [...o, i])} className={`ml-auto flex items-center gap-0.5 hover:underline ${ns ? "ns-kick text-(--ns-a)!" : "text-[13px] font-semibold"}`}>See all<ChevronRight size={14} /></button>
+                        <button onClick={fold} className={`ml-auto flex items-center gap-0.5 hover:underline ${ns ? "ns-kick text-(--ns-a)!" : "text-[13px] font-semibold"}`}>See all<ChevronRight size={14} /></button>
                       </div>
                     )}
                   </div>

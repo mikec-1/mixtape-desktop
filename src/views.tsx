@@ -3351,12 +3351,13 @@ export function HistoryPage() {
             const now = i === 0 && Date.now() - end < 30 * 60_000, playing = now && !!from && source === from, open = now !== opened.includes(i), fold = () => setOpened((o) => (o.includes(i) ? o.filter((x) => x !== i) : [...o, i]));
             const when = now ? "Now" : (day === "Today" ? ["Last night", "This morning", "This afternoon", "This evening", "Tonight"] : ["Late", "Morning", "Afternoon", "Evening", "Late"])[h < 5 ? 0 : h < 12 ? 1 : h < 17 ? 2 : h < 22 ? 3 : 4];
             const n = new Map<string, number>(); for (const t of tracks) n.set(t.id, (n.get(t.id) ?? 0) + 1);
-            const [again, times] = [...n].reduce((a, b) => (b[1] > a[1] ? b : a), ["", 1]), liked = new Set(tracks.filter((t) => likedAs(t, l.liked)).map((t) => t.id)).size;
+            const liked = new Set(tracks.filter((t) => likedAs(t, l.liked)).map((t) => t.id)).size;
             const name = sourceName(from, tracks, l) ?? "Songs you played";
             const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }), songs = plural(tracks.length, "song");
             // Reads as a sentence: "9 songs from 23:38 to 00:14"; the song played most goes with the notes under it.
             const sub = now ? `${songs} so far, since ${clock(start)}` : tracks.length > 1 ? `${songs} from ${clock(start)} to ${clock(end)}` : `${songs} at ${clock(start)}`;
-            const notes = [times > 1 && `${tracks.find((t) => t.id === again)!.title} played ${times === 2 ? "twice" : `${times} times`}`, liked > 0 && `${liked} went into Liked Songs`].filter(Boolean) as string[];
+            // The covers, each song once: one played more than once wears a ×2 badge.
+            const strip = [...n].slice(0, 8).map(([id, c]) => [tracks.find((t) => t.id === id)!, c] as const);
             return (
               <Fragment key={rows[0].key}>
                 {sittings[i - 1]?.day !== day && <h2 className={`pt-4 pl-32 @max-[640px]:pl-0 ${ns ? "pt-8! pb-1 font-bold" : "text-[15px] font-bold"}`}>{day}</h2>}
@@ -3372,9 +3373,9 @@ export function HistoryPage() {
                     </div>
                     {open ? <div className="-mx-1 pb-1"><TrackList tracks={tracks} times={rows.map((r) => r.p.at)} header={false} /></div> : tracks.length > 1 && (
                       <div className="flex items-center gap-1.5 pt-1 pb-2 pl-14">
-                        {tracks.slice(0, 8).map((t, j) => <img key={j} src={art(t.thumb, 96)} alt="" loading="lazy" className="size-7 rounded bg-disc object-cover" />)}
-                        {notes.map((x) => <span key={x} className="ml-3 truncate text-[12px] text-muted">{x}</span>)}
-                        <button onClick={fold} className={`ml-auto flex items-center gap-0.5 hover:underline ${ns ? "ns-kick text-(--ns-a)!" : "text-[13px] font-semibold"}`}>See all<ChevronRight size={14} /></button>
+                        {strip.map(([t, c]) => <span key={t.id} title={c > 1 ? `${t.title}, played ${c === 2 ? "twice" : `${c} times`}` : t.title} className="relative shrink-0"><img src={art(t.thumb, 96)} alt="" loading="lazy" className="size-7 rounded bg-disc object-cover" />{c > 1 && <b className={`absolute -top-1.5 -right-1.5 rounded-full px-1 text-[10px] leading-[14px] font-bold tabular-nums ${ns ? "bg-(--ns-a) text-[#0d0d0f]" : "bg-lilac-ink text-white"}`}>×{c}</b>}</span>)}
+                        {liked > 0 && <span className="ml-3 min-w-0 truncate text-[12px] text-muted">{liked} went into Liked Songs</span>}
+                        <button onClick={fold} className={`ml-auto flex shrink-0 items-center gap-0.5 whitespace-nowrap hover:underline ${ns ? "ns-kick text-(--ns-a)!" : "text-[13px] font-semibold"}`}>See all<ChevronRight size={14} /></button>
                       </div>
                     )}
                   </div>
@@ -7795,7 +7796,7 @@ function QueueSongs({ room }: { room?: boolean }) {
           <ol>{m.map((t, i) => row(t, index + 1 + mine.length - m.length + i))}</ol>
         </>
       )}
-      {(n.length > 0 || (!a.length && !lead && !room)) && <h3 className={`${heading} truncate`}>{title && n.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">Next from: {title}</button> : `Next from: ${title}`) : "Next Up"}</h3>}
+      {(n.length > 0 || (!a.length && !lead && !room)) && <h3 className={`${heading} text-pretty`}>{title && n.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">Next from: {title}</button> : `Next from: ${title}`) : "Next Up"}</h3>}
       {/* The next hundred, so a queue of thousands opens at once. */}
       {n.length ? <ol>{n.slice(0, 100).map((t, i) => row(t, index + 1 + added + next.length - n.length + i))}</ol> : !a.length && !room && <p className={`px-3 text-muted ${room ? "" : "text-sm"}`}>{ends}</p>}
       {next.length > 100 && <p className="px-3 pt-2 text-sm text-muted">{plural(next.length - 100, "more song")}</p>}

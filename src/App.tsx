@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from "react";
-import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Infinity as InfinityIcon, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
-import { ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore } from "./store";
+import { ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { boxBlur, useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
+import { NonstopPage, StationPage, boxBlur, useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
 import { canSignIn, handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -184,8 +184,8 @@ export default function App() {
             <div key={tab + i + view.name + ("id" in view ? view.id : "")} hidden={tab !== root || i !== list.length - 1} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
               {look === "nonchalant" && tab === root && i === list.length - 1 && <Room page={view} />}
               {"id" in view ? (
-                view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
-              ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
+                view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "station" ? <StationPage id={view.id} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
+              ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "nonstop" ? <NonstopPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
             </div>
           )))}
           </div>
@@ -419,7 +419,7 @@ const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([
 // Playlists by their names above or below the rest. It opens the sidebar and Library.
 const useEditing = create(() => ({ on: false }));
 const editSidebar = () => (useEditing.setState({ on: true }), useSettings.setState((s) => ({ sidebar: true, folded: s.folded?.filter((f) => f !== "library") })));
-const GROUPS = { top: ["home", "browse", "history"], lib: ["liked", "added", "albums", "artists", "youtube", "local"] };
+const GROUPS = { top: ["home", "browse", "history", "nonstop"], lib: ["liked", "added", "albums", "artists", "youtube", "local"] };
 const ROWS = [...GROUPS.top, ...GROUPS.lib], BLOCKS = ["top", "library", "playlists"];
 type Order = Partial<Record<"top" | "lib" | "blocks", string[]>> | undefined;
 // A row sits in whichever group you dragged it to, and a row that's never been moved in its own.
@@ -494,6 +494,7 @@ function Sidebar({ root }: { root: string }) {
     home: [House, "Home", root === "home" && !top, () => go("home")],
     browse: [Compass, "Browse", root === "browse" && !top, () => go("browse")],
     history: [Clock, "History", at("history"), () => openView({ name: "history" })],
+    nonstop: [InfinityIcon, "Nonstop", at("nonstop"), () => openView({ name: "nonstop" })],
     liked: [Heart, "Liked Songs", at("playlist", "liked"), () => openView({ name: "playlist", id: "liked" }), l.liked.length],
     added: [Plus, "Recently Added", at("added"), () => openView({ name: "added" })],
     albums: [Disc3, "Albums", onLibrary && libraryFilter === "albums", () => showLibrary("albums"), l.saved.length],
@@ -674,6 +675,7 @@ const ni = (body: React.ReactNode) => ({ size = 24, ...p }: React.SVGProps<SVGSV
 const NsHome = ni(<><path d="M10 20.5v-4.5a2 2 0 0 1 4 0v4.5" /><path d="M3.5 10.6 12 3.5l8.5 7.1V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19z" fill="currentColor" fillOpacity={0.18} /></>);
 const NsBrowse = ni(<><circle cx="12" cy="12" r="9" /><path d="m15.6 8.4-2 5.2-5.2 2 2-5.2z" fill="currentColor" /></>);
 const NsHistory = ni(<><circle cx="12" cy="12" r="9" fill="currentColor" fillOpacity={0.18} /><path d="M12 3v0" /><path d="M12 7.5V12l3 2" /></>);
+const NsNonstop = ni(<><path d="M12 12c-2-2.7-3.6-4-5.5-4a4 4 0 0 0 0 8c1.9 0 3.5-1.3 5.5-4Zm0 0c2 2.7 3.6 4 5.5 4a4 4 0 0 0 0-8c-1.9 0-3.5 1.3-5.5 4Z" fill="currentColor" fillOpacity={0.18} /></>);
 const NsSearch = ni(<><circle cx="11" cy="11" r="7" /><path d="m20.5 20.5-4.5-4.5" /></>);
 const NsLibrary = ni(<><path d="M5 4v16M10 4v16" /><path d="m15 4.6 4.4 15" /></>);
 const NsSettings = ni(<><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" fill="currentColor" /><circle cx="9" cy="17" r="2.2" fill="currentColor" /></>);
@@ -700,6 +702,7 @@ function NSidebar({ root }: { root: string }) {
         {nav(NsHome, "Home", root === "home" && !top, () => go("home"))}
         {nav(NsBrowse, "Browse", root === "browse" && !top, () => go("browse"))}
         {nav(NsHistory, "History", at("history"), () => openView({ name: "history" }))}
+        {nav(NsNonstop, "Nonstop", at("nonstop"), () => openView({ name: "nonstop" }))}
       </div>
       <div className={`ns-libhd ${root === "library" && !top ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : "Your Library"}><NsLibrary size={24} /><b>Your Library</b><span>{String(list.length).padStart(2, "0")}</span></button></div>
       <div role="radiogroup" aria-label="Show" className="ns-chips">{CHIPS.map(([k, label]) => <button key={k} role="radio" aria-checked={chip === k} onClick={() => setChip(chip === k ? undefined : k)} className={chip === k ? "on" : ""}>{label}</button>)}</div>
@@ -780,6 +783,7 @@ function PlayerBar() {
   const open = useStore((s) => !!s.sheet); // over the lyrics: the same bar, white in a faint glass box (in Nonchalant, bare on the room in its dark colours)
   const away = useStore((s) => s.sheet === "playing"); // Now Playing has its own controls, so the bar steps aside
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: the sketch's bar (index.css .ns-bar)
+  const station = usePlaying(); // on a station: "Nonstop · <its name>" after the artist, opening it
 
   // Stays above the lyrics sheet, so it keeps working while the sheet is up. Mini Player and Full Screen
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
@@ -802,7 +806,7 @@ function PlayerBar() {
             <div className="flex min-w-0 items-center gap-4">
               <div className="min-w-0">
                 <div title={track?.title} className="truncate font-semibold">{track ? <SongName t={track} /> : "Nothing playing"}</div>
-                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} /></>}</div>
+                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-lilac-ink hover:underline">Nonstop · {station.name}</button></>}</>}</div>
               </div>
               {track && <span className="shrink-0"><LikeButton track={track} /></span>}
             </div>
@@ -835,7 +839,7 @@ function Transport({ show, big }: { show: Show; big?: boolean }) {
   const loading = useStore((s) => s.loading);
   const { paused, time, duration } = useAudio();
   const shuffle = useStore((s) => s.shuffle);
-  const repeat = useStore((s) => s.repeat);
+  const repeat = useStore((s) => s.repeat), station = usePlaying();
   const speed = useSettings((s) => s.speed);
   const skip = `press grid disabled:opacity-35 place-items-center rounded-full ${big ? "size-12" : "size-10"}`;
   return (
@@ -850,9 +854,13 @@ function Transport({ show, big }: { show: Show; big?: boolean }) {
           {loading ? <Dots /> : paused ? <Play size={big ? 26 : 18} className="ml-0.5 fill-current" /> : <Pause size={big ? 26 : 18} className="fill-current" />}
         </button>
         <button onClick={next} aria-label="Next" disabled={!track} className={skip}><SkipForward size={big ? 26 : 20} className="fill-current" /></button>
-        <button onClick={cycleRepeat} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={mode(repeat !== "off")}>
+        {station ? ( // a station never ends, so Repeat is its ∞: it opens the station
+          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={`Nonstop: ${station.name}`} title={`Nonstop · ${station.name}`} className={`${mode(true)} text-lilac-ink!`}><InfinityIcon size={big ? 21 : 19} /></button>
+        ) : (
+<button onClick={cycleRepeat} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={mode(repeat !== "off")}>
           {repeat === "one" ? <Repeat1 size={big ? 19 : 17} /> : <Repeat size={big ? 19 : 17} />}
         </button>
+        )}
       </div>
       <div className={`flex w-full items-center gap-3 font-medium text-muted tabular-nums ${big ? "text-xs" : "text-[11px]"}`}>
         <span className="w-9 text-right">{fmt(time)}</span>

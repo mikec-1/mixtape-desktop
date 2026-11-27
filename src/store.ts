@@ -17,8 +17,8 @@ export const ROOTS: Root[] = ["home", "browse", "search", "library", "settings"]
 // "playlist" is one of yours; id "liked" is Liked Songs. "collection" is an album or playlist on YouTube Music.
 // "shared" is someone's public playlist (id "<owner>/<playlist>"), "profile" someone's profile (account.ts).
 export type View =
-  | { name: Root | "history" | "recent" | "added" | "local" | "charts" | "releases" | "wrapped" | "mixtape" | "ytmusic" }
-  | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile" | "mix" | "radio" | "genre"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
+  | { name: Root | "history" | "recent" | "added" | "local" | "charts" | "releases" | "wrapped" | "mixtape" | "ytmusic" | "nonstop" }
+  | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile" | "mix" | "radio" | "genre" | "station"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
   | { name: "discography"; id: string; params?: string; artist?: string }
   | { name: "likedBy"; id: string; thumb?: string; old?: boolean; saved?: boolean }; // id: the artist's name; saved: their songs in your playlists instead
 
@@ -226,8 +226,9 @@ export function likedAs(t: Track, liked = useLibrary.getState().liked) {
   return [...(m.get(t.id) ?? []), ...(m.get(songOf(t)) ?? [])].find((x) => sameSong(x, t));
 }
 export const toggleLike = (t: Track) => {
-  const mine = likedAs(t);
+  const mine = likedAs(t), on = stationOf(get().source);
   if (!mine) void original([t]);
+  if (!mine && on && !knownSong(t)) useNonstop.setState((n) => ({ found: [{ t: entry(t), on: on.id, at: Date.now() }, ...n.found.filter((f) => !sameSong(f.t, t))] })); // a new song liked on a station: Found on Nonstop
   void ytLike(recording(t), !mine).catch((e) => console.warn("Couldn't like it on YouTube Music:", e)); // with Likes Both Ways on
   touch(libraryKey("liked"));
   change(mine ? "Removed from Liked Songs" : "Added to Liked Songs", t, (s) => ({ liked: mine ? s.liked.filter((x) => x !== mine) : [entry(t), ...s.liked] }), true, mine ? undefined : { name: "playlist", id: "liked" });
@@ -825,6 +826,75 @@ export async function radioFrom(tracks: Track[], from?: string) {
   set({ radio: true });
 }
 
+// Nonstop: a station plays until you stop it. Its dial is how much of it is new to you (0 all yours, 1 all new): new songs
+// come from its seeds' radio, yours from your likes, playlists and recent plays by the artists it's playing.
+export type Station = { id: string; name: string; colour: string; about: string; seeds: Track[]; dial: number; at: number; notes: { at: number; text: string }[] };
+export type Found = { t: Track; on: string; at: number };
+export const useNonstop = create<{ stations: Station[]; found: Found[]; dial: number }>()(persist(() => ({ stations: [] as Station[], found: [] as Found[], dial: 1 / 3 }), { name: "nonstop", storage: createJSONStorage(() => idb) }));
+export const stationOf = (from?: string) => (from?.startsWith("nonstop:") ? useNonstop.getState().stations.find((s) => s.id === from.slice(8)) : undefined);
+const editStation = (id: string, fn: (s: Station) => Partial<Station>) => useNonstop.setState((n) => ({ stations: n.stations.map((s) => (s.id === id ? { ...s, ...fn(s) } : s)) }));
+// The songs you know, by id and by song. ponytail: rebuilt when the library or recent plays change, fine for tens of thousands.
+let knownFor: [Library, Track[], Set<string>] | undefined;
+const yourSongs = () => { const l = useLibrary.getState(); return [...l.liked, ...l.playlists.flatMap((p) => p.tracks), ...useHistory.getState().recent]; };
+export function knownSong(t: Track) {
+  const l = useLibrary.getState(), r = useHistory.getState().recent;
+  if (knownFor?.[0] !== l || knownFor[1] !== r) knownFor = [l, r, new Set(yourSongs().flatMap((x) => [x.id, songOf(x)]))];
+  return knownFor[2].has(t.id) || knownFor[2].has(songOf(t));
+}
+// A station's next stretch, the new and yours taken in turn by its dial. skip: what's played or queued already.
+async function stationSongs(st: Station, skip = new Set<string>()) {
+  const radio = await mix(shuffled(st.seeds).slice(0, 3), skip), fresh = radio.filter((t) => !knownSong(t));
+  const by = new Set([...st.seeds, ...radio].flatMap((t) => t.artists.map((a) => a.name)));
+  const mine = shuffled([...radio.filter(knownSong), ...yourSongs().filter((t) => t.artists.some((a) => by.has(a.name)) && !skipped(t))]).filter((t) => !skip.has(t.id) && !skip.has(songOf(t)) && (skip.add(t.id), skip.add(songOf(t)), true));
+  const out: Track[] = [];
+  for (let n = 0; out.length < 40 && (fresh.length || mine.length); ) {
+    const take = (Math.round((out.length + 1) * st.dial) > n && fresh.length) || !mine.length ? fresh : mine;
+    if (take === fresh) n++;
+    out.push(take.shift()!);
+  }
+  return out;
+}
+// Starts a station: a mood by name (kept, so starting it again keeps its dial), or a new one from songs.
+export async function startStation(name: string, colour: string, about: string, seeds: Track[] | string) {
+  let st = useNonstop.getState().stations.find((s) => s.name === name);
+  if (!st) {
+    const songs = typeof seeds === "string" ? (await searchKind(seeds, "song").catch(() => [] as Track[])).slice(0, 8) : seeds;
+    if (!songs.length) return notify({ warn: true, text: "Couldn’t start that one" });
+    st = { id: Math.random().toString(36).slice(2, 10), name, colour, about, seeds: songs, dial: useNonstop.getState().dial, at: Date.now(), notes: [] };
+    useNonstop.setState((n) => ({ stations: [st!, ...n.stations] }));
+  }
+  return playStation(st.id);
+}
+export async function playStation(id: string) {
+  const st = useNonstop.getState().stations.find((s) => s.id === id);
+  if (!st) return;
+  editStation(id, () => ({ at: Date.now() }));
+  const list = await stationSongs(st);
+  if (!list.length) return notify({ warn: true, text: "Nothing to play on this one" });
+  play(list, 0, `nonstop:${id}`, false);
+}
+// A new dial or seed takes effect from the next song: Up Next is picked again (songs you queued yourself stay).
+export async function restation(id: string) {
+  const key = `nonstop:${id}`, st = stationOf(key);
+  if (!st || get().source !== key) return;
+  const { queue, index, added } = get(), list = await stationSongs(st, inQueue(queue.slice(0, index + 1 + added)));
+  if (get().source === key && list.length) set((s) => ({ queue: [...s.queue.slice(0, s.index + 1 + s.added), ...list] })), prefetch();
+}
+export function setDial(id: string, dial: number) {
+  const was = stationOf(`nonstop:${id}`)?.dial ?? dial;
+  if (Math.abs(was - dial) < 0.01) return;
+  editStation(id, (s) => ({ dial, notes: [...s.notes, { at: Date.now(), text: dial > was ? "Dial to more new" : "Dial to more yours" }] }));
+  useNonstop.setState({ dial });
+}
+// More Like This: the song becomes one of the station's seeds.
+export function moreLike(id: string, t: Track) {
+  editStation(id, (s) => ({ seeds: [t, ...s.seeds.filter((x) => x.id !== t.id)].slice(0, 8), notes: [...s.notes, { at: Date.now(), text: `More like ${t.title}` }] }));
+  void restation(id);
+}
+// The station playing, if one is.
+export const usePlaying = () => { const src = useStore((s) => s.source); return useNonstop((n) => (src?.startsWith("nonstop:") ? n.stations.find((s) => s.id === src.slice(8)) : undefined)); };
+export const removeStation = (id: string) => useNonstop.setState((n) => ({ stations: n.stations.filter((s) => s.id !== id), found: n.found.filter((f) => f.on !== id) }));
+
 // The next song a queue moves on to by itself, passing over hidden songs, blocked artists, and offline
 // what isn't downloaded: an index
 // into the queue, or queue.length when there's none. Repeat All goes round to the start.
@@ -874,7 +944,7 @@ async function load(index: number, start = 0, fade = 0) {
   setAccent(art(track.thumb, 64));
   listened(start);
   fill([track]), credit(track);
-  if (nextIndex(index, false) === get().queue.length && get().repeat === "off" && useSettings.getState().autoplay) extend(track); // autoplay
+  if (nextIndex(index, false) === get().queue.length && get().repeat === "off" && (useSettings.getState().autoplay || stationOf(get().source))) extend(track); // autoplay; a station always goes on
   try {
     if (buffered) await audio.play();
     else if (track.file) loudness.set(audio, 0), level(audio), await playFile(audio, track.file, start, true, track.id);
@@ -969,7 +1039,8 @@ on("durationchange", () => {
 async function extend(seed: Track) {
   set({ more: "finding" });
   const before = get().queue;
-  let more = await mix([seed]);
+  const st = stationOf(get().source);
+  let more = st ? await stationSongs(st, inQueue(before)) : await mix([seed]);
   if (!more.length) more = await mix(before.slice(Math.max(0, before.length - 4), -1).reverse());
   const { queue } = get();
   if (queue.at(-1)?.id !== seed.id) return set({ more: undefined }); // you queued or played something else meanwhile

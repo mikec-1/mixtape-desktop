@@ -33,6 +33,8 @@
   --color-raised: light-dark(#fff, #1e1e21); /* menus and cards that sit above the page */
   --color-brand-ink: light-dark(#c24e00, #ff7a1a); /* orange dark enough to read as text */
   --color-tomato-ink: light-dark(#d12a1a, #ff6b5c);
+  --color-lilac-ink: light-dark(#6d45d9, #c4a7ff); /* Nonstop's, as text */
+  --color-lime-ink: light-dark(#4d6b00, #c9f24d); /* new to you, as text */
   /* Tint taken from the playing track's artwork (store.ts). Lightness is clamped so it reads as text
      on paper (4.5:1 and up), however pale or dark the cover; dark mode flips the range. A surface that's
      always white (toasts) sets scheme-light so it gets the light one. With no colour (nothing playing,
@@ -737,6 +739,10 @@ input[type="range"]:focus-visible::-webkit-slider-thumb,
 input[type="range"].knob::-webkit-slider-thumb {
   opacity: 1;
 }
+
+/* Nonstop's Familiar–New dial: lilac to lime up to the thumb, a faint track after. */
+input[type="range"].dial::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--color-lilac), var(--color-lime) var(--p), rgb(255 255 255 / 0.18) var(--p)); }
+input[type="range"].dial::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -5px; background: white; opacity: 1; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); }
 
 /* Reduce Motion (Settings → Appearance; store.ts sets data-motion from it, or from the system's on System): things still fade and
    recolour, nothing travels. Not the lyrics, which looked broken without their motion: they have their own switch (Reduce Lyric Motion). */

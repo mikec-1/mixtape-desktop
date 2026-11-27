@@ -1044,12 +1044,18 @@ export function Home() {
             </ul>
           )}
         </div>
-        {!quick.length && !recent.length && !mixes.length && (
+        {!quick.length && !recent.length && !mixes.length && (ns ? ( // Modern: nothing made yet, so the doors' quiet card rather than a coloured band
+          <div className="relative min-h-[180px] overflow-hidden rounded-2xl bg-(--ns-raise) p-[22px] shadow-[inset_0_0_0_1px_var(--ns-ring)]">
+            <Mark size={120} className="absolute top-1/2 right-10 -translate-y-1/2 fill-(--ns-a) opacity-30" />
+            <b className="block font-display text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em]">Made for <em className="text-(--ns-a)">you</em></b>
+            <p className="mt-2 max-w-[min(34ch,60cqw)] text-[14px] text-(--ns-dim)">Bring your library over or play a few songs, and this fills with mixes made for you.</p>
+          </div>
+        ) : (
           <Band colour="lime" className="min-h-[180px] rounded-2xl p-[22px]">
             <b className="block max-w-[8ch] text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">Made for you</b>
             <p className="mt-2 max-w-[min(30ch,50cqw)] text-[14px] font-semibold">Bring your library over or play a few songs, and this fills with mixes made for you.</p>
           </Band>
-        )}
+        ))}
         {mixes.length > 0 && <Shelf title="Made for you" count={mixes.length} big lead>{(grid) => <div className={grid}>{mixes.map((m, i) => <MixCard key={m.id} m={m} t={made!.taste} no={i} />)}</div>}</Shelf>}
         {made && made.genres.length > 0 && <Shelf title="Your Genres" count={made.genres.length} big>{(grid) => <div className={grid}>{made.genres.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
         {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length} big>{(grid) => <div className={grid}>{made.smart.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}

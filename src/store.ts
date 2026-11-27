@@ -525,7 +525,7 @@ export function addRecentSearch(item: RecentSearch) {
 // Listening history. A play counts after 30 s of listening (all of a shorter song), as on Spotify. recent
 // is the last 50 songs, newest first, one entry per song however many copies it has (sameSong), read once
 // at launch and kept up to date here.
-export type Play = { t: Track; at: number };
+export type Play = { t: Track; at: number; from?: string }; // from: the queue it played in (a library key), for History's sittings; older plays have none
 export const useHistory = create<{ recent: Track[] }>()(() => ({ recent: [] }));
 const RECENT = 50;
 const remember = (t: Track, list: Track[]) => [t, ...list.filter((x) => !sameSong(x, t))].slice(0, RECENT);
@@ -553,7 +553,7 @@ usePrivate.subscribe((s) => {
 function logPlay(t: Track) {
   if (usePrivate.getState().on || !useSettings.getState().history) return;
   const { rec: _, at: __, ...track } = t;
-  void kv("readwrite", (s) => s.add({ t: track, at: Date.now() } satisfies Play), "plays").catch(() => {});
+  void kv("readwrite", (s) => s.add({ t: track, at: Date.now(), from: get().source } satisfies Play), "plays").catch(() => {});
   useHistory.setState((s) => ({ recent: remember(track, s.recent) }));
 }
 // Plays newest first, each handed to each until it returns false; before: a key to carry on from.

@@ -3144,7 +3144,7 @@ function LocalCover() {
 export function HistoryPage() {
   const ns = useSettings((s) => s.look) === "nonchalant";
   const [rows, setRows] = useState<{ p: PlayRow; key: number }[]>([]);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(false), [tab, setTab] = useState<"diary" | "songs">("diary"), [opened, setOpened] = useState<number[]>([]);
   const recent = useHistory((s) => s.recent); // a new play, or the history cleared: read it again
   const more = (from: { p: PlayRow; key: number }[]) => {
     const got: { p: PlayRow; key: number }[] = [];
@@ -3164,10 +3164,10 @@ export function HistoryPage() {
     <div className={`animate-enter grid gap-6 px-8 pt-14 pb-8 [&>section]:mt-0 ${ns ? "ns-page" : ""}`}>
       <div className={ns ? "ns-hero grid" : "flex items-end justify-between gap-6"}>
         {ns ? <h1 className="text-display">Your <em>History</em></h1> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">History</h1>}
-        {rows.length > 0 && <button onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} className={ns ? "ns-acts ns-ghost" : `${soft} mb-2`}>Clear…</button>}
+        {rows.length > 0 && <div className={ns ? "ns-acts" : "mb-2 flex items-center gap-3"}><Segments label="View" tabs value={tab} options={[["diary", "Diary"], ["songs", "Songs"]]} onPick={setTab} /><button onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} className={ns ? "ns-ghost" : soft}>Clear…</button></div>}
       </div>
       {!rows.length && done && <Empty title="Nothing played yet" text="Songs you play for 30 seconds show up here." action={findSongs} />}
-      {days.map(({ day, rows }) => (
+      {tab === "songs" ? days.map(({ day, rows }) => (
         <Section key={day} title={day}>
           <TrackList tracks={rows.map((r) => r.p.t)} times={rows.map((r) => r.p.at)} />
         </Section>
@@ -3213,7 +3213,7 @@ function replay(list: PlayRow[], tags?: ReturnType<typeof useGenres.getState>["a
 }
 
 export function WrappedPage() {
-  const ns = useSettings((s) => s.look) === "nonchalant";
+  const ns = useSettings((s) => s.look) === "nonchalant", l = useLibrary();
   const [span, setSpan] = useState<Span>("year");
   const [list, setList] = useState<PlayRow[]>();
   const recent = useHistory((s) => s.recent);
@@ -3326,6 +3326,13 @@ export function WrappedPage() {
                   </div>
                 ))}
               </div>
+  // The diary: one entry a sitting, a run of plays from the same queue with no half-hour gap, under the day it ended.
+  const sittings = useMemo(() => {
+    const out: { day: string; rows: typeof rows }[] = [];
+    rows.forEach((r, i) => { const prev = rows[i - 1]; if (!prev || prev.p.at - r.p.at > 30 * 60_000 || prev.p.from !== r.p.from) out.push({ day: dayName(r.p.at), rows: [] }); out.at(-1)!.rows.push(r); });
+    return out;
+  }, [rows]);
+  const source = useStore((s) => s.source), { paused } = useAudio();
             </Section>
           </div>
         </>
@@ -3381,7 +3388,42 @@ function TrackGrid({ tracks, numbered, wrap }: { tracks: Track[]; numbered?: boo
             </div>
           </div>
         </li>
-      ))}
+      )) : (
+        <div className="grid gap-2">
+          {sittings.map(({ day, rows }, i) => {
+            const tracks = rows.map((r) => r.p.t), from = rows[0].p.from, end = rows[0].p.at, start = rows.at(-1)!.p.at, h = new Date(start).getHours();
+            const now = i === 0 && Date.now() - end < 30 * 60_000, playing = now && !!from && source === from, open = now || opened.includes(i);
+            const when = now ? "Now" : (day === "Today" ? ["Last night", "This morning", "This afternoon", "This evening", "Tonight"] : ["Late", "Morning", "Afternoon", "Evening", "Late"])[h < 5 ? 0 : h < 12 ? 1 : h < 17 ? 2 : h < 22 ? 3 : 4];
+            const n = new Map<string, number>(); for (const t of tracks) n.set(t.id, (n.get(t.id) ?? 0) + 1);
+            const [again, times] = [...n].reduce((a, b) => (b[1] > a[1] ? b : a), ["", 1]), liked = new Set(tracks.filter((t) => likedAs(t, l.liked)).map((t) => t.id)).size;
+            const name = sourceName(from, tracks, l) ?? "Songs you played";
+            const sub = [`${plural(tracks.length, "song")}${now ? " so far" : ""}`, `since ${new Date(start).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`, times > 1 && `${tracks.find((t) => t.id === again)!.title} ${times === 2 ? "twice" : `${times} times`}`].filter(Boolean).join(" · ");
+            return (
+              <Fragment key={rows[0].key}>
+                {sittings[i - 1]?.day !== day && <h2 className="pt-4 pl-32 text-[15px] font-bold @max-[640px]:pl-0">{day}</h2>}
+                <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-4 @max-[640px]:grid-cols-1 @max-[640px]:gap-1">
+                  <span className="pt-5 text-right text-[13px] font-semibold @max-[640px]:pt-0 @max-[640px]:text-left">{when}</span>
+                  <div style={now ? { background: "color-mix(in oklab, var(--color-lilac) 22%, transparent)" } : undefined} className={`grid rounded-xl px-3 py-2 ${ns ? "bg-(--ns-raise)" : "bg-ink/[0.05]"}`}>
+                    <div className="flex h-14 items-center gap-3">
+                      <img src={art(tracks[0].thumb, 120)} alt="" loading="lazy" className="size-11 shrink-0 rounded-md bg-disc object-cover" />
+                      <span className="grid min-w-0 flex-1"><b className="truncate text-[15px] font-semibold">{name}</b><span className="truncate text-[13px] text-muted">{sub}</span></span>
+                      {playing && <Eq paused={paused} />}
+                      <button onClick={() => (playing ? toggle() : play(tracks.slice().reverse(), 0, from))} aria-label={playing && !paused ? "Pause" : `Play ${name} again`} title={playing && !paused ? "Pause" : "Play again"} className="press grid size-9 shrink-0 place-items-center rounded-full text-ink/80 hover:bg-ink/[0.08] hover:text-ink">{playing && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}</button>
+                    </div>
+                    {open ? <div className="-mx-1 pb-1"><TrackList tracks={tracks} times={rows.map((r) => r.p.at)} header={false} /></div> : tracks.length > 1 && (
+                      <div className="flex items-center gap-1.5 pt-1 pb-2 pl-14">
+                        {tracks.slice(0, 8).map((t, j) => <img key={j} src={art(t.thumb, 96)} alt="" loading="lazy" className="size-7 rounded bg-disc object-cover" />)}
+                        {liked > 0 && <span className="ml-2 text-[12px] text-muted">{liked} went into Liked Songs</span>}
+                        <button onClick={() => setOpened((o) => [...o, i])} className="ml-auto flex items-center gap-0.5 text-[13px] font-semibold hover:underline">See all<ChevronRight size={14} /></button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </Fragment>
+            );
+          })}
+        </div>
+      )}
     </ol>
   );
 }

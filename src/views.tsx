@@ -1952,7 +1952,7 @@ function Stats() {
 // What the queue was started from, named as in Spotify's "Next from": a list in your library by its name, an album or artist that isn't by its songs'.
 const sourceName = (from: string | undefined, queue: Track[], l: LibraryData) => {
   const id = from?.slice(from.indexOf(":") + 1);
-  return !from ? undefined : from.startsWith("nonstop:") ? `Nonstop / ${stationOf(from)?.name ?? "Station"}` : from === "liked" ? "Liked Songs" : from === "recent" ? "Recently Played" : from === "added" ? "Recently Added" : from === "local" ? "Local Files" : from.startsWith("radio:") || from.startsWith("genre:") ? id : from.startsWith("mix:") ? mixNames[from] ?? from.slice(from.indexOf(":") + 1) : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
+  return !from ? undefined : from.startsWith("nonstop:") ? `Nonstop / ${stationOf(from)?.name ?? "Station"}` : from === "liked" ? "Liked Songs" : from === "recent" ? "Recently Played" : from === "history" ? "Your History" : from === "added" ? "Recently Added" : from === "local" ? "Local Files" : from.startsWith("radio:") || from.startsWith("genre:") ? id : from.startsWith("mix:") ? mixNames[from] ?? from.slice(from.indexOf(":") + 1) : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
     : from.startsWith("folder:") ? l.folders.find((f) => f.id === id)?.name : from.startsWith("album:") ? l.saved.find((a) => a.id === id)?.title ?? queue[0]?.album
     : from.startsWith("artist:") ? l.followed.find((a) => a.id === id)?.name ?? mostCredited(queue) : undefined;
 };
@@ -3342,17 +3342,17 @@ export function HistoryPage() {
       {!rows.length && done && <Empty title="Nothing played yet" text="Songs you play for 30 seconds show up here." action={findSongs} />}
       {tab === "songs" ? days.map(({ day, rows }) => (
         <Section key={day} title={day}>
-          <TrackList tracks={rows.map((r) => r.p.t)} times={rows.map((r) => r.p.at)} />
+          <TrackList tracks={rows.map((r) => r.p.t)} times={rows.map((r) => r.p.at)} from="history" />
         </Section>
       )) : (
         <div className="grid gap-2">
           {sittings.map(({ day, rows }, i) => {
             const tracks = rows.map((r) => r.p.t), from = rows[0].p.from, end = rows[0].p.at, start = rows.at(-1)!.p.at, h = new Date(start).getHours();
-            const now = i === 0 && Date.now() - end < 30 * 60_000, playing = now && !!from && source === from, open = now !== opened.includes(i), fold = () => setOpened((o) => (o.includes(i) ? o.filter((x) => x !== i) : [...o, i]));
+            const now = i === 0 && Date.now() - end < 30 * 60_000, playing = now && source === (from ?? "history"), open = now !== opened.includes(i), fold = () => setOpened((o) => (o.includes(i) ? o.filter((x) => x !== i) : [...o, i]));
             const when = now ? "Now" : (day === "Today" ? ["Last night", "This morning", "This afternoon", "This evening", "Tonight"] : ["Late", "Morning", "Afternoon", "Evening", "Late"])[h < 5 ? 0 : h < 12 ? 1 : h < 17 ? 2 : h < 22 ? 3 : 4];
             const n = new Map<string, number>(); for (const t of tracks) n.set(t.id, (n.get(t.id) ?? 0) + 1);
             const liked = new Set(tracks.filter((t) => likedAs(t, l.liked)).map((t) => t.id)).size;
-            const name = sourceName(from, tracks, l) ?? "Songs you played";
+            const name = (from !== "history" && sourceName(from, tracks, l)) || "Songs you played"; // replaying History queues "Your History"
             const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }), songs = plural(tracks.length, "song");
             // Reads as a sentence: "9 songs from 23:38 to 00:14"; the song played most goes with the notes under it.
             const sub = now ? `${songs} so far, since ${clock(start)}` : tracks.length > 1 ? `${songs} from ${clock(start)} to ${clock(end)}` : `${songs} at ${clock(start)}`;
@@ -3369,9 +3369,9 @@ export function HistoryPage() {
                       <span className="grid min-w-0 flex-1"><b className="truncate text-[15px] font-semibold">{name}</b><span className="truncate text-[13px] text-muted">{sub}</span></span>
                       {open && tracks.length > 1 && <button onClick={fold} className={`flex items-center gap-0.5 hover:underline ${ns ? "ns-kick text-(--ns-a)!" : "text-[13px] font-semibold"}`}>Show less<ChevronUp size={14} /></button>}
                       {playing && <Eq paused={paused} />}
-                      <button onClick={() => (playing ? toggle() : play(tracks.slice().reverse(), 0, from))} aria-label={playing && !paused ? "Pause" : `Play ${name} again`} title={playing && !paused ? "Pause" : "Play again"} className={`press grid size-9 shrink-0 place-items-center rounded-full hover:bg-ink/[0.08] ${ns ? "text-(--ns-a)" : "text-ink/80 hover:text-ink"}`}>{playing && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}</button>
+                      <button onClick={() => (playing ? toggle() : play(tracks.slice().reverse(), 0, from ?? "history"))} aria-label={playing && !paused ? "Pause" : `Play ${name} again`} title={playing && !paused ? "Pause" : "Play again"} className={`press grid size-9 shrink-0 place-items-center rounded-full hover:bg-ink/[0.08] ${ns ? "text-(--ns-a)" : "text-ink/80 hover:text-ink"}`}>{playing && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}</button>
                     </div>
-                    {open ? <div className="-mx-1 pb-1"><TrackList tracks={tracks} times={rows.map((r) => r.p.at)} header={false} /></div> : tracks.length > 1 && (
+                    {open ? <div className="-mx-1 pb-1"><TrackList tracks={tracks} times={rows.map((r) => r.p.at)} from={from ?? "history"} header={false} /></div> : tracks.length > 1 && (
                       <div className="flex items-center gap-1.5 pt-1 pb-2 pl-14">
                         {strip.map(([t, c]) => <span key={t.id} title={c > 1 ? `${t.title}, played ${c === 2 ? "twice" : `${c} times`}` : t.title} className="relative shrink-0"><img src={art(t.thumb, 96)} alt="" loading="lazy" className="size-7 rounded bg-disc object-cover" />{c > 1 && <b className={`absolute -top-1.5 -right-1.5 rounded-full px-1 text-[10px] leading-[14px] font-bold tabular-nums ${ns ? "bg-(--ns-a) text-[#0d0d0f]" : "bg-lilac-ink text-white"}`}>×{c}</b>}</span>)}
                         {liked > 0 && <span className="ml-3 min-w-0 truncate text-[12px] text-muted">{liked} went into Liked Songs</span>}

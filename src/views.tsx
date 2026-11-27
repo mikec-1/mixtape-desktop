@@ -6311,10 +6311,10 @@ function Appearance() {
   const set = useSettings.setState;
   return (
     <>
-      <Group title="Look" footer="Nonchalant is Mixtape’s new look, still being built. Switch back any time.">
+      <Group title="Look" footer="Modern is Mixtape’s new look, still being built. Switch back any time.">
         <Looks label="Look" cols="grid-cols-2">
           <Look label="Classic" on={look !== "nonchalant"} onPick={() => set({ look: "classic" })} shape="aspect-[2/1]"><Specimen /></Look>
-          <Look label="Nonchalant" on={look === "nonchalant"} onPick={() => set({ look: "nonchalant" })} shape="aspect-[2/1]"><Specimen ns /></Look>
+          <Look label="Modern" on={look === "nonchalant"} onPick={() => set({ look: "nonchalant" })} shape="aspect-[2/1]"><Specimen ns /></Look>
         </Looks>
       </Group>
       <Group title="Theme">

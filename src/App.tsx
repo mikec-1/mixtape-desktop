@@ -413,7 +413,8 @@ const twist = (id: string) => useSettings.setState((s) => ({ openFolders: s.open
 // A Library row: the Library page shown one way (filter and order), as Spotify's sidebar links do.
 const make = [{ text: "New Playlist…", icon: ListMusic, action: () => newSheet() }, { text: "New Folder", icon: FolderIcon, action: () => { const id = newFolder(); if (id) openView({ name: "folder", id }); } }];
 // Right-click on the sidebar's blank space, as in the simulator.
-const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([...make, { item: "Separator" as const }, { text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }, { text: useSettings.getState().sidebar ? "Hide Sidebar" : "Show Sidebar", icon: PanelLeftClose, action: () => toggleSidebar() }]));
+// Nonchalant's sidebar has nothing to edit (its rows are fixed), so it isn't offered there.
+const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([...make, { item: "Separator" as const }, ...(useSettings.getState().look === "nonchalant" ? [] : [{ text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }]), { text: useSettings.getState().sidebar ? "Hide Sidebar" : "Show Sidebar", icon: PanelLeftClose, action: () => toggleSidebar() }]));
 // Edit Sidebar: tick the rows that show and drag them anywhere, into the top group or Library, and drag Library and
 // Playlists by their names above or below the rest. It opens the sidebar and Library.
 const useEditing = create(() => ({ on: false }));

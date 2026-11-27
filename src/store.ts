@@ -466,7 +466,9 @@ export function patchAll(ps: Map<string, Partial<Track>>) {
   const l = useLibrary.getState();
   const liked = fix(l.liked), hidden = fix(l.hidden), playlists = l.playlists.map((pl) => ((t) => (t === pl.tracks ? pl : { ...pl, tracks: t }))(fix(pl.tracks)));
   if (liked !== l.liked || hidden !== l.hidden || playlists.some((pl, i) => pl !== l.playlists[i])) lib({ liked, hidden, playlists });
-  set((s) => ({ queue: fix(s.queue) }));
+  set((s) => ({ queue: fix(s.queue), ...(s.held && ps.has(s.held.id) && { held: { ...s.held, ...ps.get(s.held.id) } }) }));
+  const n = useNonstop.getState(), stations = n.stations.map((st) => ((seeds) => (seeds === st.seeds ? st : { ...st, seeds }))(fix(st.seeds))), found = n.found.some((f) => ps.has(f.t.id)) ? n.found.map((f) => (ps.has(f.t.id) ? { ...f, t: { ...f.t, ...ps.get(f.t.id) } } : f)) : n.found;
+  if (found !== n.found || stations.some((st, i) => st !== n.stations[i])) useNonstop.setState({ stations, found });
   useHistory.setState((s) => ({ recent: ((r) => (r === s.recent ? r : r.filter((x, i) => r.findIndex((y) => y.id === x.id) === i)))(fix(s.recent)) })); // two copies linked to one file are one song
   // And in the plays kept for History, Most Played and the mixes. ponytail: reads every play each time; an index on id if that slows.
   void db.then((d) => { const r = d.transaction("plays", "readwrite").objectStore("plays").openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return; const p = c.value as Play; if (ps.has(p.t.id)) c.update({ ...p, t: { ...p.t, ...ps.get(p.t.id) } }); c.continue(); }; }).catch(() => {});
@@ -831,6 +833,8 @@ export async function radioFrom(tracks: Track[], from?: string) {
 // come from its seeds' radio, yours from your likes, playlists and recent plays by the artists it's playing.
 export type Station = { id: string; name: string; colour: string; about: string; seeds: Track[]; dial: number; at: number; notes: { at: number; text: string }[] };
 export type Found = { t: Track; on: string; at: number };
+// Nonstop is switched off until it's ready: this hides every way in (sidebar, Home, the player bar's link) and keeps the code.
+export const NONSTOP: boolean = false;
 export const useNonstop = create<{ stations: Station[]; found: Found[]; dial: number }>()(persist(() => ({ stations: [] as Station[], found: [] as Found[], dial: 1 / 3 }), { name: "nonstop", storage: createJSONStorage(() => idb) }));
 export const stationOf = (from?: string) => (from?.startsWith("nonstop:") ? useNonstop.getState().stations.find((s) => s.id === from.slice(8)) : undefined);
 const editStation = (id: string, fn: (s: Station) => Partial<Station>) => useNonstop.setState((n) => ({ stations: n.stations.map((s) => (s.id === id ? { ...s, ...fn(s) } : s)) }));
@@ -846,7 +850,9 @@ export function knownSong(t: Track) {
 async function stationSongs(st: Station, skip = new Set<string>()) {
   const radio = await mix(shuffled(st.seeds).slice(0, 3), skip), fresh = radio.filter((t) => !knownSong(t));
   const by = new Set([...st.seeds, ...radio].flatMap((t) => t.artists.map((a) => a.name)));
-  const mine = shuffled([...radio.filter(knownSong), ...yourSongs().filter((t) => t.artists.some((a) => by.has(a.name)) && !skipped(t))]).filter((t) => !skip.has(t.id) && !skip.has(songOf(t)) && (skip.add(t.id), skip.add(songOf(t)), true));
+  // A song can be in your library more than once and not every copy has its cover (a recent play, an old import): use one that does.
+  const covers = new Map(yourSongs().filter((t) => t.thumb).flatMap((t) => [[t.id, t.thumb], [songOf(t), t.thumb]]));
+  const mine = shuffled([...radio.filter(knownSong), ...yourSongs().filter((t) => t.artists.some((a) => by.has(a.name)) && !skipped(t))]).map((t) => (t.thumb ? t : { ...t, thumb: covers.get(t.id) ?? covers.get(songOf(t)) })).filter((t) => !skip.has(t.id) && !skip.has(songOf(t)) && (skip.add(t.id), skip.add(songOf(t)), true));
   const out: Track[] = [];
   for (let n = 0; out.length < 40 && (fresh.length || mine.length); ) {
     const take = (Math.round((out.length + 1) * st.dial) > n && fresh.length) || !mine.length ? fresh : mine;
@@ -855,17 +861,18 @@ async function stationSongs(st: Station, skip = new Set<string>()) {
   }
   return out;
 }
-// Starts a station: a mood by name (kept, so starting it again keeps its dial), or a new one from songs.
-export async function startStation(name: string, colour: string, about: string, seeds: Track[] | string) {
+// A station by name, made if it's new: a mood (kept, so it keeps its dial) or one from songs. Its id, or nothing if it couldn't be made.
+export async function makeStation(name: string, colour: string, about: string, seeds: Track[] | string) {
   let st = useNonstop.getState().stations.find((s) => s.name === name);
   if (!st) {
     const songs = typeof seeds === "string" ? (await searchKind(seeds, "song").catch(() => [] as Track[])).slice(0, 8) : seeds;
-    if (!songs.length) return notify({ warn: true, text: "Couldn’t start that one" });
+    if (!songs.length) return void notify({ warn: true, text: "Couldn’t start that one" });
     st = { id: Math.random().toString(36).slice(2, 10), name, colour, about, seeds: songs, dial: useNonstop.getState().dial, at: Date.now(), notes: [] };
     useNonstop.setState((n) => ({ stations: [st!, ...n.stations] }));
   }
-  return playStation(st.id);
+  return st.id;
 }
+export const startStation = (...a: Parameters<typeof makeStation>) => makeStation(...a).then((id) => (id ? playStation(id) : undefined));
 export async function playStation(id: string) {
   const st = useNonstop.getState().stations.find((s) => s.id === id);
   if (!st) return;
@@ -894,6 +901,7 @@ export function moreLike(id: string, t: Track) {
 }
 // The station playing, if one is.
 export const usePlaying = () => { const src = useStore((s) => s.source); return useNonstop((n) => (src?.startsWith("nonstop:") ? n.stations.find((s) => s.id === src.slice(8)) : undefined)); };
+export const unfind = (id: string) => useNonstop.setState((n) => ({ found: n.found.filter((f) => f.t.id !== id) }));
 export const removeStation = (id: string) => useNonstop.setState((n) => ({ stations: n.stations.filter((s) => s.id !== id), found: n.found.filter((f) => f.on !== id) }));
 
 // The next song a queue moves on to by itself, passing over hidden songs, blocked artists, and offline
@@ -975,7 +983,7 @@ async function load(index: number, start = 0, fade = 0) {
       return notify({ warn: true, sticky: true, text: `“${track.title}” needs YouTube Music`, detail: "Connect your account to play it", action: { label: "Connect…", run: () => set({ toast: undefined, dialog: { kind: "youtube" } }) } });
     if (navigator.onLine) missing(track, true);
     if (after < get().queue.length && navigator.onLine) return pass([track, ...get().queue.slice(index + 1, after).filter(gone)]), void load(after);
-    notify({ warn: true, text: navigator.onLine ? `Couldn’t find “${track.title}”` : "You’re offline", detail: after < get().queue.length ? `Skipped / ${by}` : by, action: { label: "Try Again", run: () => (set({ toast: undefined }), void load(index)) } });
+    notify({ warn: true, text: navigator.onLine ? `Couldn’t find “${track.title}”` : "You’re offline", detail: after < get().queue.length ? `Skipped · ${by}` : by, action: { label: "Try Again", run: () => (set({ toast: undefined }), void load(index)) } });
     if (after < get().queue.length) return void load(after);
   } finally {
     if (me === latest) set({ loading: false, held: undefined });
@@ -1568,6 +1576,7 @@ if ("__TAURI_INTERNALS__" in window) {
 // The same sizes as mini.tsx (which only imports types from here, so it never builds a second player), or the size you dragged it to.
 const miniSize = { more: [380, 140], minimal: [320, 64] } as const;
 const miniLimits = { more: { min: [300, 120], max: [720, 260] }, minimal: { min: [240, 56], max: [640, 96] } } as const;
+
 export async function toggleMini() {
   const mini = await WebviewWindow.getByLabel("mini");
   if (mini) return mini.close();

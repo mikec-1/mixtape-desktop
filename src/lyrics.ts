@@ -590,7 +590,7 @@ export function fromMine(mine: Mine): Lyrics {
 export function saveMine(key: string, { title, artist, track }: { title: string; artist: string; track?: Track }, text: string) {
   if (!text.trim()) return removeMine(key);
   useMine.setState((s) => ({ songs: { ...s.songs, [key]: { title, artist, text, at: Date.now() } } }));
-  notify({ text: "Lyrics Saved", detail: artist ? `${title} / ${artist}` : title, thumb: track?.thumb });
+  notify({ text: "Lyrics Saved", detail: artist ? `${title} · ${artist}` : title, thumb: track?.thumb });
 }
 export function removeMine(key: string) {
   const was = useMine.getState().songs[key];

@@ -740,7 +740,9 @@ export const artistByName = (name: string) => findArtist(name).then((a) => a?.id
 const albums = new Map<string, Promise<string | undefined>>();
 export function albumByName(name: string, artist = "") {
   const key = `${name}\u0000${artist}`.toLocaleLowerCase();
-  const same = (a = "", b = "") => a.toLocaleLowerCase() === b.toLocaleLowerCase();
+  // Letters and digits only, without "(Deluxe)" and the like: Apple's "Pink Friday … Roman Reloaded" is YT Music's "Pink Friday ... Roman Reloaded (Deluxe)".
+  const bare = (s = "") => s.replace(/\(.*?\)|\[.*?\]/g, "").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const same = (a = "", b = "") => bare(a) === bare(b) && !!bare(a);
   if (!albums.has(key))
     albums.set(key, (async () => {
       const list = (await (await yt).music.search(`${name} ${artist}`.trim(), { type: "album" })).albums?.contents?.filterType(YTNodes.MusicResponsiveListItem) ?? [];
@@ -751,10 +753,10 @@ export function albumByName(name: string, artist = "") {
 }
 // The album of the song itself: by that artist, the same title once "slowed", "hardstyle" and the like are taken
 // off, and within 3 s of its length. A file's album tag ("… (Ultra Slowed)") often names no album here, and
-// its artist may be the channel it came from ("prodArvee - Topic").
+// its artist may be the channel it came from ("prodArvee - Topic"). A sped-up or slowed file never runs as long as the song, so its length isn't checked.
 const channel = (s: string) => s.replace(/\s*-\s*topic$|vevo$/i, "");
 export function albumOf(ys: Track[], title: string, artist: string, secs?: number) {
-  const same = (a: string, b: string) => stripVersion(channel(a)).toLocaleLowerCase() === stripVersion(channel(b)).toLocaleLowerCase(), near = (y: Track) => !secs || Math.abs((parseSecs(y.duration) ?? secs) - secs) <= 3;
+  const same = (a: string, b: string) => stripVersion(channel(a)).toLocaleLowerCase() === stripVersion(channel(b)).toLocaleLowerCase(), near = (y: Track) => !secs || stripVersion(title) !== title || Math.abs((parseSecs(y.duration) ?? secs) - secs) <= 3;
   return ys.find((y) => y.albumId && same(y.title, title) && y.artists.some((a) => same(a.name, artist)) && near(y))?.albumId;
 }
 export const albumBySong = (title: string, artist: string, secs?: number) => searchKind(`${stripVersion(channel(artist))} ${stripVersion(title)}`, "song").then((ys) => albumOf(ys, title, artist, secs));

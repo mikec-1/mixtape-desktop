@@ -279,7 +279,7 @@ export async function importPlaylistFile(file: File) {
     if (!playlists.length && !loved.length) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} isn’t an Apple Music library or playlist` });
     if (loved.length) importRows("Liked Songs", loved, undefined, true);
     const ids = playlists.map((p) => importRows(p.name, p.rows));
-    if (playlists.length + (loved.length ? 1 : 0) > 1) notify({ text: "Imported Apple Music Library", detail: [plural(playlists.length, "playlist"), loved.length && plural(loved.length, "loved song")].filter(Boolean).join(" / ") });
+    if (playlists.length + (loved.length ? 1 : 0) > 1) notify({ text: "Imported Apple Music Library", detail: [plural(playlists.length, "playlist"), loved.length && plural(loved.length, "loved song")].filter(Boolean).join(" · ") });
     return run.done(file.name.replace(/\.[^.]+$/, "")), ids[0];
   }
   const rows = parsePlaylistCsv(text);
@@ -544,7 +544,7 @@ export async function swapVideos() {
   const fix = localStorage.getItem("heardFix") ? [] : all.filter((t) => !t.file && !t.albumId && t.artists.length === 1 && seen.has(t.id));
   const blank = [...new Map([...all.filter((t) => !t.file && !names[t.id] && (t.title === "Untitled" || !visible(t.title ?? ""))), ...fix].map((t) => [t.id, t])).values()];
   // With no song heard: the uploader's one song (credited to them) of the same length (to the second), else the description's first line
-  // if it reads like a name, else the day it came out ("Untitled / 5 Aug 2026"), as Jme's nameless drops have nothing else.
+  // if it reads like a name, else the day it came out ("Untitled · 5 Aug 2026"), as Jme's nameless drops have nothing else.
   // ponytail: a short first line is taken as the name, even one like "slowed + reverb by …"; Edit Song Info fixes it.
   const name = async (t: Track): Promise<Partial<Track> | undefined> => {
     const { heard: h, by, date, about } = await aboutVideo(t.id);
@@ -559,7 +559,7 @@ export async function swapVideos() {
     const line = about.split("\n")[0].trim();
     if (line && line.length <= 60 && !/https?:|www\.|@|#/.test(line)) return { title: line };
     const day = new Date(/[A-Z][a-z]{2} \d{1,2}, \d{4}/.exec(date)?.[0] ?? NaN);
-    if (!isNaN(+day)) return { title: `Untitled / ${day.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` };
+    if (!isNaN(+day)) return { title: `Untitled · ${day.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` };
   };
   const heard = (await Promise.all(blank.map((t) => name(t).then((p) => p && ([t.id, p] as [string, Partial<Track>]), () => undefined)))).filter((x) => !!x);
   heard.forEach(([id, p]) => (seen.add(id), nameVideo(id, p.title!))), heard.length && patchAll(new Map(heard)), localStorage.setItem("heardFix", "1");
@@ -603,7 +603,7 @@ export async function importLink(text: string, read?: Linked | Error) {
     run.done(got.name);
     if ("tracks" in got) open({ name: "playlist", id });
     // ponytail: signed out (or someone else's) Spotify shows a playlist's first 100 songs; a CSV brings the rest.
-    if ("cut" in got && got.cut) useStore.setState((s) => ({ toast: s.toast?.text.startsWith("Imported") ? { ...s.toast, detail: `The first 100 songs / for all of them, select its songs in Spotify (${/Mac/.test(navigator.userAgent) ? "⌘A, ⌘C" : "Ctrl+A, Ctrl+C"}) and paste them here` } : s.toast }));
+    if ("cut" in got && got.cut) useStore.setState((s) => ({ toast: s.toast?.text.startsWith("Imported") ? { ...s.toast, detail: `The first 100 songs · for all of them, select its songs in Spotify (${/Mac/.test(navigator.userAgent) ? "⌘A, ⌘C" : "Ctrl+A, Ctrl+C"}) and paste them here` } : s.toast }));
     return id;
   } catch (e) {
     const m = String(e instanceof Error ? e.message : e), wait = m.match(/^Spotify asked us to wait, try again at (.+)/);

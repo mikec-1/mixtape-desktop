@@ -74,13 +74,14 @@ fn drag(window: tauri::WebviewWindow) {
 
 /// Settings → Startup: whether the main window reopens at the size and place you left it. Off leaves a marker file, so it's known
 /// before the page loads (setup) and the window never jumps. Passing on sets it; either way it answers what it is now.
+
 #[tauri::command]
 fn remember_window(app: tauri::AppHandle, on: Option<bool>) -> Result<bool, String> {
     let off = app.path().app_config_dir().map_err(|e| e.to_string())?.join("forget-window");
     match on { Some(true) => { let _ = std::fs::remove_file(&off); } Some(false) => { std::fs::create_dir_all(off.parent().unwrap()).and_then(|_| std::fs::write(&off, "")).map_err(|e| e.to_string())?; } None => {} }
     Ok(!off.exists())
 }
-/// Nonchalant's squarer window: without the toolbar (setup) macOS rounds the window at 16pt, not 26pt, and the cards inside
+/// Nonchalant's squarer window: without the toolbar (toolbar) macOS rounds the window at 16pt, not 26pt, and the cards inside
 /// at 8px (index.css --frame). A marker file keeps it, so it's known before the page loads and the corner never jumps.
 #[tauri::command]
 fn square(app: tauri::AppHandle, on: bool) -> Result<(), String> {
@@ -92,11 +93,10 @@ fn square(app: tauri::AppHandle, on: bool) -> Result<(), String> {
 }
 /// An empty, invisible toolbar, only so macOS rounds the window at 26pt like Finder's: the cards inside (index.css --frame)
 /// are drawn concentric with it. macOS places Apple's buttons for it too, 19pt in from the corner, in the rail card's top.
-/// Without it (Nonchalant) Apple's buttons hide too: the page draws its own (App.tsx Lights).
+/// Without it (Nonchalant) Apple's buttons stay, moved into the rail card's corner (setup).
 #[cfg(target_os = "macos")]
 unsafe fn toolbar(ns: &objc2::runtime::AnyObject, on: bool) {
-    use objc2::{msg_send, rc::Retained, runtime::{AnyClass, AnyObject, Bool}};
-    for i in 0..3usize { let b: Option<&AnyObject> = msg_send![ns, standardWindowButton: i]; if let Some(b) = b { let _: () = msg_send![b, setHidden: Bool::new(!on)]; } }
+    use objc2::{msg_send, rc::Retained, runtime::{AnyClass, AnyObject}};
     if !on { let _: () = msg_send![ns, setToolbar: std::ptr::null::<AnyObject>()]; return; }
     let bar: Retained<AnyObject> = msg_send![AnyClass::get(c"NSToolbar").unwrap(), new];
     let _: () = msg_send![ns, setToolbar: &*bar];
@@ -414,6 +414,9 @@ pub fn run() {
                 .visible(false);
             // The window itself is glass: frosted Liquid Glass on macOS 26, the Sidebar material before it. The rail, the player
             // and the gaps let the desktop's colour through, blurred; the page card stays solid (index.css, html.mac).
+            // Nonchalant's squarer window has no toolbar to place Apple's buttons, so they sit where its own dots did: the middle one centred over the collapsed rail's icons (46px in, 32px down).
+            #[cfg(target_os = "macos")]
+            let main = if app.path().app_config_dir().map(|d| d.join("square-window").exists()).unwrap_or(false) { main.traffic_light_position(tauri::LogicalPosition::new(19., 25.)) } else { main };
             #[cfg(target_os = "macos")]
             let main = main.transparent(true).effects(tauri::utils::config::WindowEffectsConfig { effects: vec![tauri::window::Effect::LiquidGlassRegular, tauri::window::Effect::Sidebar], state: Some(tauri::window::EffectState::FollowsWindowActiveState), ..Default::default() });
             // Files dropped on the window come to the page with their paths (App.tsx). Windows can't
@@ -426,7 +429,7 @@ pub fn run() {
                 use tauri_plugin_window_state::WindowExt;
                 let _ = main.restore_state(WINDOW);
             }
-            // The 26pt corner's toolbar, unless Nonchalant squared it (square) and hid Apple's buttons.
+            // The 26pt corner's toolbar, unless Nonchalant squared it (square).
             #[cfg(target_os = "macos")]
             unsafe { toolbar(&*(main.ns_window()? as *const objc2::runtime::AnyObject), !app.path().app_config_dir().map(|d| d.join("square-window").exists()).unwrap_or(false)) }
             if !std::env::args().any(|a| a == "--login") { main.show()?; }

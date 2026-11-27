@@ -11,7 +11,7 @@ export const isDone = (path: string) => path.replace(/\/$/, "") in PAGES;
 export default function Done() {
   const [title, says, sorry, why] = PAGES[location.pathname.replace(/\/$/, "")];
   const [shown, line] = new URLSearchParams(location.search).has("error") ? [sorry, why] : [title, says];
-  document.title = `${shown.replace(/\.$/, "")} / Mixtape`;
+  document.title = `${shown.replace(/\.$/, "")} · Mixtape`;
   return (
     <main className="dark grid min-h-screen place-items-center bg-[#0b0b0c] px-[clamp(32px,6vw,88px)] text-white [color-scheme:dark]">
       <div className="w-full max-w-[560px] animate-[rise_600ms_var(--ease-out)_both]">

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Infinity as InfinityIcon, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
-import { ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying } from "./store";
+import { NONSTOP, ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { NonstopPage, StationPage, boxBlur, useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
@@ -225,7 +225,7 @@ export default function App() {
     <WebMenu />
     {(locked || leaving) && <Hello leaving={leaving} onSkip={mustSignIn || handingOff() ? undefined : () => useAccount.setState({ out: false })} />}
     {onWindows && look !== "nonchalant" && <WindowButtons />}
-    {look === "nonchalant" && "__TAURI_INTERNALS__" in window && <Lights />}
+    {look === "nonchalant" && "__TAURI_INTERNALS__" in window && !onMac && <Lights />}
     </>
   );
 }
@@ -355,8 +355,8 @@ function WindowButtons() {
   );
 }
 
-// Nonchalant's window buttons, the same on every platform: three quiet dots in the sidebar's top corner that show what they do
-// when you reach for them, close taking the accent. Outside the frame, so they work over the welcome too. macOS hides its own (lib.rs toolbar).
+// Nonchalant's window buttons on Windows and Linux (a Mac keeps Apple's own, lib.rs): three quiet dots in the sidebar's top corner that show what they do
+// when you reach for them, close taking the accent. Outside the frame, so they work over the welcome too.
 const onLinux = "__TAURI_INTERNALS__" in window && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 function Lights() {
   const [win] = useState(getCurrentWindow);
@@ -365,14 +365,12 @@ function Lights() {
     const off = win.onFocusChanged(({ payload }) => setOn(payload));
     return () => void off.then((f) => f());
   }, [win]);
-  // Green fills the screen on a Mac, as Apple's does; elsewhere it maximises.
-  const grow = () => void (onMac ? win.isFullscreen().then((f) => win.setFullscreen(!f)) : win.toggleMaximize());
   const dot = (label: string, click: () => void, d: string) => <button aria-label={label} onClick={click}><svg viewBox="0 0 8 8"><path d={d} /></svg></button>;
   return (
     <div className={`ns-lights ${on ? "" : "off"}`}>
       {dot("Close", () => void win.close(), "M2 2l4 4M6 2 2 6")}
       {dot("Minimise", () => void win.minimize(), "M1.5 4h5")}
-      {dot(onMac ? "Full Screen" : "Maximise", grow, "M4 1.5v5M1.5 4h5")}
+      {dot("Maximise", () => void win.toggleMaximize(), "M4 1.5v5M1.5 4h5")}
     </div>
   );
 }
@@ -419,7 +417,7 @@ const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([
 // Playlists by their names above or below the rest. It opens the sidebar and Library.
 const useEditing = create(() => ({ on: false }));
 const editSidebar = () => (useEditing.setState({ on: true }), useSettings.setState((s) => ({ sidebar: true, folded: s.folded?.filter((f) => f !== "library") })));
-const GROUPS = { top: ["home", "browse", "history", "nonstop"], lib: ["liked", "added", "albums", "artists", "youtube", "local"] };
+const GROUPS = { top: ["home", "browse", "history", ...(NONSTOP ? ["nonstop"] : [])], lib: ["liked", "added", "albums", "artists", "youtube", "local"] };
 const ROWS = [...GROUPS.top, ...GROUPS.lib], BLOCKS = ["top", "library", "playlists"];
 type Order = Partial<Record<"top" | "lib" | "blocks", string[]>> | undefined;
 // A row sits in whichever group you dragged it to, and a row that's never been moved in its own.
@@ -531,7 +529,7 @@ function Sidebar({ root }: { root: string }) {
           <span className={`grid min-w-0 flex-1 gap-0.5 ${pad ? "" : "pr-[9px]"}`}>
             {/* The playing bars sit on the name's line; the pin and the downloaded mark lead the line under it, as in Spotify. Both lines stop as far from the row's right edge as the cover sits from its left. */}
             <span className="flex min-w-0 items-center gap-2"><span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}</span>
-            <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-muted">{l.pinned.includes(i.key) && <PinMark />}{saved.includes(i.key) && <SavedMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" / ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0/ ${x}` : x}</span>)}</span></span>
+            <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-muted">{l.pinned.includes(i.key) && <PinMark />}{saved.includes(i.key) && <SavedMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" · ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0· ${x}` : x}</span>)}</span></span>
           </span>
         )}
       </button>
@@ -702,7 +700,7 @@ function NSidebar({ root }: { root: string }) {
         {nav(NsHome, "Home", root === "home" && !top, () => go("home"))}
         {nav(NsBrowse, "Browse", root === "browse" && !top, () => go("browse"))}
         {nav(NsHistory, "History", at("history"), () => openView({ name: "history" }))}
-        {nav(NsNonstop, "Nonstop", at("nonstop"), () => openView({ name: "nonstop" }))}
+        {NONSTOP && nav(NsNonstop, "Nonstop", at("nonstop"), () => openView({ name: "nonstop" }))}
       </div>
       <div className={`ns-libhd ${root === "library" && !top ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : "Your Library"}><NsLibrary size={24} /><b>Your Library</b><span>{String(list.length).padStart(2, "0")}</span></button></div>
       <div role="radiogroup" aria-label="Show" className="ns-chips">{CHIPS.map(([k, label]) => <button key={k} role="radio" aria-checked={chip === k} onClick={() => setChip(chip === k ? undefined : k)} className={chip === k ? "on" : ""}>{label}</button>)}</div>
@@ -783,7 +781,7 @@ function PlayerBar() {
   const open = useStore((s) => !!s.sheet); // over the lyrics: the same bar, white in a faint glass box (in Nonchalant, bare on the room in its dark colours)
   const away = useStore((s) => s.sheet === "playing"); // Now Playing has its own controls, so the bar steps aside
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: the sketch's bar (index.css .ns-bar)
-  const station = usePlaying(); // on a station: "Nonstop / <its name>" after the artist, opening it
+  const station = usePlaying(); // on a station: "Nonstop · <its name>" after the artist, opening it
 
   // Stays above the lyrics sheet, so it keeps working while the sheet is up. Mini Player and Full Screen
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
@@ -796,7 +794,8 @@ function PlayerBar() {
       <div className="absolute inset-0 -z-10 bg-linear-to-r from-accent/30 via-accent/12 to-accent/5 transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0 }} />
       {/* And fills it as the song plays: the artwork's colour follows the song, under a lighter trail running ahead at twice the speed. */}
       <div className="absolute inset-0 -z-10 rounded-(--frame) transition-opacity duration-500" style={{ opacity: track && (!open || ns) ? 1 : 0, background: ((p) => `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`)(duration ? (time / duration) * 100 : 0) }} />
-      <div className="grid grid-cols-[minmax(14rem,1fr)_minmax(0,1.4fr)_minmax(14rem,1fr)] items-center gap-4 py-2.5 pr-3 pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
+      {/* Both sides grow as far as the title needs (the tools side through an unseen copy of it), so the seek bar shrinks evenly and stays centred under Play, never below 22rem. */}
+      <div className="grid grid-cols-[minmax(max(14rem,29%),max-content)_minmax(min(22rem,34%),1fr)_minmax(max(14rem,29%),max-content)] items-center gap-4 py-2.5 pr-3 pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
         <div onContextMenu={(e) => track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
           <button onClick={() => toggleSheet("playing")} aria-label="Now Playing" className={`press size-12 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
             {track && <img src={art(track.thumb, 120)} alt="" className="size-full object-cover" />}
@@ -805,16 +804,19 @@ function PlayerBar() {
             {/* The plus follows the title and artist, centred on them; the lyrics run underneath both. */}
             <div className="flex min-w-0 items-center gap-4">
               <div className="min-w-0">
-                <div title={track?.title} className="truncate font-semibold">{track ? <SongName t={track} /> : "Nothing playing"}</div>
-                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable / </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{station && <> / <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">Nonstop / {station.name}</button></>}</>}</div>
+                <div title={track?.title} className="line-clamp-2 leading-tight font-semibold text-balance">{track ? <SongName t={track} /> : "Nothing playing"}</div>
+                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">Nonstop · {station.name}</button></>}</>}</div>
               </div>
               {track && <span className="shrink-0"><LikeButton track={track} /></span>}
             </div>
-            {track && !error && !open && <Peek track={track} />}
+            {track && !error && !open && <div className="contain-inline-size"><Peek track={track} /></div>}
           </div>
         </div>
         <Transport show={show} />
-        <Tools show={show} />
+        <div className="min-w-0">
+          <Tools show={show} />
+          <div aria-hidden className="invisible h-0 overflow-hidden pr-12 pl-15 font-semibold whitespace-nowrap">{track?.title}</div>
+        </div>
       </div>
       {panel}
     </div>
@@ -855,7 +857,7 @@ function Transport({ show, big }: { show: Show; big?: boolean }) {
         </button>
         <button onClick={next} aria-label="Next" disabled={!track} className={skip}><SkipForward size={big ? 26 : 20} className="fill-current" /></button>
         {station ? ( // a station never ends, so Repeat is its ∞: it opens the station
-          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={`Nonstop: ${station.name}`} title={`Nonstop / ${station.name}`} className={`${mode(true)} text-(--ns-a,var(--color-lilac-ink))!`}><InfinityIcon size={big ? 21 : 19} /></button>
+          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={`Nonstop: ${station.name}`} title={`Nonstop · ${station.name}`} className={`${mode(true)} text-(--ns-a,var(--color-lilac-ink))!`}><InfinityIcon size={big ? 21 : 19} /></button>
         ) : (
 <button onClick={cycleRepeat} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={mode(repeat !== "off")}>
           {repeat === "one" ? <Repeat1 size={big ? 19 : 17} /> : <Repeat size={big ? 19 : 17} />}
@@ -1072,16 +1074,19 @@ function Tip() {
       shown = true;
       // Beside the icon rail, below anything at the very top, above everything else.
       if (r.right < 100) setTip({ text, x: r.right + 8, y: r.top + r.height / 2, at: "-translate-y-1/2" });
-      else setTip({ text, x: Math.min(Math.max(r.left + r.width / 2, 80), innerWidth - 80), y: r.top < 44 ? r.bottom + 6 : r.top - 6, at: `-translate-x-1/2 ${r.top < 44 ? "" : "-translate-y-full"}` });
+      else setTip({ text, x: Math.min(Math.max(r.left + r.width / 2, 170), innerWidth - 170), y: r.top < 44 ? r.bottom + 6 : r.top - 6, at: `-translate-x-1/2 ${r.top < 44 ? "" : "-translate-y-full"}` });
     };
     // The title comes back off hover, so it still names the control for anything else that reads it.
     const drop = () => {
       clearTimeout(timer);
-      if (el) el.title = el.dataset.tip!, delete el.dataset.tip, el = null;
+      if (el) el.title = "cut" in el.dataset ? "" : el.dataset.tip!, delete el.dataset.tip, delete el.dataset.cut, el = null;
       if (shown) warm = Date.now() + 400, shown = false;
       setTip(undefined);
     };
     const over = (e: PointerEvent) => {
+      // Any name cut short with … reads in full on hover, without each row having to ask for it.
+      const c = (e.target as Element).closest?.<HTMLElement>(".truncate, .clip, [class*=line-clamp]");
+      if (c && !c.title && !c.dataset.tip && (c.scrollWidth > c.clientWidth || c.scrollHeight > c.clientHeight + 1)) c.title = c.textContent!, c.dataset.cut = "";
       const t = (e.target as Element).closest?.<HTMLElement>("[title], [data-tip]");
       if (t === el) return;
       drop();
@@ -1102,7 +1107,7 @@ function Tip() {
     return () => { drop(); removeEventListener("pointerover", over), removeEventListener("pointerout", out), removeEventListener("pointerdown", drop, true), removeEventListener("keydown", drop, true), removeEventListener("scroll", scroll, true), removeEventListener("blur", drop), removeEventListener("focusin", focus), removeEventListener("focusout", drop); };
   }, []);
   if (!tip) return null;
-  return <div role="tooltip" data-silver style={{ left: tip.x, top: tip.y }} className={`pointer-events-none fixed z-[200] max-w-64 truncate rounded-md bg-ink px-2 py-1 text-[12px] font-semibold text-paper shadow-[0_6px_16px_-6px_rgb(0_0_0/0.35)] ${tip.at}`}>{tip.text}</div>;
+  return <div role="tooltip" data-silver style={{ left: tip.x, top: tip.y }} className={`pointer-events-none fixed z-[200] max-w-80 rounded-md text-balance bg-ink px-2 py-1 text-[12px] font-semibold text-paper shadow-[0_6px_16px_-6px_rgb(0_0_0/0.35)] ${tip.at}`}>{tip.text}</div>;
 }
 
 function Toast() {
@@ -1154,7 +1159,7 @@ function Toast() {
             {/* Beside a cover, the song's name goes under the message on its own line, cut short like a song row. Otherwise the detail
                 follows in grey, wrapping onto more lines rather than cut off, so a reason is read in full. Even sides when there's nothing beside it. */}
             {t.thumb && !t.warn ? <span className="min-w-0 flex-1 pr-1 leading-tight"><b className="block truncate font-semibold">{t.text}</b>{t.detail && <span className="mt-0.5 block truncate text-[13px] text-muted">{t.detail}</span>}</span>
-            : <span className={`min-w-0 flex-1 text-pretty ${t.warn || t.thumb || t.sticky || t.actions || t.action || t.undo ? "pr-1" : "pl-1 pr-2 text-center"}`}><b className="font-semibold">{t.text}</b>{t.detail && <span className="text-muted"> / {t.detail}</span>}</span>}
+            : <span className={`min-w-0 flex-1 text-pretty ${t.warn || t.thumb || t.sticky || t.actions || t.action || t.undo ? "pr-1" : "pl-1 pr-2 text-center"}`}><b className="font-semibold">{t.text}</b>{t.detail && <span className="text-muted"> · {t.detail}</span>}</span>}
           </div>
           {/* Several choices: bare icons, the last in ink. */}
           {t.actions?.map(({ label, icon: Icon, run }, i, all) => (

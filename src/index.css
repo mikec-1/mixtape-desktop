@@ -1393,11 +1393,11 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] [data-sheet]:not([inert]) { opacity: 1; translate: 0; transition: opacity 0.3s var(--ease-out), translate 0.45s var(--ease-drawer), background-color 0.3s; }
 [data-look="nonchalant"] [data-sheet][aria-label="Now Playing"] { background-color: var(--ns-win); }
 [data-look="nonchalant"] [data-sheet] :is(.np-title, .np-title + div, [aria-label="Up Next"] h2) { font-family: var(--font-display); font-stretch: 125%; }
-[data-look="nonchalant"] [data-sheet] .np-title { letter-spacing: -0.035em; overflow-wrap: anywhere; }
+[data-look="nonchalant"] [data-sheet] .np-title { letter-spacing: -0.035em; }
 /* The wide type overflows a narrow song column, so the title shrinks with the room beside the buttons */
 [data-look="nonchalant"] [data-sheet] div:has(> .np-title) { container-type: inline-size; }
-[data-look="nonchalant"] [data-sheet] .np-title[class*="4.4vw"] { font-size: min(clamp(36px, 4.4vw, 64px), 17cqi); }
-[data-look="nonchalant"] [data-sheet] .np-title[class*="3vw"] { font-size: min(clamp(28px, 3vw, 44px), 12cqi); }
+[data-look="nonchalant"] [data-sheet] .np-title[class*="4.4vw"] { font-size: min(clamp(36px, 4.4vw, 64px), 17cqi, 125cqi / var(--w)); }
+[data-look="nonchalant"] [data-sheet] .np-title[class*="3vw"] { font-size: min(clamp(28px, 3vw, 44px), 12cqi, 125cqi / var(--w)); }
 [data-look="nonchalant"] [data-sheet] .np-title span:last-child, [data-look="nonchalant"] [data-sheet] .np-title + div { color: var(--ns-a); }
 [data-look="nonchalant"] [data-sheet] .np-title + div { font-size: 17px; font-weight: 500; }
 [data-look="nonchalant"] [data-sheet] :is([aria-label="Play"], [aria-label="Pause"]) { background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: #0d0d0f; box-shadow: 0 10px 30px -10px color-mix(in oklab, var(--ns-a) 60%, transparent); }
@@ -1486,7 +1486,8 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-recents > li > :is(img, div) { width: 48px; height: 48px; margin: 0; border-radius: 6px; }
 .ns-recents > li > .rounded-full { border-radius: 50%; }
 .ns-recents > li > span:not(.rp) { display: grid; gap: 4px; line-height: 1.2; }
-.ns-recents b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A long title wraps to a second line at whole words (two lines and the artist still fit the 64px tile). */
+.ns-recents b { font-size: 15px; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-wrap: balance; }
 .ns-recents small { font-size: 13px; font-weight: 500; color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ns-recents small:empty { display: none; }
 .ns-recents .rp { margin: 0; background: none; box-shadow: none; color: var(--ns-a); }

@@ -22,7 +22,7 @@ import {
   easeAccent,
   useRooms,
   begin, dropImports, undoRun, useImports, setTwin, locate,
-  stationOf, useNonstop, startStation, playStation, setDial, moreLike, restation, removeStation, knownSong, usePlaying,
+  stationOf, NONSTOP, useNonstop, makeStation, startStation, playStation, unfind, setDial, moreLike, restation, removeStation, knownSong, usePlaying,
 } from "./store";
 import { asText, BORROWED, useGenius, type Note, estimateWords, forgetLyrics, fromFile, groups, isRtl, lineNow, lookAgain, peek, pickSource, useSource, lrcTime, lyricsNow, nudgeLyrics, removeMine, sampleSpring, saveMine, songKey, springProgress, titleOf, translateTarget, useExtras, useLine, useLyrics, useMine, useTiming, wordProgress, type Group, type Lyrics, type Word } from "./lyrics";
 import { albumByName, albumBySong, art, asSongs, shownAs, useSwaps, artist, artistByName, charts, collection as ytCollection, discography, genre as genrePage, moodLists, moods, newReleases, parseSecs, topSongs, home, lastHome, radio, search, searchKind, searchSongs, suggestions, useNames, useYtMusic, useYtPrefs, myCollection, ytSignIn, ytWho, type YtWho, myPlaylists, nameVideo, aboutVideo, visible, type MyList, type Album, type Hit, type Artist, type SearchArtist, type Track, type Mood } from "./yt";
@@ -91,7 +91,7 @@ function useMyLists(on: boolean) {
 // Liked Music and your YouTube Music playlists as Library items, for the Library's YouTube Music tab and the sidebar.
 export function useYtLists(on: boolean, q = "") {
   const mine = useMyLists(on);
-  return useMemo(() => (on ? [{ id: "VLLM", title: "Liked Music" } as MyList, ...mine] : []).map((l, i): Item => ({ key: `yt:${l.id}`, kind: "album", id: l.id, title: l.title, sub: "Playlist / YouTube Music", at: -i, creator: "", thumb: l.thumb })).filter((i) => !q || fold(i.title).includes(fold(q))), [on, mine, q]);
+  return useMemo(() => (on ? [{ id: "VLLM", title: "Liked Music" } as MyList, ...mine] : []).map((l, i): Item => ({ key: `yt:${l.id}`, kind: "album", id: l.id, title: l.title, sub: "Playlist · YouTube Music", at: -i, creator: "", thumb: l.thumb })).filter((i) => !q || fold(i.title).includes(fold(q))), [on, mine, q]);
 }
 
 // Runs fn whenever deps change; responses for superseded deps are dropped. Keeps old data while reloading.
@@ -253,7 +253,7 @@ export function Search() {
           spellCheck={false}
           className={ns ? "ns-q w-full bg-transparent outline-none" : "w-full bg-transparent text-display text-[clamp(56px,8cqw,80px)]! caret-brand outline-none placeholder:text-muted"}
         />
-        {ns && <p className="ns-kick mt-3.5">Songs / Artists / Albums / Playlists</p>}
+        {ns && <p className="ns-kick mt-3.5">Songs · Artists · Albums · Playlists</p>}
         {options.length > 0 && (
           <div role="listbox" className="absolute top-full left-0 z-50 mt-2 w-full max-w-xl overflow-hidden rounded-2xl bg-paper py-1.5 shadow-2xl ring-1 ring-ink/10">
             {options.map((o, i) => (
@@ -388,10 +388,10 @@ function TopResult({ hit }: { hit: Hit }) {
     <div className={`group relative ${ns ? "ns-top" : ""} rounded-2xl bg-ink/[0.05] p-5 transition-colors duration-200 hover:bg-ink/[0.09]`}>
       <button onClick={() => openHit(hit)} {...(hit.track ? warmSong(hit.track) : artist ? warm({ id: hit.id, name: hit.title }) : {})} className="press block w-full text-left">
         <img src={art(hit.thumb, 400)} alt="" className={`size-24 bg-disc object-cover shadow-lg shadow-black/20 ${artist ? "rounded-full" : "rounded-lg"}`} />
-        <div className="mt-5 truncate text-[32px] leading-tight font-extrabold tracking-[-0.03em]">{hit.title}</div>
+        <div className="mt-5 line-clamp-2 text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-balance">{hit.title}</div>
         <div className="mt-1.5 flex min-w-0 items-center gap-2 text-sm text-muted">
           <span className="shrink-0 rounded-full bg-ink/[0.09] px-2.5 py-0.5 text-[13px] font-semibold text-ink">{kind}</span>
-          <span className="truncate">{rest.join(" / ")}</span>
+          <span className="truncate">{rest.join(" • ")}</span>
         </div>
       </button>
       {playable && (
@@ -921,7 +921,7 @@ export function Home() {
     ...(local >= 0 && { local: ["On this Mac", HardDrive, "sky", count(local), () => open({ name: "local" })] as [string, LucideIcon, string, string, () => void] }),
     added: ["Recently Added", Plus, "cobalt", "Newest first", () => open({ name: "added" })],
     history: ["History", HistoryIcon, "butter", "Everything you’ve played", () => open({ name: "history" })],
-    nonstop: ["Nonstop", Endless, "lilac", "Plays until you stop it", () => open({ name: "nonstop" })],
+    ...(NONSTOP && { nonstop: ["Nonstop", Endless, "lilac", "Plays until you stop it", () => open({ name: "nonstop" })] as [string, LucideIcon, string, string, () => void] }),
   };
   const order = useSettings((s) => s.homeDoors), keys = [...(order ?? []), "liked", "albums", local >= 0 ? "local" : "artists", "history", ...Object.keys(all)].filter((k, i, a) => all[k] && a.indexOf(k) === i);
   const mixes = made?.mixes.filter((m) => !hidden?.includes(mixFrom(m.id))) ?? [];
@@ -1396,7 +1396,7 @@ export function MixPage({ id }: { id: string }) {
       title={<h1 className="rec-title"><Label title={m.name} /></h1>}
       about={plain ? who.length > 0 && <p className="text-balance text-brand-ink">{who.slice(0, 3).join(", ")}{who.length > 3 && " and more"}</p> : <p className="text-[13px] leading-[1.45] text-pretty text-muted">{m.about}</p>}
       who={<ByMixtape />}
-      meta={plain ? <>{kind} / <MadeFor tracks={tracks} /></> : <MadeFor tracks={tracks} />}
+      meta={plain ? <>{kind} · <MadeFor tracks={tracks} /></> : <MadeFor tracks={tracks} />}
       tracks={tracks}
       from={from}
       actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><SaveMade from={from} name={m.name} tracks={tracks} look={{ colour: m.colour }} />{plain && <DownloadButton id={from} about={() => ({ title: m.name, thumb: tracks.find((x) => x.thumb)?.thumb, collection: { title: m.name, by: [], meta: [], tracks } })} tracks={tracks} />}<MoreButton menu={() => popup(listItems(tracks, from))} /></>}
@@ -1564,7 +1564,7 @@ function Newest({ r }: { r: Release }) {
       <div className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-r from-black/90 via-black/60 to-black/15" />
       <img src={art(r.thumb, 600)} alt="" className="pointer-events-none aspect-square w-full object-cover" />
       <div className="pointer-events-none col-span-3 flex min-w-0 flex-col py-6 pr-6 @min-[1200px]:col-span-4 @max-[760px]:col-span-2">
-        <span className="font-mono text-[12px] tracking-[0.06em] text-white/70 uppercase">New {r.kind ?? "release"} / {new Date(`${r.out}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+        <span className="font-mono text-[12px] tracking-[0.06em] text-white/70 uppercase">New {r.kind ?? "release"} · {new Date(`${r.out}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
         <b className="mt-auto line-clamp-2 max-w-[18ch] text-[clamp(28px,3.6cqw,52px)] leading-[0.95] font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">{r.title}</b>
         <div className="mt-4 flex items-center gap-4">
           <button onClick={() => r.artist && open({ name: "artist", id: r.artist, by: r.by })} className="press pointer-events-auto relative min-w-0 truncate text-[16px] font-semibold text-white/85 hover:text-white hover:underline">{r.by}</button>
@@ -1727,6 +1727,43 @@ export function NonstopPage() {
   const ns = useSettings((s) => s.look) === "nonchalant", { stations, found, dial } = useNonstop(), st = usePlaying(), tuning = useTuning((s) => s.name);
   const queue = useStore((s) => s.queue), index = useStore((s) => s.index), { paused } = useAudio(), now = queue[index];
   const pick = (w: keyof typeof DIALS) => { useNonstop.setState({ dial: DIALS[w] }); if (st) setDial(st.id, DIALS[w]), void restation(st.id); };
+  // Modern: laid out as Your Mixes, a title then shelves of mix-sized covers; each station's dial lives on its own page.
+  if (ns) return (
+    <div className="@container animate-enter ns-page grid gap-8 px-8 pt-14 pb-10">
+      <div className="ns-hero grid"><h1 className="text-display">Play <em>Nonstop</em></h1><p>Pick a mood. It plays until you stop it.</p></div>
+      <section className="grid gap-4">
+        <ShelfTitle title="Moods" count={MOODS.length + 1} />
+        <div className={FOUR_ALL}>
+          {[...MOODS, ["This song", now ? `Start from ${now.title}` : "Start from anything", now ? FUN[funAt(now.id)] : "lilac", ""] as const].map(([name, sub, colour, q], i) => {
+            // This song stands for the song station playing, so opening it goes to that station, not a new one from whatever song it's on now.
+            const on = q ? st?.name === name : !!st?.name.startsWith("From "), seeds = q || (now && [now]);
+            const make = () => (q ? makeStation(name, colour, sub, q) : makeStation(`From ${now!.title}`, colour, `Songs like ${now!.title}`, [now!]));
+            const onOpen = on ? () => open({ name: "station", id: st!.id }) : seeds ? () => tuneTo(name, () => make().then((id) => id && open({ name: "station", id }))) : () => go("search");
+            const onPlay = on ? toggle : q ? () => tuneTo(name, () => startStation(name, colour, sub, q)) : now ? () => fromSong(now) : () => go("search");
+            return <NsTile key={name} no={i} id={`mood-${name}`} name={name} colour={colour} sub={tuning === name || (!q && !!tuning?.startsWith("From ")) ? "Tuning in…" : on ? "Playing" : sub} here={on} paused={paused} onOpen={onOpen} onPlay={onPlay} />;
+          })}
+        </div>
+      </section>
+      {stations.length > 0 && <Shelf title="Your stations" count={stations.length} big>{(grid) => <div className={grid}>{stations.map((s, i) => (
+        <NsTile key={s.id} no={i} id={s.id} from={`nonstop:${s.id}`} name={s.name} colour={s.colour} sub={st?.id === s.id ? "Playing" : s.about} here={st?.id === s.id} paused={paused} onOpen={() => open({ name: "station", id: s.id })} onPlay={st?.id === s.id ? toggle : () => void playStation(s.id)}
+          onMenu={() => popup([{ text: "Play", icon: Play, action: () => void playStation(s.id) }, { item: "Separator" }, { text: "Remove Station", icon: Trash2, action: () => warn(`Remove ${s.name}?`, "Remove", () => removeStation(s.id), "Its dial, seeds and the songs found on it go.") }])} />
+      ))}</div>}</Shelf>}
+      {found.length > 0 && (
+        <section className="grid gap-3">
+          <ShelfTitle title="Found on Nonstop" count={found.length} />
+          <div className="grid grid-cols-3 gap-x-4 gap-y-1 @max-[760px]:grid-cols-2">
+            {found.map((f, i) => (
+              <div key={f.t.id} onDoubleClick={() => play(found.map((x) => x.t), i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(f.t, undefined, [{ text: "Remove from Found on Nonstop", icon: X, action: () => unfind(f.t.id) }]))} className="group flex items-center gap-3 rounded-lg p-1.5 text-left hover:bg-(--ns-raise)">
+                <Thumb t={f.t} />
+                <span className="grid min-w-0 flex-1"><b className="truncate text-[14px] font-semibold">{f.t.title}</b><span className="truncate text-[13px] text-muted">{f.t.artists.map((a) => a.name).join(", ")} · on {stations.find((s) => s.id === f.on)?.name ?? "a station"}</span></span>
+                <button onClick={() => unfind(f.t.id)} aria-label={`Remove ${f.t.title} from Found on Nonstop`} title="Remove" className="press grid size-8 shrink-0 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink"><X size={16} /></button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
   return (
     <div className={`@container animate-enter grid gap-8 px-8 pt-14 pb-10 ${ns ? "ns-page" : ""}`}>
       <div className={ns ? "ns-hero grid" : "flex items-end justify-between gap-6"}>
@@ -1738,16 +1775,16 @@ export function NonstopPage() {
         <div role="link" tabIndex={0} onClick={() => open({ name: "station", id: st.id })} onKeyDown={(e) => e.key === "Enter" && open({ name: "station", id: st.id })} style={ns ? undefined : { background: `var(--color-${st.colour})` }} className={`press group relative isolate grid h-52 cursor-pointer content-between overflow-hidden rounded-2xl px-8 py-6 ${ns ? "text-white shadow-[inset_0_0_0_1px_var(--ns-ring)] [text-shadow:0_1px_16px_rgb(0_0_0/0.5)]" : "text-on-colour"}`}>
           {ns ? <span className="absolute inset-0 -z-10"><Bars name={st.id} colour={st.colour} from={`nonstop:${st.id}`} /><span className="absolute inset-0 bg-linear-to-r from-black/60 to-transparent" /></span> : <Mark size={220} className="absolute -right-6 -bottom-16 -z-10 rotate-[-14deg] fill-on-colour opacity-15" />}
           <span className={ns ? "ns-kick text-white/70!" : "text-[13px] font-semibold opacity-70"}>Playing</span>
-          <div className="grid gap-2"><h2 className={`font-display text-[clamp(40px,7cqw,64px)]! leading-[0.9]! font-extrabold ${ns ? "tracking-[-0.04em]!" : "tracking-[-0.03em] [font-stretch:75%]"}`}>{st.name}</h2><p className={ns ? "text-[13px] font-medium text-white/75" : "text-[13px] font-semibold opacity-75"}>{st.about} / {plural(index + 1, "song")} so far / {dialSays(st.dial)}</p></div>
+          <div className="grid gap-2"><h2 className={`font-display text-[clamp(40px,7cqw,64px)]! leading-[0.9]! font-extrabold ${ns ? "tracking-[-0.04em]!" : "tracking-[-0.03em] [font-stretch:75%]"}`}>{st.name}</h2><p className={ns ? "text-[13px] font-medium text-white/75" : "text-[13px] font-semibold opacity-75"}>{st.about} · {plural(index + 1, "song")} so far · {dialSays(st.dial)}</p></div>
           <button onClick={(e) => (e.stopPropagation(), toggle())} aria-label={paused ? "Play" : "Pause"} className={`press absolute bottom-6 right-8 grid size-14 place-items-center rounded-full ${ns ? "bg-(--ns-a) text-[#0d0d0f]" : "bg-on-colour text-white"}`}>{paused ? <Play size={24} className="ml-0.5 fill-current" /> : <Pause size={24} className="fill-current" />}</button>
           <span className="absolute top-6 right-8 grid justify-items-end gap-2"><span className="flex">{queue.slice(index + 1, index + 4).map((t, i) => <img key={i} src={art(t.thumb, 96)} alt="" className={`-ml-3 size-10 rounded-md bg-disc object-cover ${ns ? "shadow-[0_0_0_2px_#0b0b0c]" : "shadow-[0_0_0_2px_var(--color-on-colour)]"}`} />)}</span><span className={`flex items-center ${ns ? "ns-kick text-white/70!" : "text-[13px] font-semibold"}`}>Up next<ChevronRight size={14} /></span></span>
         </div>
       )}
       <div className="grid grid-cols-4 gap-3 @max-[640px]:grid-cols-2">
-        {[...MOODS, ["Any song", now ? `Start from ${now.title}` : "Start from anything", "", ""] as const].map(([name, sub, colour, q]) => {
-          const on = st?.name === name, busy = tuning === name || (!colour && !!tuning?.startsWith("From "));
+        {[...MOODS, ["This song", now ? `Start from ${now.title}` : "Start from anything", "", ""] as const].map(([name, sub, colour, q]) => {
+          const on = q ? st?.name === name : !!st?.name.startsWith("From "), busy = tuning === name || (!colour && !!tuning?.startsWith("From "));
           return (
-            <button key={name} onClick={() => (on ? open({ name: "station", id: st.id }) : colour ? tuneTo(name, () => startStation(name, colour, sub, q)) : now ? fromSong(now) : go("search"))} style={colour && !ns ? { background: `var(--color-${colour})` } : undefined} className={`press group relative isolate grid h-24 content-between overflow-hidden rounded-2xl p-4 text-left ${ns ? (colour ? "text-white shadow-[inset_0_0_0_1px_var(--ns-ring)] [text-shadow:0_1px_12px_rgb(0_0_0/0.6)]" : "bg-(--ns-raise) shadow-[inset_0_0_0_1px_var(--ns-ring)]") : colour ? "text-on-colour" : "bg-ink/[0.07]"}`}>
+            <button key={name} onClick={() => (on ? open({ name: "station", id: st!.id }) : colour ? tuneTo(name, () => startStation(name, colour, sub, q)) : now ? fromSong(now) : go("search"))} style={colour && !ns ? { background: `var(--color-${colour})` } : undefined} className={`press group relative isolate grid h-24 content-between overflow-hidden rounded-2xl p-4 text-left ${ns ? (colour ? "text-white shadow-[inset_0_0_0_1px_var(--ns-ring)] [text-shadow:0_1px_12px_rgb(0_0_0/0.6)]" : "bg-(--ns-raise) shadow-[inset_0_0_0_1px_var(--ns-ring)]") : colour ? "text-on-colour" : "bg-ink/[0.07]"}`}>
               {ns ? colour && <span className="absolute inset-0 -z-10"><Bars name={`mood-${name}`} colour={colour} /></span> : <Mark size={112} className={`absolute -right-5 -bottom-6 -z-10 rotate-[-14deg] ${colour ? "fill-on-colour opacity-20" : "fill-ink opacity-10"}`} />}
               <b className={`flex items-center gap-2 font-display leading-none font-extrabold ${ns ? "text-[22px] tracking-[-0.04em]" : "text-[28px] tracking-[-0.02em] [font-stretch:75%]"}`}>{name}{on && <Eq paused={paused} />}</b>
               <span className={ns ? `ns-kick truncate ${colour ? "text-white/75!" : ""}` : "truncate text-[12px] font-semibold opacity-70"}>{busy ? "Tuning in…" : sub}</span>
@@ -1770,12 +1807,12 @@ export function NonstopPage() {
       )}
       {found.length > 0 && (
         <section className="grid gap-3">
-          <div><h2 className="text-[20px] font-bold">Found on Nonstop</h2><p className="text-[13px] text-muted">New songs you liked on a station land here / {found.length} so far</p></div>
+          <div><h2 className="text-[20px] font-bold">Found on Nonstop</h2><p className="text-[13px] text-muted">New songs you liked on a station land here · {found.length} so far</p></div>
           <div className="grid grid-cols-3 gap-x-4 gap-y-1 @max-[760px]:grid-cols-2">
             {found.map((f, i) => (
               <button key={f.t.id} onDoubleClick={() => play(found.map((x) => x.t), i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(f.t))} className={`flex items-center gap-3 rounded-lg p-1.5 text-left ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"}`}>
                 <img src={art(f.t.thumb, 96)} alt="" loading="lazy" className="size-10 shrink-0 rounded bg-disc object-cover" />
-                <span className="grid min-w-0"><b className="truncate text-[14px] font-semibold">{f.t.title}</b><span className="truncate text-[13px] text-muted">{f.t.artists.map((a) => a.name).join(", ")} / on {stations.find((s) => s.id === f.on)?.name ?? "a station"}</span></span>
+                <span className="grid min-w-0"><b className="truncate text-[14px] font-semibold">{f.t.title}</b><span className="truncate text-[13px] text-muted">{f.t.artists.map((a) => a.name).join(", ")} · on {stations.find((s) => s.id === f.on)?.name ?? "a station"}</span></span>
               </button>
             ))}
           </div>
@@ -1785,14 +1822,32 @@ export function NonstopPage() {
   );
 }
 
+// A mood or station in Modern, as a mix on Home: its cover opens it, the button in the corner plays it, under it what it is.
+function NsTile({ id, no, name, colour, sub, from, here, paused, onOpen, onPlay, onMenu }: { id: string; no: number; name: string; colour: string; sub: string; from?: string; here: boolean; paused: boolean; onOpen: () => void; onPlay: () => void; onMenu?: () => void }) {
+  return (
+    <div onContextMenu={onMenu && ((e) => (e.preventDefault(), onMenu()))} className="group relative grid content-start gap-2.5">
+      <button onClick={onOpen} aria-label={`Open ${name}`} className="hit" />
+      <div className="pointer-events-none relative aspect-square overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
+        <NsCover id={id} name={name} colour={colour} from={from} num={<span className="ns-num">{String(no + 1).padStart(2, "0")}</span>} />
+        <button onClick={onPlay} aria-label={here && !paused ? `Pause ${name}` : `Play ${name}`} style={{ background: `var(--color-${colour})` }} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full text-on-colour shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) ${here ? "" : "translate-y-1 opacity-0"} group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
+          {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
+        </button>
+      </div>
+      <span className={`pointer-events-none flex min-w-0 items-center gap-2 text-[15px] leading-snug font-medium tracking-[-0.005em] ${here ? "text-(--ns-a)" : "text-ink/65"}`}>{here && <Eq paused={paused} />}<span className="truncate">{sub}</span></span>
+    </div>
+  );
+}
+
 // One station: its dial, what's up next (new to you marked), and the trail of how it got here.
 export function StationPage({ id }: { id: string }) {
   const st = useNonstop((n) => n.stations.find((s) => s.id === id)), found = useNonstop((n) => n.found), key = `nonstop:${id}`, ns = useSettings((s) => s.look) === "nonchalant";
   const here = useStore((s) => s.source === key && s.index >= 0), queue = useStore((s) => s.queue), index = useStore((s) => s.index), { paused } = useAudio(), l = useLibrary();
-  const [split, setSplit] = useState(false), [dial, setLocal] = useState<number>(), [over, setOver] = useState(false), timer = useRef<ReturnType<typeof setTimeout>>(undefined), trail = useRef<HTMLElement>(null);
+  const [split, setSplit] = useState(false), [dial, setLocal] = useState<number>(), [over, setOver] = useState(false), [more, setMore] = useState(false), [all, setAll] = useState(false), timer = useRef<ReturnType<typeof setTimeout>>(undefined), trail = useRef<HTMLElement>(null);
   const recent = useHistory((s) => s.recent);
   // ponytail: reads up to 2000 recent plays for the trail; keep a per-station log if that gets slow
   const played = useAsync(() => { const got: PlayRow[] = []; let n = 0; return plays((p) => (p.from === key && got.push(p), ++n < 2000)).then(() => got.reverse()); }, [key, recent]).data ?? [];
+  // Songs from a CSV come without covers: look the ones on screen up (deezer.ts covers).
+  useEffect(() => void (st && coversFor([...(here ? queue.slice(index, index + (all ? 200 : 11)) : st.seeds), ...found.filter((f) => f.on === id).map((f) => f.t)], true)), [st, here, queue, index, all, found, id]);
   if (!st) return <div className="px-8 pt-14"><Empty title="This station's gone" text="Start another from Nonstop." action={{ label: "Nonstop", run: () => open({ name: "nonstop" }) }} /></div>;
   const d = dial ?? st.dial, up = here ? queue.slice(index) : st.seeds, at = here ? index : 0;
   const who = [...new Map(st.seeds.flatMap((t) => t.artists.slice(0, 1)).map((a) => [a.name, a])).values()].slice(0, 2);
@@ -1800,12 +1855,21 @@ export function StationPage({ id }: { id: string }) {
   const keep = (t: Track) => { if (!likedAs(t, l.liked)) toggleLike(t); moreLike(id, t); };
   const steps = [...played.map((p) => ({ at: p.at, t: p.t })), ...st.notes.map((n) => ({ at: n.at, text: n.text }))].sort((a, b) => a.at - b.at).slice(-40);
   const liked = found.filter((f) => f.on === id).map((f) => f.t);
+  // The Trail in legs: a change you made starts a new one, unless no song played since the last change.
+  const legs: { label: string; at: number; songs: { at: number; t: Track }[] }[] = [];
+  for (const s of steps) {
+    if ("t" in s) (legs.at(-1) ?? (legs.push({ label: "Started", at: s.at, songs: [] }), legs[0])).songs.push({ at: s.at, t: s.t! });
+    else { const label = s.text!.replace("Dial to more new", "More new").replace("Dial to more yours", "More of yours"), last = legs.at(-1); if (last && !last.songs.length) Object.assign(last, { label, at: s.at }); else legs.push({ label, at: s.at, songs: [] }); }
+  }
+  if (!legs.at(-1)?.songs.length) legs.pop();
+  legs.reverse();
+  const cap = all ? up.length : 10, clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const row = (t: Track, i: number) => {
     const cur = here && i === 0, k = at + i, fresh = !knownSong(t);
     return (
       <div key={t.id + i} draggable={split && fresh} onDragStart={(e) => (e.dataTransfer.setData("text/plain", t.id), (e.dataTransfer.effectAllowed = "copy"))} onDoubleClick={() => (here ? jump(k) : play(up, i, key))} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className={`group grid h-14 grid-cols-[28px_40px_minmax(0,1fr)_auto_48px_32px] items-center gap-3 rounded-lg px-2 ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"} ${cur ? "text-(--ns-a,var(--color-brand-ink))" : ""}`}>
         <span className="text-center text-[13px] text-muted tabular-nums">{cur ? <Eq paused={paused} /> : here ? i : i + 1}</span>
-        <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className="size-10 rounded bg-disc object-cover" />
+        <Thumb t={t} />
         <span className="grid min-w-0"><b className="truncate text-[15px] font-semibold">{t.title}</b><span className="truncate text-[13px] text-muted"><Artists list={t.artists} /></span></span>
         <span className="flex justify-end">
           {!cur && <button onClick={() => keep(t)} title="Like it and play more like it" className={`press hidden h-8 items-center gap-1.5 text-[13px] font-semibold group-hover:flex ${ns ? "px-2 text-(--ns-a)" : "rounded-lg bg-lime px-3 text-on-colour"}`}><Heart size={14} className="fill-current" />More Like This</button>}
@@ -1824,23 +1888,24 @@ export function StationPage({ id }: { id: string }) {
           <div className="grid min-w-0 gap-3 pb-1">
             <span className={`flex items-center gap-1.5 ${ns ? "ns-kick text-(--ns-a)!" : "text-[13px] font-semibold text-white/75"}`}><Endless size={16} />Nonstop</span>
             <h1 className={`truncate font-display leading-[0.9] font-extrabold tracking-[-0.04em] ${ns ? "py-1 text-[clamp(44px,6.4cqw,88px)]" : "text-[clamp(48px,9cqw,96px)] [font-stretch:75%]"}`}>{st.name}</h1>
-            <p className={`text-[13px] ${ns ? "text-muted" : "text-white/75"}`}>{who.length > 0 && <>From <b className={`font-semibold ${ns ? "text-ink" : "text-white"}`}>{who.map((a) => a.name).join(" and ")}</b> / </>}{here ? `${plural(index + 1, "song")} so far` : st.about}{steps.length > 0 && <> / <button onClick={() => trail.current?.scrollIntoView({ behavior: "smooth" })} className={`font-semibold hover:underline ${ns ? "text-(--ns-a)" : "text-white"}`}>See the Trail</button></>}</p>
+            <p className={`text-[13px] ${ns ? "text-muted" : "text-white/75"}`}>{who.length > 0 && <>From <b className={`font-semibold ${ns ? "text-ink" : "text-white"}`}>{who.map((a) => a.name).join(" and ")}</b> · </>}{here ? `${plural(index + 1, "song")} so far` : st.about}{ns && <> · {dialSays(d)}</>}{!ns && steps.length > 0 && <> · <button onClick={() => trail.current?.scrollIntoView({ behavior: "smooth" })} className={`font-semibold hover:underline ${ns ? "text-(--ns-a)" : "text-white"}`}>See the Trail</button></>}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-4">
           {ns ? <button onClick={() => (here ? toggle() : void playStation(id))} className="ns-go">{here && !paused ? <><Pause size={18} className="fill-current" />Pause</> : <><Play size={18} className="fill-current" />Play</>}</button> : <button onClick={() => (here ? toggle() : void playStation(id))} aria-label={here && !paused ? "Pause" : "Play"} className="press grid size-14 place-items-center rounded-full bg-white text-black">{here && !paused ? <Pause size={24} className="fill-current" /> : <Play size={24} className="ml-0.5 fill-current" />}</button>}
           <button onClick={() => popup([{ text: "Remove Station", icon: Trash2, action: () => warn(`Remove ${st.name}?`, "Remove", () => (removeStation(id), back()), "Its dial, seeds and the songs found on it go.") }])} aria-label="More" className={`press grid size-10 place-items-center ${ns ? "text-muted hover:text-ink" : "text-white/70 hover:text-white"}`}><Ellipsis size={24} /></button>
-          <label className={`ml-auto flex items-center gap-3 ${ns ? "font-mono text-[11px] tracking-[0.04em] text-(--ns-dim) uppercase [font-stretch:100%]" : "text-[12px] text-white/75"}`}>
+          {ns ? <span className="ml-auto"><Segments label="How much is new" tabs value={dialWord(d)} options={[["familiar", "Familiar"], ["mix", "Mix"], ["new", "New"]]} onPick={(v) => (setDial(id, DIALS[v]), void restation(id))} /></span> : <label className="ml-auto flex items-center gap-3 text-[12px] text-white/75">
             Familiar
             <input type="range" min={0} max={100} value={Math.round(d * 100)} onChange={(e) => turn(+e.target.value / 100)} aria-label="How much is new" style={{ "--p": `${d * 100}%` } as CSSProperties} className="dial w-60 @max-[640px]:w-36" />
-            New<b className={`min-w-18 ${ns ? "text-(--ns-a)" : "text-[13px] font-semibold text-lime"}`}>{dialSays(d)}</b>
-          </label>
+            New<b className="min-w-18 text-[13px] font-semibold text-lime">{dialSays(d)}</b>
+          </label>}
         </div>
       </header>
       <section className="grid gap-2">
         <div className="flex items-center justify-between px-2">
-          <h2 className="text-[20px] font-bold">{here ? "Up next" : "Seeds"}</h2>
-          {here && <div className="flex gap-1">{([[false, List, "List"], [true, Split, "Split: yours and new"]] as const).map(([v, Icon, label]) => <button key={label} onClick={() => setSplit(v)} aria-pressed={split === v} aria-label={label} title={label} className="press grid size-8 place-items-center rounded-lg text-muted hover:text-ink aria-pressed:bg-ink/[0.09] aria-pressed:text-ink"><Icon size={16} /></button>)}</div>}
+          {ns ? <ShelfTitle title={here ? "Up next" : "Seeds"} big /> : <h2 className="text-[20px] font-bold">{here ? "Up next" : "Seeds"}</h2>}
+          {here && ns && <Segments label="View" tabs value={split ? "split" : "list"} options={[["list", "List"], ["split", "Split"]]} onPick={(v) => setSplit(v === "split")} />}
+          {here && !ns && <div className="flex gap-1">{([[false, List, "List"], [true, Split, "Split: yours and new"]] as const).map(([v, Icon, label]) => <button key={label} onClick={() => setSplit(v)} aria-pressed={split === v} aria-label={label} title={label} className="press grid size-8 place-items-center rounded-lg text-muted hover:text-ink aria-pressed:bg-ink/[0.09] aria-pressed:text-ink"><Icon size={16} /></button>)}</div>}
         </div>
         {split && here ? (
           <div className="grid grid-cols-2 gap-4 @max-[760px]:grid-cols-1">
@@ -1848,17 +1913,46 @@ export function StationPage({ id }: { id: string }) {
               const list = up.map((t, i) => [t, i] as const).filter(([t, i]) => i > 0 && knownSong(t) === mine);
               return (
                 <div key={title} onDragOver={mine ? (e) => (e.preventDefault(), setOver(true)) : undefined} onDragLeave={() => setOver(false)} onDrop={mine ? (e) => { setOver(false); const t = up.find((x) => x.id === e.dataTransfer.getData("text/plain")); if (t) keep(t); } : undefined} className={`grid content-start gap-1 rounded-xl p-2 transition-colors ${dropZone(mine && over, ns)}`}>
-                  <div className="flex items-baseline justify-between px-2 pb-1"><b className="text-[15px]">{title}</b><span className="text-[12px] text-muted">{mine ? (over ? "Like it and play more like it" : dialSays(1 - d).replace(" new", "")) : dialSays(d)}</span></div>
-                  {list.map(([t, i]) => row(t, i))}
+                  <div className="flex items-baseline justify-between px-2 pt-1 pb-1"><b className={ns ? "ns-kick text-ink!" : "text-[15px]"}>{title}</b><span className="text-[12px] text-muted">{mine ? (over ? "Like it and play more like it" : dialSays(1 - d).replace(" new", "")) : dialSays(d)}</span></div>
+                  {list.slice(0, cap / 2).map(([t, i]) => row(t, i))}
                 </div>
               );
             })}
           </div>
-        ) : up.map((t, i) => row(t, i))}
+        ) : up.slice(0, cap).map((t, i) => row(t, i))}
+        {up.length > 10 && <button onClick={() => setAll(!all)} className={`justify-self-start px-2 ${ns ? "ns-ghost" : "text-[13px] font-semibold text-muted hover:text-ink"}`}>{all ? "Show less" : `Show all ${up.length - (here ? 1 : 0)}`}</button>}
       </section>
-      {steps.length > 0 && (
+      {ns && legs.length > 0 && (
+        // Modern: the Trail as legs of a journey, newest on top. Each change you made starts a leg, and changes in a row with no songs between count as one.
+        <section className="grid gap-4">
+          <div className="flex items-baseline justify-between gap-4 px-2"><ShelfTitle title="How it got here" big /><span className="text-[13px] text-muted">Click a cover to start a station from it</span></div>
+          <ol className="grid px-2">
+            {(more ? legs : legs.slice(0, 3)).map((g, i, all) => (
+              <li key={g.at} className="grid grid-cols-[12px_minmax(0,1fr)] gap-x-5">
+                <span className="relative flex justify-center pt-2.5">
+                  <span className={`relative z-1 size-2.5 rounded-full ${i === 0 ? "bg-(--ns-a) shadow-[0_0_0_4px_color-mix(in_oklab,var(--ns-a)_25%,transparent)]" : "bg-(--ns-dim)"}`} />
+                  {i < all.length - 1 && <span className="absolute top-5 -bottom-2.5 w-px bg-(--ns-ring)" />}
+                </span>
+                <div className={`grid min-w-0 gap-3 ${i < all.length - 1 ? "pb-8" : ""}`}>
+                  <div className="flex flex-wrap items-baseline gap-x-3"><b className={`text-[22px] font-bold tracking-[-0.02em] ${i === 0 ? "text-(--ns-a)" : ""}`}>{g.label}</b><span className="text-[13px] text-muted tabular-nums">{plural(g.songs.length, "song")} · {[...new Set([clock(g.songs[0].at), clock(g.songs.at(-1)!.at)])].join(" to ")}</span></div>
+                  <div className="flex flex-wrap gap-2">
+                    {g.songs.map((s) => (
+                      <button key={s.at} onClick={() => fromSong(s.t)} title={`${s.t.title} · ${s.t.artists.map((a) => a.name).join(", ")}\nNew Station from Here`} className="press relative size-14 shrink-0 rounded-md transition-transform duration-150 ease-(--ease-out) hover:-translate-y-0.5">
+                        <img src={art(s.t.thumb, 120)} alt={s.t.title} draggable={false} onError={(e) => s.t.thumb && e.currentTarget.src !== s.t.thumb && (e.currentTarget.src = s.t.thumb)} className="size-full rounded-md bg-disc object-cover" />
+                        {!knownSong(s.t) && <span title="New to you" className="absolute -top-1 -right-1 size-2.5 rounded-full bg-(--ns-a) shadow-[0_0_0_2px_var(--color-paper)]" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {legs.length > 3 && <button onClick={() => setMore(!more)} className="ns-ghost justify-self-start px-2">{more ? "Show less" : `Show all ${legs.length}`}</button>}
+        </section>
+      )}
+      {!ns && steps.length > 0 && (
         <section ref={trail} className="grid gap-3">
-          <div><h2 className="text-[20px] font-bold">Trail</h2><p className="text-[13px] text-muted">How {st.name} got here / click a song to start a new station from it</p></div>
+          <div><h2 className="text-[20px] font-bold">Trail</h2><p className="text-[13px] text-muted">How {st.name} got here · click a song to start a new station from it</p></div>
           <div className="flex gap-3 overflow-x-auto pb-2">
             {steps.map((s, i) => "t" in s ? (
               <button key={i} onClick={() => fromSong(s.t!)} title="New Station from Here" className="press grid w-28 shrink-0 gap-1.5 text-left">
@@ -1874,6 +1968,9 @@ export function StationPage({ id }: { id: string }) {
     </div>
   );
 }
+// A station row's cover. Not lazy: WebKit sometimes never loads lazy covers in these rows. No cover, or one that won't load: the full-size original, then YouTube's own frame for the video.
+const ytFrame = (t: Track) => (t.file || t.id.length !== 11 ? undefined : `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg`);
+const Thumb = ({ t }: { t: Track }) => <img src={art(t.thumb, 96) ?? ytFrame(t)} alt="" draggable={false} onError={(e) => { const i = e.currentTarget, next = [t.thumb, ytFrame(t)].filter((u): u is string => !!u); const at = next.indexOf(i.src); if (next[at + 1]) i.src = next[at + 1]; else if (at < 0 && next[0]) i.src = next[0]; }} className="size-10 rounded bg-disc object-cover" />;
 const dropZone = (on: boolean, ns: boolean) => (ns ? `bg-(--ns-raise) ${on ? "shadow-[inset_0_0_0_1px_var(--ns-a)]" : "shadow-[inset_0_0_0_1px_var(--ns-ring)]"}` : on ? "bg-lime/20 shadow-[inset_0_0_0_2px_var(--color-lime)]" : "bg-ink/[0.04]");
 
 // Mixtape's own page, as old Mixtape's: everything it made for you, the mixes, its own playlists and the radios.
@@ -1936,7 +2033,7 @@ function Stats() {
           <span className="text-[13px] font-semibold text-white/70">{new Date().toLocaleString(undefined, { month: "long" })} so far</span>
           <span className="grid gap-2">
             <b className="text-[clamp(64px,8cqw,96px)] leading-[0.8] font-extrabold tracking-[-0.04em] tabular-nums [font-stretch:87.5%]">{r.minutes.toLocaleString()}</b>
-            <span className="text-[15px] font-semibold text-white/80">minutes / {plural(r.plays, "play")}</span>
+            <span className="text-[15px] font-semibold text-white/80">minutes · {plural(r.plays, "play")}</span>
           </span>
           {who && <span className="grid gap-0.5"><span className="text-[13px] font-semibold text-white/70">Most played</span><b className="truncate text-[28px] leading-tight font-extrabold tracking-[-0.02em]">{who.name}</b></span>}
         </div>
@@ -1952,7 +2049,7 @@ function Stats() {
 // What the queue was started from, named as in Spotify's "Next from": a list in your library by its name, an album or artist that isn't by its songs'.
 const sourceName = (from: string | undefined, queue: Track[], l: LibraryData) => {
   const id = from?.slice(from.indexOf(":") + 1);
-  return !from ? undefined : from.startsWith("nonstop:") ? `Nonstop / ${stationOf(from)?.name ?? "Station"}` : from === "liked" ? "Liked Songs" : from === "recent" ? "Recently Played" : from === "history" ? "Your History" : from === "added" ? "Recently Added" : from === "local" ? "Local Files" : from.startsWith("radio:") || from.startsWith("genre:") ? id : from.startsWith("mix:") ? mixNames[from] ?? from.slice(from.indexOf(":") + 1) : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
+  return !from ? undefined : from.startsWith("nonstop:") ? `Nonstop · ${stationOf(from)?.name ?? "Station"}` : from === "liked" ? "Liked Songs" : from === "recent" ? "Recently Played" : from === "history" ? "Your History" : from === "added" ? "Recently Added" : from === "local" ? "Local Files" : from.startsWith("radio:") || from.startsWith("genre:") ? id : from.startsWith("mix:") ? mixNames[from] ?? from.slice(from.indexOf(":") + 1) : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
     : from.startsWith("folder:") ? l.folders.find((f) => f.id === id)?.name : from.startsWith("album:") ? l.saved.find((a) => a.id === id)?.title ?? queue[0]?.album
     : from.startsWith("artist:") ? l.followed.find((a) => a.id === id)?.name ?? mostCredited(queue) : undefined;
 };
@@ -2001,7 +2098,7 @@ function Resume({ items, extra, hide }: { items: Item[]; extra: Entry[]; hide: (
       <Unpin onClick={hide} />
       <div className="pointer-events-none grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-3 p-5">
         <div className="flex items-baseline justify-between gap-3 text-[11px] font-semibold text-on-colour/65">
-          <span className="truncate">Jump back in{from && <> / <span className="text-on-colour">{from}</span></>}</span>
+          <span className="truncate">Jump back in{from && <> · <span className="text-on-colour">{from}</span></>}</span>
           {queue.length > 1 && <span className="shrink-0 tabular-nums transition-opacity group-hover:opacity-0">Song {index + 1} of {queue.length}</span>}
         </div>
         <div className="flex min-w-0 items-center gap-4">
@@ -2017,7 +2114,7 @@ function Resume({ items, extra, hide }: { items: Item[]; extra: Entry[]; hide: (
         <div className="flex min-w-0 flex-col gap-2">
           <div className="h-1 overflow-hidden rounded-full bg-on-colour/15"><div style={{ width: `${done * 100}%` }} className="h-full rounded-full bg-on-colour" /></div>
           <div className="flex items-baseline justify-between gap-3 text-[11px] font-semibold text-on-colour/65">
-            <span className="truncate">{next ? <>Next / <span className="text-on-colour">{next.title}</span></> : "Last song in the queue"}</span>
+            <span className="truncate">{next ? <>Next · <span className="text-on-colour">{next.title}</span></> : "Last song in the queue"}</span>
             <span className="shrink-0 tabular-nums">{left >= 3600 ? `${Math.floor(left / 3600)}h ${Math.floor((left % 3600) / 60)}m left` : `${Math.max(1, Math.ceil(left / 60))}m left`}</span>
           </div>
         </div>
@@ -2308,7 +2405,7 @@ export function CollectionPage({ id }: { id: string }) {
       title={<h1 className="rec-title"><Label title={data.title} /></h1>}
       who={data.by.length > 0 ? <span className="flex min-w-0 items-center gap-2">{data.by[0].id?.startsWith("UC") && <ArtistFace a={data.by[0]} />}<span className="min-w-0 truncate"><Artists list={data.by} /></span></span> : yours ? <Owner profile={me ?? { name: "You" }} id={meId} /> : /^(VL)?RDCLAK/.test(id) && <button onClick={() => open({ name: "ytmusic" })} className="flex min-w-0 items-center gap-2 hover:underline"><YTMusicLogo className="size-6" /> <span className="truncate">YouTube Music</span></button>}
       about={!album && data.about && <Blurb text={data.about} />}
-      meta={([data.kind, yours && "YouTube Music", ...data.meta.flatMap((m) => m.split(" • "))].filter(Boolean) as string[]).map((m, i) => <Fragment key={i}>{i > 0 && " / "}{album && /^\d{4}$/.test(m) && data.by.length ? <ReleaseYear year={m} title={data.title} by={data.by} /> : m}</Fragment>)}
+      meta={([data.kind, yours && "YouTube Music", ...data.meta.flatMap((m) => m.split(" • "))].filter(Boolean) as string[]).map((m, i) => <Fragment key={i}>{i > 0 && " · "}{album && /^\d{4}$/.test(m) && data.by.length ? <ReleaseYear year={m} title={data.title} by={data.by} /> : m}</Fragment>)}
       tracks={shown}
       from={from}
       actions={
@@ -2436,7 +2533,7 @@ export const LIBRARY_SORTS = [["recents", "Recents"], ["added", "Recently Added"
 // Songs order by the same setting, read for songs.
 const SONG_ORDER: Record<LibrarySort, TrackSort> = { recents: "custom", added: "custom", name: "title", creator: "artist" };
 const SONG_SORT_LABEL: Record<LibrarySort, string> = { recents: "Recently Added", added: "Recently Added", name: "Title", creator: "Artist" };
-export const recentItem = (n: number): Item => ({ key: "recent", kind: "recent", id: "recent", title: "Recently Played", sub: `Made for you / ${count(n)}`, at: Date.now(), creator: "Mixtape" });
+export const recentItem = (n: number): Item => ({ key: "recent", kind: "recent", id: "recent", title: "Recently Played", sub: `Made for you · ${count(n)}`, at: Date.now(), creator: "Mixtape" });
 const showRecent = (hideRecent: boolean) => useSettings.setState({ hideRecent });
 
 // Recently Played: the songs you played last, made for you. It opens History; close it and it's a tile.
@@ -2450,10 +2547,10 @@ function RecentHero({ tracks }: { tracks: Track[] }) {
       <div className="pointer-events-none grid min-w-0 flex-1 justify-items-start gap-2">
         <span className="flex items-center gap-2 text-[13px] font-semibold">
           <MarkTile />
-          Mixtape / Made for {name || "you"}
+          Mixtape · Made for {name || "you"}
         </span>
         <h2 className="text-display text-[56px]!">Recently Played</h2>
-        <span className="text-[13px] font-semibold opacity-70">Based on what you’ve been listening to / {count(tracks.length)}</span>
+        <span className="text-[13px] font-semibold opacity-70">Based on what you’ve been listening to · {count(tracks.length)}</span>
         <button onClick={() => playList(tracks, "recent")} aria-label="Play Recently Played" className="press pointer-events-auto relative grid size-11 place-items-center rounded-full bg-on-colour text-white">
           <Play size={18} className="ml-0.5 fill-current" />
         </button>
@@ -2475,13 +2572,13 @@ function RecentCover() {
 }
 
 // Mixtape's mark, by what it made for you: the logo's bars on an orange tile.
-// Who made a page, as old Mixtape's byline: Mixtape, which opens its page, and under it "Made for <you> / 3 songs,
+// Who made a page, as old Mixtape's byline: Mixtape, which opens its page, and under it "Made for <you> · 3 songs,
 // 12 min", where only your name opens your profile (when you're signed in).
 const ByMixtape = () => <><MarkTile /><button onClick={() => open({ name: "mixtape" })} className="truncate hover:underline">Mixtape</button></>;
 function MadeFor({ tracks, meta }: { tracks: Track[]; meta?: string }) {
   const name = useAccount((s) => s.profile?.name?.trim() || s.profile?.handle), me = useAccount((s) => s.user?.id);
   const size = meta ?? (tracks.length ? `${count(tracks.length)}, ${hm(tracks.reduce((n, x) => n + secs(x.duration), 0))}` : count(0));
-  return <>Made for {me && name ? <button onClick={() => open({ name: "profile", id: me })} className="font-semibold hover:underline">{name}</button> : name || "you"} / {size}</>;
+  return <>Made for {me && name ? <button onClick={() => open({ name: "profile", id: me })} className="font-semibold hover:underline">{name}</button> : name || "you"} · {size}</>;
 }
 const MarkTile = () => <span className="grid size-5 shrink-0 place-items-center rounded-[23%] bg-brand"><Mark size={16} className="fill-on-colour" /></span>;
 
@@ -2557,16 +2654,16 @@ const isAlbum = (id: string) => id.startsWith("MPRE") || id.startsWith("dz:album
 // keep their old order.
 // local: how many songs Local Files has, or -1 when you've added no folders (and it isn't shown).
 // downloaded: the keys of what's downloaded (offline.ts).
-export const playlistItem = (p: LibraryData["playlists"][number], i: number): Item => ({ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist / ${p.made ? "Mixtape" : `${p.from ? `${p.from} / ` : ""}${count(p.tracks.length)}`}`, at: p.at ?? i, creator: p.made ? "Mixtape" : "" });
+export const playlistItem = (p: LibraryData["playlists"][number], i: number): Item => ({ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist · ${p.made ? "Mixtape" : `${p.from ? `${p.from} · ` : ""}${count(p.tracks.length)}`}`, at: p.at ?? i, creator: p.made ? "Mixtape" : "" });
 export function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}, folder?: string, played = 0): Item[] {
   const folders = new Set(l.folders.map((f) => f.id));
   const all: Item[] = [
-    { key: "liked", kind: "liked", id: "liked", title: "Liked Songs", sub: `Playlist / ${count(l.liked.length)}`, at: Infinity, creator: "" },
+    { key: "liked", kind: "liked", id: "liked", title: "Liked Songs", sub: `Playlist · ${count(l.liked.length)}`, at: Infinity, creator: "" },
     ...(played ? [recentItem(played)] : []), // sorted like the rest, as just played
-    ...(local >= 0 ? [{ key: "local", kind: "local" as const, id: "local", title: "Local Files", sub: `On this Mac / ${count(local)}`, at: 0, creator: "" }] : []),
-    ...l.folders.map((f, i) => ({ key: libraryKey("folder", f.id), kind: "folder" as const, id: f.id, title: f.name, sub: `Folder / ${plural(l.playlists.filter((p) => p.folder === f.id).length, "playlist")}`, at: f.at ?? i, creator: "" })),
+    ...(local >= 0 ? [{ key: "local", kind: "local" as const, id: "local", title: "Local Files", sub: `On this Mac · ${count(local)}`, at: 0, creator: "" }] : []),
+    ...l.folders.map((f, i) => ({ key: libraryKey("folder", f.id), kind: "folder" as const, id: f.id, title: f.name, sub: `Folder · ${plural(l.playlists.filter((p) => p.folder === f.id).length, "playlist")}`, at: f.at ?? i, creator: "" })),
     ...l.playlists.map((p, i) => ({ ...playlistItem(p, i), folder: p.folder && folders.has(p.folder) ? p.folder : undefined })),
-    ...l.saved.map((a, i) => ({ key: libraryKey("album", a.id), kind: "album" as const, id: a.id, title: a.title, sub: `${isAlbum(a.id) ? "Album" : "Playlist"}${a.by ? ` / ${a.by}` : ""}`, at: a.at ?? -i, creator: a.by ?? "" })),
+    ...l.saved.map((a, i) => ({ key: libraryKey("album", a.id), kind: "album" as const, id: a.id, title: a.title, sub: `${isAlbum(a.id) ? "Album" : "Playlist"}${a.by ? ` · ${a.by}` : ""}`, at: a.at ?? -i, creator: a.by ?? "" })),
     ...l.followed.map((a, i) => ({ key: libraryKey("artist", a.id), kind: "artist" as const, id: a.id, title: a.name, sub: "Artist", at: a.at ?? -i, creator: a.name })),
     ...l.genres.map((g, i) => ({ key: libraryKey("genre", g.id), kind: "genre" as const, id: g.id, title: g.id, sub: "Genre", at: g.at ?? -i, creator: "" })),
   ];
@@ -2998,7 +3095,7 @@ export function PlaylistPage({ id }: { id: string }) {
           />
         )
       }
-      meta={playlist?.made ? <MadeFor tracks={tracks} /> : playlist?.saved ? count(tracks.length) : <>{playlist && signedIn && <><Seen on={!!playlist.public} /> / </>}{[folder?.name ?? (playlist ? "" : "Library"), listFrom(tracks), count(tracks.length)].filter(Boolean).join(" / ")}{playlist?.public && !!share?.savers?.length && <> / <Savers who={share.savers} /></>}</>}
+      meta={playlist?.made ? <MadeFor tracks={tracks} /> : playlist?.saved ? count(tracks.length) : <>{playlist && signedIn && <><Seen on={!!playlist.public} /> · </>}{[folder?.name ?? (playlist ? "" : "Library"), listFrom(tracks), count(tracks.length)].filter(Boolean).join(" · ")}{playlist?.public && !!share?.savers?.length && <> · <Savers who={share.savers} /></>}</>}
       tracks={shown}
       from={from}
       actions={
@@ -3081,7 +3178,7 @@ export function SharedPage({ id }: { id: string }) {
       title={<h1 className="rec-title"><Label title={p.name} /></h1>}
       about={p.about && <Blurb text={p.about} />}
       who={<Owner profile={data.owner} id={owner} />}
-      meta={<><Seen on /> / {count(p.tracks.length)}{saved.length > 0 && <> / <Savers who={saved} /></>}</>}
+      meta={<><Seen on /> · {count(p.tracks.length)}{saved.length > 0 && <> · <Savers who={saved} /></>}</>}
       tracks={shown}
       actions={
         <>
@@ -3169,7 +3266,7 @@ export function ProfilePage({ id }: { id: string }) {
           <div className="ns-hero grid min-w-0 flex-1">
             <span className="ns-kick">Profile</span>
             <h1 className="text-display"><Label title={name} /></h1>
-            <p>{data.profile.handle && <>@{data.profile.handle} / </>}{plural(data.playlists.length, "public playlist")}</p>
+            <p>{data.profile.handle && <>@{data.profile.handle} · </>}{plural(data.playlists.length, "public playlist")}</p>
             <div className="ns-acts">
               <button onClick={() => copyLink(profileLink(id, data.profile.handle))} className="ns-ghost"><Link size={17} />Copy Link</button>
               {mine && <button onClick={() => (go("settings", true), useStore.setState({ pane: "account" }))} className="ns-ghost"><Pencil size={16} />Edit Profile</button>}
@@ -3182,7 +3279,7 @@ export function ProfilePage({ id }: { id: string }) {
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-white/75">Profile</div>
           <h1 className={title(name)}>{name}</h1>
-          <div className="mt-2 text-white/75">{data.profile.handle && <span className="font-semibold text-white">@{data.profile.handle} / </span>}{plural(data.playlists.length, "public playlist")}</div>
+          <div className="mt-2 text-white/75">{data.profile.handle && <span className="font-semibold text-white">@{data.profile.handle} · </span>}{plural(data.playlists.length, "public playlist")}</div>
           <div className="mt-5 flex gap-2">
             <button onClick={() => copyLink(profileLink(id, data.profile.handle))} className={onBand}><Link size={16} /> Copy Link</button>
             {mine && <button onClick={() => (go("settings", true), useStore.setState({ pane: "account" }))} className={onBand}>Edit Profile</button>}
@@ -3219,7 +3316,7 @@ export function FolderPage({ id }: { id: string }) {
   const folder = useLibrary((s) => s.folders.find((f) => f.id === id));
   const playlists = useLibrary((s) => s.playlists);
   const view = useSettings((s) => s.libraryView);
-  const items = useMemo(() => playlists.flatMap((p, i): Item[] => (p.folder === id ? [{ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist / ${count(p.tracks.length)}`, at: p.at ?? i, creator: "" }] : [])), [playlists, id]);
+  const items = useMemo(() => playlists.flatMap((p, i): Item[] => (p.folder === id ? [{ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist · ${count(p.tracks.length)}`, at: p.at ?? i, creator: "" }] : [])), [playlists, id]);
   if (!folder) return null; // never shown: a deleted folder leaves the history (store.ts)
   const tracks = playlists.filter((p) => p.folder === id).flatMap((p) => p.tracks);
   const key = libraryKey("folder", id);
@@ -3228,7 +3325,7 @@ export function FolderPage({ id }: { id: string }) {
       cover={<FolderCover id={id} />}
       name={folder.name}
       title={<NameField value={folder.name} onDone={(v) => v !== folder.name && renameFolder(id, v.trim() ? v : "Untitled Folder")} label="Folder name" />}
-      meta={`Folder / ${plural(items.length, "playlist")}`}
+      meta={`Folder · ${plural(items.length, "playlist")}`}
       tracks={tracks}
       from={key}
       actions={
@@ -3257,7 +3354,7 @@ export function LocalPage() {
       cover={<LocalCover />}
       name="Local Files"
       title={<h1 className="rec-title"><Label title="Local Files" /></h1>}
-      meta={`On this Mac / ${count(tracks.length)} / ${plural(folders.length, "folder")}${scanning ? " / Looking for changes…" : ""}`}
+      meta={`On this Mac · ${count(tracks.length)} · ${plural(folders.length, "folder")}${scanning ? " · Looking for changes…" : ""}`}
       tracks={shown}
       from="local"
       actions={
@@ -3332,6 +3429,10 @@ export function HistoryPage() {
     rows.forEach((r, i) => { const prev = rows[i - 1]; if (!prev || prev.p.at - r.p.at > 30 * 60_000 || prev.p.from !== r.p.from) out.push({ day: dayName(r.p.at), rows: [] }); out.at(-1)!.rows.push(r); });
     return out;
   }, [rows]);
+  const whenOf = (i: number) => {
+    const { day, rows } = sittings[i], h = new Date(rows.at(-1)!.p.at).getHours();
+    return i === 0 && Date.now() - rows[0].p.at < 30 * 60_000 ? "Now" : (day === "Today" ? ["Last night", "This morning", "This afternoon", "This evening", "Tonight"] : ["Late", "Morning", "Afternoon", "Evening", "Late"])[h < 5 ? 0 : h < 12 ? 1 : h < 17 ? 2 : h < 22 ? 3 : 4];
+  };
   const source = useStore((s) => s.source), { paused } = useAudio();
   return (
     <div className={`animate-enter grid gap-6 px-8 pt-14 pb-8 [&>section]:mt-0 ${ns ? "ns-page" : ""}`}>
@@ -3347,10 +3448,11 @@ export function HistoryPage() {
       )) : (
         <div className="grid gap-2">
           {sittings.map(({ day, rows }, i) => {
-            const tracks = rows.map((r) => r.p.t), from = rows[0].p.from, end = rows[0].p.at, start = rows.at(-1)!.p.at, h = new Date(start).getHours();
+            const tracks = rows.map((r) => r.p.t), from = rows[0].p.from, end = rows[0].p.at, start = rows.at(-1)!.p.at;
             const named = from !== "history" && sourceName(from, tracks, l), key = named ? from : "history"; // a sitting from a list plays as that list, any other as Your History
             const now = i === 0 && Date.now() - end < 30 * 60_000, playing = now && source === key, open = now !== opened.includes(i), fold = () => setOpened((o) => (o.includes(i) ? o.filter((x) => x !== i) : [...o, i]));
-            const when = now ? "Now" : (day === "Today" ? ["Last night", "This morning", "This afternoon", "This evening", "Tonight"] : ["Late", "Morning", "Afternoon", "Evening", "Late"])[h < 5 ? 0 : h < 12 ? 1 : h < 17 ? 2 : h < 22 ? 3 : 4];
+            // Sittings in the same part of the day sit under one label, which only the first of them shows.
+            const when = whenOf(i), first = i === 0 || whenOf(i - 1) !== when || sittings[i - 1].day !== day;
             const n = new Map<string, number>(); for (const t of tracks) n.set(t.id, (n.get(t.id) ?? 0) + 1);
             const liked = new Set(tracks.filter((t) => likedAs(t, l.liked)).map((t) => t.id)).size;
             const name = named || "Songs you played";
@@ -3363,7 +3465,7 @@ export function HistoryPage() {
               <Fragment key={rows[0].key}>
                 {sittings[i - 1]?.day !== day && <h2 className={`pt-4 pl-32 @max-[640px]:pl-0 ${ns ? "pt-8! pb-1 font-bold" : "text-[15px] font-bold"}`}>{day}</h2>}
                 <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-4 @max-[640px]:grid-cols-1 @max-[640px]:gap-1">
-                  <span className={`pt-5 text-right @max-[640px]:pt-0 @max-[640px]:text-left ${ns ? `pt-[22px]! text-[17px] font-bold tracking-[-0.02em] ${now ? "ns-now" : "text-muted"}` : "text-[13px] font-semibold"}`}>{when}</span>
+                  <span className={`pt-5 text-right @max-[640px]:pt-0 @max-[640px]:text-left ${ns ? `pt-[22px]! text-[17px] font-bold tracking-[-0.02em] ${now ? "ns-now" : "text-muted"}` : "text-[13px] font-semibold"}`}>{first && when}</span>
                   <div style={now ? { background: ns ? "color-mix(in oklab, var(--ns-a) 9%, transparent)" : "color-mix(in oklab, var(--color-lilac) 22%, transparent)" } : undefined} className={`grid rounded-xl px-3 py-2 ${ns ? `bg-(--ns-raise) ${now ? "shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--ns-a)_40%,transparent)]" : "shadow-[inset_0_0_0_1px_var(--ns-ring)]"}` : "bg-ink/[0.05]"}`}>
                     <div className="flex h-14 items-center gap-3">
                       <img src={art(tracks[0].thumb, 120)} alt="" loading="lazy" className="size-11 shrink-0 rounded-md bg-disc object-cover" />
@@ -3478,7 +3580,7 @@ export function WrappedPage() {
             <div>
               <div className="text-sm font-semibold text-white/70">{label}</div>
               <div className="text-6xl font-black tabular-nums">{r.minutes.toLocaleString()}</div>
-              <div className="font-semibold text-white/80">minutes / {plural(r.plays, "play")}</div>
+              <div className="font-semibold text-white/80">minutes · {plural(r.plays, "play")}</div>
             </div>
             <div className="flex gap-2">
               {ns ? <>
@@ -3525,7 +3627,7 @@ export function WrappedPage() {
                   <img src={art(r.album.v.thumb, 160)} alt="" className="size-20 rounded-lg object-cover" />
                   <span>
                     <span className="block font-semibold">{r.album.v.album}</span>
-                    <span className="block text-sm text-muted">{r.album.v.artists[0]?.name} / {plural(r.album.n, "play")}</span>
+                    <span className="block text-sm text-muted">{r.album.v.artists[0]?.name} · {plural(r.album.n, "play")}</span>
                   </span>
                 </button>
               </Section>
@@ -3767,7 +3869,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
             )}
             {ns && <span className="ns-kick">Artist</span>}
             <h1 ref={head} className="art-name">{data.name}</h1>
-            {(data.listeners || data.subscribers) && <p className="sys text-[14px] font-semibold tabular-nums">{[data.listeners && `${data.listeners} monthly listeners`, data.subscribers && `${data.subscribers} subscribers`].filter(Boolean).join(" / ")}</p>}
+            {(data.listeners || data.subscribers) && <p className="sys text-[14px] font-semibold tabular-nums">{[data.listeners && `${data.listeners} monthly listeners`, data.subscribers && `${data.subscribers} subscribers`].filter(Boolean).join(" · ")}</p>}
             {/* Old Mixtape's line under the name: a heart and how many of their songs you've liked, opening them. */}
             <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true })} disabled={!liked.length} className={`press flex w-fit items-center gap-1.5 text-[14px] font-semibold ${liked.length ? "" : "text-ink/80"}`}>
               <Heart size={14} aria-hidden className="fill-current" /> {liked.length ? `${liked.length} liked song${liked.length === 1 ? "" : "s"}` : "No liked songs yet"}{liked.length > 0 && <ChevronRight size={12} aria-hidden strokeWidth={3} />}
@@ -4239,7 +4341,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
                   <div className="flex items-center gap-2">
                     {stage && <div aria-hidden className="w-[72px] shrink-0" />}
                     <div className={`min-w-0 flex-1 ${stage ? "text-center" : ""}`}>
-                      <h1 key={track.id} className={`np-title w-fit ${stage ? "mx-auto" : ""} [view-transition-name:np-title] leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(36px,4.4vw,64px)]" : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t [text-align:inherit]"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
+                      <h1 key={track.id} style={{ "--w": Math.max(...track.title.split(/\s+/).map((w) => w.length)) } as CSSProperties} className={`np-title w-fit ${stage ? "mx-auto" : ""} [view-transition-name:np-title] leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(36px,4.4vw,64px)]" : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t [text-align:inherit]"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
                       <div className={`mt-3 w-fit max-w-full truncate text-xl text-white/75 [view-transition-name:np-artist] ${stage ? "mx-auto" : ""}`}><Artists list={track.artists} /></div>
                     </div>
                     <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className={`press grid size-8 shrink-0 place-items-center rounded-full text-muted [view-transition-name:np-more] hover:text-ink`}><Ellipsis size={22} /></button>
@@ -4987,7 +5089,7 @@ function YtCode() {
       {no ? <p className={`${line} px-5 py-6 text-[14px] text-muted`}>{no}</p> : <>
         <div className={`${line} grid justify-items-center gap-4 bg-ink/[0.02] px-5 pt-6 pb-5`}>
           <div className="grid size-[200px] place-items-center rounded-xl bg-[#fbf9f5] p-3 ring-1 ring-ink/[0.08]">{qr ?? <Loader size={22} className="text-[#6e6e73]" />}</div>
-          <p className="text-[13px] text-muted"><b className="font-semibold text-ink">Scan with your phone</b> / pick your account, then Allow</p>
+          <p className="text-[13px] text-muted"><b className="font-semibold text-ink">Scan with your phone</b> · pick your account, then Allow</p>
         </div>
         <div className={`${line} grid justify-items-center gap-4 px-5 py-6 text-center`}>
           <p className="text-[13px] text-muted">Or enter the code at<button disabled={!got} onClick={open} className="mx-auto block text-[15px] font-semibold text-ink underline-offset-2 hover:underline">{got ? got.url.replace(/^https?:\/\/(www\.)?/, "") : "google.com/device"}</button></p>
@@ -5046,11 +5148,11 @@ function YtChoose() {
           {row("liked", <div className={`grid size-10 shrink-0 place-items-center rounded-md text-white ${LIKED}`}><Heart size={16} className="fill-white" /></div>, "Liked Songs", "Your thumbs-up songs")}
           {lists.length > 0 && (
             <li className="flex items-baseline px-2 pt-4 pb-1">
-              <span className="text-sm font-semibold text-muted">Playlists / {lists.length}</span>
+              <span className="text-sm font-semibold text-muted">Playlists · {lists.length}</span>
               <button onClick={() => setOff((o) => new Set(all ? [...o, ...lists.map((l) => l.id)] : [...o].filter((id) => !lists.some((l) => l.id === id))))} className="ml-auto text-sm font-semibold text-accent">{all ? "Select None" : "Select All"}</button>
             </li>
           )}
-          {lists.map((l) => row(l.id, l.thumb ? <img src={l.thumb} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" /> : <span className="size-10 shrink-0 rounded-md ring-1 ring-ink/15 ring-inset" />, l.title, [l.count !== undefined && plural(l.count, "song"), mine.has(l.title) && "Already here"].filter(Boolean).join(" / ") || "Playlist"))}
+          {lists.map((l) => row(l.id, l.thumb ? <img src={l.thumb} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" /> : <span className="size-10 shrink-0 rounded-md ring-1 ring-ink/15 ring-inset" />, l.title, [l.count !== undefined && plural(l.count, "song"), mine.has(l.title) && "Already here"].filter(Boolean).join(" · ") || "Playlist"))}
         </ul>
       )}
       <footer className="flex items-center gap-3 px-6 py-4">
@@ -5291,7 +5393,7 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
               {got && !got.view ? (
                 <div key={link} className="mt-3 flex min-h-0 flex-1 animate-enter flex-col">
                   {fields}
-                  <p className="mt-2 truncate text-[12px] text-muted">{plural(songs, "song")} from {service}{got.cut && (useSpotify.getState().refresh ? " / Spotify shows only the first 100 of someone else’s playlist: copy its songs in Spotify and paste them here for all" : " / Sign in to Spotify in Settings for all of your own")}</p>
+                  <p className="mt-2 truncate text-[12px] text-muted">{plural(songs, "song")} from {service}{got.cut && (useSpotify.getState().refresh ? " · Spotify shows only the first 100 of someone else’s playlist: copy its songs in Spotify and paste them here for all" : " · Sign in to Spotify in Settings for all of your own")}</p>
                 </div>
               ) : (
                 <div aria-live="polite" className="mt-3 flex-1 text-[13px] leading-normal">
@@ -5427,7 +5529,7 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
           )}
           {(!inline || choose) && lib.playlists.map((p) => {
             const n = (p.items ?? p.tracks)?.total;
-            return row(p.id, <img src={p.images?.[0]?.url} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" />, p.name, [n !== undefined && plural(n, "song"), p.owner?.display_name !== name && p.owner?.display_name && `by ${p.owner.display_name}`, mine.has(p.name) && "Already imported"].filter(Boolean).join(" / "));
+            return row(p.id, <img src={p.images?.[0]?.url} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" />, p.name, [n !== undefined && plural(n, "song"), p.owner?.display_name !== name && p.owner?.display_name && `by ${p.owner.display_name}`, mine.has(p.name) && "Already imported"].filter(Boolean).join(" · "));
           })}
         </ul>
       ) : (
@@ -5494,9 +5596,9 @@ function SpotifyExport({ id }: { id?: string }) {
           <img src={art(m.t.thumb, 80)} alt="" loading="lazy" className="size-10 shrink-0 rounded-md bg-disc object-cover" />
           <div className="min-w-0 flex-1">
             <div className="truncate font-semibold">{m.t.title}</div>
-            <div className="truncate text-sm text-muted">{other ? `→ ${hit.title} / ${artistsOf(hit)}` : artistsOf(m.t)}{!m.sure && chose[i] === undefined && " / Check this one"}</div>
+            <div className="truncate text-sm text-muted">{other ? `→ ${hit.title} · ${artistsOf(hit)}` : artistsOf(m.t)}{!m.sure && chose[i] === undefined && " · Check this one"}</div>
           </div>
-          {m.hits.length > 1 && <button type="button" aria-label="Other Matches" onClick={(e) => (e.preventDefault(), pick(m.hits.map((h, n) => ({ text: `${h.title} / ${artistsOf(h)} / ${h.duration}`, checked: (chose[i] ?? 0) === n, action: () => (setChose((c) => ({ ...c, [i]: n })), setOff((o) => new Set([...o].filter((x) => x !== i)))) })), e.currentTarget, true))} className="press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><Ellipsis size={16} /></button>}
+          {m.hits.length > 1 && <button type="button" aria-label="Other Matches" onClick={(e) => (e.preventDefault(), pick(m.hits.map((h, n) => ({ text: `${h.title} · ${artistsOf(h)} · ${h.duration}`, checked: (chose[i] ?? 0) === n, action: () => (setChose((c) => ({ ...c, [i]: n })), setOff((o) => new Set([...o].filter((x) => x !== i)))) })), e.currentTarget, true))} className="press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><Ellipsis size={16} /></button>}
           <input type="checkbox" checked={!off.has(i)} onChange={() => tick(i)} className="size-4 shrink-0 accent-accent" />
         </label>
       </li>
@@ -5621,7 +5723,7 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
       <header className="flex items-start gap-4 px-6 pt-5">
         <div className="min-w-0 flex-1">
           <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{d.editing ? "Edit Song Info" : "Review Song"}</h2>
-          <p className="mt-0.5 text-[14px] text-muted">{d.paths.length > 1 ? `Song ${at + 1} of ${d.paths.length} / ` : ""}{d.editing ? "Fix anything that’s off. Only Mixtape changes, not the file." : d.again ? "Check what we found. Skip keeps the song as it is." : "Check what we found before it’s added to your library."}</p>
+          <p className="mt-0.5 text-[14px] text-muted">{d.paths.length > 1 ? `Song ${at + 1} of ${d.paths.length} · ` : ""}{d.editing ? "Fix anything that’s off. Only Mixtape changes, not the file." : d.again ? "Check what we found. Skip keeps the song as it is." : "Check what we found before it’s added to your library."}</p>
         </div>
         <button onClick={closeDialog} aria-label="Close" className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]">
           <X size={16} />
@@ -5657,12 +5759,12 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
             <div className="min-w-0">
               <div className="line-clamp-2 text-[22px] leading-tight font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{edit.title || "Untitled"}</div>
               <div className="mt-1 truncate text-[15px] font-semibold text-accent">{[edit.artist, edit.feat].filter(Boolean).join(", ") || "Unknown Artist"}</div>
-              {(edit.album || edit.year) && <div className="mt-0.5 truncate text-[14px] text-muted">{[edit.album, edit.year].filter(Boolean).join(" / ")}</div>}
+              {(edit.album || edit.year) && <div className="mt-0.5 truncate text-[14px] text-muted">{[edit.album, edit.year].filter(Boolean).join(" · ")}</div>}
             </div>
             <div className="grid gap-1 text-[13px] text-muted">
               <span className="flex min-w-0 items-center gap-2">
                 {looking ? <Loader size={14} /> : <span className={`mx-[3px] size-2 shrink-0 rounded-full ${found ? SOURCE_COLOUR[found.source] : "bg-ink/25"}`} />}
-                <span className="truncate">{looking ? "Looking it up…" : found ? <><span className="font-semibold text-ink">{found.source}</span> / {found.sure ? "Good Match" : found.note ? (found.edit.speed ? "Edit of the Original" : "Different Length") : "Best Guess"}</> : saved ? "Your saved info" : "Not found online, so it’s from the file"}</span>
+                <span className="truncate">{looking ? "Looking it up…" : found ? <><span className="font-semibold text-ink">{found.source}</span> · {found.sure ? "Good Match" : found.note ? (found.edit.speed ? "Edit of the Original" : "Different Length") : "Best Guess"}</> : saved ? "Your saved info" : "Not found online, so it’s from the file"}</span>
               </span>
               {!looking && found?.note && <span className="flex min-w-0 items-center gap-2"><Clock3 size={14} className="shrink-0" /><span className="truncate">{found.note}</span></span>}
               {d.editing && !looking && <button onClick={again} className="press flex w-fit items-center gap-2 hover:text-ink"><RefreshCw size={14} className="shrink-0" /> Look Up Again</button>}
@@ -5768,7 +5870,7 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
       <header className="flex items-start gap-3 px-6 pt-5">
         <div className="min-w-0 flex-1">
           <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Edit Lyrics</h2>
-          <p className="truncate text-sm text-muted">{d.title} / {d.artist}</p>
+          <p className="truncate text-sm text-muted">{d.title} · {d.artist}</p>
         </div>
         {found.loading && <span className="mt-0.5 inline-flex shrink-0 animate-enter items-center gap-1.5 rounded-full bg-accent-vivid [animation-delay:0.8s] px-3 py-1 text-sm font-semibold text-white shadow-sm"><Loader size={14} className="" /> Finding lyrics…</span>}
       </header>
@@ -6230,7 +6332,7 @@ function AccountPane() {
                 <input autoFocus onFocus={(e) => e.target.select()} value={naming} onChange={(e) => setNaming(e.target.value)} onBlur={saveName} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" && (e.stopPropagation(), (keepName.current = true), e.currentTarget.blur()))} maxLength={40} placeholder="Your name" aria-label="Your name" name="profile-name" autoComplete="off" className="-ml-1.5 w-full rounded-lg bg-white/[0.08] px-1.5 font-sans text-[34px] leading-[1.1] font-black tracking-[-0.05em] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)] outline-none placeholder:text-white/40" />
               )}
               {/* A long email goes onto its own line rather than being cut off, and the dot between them, hanging off its left edge, is clipped away there. */}
-              <p className="flex flex-wrap overflow-hidden text-[13px] text-white/60">{profile?.handle && <span className="mr-4">@{profile.handle}</span>}<span className={`min-w-0 [overflow-wrap:anywhere] ${profile?.handle ? "relative -ml-4 pl-4 before:absolute before:left-0 before:w-4 before:text-center before:content-['/']" : ""}`}>{user.email}</span></p>
+              <p className="flex flex-wrap overflow-hidden text-[13px] text-white/60">{profile?.handle && <span className="mr-4">@{profile.handle}</span>}<span className={`min-w-0 [overflow-wrap:anywhere] ${profile?.handle ? "relative -ml-4 pl-4 before:absolute before:left-0 before:w-4 before:text-center before:content-['·']" : ""}`}>{user.email}</span></p>
             </div>
           </div>
           <p className="mt-5 flex gap-4 text-[13px] text-white/60 tabular-nums">
@@ -6736,7 +6838,7 @@ const Desktop = ({ className = "" }: { className?: string }) => (
 
 // A Mac's menu bar over a wallpaper, with Mixtape's item drawn the way each choice draws it, and the
 // player hanging open under it. Off leaves the bar without it.
-const MENU_BAR = { off: "", icon: "", song: "Neon Rain / Kaia Bloom", lyrics: "We kept on dancing in the rain" };
+const MENU_BAR = { off: "", icon: "", song: "Neon Rain · Kaia Bloom", lyrics: "We kept on dancing in the rain" };
 function MenuBarMock({ mode }: { mode: keyof typeof MENU_BAR }) {
   const text = MENU_BAR[mode];
   return (
@@ -7044,7 +7146,7 @@ function DrawEq({ eq, on, onChange }: { eq: number[]; on: boolean; onChange: (eq
           />
         ))}
         {held !== undefined && (
-          <b style={{ left: `${Math.min(80, Math.max(20, (held + 0.5) * 10))}%`, top: Math.max(4, y(eq[held]) - 34) }} className="pointer-events-none absolute -translate-x-1/2 rounded-md bg-ink px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-paper tabular-nums">{db(eq[held])} dB / {hz(EQ_BANDS[held])} Hz</b>
+          <b style={{ left: `${Math.min(80, Math.max(20, (held + 0.5) * 10))}%`, top: Math.max(4, y(eq[held]) - 34) }} className="pointer-events-none absolute -translate-x-1/2 rounded-md bg-ink px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-paper tabular-nums">{db(eq[held])} dB · {hz(EQ_BANDS[held])} Hz</b>
         )}
       </div>
       <div className="mt-1.5 grid grid-cols-10 text-center text-[10px] font-semibold text-muted tabular-nums">{EQ_BANDS.map((f) => <span key={f}>{hz(f)}</span>)}</div>
@@ -7280,7 +7382,7 @@ function PastImports() {
   return (
     <Group title="Past Imports" footer="Undo takes out the playlists, likes, albums and artists an import added, for 7 days after it.">
       {runs.map((r) => (
-        <Row key={r.id} icon={ArrowDownToLine} label={r.name} detail={[r.from, new Date(r.at).toLocaleDateString([], { day: "numeric", month: "short" }), r.songs ? plural(r.songs, "song") : plural(r.playlists.length + r.saved.length + r.followed.length, "item")].join(" / ")}>
+        <Row key={r.id} icon={ArrowDownToLine} label={r.name} detail={[r.from, new Date(r.at).toLocaleDateString([], { day: "numeric", month: "short" }), r.songs ? plural(r.songs, "song") : plural(r.playlists.length + r.saved.length + r.followed.length, "item")].join(" · ")}>
           {Date.now() - r.at < 7 * 86_400_000 && <button onClick={() => warn(`Undo importing “${r.name}”?`, "Undo Import", () => undoRun(r), "What it added comes out of your library.")} className={inline}>Undo</button>}
         </Row>
       ))}
@@ -7608,10 +7710,10 @@ function About() {
       {/* Nonchalant: the name and version on the page itself, no colour card. */}
       {ns ? <div className="mb-[22px]">
         <b className="block text-[30px] leading-none font-extrabold tracking-[-0.03em]">Mixtape</b>
-        <span className="mt-1.5 block text-[13px] font-semibold text-muted tabular-nums">v{version} Beta / {platform} / {__BUILD__}</span>
+        <span className="mt-1.5 block text-[13px] font-semibold text-muted tabular-nums">v{version} Beta · {platform} · {__BUILD__}</span>
       </div> : <Band colour="sky" className="mb-[22px] min-h-[150px] rounded-2xl p-5">
         <b className="block text-[30px] leading-none font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">Mixtape</b>
-        <span className="mt-1.5 block text-[13px] font-semibold tabular-nums">v{version} Beta <span className="opacity-60">/ {platform} / {__BUILD__}</span></span>
+        <span className="mt-1.5 block text-[13px] font-semibold tabular-nums">v{version} Beta <span className="opacity-60">· {platform} · {__BUILD__}</span></span>
       </Band>}
       {canHaveFiles && (
         <Group title="Updates">
@@ -7748,7 +7850,7 @@ function QueueSongs({ room }: { room?: boolean }) {
         {/* Artists come first; "Recommended" gives way when the row is narrow. */}
         <div className="flex text-sm whitespace-nowrap text-muted">
           <span className="min-w-0 truncate"><Badges t={t} /><Artists list={t.artists} /></span>
-          {t.rec && <span className="min-w-0 shrink-[999] truncate font-semibold text-accent">&nbsp;/ Recommended</span>}
+          {t.rec && <span className="min-w-0 shrink-[999] truncate font-semibold text-accent">&nbsp;· Recommended</span>}
         </div>
       </div>
       {/* The room is wide: album and length get columns, as in a playlist. */}
@@ -8389,7 +8491,7 @@ function Albums({ items, grid, remember, className }: { items: Album[]; grid?: b
               <img src={art(a.thumb, 400)} alt="" decoding="async" className="aspect-square w-full object-cover" />
             </div>
             <div className="sys mt-2.5 truncate text-[16px] font-semibold tracking-[-0.01em]">{a.title}</div>
-            <div className="sys truncate text-[14px] text-muted">{[a.kind, a.year ?? a.by].filter(Boolean).join(" / ")}</div>
+            <div className="sys truncate text-[14px] text-muted">{[a.kind, a.year ?? a.by].filter(Boolean).join(" · ")}</div>
           </button>
           {/* Sits on the cover's bottom-right corner. */}
           <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">

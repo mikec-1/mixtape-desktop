@@ -1,7 +1,8 @@
 // Nonchalant's made covers (the sketch's E+): 56 fine bars in the cover's colour drawn from a picture's light, over the picture's
 // glow, with a dark scrim behind the words. A photo gives the picture; anything without one gets a soft cloud of light of its
 // own, the same every time for the same name. Still covers are drawn once, when the app is idle, and kept as images; a cover
-// only moves (a wave of light rolls through its bars) while it’s on screen and hovered or playing, and never under Reduce Motion.
+// only moves (a wave of light rolls through a photo's bars, a cloud floats and breathes) while it’s on screen and hovered or
+// playing, and never under Reduce Motion.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { audio, calm, subscribeAudio, useSettings, useStore } from "./store";
 
@@ -44,10 +45,14 @@ function draw(p: Pic, col: string, c: HTMLCanvasElement, t?: number, a = 1) {
   let b = p.base.get(key);
   if (!b) { const y = (b = canvas(BW)).getContext("2d")!; y.fillStyle = "#0b0b0c"; y.fillRect(0, 0, BW, BW); wash(y, p.img, col); if (W !== BW) { const z = canvas(W); z.getContext("2d")!.drawImage(b, 0, 0, W, W); b = z; } p.base.set(key, b); }
   x.drawImage(b, 0, 0);
-  const lit = new Path2D(), dim = new Path2D();
+  const lit = new Path2D(), dim = new Path2D(), float = t !== undefined && p.img.blob;
+  // A cloud floats instead: it drifts a little and breathes in and out, read between cells so it glides rather than steps.
+  const z = float ? 1 - a * 0.07 * Math.sin(t / 1100) : 1, ox = float ? a * 2.2 * Math.sin(t / 1700) : 0, oy = float ? a * 1.6 * Math.cos(t / 2300) : 0, C = (BN - 1) / 2;
+  const at = (X: number, Y: number) => { X = Math.min(BN - 1, Math.max(0, X)); Y = Math.min(BN - 1, Math.max(0, Y)); const i = Math.floor(X), j = Math.floor(Y), fx = X - i, fy = Y - j, i2 = Math.min(BN - 1, i + 1), j2 = Math.min(BN - 1, j + 1), g = p.g; return (g[j * BN + i] * (1 - fx) + g[j * BN + i2] * fx) * (1 - fy) + (g[j2 * BN + i] * (1 - fx) + g[j2 * BN + i2] * fx) * fy; };
   for (let r = 0; r < BN; r++) for (let k = 0; k < BN; k++) {
-    let v = Math.max(0, p.g[r * BN + k] - 0.14) / 0.86, w = 0;
-    if (t) { w = 0.5 + 0.5 * Math.sin(k * 0.3 + r * 0.12 - t / 380); v = Math.min(1, v * (1 + a * (0.55 * w - 0.5 + 0.08 * Math.sin(t / (210 + (k % 7) * 23) + k * 1.7)))); }
+    let v = Math.max(0, (float ? at(C + (k - C) * z - ox, C + (r - C) * z - oy) : p.g[r * BN + k]) - 0.14) / 0.86, w = 0;
+    if (float) w = v > 0.8 ? 1 : 0;
+    else if (t) { w = 0.5 + 0.5 * Math.sin(k * 0.3 + r * 0.12 - t / 380); v = Math.min(1, v * (1 + a * (0.55 * w - 0.5 + 0.08 * Math.sin(t / (210 + (k % 7) * 23) + k * 1.7)))); }
     const h = v ** 0.8 * cell * 0.98, to = w * a > 0.8 ? lit : dim;
     if (h >= cell * 0.2) round ? to.roundRect(k * cell + cell * 0.3, r * cell + (cell - h) / 2, cell * 0.4, h, cell * 0.2) : to.rect(k * cell + cell * 0.3, r * cell + (cell - h) / 2, cell * 0.4, h);
   }

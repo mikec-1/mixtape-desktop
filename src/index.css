@@ -743,6 +743,8 @@ input[type="range"].knob::-webkit-slider-thumb {
 /* Nonstop's Familiar–New dial: lilac to lime up to the thumb, a faint track after. */
 input[type="range"].dial::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--color-lilac), var(--color-lime) var(--p), rgb(255 255 255 / 0.18) var(--p)); }
 input[type="range"].dial::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -5px; background: white; opacity: 1; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); }
+[data-look="nonchalant"] input[type="range"].dial::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(90deg, var(--ns-b), var(--ns-a) var(--p), color-mix(in oklab, var(--color-ink) 14%, transparent) var(--p)); }
+[data-look="nonchalant"] input[type="range"].dial::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5px; background: var(--ns-a); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ns-a) 25%, transparent); }
 
 /* Reduce Motion (Settings → Appearance; store.ts sets data-motion from it, or from the system's on System): things still fade and
    recolour, nothing travels. Not the lyrics, which looked broken without their motion: they have their own switch (Reduce Lyric Motion). */

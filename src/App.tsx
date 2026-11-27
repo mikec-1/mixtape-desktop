@@ -806,7 +806,7 @@ function PlayerBar() {
             <div className="flex min-w-0 items-center gap-4">
               <div className="min-w-0">
                 <div title={track?.title} className="truncate font-semibold">{track ? <SongName t={track} /> : "Nothing playing"}</div>
-                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-lilac-ink hover:underline">Nonstop · {station.name}</button></>}</>}</div>
+                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">Nonstop · {station.name}</button></>}</>}</div>
               </div>
               {track && <span className="shrink-0"><LikeButton track={track} /></span>}
             </div>
@@ -855,7 +855,7 @@ function Transport({ show, big }: { show: Show; big?: boolean }) {
         </button>
         <button onClick={next} aria-label="Next" disabled={!track} className={skip}><SkipForward size={big ? 26 : 20} className="fill-current" /></button>
         {station ? ( // a station never ends, so Repeat is its ∞: it opens the station
-          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={`Nonstop: ${station.name}`} title={`Nonstop · ${station.name}`} className={`${mode(true)} text-lilac-ink!`}><InfinityIcon size={big ? 21 : 19} /></button>
+          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={`Nonstop: ${station.name}`} title={`Nonstop · ${station.name}`} className={`${mode(true)} text-(--ns-a,var(--color-lilac-ink))!`}><InfinityIcon size={big ? 21 : 19} /></button>
         ) : (
 <button onClick={cycleRepeat} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={mode(repeat !== "off")}>
           {repeat === "one" ? <Repeat1 size={big ? 19 : 17} /> : <Repeat size={big ? 19 : 17} />}

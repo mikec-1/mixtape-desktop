@@ -1735,22 +1735,22 @@ export function NonstopPage() {
         <div className={ns ? "ns-acts" : "mb-2"}><Segments label="How much is new" tabs value={dialWord(st?.dial ?? dial)} options={[["familiar", "Familiar"], ["mix", "Mix"], ["new", "New"]]} onPick={pick} /></div>
       </div>
       {st && (
-        <div role="link" tabIndex={0} onClick={() => open({ name: "station", id: st.id })} onKeyDown={(e) => e.key === "Enter" && open({ name: "station", id: st.id })} style={{ background: `var(--color-${st.colour})` }} className="press relative isolate grid h-52 cursor-pointer content-between overflow-hidden rounded-2xl px-8 py-6 text-on-colour">
-          <Mark size={220} className="absolute -right-6 -bottom-16 -z-10 rotate-[-14deg] fill-on-colour opacity-15" />
-          <span className="text-[13px] font-semibold opacity-70">Playing</span>
-          <div className="grid gap-2"><h2 className="font-display text-[clamp(40px,7cqw,64px)]! leading-[0.9]! font-extrabold tracking-[-0.03em] [font-stretch:75%]">{st.name}</h2><p className="text-[13px] font-semibold opacity-75">{st.about} · {plural(index + 1, "song")} so far · {dialSays(st.dial)}</p></div>
-          <button onClick={(e) => (e.stopPropagation(), toggle())} aria-label={paused ? "Play" : "Pause"} className="press absolute bottom-6 right-8 grid size-14 place-items-center rounded-full bg-on-colour text-white">{paused ? <Play size={24} className="ml-0.5 fill-current" /> : <Pause size={24} className="fill-current" />}</button>
-          <span className="absolute top-6 right-8 grid justify-items-end gap-2"><span className="flex">{queue.slice(index + 1, index + 4).map((t, i) => <img key={i} src={art(t.thumb, 96)} alt="" className="-ml-3 size-10 rounded-md bg-disc object-cover shadow-[0_0_0_2px_var(--color-on-colour)]" />)}</span><span className="flex items-center text-[13px] font-semibold">Up next<ChevronRight size={14} /></span></span>
+        <div role="link" tabIndex={0} onClick={() => open({ name: "station", id: st.id })} onKeyDown={(e) => e.key === "Enter" && open({ name: "station", id: st.id })} style={ns ? undefined : { background: `var(--color-${st.colour})` }} className={`press group relative isolate grid h-52 cursor-pointer content-between overflow-hidden rounded-2xl px-8 py-6 ${ns ? "text-white shadow-[inset_0_0_0_1px_var(--ns-ring)] [text-shadow:0_1px_16px_rgb(0_0_0/0.5)]" : "text-on-colour"}`}>
+          {ns ? <span className="absolute inset-0 -z-10"><Bars name={st.id} colour={st.colour} from={`nonstop:${st.id}`} /><span className="absolute inset-0 bg-linear-to-r from-black/60 to-transparent" /></span> : <Mark size={220} className="absolute -right-6 -bottom-16 -z-10 rotate-[-14deg] fill-on-colour opacity-15" />}
+          <span className={ns ? "ns-kick text-white/70!" : "text-[13px] font-semibold opacity-70"}>Playing</span>
+          <div className="grid gap-2"><h2 className={`font-display text-[clamp(40px,7cqw,64px)]! leading-[0.9]! font-extrabold ${ns ? "tracking-[-0.04em]!" : "tracking-[-0.03em] [font-stretch:75%]"}`}>{st.name}</h2><p className={ns ? "text-[13px] font-medium text-white/75" : "text-[13px] font-semibold opacity-75"}>{st.about} · {plural(index + 1, "song")} so far · {dialSays(st.dial)}</p></div>
+          <button onClick={(e) => (e.stopPropagation(), toggle())} aria-label={paused ? "Play" : "Pause"} className={`press absolute bottom-6 right-8 grid size-14 place-items-center rounded-full ${ns ? "bg-(--ns-a) text-[#0d0d0f]" : "bg-on-colour text-white"}`}>{paused ? <Play size={24} className="ml-0.5 fill-current" /> : <Pause size={24} className="fill-current" />}</button>
+          <span className="absolute top-6 right-8 grid justify-items-end gap-2"><span className="flex">{queue.slice(index + 1, index + 4).map((t, i) => <img key={i} src={art(t.thumb, 96)} alt="" className={`-ml-3 size-10 rounded-md bg-disc object-cover ${ns ? "shadow-[0_0_0_2px_#0b0b0c]" : "shadow-[0_0_0_2px_var(--color-on-colour)]"}`} />)}</span><span className={`flex items-center ${ns ? "ns-kick text-white/70!" : "text-[13px] font-semibold"}`}>Up next<ChevronRight size={14} /></span></span>
         </div>
       )}
       <div className="grid grid-cols-4 gap-3 @max-[640px]:grid-cols-2">
         {[...MOODS, ["Any song", now ? `Start from ${now.title}` : "Start from anything", "", ""] as const].map(([name, sub, colour, q]) => {
           const on = st?.name === name, busy = tuning === name || (!colour && !!tuning?.startsWith("From "));
           return (
-            <button key={name} onClick={() => (on ? open({ name: "station", id: st.id }) : colour ? tuneTo(name, () => startStation(name, colour, sub, q)) : now ? fromSong(now) : go("search"))} style={colour ? { background: `var(--color-${colour})` } : undefined} className={`press relative isolate grid h-24 content-between overflow-hidden rounded-2xl p-4 text-left ${colour ? "text-on-colour" : ns ? "bg-(--ns-raise) shadow-[inset_0_0_0_1px_var(--ns-ring)]" : "bg-ink/[0.07]"}`}>
-              <Mark size={112} className={`absolute -right-5 -bottom-6 -z-10 rotate-[-14deg] ${colour ? "fill-on-colour opacity-20" : "fill-ink opacity-10"}`} />
-              <b className="flex items-center gap-2 font-display text-[28px] leading-none font-extrabold tracking-[-0.02em] [font-stretch:75%]">{name}{on && <Eq paused={paused} />}</b>
-              <span className="truncate text-[12px] font-semibold opacity-70">{busy ? "Tuning in…" : sub}</span>
+            <button key={name} onClick={() => (on ? open({ name: "station", id: st.id }) : colour ? tuneTo(name, () => startStation(name, colour, sub, q)) : now ? fromSong(now) : go("search"))} style={colour && !ns ? { background: `var(--color-${colour})` } : undefined} className={`press group relative isolate grid h-24 content-between overflow-hidden rounded-2xl p-4 text-left ${ns ? (colour ? "text-white shadow-[inset_0_0_0_1px_var(--ns-ring)] [text-shadow:0_1px_12px_rgb(0_0_0/0.6)]" : "bg-(--ns-raise) shadow-[inset_0_0_0_1px_var(--ns-ring)]") : colour ? "text-on-colour" : "bg-ink/[0.07]"}`}>
+              {ns ? colour && <span className="absolute inset-0 -z-10"><Bars name={`mood-${name}`} colour={colour} /></span> : <Mark size={112} className={`absolute -right-5 -bottom-6 -z-10 rotate-[-14deg] ${colour ? "fill-on-colour opacity-20" : "fill-ink opacity-10"}`} />}
+              <b className={`flex items-center gap-2 font-display leading-none font-extrabold ${ns ? "text-[22px] tracking-[-0.04em]" : "text-[28px] tracking-[-0.02em] [font-stretch:75%]"}`}>{name}{on && <Eq paused={paused} />}</b>
+              <span className={ns ? `ns-kick truncate ${colour ? "text-white/75!" : ""}` : "truncate text-[12px] font-semibold opacity-70"}>{busy ? "Tuning in…" : sub}</span>
             </button>
           );
         })}
@@ -1760,9 +1760,9 @@ export function NonstopPage() {
           <div><h2 className="text-[20px] font-bold">Your stations</h2><p className="text-[13px] text-muted">Every station you start is kept, with its dial and seeds.</p></div>
           <div className="grid grid-cols-4 gap-3 @max-[760px]:grid-cols-2">
             {stations.map((s) => (
-              <button key={s.id} onClick={() => open({ name: "station", id: s.id })} onContextMenu={(e) => (e.preventDefault(), popup([{ text: "Play", icon: Play, action: () => void playStation(s.id) }, { item: "Separator" }, { text: "Remove Station", icon: Trash2, action: () => warn(`Remove ${s.name}?`, "Remove", () => removeStation(s.id), "Its dial, seeds and the songs found on it go.") }]))} className="press flex items-center gap-3 rounded-xl p-2 text-left hover:bg-ink/[0.06]">
-                <span style={{ background: `var(--color-${s.colour})` }} className="grid size-14 shrink-0 place-items-center rounded-lg"><Endless size={24} className="text-on-colour" /></span>
-                <span className="grid min-w-0"><b className="truncate text-[15px] font-semibold">{s.name}</b><span className="truncate text-[13px] text-muted">{st?.id === s.id ? "Playing" : dialSays(s.dial)}</span></span>
+              <button key={s.id} onClick={() => open({ name: "station", id: s.id })} onContextMenu={(e) => (e.preventDefault(), popup([{ text: "Play", icon: Play, action: () => void playStation(s.id) }, { item: "Separator" }, { text: "Remove Station", icon: Trash2, action: () => warn(`Remove ${s.name}?`, "Remove", () => removeStation(s.id), "Its dial, seeds and the songs found on it go.") }]))} className={`press group flex items-center gap-3 rounded-xl p-2 text-left ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"}`}>
+                {ns ? <span className="relative size-14 shrink-0 overflow-hidden rounded-md"><Bars name={s.id} colour={s.colour} from={`nonstop:${s.id}`} /></span> : <span style={{ background: `var(--color-${s.colour})` }} className="grid size-14 shrink-0 place-items-center rounded-lg"><Endless size={24} className="text-on-colour" /></span>}
+                <span className="grid min-w-0"><b className="truncate text-[15px] font-semibold">{s.name}</b><span className={`truncate text-[13px] ${ns && st?.id === s.id ? "text-(--ns-a)" : "text-muted"}`}>{st?.id === s.id ? "Playing" : dialSays(s.dial)}</span></span>
               </button>
             ))}
           </div>
@@ -1773,7 +1773,7 @@ export function NonstopPage() {
           <div><h2 className="text-[20px] font-bold">Found on Nonstop</h2><p className="text-[13px] text-muted">New songs you liked on a station land here · {found.length} so far</p></div>
           <div className="grid grid-cols-3 gap-x-4 gap-y-1 @max-[760px]:grid-cols-2">
             {found.map((f, i) => (
-              <button key={f.t.id} onDoubleClick={() => play(found.map((x) => x.t), i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(f.t))} className="flex items-center gap-3 rounded-lg p-1.5 text-left hover:bg-ink/[0.06]">
+              <button key={f.t.id} onDoubleClick={() => play(found.map((x) => x.t), i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(f.t))} className={`flex items-center gap-3 rounded-lg p-1.5 text-left ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"}`}>
                 <img src={art(f.t.thumb, 96)} alt="" loading="lazy" className="size-10 shrink-0 rounded bg-disc object-cover" />
                 <span className="grid min-w-0"><b className="truncate text-[14px] font-semibold">{f.t.title}</b><span className="truncate text-[13px] text-muted">{f.t.artists.map((a) => a.name).join(", ")} · on {stations.find((s) => s.id === f.on)?.name ?? "a station"}</span></span>
               </button>
@@ -1787,7 +1787,7 @@ export function NonstopPage() {
 
 // One station: its dial, what's up next (new to you marked), and the trail of how it got here.
 export function StationPage({ id }: { id: string }) {
-  const st = useNonstop((n) => n.stations.find((s) => s.id === id)), found = useNonstop((n) => n.found), key = `nonstop:${id}`;
+  const st = useNonstop((n) => n.stations.find((s) => s.id === id)), found = useNonstop((n) => n.found), key = `nonstop:${id}`, ns = useSettings((s) => s.look) === "nonchalant";
   const here = useStore((s) => s.source === key && s.index >= 0), queue = useStore((s) => s.queue), index = useStore((s) => s.index), { paused } = useAudio(), l = useLibrary();
   const [split, setSplit] = useState(false), [dial, setLocal] = useState<number>(), [over, setOver] = useState(false), timer = useRef<ReturnType<typeof setTimeout>>(undefined), trail = useRef<HTMLElement>(null);
   const recent = useHistory((s) => s.recent);
@@ -1803,13 +1803,13 @@ export function StationPage({ id }: { id: string }) {
   const row = (t: Track, i: number) => {
     const cur = here && i === 0, k = at + i, fresh = !knownSong(t);
     return (
-      <div key={t.id + i} draggable={split && fresh} onDragStart={(e) => (e.dataTransfer.setData("text/plain", t.id), (e.dataTransfer.effectAllowed = "copy"))} onDoubleClick={() => (here ? jump(k) : play(up, i, key))} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className={`group grid h-14 grid-cols-[28px_40px_minmax(0,1fr)_auto_48px_32px] items-center gap-3 rounded-lg px-2 hover:bg-ink/[0.06] ${cur ? "text-(--ns-a,var(--color-brand-ink))" : ""}`}>
+      <div key={t.id + i} draggable={split && fresh} onDragStart={(e) => (e.dataTransfer.setData("text/plain", t.id), (e.dataTransfer.effectAllowed = "copy"))} onDoubleClick={() => (here ? jump(k) : play(up, i, key))} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className={`group grid h-14 grid-cols-[28px_40px_minmax(0,1fr)_auto_48px_32px] items-center gap-3 rounded-lg px-2 ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"} ${cur ? "text-(--ns-a,var(--color-brand-ink))" : ""}`}>
         <span className="text-center text-[13px] text-muted tabular-nums">{cur ? <Eq paused={paused} /> : here ? i : i + 1}</span>
         <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className="size-10 rounded bg-disc object-cover" />
         <span className="grid min-w-0"><b className="truncate text-[15px] font-semibold">{t.title}</b><span className="truncate text-[13px] text-muted"><Artists list={t.artists} /></span></span>
         <span className="flex justify-end">
-          {!cur && <button onClick={() => keep(t)} title="Like it and play more like it" className="press hidden h-8 items-center gap-1.5 rounded-lg bg-lime px-3 text-[13px] font-semibold text-on-colour group-hover:flex"><Heart size={14} className="fill-current" />More Like This</button>}
-          {fresh && !split && <span className={`rounded-[3px] bg-lime px-1.5 py-px text-[10px] font-bold text-on-colour ${cur ? "" : "group-hover:hidden"}`}>New to you</span>}
+          {!cur && <button onClick={() => keep(t)} title="Like it and play more like it" className={`press hidden h-8 items-center gap-1.5 text-[13px] font-semibold group-hover:flex ${ns ? "px-2 text-(--ns-a)" : "rounded-lg bg-lime px-3 text-on-colour"}`}><Heart size={14} className="fill-current" />More Like This</button>}
+          {fresh && !split && <span className={`${ns ? "ns-kick text-(--ns-a)!" : "rounded-[3px] bg-lime px-1.5 py-px text-[10px] font-bold text-on-colour"} ${cur ? "" : "group-hover:hidden"}`}>New to you</span>}
         </span>
         <span className="text-right text-[13px] text-muted tabular-nums">{t.duration}</span>
         {here && !cur ? <button onClick={() => removeFromQueue(k)} aria-label="Not for Me" title="Not for Me" className="press grid size-8 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 hover:text-ink"><X size={16} /></button> : <span />}
@@ -1817,23 +1817,23 @@ export function StationPage({ id }: { id: string }) {
     );
   };
   return (
-    <div className="@container animate-enter grid gap-8 px-8 pt-14 pb-10">
-      <header style={{ background: `linear-gradient(to bottom, color-mix(in oklab, var(--color-${st.colour}) 55%, #000), color-mix(in oklab, var(--color-${st.colour}) 30%, #000))` }} className="grid gap-6 overflow-hidden rounded-2xl px-8 pt-14 pb-6 text-white">
+    <div className={`@container animate-enter grid gap-8 px-8 pt-14 pb-10 ${ns ? "ns-page" : ""}`}>
+      <header style={ns ? undefined : { background: `linear-gradient(to bottom, color-mix(in oklab, var(--color-${st.colour}) 55%, #000), color-mix(in oklab, var(--color-${st.colour}) 30%, #000))` }} className={`grid gap-6 ${ns ? "" : "overflow-hidden rounded-2xl px-8 pt-14 pb-6 text-white"}`}>
         <div className="flex items-end gap-6">
-          <span style={{ background: `var(--color-${st.colour})` }} className="relative isolate grid size-46 shrink-0 place-items-center overflow-hidden rounded-[23%] shadow-[0_24px_48px_-16px_rgb(0_0_0/0.55)] @max-[640px]:size-28"><Mark size={120} className="fill-on-colour opacity-80" /></span>
+          {ns ? <span className="group relative size-46 shrink-0 overflow-hidden rounded-[10px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_12px_24px_-8px_rgb(0_0_0/0.3),0_40px_80px_-24px_rgb(0_0_0/0.55)] @max-[640px]:size-28"><NsCover id={st.id} name={st.name} colour={st.colour} from={key} /></span> : <span style={{ background: `var(--color-${st.colour})` }} className="relative isolate grid size-46 shrink-0 place-items-center overflow-hidden rounded-[23%] shadow-[0_24px_48px_-16px_rgb(0_0_0/0.55)] @max-[640px]:size-28"><Mark size={120} className="fill-on-colour opacity-80" /></span>}
           <div className="grid min-w-0 gap-3 pb-1">
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-white/75"><Endless size={16} />Nonstop</span>
-            <h1 className="truncate font-display text-[clamp(48px,9cqw,96px)] leading-[0.9] font-extrabold tracking-[-0.04em] [font-stretch:75%]">{st.name}</h1>
-            <p className="text-[13px] text-white/75">{who.length > 0 && <>From <b className="font-semibold text-white">{who.map((a) => a.name).join(" and ")}</b> · </>}{here ? `${plural(index + 1, "song")} so far` : st.about}{steps.length > 0 && <> · <button onClick={() => trail.current?.scrollIntoView({ behavior: "smooth" })} className="font-semibold text-white hover:underline">See the Trail</button></>}</p>
+            <span className={`flex items-center gap-1.5 ${ns ? "ns-kick text-(--ns-a)!" : "text-[13px] font-semibold text-white/75"}`}><Endless size={16} />Nonstop</span>
+            <h1 className={`truncate font-display leading-[0.9] font-extrabold tracking-[-0.04em] ${ns ? "py-1 text-[clamp(44px,6.4cqw,88px)]" : "text-[clamp(48px,9cqw,96px)] [font-stretch:75%]"}`}>{st.name}</h1>
+            <p className={`text-[13px] ${ns ? "text-muted" : "text-white/75"}`}>{who.length > 0 && <>From <b className={`font-semibold ${ns ? "text-ink" : "text-white"}`}>{who.map((a) => a.name).join(" and ")}</b> · </>}{here ? `${plural(index + 1, "song")} so far` : st.about}{steps.length > 0 && <> · <button onClick={() => trail.current?.scrollIntoView({ behavior: "smooth" })} className={`font-semibold hover:underline ${ns ? "text-(--ns-a)" : "text-white"}`}>See the Trail</button></>}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          <button onClick={() => (here ? toggle() : void playStation(id))} aria-label={here && !paused ? "Pause" : "Play"} className="press grid size-14 place-items-center rounded-full bg-white text-black">{here && !paused ? <Pause size={24} className="fill-current" /> : <Play size={24} className="ml-0.5 fill-current" />}</button>
-          <button onClick={() => popup([{ text: "Remove Station", icon: Trash2, action: () => warn(`Remove ${st.name}?`, "Remove", () => (removeStation(id), back()), "Its dial, seeds and the songs found on it go.") }])} aria-label="More" className="press grid size-10 place-items-center text-white/70 hover:text-white"><Ellipsis size={24} /></button>
-          <label className="ml-auto flex items-center gap-3 text-[12px] text-white/75">
+          {ns ? <button onClick={() => (here ? toggle() : void playStation(id))} className="ns-go">{here && !paused ? <><Pause size={18} className="fill-current" />Pause</> : <><Play size={18} className="fill-current" />Play</>}</button> : <button onClick={() => (here ? toggle() : void playStation(id))} aria-label={here && !paused ? "Pause" : "Play"} className="press grid size-14 place-items-center rounded-full bg-white text-black">{here && !paused ? <Pause size={24} className="fill-current" /> : <Play size={24} className="ml-0.5 fill-current" />}</button>}
+          <button onClick={() => popup([{ text: "Remove Station", icon: Trash2, action: () => warn(`Remove ${st.name}?`, "Remove", () => (removeStation(id), back()), "Its dial, seeds and the songs found on it go.") }])} aria-label="More" className={`press grid size-10 place-items-center ${ns ? "text-muted hover:text-ink" : "text-white/70 hover:text-white"}`}><Ellipsis size={24} /></button>
+          <label className={`ml-auto flex items-center gap-3 ${ns ? "font-mono text-[11px] tracking-[0.04em] text-(--ns-dim) uppercase [font-stretch:100%]" : "text-[12px] text-white/75"}`}>
             Familiar
             <input type="range" min={0} max={100} value={Math.round(d * 100)} onChange={(e) => turn(+e.target.value / 100)} aria-label="How much is new" style={{ "--p": `${d * 100}%` } as CSSProperties} className="dial w-60 @max-[640px]:w-36" />
-            New<b className="min-w-18 text-[13px] font-semibold text-lime">{dialSays(d)}</b>
+            New<b className={`min-w-18 ${ns ? "text-(--ns-a)" : "text-[13px] font-semibold text-lime"}`}>{dialSays(d)}</b>
           </label>
         </div>
       </header>
@@ -1847,7 +1847,7 @@ export function StationPage({ id }: { id: string }) {
             {([[true, "Yours"], [false, "New to you"]] as const).map(([mine, title]) => {
               const list = up.map((t, i) => [t, i] as const).filter(([t, i]) => i > 0 && knownSong(t) === mine);
               return (
-                <div key={title} onDragOver={mine ? (e) => (e.preventDefault(), setOver(true)) : undefined} onDragLeave={() => setOver(false)} onDrop={mine ? (e) => { setOver(false); const t = up.find((x) => x.id === e.dataTransfer.getData("text/plain")); if (t) keep(t); } : undefined} className={`grid content-start gap-1 rounded-xl p-2 transition-colors ${dropZone(mine && over)}`}>
+                <div key={title} onDragOver={mine ? (e) => (e.preventDefault(), setOver(true)) : undefined} onDragLeave={() => setOver(false)} onDrop={mine ? (e) => { setOver(false); const t = up.find((x) => x.id === e.dataTransfer.getData("text/plain")); if (t) keep(t); } : undefined} className={`grid content-start gap-1 rounded-xl p-2 transition-colors ${dropZone(mine && over, ns)}`}>
                   <div className="flex items-baseline justify-between px-2 pb-1"><b className="text-[15px]">{title}</b><span className="text-[12px] text-muted">{mine ? (over ? "Like it and play more like it" : dialSays(1 - d).replace(" new", "")) : dialSays(d)}</span></div>
                   {list.map(([t, i]) => row(t, i))}
                 </div>
@@ -1862,11 +1862,11 @@ export function StationPage({ id }: { id: string }) {
           <div className="flex gap-3 overflow-x-auto pb-2">
             {steps.map((s, i) => "t" in s ? (
               <button key={i} onClick={() => fromSong(s.t!)} title="New Station from Here" className="press grid w-28 shrink-0 gap-1.5 text-left">
-                <img src={art(s.t!.thumb, 200)} alt="" loading="lazy" className={`aspect-square w-full rounded-lg bg-disc object-cover ${!knownSong(s.t!) ? "shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--color-lime)]" : ""}`} />
+                <img src={art(s.t!.thumb, 200)} alt="" loading="lazy" className={`aspect-square w-full rounded-lg bg-disc object-cover ${!knownSong(s.t!) ? "shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--ns-a,var(--color-lime))]" : ""}`} />
                 <b className="truncate text-[13px] font-semibold">{s.t!.title}</b>
                 <span className="text-[12px] text-muted tabular-nums">{new Date(s.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</span>
               </button>
-            ) : <span key={i} className="grid w-28 shrink-0 content-center justify-items-center gap-1 text-center text-[12px] font-semibold text-lilac-ink"><Endless size={16} />{s.text}</span>)}
+            ) : <span key={i} className="grid w-28 shrink-0 content-center justify-items-center gap-1 text-center text-[12px] font-semibold text-(--ns-a,var(--color-lilac-ink))"><Endless size={16} />{s.text}</span>)}
           </div>
         </section>
       )}
@@ -1874,7 +1874,7 @@ export function StationPage({ id }: { id: string }) {
     </div>
   );
 }
-const dropZone = (on: boolean) => (on ? "bg-lime/20 shadow-[inset_0_0_0_2px_var(--color-lime)]" : "bg-ink/[0.04]");
+const dropZone = (on: boolean, ns: boolean) => (ns ? `bg-(--ns-raise) ${on ? "shadow-[inset_0_0_0_1px_var(--ns-a)]" : "shadow-[inset_0_0_0_1px_var(--ns-ring)]"}` : on ? "bg-lime/20 shadow-[inset_0_0_0_2px_var(--color-lime)]" : "bg-ink/[0.04]");
 
 // Mixtape's own page, as old Mixtape's: everything it made for you, the mixes, its own playlists and the radios.
 export function MixtapePage() {
@@ -3356,21 +3356,21 @@ export function HistoryPage() {
             const sub = [`${plural(tracks.length, "song")}${now ? " so far" : ""}`, `since ${new Date(start).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`, times > 1 && `${tracks.find((t) => t.id === again)!.title} ${times === 2 ? "twice" : `${times} times`}`].filter(Boolean).join(" · ");
             return (
               <Fragment key={rows[0].key}>
-                {sittings[i - 1]?.day !== day && <h2 className="pt-4 pl-32 text-[15px] font-bold @max-[640px]:pl-0">{day}</h2>}
+                {sittings[i - 1]?.day !== day && <h2 className={`pt-4 pl-32 @max-[640px]:pl-0 ${ns ? "ns-kick pt-6! pb-1 text-[11px]! leading-none! tracking-[0.04em]!" : "text-[15px] font-bold"}`}>{day}</h2>}
                 <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-4 @max-[640px]:grid-cols-1 @max-[640px]:gap-1">
-                  <span className="pt-5 text-right text-[13px] font-semibold @max-[640px]:pt-0 @max-[640px]:text-left">{when}</span>
-                  <div style={now ? { background: "color-mix(in oklab, var(--color-lilac) 22%, transparent)" } : undefined} className={`grid rounded-xl px-3 py-2 ${ns ? "bg-(--ns-raise)" : "bg-ink/[0.05]"}`}>
+                  <span className={`pt-5 text-right @max-[640px]:pt-0 @max-[640px]:text-left ${ns ? `ns-kick pt-6! ${now ? "text-(--ns-a)!" : ""}` : "text-[13px] font-semibold"}`}>{when}</span>
+                  <div style={now ? { background: ns ? "color-mix(in oklab, var(--ns-a) 9%, transparent)" : "color-mix(in oklab, var(--color-lilac) 22%, transparent)" } : undefined} className={`grid rounded-xl px-3 py-2 ${ns ? `bg-(--ns-raise) ${now ? "shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--ns-a)_40%,transparent)]" : "shadow-[inset_0_0_0_1px_var(--ns-ring)]"}` : "bg-ink/[0.05]"}`}>
                     <div className="flex h-14 items-center gap-3">
                       <img src={art(tracks[0].thumb, 120)} alt="" loading="lazy" className="size-11 shrink-0 rounded-md bg-disc object-cover" />
                       <span className="grid min-w-0 flex-1"><b className="truncate text-[15px] font-semibold">{name}</b><span className="truncate text-[13px] text-muted">{sub}</span></span>
                       {playing && <Eq paused={paused} />}
-                      <button onClick={() => (playing ? toggle() : play(tracks.slice().reverse(), 0, from))} aria-label={playing && !paused ? "Pause" : `Play ${name} again`} title={playing && !paused ? "Pause" : "Play again"} className="press grid size-9 shrink-0 place-items-center rounded-full text-ink/80 hover:bg-ink/[0.08] hover:text-ink">{playing && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}</button>
+                      <button onClick={() => (playing ? toggle() : play(tracks.slice().reverse(), 0, from))} aria-label={playing && !paused ? "Pause" : `Play ${name} again`} title={playing && !paused ? "Pause" : "Play again"} className={`press grid size-9 shrink-0 place-items-center rounded-full hover:bg-ink/[0.08] ${ns ? "text-(--ns-a)" : "text-ink/80 hover:text-ink"}`}>{playing && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}</button>
                     </div>
                     {open ? <div className="-mx-1 pb-1"><TrackList tracks={tracks} times={rows.map((r) => r.p.at)} header={false} /></div> : tracks.length > 1 && (
                       <div className="flex items-center gap-1.5 pt-1 pb-2 pl-14">
                         {tracks.slice(0, 8).map((t, j) => <img key={j} src={art(t.thumb, 96)} alt="" loading="lazy" className="size-7 rounded bg-disc object-cover" />)}
                         {liked > 0 && <span className="ml-2 text-[12px] text-muted">{liked} went into Liked Songs</span>}
-                        <button onClick={() => setOpened((o) => [...o, i])} className="ml-auto flex items-center gap-0.5 text-[13px] font-semibold hover:underline">See all<ChevronRight size={14} /></button>
+                        <button onClick={() => setOpened((o) => [...o, i])} className={`ml-auto flex items-center gap-0.5 hover:underline ${ns ? "ns-kick text-(--ns-a)!" : "text-[13px] font-semibold"}`}>See all<ChevronRight size={14} /></button>
                       </div>
                     )}
                   </div>

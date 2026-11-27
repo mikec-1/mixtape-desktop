@@ -80,7 +80,7 @@ function title(paused: boolean) {
   if (!isMac || !t || (mode !== "song" && mode !== "lyrics")) return "";
   const line = mode === "lyrics" && !paused && lyricPart(34); // a long line comes in parts as it's sung, never cut off
   if (line) return line;
-  const text = `${t.title} · ${t.artists.map((a) => a.name).join(", ")}`;
+  const text = `${t.title} / ${t.artists.map((a) => a.name).join(", ")}`;
   return text.length > 36 ? `${text.slice(0, 35).trimEnd()}…` : text;
 }
 
@@ -148,7 +148,7 @@ async function makeTray(player: boolean) {
     if (moving && !dance) dance = setInterval(beat, 1000 / 30);
     if (state.key === was.key) return;
     void menu(state).then(async (m) => (await made.setMenu(m), void shown.close(), (shown = m)));
-    void made.setTooltip(state.t ? `${state.t.title} · ${state.t.artists.map((a) => a.name).join(", ")}` : "Mixtape");
+    void made.setTooltip(state.t ? `${state.t.title} / ${state.t.artists.map((a) => a.name).join(", ")}` : "Mixtape");
   };
   update();
   const offs = [useStore.subscribe(update), useLibrary.subscribe(update), useSettings.subscribe(update), subscribeAudio(update), onSysCalm(update)];

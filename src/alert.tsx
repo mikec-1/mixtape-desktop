@@ -57,7 +57,7 @@ export default function Alert() {
         <button onClick={() => (void emit("remote", ["show", { name: "collection", id: c.id }]), leave())} aria-label={`Open ${c.title}`} className="hit" />
         <img src={c.thumb} alt="" className="pointer-events-none size-24 shrink-0 rounded-[8px] bg-disc object-cover shadow-[0_3px_14px_rgb(0_0_0/0.25)]" />
         <div className="pointer-events-none grid min-w-0 flex-1 gap-1">
-          <span className="truncate text-[10.5px] font-semibold tracking-[0.06em] text-muted uppercase">New {c.kind ?? "Release"} · {day(c.out)}</span>
+          <span className="truncate text-[10.5px] font-semibold tracking-[0.06em] text-muted uppercase">New {c.kind ?? "Release"} / {day(c.out)}</span>
           <b className="text-display line-clamp-2 text-[22px] leading-[0.98] tracking-[-0.02em]">{c.title}</b>
           <span className="truncate text-[13px] font-semibold text-muted">{c.by}</span>
         </div>

@@ -195,7 +195,7 @@ export function pin(t: Track, v: Track) {
   const was = found[t.id] ?? t.id, no = useVersions.getState().songs[t.id]?.no ?? [];
   if (v.id === was) return;
   use(t, v.id, ruledOut([...no, was]).filter((x) => x !== v.id));
-  notify({ text: "Right version?", detail: `${v.title} · ${v.artists.map((a) => a.name).join(", ")}`, thumb: v.thumb, sticky: true, actions: [...(foundWhenPlayed(was) ? [] : [{ label: "Go back to the earlier version", icon: Undo2, run: () => back(t, was) }]), { label: "Try another version", icon: ThumbsDown, run: () => void tryAnother(t) }, { label: "Keep this version", icon: ThumbsUp, run: () => notify({ text: `Keeping this version of “${t.title}”` }) }] });
+  notify({ text: "Right version?", detail: `${v.title} / ${v.artists.map((a) => a.name).join(", ")}`, thumb: v.thumb, sticky: true, actions: [...(foundWhenPlayed(was) ? [] : [{ label: "Go back to the earlier version", icon: Undo2, run: () => back(t, was) }]), { label: "Try another version", icon: ThumbsDown, run: () => void tryAnother(t) }, { label: "Keep this version", icon: ThumbsUp, run: () => notify({ text: `Keeping this version of “${t.title}”` }) }] });
 }
 // The earlier copy was better after all: the new one is ruled out and the old one plays again.
 function back(t: Track, was: string) {

@@ -531,7 +531,7 @@ function Sidebar({ root }: { root: string }) {
           <span className={`grid min-w-0 flex-1 gap-0.5 ${pad ? "" : "pr-[9px]"}`}>
             {/* The playing bars sit on the name's line; the pin and the downloaded mark lead the line under it, as in Spotify. Both lines stop as far from the row's right edge as the cover sits from its left. */}
             <span className="flex min-w-0 items-center gap-2"><span className={`clip min-w-0 flex-1 text-[14px] font-semibold ${source === i.key ? "text-brand-ink" : ""}`}>{i.title}</span>{source === i.key && <Eq paused={paused} />}</span>
-            <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-muted">{l.pinned.includes(i.key) && <PinMark />}{saved.includes(i.key) && <SavedMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" · ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0· ${x}` : x}</span>)}</span></span>
+            <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-muted">{l.pinned.includes(i.key) && <PinMark />}{saved.includes(i.key) && <SavedMark />}<span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden">{i.sub.split(" / ").map((x, n) => <span key={n} className="whitespace-nowrap">{n ? `\u00a0/ ${x}` : x}</span>)}</span></span>
           </span>
         )}
       </button>
@@ -783,7 +783,7 @@ function PlayerBar() {
   const open = useStore((s) => !!s.sheet); // over the lyrics: the same bar, white in a faint glass box (in Nonchalant, bare on the room in its dark colours)
   const away = useStore((s) => s.sheet === "playing"); // Now Playing has its own controls, so the bar steps aside
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: the sketch's bar (index.css .ns-bar)
-  const station = usePlaying(); // on a station: "Nonstop · <its name>" after the artist, opening it
+  const station = usePlaying(); // on a station: "Nonstop / <its name>" after the artist, opening it
 
   // Stays above the lyrics sheet, so it keeps working while the sheet is up. Mini Player and Full Screen
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
@@ -806,7 +806,7 @@ function PlayerBar() {
             <div className="flex min-w-0 items-center gap-4">
               <div className="min-w-0">
                 <div title={track?.title} className="truncate font-semibold">{track ? <SongName t={track} /> : "Nothing playing"}</div>
-                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">Nonstop · {station.name}</button></>}</>}</div>
+                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable / </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{station && <> / <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">Nonstop / {station.name}</button></>}</>}</div>
               </div>
               {track && <span className="shrink-0"><LikeButton track={track} /></span>}
             </div>
@@ -855,7 +855,7 @@ function Transport({ show, big }: { show: Show; big?: boolean }) {
         </button>
         <button onClick={next} aria-label="Next" disabled={!track} className={skip}><SkipForward size={big ? 26 : 20} className="fill-current" /></button>
         {station ? ( // a station never ends, so Repeat is its ∞: it opens the station
-          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={`Nonstop: ${station.name}`} title={`Nonstop · ${station.name}`} className={`${mode(true)} text-(--ns-a,var(--color-lilac-ink))!`}><InfinityIcon size={big ? 21 : 19} /></button>
+          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={`Nonstop: ${station.name}`} title={`Nonstop / ${station.name}`} className={`${mode(true)} text-(--ns-a,var(--color-lilac-ink))!`}><InfinityIcon size={big ? 21 : 19} /></button>
         ) : (
 <button onClick={cycleRepeat} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={mode(repeat !== "off")}>
           {repeat === "one" ? <Repeat1 size={big ? 19 : 17} /> : <Repeat size={big ? 19 : 17} />}
@@ -1154,7 +1154,7 @@ function Toast() {
             {/* Beside a cover, the song's name goes under the message on its own line, cut short like a song row. Otherwise the detail
                 follows in grey, wrapping onto more lines rather than cut off, so a reason is read in full. Even sides when there's nothing beside it. */}
             {t.thumb && !t.warn ? <span className="min-w-0 flex-1 pr-1 leading-tight"><b className="block truncate font-semibold">{t.text}</b>{t.detail && <span className="mt-0.5 block truncate text-[13px] text-muted">{t.detail}</span>}</span>
-            : <span className={`min-w-0 flex-1 text-pretty ${t.warn || t.thumb || t.sticky || t.actions || t.action || t.undo ? "pr-1" : "pl-1 pr-2 text-center"}`}><b className="font-semibold">{t.text}</b>{t.detail && <span className="text-muted"> · {t.detail}</span>}</span>}
+            : <span className={`min-w-0 flex-1 text-pretty ${t.warn || t.thumb || t.sticky || t.actions || t.action || t.undo ? "pr-1" : "pl-1 pr-2 text-center"}`}><b className="font-semibold">{t.text}</b>{t.detail && <span className="text-muted"> / {t.detail}</span>}</span>}
           </div>
           {/* Several choices: bare icons, the last in ink. */}
           {t.actions?.map(({ label, icon: Icon, run }, i, all) => (

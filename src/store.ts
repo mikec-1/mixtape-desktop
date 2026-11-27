@@ -974,7 +974,7 @@ async function load(index: number, start = 0, fade = 0) {
       return notify({ warn: true, sticky: true, text: `“${track.title}” needs YouTube Music`, detail: "Connect your account to play it", action: { label: "Connect…", run: () => set({ toast: undefined, dialog: { kind: "youtube" } }) } });
     if (navigator.onLine) missing(track, true);
     if (after < get().queue.length && navigator.onLine) return pass([track, ...get().queue.slice(index + 1, after).filter(gone)]), void load(after);
-    notify({ warn: true, text: navigator.onLine ? `Couldn’t find “${track.title}”` : "You’re offline", detail: after < get().queue.length ? `Skipped · ${by}` : by, action: { label: "Try Again", run: () => (set({ toast: undefined }), void load(index)) } });
+    notify({ warn: true, text: navigator.onLine ? `Couldn’t find “${track.title}”` : "You’re offline", detail: after < get().queue.length ? `Skipped / ${by}` : by, action: { label: "Try Again", run: () => (set({ toast: undefined }), void load(index)) } });
     if (after < get().queue.length) return void load(after);
   } finally {
     if (me === latest) set({ loading: false, held: undefined });

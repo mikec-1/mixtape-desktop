@@ -131,7 +131,7 @@ export const isLegal = (path: string) => path.replace(/\/$/, "") in PAGES;
 export default function Legal() {
   const path = location.pathname.replace(/\/$/, "");
   const { title, short, sections } = PAGES[path];
-  document.title = `${title} · Mixtape`;
+  document.title = `${title} / Mixtape`;
   return (
     // Scrolls itself: the app's body never does (index.css). And its text can be selected, unlike the app's.
     <main className="dark h-dvh overflow-y-auto bg-[#0b0b0c] select-text px-[clamp(20px,6vw,88px)] pt-[clamp(40px,8vw,96px)] pb-24 text-white [color-scheme:dark]">

@@ -1222,8 +1222,8 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-queue h2 > span { position: relative; top: -1px; margin-left: 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 70%, transparent); }
 .ns-queue h2 ~ button { color: var(--ns-dim); background: none !important; transition: color 0.15s; }
 .ns-queue h2 ~ button:hover { color: var(--color-ink); }
-.ns-queue h3 { padding: 22px 10px 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
-.ns-queue h3 > span { font: inherit; text-transform: none; opacity: 0.7; }
+.ns-queue h3 { padding: 22px 10px 8px; font: 700 17px/1.15 var(--font-display); font-stretch: 125%; letter-spacing: -0.02em; color: var(--ns-txt); }
+.ns-queue h3 > span { font: inherit; font-weight: 500; color: var(--ns-dim); }
 .ns-queue p { padding-inline: 10px; font-size: 12.5px; color: var(--ns-dim); }
 .ns-queue li { gap: 12px; padding: 6px 4px 6px 6px; border-radius: 8px; transition: background 0.15s; }
 .ns-queue li:hover { background: var(--ns-raise); }
@@ -1441,7 +1441,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
    the length in mono, and the next song and Autoplay as flat cards a shade over the room, the next still tinted with its cover. */
 [data-look="nonchalant"] [aria-label="Up Next"] h2 ~ button { background: none; color: rgb(255 255 255 / 0.6); font-family: var(--font-display); font-stretch: 112%; transition: color 0.15s; }
 [data-look="nonchalant"] [aria-label="Up Next"] h2 ~ button:hover { color: white; }
-[data-look="nonchalant"] [aria-label="Up Next"] h3 { padding: 30px 12px 10px; font: 500 11px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: rgb(255 255 255 / 0.5); }
+[data-look="nonchalant"] [aria-label="Up Next"] h3 { padding: 30px 12px 10px; font: 700 22px/1.1 var(--font-display); font-stretch: 125%; letter-spacing: -0.02em; color: #fff; }
 [data-look="nonchalant"] [aria-label="Up Next"] :is(li, .np-next, .np-auto) { font-family: var(--font-display); font-stretch: 112%; }
 [data-look="nonchalant"] [aria-label="Up Next"] li { padding: 8px; border-radius: 14px; transition: background-color 0.15s; }
 [data-look="nonchalant"] [aria-label="Up Next"] li:hover { background: rgb(255 255 255 / 0.06); }

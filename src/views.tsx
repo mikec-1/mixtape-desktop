@@ -3358,7 +3358,7 @@ export function HistoryPage() {
               <Fragment key={rows[0].key}>
                 {sittings[i - 1]?.day !== day && <h2 className={`pt-4 pl-32 @max-[640px]:pl-0 ${ns ? "ns-kick pt-6! pb-1 text-[11px]! leading-none! tracking-[0.04em]!" : "text-[15px] font-bold"}`}>{day}</h2>}
                 <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-4 @max-[640px]:grid-cols-1 @max-[640px]:gap-1">
-                  <span className={`pt-5 text-right @max-[640px]:pt-0 @max-[640px]:text-left ${ns ? `ns-kick pt-6! ${now ? "text-(--ns-a)!" : ""}` : "text-[13px] font-semibold"}`}>{when}</span>
+                  <span className={`pt-5 text-right @max-[640px]:pt-0 @max-[640px]:text-left ${ns ? `ns-kick pt-6! ${now ? "ns-now" : ""}` : "text-[13px] font-semibold"}`}>{when}</span>
                   <div style={now ? { background: ns ? "color-mix(in oklab, var(--ns-a) 9%, transparent)" : "color-mix(in oklab, var(--color-lilac) 22%, transparent)" } : undefined} className={`grid rounded-xl px-3 py-2 ${ns ? `bg-(--ns-raise) ${now ? "shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--ns-a)_40%,transparent)]" : "shadow-[inset_0_0_0_1px_var(--ns-ring)]"}` : "bg-ink/[0.05]"}`}>
                     <div className="flex h-14 items-center gap-3">
                       <img src={art(tracks[0].thumb, 120)} alt="" loading="lazy" className="size-11 shrink-0 rounded-md bg-disc object-cover" />

@@ -1569,6 +1569,8 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 }
 /* The artist: the sketch's .ah, a mono "Artist" over a huge name, the banner dimmed */
 .ns-kick { font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
+/* History's "Now": the accent, pulled toward ink in light mode, where a pale accent from the cover washes out. */
+.ns-kick.ns-now { font-weight: 700; color: light-dark(color-mix(in oklab, var(--ns-a) 45%, var(--color-ink)), var(--ns-a)); }
 [data-look="nonchalant"] .art-name { font-size: clamp(88px, 12cqi, 176px); letter-spacing: -0.05em; line-height: 0.84; }
 [data-look="nonchalant"] .art-banner { filter: brightness(0.7) saturate(1.1); }
 [data-look="nonchalant"] .art-l .grid > button { font-size: 15px; font-weight: 500; color: color-mix(in oklab, var(--color-ink) 66%, transparent); }

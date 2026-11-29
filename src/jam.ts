@@ -2,7 +2,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
 import { canSignIn, jamLink, useAccount } from "./account";
 import { jamBackend, type JamBackend } from "./jamBackend";
-import { audioSnapshot, enqueue, jump, moveInQueue, next, notify, pause, play, prev, removeFromQueue, setJamPlayback, songBytes, spectrum, subscribeAudio, toggle, toggleLike, useSettings, useStore } from "./store";
+import { audioSnapshot, enqueue, jump, moveInQueue, next, notify, pause, play, prev, removeFromQueue, setJamPlayback, songBytes, follower, subscribeAudio, toggle, toggleLike, useSettings, useStore } from "./store";
 import type { Track } from "./yt";
 
 // Jam: listen together (Mixtape §17).
@@ -92,11 +92,12 @@ let ending = false;
 
 // Guests have no playing audio element. Share only the six measured levels on the live room channel.
 let meterTimer = 0;
+const hostFollow = follower();
 let guestMeter: { track: string; levels: number[]; at: number } | undefined;
 export function jamSpectrum(track: string) {
   const { role, state } = useJam.getState();
   if (!state?.playing || jamCurrent(state)?.id !== track) return [];
-  if (role === "host") return audioSnapshot().paused ? [] : spectrum();
+  if (role === "host") return hostFollow(!audioSnapshot().paused).levels; // the logo bars' easing, swaying until the song's been heard
   return guestMeter?.track === track && performance.now() - guestMeter.at < 650 ? guestMeter.levels : [];
 }
 

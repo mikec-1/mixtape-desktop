@@ -8,7 +8,7 @@ import { avatarSrc } from "./avatar";
 import { ago, dismissJamInvite, sendJamInvite, followUser, refreshFriends, searchPeople, unfollowUser, useFriends, type Person } from "./friends";
 import { jamCurrent, jamAdd, jamJump, jamLike, jamLink, jamMove, jamRemove, jamSkip, jamSpectrum, jamToggle, joinJam, leaveJam, parseJamCode, startJam, useJam } from "./jam";
 import { sameSong } from "./import";
-import { go, likedAs, notify, open, play, skipped, useHistory, useLibrary, usePrivate, useSettings, useStore } from "./store";
+import { calm, go, likedAs, LOGO, notify, open, play, skipped, useHistory, useLibrary, usePrivate, useSettings, useStore } from "./store";
 import { art, charts, home, lastHome, radio, type Track } from "./yt";
 
 const closeDialog = () => useStore.setState({ dialog: undefined });
@@ -471,28 +471,25 @@ function JamRecommendations({ queue, seed }: { queue: Track[]; seed?: string }) 
 
 // Interpolate the six measured frequency bands across the strip, bass on the left and treble on the right.
 function JamWave({ track, playing }: { track: string; playing: boolean }) {
-  const strip = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null), still = useSettings(calm);
   useEffect(() => {
     const bars = Array.from(strip.current!.children) as HTMLElement[];
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0, last = 0;
+    let frame = 0, last = -Infinity;
     const paint = (time: number) => {
       if (time - last >= 32) {
-        const levels = playing && !reduce.matches ? jamSpectrum(track) : [];
+        const heard = playing && !calm() ? jamSpectrum(track) : [], levels = heard.length ? heard : LOGO; // still, it rests in the logo's shape
         bars.forEach((bar, i) => {
           const at = i * 5 / (bars.length - 1), band = Math.floor(at), mix = at - band;
-          const level = levels.length ? levels[band] * (1 - mix) + levels[Math.min(5, band + 1)] * mix : 0;
+          const level = levels[band] * (1 - mix) + levels[Math.min(5, band + 1)] * mix;
           bar.style.transform = `scaleY(${0.12 + level * .88})`;
         });
         last = time;
       }
-      if (playing && !reduce.matches) frame = requestAnimationFrame(paint);
+      if (playing && !calm()) frame = requestAnimationFrame(paint);
     };
-    const reset = () => { cancelAnimationFrame(frame); last = -Infinity; paint(performance.now()); };
-    reset();
-    reduce.addEventListener("change", reset);
-    return () => { cancelAnimationFrame(frame); reduce.removeEventListener("change", reset); };
-  }, [track, playing]);
+    paint(performance.now());
+    return () => cancelAnimationFrame(frame);
+  }, [track, playing, still]);
   return <div ref={strip} className="jam-wave" aria-hidden="true">{Array.from({length: 48}, (_, i) => <i key={i} />)}</div>;
 }
 

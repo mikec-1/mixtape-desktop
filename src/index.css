@@ -1595,28 +1595,22 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
   z-index: 51;
   display: flex;
   flex-direction: column;
-  width: min(360px, calc(100vw - 16px));
+  width: min(340px, calc(100vw - 16px));
   max-height: min(570px, 80vh);
   overflow: hidden;
   isolation: isolate;
-  border-radius: 18px;
+  border-radius: 16px;
   outline: none;
   color: var(--color-ink);
-  background: var(--color-paper);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 9%, transparent), 0 12px 36px -10px rgb(0 0 0 / .33);
-  animation: jam-rise .24s cubic-bezier(.22,.9,.28,1) both;
+  animation: var(--animate-enter);
 }
+.jam-popover { background: var(--color-paper); box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-ink) 10%, transparent), 0 25px 50px -12px rgb(0 0 0 / .3); }
 .jam-popover > .flex-1 { flex: 0 1 auto; max-height: 340px; overscroll-behavior: contain; }
-.jam-mast { position: relative; isolation: isolate; flex: none; overflow: hidden; background: radial-gradient(ellipse at 0 0, color-mix(in oklab, var(--color-accent) 19%, transparent), transparent 80%); }
-.jam-wash { position: absolute; z-index: -1; inset: -22%; width: 144%; height: 144%; max-width: none; object-fit: cover; filter: blur(28px) saturate(1.45); opacity: .28; pointer-events: none; mask-image: linear-gradient(#000 32%, transparent 97%); }
+.jam-mast { position: relative; flex: none; }
 .jam-wave { display: flex; align-items: center; gap: 3px; height: 16px; margin-top: 8px; color: var(--color-accent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 82%, transparent); }
 .jam-wave i { height: 100%; transform: scaleY(.12); flex: 1; border-radius: 8px; background: currentColor; opacity: .55; }
 :root:not([data-motion="reduce"]) .jam-wave i { transition: transform 90ms ease-out; }
-html.mac.glass .jam-popover[data-panel] { background: color-mix(in oklab, var(--color-paper) 87%, transparent); backdrop-filter: blur(22px) saturate(1.3); }
-html.mac.glass.liquid .jam-popover[data-panel] { background: color-mix(in oklab, var(--color-paper) 76%, transparent); backdrop-filter: blur(28px) saturate(1.65); box-shadow: inset 0 1px 1px rgb(255 255 255 / .45), inset 0 0 0 1px var(--glass-edge), 0 14px 35px -10px rgb(0 0 0 / .38); }
-@keyframes jam-rise { from { opacity: 0; transform: translateY(9px) scale(.965); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .jam-popover[data-panel], .jam-popover .animate-enter { animation: none; } }
-@media (prefers-reduced-transparency: reduce) { html.mac.glass .jam-popover[data-panel], html.mac.glass.liquid .jam-popover[data-panel] { background: var(--color-paper); backdrop-filter: none; } }
 @media (max-height: 440px) { .jam-popover[data-panel] { display: block; overflow-y: auto; } .jam-popover > .flex-1 { overflow: visible; max-height: none; } }
 @media (hover: none) { .jam-popover .group button { opacity: 1; } }
 .jam-pick { animation: jam-pick-in .2s ease-out both; }

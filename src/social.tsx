@@ -367,7 +367,7 @@ function JamPopover({ children }: { children: ReactNode }) {
       const middle = button?.width ? button.left + button.width / 2 : innerWidth - 36;
       const left = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, middle - el.offsetWidth / 2));
       el.style.left = left + "px";
-      el.style.bottom = Math.max(8, innerHeight - top + 7) + "px";
+      el.style.bottom = Math.max(8, innerHeight - top + 8) + "px";
       el.style.maxHeight = Math.max(0, top - 15) + "px";
       el.style.transformOrigin = (middle - left) + "px bottom";
     };
@@ -542,7 +542,6 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
   useEffect(() => setExpandedRoom(undefined), [code]);
   const [friendPicker, setFriendPicker] = useState(false);
   useEffect(() => setFriendPicker(false), [code]);
-  const ownTrack = useStore(s => s.held ?? s.queue[s.index]);
   useEffect(() => {
     if (initialCode && me && !code && !connecting) {
       setJoinInput(initialCode);
@@ -590,14 +589,11 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
   return (
     <JamPopover>
       <div className="jam-mast">
-        {(now ?? ownTrack)?.thumb && <img key={(now ?? ownTrack)?.thumb} className="jam-wash" src={art((now ?? ownTrack)?.thumb, 160)} alt="" />}
-        <header className="relative flex h-11 shrink-0 items-center gap-2 px-3.5">
-          <Radio size={16} className="text-accent" />
-          <h2 className="text-[15px] font-bold tracking-tight">Jam</h2>
-          {code && role === "host" && <span className="text-[11px] text-muted">You’re the host</span>}
+        <header className="relative flex shrink-0 items-center gap-2 px-4 pt-4 pb-3">
+          <h2 className="font-bold tracking-tight">Jam</h2>
+          {code && role === "host" && <span className="text-sm text-muted">You’re the host</span>}
           <span className="flex-1" />
           {code && <button onClick={() => void leaveJam()} className="press px-1.5 py-1 text-xs font-semibold text-muted hover:text-tomato-ink">{role === "host" ? "End Jam" : "Leave"}</button>}
-          <button onClick={() => { closeDialog(); [...document.querySelectorAll<HTMLButtonElement>("[data-jam-trigger]")].find(b => b.checkVisibility({ opacityProperty: true }))?.focus(); }} aria-label="Close Jam" className="press grid size-7 place-items-center rounded-full text-muted hover:text-ink"><X size={16} /></button>
         </header>
         {code && now && <div className="relative px-4 pb-3">
           <div className="flex items-center gap-3">

@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, AudioLines, Bell, Check, ChevronRight, ChevronDown,
 import { canSignIn, publicProfile, useAccount, type PublicProfile } from "./account";
 import { canHaveFiles } from "./local";
 import { avatarSrc } from "./avatar";
-import { ago, dismissJamInvite, sendJamInvite, followUser, markInboxSeen, refreshFriends, searchPeople, unfollowUser, useFollowers, useFriends, useInbox, type Person } from "./friends";
+import { ago, dismissJamInvite, sendJamInvite, followUser, markInboxSeen, refreshFriends, searchPeople, unfollowUser, useFollowers, useFriends, useInbox, type JamInvite, type Person } from "./friends";
 import { jamCurrent, jamAdd, jamHere, jamJump, jamLike, jamLink, jamMove, jamRemove, jamSkip, jamSpectrum, jamToggle, joinJam, leaveJam, parseJamCode, startJam, useJam } from "./jam";
 import { sameSong } from "./import";
 import { calm, go, likedAs, LOGO, notify, open, play, skipped, useHistory, useLibrary, usePrivate, useSettings, useStore } from "./store";
@@ -158,11 +158,7 @@ export function FriendsPanel() {
         </div>
       )}
 
-      {me && invites.map(invite => <div key={invite.id} className="mx-4 mt-2 flex items-center gap-2 rounded-lg bg-accent/10 px-2 py-2 text-xs">
-        <Radio size={15} className="text-accent" /><span className="min-w-0 flex-1">{items.find(f => f.id === invite.sender)?.name ?? "A friend"} invited you to a Jam</span>
-        <button disabled={!!activeRoom} title={activeRoom ? "Leave your current Jam first" : "Open invitation"} onClick={() => useStore.setState({dialog: {kind: "jam", code: invite.code}})} className="press font-semibold text-accent disabled:opacity-40">Join</button>
-        <button aria-label="Dismiss invitation" onClick={() => void dismissJamInvite(invite.id).catch(() => notify({text: "Couldn’t dismiss invitation", warn: true}))}><X size={13}/></button>
-      </div>)}
+      {me && invites.map(invite => <JamInviteCard key={invite.id} invite={invite} busy={!!activeRoom} />)}
       {me && (priv || !shareActivity) && (
         <div className="mx-4 mt-2.5 flex items-center gap-2 rounded-lg bg-ink/[0.05] px-2.5 py-2 text-[12px] text-muted">
           <EyeOff size={14} className="shrink-0" />
@@ -823,6 +819,17 @@ export function FollowCard() {
       </div>
       <button onClick={done} aria-label="Dismiss" className="press absolute top-2 right-2 grid size-6 place-items-center rounded-full text-muted opacity-0 transition-opacity group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"><X size={14} /></button>
     </div>
+  </div>;
+}
+
+// A Jam invite at the top of Friends: who's asking, big enough to notice, one Join button.
+function JamInviteCard({ invite, busy }: { invite: JamInvite; busy: boolean }) {
+  const profile = useProfile(invite.sender), name = profile?.name || (profile?.handle ? `@${profile.handle}` : "A friend");
+  return <div className="relative mx-4 mt-2 flex items-center gap-3 overflow-hidden rounded-xl bg-accent/[0.14] p-3 ring-1 ring-accent/25 ring-inset">
+    <span className="relative shrink-0"><PersonAvatar profile={profile} className="size-11" /><span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-accent text-paper ring-2 ring-paper"><Radio size={11} strokeWidth={2.6} /></span></span>
+    <p className="min-w-0 flex-1 text-[14px] leading-snug"><b className="font-semibold">{name}</b><span className="block text-[12px] text-muted">invited you to a Jam</span></p>
+    <button disabled={busy} title={busy ? "Leave your current Jam first" : undefined} onClick={() => useStore.setState({ dialog: { kind: "jam", code: invite.code } })} className="press h-8 shrink-0 rounded-full bg-accent px-4 text-[13px] font-semibold text-paper hover:brightness-110 disabled:opacity-40">Join</button>
+    <button aria-label="Dismiss invitation" onClick={() => void dismissJamInvite(invite.id).catch(() => notify({ text: "Couldn’t dismiss invitation", warn: true }))} className="press -mr-1 grid size-7 shrink-0 place-items-center rounded-full text-muted hover:text-ink"><X size={15} /></button>
   </div>;
 }
 

@@ -11,7 +11,7 @@ import type { Track } from "./yt";
 export type Person = { id: string; handle?: string; name: string; avatar?: string; following?: boolean };
 export type FriendItem = Person & { track?: Track; playing: boolean; updated_at?: string };
 
-type JamInvite = { id: string; sender: string; code: string; created_at?: string };
+export type JamInvite = { id: string; sender: string; code: string; created_at?: string };
 const jamProject = import.meta.env.VITE_SUPABASE_URL;
 
 type FriendsState = {
@@ -172,11 +172,12 @@ export const markInboxSeen = (at: string) => { const me = useAccount.getState().
 
 // "X followed you" cards, one at a time. Follows made while the app was closed or its socket was down show on the next look.
 export const useFollowers = create<{ cards: { id: string; profile: PublicProfile["profile"]; back?: boolean }[] }>()(() => ({ cards: [] }));
-const shown = new Set<string>();
+const pending = new Set<string>(); // only skips a card that's already on its way or on screen, so following again after an unfollow shows a fresh one
 async function followedBy(by: string) {
-  if (shown.has(by)) return;
-  shown.add(by);
+  if (pending.has(by) || useFollowers.getState().cards.some((c) => c.id === by)) return;
+  pending.add(by);
   const p = await publicProfile(by).catch(() => null);
+  pending.delete(by);
   if (p) useFollowers.setState((s) => ({ cards: [...s.cards, { id: by, profile: p.profile, back: p.is_following }] }));
 }
 async function catchUpFollowers(me: string) {

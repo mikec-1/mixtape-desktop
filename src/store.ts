@@ -818,6 +818,23 @@ export function setJamPlayback(mode?: JamPlayback) {
   emit();
 }
 const guestControls = () => typeof jamPlayback === "object" ? jamPlayback : undefined;
+// A Jam guest playing along hears the host's song here, kept within 2 s of the host. Their controls still steer the host.
+let along = false;
+export function playAlong(track?: Track, at = 0, playing = false) {
+  if (!guestControls()) return;
+  if (!track || !playing) return pause();
+  const s = get();
+  if (s.queue[s.index]?.id === track.id && s.loading) return;
+  if (s.queue[s.index]?.id !== track.id || !audio.src) {
+    set({ queue: [track], index: 0, original: undefined, added: 0, queuedNow: undefined, source: undefined, radio: undefined, more: undefined, heard: [] });
+    along = true;
+    const loading = load(0, at + lead(track));
+    along = false;
+    return loading;
+  }
+  if (Math.abs(read().time - at) > 2) seekTo(at);
+  if (audio.paused || pausing) unpause();
+}
 
 // Start playing a list (an album, a playlist, search results) from one of its tracks. from: the library
 // key of what it's from, for the Library's Recents order, and whose own Shuffle setting it plays with.
@@ -954,7 +971,7 @@ let ramp = 0; // the crossfade's timer
 let ready: { id: string; el: HTMLAudioElement } | undefined; // the next track, buffered in the idle player
 async function load(index: number, start = 0, fade = 0) {
   const track = get().queue[index];
-  if (guestControls() || !track || needAccount(track) || notHere(track)) return; // a queue left over from before you signed out resumes, skips and jumps here
+  if ((guestControls() && !along) || !track || needAccount(track) || notHere(track)) return; // a queue left over from before you signed out resumes, skips and jumps here
   const me = ++latest;
   void original([track]);
   void checkNames(track.artists.map((a) => a.name));

@@ -6,7 +6,7 @@ import { canSignIn, useAccount } from "./account";
 import { canHaveFiles } from "./local";
 import { avatarSrc } from "./avatar";
 import { ago, dismissJamInvite, sendJamInvite, followUser, refreshFriends, searchPeople, unfollowUser, useFriends, type Person } from "./friends";
-import { jamCurrent, jamAdd, jamJump, jamLike, jamLink, jamMove, jamRemove, jamSkip, jamSpectrum, jamToggle, joinJam, leaveJam, parseJamCode, startJam, useJam } from "./jam";
+import { jamCurrent, jamAdd, jamHere, jamJump, jamLike, jamLink, jamMove, jamRemove, jamSkip, jamSpectrum, jamToggle, joinJam, leaveJam, parseJamCode, startJam, useJam } from "./jam";
 import { sameSong } from "./import";
 import { calm, go, likedAs, LOGO, notify, open, play, skipped, useHistory, useLibrary, usePrivate, useSettings, useStore } from "./store";
 import { art, charts, home, lastHome, radio, type Track } from "./yt";
@@ -518,7 +518,7 @@ function JamFriendPicker({ code }: { code: string }) {
 // Jam sheet: start or join a Jam, then share code + QR + faces + live shared queue.
 export function JamDialog({ initialCode }: { initialCode?: string }) {
   const me = useAccount((s) => s.user?.id);
-  const { code, role, members, state, connecting, error } = useJam();
+  const { code, role, members, state, connecting, error, here } = useJam();
   const liked = useLibrary((s) => s.liked);
   const [joinInput, setJoinInput] = useState(initialCode ?? "");
   const [busy, setBusy] = useState(false);
@@ -603,6 +603,13 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
             <button aria-label="Next track" title="Next" onClick={() => jamSkip("next")}><SkipForward size={12} /></button>
           </div></div>
         </div>}
+        {code && role === "guest" && <div className="relative flex items-center justify-between gap-2 border-t border-ink/[0.07] px-4 py-1.5">
+          <span className={`text-[11px] ${here === undefined ? "font-semibold text-ink" : "text-muted"}`}>{here === undefined ? "Where should it play?" : "Playing on"}</span>
+          <div role="group" aria-label="Where the Jam plays" className="flex rounded-full bg-ink/[0.06] p-0.5 text-[11px] font-semibold">
+            {([[true, "This device"], [false, "Host’s device"]] as const).map(([on, name]) => <button key={name} aria-pressed={here === on} onClick={() => jamHere(on)}
+              className="press rounded-full px-2.5 py-1 text-muted hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-sm">{name}</button>)}
+          </div>
+        </div>}
         {code && <div className="relative flex items-center justify-between gap-2 border-t border-ink/[0.07] px-4 py-1.5">
           <button type="button" aria-controls="jam-room-details" aria-expanded={expandedRoom === code}
             aria-label={`Room code ${code}, invite details`} onClick={() => setExpandedRoom(expandedRoom === code ? undefined : code)}
@@ -635,7 +642,7 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
           <div>
             <p className="text-[14px] font-semibold">Listen together</p>
-            <p className="mt-1 text-[13px] text-muted">Everyone controls the queue. Audio plays on the host’s device.</p>
+            <p className="mt-1 text-[13px] text-muted">Everyone controls the queue. Audio plays on the host’s device, and on yours too if you like.</p>
             <button
               onClick={() => void handleStart()}
               disabled={busy || connecting}

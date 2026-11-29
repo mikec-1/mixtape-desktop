@@ -1,8 +1,8 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
-import { canSignIn, rpc, table, token, useAccount } from "./account";
+import { canSignIn, publicProfile, rpc, table, token, useAccount } from "./account";
 import { jamBackend } from "./jamBackend";
-import { audioSnapshot, notify, subscribeAudio, usePrivate, useSettings, useStore } from "./store";
+import { audioSnapshot, notify, open, subscribeAudio, usePrivate, useSettings, useStore } from "./store";
 import type { Track } from "./yt";
 
 // Friends, Find People, and live Friend Activity (Mixtape §16).
@@ -180,6 +180,10 @@ async function watchRealtime(userId?: string) {
     channel = sb
       .channel(`friends:${userId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "friend_jam_invites", filter: `recipient=eq.${userId}` }, () => void refreshInvites(userId))
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "follows", filter: `following_id=eq.${userId}` }, ({ new: row }) => {
+        const by = (row as { follower_id?: string }).follower_id;
+        if (by) void publicProfile(by).then((p) => p && notify({ text: `${p.profile.name || "Someone"} followed you`, action: { label: "View", run: () => open({ name: "profile", id: p.profile.handle ? `@${p.profile.handle}` : by }) } }), () => {});
+      })
       .on("postgres_changes", { event: "*", schema: "public", table: "listening_now" }, (payload) => {
         const row = (payload.new || payload.old) as { user_id?: string; track?: Track; playing?: boolean; updated_at?: string } | undefined;
         if (!row?.user_id || row.user_id === userId) return;

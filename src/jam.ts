@@ -2,7 +2,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
 import { canSignIn, jamLink, useAccount } from "./account";
 import { jamBackend, type JamBackend } from "./jamBackend";
-import { audioSnapshot, enqueue, jump, moveInQueue, next, notify, pause, play, prev, removeFromQueue, setJamPlayback, songBytes, follower, subscribeAudio, toggle, toggleLike, useSettings, useStore } from "./store";
+import { audioSnapshot, enqueue, playAlong, jump, moveInQueue, next, notify, pause, play, prev, removeFromQueue, setJamPlayback, songBytes, follower, subscribeAudio, toggle, toggleLike, useSettings, useStore } from "./store";
 import type { Track } from "./yt";
 
 // Jam: listen together (Mixtape §17).
@@ -33,9 +33,21 @@ type JamStore = {
   state?: JamState;
   connecting?: boolean;
   error?: string;
+  here?: boolean; // a guest's choice: hear it on this device too, or only on the host's
 };
 
 export const useJam = create<JamStore>()(() => ({ members: [] }));
+
+// A guest playing along follows the host's song and place. ponytail: positions use the host's clock, so devices' clocks a few seconds apart drift that much.
+const hostAt = (st: JamState) => st.position + (st.playing ? Math.max(0, Date.now() - st.updatedAt) / 1000 * (st.speed ?? 1) : 0);
+function follow() {
+  const { role, here, state } = useJam.getState();
+  if (role !== "guest" || !state) return;
+  const loading = here ? playAlong(jamCurrent(state), hostAt(state), state.playing) : playAlong();
+  void loading?.then(() => { const st = useJam.getState().state; if (st && useJam.getState().here) playAlong(jamCurrent(st), hostAt(st), st.playing); }); // the load took a moment: catch up
+}
+useJam.subscribe((s, was) => { if (s.state !== was.state || s.here !== was.here || s.role !== was.role) follow(); });
+export const jamHere = (here: boolean) => useJam.setState({ here });
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const makeCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALPHABET[b % ALPHABET.length]).join("");
@@ -128,6 +140,7 @@ function hostSnapshot(): JamState {
 }
 
 function cleanup() {
+  if (useJam.getState().here) playAlong();
   setJamPlayback(undefined);
   clearInterval(meterTimer);
   guestMeter = undefined;
@@ -145,7 +158,7 @@ function cleanup() {
   roomBackend = undefined;
   ch = undefined;
   if (old && backend) void backend.client.removeChannel(old).catch(() => {});
-  useJam.setState({ code: undefined, role: undefined, hostId: undefined, members: [], state: undefined, connecting: false, error: undefined });
+  useJam.setState({ code: undefined, role: undefined, hostId: undefined, members: [], state: undefined, connecting: false, error: undefined, here: undefined });
 }
 
 async function connectRoom(channel: RealtimeChannel, person: JamMember) {

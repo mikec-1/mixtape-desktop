@@ -11,7 +11,7 @@ import type { Track } from "./yt";
 export type Person = { id: string; handle?: string; name: string; avatar?: string; following?: boolean };
 export type FriendItem = Person & { track?: Track; playing: boolean; updated_at?: string };
 
-type JamInvite = { id: string; sender: string; code: string };
+type JamInvite = { id: string; sender: string; code: string; created_at?: string };
 const jamProject = import.meta.env.VITE_SUPABASE_URL;
 
 type FriendsState = {
@@ -51,7 +51,7 @@ export async function dismissJamInvite(id: string) {
 let inboxRequest = 0;
 async function refreshInvites(userId: string) {
   const request = ++inboxRequest;
-  const params = new URLSearchParams({ select: "id,sender,code", recipient: "eq." + userId, project: "eq." + jamProject,
+  const params = new URLSearchParams({ select: "id,sender,code,created_at", recipient: "eq." + userId, project: "eq." + jamProject,
     created_at: "gt." + new Date(Date.now() - 86400000).toISOString(), order: "created_at.desc", limit: "50" });
   try {
     const invites = await table<JamInvite[]>(`friend_jam_invites?${params}`);
@@ -65,7 +65,7 @@ async function refreshInvites(userId: string) {
 export async function refreshFriends() {
   const userId = useAccount.getState().user?.id;
   if (!canSignIn || !userId) return useFriends.setState({ items: [], loading: false, error: undefined, following: {} });
-  void refreshInvites(userId);
+  void refreshInvites(userId), void refreshInbox(userId);
   useFriends.setState({ loading: true, error: undefined });
   try {
     const items = (await rpc<FriendItem[]>("friend_activity", {}, await token())) ?? [];
@@ -158,6 +158,18 @@ const schedulePresence = (ms = 600) => {
   sendTimer = window.setTimeout(() => void pushPresence(), ms);
 };
 
+// The bell's list: who followed you in the last 30 days (Jam invites come from useFriends), and when you last looked.
+// Shared playlists and the rest join it here.
+export const useInbox = create<{ follows: { id: string; at: string }[]; seen: string }>()(() => ({ follows: [], seen: "" }));
+async function refreshInbox(me: string) {
+  useInbox.setState({ seen: localStorage[`inboxSeen:${me}`] ?? "" });
+  try {
+    const rows = await table<{ follower_id: string; created_at: string }[]>(`follows?select=follower_id,created_at&following_id=eq.${me}&created_at=gt.${encodeURIComponent(new Date(Date.now() - 30 * 86400000).toISOString())}&order=created_at.desc&limit=30`);
+    if (useAccount.getState().user?.id === me) useInbox.setState({ follows: rows.map((r) => ({ id: r.follower_id, at: r.created_at })) });
+  } catch {}
+}
+export const markInboxSeen = (at: string) => { const me = useAccount.getState().user?.id; if (me && at > useInbox.getState().seen) localStorage[`inboxSeen:${me}`] = at, useInbox.setState({ seen: at }); };
+
 // "X followed you" cards, one at a time. Follows made while the app was closed or its socket was down show on the next look.
 export const useFollowers = create<{ cards: { id: string; profile: PublicProfile["profile"]; back?: boolean }[] }>()(() => ({ cards: [] }));
 const shown = new Set<string>();
@@ -186,7 +198,7 @@ let refreshTimer = 0;
 async function watchRealtime(userId?: string) {
   if (watchedUser === userId) return;
   watchedUser = userId;
-  useFriends.setState({ invites: [] });
+  useFriends.setState({ invites: [] }), useInbox.setState({ follows: [], seen: "" });
   if (channel) {
     try { await channel.unsubscribe(); } catch {}
     channel = undefined;
@@ -204,6 +216,7 @@ async function watchRealtime(userId?: string) {
         const by = (row as { follower_id?: string }).follower_id;
         const at = (row as { created_at?: string }).created_at;
         if (at) localStorage[`followSeen:${userId}`] = at;
+        if (by) useInbox.setState((s) => ({ follows: [{ id: by, at: at ?? new Date().toISOString() }, ...s.follows.filter((f) => f.id !== by)] }));
         if (by) void followedBy(by);
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "listening_now" }, (payload) => {

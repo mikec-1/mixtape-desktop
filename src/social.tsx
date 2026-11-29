@@ -1,11 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import qrcode from "qrcode-generator";
-import { ArrowDown, ArrowUp, AudioLines, Check, ChevronRight, ChevronDown, Copy, EyeOff, Heart, Music2, Pause, Play, Plus, Share2, SkipBack, SkipForward, Radio, RefreshCw, Search as SearchIcon, Trash2, UserCheck, UserPlus, X } from "lucide-react";
-import { canSignIn, useAccount } from "./account";
+import { ArrowDown, ArrowUp, AudioLines, Bell, Check, ChevronRight, ChevronDown, Copy, EyeOff, Heart, Music2, Pause, Play, Plus, Share2, SkipBack, SkipForward, Radio, RefreshCw, Search as SearchIcon, Trash2, UserCheck, UserPlus, X } from "lucide-react";
+import { canSignIn, publicProfile, useAccount, type PublicProfile } from "./account";
 import { canHaveFiles } from "./local";
 import { avatarSrc } from "./avatar";
-import { ago, dismissJamInvite, sendJamInvite, followUser, refreshFriends, searchPeople, unfollowUser, useFollowers, useFriends, type Person } from "./friends";
+import { ago, dismissJamInvite, sendJamInvite, followUser, markInboxSeen, refreshFriends, searchPeople, unfollowUser, useFollowers, useFriends, useInbox, type Person } from "./friends";
 import { jamCurrent, jamAdd, jamHere, jamJump, jamLike, jamLink, jamMove, jamRemove, jamSkip, jamSpectrum, jamToggle, joinJam, leaveJam, parseJamCode, startJam, useJam } from "./jam";
 import { sameSong } from "./import";
 import { calm, go, likedAs, LOGO, notify, open, play, skipped, useHistory, useLibrary, usePrivate, useSettings, useStore } from "./store";
@@ -823,5 +823,65 @@ export function FollowCard() {
       </div>
       <button onClick={done} aria-label="Dismiss" className="press absolute top-2 right-2 grid size-6 place-items-center rounded-full text-muted opacity-0 transition-opacity group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"><X size={14} /></button>
     </div>
+  </div>;
+}
+
+// Someone's name and face for a notification, looked up once.
+const people = new Map<string, Promise<PublicProfile | null>>();
+function useProfile(id: string) {
+  const [p, setP] = useState<PublicProfile | null>();
+  useEffect(() => {
+    let live = true;
+    if (!people.has(id)) people.set(id, publicProfile(id).catch(() => null));
+    void people.get(id)!.then((x) => live && setP(x));
+    return () => { live = false; };
+  }, [id]);
+  return p?.profile;
+}
+
+function Note({ who, at, children, action }: { who: string; at?: string; children: ReactNode; action?: ReactNode }) {
+  const profile = useProfile(who), name = profile?.name || (profile?.handle ? `@${profile.handle}` : "Someone");
+  return <div className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-ink/[0.05]">
+    <button onClick={() => (useInbox.setState({}), open({ name: "profile", id: profile?.handle ? `@${profile.handle}` : who }))} aria-label={`Open ${name}’s profile`} className="press shrink-0"><PersonAvatar profile={profile} className="size-10" /></button>
+    <div className="min-w-0 flex-1 text-[14px] leading-snug"><b className="font-semibold">{name}</b> {children}{at && <p className="text-[12px] text-muted">{ago(at)}</p>}</div>
+    {action}
+  </div>;
+}
+
+// The bell at the top right, beside Friend Activity: follows and Jam invites now, shared playlists later. A dot counts what's new.
+export function NotificationsButton({ className }: { className: string }) {
+  const follows = useInbox((s) => s.follows), seen = useInbox((s) => s.seen);
+  const invites = useFriends((s) => s.invites), following = useFriends((s) => s.following), inJam = useJam((s) => !!s.code);
+  const [shown, setShown] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const notes = [...follows.map((f) => ({ key: "f" + f.id, at: f.at, follow: f.id })), ...invites.map((i) => ({ key: "j" + i.id, at: i.created_at ?? "", invite: i }))].sort((a, b) => b.at.localeCompare(a.at));
+  const fresh = notes.filter((n) => n.at > seen).length, newest = notes[0]?.at ?? "";
+  useEffect(() => { if (shown && newest) markInboxSeen(newest); }, [shown, newest]);
+  useEffect(() => {
+    if (!shown) return;
+    const out = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setShown(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && (e.preventDefault(), setShown(false));
+    document.addEventListener("pointerdown", out, true), addEventListener("keydown", esc);
+    return () => (document.removeEventListener("pointerdown", out, true), removeEventListener("keydown", esc));
+  }, [shown]);
+  return <div ref={box} className="relative">
+    <button onClick={() => setShown(!shown)} aria-label={fresh ? `Notifications, ${fresh} new` : "Notifications"} aria-expanded={shown} title="Notifications" className={className}>
+      <Bell size={18} />
+      {fresh > 0 && <span className="absolute -top-0.5 -right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[11px] font-bold text-paper ring-2 ring-paper">{fresh > 9 ? "9+" : fresh}</span>}
+    </button>
+    {shown && <div role="dialog" aria-label="Notifications" data-panel onClick={(e) => (e.target as Element).closest("button") && !(e.target as Element).closest("[data-keep]") && setShown(false)}
+      className="absolute top-12 right-0 flex max-h-[min(480px,70vh)] w-[min(360px,calc(100vw-32px))] animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 ring-ink/10">
+      <p className="px-4 pt-4 pb-2 font-bold tracking-tight">Notifications</p>
+      {notes.length ? <div className="min-h-0 overflow-y-auto px-2 pb-2">
+        {notes.map((n) => "invite" in n ? <Note key={n.key} who={n.invite.sender} at={n.at || undefined}
+            action={<div className="flex shrink-0 items-center gap-1"><button disabled={inJam} title={inJam ? "Leave your current Jam first" : undefined} onClick={() => useStore.setState({ dialog: { kind: "jam", code: n.invite.code } })} className="press h-8 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper hover:brightness-110 disabled:opacity-40">Join</button>
+              <button data-keep aria-label="Dismiss invitation" onClick={() => void dismissJamInvite(n.invite.id).catch(() => notify({ text: "Couldn’t dismiss invitation", warn: true }))} className="press grid size-8 place-items-center rounded-full text-muted hover:text-ink"><X size={15} /></button></div>}>invited you to a Jam</Note>
+          : <Note key={n.key} who={n.follow} at={n.at} action={!following[n.follow] && <button data-keep onClick={() => void followUser(n.follow).catch(() => {})} className="press h-8 shrink-0 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper hover:brightness-110">Follow Back</button>}>followed you</Note>)}
+      </div> : <div className="grid place-items-center px-6 pt-6 pb-8 text-center">
+        <span className="grid size-12 place-items-center rounded-full bg-ink/[0.06] text-muted"><Bell size={20} /></span>
+        <p className="mt-3 text-[14px] font-semibold">Nothing new</p>
+        <p className="mt-1 text-[13px] text-muted">New followers and Jam invites show up here.</p>
+      </div>}
+    </div>}
   </div>;
 }

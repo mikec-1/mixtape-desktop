@@ -8,7 +8,7 @@ import { NonstopPage, StationPage, boxBlur, useYtLists, newSheet, BarPanel, Slee
 import { canSignIn, handingOff, jamFromLink, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { startFriends } from "./friends";
 import { jamCurrent, jamSkip, jamToggle, useJam, type JamState } from "./jam";
-import { FollowCard, FriendsPanel, JamPill } from "./social";
+import { FollowCard, FriendsPanel, JamPill, NotificationsButton } from "./social";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -205,6 +205,7 @@ export default function App() {
               </button>
             ))}
             <span className="flex-1" />
+            {canSignIn && signedIn && <NotificationsButton className={`press relative grid size-10 place-items-center rounded-full backdrop-blur-md transition-colors ${look === "nonchalant" ? "face hover:bg-ink/10" : "bg-black/60 text-white hover:bg-black/75"}`} />}
             {canSignIn && signedIn && (
               <button
                 onClick={() => useSettings.setState((s) => ({ friends: !s.friends, queue: false }))}

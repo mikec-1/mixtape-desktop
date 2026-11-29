@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import qrcode from "qrcode-generator";
-import { ArrowDown, ArrowUp, AudioLines, Bell, Check, ChevronRight, ChevronDown, Copy, EyeOff, Heart, Music2, Pause, Play, Plus, Share2, SkipBack, SkipForward, Radio, RefreshCw, Search as SearchIcon, Trash2, UserCheck, UserPlus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, AudioLines, Bell, Check, ChevronRight, ChevronDown, Copy, EyeOff, Heart, Music2, Pause, Play, Plus, Link2, SkipBack, SkipForward, Radio, RefreshCw, Search as SearchIcon, Trash2, UserCheck, UserPlus, X } from "lucide-react";
 import { canSignIn, publicProfile, useAccount, type PublicProfile } from "./account";
 import { canHaveFiles } from "./local";
 import { avatarSrc } from "./avatar";
@@ -520,7 +520,7 @@ function JamFriendPicker({ code }: { code: string }) {
       {items.map(friend => <button key={friend.id} disabled={pending.includes(friend.id) || sent.includes(friend.id)} onClick={() => void send(friend)} className="press flex w-full items-center gap-2 rounded-lg px-1 py-1 text-xs hover:bg-ink/5">
         <PersonAvatar profile={friend} className="size-6" /><span className="flex-1 truncate text-left">{friend.name}</span><span className="text-accent">{sent.includes(friend.id) ? "Invited" : pending.includes(friend.id) ? "Sending…" : "Invite"}</span>
       </button>)}
-      {!items.length && <p className="py-2 text-xs text-muted">{loading ? "Loading friends…" : error ? "Couldn’t load friends. Use Share invite." : "Follow someone in Friends to invite them here."}</p>}
+      {!items.length && <p className="py-2 text-xs text-muted">{loading ? "Loading friends…" : error ? "Couldn’t load friends. Copy the invite link instead." : "Follow someone in Friends to invite them here."}</p>}
     </div>
   </section>;
 }
@@ -549,18 +549,15 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
       await navigator.clipboard.writeText(text);
       setCopied(kind);
       setTimeout(() => setCopied(""), 1800);
+      return true;
     } catch { notify({ text: "Couldn’t copy to clipboard", warn: true }); }
   };
 
   const inviteUrl = code ? jamLink(code) : undefined;
+  // Copies just the invite link (the room code if there's no link) and says so.
   const shareInvite = async () => {
     if (!code) return;
-    const text = `Join my Mixtape Jam with room code ${code}.`;
-    if (navigator.share) {
-      try { await navigator.share({ title: "Mixtape Jam", text, ...(inviteUrl && { url: inviteUrl }) }); return; }
-      catch (e) { if (e instanceof Error && e.name === "AbortError") return; }
-    }
-    await copy("link", inviteUrl ? text + " " + inviteUrl : text);
+    if (await copy("link", inviteUrl ?? code)) notify({ text: inviteUrl ? "Jam invite link copied" : `Room code ${code} copied` });
   };
 
   const handleStart = async () => {
@@ -643,9 +640,9 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
                     className="press relative -ml-1 shrink-0 rounded-full ring-2 ring-paper focus-visible:z-10"><PersonAvatar profile={m} className="size-6" /></button>)}
                 </div>
                 <button onClick={() => setFriendPicker(!friendPicker)} title="Invite a Mixtape friend" aria-label="Invite a Mixtape friend" aria-expanded={friendPicker} className="press grid size-6 place-items-center rounded-full border border-accent/50 text-accent hover:bg-accent/10"><Plus size={15} /></button>
-                <button onClick={() => void shareInvite()} title="Share invite" aria-label="Share invite" className="press grid size-6 place-items-center rounded-full text-muted hover:text-accent">
-                  {copied === "link" ? <Check size={14} /> : <Share2 size={14} />}
-                  <span className="sr-only" aria-live="polite">{copied === "link" ? "Invite copied" : "Share invite"}</span>
+                <button onClick={() => void shareInvite()} title="Copy invite link" aria-label="Copy invite link" className="press grid size-6 place-items-center rounded-full text-muted hover:text-accent">
+                  {copied === "link" ? <Check size={14} /> : <Link2 size={14} />}
+                  <span className="sr-only" aria-live="polite">{copied === "link" ? "Invite link copied" : "Copy invite link"}</span>
                 </button>
               </div>
         </div>}

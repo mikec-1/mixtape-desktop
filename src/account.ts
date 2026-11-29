@@ -248,7 +248,8 @@ function signedIn(user: User) {
   if (watching && was?.id === user.id && !useAccount.getState().checkup) return;
   if (!inApp) void import("./yt").then((y) => y.warmWebPass());
   // A security checkup first, once per sign-in: until it's passed nothing loads or syncs (and the server won't either).
-  void checkup().then((pass) => pass && useAccount.getState().user?.id === user.id && start(user, was));
+  // Not on the website while it hands this sign-in to the app: the app asks itself, or you'd get a code from each.
+  void (handingOff() ? Promise.resolve(true) : checkup()).then((pass) => pass && useAccount.getState().user?.id === user.id && start(user, was));
 }
 function start(user: User, was: Account["user"]) {
   // Signing in to the app opens on Home, wherever you were before. Not coming back signed in at launch, nor when

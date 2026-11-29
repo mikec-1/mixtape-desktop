@@ -873,7 +873,9 @@ img[src=""] {
 .rec-play:active { transform: scale(0.94); transition-duration: 0.08s; }
 .rec-songs { position: relative; z-index: 1; align-self: start; min-width: 0; }
 /* The tools sit in the top row, so they stop short of your picture there (16px in, 40px wide, then an 8px gap); on a narrow page they sit lower, by the list's edge. */
-.rec-tools { position: relative; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 4px; height: 44px; margin-top: -44px; padding-right: calc(64px - clamp(24px, 4cqi, 48px)); }
+.rec-tools { position: relative; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 4px; height: 44px; margin-top: -44px; padding-right: calc(var(--corner, 64px) - clamp(24px, 4cqi, 48px)); }
+/* Signed in, the corner holds Notifications and Friend Activity too: three 40px buttons, 8px apart. */
+main:has(> [data-nav] [aria-label="Friend Activity"]) { --corner: 160px; }
 @container (min-width: 761px) { .rec-tools.pill { padding-right: calc(110px - clamp(24px, 4cqi, 48px)); } } /* the Sign In pill is about 78px wide, not 40 */
 @container (max-width: 760px) {
   .rec-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 56px; }
@@ -910,7 +912,7 @@ img[src=""] {
 .rec-top { position: absolute; inset: 0 0 auto; z-index: 25; height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 24px 0 64px; background: color-mix(in oklab, var(--color-paper) 72%, transparent); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 1px 0 color-mix(in oklab, var(--color-ink) 10%, transparent); opacity: 0; visibility: hidden; translate: 0 -8px; transition: opacity 0.2s var(--ease-out), translate 0.2s var(--ease-out), visibility 0s 0.2s; }
 .rec-top.on { opacity: 1; visibility: visible; translate: 0 0; transition: opacity 0.2s var(--ease-out), translate 0.2s var(--ease-out), visibility 0s; }
 /* Clear of the Back pill when there is one (the 64px start fits the window corner alone). */
-main:has(> [data-nav]) .rec-top { padding: 4px 64px 0 108px; } /* 4px down: its Play sits on the Back pill's centre line */
+main:has(> [data-nav]) .rec-top { padding: 4px var(--corner, 64px) 0 108px; } /* 4px down: its Play sits on the Back pill's centre line */
 /* The handle beside the cover: a short pill, brighter on hover; drag it to resize every page's cover. */
 .rec-grip { position: absolute; top: 0; right: -20px; /* hugs the cover, clear of the song numbers */ width: 20px; height: var(--kw, clamp(240px, 26cqi, 320px)); cursor: col-resize; touch-action: none; outline: none; }
 .rec-grip::after { content: ""; position: absolute; top: 50%; left: 7.5px; width: 5px; height: 44px; border-radius: 99px; background: var(--color-ink); opacity: 0; translate: 0 -50%; transition: opacity 0.6s var(--ease-out); }

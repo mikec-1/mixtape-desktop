@@ -834,6 +834,8 @@ let along = false, shown = false;
 // On the host's device the guest's own app still shows the Jam's song (lyrics, menu bar, colours, Now Playing), silent,
 // with the player's clock running on the host's, so the lyrics and the menu bar keep up with it.
 const mirrored = (m: NonNullable<typeof mirror>) => Math.min(m.duration || Infinity, m.at + (m.playing ? ((Date.now() - m.since) / 1000) * m.speed : 0));
+// The song's own clock, for lyrics: the host's in a Jam on their device (nothing plays here), else this player's.
+export const playhead = () => (mirror ? mirrored(mirror) + sound().from : audio.currentTime), stopped = () => (mirror ? !mirror.playing : audio.paused);
 function setMirror(m?: typeof mirror) {
   (mirror = m), clearInterval(ticking), (ticking = m?.playing ? setInterval(emit, 250) : undefined), emit();
 }

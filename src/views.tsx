@@ -13,7 +13,7 @@ import qrcode from "qrcode-generator";
 export { Mark };
 import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
-  EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
+  EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, playhead, stopped, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
   likedAs, meantIt, shufflePlay, sleepIn, spectrum, follower, skipped, sortPlaylist, keepUp, unavailable, gone, useMissing, patch, TRACK_COLS, startRadio, subscribeAudio, toggle, toggleBlock, toggleFollow, toggleGenre, toggleHide, toggleLike, likeAll, togglePin, toggleSave, useAudio, useHistory, useLibrary, useOnline, usePrivate, useRecents, useSettings, useStore, type LyricsSource,
   useRecentSearches, addRecentSearch, showLibrary, idbGet, idbPut, idbBytes, idbDelete, deleteAllPlaylists, clearLibrary, resetSettings, warm as fetchAhead, toggleShuffle, toggleListShuffle,
@@ -4620,7 +4620,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
     const gap = el.classList.contains("lyric-gap") && el.firstElementChild ? (el.firstElementChild as HTMLElement) : undefined;
     let frame = 0;
     const paint = () => {
-      const now = audio.currentTime;
+      const now = playhead();
       if (set) {
         const p = wordProgress(set.words, lines, at, now);
         syl.forEach((s) => s.style.setProperty("--p", String(p[+s.dataset.s!])));
@@ -4640,7 +4640,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
         if (tailEl.hasAttribute("data-tail") !== now < tailEnd) tailEl.toggleAttribute("data-tail", now < tailEnd), cascade(root, null, at, motion.current, true, still);
       }
       if (gap) breathe(gap, line.time, lines[at + 1].time, now, still);
-      frame = audio.paused ? 0 : requestAnimationFrame(paint);
+      frame = stopped() ? 0 : requestAnimationFrame(paint);
     };
     const wake = () => (cancelAnimationFrame(frame), paint());
     wake();
@@ -4741,7 +4741,7 @@ function LyricLines({ track, lyrics, extras, live, size = "panel" }: { track?: T
               data-line={i}
               data-state={state}
               data-past={(synced && i < at) || undefined}
-              data-tail={(synced && i === at - 1 && !!l.bgWords?.length && audio.currentTime < Math.max(...l.bgWords.map((w) => w.end ?? w.time + 1))) || undefined} // the last line's backing vocals still running stay open, laid out with the line change so nothing jumps after
+              data-tail={(synced && i === at - 1 && !!l.bgWords?.length && playhead() < Math.max(...l.bgWords.map((w) => w.end ?? w.time + 1))) || undefined} // the last line's backing vocals still running stay open, laid out with the line change so nothing jumps after
               data-dist={synced && d ? Math.min(4, Math.abs(d)) : undefined}
               data-side={l.side}
               dir={isRtl(text) ? "rtl" : undefined}

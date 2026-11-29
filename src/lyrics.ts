@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { audio, type LyricsSource, idb, idbDelete, idbGet, idbKeys, idbPut, notify, setLyricLine, songBytes, subscribeAudio, useOnline, useSettings, useStore } from "./store";
+import { type LyricsSource, playhead, stopped, idb, idbDelete, idbGet, idbKeys, idbPut, notify, setLyricLine, songBytes, subscribeAudio, useOnline, useSettings, useStore } from "./store";
 import { latin } from "./import";
 import { recording as heard } from "./deezer";
 import { collection, edges, searchKind, stripVersion, type Track } from "./yt";
@@ -798,7 +798,7 @@ setLyricLine(lyricPart);
 // room for only max letters (the menu bar, the mini player), a longer line shows in parts cut between words, each while
 // it's sung: by the words' own times where the source has them, else spread over the line by length.
 export function lyricPart(max = Infinity) {
-  const { queue, index } = useStore.getState(), now = audio.currentTime;
+  const { queue, index } = useStore.getState(), now = playhead();
   const l = queue[index] && useSettings.getState().lyricsPeek ? lyricsNow(queue[index]) : undefined;
   if (!l?.synced) return undefined;
   const i = lineAt(l.lines, now), line = l.lines[i], text = line?.text ?? "";
@@ -820,7 +820,7 @@ const lineAt = (lines: Line[], now: number) => {
   while (lines[i + 1] && lines[i + 1].time <= now) i++;
   return i;
 };
-export const lineNow = (l?: Lyrics | null) => (l?.synced ? lineAt(l.lines, audio.currentTime) : -1);
+export const lineNow = (l?: Lyrics | null) => (l?.synced ? lineAt(l.lines, playhead()) : -1);
 
 // The line being sung (-1 before the first), read live from the player. It re-renders only when the line
 // changes, not on every timeupdate; those come about four times a second, so a timer lands each change
@@ -833,17 +833,17 @@ export function useLine(lyrics?: Lyrics | null, lead = 0) {
     let timer = 0;
     const update = () => {
       clearTimeout(timer);
-      const now = audio.currentTime + lead;
+      const now = playhead() + lead;
       const at = lineAt(lines, now);
       setSeen((s) => (s.lines === lines && s.at === at ? s : { lines, at }));
       const next = lines[at + 1];
-      if (next && !audio.paused) timer = setTimeout(update, (next.time - now) * 1000 + 5);
+      if (next && !stopped()) timer = setTimeout(update, (next.time - now) * 1000 + 5);
     };
     update();
     const off = subscribeAudio(update);
     return () => (off(), clearTimeout(timer));
   }, [lines, lead]);
-  return !lines ? -1 : seen.lines === lines ? seen.at : lineAt(lines, audio.currentTime + lead);
+  return !lines ? -1 : seen.lines === lines ? seen.at : lineAt(lines, playhead() + lead);
 }
 
 // How far through each of line i's words the song is, 0 to 1. A last word with no end of its own

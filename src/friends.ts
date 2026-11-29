@@ -1,7 +1,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
 import { canSignIn, rpc, table, token, useAccount } from "./account";
-import { realtime } from "./realtime";
+import { jamBackend } from "./jamBackend";
 import { audioSnapshot, notify, subscribeAudio, usePrivate, useSettings, useStore } from "./store";
 import type { Track } from "./yt";
 
@@ -175,7 +175,7 @@ async function watchRealtime(userId?: string) {
   void refreshFriends();
   schedulePresence(300);
   try {
-    const sb = await realtime();
+    const sb = (await jamBackend()).client;
     if (watchedUser !== userId) return;
     channel = sb
       .channel(`friends:${userId}`)

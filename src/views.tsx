@@ -627,7 +627,6 @@ function usePageHue(src?: string, colour?: string) {
 }
 
 function Record({ cover, glow, hue, name, title, who, about, meta, tracks, from, actions, tools, children }: { cover: ReactNode; glow?: string; hue?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
-  const guest = useAccount((s) => canSignIn && !inApp && !s.user);
   const head = useRef<HTMLDivElement>(null);
   const width = useSettings((s) => s.coverWidth);
   const hued = usePageHue(glow && art(glow, 120), hue);
@@ -678,8 +677,7 @@ function Record({ cover, glow, hue, name, title, who, about, meta, tracks, from,
         </aside>
         </div>
         <section className="rec-songs">
-          {/* Signed out on the web, the corner holds a Sign In pill rather than your picture, so they stop short of that instead (index.css .rec-tools.pill). */}
-          {tools && <div className={`rec-tools ${guest ? "pill" : ""}`}>{tools}</div>}
+          {tools && <div className="rec-tools">{tools}</div>}
           {children}
         </section>
       </div>

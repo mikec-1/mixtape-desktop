@@ -938,18 +938,21 @@ function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
           <button onClick={() => setSide(side === "queue" ? "none" : "queue")} aria-label="Up Next" aria-pressed={side === "queue"} title="Up Next" className={mode(side === "queue")}>
             <ListMusic size={18} />
           </button>
+          <JamPill />
           <span className="flex-1" />
         </>
       ) : (
-        !open && (
+        (!open || lyrics) && (
           <>
             <JamPill />
+            {!open && <>
             <button onClick={() => toggleSheet("lyrics")} aria-label="Lyrics" aria-pressed={lyrics} title="Lyrics" className={mode(lyrics)}>
               <MicVocal size={17} />
             </button>
             <button onClick={() => useSettings.setState({ queue: !queue, friends: false })} aria-label="Queue" aria-pressed={queue} title="Queue" className={mode(queue)}>
               <ListMusic size={18} />
             </button>
+            </>}
           </>
         )
       )}

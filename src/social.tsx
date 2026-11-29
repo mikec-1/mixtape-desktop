@@ -359,10 +359,11 @@ function JamPopover({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const el = panel.current!;
     const bar = document.querySelector<HTMLElement>("[data-player]");
-    const trigger = () => document.querySelector<HTMLButtonElement>("[data-jam-trigger]");
+    // The bar's, Now Playing's or the lyrics' Jam button: whichever is showing.
+    const trigger = () => [...document.querySelectorAll<HTMLButtonElement>("[data-jam-trigger]")].find(b => b.checkVisibility({ opacityProperty: true }));
     const place = () => {
       const button = trigger()?.getBoundingClientRect();
-      const top = bar?.getBoundingClientRect().top ?? innerHeight - 72;
+      const top = Math.min(button?.height ? button.top : Infinity, bar?.checkVisibility({ opacityProperty: true }) ? bar.getBoundingClientRect().top : Infinity, innerHeight - 72);
       const middle = button?.width ? button.left + button.width / 2 : innerWidth - 36;
       const left = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, middle - el.offsetWidth / 2));
       el.style.left = left + "px";
@@ -583,7 +584,7 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
           {code && role === "host" && <span className="text-[11px] text-muted">You’re the host</span>}
           <span className="flex-1" />
           {code && <button onClick={() => void leaveJam()} className="press px-1.5 py-1 text-xs font-semibold text-muted hover:text-tomato-ink">{role === "host" ? "End Jam" : "Leave"}</button>}
-          <button onClick={() => { closeDialog(); document.querySelector<HTMLButtonElement>("[data-jam-trigger]")?.focus(); }} aria-label="Close Jam" className="press grid size-7 place-items-center rounded-full text-muted hover:text-ink"><X size={16} /></button>
+          <button onClick={() => { closeDialog(); [...document.querySelectorAll<HTMLButtonElement>("[data-jam-trigger]")].find(b => b.checkVisibility({ opacityProperty: true }))?.focus(); }} aria-label="Close Jam" className="press grid size-7 place-items-center rounded-full text-muted hover:text-ink"><X size={16} /></button>
         </header>
         {code && now && <div className="relative px-4 pb-3">
           <div className="flex items-center gap-3">

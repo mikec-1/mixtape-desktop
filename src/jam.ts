@@ -2,7 +2,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
 import { canSignIn, jamLink, useAccount } from "./account";
 import { jamBackend, type JamBackend } from "./jamBackend";
-import { audioSnapshot, shapes, enqueue, playAlong, jump, moveInQueue, next, notify, pause, play, prev, removeFromQueue, setJamPlayback, songBytes, follower, subscribeAudio, toggle, toggleLike, useSettings, useStore } from "./store";
+import { audioSnapshot, shapes, enqueue, playAlong, showAlong, jump, moveInQueue, next, notify, pause, play, prev, removeFromQueue, setJamPlayback, songBytes, follower, subscribeAudio, toggle, toggleLike, useSettings, useStore } from "./store";
 import type { Track } from "./yt";
 
 // Jam: listen together (Mixtape §17).
@@ -43,7 +43,8 @@ const hostAt = (st: JamState) => st.position + (st.playing ? Math.max(0, Date.no
 function follow() {
   const { role, here, state } = useJam.getState();
   if (role !== "guest" || !state) return;
-  void playAlong(jamCurrent(state), hostAt(state), state.playing, here === false)?.then(() => { const { state: st, here } = useJam.getState(); if (st) playAlong(jamCurrent(st), hostAt(st), st.playing, here === false); }); // the load took a moment: catch up (undecided plays here, like the prompt's default)
+  if (here === false) return showAlong(jamCurrent(state), state.position, state.playing, state.duration, state.updatedAt, state.speed ?? 1); // undecided plays here, like the prompt's default
+  void playAlong(jamCurrent(state), hostAt(state), state.playing)?.then(() => { const st = useJam.getState().state; if (st && useJam.getState().here !== false) playAlong(jamCurrent(st), hostAt(st), st.playing); }); // the load took a moment: catch up
 }
 useJam.subscribe((s, was) => { if (s.state !== was.state || s.here !== was.here || s.role !== was.role) follow(); });
 export const jamHere = (here: boolean) => useJam.setState({ here });
@@ -140,7 +141,7 @@ function hostSnapshot(): JamState {
 }
 
 function cleanup() {
-  playAlong();
+  if (useJam.getState().here !== false) playAlong();
   setJamPlayback(undefined);
   clearInterval(meterTimer);
   guestMeter = undefined;

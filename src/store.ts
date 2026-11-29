@@ -69,6 +69,8 @@ export type Dialog =
   | { kind: "update" }
   | { kind: "passed" }
   | { kind: "delete" }
+  | { kind: "jam"; code?: string }
+  | { kind: "people" }
   | { kind: "join"; track?: Track }; // track: the song you tried to play, shown on the prompt
 // Feedback for a library change: what happened, to what, and a way back.
 // ms: how long it stays (a card with choices to make stays longer); actions: more than one button, drawn as
@@ -660,6 +662,7 @@ const subscribe = (cb: () => void) => (listeners.add(cb), () => void listeners.d
 export const useAudio = () => useSyncExternalStore(subscribe, () => snapshot);
 // For what needs the player's events without re-rendering on each (lyrics.ts useLine, the karaoke fill).
 export const subscribeAudio = subscribe;
+export const audioSnapshot = () => snapshot;
 
 export const shuffled = <T,>(list: T[]) => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
 
@@ -757,12 +760,18 @@ export function follower() {
 // read whole and played from memory instead. start resumes partway in; autoplay false only loads it.
 async function playFile(el: HTMLAudioElement, path: string, start = 0, autoplay = true, key?: string) {
   URL.revokeObjectURL(el.src);
-  el.src = convertFileSrc(path);
+  const url = /^https?:\/\//.test(path) ? path : convertFileSrc(path);
+  el.src = url;
   const loads = await new Promise<boolean>((ok) => {
     const done = (e: Event) => (el.removeEventListener("loadedmetadata", done), el.removeEventListener("error", done), ok(e.type === "loadedmetadata"));
     el.addEventListener("loadedmetadata", done), el.addEventListener("error", done);
   });
-  if (!loads) el.src = URL.createObjectURL(await (await fetch(convertFileSrc(path))).blob());
+  if (el.src !== url) return;
+  if (!loads) {
+    const blob = await (await fetch(url)).blob();
+    if (el.src !== url) return;
+    el.src = URL.createObjectURL(blob);
+  }
   if (whole() && !autoplay) { // one playing now starts as it is, and the EQ joins it (load, reopen)
     const at = el.src, w = await wav([fetch(at).then((r) => r.arrayBuffer())], eqNow(), path);
     if (el.src !== at) return URL.revokeObjectURL(w.url);
@@ -786,10 +795,36 @@ async function playFile(el: HTMLAudioElement, path: string, start = 0, autoplay 
   if (autoplay) await el.play();
 }
 
+// A Jam guest sends playback intents to the host. Its personal queue stays paused.
+type JamPlayback = "host" | { select: (track: Track) => void; skip: (direction: "next" | "prev") => void; toggle: () => void };
+let jamPlayback: JamPlayback | undefined;
+export function setJamPlayback(mode?: JamPlayback) {
+  jamPlayback = mode;
+  if (!mode || mode === "host") return;
+  latest++;
+  tuning++;
+  ready = undefined;
+  clearInterval(ramp);
+  clearInterval(dip);
+  pausing = false;
+  if (audio.src) resume.time = audio.currentTime;
+  for (const player of players) {
+    player.pause();
+    URL.revokeObjectURL(player.src);
+    player.removeAttribute("src");
+    player.load();
+  }
+  set({ loading: false, held: undefined });
+  emit();
+}
+const guestControls = () => typeof jamPlayback === "object" ? jamPlayback : undefined;
+
 // Start playing a list (an album, a playlist, search results) from one of its tracks. from: the library
 // key of what it's from, for the Library's Recents order, and whose own Shuffle setting it plays with.
 // A song you pick plays even if it's hidden.
 export function play(queue: Track[], index: number, from?: string, shuffle = from ? (get().shuffles[from] ?? false) : get().shuffle) {
+  const guest = guestControls();
+  if (guest && queue[index]) return guest.select(queue[index]);
   if (!queue[index] || needAccount(queue[index]) || notHere(queue[index])) return;
   if (from) touch(from);
   queue = queue.map((t) => (t.auto ? { ...t, auto: undefined } : t)); // a song Autoplay once added (kept so in History) is a plain song in a new queue
@@ -919,7 +954,7 @@ let ramp = 0; // the crossfade's timer
 let ready: { id: string; el: HTMLAudioElement } | undefined; // the next track, buffered in the idle player
 async function load(index: number, start = 0, fade = 0) {
   const track = get().queue[index];
-  if (!track || needAccount(track) || notHere(track)) return; // a queue left over from before you signed out resumes, skips and jumps here
+  if (guestControls() || !track || needAccount(track) || notHere(track)) return; // a queue left over from before you signed out resumes, skips and jumps here
   const me = ++latest;
   void original([track]);
   void checkNames(track.artists.map((a) => a.name));
@@ -981,6 +1016,12 @@ async function load(index: number, start = 0, fade = 0) {
     // here and asks, rather than counting the song as missing and moving on.
     if (navigator.onLine && !useYtMusic.getState().auth && useYtPrefs.getState().ask && /sign in/i.test(String(e instanceof Error ? e.message : e)))
       return notify({ warn: true, sticky: true, text: `“${track.title}” needs YouTube Music`, detail: "Connect your account to play it", action: { label: "Connect…", run: () => set({ toast: undefined, dialog: { kind: "youtube" } }) } });
+    if (jamPlayback === "host") {
+      const detail = e instanceof Error ? e.message : String(e);
+      set({ error: detail });
+      notify({ warn: true, text: `Couldn’t play “${track.title}” on the host`, detail, action: { label: "Try Again", run: () => { if (get().queue[get().index]?.id === track.id) void load(get().index); } } });
+      return;
+    }
     if (navigator.onLine) missing(track, true);
     if (after < get().queue.length && navigator.onLine) return pass([track, ...get().queue.slice(index + 1, after).filter(gone)]), void load(after);
     notify({ warn: true, text: navigator.onLine ? `Couldn’t find “${track.title}”` : "You’re offline", detail: after < get().queue.length ? `Skipped · ${by}` : by, action: { label: "Try Again", run: () => (set({ toast: undefined }), void load(index)) } });
@@ -1067,7 +1108,11 @@ export function fillUpNext() {
   if (queue[index] && get().more !== "finding" && nextIndex(index, false) === queue.length && repeat === "off" && useSettings.getState().autoplay) void extend(queue[index]);
 }
 
-export const jump = (index: number) => load(index);
+export function jump(index: number) {
+  const guest = guestControls(), track = get().queue[index];
+  if (guest && track) return guest.select(track);
+  return load(index);
+}
 function advance(fade = 0) {
   const { queue, index } = get(), i = nextIndex(index);
   pass(queue.slice(index + 1, i).filter(gone));
@@ -1075,14 +1120,17 @@ function advance(fade = 0) {
 }
 // With Crossfade on, skipping blends too, over at most 2 s. Mixtape §8.
 const blend = () => Math.min(2, useSettings.getState().crossfade);
-export const next = () => advance(blend());
+export const next = () => { const guest = guestControls(); return guest ? guest.skip("next") : advance(blend()); };
 export function prev() {
+  const guest = guestControls();
+  if (guest) return guest.skip("prev");
   const { queue, index } = get();
   let i = index - 1;
   while (i >= 0 && !playable(queue[i])) i--;
   return read().time > 3 || i < 0 ? seekTo(0) : load(i, 0, blend());
 }
 on("ended", () => {
+  if (guestControls()) return;
   const { sleep, repeat } = get();
   if (sleep === "track") return sleepIn();
   if (repeat === "one") seekTo(0), listened(0), audio.play();
@@ -1151,7 +1199,7 @@ function unpause() {
   if (audio.paused) fades.set(audio, 0), level(audio);
   (pausing = false), audio.play().catch(() => {}), glide(audio, 1);
 }
-export const toggle = () => (!audio.src && !get().loading ? load(get().index, resume.time) : audio.paused || pausing ? unpause() : pause());
+export const toggle = () => (guestControls() ? guestControls()!.toggle() : get().error && jamPlayback === "host" ? load(get().index) : !audio.src && !get().loading ? load(get().index, resume.time) : audio.paused || pausing ? unpause() : pause());
 let saved = 0;
 const save = () => {
   saved = audio.currentTime;
@@ -1319,6 +1367,8 @@ type Settings = {
   vinyl: boolean; // the player bar's Speed panel: faster sounds higher, like a record
   explicit: "play" | "clean" | "skip"; // Settings → Playback: skip passes explicit songs over like hidden ones (skipped)
   releaseAlerts: boolean; releasesSeen?: { at: number; ids?: string[] }; // Settings → Playback: new-release alerts (views.tsx watchReleases)
+  shareActivity: boolean; // Settings → Privacy: share what you're playing in Friend Activity (friends.ts)
+  friends: boolean; // Friend Activity right panel open
 };
 export type LyricsSource = "apple" | "lrclib" | "netease";
 const defaultCountry = () => {
@@ -1340,7 +1390,7 @@ export const useSettings = create<Settings>()(
       autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
-      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, speed: 1, vinyl: false, explicit: "play", releaseAlerts: false,
+      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, speed: 1, vinyl: false, explicit: "play", releaseAlerts: false, shareActivity: true, friends: false,
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
     // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off.

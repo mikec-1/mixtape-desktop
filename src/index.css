@@ -1588,3 +1588,107 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] .ns-cover .ns-num { color: #fff; z-index: 1; }
 @container (max-width: 80px) { .ns-cover .cover-name, .ns-cover .ns-num { display: none !important; } }
 .ns-glow { background: radial-gradient(70% 70% at 50% 38%, color-mix(in oklab, var(--c) 33%, transparent), transparent) #0b0b0c; color: var(--c); }
+
+/* A player-bar surface. Artwork diffuses inside the mast; the page stays interactive around it. */
+.jam-popover[data-panel] {
+  position: fixed;
+  z-index: 51;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100vw - 16px));
+  max-height: min(570px, 80vh);
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 18px;
+  outline: none;
+  color: var(--color-ink);
+  background: var(--color-paper);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 9%, transparent), 0 12px 36px -10px rgb(0 0 0 / .33);
+  animation: jam-rise .24s cubic-bezier(.22,.9,.28,1) both;
+}
+.jam-popover > .flex-1 { flex: 0 1 auto; max-height: 340px; overscroll-behavior: contain; }
+.jam-mast { position: relative; isolation: isolate; flex: none; overflow: hidden; background: radial-gradient(ellipse at 0 0, color-mix(in oklab, var(--color-accent) 19%, transparent), transparent 80%); }
+.jam-wash { position: absolute; z-index: -1; inset: -22%; width: 144%; height: 144%; max-width: none; object-fit: cover; filter: blur(28px) saturate(1.45); opacity: .28; pointer-events: none; mask-image: linear-gradient(#000 32%, transparent 97%); }
+.jam-wave { display: flex; align-items: center; gap: 3px; height: 16px; margin-top: 8px; color: var(--color-accent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 82%, transparent); }
+.jam-wave i { height: 100%; transform: scaleY(.12); flex: 1; border-radius: 8px; background: currentColor; opacity: .55; }
+@media (prefers-reduced-motion: no-preference) {
+  .jam-wave i { transition: transform 90ms ease-out; }
+}
+html.mac.glass .jam-popover[data-panel] { background: color-mix(in oklab, var(--color-paper) 87%, transparent); backdrop-filter: blur(22px) saturate(1.3); }
+html.mac.glass.liquid .jam-popover[data-panel] { background: color-mix(in oklab, var(--color-paper) 76%, transparent); backdrop-filter: blur(28px) saturate(1.65); box-shadow: inset 0 1px 1px rgb(255 255 255 / .45), inset 0 0 0 1px var(--glass-edge), 0 14px 35px -10px rgb(0 0 0 / .38); }
+@keyframes jam-rise { from { opacity: 0; transform: translateY(9px) scale(.965); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .jam-popover[data-panel], .jam-popover .animate-enter { animation: none; } }
+@media (prefers-reduced-transparency: reduce) { html.mac.glass .jam-popover[data-panel], html.mac.glass.liquid .jam-popover[data-panel] { background: var(--color-paper); backdrop-filter: none; } }
+@media (max-height: 440px) { .jam-popover[data-panel] { display: block; overflow-y: auto; } .jam-popover > .flex-1 { overflow: visible; max-height: none; } }
+@media (hover: none) { .jam-popover .group button { opacity: 1; } }
+.jam-pick { animation: jam-pick-in .2s ease-out both; }
+.jam-add-mark { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #0009; color: white; backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px #fff4; transition: transform .16s ease-out, background-color .16s, color .16s; }
+.jam-add-mark:is(:hover,:focus-visible):enabled { transform: scale(1.13); background: var(--color-accent); color: var(--color-paper); }
+.jam-add-mark:active:enabled { transform: scale(.94); }
+@keyframes jam-pick-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .jam-pick, .jam-add-mark { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #0009; color: white; backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px #fff4; animation: none; transition: none; } }
+
+.jam-wave-strip { position: relative; display: grid; align-items: center; min-height: 26px; margin-top: 4px; }
+.jam-wave-strip .jam-wave { margin: 0; }
+.jam-transport { position: absolute; inset: 0; width: fit-content; margin: auto; display: flex; align-items: center; border-radius: 16px; padding: 0 4px; background: var(--color-paper); opacity: 0; pointer-events: none; }
+.jam-transport button { display: grid; place-items: center; width: 28px; height: 24px; border-radius: 12px; }
+.jam-transport button:is(:hover,:focus-visible) { color: var(--color-accent); }
+.jam-mast:is(:hover,:focus-within) .jam-transport { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .jam-transport { opacity: 1; pointer-events: auto; } }
+@media (prefers-reduced-motion: no-preference) { .jam-transport { transition: opacity .15s ease; } }
+
+/* Friend Activity uses the rail surface and the same artwork tint as the player. */
+.friends-rail { min-width: 0; }
+.friends-search { box-shadow: inset 0 0 0 1px var(--ns-ring, transparent); }
+.friends-search:hover { background: color-mix(in oklab, var(--color-ink) 9%, transparent); }
+.friends-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--color-accent); }
+.friends-welcome { padding: 3px 3px 0; }
+.friends-find { position: relative; width: 100%; padding: 18px 12px 15px; border-radius: 14px; text-align: left; background: radial-gradient(ellipse at 12% 8%, color-mix(in oklab, var(--color-accent) 11%, transparent), transparent 72%); }
+.friends-pair { display: flex; align-items: center; margin-bottom: 15px; }
+.friends-pair img { box-shadow: 0 3px 10px #0002; }
+.friends-pair > span { display: grid; place-items: center; margin-left: -7px; width: 37px; height: 37px; border-radius: 50%; border: 2px solid var(--color-paper); color: var(--color-accent); background: color-mix(in oklab, var(--color-accent) 13%, var(--color-paper)); }
+.friends-find-link { display: inline-flex; align-items: center; gap: 3px; margin-top: 13px; color: var(--color-accent); font-size: 12px; font-weight: 700; }
+.friends-actions { border-top: 1px solid color-mix(in oklab, var(--color-ink) 9%, transparent); margin: 12px 3px 0; padding-top: 5px; }
+.friends-action { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; padding: 6px 8px; min-height: 30px; border-radius: 7px; }
+.friends-action > span { flex: 1; min-width: 0; }
+.friends-action strong, .friends-action small { display: block; }
+.friends-action strong { font-size: 12px; font-weight: 650; }
+.friends-action small, .friends-discord { margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--color-muted); }
+.friends-action > svg { color: var(--color-muted); flex: none; }
+.friends-action:is(:hover,:focus-visible) { background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
+.friends-action:is(:hover,:focus-visible) > svg:first-child { color: var(--color-accent); }
+.friends-action[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.friends-sharing { padding: 2px 4px 5px 28px; }
+.friends-sharing button { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:30px; padding:3px 6px; border-radius:6px; font-size:12px; text-align:left; }
+.friends-sharing small { color:var(--color-muted); font-size:11px; }
+.friends-sharing button:is(:hover,:focus-visible) { background:var(--ns-raise, color-mix(in oklab,var(--color-ink) 5%,transparent)); }
+@media (prefers-reduced-motion: no-preference) {
+  .friends-pair > span, .friends-find-link svg, .friends-action > svg:last-child { transition: transform .18s ease-out; }
+  .friends-find:is(:hover,:focus-visible) .friends-pair > span { transform: translateX(4px) rotate(5deg); }
+  .friends-find:is(:hover,:focus-visible) .friends-find-link svg { transform: translateX(3px); }
+}
+
+.profile-page { --profile-gutter: clamp(16px, 4cqw, 48px); padding-top: 64px; background: radial-gradient(ellipse 78% 290px at 8% 0%, color-mix(in oklab, var(--profile-tone) 16%, transparent), transparent); }
+.profile-mast, .profile-stats, .profile-collection { max-width: 1100px; margin-inline: auto; }
+.profile-mast { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: clamp(16px, 3cqw, 36px); padding: 16px var(--profile-gutter) 28px; }
+.profile-portrait { width: clamp(76px, 14cqw, 148px); aspect-ratio: 1; box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-ink) 10%, transparent), 0 12px 28px -16px color-mix(in oklab,var(--profile-tone) 65%,transparent); }
+.profile-identity h1 { font: 800 clamp(28px, 5.7cqw, 68px)/1 var(--font-display); font-stretch: inherit; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.profile-identity > p { margin-top: 7px; color: var(--color-muted); font-size: 14px; overflow-wrap: anywhere; }
+.profile-actions { display:flex; flex-wrap:wrap; align-items:center; gap: 4px 18px; margin-top: 12px; }
+.profile-actions button { display:inline-flex; align-items:center; gap:6px; min-height:28px; font-size:13px; font-weight:600; }
+.profile-actions button:is(:hover,:focus-visible), .profile-actions button[aria-pressed=true] { color:var(--color-accent); }
+.profile-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding-inline:var(--profile-gutter); }
+.profile-stats > div { position:relative; display:flex; flex-direction:column-reverse; gap:4px; align-items:flex-start; padding:13px clamp(8px,2cqw,24px); border-block:1px solid color-mix(in oklab,var(--color-ink) 13%,transparent); }
+.profile-stats > div:first-child { padding-left:0; }
+.profile-stats > div + div::before { content:""; position:absolute; top:18px; bottom:18px; left:0; width:1px; background:color-mix(in oklab,var(--color-ink) 12%,transparent); }
+.profile-stats dt { color:var(--color-muted); font-size:12px; line-height:1.25; }
+.profile-stats dd { font-size:clamp(20px,2.7cqw,30px); line-height:1; font-weight:700; font-variant-numeric:tabular-nums; }
+.profile-collection { padding:0 var(--profile-gutter) 32px; }
+.profile-empty { display:flex; align-items:center; gap:20px; padding:20px 0; }
+.profile-sleeve { display:grid; place-items:center; flex:none; width:62px; height:62px; border-radius:8px; color:var(--color-muted); background:linear-gradient(145deg,color-mix(in oklab,var(--profile-tone) 18%,var(--color-paper)),var(--color-paper)); border:1px solid color-mix(in oklab,var(--color-ink) 12%,transparent); box-shadow:3px -3px 0 var(--color-paper),4px -4px 0 color-mix(in oklab,var(--color-ink) 18%,transparent); }
+@container (max-width: 460px) {
+  .profile-mast { gap:14px; padding-bottom:18px; }
+  .profile-actions { gap:2px 12px; margin-top:6px; }
+  .profile-empty { gap:12px; }
+  .profile-sleeve { width:48px; height:48px; }
+}

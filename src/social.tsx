@@ -723,7 +723,7 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
                   <PersonAvatar profile={m} className="size-7" /><span className="truncate font-semibold">{m.name}</span>{m.user_id === jamSelf() && <span className="text-muted">You</span>}
                 </button>
                 {m.host ? <span className="text-[11px] font-bold text-accent">Host</span>
-                  : role === "host" && <button onClick={() => jamKick(m.user_id)} className="press rounded px-1 text-[11px] font-semibold text-muted hover:text-tomato-ink">Remove</button>}
+                  : role === "host" && <button onClick={() => void jamKick(m.user_id)} className="press rounded px-1 text-[11px] font-semibold text-muted hover:text-tomato-ink">Remove</button>}
               </div>)}
             </div>
           </section>}

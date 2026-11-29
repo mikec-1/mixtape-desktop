@@ -401,9 +401,12 @@ export async function joinJam(raw: string): Promise<string> {
       })
       .on("broadcast", { event: "kick" }, ({ payload }) => {
         if (ch !== channel || payload?.user_id !== backend.userId) return;
-        void backend.client.from("jam_members").delete().eq("code", code).eq("user_id", backend.userId);
-        cleanup();
-        notify({ text: "Removed from the Jam", detail: "The host removed you" });
+        // Only the host's kick_jam_member drops this row, so a kick from anyone else is ignored.
+        void backend.client.from("jam_members").select("user_id").eq("code", code).eq("user_id", backend.userId).maybeSingle().then(({ data, error }) => {
+          if (ch !== channel || error || data) return;
+          cleanup();
+          notify({ text: "Removed from the Jam", detail: "The host removed you" });
+        });
       })
       .on("broadcast", { event: "ended" }, ({ payload }) => {
         if (ch !== channel) return;
@@ -469,12 +472,15 @@ export async function leaveJam() {
   }
 }
 
-// Host: remove someone. ponytail: broadcasts carry no sender, so this trusts the guest to leave and doesn't stop a rejoin; a server-side ban list if it's abused.
 export const jamSelf = () => roomBackend?.userId;
-export function jamKick(userId: string) {
-  if (useJam.getState().role !== "host" || !ch) return;
+// Host: remove someone. The server checks it's the host and keeps them out for the rest of this Jam.
+export async function jamKick(userId: string) {
+  const { code, role } = useJam.getState();
+  if (role !== "host" || !ch || !code || !roomBackend) return;
+  const { error } = await roomBackend.client.rpc("kick_jam_member", { room: code, member: userId });
+  if (error) return notify({ text: "Couldn’t remove them", detail: error.message, warn: true });
   kicked.add(userId);
-  void ch.send({ type: "broadcast", event: "kick", payload: { user_id: userId } });
+  void ch?.send({ type: "broadcast", event: "kick", payload: { user_id: userId } });
 }
 
 // Shared queue actions (work for both host and guests).

@@ -69,7 +69,8 @@ export function FriendsPanel() {
   const linkedAccounts = () => { go("settings", true); useStore.setState({pane: "linked"}); };
   const [showSharing, setShowSharing] = useState(false);
   const { items, loading, invites, error } = useFriends();
-  const activeRoom = useJam(s => s.code);
+  const activeRoom = useJam(s => s.code), members = useJam(s => s.members);
+  const jammed = (f: Person) => !!activeRoom && members.some((m) => m.user_id === f.id || (!!f.handle && m.handle === f.handle)); // in your Jam: their song is the Jam's
   const priv = usePrivate((s) => s.on);
   const shareActivity = useSettings((s) => s.shareActivity);
   const width = useSettings((s) => s.queueWidth);
@@ -126,8 +127,8 @@ export function FriendsPanel() {
         className={`absolute inset-y-0 -left-2 z-10 w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 ${resizing ? "before:opacity-100" : "before:opacity-0"}`}
       />
 
-      <div className="flex items-center gap-1.5 px-5 pt-4">
-        <h2 className="flex-1 text-xl font-bold tracking-tight">Friends</h2>
+      <div className="flex items-center gap-1.5 px-5 pt-5">
+        <h2 className="flex-1 font-display text-[28px] leading-none font-extrabold tracking-tight">Friends</h2>
         <button onClick={() => useStore.setState({ dialog: { kind: "people" } })} aria-label="Find People" title="Find People" className="press grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink">
           <UserPlus size={17} />
         </button>
@@ -223,13 +224,14 @@ export function FriendsPanel() {
                     <div className="truncate text-[13px] font-semibold leading-tight">{f.name}</div>
                     {f.handle && <div className="truncate text-[11px] text-muted">@{f.handle}</div>}
                   </button>
-                  <span className={`shrink-0 text-[11px] font-semibold ${f.playing ? "text-accent" : "text-muted"}`}>
-                    {f.playing ? "Listening" : ago(f.updated_at)}
+                  <span className={`flex shrink-0 items-center gap-1 text-[11px] font-semibold ${f.playing || jammed(f) ? "text-accent" : "text-muted"}`}>
+                    {jammed(f) ? <><Radio size={12} />In your Jam</> : f.playing ? "Listening" : ago(f.updated_at)}
                   </span>
                 </div>
                 {f.track && (
                   <button
-                    onClick={() => play([f.track!], 0)}
+                    onClick={() => (jammed(f) ? useStore.setState({ dialog: { kind: "jam" } }) : play([f.track!], 0))}
+                    title={jammed(f) ? "Open the Jam" : undefined}
                     className="mt-2 flex w-full items-center gap-2.5 rounded-lg bg-ink/[0.04] p-1.5 text-left transition-colors hover:bg-ink/[0.08]"
                   >
                     <div className="size-9 shrink-0 overflow-hidden rounded-md bg-ink/[0.08]">

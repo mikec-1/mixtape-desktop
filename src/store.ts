@@ -1063,6 +1063,14 @@ async function load(index: number, start = 0, fade = 0) {
     // here and asks, rather than counting the song as missing and moving on.
     if (navigator.onLine && !useYtMusic.getState().auth && useYtPrefs.getState().ask && /sign in/i.test(String(e instanceof Error ? e.message : e)))
       return notify({ warn: true, sticky: true, text: `“${track.title}” needs YouTube Music`, detail: "Connect your account to play it", action: { label: "Connect…", run: () => set({ toast: undefined, dialog: { kind: "youtube" } }) } });
+    // No connection isn't a missing song: nothing is marked Unavailable or skipped, and it plays once you're back online.
+    // WebKit's onLine lags behind a dropped connection, so a request that never got out counts too.
+    if (!navigator.onLine || /error sending request|failed to fetch|load failed|network ?error|connection/i.test(String(e instanceof Error ? e.message : e))) {
+      set({ error: "" });
+      const again = () => get().queue[get().index]?.id === track.id && (set({ toast: undefined }), void load(get().index, start));
+      addEventListener("online", again, { once: true });
+      return notify({ warn: true, sticky: true, text: "You’re offline", detail: `“${track.title}” plays once you’re back online`, action: { label: "Try Again", run: again } });
+    }
     if (jamPlayback === "host") {
       const detail = e instanceof Error ? e.message : String(e);
       set({ error: detail });

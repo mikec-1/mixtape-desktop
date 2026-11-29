@@ -576,7 +576,8 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
   const handleStart = async () => {
     setBusy(true);
     setLocalError(undefined);
-    try { await startJam(); } catch (e) { setLocalError(e instanceof Error ? e.message : String(e)); }
+    // A new Jam's invite goes straight to the clipboard, ready to paste to friends.
+    try { const made = await startJam(), link = jamLink(made); if (await copy("link", link ?? made)) notify({ text: "Jam started", detail: link ? "Invite link copied" : `Room code ${made} copied` }); } catch (e) { setLocalError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
 

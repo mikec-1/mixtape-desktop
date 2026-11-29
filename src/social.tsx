@@ -1,12 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import qrcode from "qrcode-generator";
-import { ArrowDown, ArrowUp, AudioLines, Bell, Check, ChevronRight, ChevronDown, Copy, EyeOff, Heart, Music2, Pause, Play, Plus, Link2, SkipBack, SkipForward, Radio, RefreshCw, Search as SearchIcon, Trash2, UserCheck, UserPlus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, AudioLines, Bell, Check, ChevronRight, ChevronDown, Copy, EyeOff, Heart, Laptop, Music2, Pause, Play, Plus, Share2, SkipBack, SkipForward, Radio, RefreshCw, Search as SearchIcon, Speaker, Trash2, UserCheck, UserPlus, X } from "lucide-react";
 import { canSignIn, publicProfile, useAccount, type PublicProfile } from "./account";
 import { canHaveFiles } from "./local";
 import { avatarSrc } from "./avatar";
 import { ago, dismissJamInvite, sendJamInvite, followUser, markInboxSeen, refreshFriends, searchPeople, unfollowUser, useFollowers, useFriends, useInbox, type JamInvite, type Person } from "./friends";
-import { jamCurrent, jamAdd, jamHere, jamJump, jamLike, jamLink, jamMove, jamRemove, jamSkip, jamSpectrum, jamToggle, joinJam, leaveJam, parseJamCode, startJam, useJam } from "./jam";
+import { hostAt, jamCurrent, jamAdd, jamHere, jamJump, jamKick, jamLike, jamSelf, jamLink, jamMove, jamRemove, jamSkip, jamSpectrum, jamToggle, joinJam, leaveJam, parseJamCode, startJam, useJam, type JamState } from "./jam";
 import { sameSong } from "./import";
 import { calm, go, likedAs, LOGO, notify, open, play, skipped, useHistory, useLibrary, usePrivate, useSettings, useStore } from "./store";
 import { art, charts, home, lastHome, radio, type Track } from "./yt";
@@ -487,27 +487,32 @@ function JamRecommendations({ queue, now }: { queue: Track[]; now?: Track }) {
 }
 
 // Interpolate the six measured frequency bands across the strip, bass on the left and treble on the right.
-function JamWave({ track, playing }: { track: string; playing: boolean }) {
-  const strip = useRef<HTMLDivElement>(null), still = useSettings(calm);
+const mmss = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "–:––");
+// The song's progress on the host's clock: played bars lit, the rest faint, moving to the music.
+function JamWave({ track, state }: { track: string; state: JamState }) {
+  const strip = useRef<HTMLDivElement>(null), clock = useRef<HTMLSpanElement>(null), still = useSettings(calm), playing = state.playing, dur = state.duration || NaN;
   useEffect(() => {
     const bars = Array.from(strip.current!.children) as HTMLElement[];
     let frame = 0, last = -Infinity;
     const paint = (time: number) => {
       if (time - last >= 32) {
         const heard = playing && !calm() ? jamSpectrum(track) : [], levels = heard.length ? heard : LOGO; // still, it rests in the logo's shape
+        const pos = Math.min(hostAt(state), dur || Infinity), cut = pos / dur * bars.length; // no length: every bar lit
         bars.forEach((bar, i) => {
           const at = i * 5 / (bars.length - 1), band = Math.floor(at), mix = at - band;
           const level = levels[band] * (1 - mix) + levels[Math.min(5, band + 1)] * mix;
           bar.style.transform = `scaleY(${0.12 + level * .88})`;
+          bar.style.opacity = i >= cut ? ".28" : "1";
         });
+        clock.current!.textContent = mmss(pos);
         last = time;
       }
-      if (playing && !calm()) frame = requestAnimationFrame(paint);
+      if (playing) frame = requestAnimationFrame(paint);
     };
     paint(performance.now());
     return () => cancelAnimationFrame(frame);
-  }, [track, playing, still]);
-  return <div ref={strip} className="jam-wave" aria-hidden="true">{Array.from({length: 48}, (_, i) => <i key={i} />)}</div>;
+  }, [track, state, still]);
+  return <><span ref={clock} className="jam-time">0:00</span><div ref={strip} className="jam-wave" aria-hidden="true">{Array.from({length: 40}, (_, i) => <i key={i} />)}</div><span className="jam-time">{mmss(dur)}</span></>;
 }
 
 function JamFriendPicker({ code }: { code: string }) {
@@ -544,7 +549,8 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
   const [expandedRoom, setExpandedRoom] = useState<string>();
   useEffect(() => setExpandedRoom(undefined), [code]);
   const [friendPicker, setFriendPicker] = useState(false);
-  useEffect(() => setFriendPicker(false), [code]);
+  const [people, setPeople] = useState(false);
+  useEffect(() => (setFriendPicker(false), setPeople(false)), [code]);
   useEffect(() => {
     if (initialCode && me && !code && !connecting) {
       setJoinInput(initialCode);
@@ -607,19 +613,19 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
             </div>
             <button onClick={() => jamLike(now)} aria-label="Like song" aria-pressed={!!likedAs(now, liked)} className="press p-2 text-muted aria-pressed:text-accent"><Heart size={16} className={likedAs(now, liked) ? "fill-current" : ""} /></button>
           </div>
-          <div className="jam-wave-strip">
-          <JamWave track={now.id} playing={!!state?.playing} />
+          {state && <div className="jam-wave-strip">
           <div className="jam-transport" role="group" aria-label="Jam playback">
-            <button aria-label="Previous track" title="Previous" onClick={() => jamSkip("prev")}><SkipBack size={12} /></button>
-            <button aria-label={state?.playing ? "Pause" : "Play"} title={state?.playing ? "Pause" : "Play"} onClick={jamToggle}>{state?.playing ? <Pause size={12} /> : <Play size={12} />}</button>
-            <button aria-label="Next track" title="Next" onClick={() => jamSkip("next")}><SkipForward size={12} /></button>
-          </div></div>
+            <button aria-label="Previous track" title="Previous" onClick={() => jamSkip("prev")}><SkipBack size={14} className="fill-current" /></button>
+            <button aria-label={state.playing ? "Pause" : "Play"} title={state.playing ? "Pause" : "Play"} onClick={jamToggle}>{state.playing ? <Pause size={16} className="fill-current" /> : <Play size={16} className="fill-current" />}</button>
+            <button aria-label="Next track" title="Next" onClick={() => jamSkip("next")}><SkipForward size={14} className="fill-current" /></button>
+          </div>
+          <JamWave track={now.id} state={state} /></div>}
         </div>}
         {code && role === "guest" && <div className="relative flex items-center justify-between gap-2 border-t border-ink/[0.07] px-4 py-1.5">
           <span className={`text-[11px] ${here === undefined ? "font-semibold text-ink" : "text-muted"}`}>{here === undefined ? "Where should it play?" : "Playing on"}</span>
-          <div role="group" aria-label="Where the Jam plays" className="flex rounded-full bg-ink/[0.06] p-0.5 text-[11px] font-semibold">
-            {([[true, "This device"], [false, "Host’s device"]] as const).map(([on, name]) => <button key={name} aria-pressed={here === on} onClick={() => jamHere(on)}
-              className="press rounded-full px-2.5 py-1 text-muted hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-sm">{name}</button>)}
+          <div role="group" aria-label="Where the Jam plays" className="flex items-center gap-3 text-[12px] font-semibold">
+            {([[true, "This device", Laptop], [false, "Host’s device", Speaker]] as const).map(([on, name, Icon]) => <button key={name} aria-pressed={here === on} onClick={() => jamHere(on)}
+              className="press flex items-center gap-1.5 py-1 text-muted transition-colors hover:text-ink aria-pressed:text-accent"><Icon size={14} />{name}</button>)}
           </div>
         </div>}
         {/* Just joined: ask where it plays before anything else. Closing it keeps the default, this device. */}
@@ -641,14 +647,13 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
             <ChevronDown size={14} className="text-muted motion-safe:transition-transform group-aria-expanded:rotate-180" />
           </button>
               <div className="flex items-center gap-1.5">
-                <div className="flex max-w-16 items-center overflow-x-auto py-1 pl-1">
-                  {members.map(m => <button key={m.user_id} title={m.name + (m.host ? " · Host" : "")} aria-label={m.name + (m.host ? ", host" : "")}
-                    onClick={() => (closeDialog(), open({ name: "profile", id: m.handle ? `@${m.handle}` : m.user_id }))}
-                    className="press relative -ml-1 shrink-0 rounded-full ring-2 ring-paper focus-visible:z-10"><PersonAvatar profile={m} className="size-6" /></button>)}
-                </div>
-                <button onClick={() => setFriendPicker(!friendPicker)} title="Invite a Mixtape friend" aria-label="Invite a Mixtape friend" aria-expanded={friendPicker} className="press grid size-6 place-items-center rounded-full border border-accent/50 text-accent hover:bg-accent/10"><Plus size={15} /></button>
+                <button onClick={() => (setPeople(!people), setFriendPicker(false))} aria-expanded={people} aria-label={`${members.length} in the Jam`} title="People in the Jam" className="press flex items-center py-1 pl-1">
+                  {members.slice(0, 3).map(m => <span key={m.user_id} className="relative -ml-1 shrink-0 rounded-full ring-2 ring-paper"><PersonAvatar profile={m} className="size-6" /></span>)}
+                  {members.length > 3 && <span className="ml-1 text-[11px] font-semibold text-muted">+{members.length - 3}</span>}
+                </button>
+                <button onClick={() => (setFriendPicker(!friendPicker), setPeople(false))} title="Invite a Mixtape friend" aria-label="Invite a Mixtape friend" aria-expanded={friendPicker} className="press grid size-6 place-items-center rounded-full border border-accent/50 text-accent hover:bg-accent/10"><Plus size={15} /></button>
                 <button onClick={() => void shareInvite()} title="Copy invite link" aria-label="Copy invite link" className="press grid size-6 place-items-center rounded-full text-muted hover:text-accent">
-                  {copied === "link" ? <Check size={14} /> : <Link2 size={14} />}
+                  {copied === "link" ? <Check size={14} /> : <Share2 size={14} />}
                   <span className="sr-only" aria-live="polite">{copied === "link" ? "Invite link copied" : "Copy invite link"}</span>
                 </button>
               </div>
@@ -710,6 +715,18 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
           </section>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {friendPicker && <JamFriendPicker key={code} code={code} />}
+          {people && <section aria-label="People in the Jam" className="border-b border-ink/10 px-3 py-2">
+            <h3 className="text-xs font-bold text-muted">In the Jam · {members.length}</h3>
+            <div className="mt-1 max-h-40 overflow-y-auto">
+              {members.map(m => <div key={m.user_id} className="flex items-center gap-2 rounded-lg px-1 py-1 text-[13px] hover:bg-ink/5">
+                <button onClick={() => (closeDialog(), open({ name: "profile", id: m.handle ? `@${m.handle}` : m.user_id }))} className="press flex min-w-0 flex-1 items-center gap-2 text-left">
+                  <PersonAvatar profile={m} className="size-7" /><span className="truncate font-semibold">{m.name}</span>{m.user_id === jamSelf() && <span className="text-muted">You</span>}
+                </button>
+                {m.host ? <span className="text-[11px] font-bold text-accent">Host</span>
+                  : role === "host" && <button onClick={() => jamKick(m.user_id)} className="press rounded px-1 text-[11px] font-semibold text-muted hover:text-tomato-ink">Remove</button>}
+              </div>)}
+            </div>
+          </section>}
           <JamRecommendations key={code} now={now} queue={state?.queue ?? []} />
           {/* Shared Queue */}
           <div className="px-2 pt-1 pb-2">

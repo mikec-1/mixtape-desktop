@@ -39,7 +39,7 @@ type JamStore = {
 export const useJam = create<JamStore>()(() => ({ members: [] }));
 
 // A guest playing along follows the host's song and place. ponytail: positions use the host's clock, so devices' clocks a few seconds apart drift that much.
-const hostAt = (st: JamState) => st.position + (st.playing ? Math.max(0, Date.now() - st.updatedAt) / 1000 * (st.speed ?? 1) : 0);
+export const hostAt = (st: JamState) => st.position + (st.playing ? Math.max(0, Date.now() - st.updatedAt) / 1000 * (st.speed ?? 1) : 0);
 function follow() {
   const { role, here, state } = useJam.getState();
   if (role !== "guest" || !state) return;
@@ -98,6 +98,7 @@ let watchdogTimer = 0;
 let broadcastTimer = 0;
 let dbSyncTimer = 0;
 let lastHostBeat = 0;
+const kicked = new Set<string>(); // removed by the host, so their leaving doesn't pause the Jam
 let unsubStore: (() => void) | undefined;
 let unsubAudio: (() => void) | undefined;
 let ending = false;
@@ -277,7 +278,7 @@ export async function startJam(): Promise<string> {
         syncPresenceMembers(hostId);
         if (ending) return;
         for (const p of leftPresences as unknown as JamMember[]) {
-          if (p?.user_id && p.user_id !== hostId) {
+          if (p?.user_id && p.user_id !== hostId && !kicked.delete(p.user_id)) {
             // Mixtape §17: any device leaving pauses and says why.
             if (!audioSnapshot().paused) pause();
             const msg = `${p.name} left the Jam — playback paused`;
@@ -398,6 +399,12 @@ export async function joinJam(raw: string): Promise<string> {
         const n = payload as { title: string; detail?: string };
         notify({ text: n.title, detail: n.detail });
       })
+      .on("broadcast", { event: "kick" }, ({ payload }) => {
+        if (ch !== channel || payload?.user_id !== backend.userId) return;
+        void backend.client.from("jam_members").delete().eq("code", code).eq("user_id", backend.userId);
+        cleanup();
+        notify({ text: "Removed from the Jam", detail: "The host removed you" });
+      })
       .on("broadcast", { event: "ended" }, ({ payload }) => {
         if (ch !== channel) return;
         const reason = (payload as { reason?: string })?.reason || "The host ended the Jam";
@@ -460,6 +467,14 @@ export async function leaveJam() {
     cleanup();
     ending = false;
   }
+}
+
+// Host: remove someone. ponytail: broadcasts carry no sender, so this trusts the guest to leave and doesn't stop a rejoin; a server-side ban list if it's abused.
+export const jamSelf = () => roomBackend?.userId;
+export function jamKick(userId: string) {
+  if (useJam.getState().role !== "host" || !ch) return;
+  kicked.add(userId);
+  void ch.send({ type: "broadcast", event: "kick", payload: { user_id: userId } });
 }
 
 // Shared queue actions (work for both host and guests).

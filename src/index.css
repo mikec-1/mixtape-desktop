@@ -1620,14 +1620,13 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 @keyframes jam-pick-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 :root[data-motion="reduce"] :is(.jam-pick, .jam-add-mark) { animation: none; transition: none; }
 
-.jam-wave-strip { position: relative; display: grid; align-items: center; min-height: 26px; margin-top: 4px; }
-.jam-wave-strip .jam-wave { margin: 0; }
-.jam-transport { position: absolute; inset: 0; width: fit-content; margin: auto; display: flex; align-items: center; border-radius: 16px; padding: 0 4px; background: var(--color-paper); opacity: 0; pointer-events: none; }
-.jam-transport button { display: grid; place-items: center; width: 28px; height: 24px; border-radius: 12px; }
+.jam-wave-strip { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.jam-wave-strip .jam-wave { flex: 1; margin: 0; mask-image: none; }
+.jam-time { min-width: 30px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--color-muted); }
+.jam-time:last-child { text-align: right; }
+.jam-transport { display: flex; align-items: center; margin-left: -6px; }
+.jam-transport button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 14px; }
 .jam-transport button:is(:hover,:focus-visible) { color: var(--color-accent); }
-.jam-mast:is(:hover,:focus-within) .jam-transport { opacity: 1; pointer-events: auto; }
-@media (hover: none) { .jam-transport { opacity: 1; pointer-events: auto; } }
-@media (prefers-reduced-motion: no-preference) { .jam-transport { transition: opacity .15s ease; } }
 
 /* Friend Activity uses the rail surface and the same artwork tint as the player. */
 .friends-rail { min-width: 0; }

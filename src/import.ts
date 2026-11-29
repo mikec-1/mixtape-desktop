@@ -134,7 +134,7 @@ const BOOTLEG = ["ai cover", "ai verse", "leak", "unreleased", "snippet", "bootl
 function score(row: CsvTrack, c: Track, rank: number) {
   const title = c.title.toLowerCase(), wanted = row.title.toLowerCase();
   const off = row.secs && Math.abs((parseSecs(c.duration) ?? row.secs) - row.secs);
-  let s = rank * 2 + (off ? off + (off > 20 ? 60 : 0) : 0);
+  let s = rank * 2 + (off ? off + (off > 20 ? 160 : 0) : 0);
   if (c.artists.some((a) => a.name.endsWith("- Topic"))) s -= 120;
   // Someone else's upload ("Drake Media", "FUEGO 95.9") goes after the artist's own, even their music video.
   if (!own(row, c)) s += 150;
@@ -159,8 +159,8 @@ const edit = (row: CsvTrack, c: Track) => {
   return !!theirs.match(EDIT)?.some((w) => !mine.includes(w) && !(fast && w.match(SPEED))) || !!fast?.some((w) => !theirs.includes(w));
 };
 
-const best = (row: CsvTrack, cs: Track[]) =>
-  cs.map((c, i) => [c, score(row, c, i)] as const).filter(([c]) => matches(row, c) && !edit(row, c)).sort((a, b) => a[1] - b[1])[0]?.[0];
+const best = (row: CsvTrack, cs: Track[], exclude?: string) =>
+  cs.map((c, i) => [c, score(row, c, i)] as const).filter(([c]) => (!exclude || c.id !== exclude) && matches(row, c) && !edit(row, c)).sort((a, b) => a[1] - b[1])[0]?.[0];
 
 // Keeps the spreadsheet's names; uses YouTube's artists only when they're the same people, so the artist links work.
 function toTrack(row: CsvTrack, c: Track): Track {
@@ -186,7 +186,7 @@ async function retry<T>(run: () => Promise<T>, waits = [2000, 6000, 15000]): Pro
 
 // A song's copy on YouTube (deezer.ts youtubeId), cheapest search first: ISRC, songs, music videos, the
 // second credited artist, then all of YouTube.
-export async function findSong(row: CsvTrack) {
+export async function findSong(row: CsvTrack, exclude?: string) {
   const cache = new Map<string, Promise<Track[]>>();
   const artists = rowArtists(row.artist);
   const q = (a = artists[0] ?? row.artist) => `${bareTitle(row.title)} ${a}`;
@@ -201,11 +201,13 @@ export async function findSong(row: CsvTrack) {
   let guess: [Track, number] | undefined;
   for (const step of steps) {
     if (!step[1]) continue;
-    const cs = await get(step), hit = best(row, cs);
+    const cs = await get(step), hit = best(row, cs, exclude);
     if (!hit) continue;
-    // The artist's own copy: done. Anyone else's (a 113-view "DRAKE ONE DANCE" when YouTube Music hasn't the song)
-    // is kept while the other searches look for theirs or a better one; a long title alone comes last.
-    if (own(row, hit)) return toTrack(row, hit);
+    // The artist's own copy: done, unless its length is far off (a music video with an intro). Anyone else's
+    // (a 113-view "DRAKE ONE DANCE" when YouTube Music hasn't the song) is kept while the other searches look
+    // for theirs or a better one; a long title alone comes last.
+    const near = !row.secs || Math.abs((parseSecs(hit.duration) ?? row.secs) - row.secs) <= 10;
+    if (own(row, hit) && near) return toTrack(row, hit);
     const s = score(row, hit, cs.indexOf(hit)) + (byArtist(row, hit) ? 0 : 1000);
     if (!guess || s < guess[1]) guess = [hit, s];
   }

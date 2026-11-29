@@ -223,7 +223,7 @@ export async function tryAnother(t: Track) {
 export async function releasedCut(t: Track, heard: number) {
   const listed = parseSecs(t.duration);
   if (!listed || found[t.id] || Math.abs(heard - listed) <= 10) return;
-  const hit = await findSong(rowOf(t)).catch(() => undefined);
+  const hit = await findSong(rowOf(t), t.id).catch(() => undefined);
   if (!hit || hit.id === t.id || Math.abs((parseSecs(hit.duration) ?? heard) - listed) > 5) return;
   keep(t.id, hit.id);
   return hit.id;

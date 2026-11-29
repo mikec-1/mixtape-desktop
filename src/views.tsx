@@ -7821,7 +7821,7 @@ function QueueSongs({ room }: { room?: boolean }) {
   // Only songs this queue really played (a queue from before heard was kept shows them all), the last 100.
   const heard = useStore((s) => (jam ? undefined : s.heard));
   const played = queue.slice(0, index).flatMap((t, i) => (!heard || heard.includes(t.id) ? [[t, i] as const] : [])).slice(-100);
-  const source = useStore((s) => (jam ? undefined : s.source)), fromName = jam ? "the Jam" : sourceName(source, queue, useLibrary());
+  const source = useStore((s) => (jam ? undefined : s.source)), lib = useLibrary(), fromName = jam ? "the Jam" : sourceName(source, queue, lib);
   const isRadio = useStore((s) => !jam && s.radio), title = isRadio ? `${fromName ?? queue[0]?.title} Radio` : fromName; // as Spotify says "Next from: … Radio"
   // Songs from a CSV come without covers; the next few are looked up like a list's on screen.
   useEffect(() => coversFor(queue.slice(index, index + 30), true), [queue, index]);

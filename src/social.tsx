@@ -589,11 +589,13 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
   return (
     <JamPopover>
       <div className="jam-mast">
-        <header className="relative flex shrink-0 items-center gap-2 px-4 pt-4 pb-3">
-          <h2 className="font-bold tracking-tight">Jam</h2>
-          {code && role === "host" && <span className="text-sm text-muted">You’re the host</span>}
+        <header className="relative flex h-11 shrink-0 items-center gap-2 px-3.5">
+          <Radio size={16} className="text-accent" />
+          <h2 className="text-[15px] font-bold tracking-tight">Jam</h2>
+          {code && role === "host" && <span className="text-[11px] text-muted">You’re the host</span>}
           <span className="flex-1" />
           {code && <button onClick={() => void leaveJam()} className="press px-1.5 py-1 text-xs font-semibold text-muted hover:text-tomato-ink">{role === "host" ? "End Jam" : "Leave"}</button>}
+          <button onClick={() => { closeDialog(); document.querySelector<HTMLButtonElement>("[data-jam-trigger]")?.focus(); }} aria-label="Close Jam" className="press grid size-7 place-items-center rounded-full text-muted hover:text-ink"><X size={16} /></button>
         </header>
         {code && now && <div className="relative px-4 pb-3">
           <div className="flex items-center gap-3">

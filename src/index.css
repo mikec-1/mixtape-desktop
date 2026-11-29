@@ -1606,7 +1606,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 }
 .jam-popover { background: var(--color-paper); box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-ink) 10%, transparent), 0 25px 50px -12px rgb(0 0 0 / .3); }
 .jam-popover > .flex-1 { flex: 0 1 auto; max-height: 340px; overscroll-behavior: contain; }
-.jam-mast { position: relative; flex: none; }
+.jam-mast { position: relative; isolation: isolate; flex: none; overflow: hidden; background: radial-gradient(ellipse at 0 0, color-mix(in oklab, var(--color-accent) 19%, transparent), transparent 80%); }
 .jam-wave { display: flex; align-items: center; gap: 3px; height: 16px; margin-top: 8px; color: var(--color-accent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 82%, transparent); }
 .jam-wave i { height: 100%; transform: scaleY(.12); flex: 1; border-radius: 8px; background: currentColor; opacity: .55; }
 :root:not([data-motion="reduce"]) .jam-wave i { transition: transform 90ms ease-out; }

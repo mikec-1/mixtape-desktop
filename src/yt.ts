@@ -33,9 +33,9 @@ const fetchAs = (origin: string): typeof globalThis.fetch => (input, init) => {
 const ytFetch = fetchAs("");
 
 // Made on first use, so the mini and menu bar players, which only borrow helpers from here and can't fetch,
-// never try to reach YouTube.
+// never try to reach YouTube. A failed start is forgotten, so one dropped request doesn't stop playback until a restart.
 let made: ReturnType<typeof Innertube.create> | undefined;
-const yt = { then: (ok, no) => (made ??= Innertube.create({ fetch: ytFetch, retrieve_player: true })).then(ok, no) } as PromiseLike<Innertube>;
+const yt = { then: (ok, no) => (made ??= Innertube.create({ fetch: ytFetch, retrieve_player: true }).catch((e) => { made = undefined; throw e; })).then(ok, no) } as PromiseLike<Innertube>;
 
 export type Artist = { id?: string; name: string };
 
@@ -1143,7 +1143,7 @@ const tileTrack = (t: any): Track => {
   return { id: t.contentId, title: visible(title) ? title : untitled(t.contentId), artists: credits(by).map((name) => ({ name })), thumb: t.header?.tileHeaderRenderer?.thumbnail?.thumbnails?.at(-1)?.url, duration: said(dig(t, "thumbnailOverlayTimeStatusRenderer")[0]?.text) || undefined };
 };
 // No player: it only reads your library, and YouTube answers the player page 400 from music.youtube.com.
-const me = () => (mine ??= Innertube.create({ fetch: fetchAs("https://www.youtube.com"), cookie: useYtMusic.getState().cookie, retrieve_player: false }));
+const me = () => (mine ??= Innertube.create({ fetch: fetchAs("https://www.youtube.com"), cookie: useYtMusic.getState().cookie, retrieve_player: false }).catch((e) => { mine = undefined; throw e; }));
 const myPage = async (browseId: string) => { const it = await me(); return new YTMusic.Library(await it.actions.execute("/browse", { browseId, client: "YTMUSIC" }), it.actions); };
 export async function myCollection(id: string): Promise<Collection> {
   if (!useYtMusic.getState().auth) return collection(id, me());

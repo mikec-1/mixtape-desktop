@@ -530,7 +530,7 @@ function JamFriendPicker({ code }: { code: string }) {
     <h3 className="text-xs font-bold text-muted">Invite a friend</h3>
     <div className="mt-1 max-h-32 overflow-y-auto">
       {items.map(friend => <button key={friend.id} disabled={pending.includes(friend.id) || sent.includes(friend.id)} onClick={() => void send(friend)} className="press flex w-full items-center gap-2 rounded-lg px-1 py-1 text-xs hover:bg-ink/5">
-        <PersonAvatar profile={friend} className="size-6" /><span className="flex-1 truncate text-left">{friend.name}</span><span className="text-accent">{sent.includes(friend.id) ? "Invited" : pending.includes(friend.id) ? "Sending…" : "Invite"}</span>
+        <PersonAvatar profile={friend} className="size-6" /><span className="flex-1 truncate text-left">{friend.name}{friend.handle && <span className="text-muted"> (@{friend.handle})</span>}</span><span className="text-accent">{sent.includes(friend.id) ? "Invited" : pending.includes(friend.id) ? "Sending…" : "Invite"}</span>
       </button>)}
       {!items.length && <p className="py-2 text-xs text-muted">{loading ? "Loading friends…" : error ? "Couldn’t load friends. Copy the invite link instead." : "Follow someone in Friends to invite them here."}</p>}
     </div>

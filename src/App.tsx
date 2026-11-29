@@ -831,7 +831,7 @@ function PlayerBar() {
       {/* Both sides grow as far as the title needs (the tools side through an unseen copy of it), so the seek bar shrinks evenly and stays centred under Play, never below 22rem. */}
       <div className="grid grid-cols-[minmax(max(14rem,29%),max-content)_minmax(min(22rem,34%),1fr)_minmax(max(14rem,29%),max-content)] items-center gap-4 py-2.5 pr-3 pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
         <div onContextMenu={(e) => !room && track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
-          <button onClick={() => room ? useStore.setState({dialog: {kind: "jam"}}) : toggleSheet("playing")} aria-label={room ? "Jam now playing" : "Now Playing"} className={`press size-12 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
+          <button onClick={() => toggleSheet("playing")} aria-label="Now Playing" className={`press size-12 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
             {track && <img src={art(track.thumb, 120)} alt="" className="size-full object-cover" />}
           </button>
           <div className="min-w-0 flex-1">

@@ -639,26 +639,28 @@ async function stream(id: string, quality: Quality) {
 }
 
 // Fire all 1 MB range requests in parallel; playback starts as soon as the first one lands.
-export async function fetchAudio(id: string, quality: Quality = "high") {
-  if (!inApp) return webAudio(id);
-  const s = await stream(id, quality).then((x) => (tally(true), x), (e) => (tally(false), Promise.reject(e)));
-  if ("chunks" in s) return s;
-  const { url, mime, size, duration, loudness } = s;
+// A long song is dozens of requests at once and googlevideo drops the odd one, so each gets R.tries retries.
+const rangeChunks = (get: (range: string) => Promise<Response>, from: number, size: number) => {
   const chunks: Promise<ArrayBuffer>[] = [];
   // googlevideo 403s ranges much bigger than ~1 MB.
-  for (let start = 0, CHUNK = R.chunk; start < size; start += CHUNK) {
+  for (let start = from, CHUNK = R.chunk; start < size; start += CHUNK) {
     const range = `bytes=${start}-${Math.min(start + CHUNK, size) - 1}`;
-    // A long song is dozens of requests at once and googlevideo drops the odd one, so each gets three tries
-    // before the song counts as unavailable (it was playing its start and then stopping).
-    const get = (n: number): Promise<ArrayBuffer> => ytFetch(url, { headers: { range } }).then((r) => {
+    const grab = (n: number): Promise<ArrayBuffer> => get(range).then((r) => {
       if (!r.ok) throw new Error(`Stream request failed: ${r.status}`);
       return r.arrayBuffer();
-    }).catch((e) => (n ? new Promise((ok) => setTimeout(ok, R.wait)).then(() => get(n - 1)) : Promise.reject(e)));
-    const chunk = get(R.tries);
+    }).catch((e) => (n ? new Promise((ok) => setTimeout(ok, R.wait)).then(() => grab(n - 1)) : Promise.reject(e)));
+    const chunk = grab(R.tries);
     chunk.catch(() => {}); // surfaced when awaited in playAudio; silences abandoned tracks
     chunks.push(chunk);
   }
-  return { chunks, mime, duration, loudness };
+  return chunks;
+};
+export async function fetchAudio(id: string, quality: Quality = "high") {
+  if (!inApp) return webAudio(id, quality);
+  const s = await stream(id, quality).then((x) => (tally(true), x), (e) => (tally(false), Promise.reject(e)));
+  if ("chunks" in s) return s;
+  const { url, mime, size, duration, loudness } = s;
+  return { chunks: rangeChunks((range) => ytFetch(url, { headers: { range } }), 0, size), mime, duration, loudness };
 }
 
 // "slowed", "sped up", "remix" and the like, as in a title (local.ts uses it to find the song an edit is of).
@@ -810,14 +812,42 @@ export async function hear(audio: HTMLAudioElement, data: ArrayBuffer | AudioBuf
 
 // YouTube serves fragmented (DASH) MP4, which WebKit can't play from a plain src, so feed it via MSE.
 // start resumes partway in (after a relaunch). autoplay false only buffers it (the next track, for gapless).
-// The browser build: a signed link to the song through the resolver (supabase/functions/web), which
-// <audio> streams itself; playAudio fetches it again for the beat.
-async function webAudio(id: string) {
-  const { token } = await import("./account");
-  const r = await globalThis.fetch(`${web}?play=${id}`, { headers: webHeaders(await token()) });
-  if (!r.ok) throw new Error(r.status === 401 ? "Sign in to play songs on the web" : `Couldn’t play this song (${r.status})`);
-  const { url, duration } = await r.json();
-  return { chunks: [] as Promise<ArrayBuffer>[], mime: "audio/mp4", duration: duration as number, loudness: 0, url: url as string };
+// The browser build: a signed session pass lets the browser fetch ranged chunks straight from the resolver
+// and feed MSE like desktop (or fall back to <audio src> where MSE isn't available).
+type WebPass = { base: string; uid: string; exp: number; sig: string };
+let pass: Promise<WebPass> | undefined, passExp = 0;
+function getWebPass(fresh = false): Promise<WebPass> {
+  if (!fresh && pass && Date.now() < (passExp - 300) * 1000) return pass;
+  pass = (async () => {
+    const { token } = await import("./account");
+    const r = await globalThis.fetch(`${web}?pass=1`, { headers: webHeaders(await token()) });
+    if (!r.ok) throw new Error(r.status === 401 ? "Sign in to play songs on the web" : `Couldn’t play this song (${r.status})`);
+    const d: WebPass = await r.json();
+    passExp = d.exp;
+    return d;
+  })().catch((e) => { pass = undefined; passExp = 0; throw e; });
+  return pass;
+}
+export const warmWebPass = () => { if (!inApp) void getWebPass().catch(() => {}); };
+export const clearWebPass = () => { pass = undefined; passExp = 0; };
+async function webAudio(id: string, quality: Quality) {
+  const canMse = typeof MediaSource !== "undefined";
+  const fmt = !canMse ? "mp4" : quality === "low" ? "low" : MediaSource.isTypeSupported('audio/webm; codecs="opus"') ? "any" : "mp4";
+  const urlOf = (p: WebPass) => `${p.base}/web/${id}?${new URLSearchParams({ fmt, uid: p.uid, exp: String(p.exp), sig: p.sig })}`;
+  let url = urlOf(await getWebPass());
+  if (!canMse) return { chunks: [] as Promise<ArrayBuffer>[], mime: "audio/mp4", duration: 0, loudness: 0, url };
+  const FIRST = 1 << 18;
+  let r0 = await globalThis.fetch(url, { headers: { range: `bytes=0-${FIRST - 1}` } });
+  if (r0.status === 403) (url = urlOf(await getWebPass(true))), (r0 = await globalThis.fetch(url, { headers: { range: `bytes=0-${FIRST - 1}` } }));
+  if (!r0.ok) throw new Error(r0.status === 401 || r0.status === 403 ? "Sign in to play songs on the web" : `Couldn’t play this song (${r0.status})`);
+  const cr = r0.headers.get("content-range"), size = Number(cr?.split("/")[1] || r0.headers.get("x-audio-size") || r0.headers.get("content-length") || 0);
+  const mime = r0.headers.get("content-type") || (fmt === "any" ? 'audio/webm; codecs="opus"' : 'audio/mp4; codecs="mp4a.40.2"');
+  const duration = Number(r0.headers.get("x-duration") || 0), loudness = Number(r0.headers.get("x-loudness") || 0);
+  if (!MediaSource.isTypeSupported(mime)) { void r0.body?.cancel(); return { chunks: [] as Promise<ArrayBuffer>[], mime, duration, loudness, url }; }
+  const first = r0.arrayBuffer();
+  first.catch(() => {});
+  const chunks = [first, ...(r0.status === 206 && size > FIRST ? rangeChunks((range) => globalThis.fetch(url, { headers: { range } }), FIRST, size) : [])];
+  return { chunks, mime, duration, loudness };
 }
 
 // A stream decoded whole as 16-bit WAV, for the equalizer (store.ts whole): WebKit plays it like a file,

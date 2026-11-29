@@ -21,17 +21,22 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const q = new URL(req.url).searchParams;
 
+  const pass = q.get("pass");
+  if (pass) {
+    const user = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, { headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: req.headers.get("authorization") ?? "" } });
+    if (!user.ok) return new Response("sign in to play", { status: 401, headers: cors });
+    const { id: uid } = await user.json(), exp = String(Math.floor(Date.now() / 1000) + 2 * 3600);
+    return Response.json({ base: resolver().base, uid, exp: Number(exp), sig: await sign(`pass.${uid}`, exp) }, { headers: cors });
+  }
+
   const vid = q.get("play");
   if (vid) {
     if (!/^[\w-]{11}$/.test(vid)) return new Response("bad id", { status: 400, headers: cors });
     const user = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, { headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: req.headers.get("authorization") ?? "" } });
     if (!user.ok) return new Response("sign in to play", { status: 401, headers: cors });
-    const { base, auth } = resolver();
-    const resolved = await fetch(`${base}/resolve?${new URLSearchParams({ q: vid, vid, dur: "0", explicit: "0", live: "1" })}`, { headers: auth, signal: AbortSignal.timeout(20000) });
-    if (!resolved.ok) return new Response("not found", { status: resolved.status, headers: cors });
-    const { videoID, duration } = await resolved.json(), exp = String(Math.floor(Date.now() / 1000) + 6 * 3600);
-    const url = `${Deno.env.get("SUPABASE_URL")}/functions/v1/web?${new URLSearchParams({ stream: videoID, exp, sig: await sign(videoID, exp) })}`;
-    return Response.json({ url, duration: duration ?? 0 }, { headers: cors });
+    const { base } = resolver(), exp = String(Math.floor(Date.now() / 1000) + 6 * 3600);
+    const url = `${base}/web/${vid}?${new URLSearchParams({ fmt: "mp4", exp, sig: await sign(vid, exp) })}`;
+    return Response.json({ url, duration: 0 }, { headers: cors });
   }
 
   const stream = q.get("stream"), exp = q.get("exp") ?? "";

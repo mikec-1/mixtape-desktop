@@ -246,6 +246,7 @@ function signedIn(user: User) {
   if (!profile?.handle && named === undefined) void table<{ handle: string }[]>(`handles?select=handle&user_id=eq.${user.id}`).then(([m]) => !!m, () => true).then((named) => useAccount.getState().user?.id === user.id && useAccount.setState({ named }));
   void token().then((t) => rpc<boolean>("am_owner", {}, t)).then((owner) => useAccount.setState({ owner }), () => {});
   if (watching && was?.id === user.id && !useAccount.getState().checkup) return;
+  if (!inApp) void import("./yt").then((y) => y.warmWebPass());
   // A security checkup first, once per sign-in: until it's passed nothing loads or syncs (and the server won't either).
   void checkup().then((pass) => pass && useAccount.getState().user?.id === user.id && start(user, was));
 }
@@ -334,6 +335,7 @@ async function unpark(owner: string) {
 let leaving: Promise<void> | undefined;
 const signedOut = () => (leaving ??= leave().finally(() => (leaving = undefined)));
 async function leave() {
+  if (!inApp) void import("./yt").then((y) => y.clearWebPass());
   const owner = localStorage.libraryOwner;
   localStorage.removeItem("libraryOwner");
   useAccount.setState({ user: undefined });

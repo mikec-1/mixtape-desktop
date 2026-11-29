@@ -512,7 +512,7 @@ function JamWave({ track, state }: { track: string; state: JamState }) {
     paint(performance.now());
     return () => cancelAnimationFrame(frame);
   }, [track, state, still]);
-  return <><span ref={clock} className="jam-time">0:00</span><div ref={strip} className="jam-wave" aria-hidden="true">{Array.from({length: 40}, (_, i) => <i key={i} />)}</div><span className="jam-time">{mmss(dur)}</span></>;
+  return <><span ref={clock} className="jam-time">0:00</span><div ref={strip} className="jam-wave" aria-hidden="true">{Array.from({length: 26}, (_, i) => <i key={i} />)}</div><span className="jam-time">{mmss(dur)}</span></>;
 }
 
 function JamFriendPicker({ code }: { code: string }) {
@@ -623,9 +623,9 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
         </div>}
         {code && role === "guest" && <div className="relative flex items-center justify-between gap-2 border-t border-ink/[0.07] px-4 py-1.5">
           <span className={`text-[11px] ${here === undefined ? "font-semibold text-ink" : "text-muted"}`}>{here === undefined ? "Where should it play?" : "Playing on"}</span>
-          <div role="group" aria-label="Where the Jam plays" className="flex items-center gap-3 text-[12px] font-semibold">
+          <div role="group" aria-label="Where the Jam plays" className="flex items-center gap-1 text-[12px] font-semibold">
             {([[true, "This device", Laptop], [false, "Host’s device", Speaker]] as const).map(([on, name, Icon]) => <button key={name} aria-pressed={here === on} onClick={() => jamHere(on)}
-              className="press flex items-center gap-1.5 py-1 text-muted transition-colors hover:text-ink aria-pressed:text-accent"><Icon size={14} />{name}</button>)}
+              className="press flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-muted transition-colors hover:text-ink aria-pressed:bg-ink/[0.1] aria-pressed:text-ink"><Icon size={14} />{name}</button>)}
           </div>
         </div>}
         {/* Just joined: ask where it plays before anything else. Closing it keeps the default, this device. */}

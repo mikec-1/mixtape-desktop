@@ -1,8 +1,8 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
-import { canSignIn, publicProfile, rpc, table, token, useAccount } from "./account";
+import { canSignIn, publicProfile, rpc, table, token, useAccount, type PublicProfile } from "./account";
 import { jamBackend } from "./jamBackend";
-import { audioSnapshot, notify, open, subscribeAudio, usePrivate, useSettings, useStore } from "./store";
+import { audioSnapshot, notify, subscribeAudio, usePrivate, useSettings, useStore } from "./store";
 import type { Track } from "./yt";
 
 // Friends, Find People, and live Friend Activity (Mixtape §16).
@@ -158,6 +158,26 @@ const schedulePresence = (ms = 600) => {
   sendTimer = window.setTimeout(() => void pushPresence(), ms);
 };
 
+// "X followed you" cards, one at a time. Follows made while the app was closed or its socket was down show on the next look.
+export const useFollowers = create<{ cards: { id: string; profile: PublicProfile["profile"]; back?: boolean }[] }>()(() => ({ cards: [] }));
+const shown = new Set<string>();
+async function followedBy(by: string) {
+  if (shown.has(by)) return;
+  shown.add(by);
+  const p = await publicProfile(by).catch(() => null);
+  if (p) useFollowers.setState((s) => ({ cards: [...s.cards, { id: by, profile: p.profile, back: p.is_following }] }));
+}
+async function catchUpFollowers(me: string) {
+  const key = `followSeen:${me}`, since = localStorage[key];
+  if (!since) return void (localStorage[key] = new Date().toISOString()); // a new sign-in starts from now, not every follower ever
+  try {
+    const rows = await table<{ follower_id: string; created_at: string }[]>(`follows?select=follower_id,created_at&following_id=eq.${me}&created_at=gt.${encodeURIComponent(since)}&order=created_at.asc&limit=5`);
+    if (useAccount.getState().user?.id !== me || !rows?.length) return;
+    localStorage[key] = rows[rows.length - 1].created_at;
+    for (const r of rows) void followedBy(r.follower_id);
+  } catch {}
+}
+
 // Realtime subscription for followed friends' listening_now changes.
 let channel: RealtimeChannel | undefined;
 let watchedUser: string | undefined;
@@ -182,7 +202,9 @@ async function watchRealtime(userId?: string) {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "friend_jam_invites", filter: `recipient=eq.${userId}` }, () => void refreshInvites(userId))
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "follows", filter: `following_id=eq.${userId}` }, ({ new: row }) => {
         const by = (row as { follower_id?: string }).follower_id;
-        if (by) void publicProfile(by).then((p) => p && notify({ text: `${p.profile.name || "Someone"} followed you`, action: { label: "View", run: () => open({ name: "profile", id: p.profile.handle ? `@${p.profile.handle}` : by }) } }), () => {});
+        const at = (row as { created_at?: string }).created_at;
+        if (at) localStorage[`followSeen:${userId}`] = at;
+        if (by) void followedBy(by);
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "listening_now" }, (payload) => {
         const row = (payload.new || payload.old) as { user_id?: string; track?: Track; playing?: boolean; updated_at?: string } | undefined;
@@ -205,7 +227,7 @@ async function watchRealtime(userId?: string) {
           refreshTimer = window.setTimeout(() => void refreshFriends(), 400);
         }
       })
-      .subscribe(status => { if (status === "SUBSCRIBED") void refreshInvites(userId); });
+      .subscribe(status => { if (status === "SUBSCRIBED") void refreshInvites(userId), void catchUpFollowers(userId); });
   } catch {}
 }
 
@@ -228,7 +250,7 @@ export function startFriends() {
   useSettings.subscribe((s, was) => {
     if (s.shareActivity !== was.shareActivity) void pushPresence();
   });
-  addEventListener("focus", () => useAccount.getState().user && void refreshFriends());
+  addEventListener("focus", () => { const me = useAccount.getState().user?.id; if (me) void refreshFriends(), void catchUpFollowers(me); });
   addEventListener("beforeunload", () => {
     if (published) void pushPresence(true);
   });

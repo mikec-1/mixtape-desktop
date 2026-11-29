@@ -8,7 +8,7 @@ import { NonstopPage, StationPage, boxBlur, useYtLists, newSheet, BarPanel, Slee
 import { canSignIn, handingOff, jamFromLink, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { startFriends } from "./friends";
 import { jamCurrent, jamSkip, jamToggle, useJam, type JamState } from "./jam";
-import { FriendsPanel, JamPill } from "./social";
+import { FollowCard, FriendsPanel, JamPill } from "./social";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -239,6 +239,7 @@ export default function App() {
     {!locked && welcome && <Welcome preview={welcome === "preview"} onDone={() => setWelcome(false)} />}
     {/* Outside the frame, which goes inert under the welcome, so its buttons still answer there. */}
     <Toast />
+    <FollowCard />
     <Tip />
     <ZoomLevel />
     <WebMenu />

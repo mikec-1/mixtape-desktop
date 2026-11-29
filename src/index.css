@@ -1684,3 +1684,13 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
   .profile-empty { gap:12px; }
   .profile-sleeve { width:48px; height:48px; }
 }
+
+/* "X followed you": slides in from the right, the face pops, and the ring around it runs down the time it stays. */
+.follow-card { animation: follow-in .45s cubic-bezier(.2,1.25,.3,1) both; }
+.follow-face { animation: follow-pop .5s .1s cubic-bezier(.3,1.6,.4,1) both; }
+.follow-ring { stroke-dasharray: 100; animation: follow-time 8s linear both; }
+.follow-card:is(:hover, :focus-within) .follow-ring { animation-play-state: paused; }
+@keyframes follow-in { from { opacity: 0; transform: translateX(28px) scale(.96); } }
+@keyframes follow-pop { from { opacity: 0; transform: scale(.6); } }
+@keyframes follow-time { to { stroke-dashoffset: 100; } }
+:root[data-motion="reduce"] :is(.follow-card, .follow-face) { animation: fade .2s both; }

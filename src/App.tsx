@@ -1164,7 +1164,7 @@ function Toast() {
   useEffect(() => void (toast?.for && playing !== toast.for && useStore.setState({ toast: undefined })), [toast, playing]);
   useEffect(() => {
     if (!toast || hold || toast.sticky) return;
-    const t = setTimeout(() => useStore.setState({ toast: undefined }), toast.ms ?? 4000);
+    const t = setTimeout(() => useStore.setState({ toast: undefined }), toast.ms ?? (toast.action || toast.undo || toast.actions ? 3500 : 2500)); // shorter when there's nothing to press
     return () => clearTimeout(t);
   }, [toast, hold]);
   // Centred on the window, just above the bottom of the page card, as the sidebar, queue and window change size.
@@ -1189,10 +1189,12 @@ function Toast() {
           onFocus={() => setHold(true)}
           onBlur={() => setHold(false)}
           data-silver
-          className={`flex min-h-[52px] items-center gap-3 rounded-xl py-2.5 bg-raised pr-1.5 pl-2.5 text-[14px] text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08] ${
+          className={`group relative flex min-h-[52px] items-center gap-3 rounded-xl py-2.5 bg-raised pr-1.5 pl-2.5 text-[14px] text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08] ${
             toast ? "pointer-events-auto translate-y-0 opacity-100 transition-[opacity,translate] duration-200 ease-(--ease-out)" : "translate-y-2 opacity-0 transition-[opacity,translate] duration-150 ease-(--ease-out)"
           }`}
         >
+          {/* Close, on hover, at the corner like a macOS notification. */}
+          <button onClick={() => useStore.setState({ toast: undefined })} aria-label="Close" className="press absolute -top-2 -left-2 z-10 grid size-5 place-items-center rounded-full bg-raised text-muted opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity duration-150 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"><X size={11} strokeWidth={2.6} /></button>
           {/* A new toast over a showing one swaps its contents in place. The thing it's about goes first. */}
           <div key={t.id} className="flex min-w-0 flex-1 animate-[fade_0.2s] items-center gap-3">
             {t.warn ? <span className="grid size-8 shrink-0 place-items-center rounded-full bg-tomato text-on-colour"><X size={16} strokeWidth={2.5} /></span>

@@ -876,6 +876,8 @@ img[src=""] {
 .rec-tools { position: relative; z-index: 2; display: flex; align-items: center; justify-content: flex-start; gap: 4px; height: 44px; margin-top: -44px; }
 /* Signed in, the corner holds Notifications and Friend Activity too: three 40px buttons, 8px apart. */
 main:has(> [data-nav] [aria-label="Friend Activity"]) { --corner: 160px; }
+/* The window's drag strip along the card's top would swallow the tools' clicks, so on a song list it stops above them (26px down). */
+main:has(.overflow-y-auto:not([hidden]) .rec-tools) > [data-tauri-drag-region] { height: 24px; }
 @container (max-width: 760px) {
   .rec-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 56px; }
   .rec-tools { justify-content: flex-end; }

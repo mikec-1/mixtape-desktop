@@ -128,7 +128,7 @@ export function FriendsPanel() {
       />
 
       <div className="flex items-center gap-1.5 px-5 pt-5">
-        <h2 className="flex-1 font-display text-[28px] leading-none font-extrabold tracking-tight">Friends</h2>
+        <h2 className="friends-title flex-1 font-display leading-none font-extrabold tracking-tight">Friends</h2>
         <button onClick={() => useStore.setState({ dialog: { kind: "people" } })} aria-label="Find People" title="Find People" className="press grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink">
           <UserPlus size={17} />
         </button>

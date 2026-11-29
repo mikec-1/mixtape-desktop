@@ -657,6 +657,7 @@ export const seekTo = (s: number) => void (audio.src ? (audio.currentTime = s + 
 // reading audio.currentTime directly changes between calls and loops React.
 // Time and length leave out silence at either end (yt.ts hear), like Mixtape: 0:00 is where the sound starts.
 // Until the song's loaded (a relaunch, or still fetching), they're where it'll start and its listed length.
+let mirror: { at: number; since: number; speed: number; playing: boolean; duration: number } | undefined, ticking: ReturnType<typeof setInterval> | undefined; // a Jam on the host's device (showAlong)
 let dip = 0, pausing = false; // the play/pause fade's timer, and a pause still fading out (glide)
 const read = () => mirror ? { paused: !mirror.playing, time: mirrored(mirror), duration: mirror.duration, volume: vol, muted } : ((s, src) => ({ paused: audio.paused || pausing, time: Math.max(0, (src ? audio.currentTime : (resume.time ?? 0)) - s.from), duration: Math.min(src ? audio.duration : (parseSecs(get().queue[get().index]?.duration) ?? NaN), s.to + 0.3) - s.from, volume: vol, muted }))(sound(), !!audio.src);
 // Wave shapes of the last songs heard here (App.tsx Wave), which a Jam host also sends its guests.
@@ -832,7 +833,6 @@ const guestControls = () => typeof jamPlayback === "object" ? jamPlayback : unde
 let along = false, shown = false;
 // On the host's device the guest's own app still shows the Jam's song (lyrics, menu bar, colours, Now Playing), silent,
 // with the player's clock running on the host's, so the lyrics and the menu bar keep up with it.
-let mirror: { at: number; since: number; speed: number; playing: boolean; duration: number } | undefined, ticking: ReturnType<typeof setInterval> | undefined;
 const mirrored = (m: NonNullable<typeof mirror>) => Math.min(m.duration || Infinity, m.at + (m.playing ? ((Date.now() - m.since) / 1000) * m.speed : 0));
 function setMirror(m?: typeof mirror) {
   (mirror = m), clearInterval(ticking), (ticking = m?.playing ? setInterval(emit, 250) : undefined), emit();

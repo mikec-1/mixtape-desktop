@@ -1069,7 +1069,7 @@ async function load(index: number, start = 0, fade = 0) {
       set({ error: "" });
       const again = () => get().queue[get().index]?.id === track.id && (set({ toast: undefined }), void load(get().index, start));
       addEventListener("online", again, { once: true });
-      return notify({ warn: true, sticky: true, text: "You’re offline", detail: `“${track.title}” plays once you’re back online`, action: { label: "Try Again", run: again } });
+      return notify({ warn: true, sticky: true, text: `“${track.title}” will play when you’re back online`, action: { label: "Try Again", run: again } });
     }
     if (jamPlayback === "host") {
       const detail = e instanceof Error ? e.message : String(e);

@@ -1194,7 +1194,7 @@ function Toast() {
           }`}
         >
           {/* Close, on hover, at the corner like a macOS notification. */}
-          <button onClick={() => useStore.setState({ toast: undefined })} aria-label="Close" className="press absolute -top-2 -left-2 z-10 grid size-5 place-items-center rounded-full bg-raised text-muted opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity duration-150 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"><X size={11} strokeWidth={2.6} /></button>
+          <button onClick={() => useStore.setState({ toast: undefined })} aria-label="Close" className="press absolute -top-2 -right-2 z-10 grid size-5 place-items-center rounded-full bg-raised text-muted opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity duration-150 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"><X size={11} strokeWidth={2.6} /></button>
           {/* A new toast over a showing one swaps its contents in place. The thing it's about goes first. */}
           <div key={t.id} className="flex min-w-0 flex-1 animate-[fade_0.2s] items-center gap-3">
             {t.warn ? <span className="grid size-8 shrink-0 place-items-center rounded-full bg-tomato text-on-colour"><X size={16} strokeWidth={2.5} /></span>

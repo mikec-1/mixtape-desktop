@@ -819,7 +819,7 @@ export function JamPill() {
 }
 
 // A new follower slides in at the top right like a notification: their face, ringed by the time it has left
-// (hovering holds it), a Follow Back and a View. More than one waits stacked behind.
+// (hovering holds it), and a Follow Back; clicking it opens their profile. More than one waits stacked behind.
 export function FollowCard() {
   const cards = useFollowers((s) => s.cards), card = cards[0];
   const following = useFriends((s) => (card ? s.following[card.id] : false));
@@ -830,6 +830,7 @@ export function FollowCard() {
   return <div role="status" aria-live="polite" className="fixed top-12 right-4 z-[61] w-[320px] max-w-[calc(100vw-32px)]">
     {cards.length > 1 && <div aria-hidden className="absolute inset-x-3 -bottom-1.5 h-full rounded-2xl bg-raised opacity-70 shadow-lg ring-1 ring-ink/[0.08]" />}
     <div key={id} data-silver className="follow-card group relative flex items-center gap-3.5 rounded-2xl bg-raised p-3.5 pr-4 text-ink shadow-[0_20px_44px_-16px_rgb(0_0_0/0.45)] ring-1 ring-ink/[0.08]">
+      <button onClick={view} aria-label={`View ${name}`} className="press flex min-w-0 flex-1 items-center gap-3.5 text-left">
       <span className="follow-face relative grid size-[60px] shrink-0 place-items-center">
         <svg viewBox="0 0 36 36" aria-hidden className="absolute inset-0 -rotate-90 text-accent"><circle cx="18" cy="18" r="17" pathLength="100" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="follow-ring" onAnimationEnd={done} /></svg>
         <PersonAvatar profile={profile} className="size-[50px]" />
@@ -838,11 +839,9 @@ export function FollowCard() {
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15px] leading-tight font-bold">{name}</p>
         <p className="mt-0.5 truncate text-[13px] text-muted">followed you{cards.length > 1 && ` · ${cards.length - 1} more`}</p>
-        <div className="mt-2.5 flex gap-1.5">
-          {!(back || following) && <button onClick={() => (done(), void followUser(id, name).catch(() => {}))} className="press h-8 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper transition-[filter] hover:brightness-110">Follow Back</button>}
-          <button onClick={view} className="press h-8 rounded-full px-3 text-[13px] font-semibold text-muted transition-colors hover:bg-ink/[0.06] hover:text-ink">View</button>
-        </div>
       </div>
+      </button>
+      {!(back || following) && <button onClick={() => (done(), void followUser(id, name).catch(() => {}))} className="press h-8 shrink-0 self-end rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper transition-[filter] hover:brightness-110">Follow Back</button>}
       <button onClick={done} aria-label="Dismiss" className="press absolute top-2 right-2 grid size-6 place-items-center rounded-full text-muted opacity-0 transition-opacity group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"><X size={14} /></button>
     </div>
   </div>;
@@ -912,7 +911,7 @@ export function NotificationsButton({ className }: { className: string }) {
         {notes.map((n) => "invite" in n ? <Note key={n.key} who={n.invite.sender} at={n.at || undefined} go={inJam ? undefined : () => useStore.setState({ dialog: { kind: "jam", code: n.invite.code } })} label={inJam ? undefined : "Join Jam"}
             action={<div className="flex shrink-0 items-center gap-1"><button disabled={inJam} title={inJam ? "Leave your current Jam first" : undefined} onClick={() => useStore.setState({ dialog: { kind: "jam", code: n.invite.code } })} className="press h-8 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper hover:brightness-110 disabled:opacity-40">Join</button>
               <button data-keep aria-label="Dismiss invitation" onClick={() => void dismissJamInvite(n.invite.id).catch(() => notify({ text: "Couldn’t dismiss invitation", warn: true }))} className="press grid size-8 place-items-center rounded-full text-muted hover:text-ink"><X size={15} /></button></div>}>invited you to a Jam</Note>
-          : <Note key={n.key} who={n.follow} at={n.at} action={!following[n.follow] && <button data-keep onClick={() => void followUser(n.follow).catch(() => {})} className="press h-8 shrink-0 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper hover:brightness-110">Follow Back</button>}>followed you</Note>)}
+          : <Note key={n.key} who={n.follow} at={n.at} action={!following[n.follow] && <button data-keep onClick={() => void followUser(n.follow).catch(() => {})} className="press h-8 shrink-0 self-end rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper hover:brightness-110">Follow Back</button>}>followed you</Note>)}
       </div> : <div className="grid place-items-center px-6 pt-6 pb-8 text-center">
         <span className="grid size-12 place-items-center rounded-full bg-ink/[0.06] text-muted"><Bell size={20} /></span>
         <p className="mt-3 text-[14px] font-semibold">Nothing new</p>

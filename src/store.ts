@@ -161,8 +161,15 @@ export const useLibrary = create<Library>()(persist(empty, { name: "library", st
   return { ...(s as Library), pinned: liked.includes("local") ? liked : [...liked.slice(0, liked.indexOf("liked") + 1), "local", ...liked.slice(liked.indexOf("liked") + 1)] };
 }, merge: (saved, now) => {
   const s = { ...now, ...(saved as Partial<Library>) };
-  return { ...s, liked: s.liked.filter((t) => !blank(t)), playlists: s.playlists.map((p) => (p.tracks.some(blank) ? { ...p, tracks: p.tracks.filter((t) => !blank(t)) } : p)) };
+  return mended({ ...s, liked: s.liked.filter((t) => !blank(t)), playlists: s.playlists.map((p) => (p.tracks.some(blank) ? { ...p, tracks: p.tracks.filter((t) => !blank(t)) } : p)) });
 } }));
+// A song saved without its artists list (from a Jam or a friend's row) would break every page that reads it, so it gets an empty one.
+const bare = (t: Track) => !Array.isArray(t.artists);
+function mended(l: Library): Library {
+  const fix = (ts: Track[]) => (ts.some(bare) ? ts.map((t) => (bare(t) ? { ...t, artists: [] } : t)) : ts);
+  return { ...l, liked: fix(l.liked), playlists: l.playlists.map((p) => (p.tracks.some(bare) ? { ...p, tracks: fix(p.tracks) } : p)) };
+}
+useLibrary.subscribe((l, was) => { if ((l.liked !== was.liked || l.playlists !== was.playlists) && (l.liked.some(bare) || l.playlists.some((p) => p.tracks.some(bare)))) useLibrary.setState(mended(l)); });
 const lib = useLibrary.setState;
 // A deleted playlist's or folder's pages leave every tab's history, so Back and Forward never land on one.
 useLibrary.subscribe((l, was) => {

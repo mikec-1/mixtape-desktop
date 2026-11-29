@@ -1,10 +1,7 @@
-import { Innertube, Misc, Parser, Platform, Player, YTMusic, YTNodes } from "youtubei.js/web";
+import { Innertube, Misc, Parser, Platform, YTMusic, YTNodes } from "youtubei.js/web";
 import { fetch, inApp, itunes, web, webHeaders } from "./http";
 import { create } from "zustand";
 import { emitTo, listen } from "@tauri-apps/api/event";
-import { SabrStream } from "googlevideo/sabr-stream";
-import { base64ToU8, buildSabrFormat, EnabledTrackTypes } from "googlevideo/utils";
-import { VideoPlaybackAbrRequest } from "googlevideo/protos";
 
 // youtubei.js needs a JS evaluator to decipher stream URLs; the webview is one.
 Platform.shim.eval = (data) => new Function(data.output)();
@@ -596,10 +593,10 @@ async function mint(event: string, payload: object): Promise<Minted> {
 
 // The values YouTube changes under us, as built in. mixtaped.tech/resolver.json (the worker's RESOLVER variable in
 // Cloudflare) overrides any of them without a release: fetched at start (startup.ts tune), used at once and kept for
-// the next launch. signedIn: try your own account's stream first (signed-in TV streams 403 for now, and each try cost
-// ~5 s). personal and heard: the radio fallbacks. chunk: bytes per range request; tries and wait: its retries.
+// the next launch. signedIn: try your own account's stream first; tvPlay: the Samsung TV version used for it.
+// personal and heard: the radio fallbacks. chunk: bytes per range request; tries and wait: its retries.
 // spPlaylist and spTracks: the Spotify web player's query ids (import.ts), which change when Spotify ships.
-const BUILT = { tv: "7.20260311.12.00", remix: "1.20260311.01.00", signedIn: false, personal: true, heard: true, chunk: 1 << 20, tries: 2, wait: 500, poTries: 15, poWait: 2000, spPlaylist: "21ea11a6ac75a5f3e01fd365d29c18e0a4a8b7dc09f89bbb5d73910190c6acaf", spTracks: "383de00240775c39a6afe0b1055dc562b2a3930894201f9762f3fc32a74971c7" };
+const BUILT = { tv: "7.20260311.12.00", tvPlay: "5.20260707", remix: "1.20260311.01.00", signedIn: true, personal: true, heard: true, chunk: 1 << 20, tries: 2, wait: 500, poTries: 15, poWait: 2000, spPlaylist: "21ea11a6ac75a5f3e01fd365d29c18e0a4a8b7dc09f89bbb5d73910190c6acaf", spTracks: "383de00240775c39a6afe0b1055dc562b2a3930894201f9762f3fc32a74971c7" };
 const R = { ...BUILT };
 // Only known keys of the right type, so a typo in the JSON can't break playback.
 const take = (j: unknown) => j && typeof j === "object" && Object.assign(R, Object.fromEntries(Object.entries(j).filter(([k, v]) => typeof v === typeof BUILT[k as keyof typeof BUILT])));
@@ -620,14 +617,21 @@ const tally = (ok: boolean) => {
 
 // high: the best stream this WebView can play (Opus ~160 kbps where WebM works, else AAC 128); low: AAC ~48 kbps.
 export type Quality = "high" | "low";
-let refused = false;
+let refused = false, nonPremium = false;
 async function stream(id: string, quality: Quality) {
-  // One refusal and the rest of this launch plays anonymously straight away, so no song waits on a stream that won't come.
-  if (ytOn("play") && R.signedIn && !refused) try { return await myStream(id, quality); } catch (e) { refused = true; if (import.meta.env.DEV) console.warn(`Signed-in stream failed, playing anonymously from now on: ${e}`); }
+  // Without Premium, YouTube gates TV streams behind a pre-roll ad timer; skip straight to anonymous after one, except on account-only tracks.
+  if (ytOn("play") && R.signedIn && !refused && !nonPremium) try { return await myStream(id, quality, false); } catch (e) {
+    if (e instanceof Error && e.message === "ad-gated") nonPremium = true;
+    else refused = true;
+    if (import.meta.env.DEV) console.warn(`Signed-in stream skipped (${e instanceof Error ? e.message : e}), using anonymous`);
+  }
   const y = await yt;
   const [info, pot] = await Promise.all([y.getBasicInfo(id, { client: "YTMUSIC" }), poToken(id)]);
   // YouTube's own reason ("Sign in to confirm your age"), which store.ts load turns into a sign-in ask.
-  if (info.playability_status?.status && info.playability_status.status !== "OK") throw new Error(info.playability_status.reason || `YouTube says ${info.playability_status.status}`);
+  if (info.playability_status?.status && info.playability_status.status !== "OK") {
+    if (ytOn("play") && R.signedIn && !refused) try { return await myStream(id, quality, true); } catch {}
+    throw new Error(info.playability_status.reason || `YouTube says ${info.playability_status.status}`);
+  }
   const best = quality === "high" ? info.chooseFormat({ type: "audio", quality: "best", format: "any" }) : undefined;
   const format = best && MediaSource.isTypeSupported(best.mime_type) ? best : info.chooseFormat({ type: "audio", quality: quality === "high" ? "best" : "bestefficiency", format: "mp4" });
   if (!format.content_length) throw new Error("Unknown stream size");
@@ -961,7 +965,7 @@ type Auth = { token: string; refresh: string; until: number };
 export const useYtMusic = create<{ cookie?: string; auth?: Auth }>(() => ({ cookie: localStorage.ytCookie || undefined, auth: localStorage.ytAuth ? JSON.parse(localStorage.ytAuth) : undefined }));
 let mine: Promise<Innertube> | undefined;
 useYtMusic.subscribe((s, was) => {
-  if (s.cookie !== was.cookie || s.auth?.refresh !== was.auth?.refresh) mine = undefined; // a fresh token is the same account
+  if (s.cookie !== was.cookie || s.auth?.refresh !== was.auth?.refresh) (mine = undefined), (refused = false), (nonPremium = false); // a fresh token is the same account
   // Another YouTube account (or none): its Home, made for it, isn't shown to the next.
   if (s.cookie !== was.cookie || !s.auth !== !was.auth) (homeFeed = lastHome = undefined), delete localStorage.home;
   s.cookie ? (localStorage.ytCookie = s.cookie) : delete localStorage.ytCookie;
@@ -1030,90 +1034,67 @@ export async function ytWho(): Promise<YtWho | undefined> {
 export type YtPrefs = { play: boolean; ask: boolean; sync: boolean; plays: boolean; likes: boolean; personal: boolean; separate: boolean };
 export const ytPrefsAtFirst: YtPrefs = { play: true, ask: true, sync: true, plays: true, likes: true, personal: true, separate: false };
 export const useYtPrefs = create<YtPrefs>(() => ({ ...ytPrefsAtFirst, ...JSON.parse(localStorage.ytPrefs ?? "{}") }));
-useYtPrefs.subscribe((s, was) => { localStorage.ytPrefs = JSON.stringify(s); if (s.personal !== was.personal) homeFeed = undefined; }); // Home asks again next time
+useYtPrefs.subscribe((s, was) => { localStorage.ytPrefs = JSON.stringify(s); if (s.personal !== was.personal) homeFeed = undefined; if (s.play !== was.play) (refused = false), (nonPremium = false); }); // Home asks again next time
 export const ytOn = (k: Exclude<keyof YtPrefs, "ask">) => !!useYtMusic.getState().auth && useYtPrefs.getState()[k];
 // A song played through your own account: YouTube's TV app, the only one that takes its sign-in, plays what it holds
 // back from strangers (age-restricted songs, some countries) and, with Premium, its 256 kbps audio, the best bitrate
 // being picked. It needs no proof-of-origin token. Its play-report link is kept for ytPlayed.
 const tracking = new Map<string, any>();
-// The TV app only answers with its own player's 8-digit signature timestamp (from tv-player-ias-tcl.js), not the
-// web player's; without it every song is "The page needs to be reloaded". Read once a session.
-let tvSts: Promise<number> | undefined, tvId: string | undefined, tvPlayer: Promise<Player> | undefined;
+// ytPlayed still reports plays against the current TV player's 8-digit signatureTimestamp (from tv-player-ias-tcl.js).
+let tvSts: Promise<number> | undefined;
 const TV_UA = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)";
 // The TV pages are fetched as a real TV (their ~24 KB of headers are why HTTP/2 is off in Cargo.toml).
 const asTv = (url: string) => ytFetch(url, { headers: { "user-agent": TV_UA } }).then((r) => r.text());
 const tvStamp = () => (tvSts ??= (async () => {
-  const page = await asTv("https://www.youtube.com/tv"), player = (tvId = /\/s\/player\/(\w+)\//.exec(page)?.[1]);
+  const page = await asTv("https://www.youtube.com/tv"), player = /\/s\/player\/(\w+)\//.exec(page)?.[1];
   const sts = /signatureTimestamp:(\d+)/.exec(await (await ytFetch(`https://www.youtube.com/s/player/${player}/tv-player-ias-tcl.vflset/tv-player-ias-tcl.js`)).text())?.[1];
   if (!sts) throw new Error("Couldn't read the TV player's timestamp");
   return +sts;
 })().catch((e) => ((tvSts = undefined), Promise.reject(e))));
-// What the TV app shows YouTube before it may stream: its version, visitor id and a proof-of-origin token, minted
-// from the TV page's own BotGuard challenge for the TV app's own id (the web token, bound to a song, gets a 403).
-// Kept until the token runs out.
-type TvSession = { version: string; visitor: string; id: string; token: string; expires: number };
-let tvSession: Promise<TvSession> | undefined;
-const tvNow = () => (tvSession = tvSession?.then((s) => (Date.now() < s.expires ? s : Promise.reject())).catch(() => newTvSession()) ?? newTvSession());
-const newTvSession = async () => mint("po-tv", { page: await asTv("https://www.youtube.com/tv"), text: await asTv("https://www.youtube.com/tv_config?action_get_config=true&client=lb4&theme=cl") }) as Promise<TvSession>; // see potoken.js
+const TV_SAMSUNG_UA = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1";
 const asWww = fetchAs("https://www.youtube.com");
-async function myStream(id: string, quality: Quality) {
-  const y = await yt, s = await tvNow(), cpn = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[b & 63]).join("");
-  // Asked the way the TV app asks, so the stream it hands back takes the TV token.
-  const res = await asWww("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}`, "user-agent": TV_UA, "x-goog-visitor-id": s.visitor, "x-youtube-client-name": "7", "x-youtube-client-version": s.version }, body: JSON.stringify({ videoId: id, cpn, racyCheckOk: true, contentCheckOk: true, context: { client: { clientName: "TVHTML5", clientVersion: s.version, hl: "en", gl: "US", userAgent: TV_UA, visitorData: s.visitor, tvAppInfo: { livingRoomPoTokenId: s.id } }, user: { lockedSafetyMode: false } }, playbackContext: { contentPlaybackContext: { html5Preference: "HTML5_PREF_WANTS", signatureTimestamp: await tvStamp() } } }) });
+// Non-Premium accounts get a pre-roll ad timer in player responses; googlevideo 403s until that time elapses.
+const adWait = (j: any) => {
+  const ads = [
+    ...(j.adPlacements ?? []).flatMap((p: any) => (p?.adPlacementRenderer?.config?.adPlacementConfig?.kind === "AD_PLACEMENT_KIND_START" ? [p.adPlacementRenderer.renderer?.instreamVideoAdRenderer] : [])),
+    ...(j.adSlots ?? []).flatMap((s: any) => (s?.adSlotRenderer?.adSlotMetadata?.triggerEvent === "SLOT_TRIGGER_EVENT_BEFORE_CONTENT" ? dig(s.adSlotRenderer.fulfillmentContent, "instreamVideoAdRenderer") : [])),
+  ];
+  return ads.reduce((sum: number, r: any) => {
+    const skip = Number(r?.skipOffsetMilliseconds) / 1000;
+    const len = Number.isFinite(skip) && skip > 0 ? skip : Number(new URLSearchParams(r?.playerVars ?? "").get("length_seconds") || 0);
+    return sum + (Number.isFinite(len) && len > 0 ? len : 0);
+  }, 0);
+};
+async function myStream(id: string, quality: Quality, waitAds: boolean) {
+  const y = await yt, sts = y.session.player?.signature_timestamp;
+  if (!sts) throw new Error("No player timestamp");
+  const cpn = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[b & 63]).join("");
+  const res = await asWww("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}`, "user-agent": TV_SAMSUNG_UA, "x-youtube-client-name": "7", "x-youtube-client-version": R.tvPlay }, body: JSON.stringify({ videoId: id, cpn, racyCheckOk: true, contentCheckOk: true, context: { client: { clientName: "TVHTML5", clientVersion: R.tvPlay, hl: "en", gl: "US", deviceMake: "Samsung", deviceModel: "UKS9800", osName: "Tizen", osVersion: "2.4.0", userAgent: TV_SAMSUNG_UA }, user: { lockedSafetyMode: false } }, playbackContext: { contentPlaybackContext: { html5Preference: "HTML5_PREF_WANTS", signatureTimestamp: sts } } }) });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j.error?.message ?? `YouTube answered ${res.status}`);
   const r = Parser.parseResponse(j);
   if (r.playability_status?.status !== "OK") throw new Error(r.playability_status?.reason || `YouTube says ${r.playability_status?.status}`);
   if (j.playbackTracking) tracking.set(id, j.playbackTracking);
-  const ok = (r.streaming_data?.adaptive_formats ?? []).filter((f) => f.has_audio && !f.has_video && f.content_length && !f.is_drc && (!f.audio_track || f.audio_track.audio_is_default) && (quality === "high" ? MediaSource.isTypeSupported(f.mime_type) : f.mime_type.startsWith("audio/mp4")));
+  const wait = adWait(j);
+  if (wait > 0 && !waitAds) throw new Error("ad-gated");
+  if (wait > 15) throw new Error(`Ad wait too long (${wait}s)`);
+  if (wait > 0) await new Promise((ok) => setTimeout(ok, (wait + 0.5) * 1000));
+  const ok = (r.streaming_data?.adaptive_formats ?? []).filter((f) => f.has_audio && !f.has_video && f.content_length && (f.url || f.signature_cipher || f.cipher) && !f.is_drc && (!f.audio_track || f.audio_track.audio_is_default) && (quality === "high" ? MediaSource.isTypeSupported(f.mime_type) : f.mime_type.startsWith("audio/mp4")));
   const format = ok.sort((a, b) => (quality === "high" ? b.bitrate - a.bitrate : a.bitrate - b.bitrate))[0];
   if (!format) throw new Error("No stream this player can play");
+  const u = new URL(await format.decipher(y.session.player));
+  u.searchParams.set("cver", R.tvPlay);
+  const url = u.toString(), size = format.content_length!, firstEnd = Math.min(R.chunk, size) - 1;
+  // Probe chunk 0 before returning so a 403 falls back cleanly to anonymous playback.
+  const grab0 = () => ytFetch(url, { headers: { range: `bytes=0-${firstEnd}` } });
+  let r0 = await grab0();
+  if (r0.status === 403 && waitAds) (await new Promise((ok) => setTimeout(ok, 1500))), (r0 = await grab0());
+  if (!r0.ok) throw new Error(`Signed-in stream refused: ${r0.status}`);
+  const first = r0.arrayBuffer();
+  first.catch(() => {});
+  const chunks = [first, ...(size > R.chunk ? rangeChunks((range) => ytFetch(url, { headers: { range } }), R.chunk, size) : [])];
   if (import.meta.env.DEV) console.warn(`Signed-in stream ${id}: itag ${format.itag}, ${Math.round(format.bitrate / 1000)} kbps`);
-  const base = { mime: format.mime_type, duration: r.video_details?.duration ?? 0, loudness: format.loudness_db ?? r.player_config?.audio_config.loudness_db ?? 0 };
-  if (format.url || format.signature_cipher || format.cipher) return { url: await format.decipher(y.session.player), size: format.content_length!, ...base };
-  // The link's n check is answered by the TV app's own player, the one its timestamp came from. Only n is taken from
-  // youtubei.js: its decipher also swaps the link's cver for its own TV version, which breaks the link's signature (a 403).
-  const url = new URL(j.streamingData.serverAbrStreamingUrl), solved = new URL(await (tvPlayer ??= Player.create(undefined, ytFetch, undefined, tvId).catch((e) => ((tvPlayer = undefined), Promise.reject(e)))).then((p) => p.decipher(url.toString())));
-  url.searchParams.set("n", solved.searchParams.get("n")!), url.searchParams.set("cpn", cpn), url.searchParams.set("alr", "yes");
-  return { chunks: await sabr(id, j, url.toString(), s, r.streaming_data!.adaptive_formats, format.itag, format.content_length!), ...base };
-}
-// The TV app gets its songs only over SABR: one stream YouTube's own player asks for piece by piece, which googlevideo speaks.
-// It's cut into the same 1 MB pieces the anonymous path fetches, so playAudio takes both alike.
-// Each piece is asked for as the TV app, with its device details in the request, from music.youtube.com like a page would.
-const tvFetch: typeof fetch = (input, init = {}) => {
-  let body: BodyInit | null | undefined = init.body;
-  if (body instanceof Uint8Array) {
-    const q = VideoPlaybackAbrRequest.decode(body);
-    q.streamerContext = { sabrContexts: [], unsentSabrContexts: [], ...q.streamerContext, clientInfo: { ...q.streamerContext?.clientInfo, hl: "en_US", deviceMake: "Unknown", deviceModel: "Unknown", osName: "Unknown_0" } };
-    body = VideoPlaybackAbrRequest.encode(q).finish() as BodyInit;
-  }
-  return fetch(input, { ...init, body, headers: { ...Object.fromEntries(new Headers(init.headers)), "user-agent": TV_UA, origin: "https://music.youtube.com", referer: "https://music.youtube.com/" } });
-};
-async function sabr(id: string, j: any, url: string, tvs: TvSession, formats: Misc.Format[], itag: number, size: number) {
-  const pot = base64ToU8(tvs.token);
-  const s = new SabrStream({ videoId: id, fetchFunction: tvFetch, serverAbrStreamingUrl: url, videoPlaybackUstreamerConfig: j.playerConfig?.mediaCommonConfig?.mediaUstreamerRequestConfig?.videoPlaybackUstreamerConfig, clientInfo: { clientName: 7, clientVersion: tvs.version }, poToken: tvs.token, callbacks: { onMintPoToken: async () => pot }, formats: formats.map((f) => buildSabrFormat(f as any)) });
-  const { audioStream } = s.start({ audioFormat: (fs) => fs.find((f) => f.itag === itag), enabledTrackTypes: EnabledTrackTypes.AUDIO_ONLY, isPostLiveDvr: false, maxRetries: 1, stallDetectionMs: 8000 });
-  const n = Math.max(1, Math.ceil(size / R.chunk)), ends: ((b: ArrayBuffer) => void)[] = [], fails: ((e: unknown) => void)[] = [];
-  const chunks = Array.from({ length: n }, (_, i) => new Promise<ArrayBuffer>((ok, no) => ((ends[i] = ok), (fails[i] = no))));
-  chunks.forEach((c) => c.catch(() => {}));
-  void (async () => {
-    const reader = audioStream.getReader();
-    let buf = new Uint8Array(0), i = 0;
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const next = new Uint8Array(buf.length + value.byteLength);
-        next.set(buf), next.set(new Uint8Array(value.buffer, value.byteOffset, value.byteLength), buf.length), (buf = next);
-        while (i < n - 1 && buf.length >= R.chunk) ends[i++](buf.slice(0, R.chunk).buffer), (buf = buf.slice(R.chunk));
-      }
-      ends[i++](buf.slice().buffer);
-      while (i < n) ends[i++](new ArrayBuffer(0)); // ponytail: SABR came out short of the file's size; empty pieces close it out
-    } catch (e) { while (i < n) fails[i++](e); }
-  })();
-  await chunks[0]; // a stream YouTube refuses falls back to playing anonymously, rather than failing the song
-  if (import.meta.env.DEV) console.warn(`Signed-in stream ${id} plays over SABR`);
-  return chunks;
+  return { chunks, mime: format.mime_type, duration: r.video_details?.duration ?? 0, loudness: format.loudness_db ?? r.player_config?.audio_config.loudness_db ?? 0 };
 }
 // A play of 30 seconds or more lands in your YouTube history, as the TV app reports one.
 export async function ytPlayed(id: string) {

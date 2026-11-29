@@ -32,7 +32,7 @@ import { canDownload, download, downloadedSize, listTracks, progress, removeAllD
 import { canSignIn, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, jamFromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
 import { avatarSrc } from "./avatar";
 import { followUser, unfollowUser, useFriends } from "./friends";
-import { jamAdd, useJam } from "./jam";
+import { jamAdd, jamJump, jamMove, jamRemove, useJam, type JamTrack } from "./jam";
 import { FindPeopleDialog, JamDialog } from "./social";
 import { say, SignIn, useFree } from "./signin";
 import { keepWeek, shuffled, useWeekly, weeklyReady, weekOf } from "./weekly";
@@ -7807,20 +7807,22 @@ const resizeQueue = (w: number) => useSettings.setState({ queueWidth: Math.round
 // The queue's songs: Next in Queue, Next from its list and Autoplay, each row dragged to reorder. The Queue pane shows
 // the songs already played and the one playing above them; Now Playing (room) has the song beside it, and draws the rows bigger.
 function QueueSongs({ room }: { room?: boolean }) {
-  const queue = useStore((s) => s.queue);
-  const index = useStore((s) => s.index);
-  const added = useStore((s) => s.added);
-  const more = useStore((s) => s.more), repeat = useStore((s) => s.repeat), autoplay = useSettings((s) => s.autoplay);
-  const ends = more === "finding" ? "Finding similar songs…" : more === "none" ? "Nothing similar found. Music stops after this." : repeat === "one" ? "This song repeats." : repeat === "all" ? "The queue starts over when it ends." : autoplay ? "When the queue ends, similar songs play." : "Music stops when the queue ends.";
+  // A Jam guest sees the Jam's queue (who added each song too), and jumping, moving and removing go to the host.
+  const jam = useJam((s) => (s.role === "guest" ? s.state : undefined));
+  const mineQ = useStore((s) => s.queue), mineI = useStore((s) => s.index), mineAdded = useStore((s) => s.added);
+  const queue: JamTrack[] = jam?.queue ?? mineQ, index = jam ? jam.index : mineI, added = jam ? 0 : mineAdded;
+  const toSong = jam ? jamJump : jump, moveTo = jam ? jamMove : moveInQueue, removeAt = jam ? jamRemove : removeFromQueue;
+  const more = useStore((s) => s.more), repeat = useStore((s) => (jam ? "off" : s.repeat)), autoplay = useSettings((s) => s.autoplay) && !jam;
+  const ends = jam ? "Add songs to keep the Jam going." : more === "finding" ? "Finding similar songs…" : more === "none" ? "Nothing similar found. Music stops after this." : repeat === "one" ? "This song repeats." : repeat === "all" ? "The queue starts over when it ends." : autoplay ? "When the queue ends, similar songs play." : "Music stops when the queue ends.";
   const [drag, setDrag] = useState<number>();
   const [over, setOver] = useState<number>();
   const mine = queue.slice(index + 1, index + 1 + added);
   const rest = queue.slice(index + 1 + added);
   // Only songs this queue really played (a queue from before heard was kept shows them all), the last 100.
-  const heard = useStore((s) => s.heard);
+  const heard = useStore((s) => (jam ? undefined : s.heard));
   const played = queue.slice(0, index).flatMap((t, i) => (!heard || heard.includes(t.id) ? [[t, i] as const] : [])).slice(-100);
-  const source = useStore((s) => s.source), fromName = sourceName(source, queue, useLibrary());
-  const isRadio = useStore((s) => s.radio), title = isRadio ? `${fromName ?? queue[0]?.title} Radio` : fromName; // as Spotify says "Next from: … Radio"
+  const source = useStore((s) => (jam ? undefined : s.source)), fromName = jam ? "the Jam" : sourceName(source, queue, useLibrary());
+  const isRadio = useStore((s) => !jam && s.radio), title = isRadio ? `${fromName ?? queue[0]?.title} Radio` : fromName; // as Spotify says "Next from: … Radio"
   // Songs from a CSV come without covers; the next few are looked up like a list's on screen.
   useEffect(() => coversFor(queue.slice(index, index + 30), true), [queue, index]);
   const cut = isRadio ? -1 : rest.findIndex((t) => t.auto), next = cut < 0 ? rest : rest.slice(0, cut), auto = cut < 0 ? [] : rest.slice(cut); // what Autoplay added goes under its own heading, as in Spotify
@@ -7829,22 +7831,22 @@ function QueueSongs({ room }: { room?: boolean }) {
   const [m, n, a] = !lead ? [mine, next, auto] : added ? [mine.slice(1), next, auto] : next.length ? [mine, next.slice(1), auto] : [mine, next, auto.slice(1)];
 
   // Rows out of sight skip layout and paint, so a long queue opens and drags its edge without lag.
-  const row = (t: Track, i: number) => (
+  const row = (t: JamTrack, i: number) => (
     <li
       key={t.id + i}
       draggable={i !== index}
       onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), setDrag(i))}
       onDragOver={(e) => drag !== undefined && i > index && (e.preventDefault(), setOver(i))}
       // Clear here too: the move re-keys the rows, so dragend never reaches the moved one.
-      onDrop={() => (drag !== undefined && moveInQueue(drag, i), setDrag(undefined), setOver(undefined))}
+      onDrop={() => (drag !== undefined && moveTo(drag, i), setDrag(undefined), setOver(undefined))}
       onDragEnd={() => (setDrag(undefined), setOver(undefined))}
-      onContextMenu={(e) => (e.preventDefault(), trackMenu(t, i === index ? undefined : { queue: i }))}
+      onContextMenu={(e) => (e.preventDefault(), trackMenu(t, i === index || jam ? undefined : { queue: i }))}
       aria-current={i === index || undefined}
       className={`group relative flex items-center gap-3 [contain-intrinsic-size:auto_56px] [content-visibility:auto] ${room ? "rounded-xl px-3 py-2 hover:bg-white/10" : "rounded-lg px-3 py-1.5 hover:bg-ink/[0.04]"} ${drag === i ? "opacity-40" : ""} ${
         over === i && drag !== undefined && drag !== i ? (drag > i ? "shadow-[inset_0_2px_var(--color-accent)]" : "shadow-[inset_0_-2px_var(--color-accent)]") : ""
       }`}
     >
-      <button onClick={() => jump(i)} aria-label={`Play ${t.title}`} className="hit" />
+      <button onClick={() => toSong(i)} aria-label={`Play ${t.title}`} className="hit" />
       <div className="pointer-events-none relative shrink-0 rounded-md">
         <img src={art(t.thumb, room ? 120 : 96)} alt="" loading="lazy" className={`${room ? "size-14 rounded-lg" : "size-12 rounded-md"} bg-disc object-cover`} />
         <CoverPlay />
@@ -7859,7 +7861,8 @@ function QueueSongs({ room }: { room?: boolean }) {
         {/* Artists come first; "Recommended" gives way when the row is narrow. */}
         <div className="flex text-sm whitespace-nowrap text-muted">
           <span className="min-w-0 truncate"><Badges t={t} /><Artists list={t.artists} /></span>
-          {t.rec && <span className="min-w-0 shrink-[999] truncate font-semibold text-accent">&nbsp;· Recommended</span>}
+          {t.rec && !jam && <span className="min-w-0 shrink-[999] truncate font-semibold text-accent">&nbsp;· Recommended</span>}
+          {jam && t.by && <span className="min-w-0 shrink-[999] truncate">&nbsp;· {t.by.name}</span>}
         </div>
       </div>
       {/* The room is wide: album and length get columns, as in a playlist. */}
@@ -7868,7 +7871,7 @@ function QueueSongs({ room }: { room?: boolean }) {
       {/* Only laid out on hover or focus, so at rest the title runs to the row's end. */}
       {i !== index && (
         <div className="hidden shrink-0 items-center gap-3 group-focus-within:flex group-hover:flex">
-          <button onClick={() => removeFromQueue(i)} aria-label={`Remove ${t.title} from queue`} className="press relative grid size-7 place-items-center rounded-full text-muted hover:text-ink">
+          <button onClick={() => removeAt(i)} aria-label={`Remove ${t.title} from queue`} className="press relative grid size-7 place-items-center rounded-full text-muted hover:text-ink">
             <X size={16} />
           </button>
           <GripVertical size={16} aria-hidden className="relative -mr-1.5 shrink-0 cursor-grab text-muted" />
@@ -7889,8 +7892,8 @@ function QueueSongs({ room }: { room?: boolean }) {
       {!room && <h3 ref={(h) => void (h && !h.dataset.seen && ((h.dataset.seen = "1"), h.parentElement!.scrollTop = h.offsetTop - h.parentElement!.offsetTop - 8))} className={heading}>Now Playing</h3>}
       {!room && (queue[index] ? <ol>{row(queue[index], index)}</ol> : <p className="px-3 text-sm text-muted">Nothing playing.</p>)}
       {lead && (
-        <div onContextMenu={(e) => (e.preventDefault(), trackMenu(lead, { queue: index + 1 }))} style={hue ? { backgroundImage: `linear-gradient(110deg, color-mix(in oklab, ${hue} 75%, transparent), transparent 90%)` } : undefined} className="np-next group relative mt-6 flex items-center gap-5 rounded-[24px] bg-white/10 p-3 pr-5 transition-colors duration-150 hover:bg-white/15">
-          <button onClick={() => jump(index + 1)} aria-label={`Play ${lead.title}`} className="hit" />
+        <div onContextMenu={(e) => (e.preventDefault(), trackMenu(lead, jam ? undefined : { queue: index + 1 }))} style={hue ? { backgroundImage: `linear-gradient(110deg, color-mix(in oklab, ${hue} 75%, transparent), transparent 90%)` } : undefined} className="np-next group relative mt-6 flex items-center gap-5 rounded-[24px] bg-white/10 p-3 pr-5 transition-colors duration-150 hover:bg-white/15">
+          <button onClick={() => toSong(index + 1)} aria-label={`Play ${lead.title}`} className="hit" />
           <div className="pointer-events-none relative shrink-0 rounded-xl">
             <img src={art(lead.thumb, 240)} alt="" className="size-24 rounded-xl bg-disc object-cover shadow-[0_14px_28px_-14px_rgb(0_0_0/0.7)]" />
             <CoverPlay />
@@ -7913,7 +7916,7 @@ function QueueSongs({ room }: { room?: boolean }) {
       {n.length ? <ol>{n.slice(0, 100).map((t, i) => row(t, index + 1 + added + next.length - n.length + i))}</ol> : !a.length && !room && <p className={`px-3 text-muted ${room ? "" : "text-sm"}`}>{ends}</p>}
       {next.length > 100 && <p className="px-3 pt-2 text-sm text-muted">{plural(next.length - 100, "more song")}</p>}
       {/* In the room, Autoplay is a card with its switch, saying what happens when the queue ends. */}
-      {room && !isRadio && (
+      {room && !isRadio && !jam && (
         <div className="np-auto mt-8 flex items-center gap-4 rounded-2xl bg-white/10 px-4 py-3.5">
           <Endless size={20} aria-hidden className="shrink-0 text-white/80" />
           <div className="min-w-0 flex-1">
@@ -7941,8 +7944,9 @@ function QueueSongs({ room }: { room?: boolean }) {
 }
 
 export function QueuePanel() {
-  const queue = useStore((s) => s.queue);
-  const index = useStore((s) => s.index);
+  const jam = useJam((s) => (s.role === "guest" ? s.state : undefined)); // a guest's queue is the Jam's (QueueSongs)
+  const mineQ = useStore((s) => s.queue), mineI = useStore((s) => s.index);
+  const queue = jam?.queue ?? mineQ, index = jam ? jam.index : mineI;
   const width = useSettings((s) => s.queueWidth), ns = useSettings((s) => s.look) === "nonchalant";
 
   const [resizing, setResizing] = useState(false), live = useRef(0);
@@ -7970,7 +7974,7 @@ export function QueuePanel() {
       />
       <div className="flex items-center gap-2 px-5 pt-4">
         <h2 className="flex-1 text-xl font-bold tracking-tight">Queue{ns && index + 1 < queue.length && <span>{String(queue.length - index - 1).padStart(2, "0")}</span>}</h2>
-        {index + 1 < queue.length && (
+        {index + 1 < queue.length && !jam && (
           <button onClick={clearQueue} className="press h-8 rounded-full px-3 text-sm font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">
             Clear
           </button>

@@ -408,6 +408,8 @@ function JamRecommendations({ queue, now }: { queue: Track[]; now?: Track }) {
   const [chartTracks, setChartTracks] = useState<Track[]>([]);
   const [chartLoading, setChartLoading] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [shut, shutNow] = useState(() => { try { return localStorage.jamRecs === "shut"; } catch { return false; } }); // folded stays folded
+  const setShut = (v: boolean) => { shutNow(v); try { localStorage.jamRecs = v ? "shut" : ""; } catch { /* kept for this visit only */ } };
   const [retry, setRetry] = useState(0);
   const [page, setPage] = useState(0);
   const [pending, setPending] = useState<string[]>([]);
@@ -463,11 +465,14 @@ function JamRecommendations({ queue, now }: { queue: Track[]; now?: Track }) {
     catch { clear(); notify({ text: "Couldn’t add to Jam", warn: true }); }
   };
   return <section aria-label="Recommended songs" className="px-3 pt-2.5 pb-2">
-    <div className="mb-2 flex items-center gap-2">
-      <div className="min-w-0 flex-1"><h3 className="text-xs font-bold text-muted">Recommended</h3>{because && <p className="truncate text-[11px] text-muted/80">{because}</p>}</div>
-      {pages > 1 && <button type="button" onClick={() => setPage(page + 1)} aria-label="Show other songs" title="Show Others" className="press grid size-7 shrink-0 place-items-center rounded-full text-muted hover:text-ink"><RefreshCw size={14} /></button>}
+    <div className={`flex items-center gap-2 ${shut ? "" : "mb-2"}`}>
+      <button type="button" onClick={() => setShut(!shut)} aria-expanded={!shut} className="press group min-w-0 flex-1 text-left">
+        <h3 className="flex items-center gap-1 text-xs font-bold text-muted group-hover:text-ink">Recommended<ChevronDown size={13} className={`transition-transform duration-150 ${shut ? "-rotate-90" : ""}`} /></h3>
+        {because && !shut && <p className="truncate text-[11px] text-muted/80">{because}</p>}
+      </button>
+      {pages > 1 && !shut && <button type="button" onClick={() => setPage(page + 1)} aria-label="Show other songs" title="Show Others" className="press grid size-7 shrink-0 place-items-center rounded-full text-muted hover:text-ink"><RefreshCw size={14} /></button>}
     </div>
-    {picks.length ? <div className="grid grid-cols-3 gap-2">
+    {shut ? null : picks.length ? <div className="grid grid-cols-3 gap-2">
       {picks.map(t => <div key={t.id} className="jam-pick min-w-0 text-left">
         <span className="relative block aspect-square w-full">
           <span className="grid size-full place-items-center overflow-hidden rounded-lg bg-ink/[0.06] text-muted">{t.thumb ? <img src={art(t.thumb, 240)} alt="" className="size-full object-cover" /> : <Music2 size={18} />}</span>

@@ -826,13 +826,22 @@ export function setJamPlayback(mode?: JamPlayback) {
 }
 const guestControls = () => typeof jamPlayback === "object" ? jamPlayback : undefined;
 // A Jam guest playing along hears the host's song here, kept within 2 s of the host. Their controls still steer the host.
-let along = false;
+let along = false, shown = false;
+// On the host's device the guest's own app still shows the Jam's song (lyrics, menu bar, colours, Now Playing), silent.
+export function showAlong(track?: Track) {
+  if (!guestControls()) return;
+  pause();
+  if (!track || get().queue[get().index]?.id === track.id) return;
+  set({ queue: [track], index: 0, original: undefined, added: 0, queuedNow: undefined, source: undefined, radio: undefined, more: undefined, heard: [] });
+  shown = true; setMediaSession(track); setAccent(art(track.thumb, 64));
+}
 export function playAlong(track?: Track, at = 0, playing = false) {
   if (!guestControls()) return;
   if (!track || !playing) return pause();
   const s = get();
   if (s.queue[s.index]?.id === track.id && s.loading) return;
-  if (s.queue[s.index]?.id !== track.id || !audio.src) {
+  if (s.queue[s.index]?.id !== track.id || !audio.src || shown) {
+    shown = false;
     set({ queue: [track], index: 0, original: undefined, added: 0, queuedNow: undefined, source: undefined, radio: undefined, more: undefined, heard: [] });
     along = true;
     const loading = load(0, at + lead(track));

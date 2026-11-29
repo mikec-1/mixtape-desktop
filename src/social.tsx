@@ -615,8 +615,8 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
               className="press rounded-full px-2.5 py-1 text-muted hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-sm">{name}</button>)}
           </div>
         </div>}
-        {/* Just joined: ask where it plays before anything else. Closing it leaves it on the host's device. */}
-        {code && role === "guest" && here === undefined && <SocialModal label="Where should the Jam play?" onClose={() => jamHere(false)} className="w-[340px] max-w-full p-5">
+        {/* Just joined: ask where it plays before anything else. Closing it keeps the default, this device. */}
+        {code && role === "guest" && here === undefined && <SocialModal label="Where should the Jam play?" onClose={() => jamHere(true)} className="w-[340px] max-w-full p-5">
           <Radio size={22} className="text-accent" />
           <p className="mt-3 text-[17px] leading-snug font-semibold tracking-[-0.01em]">Where should the Jam play?</p>
           <p className="mt-1 text-[13px] text-muted">You can change this any time in the Jam.</p>

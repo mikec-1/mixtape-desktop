@@ -839,11 +839,14 @@ function useProfile(id: string) {
   return p?.profile;
 }
 
-function Note({ who, at, children, action }: { who: string; at?: string; children: ReactNode; action?: ReactNode }) {
+// One notification. The whole row is a button: it opens the person's profile, or does what the row is about (`go`).
+function Note({ who, at, children, action, go, label }: { who: string; at?: string; children: ReactNode; action?: ReactNode; go?: () => void; label?: string }) {
   const profile = useProfile(who), name = profile?.name || (profile?.handle ? `@${profile.handle}` : "Someone");
-  return <div className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-ink/[0.05]">
-    <button onClick={() => (useInbox.setState({}), open({ name: "profile", id: profile?.handle ? `@${profile.handle}` : who }))} aria-label={`Open ${name}’s profile`} className="press shrink-0"><PersonAvatar profile={profile} className="size-10" /></button>
-    <div className="min-w-0 flex-1 text-[14px] leading-snug"><b className="font-semibold">{name}</b> {children}{at && <p className="text-[12px] text-muted">{ago(at)}</p>}</div>
+  return <div className="flex items-center gap-3 rounded-xl pr-2 hover:bg-ink/[0.05]">
+    <button onClick={go ?? (() => open({ name: "profile", id: profile?.handle ? `@${profile.handle}` : who }))} aria-label={label ?? `Open ${name}’s profile`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 pl-2 text-left">
+      <PersonAvatar profile={profile} className="size-10 shrink-0" />
+      <span className="min-w-0 flex-1 text-[14px] leading-snug"><b className="font-semibold">{name}</b> {children}{at && <span className="block text-[12px] text-muted">{ago(at)}</span>}</span>
+    </button>
     {action}
   </div>;
 }
@@ -873,7 +876,7 @@ export function NotificationsButton({ className }: { className: string }) {
       className="absolute top-12 right-0 flex max-h-[min(480px,70vh)] w-[min(360px,calc(100vw-32px))] animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 ring-ink/10">
       <p className="px-4 pt-4 pb-2 font-bold tracking-tight">Notifications</p>
       {notes.length ? <div className="min-h-0 overflow-y-auto px-2 pb-2">
-        {notes.map((n) => "invite" in n ? <Note key={n.key} who={n.invite.sender} at={n.at || undefined}
+        {notes.map((n) => "invite" in n ? <Note key={n.key} who={n.invite.sender} at={n.at || undefined} go={inJam ? undefined : () => useStore.setState({ dialog: { kind: "jam", code: n.invite.code } })} label={inJam ? undefined : "Join Jam"}
             action={<div className="flex shrink-0 items-center gap-1"><button disabled={inJam} title={inJam ? "Leave your current Jam first" : undefined} onClick={() => useStore.setState({ dialog: { kind: "jam", code: n.invite.code } })} className="press h-8 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper hover:brightness-110 disabled:opacity-40">Join</button>
               <button data-keep aria-label="Dismiss invitation" onClick={() => void dismissJamInvite(n.invite.id).catch(() => notify({ text: "Couldn’t dismiss invitation", warn: true }))} className="press grid size-8 place-items-center rounded-full text-muted hover:text-ink"><X size={15} /></button></div>}>invited you to a Jam</Note>
           : <Note key={n.key} who={n.follow} at={n.at} action={!following[n.follow] && <button data-keep onClick={() => void followUser(n.follow).catch(() => {})} className="press h-8 shrink-0 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper hover:brightness-110">Follow Back</button>}>followed you</Note>)}

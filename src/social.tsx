@@ -379,10 +379,10 @@ function JamPopover({ children }: { children: ReactNode }) {
     addEventListener("resize", place);
     el.focus({ preventScroll: true });
     const outside = (e: PointerEvent) => {
-      if (e.target instanceof Node && !el.contains(e.target) && !trigger()?.contains(e.target)) closeDialog();
+      if (e.target instanceof Element && !el.contains(e.target) && !trigger()?.contains(e.target) && !e.target.closest("[aria-modal]")) closeDialog();
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); closeDialog(); trigger()?.focus({ preventScroll: true }); }
+      if (e.key === "Escape" && !document.querySelector("[aria-modal]")) { e.preventDefault(); closeDialog(); trigger()?.focus({ preventScroll: true }); }
     };
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("keydown", escape, true);
@@ -622,6 +622,16 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
               className="press rounded-full px-2.5 py-1 text-muted hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-sm">{name}</button>)}
           </div>
         </div>}
+        {/* Just joined: ask where it plays before anything else. Closing it leaves it on the host's device. */}
+        {code && role === "guest" && here === undefined && <SocialModal label="Where should the Jam play?" onClose={() => jamHere(false)} className="w-[340px] max-w-full p-5">
+          <Radio size={22} className="text-accent" />
+          <p className="mt-3 text-[17px] leading-snug font-semibold tracking-[-0.01em]">Where should the Jam play?</p>
+          <p className="mt-1 text-[13px] text-muted">You can change this any time in the Jam.</p>
+          <div className="mt-5 flex gap-2">
+            <button onClick={() => jamHere(false)} className="press h-9 flex-1 rounded-lg bg-ink/[0.07] text-[13px] font-semibold transition-colors hover:bg-ink/[0.12]">Host’s device</button>
+            <button autoFocus onClick={() => jamHere(true)} className="press h-9 flex-1 rounded-lg bg-accent text-[13px] font-semibold text-paper transition-[filter] hover:brightness-110">This device</button>
+          </div>
+        </SocialModal>}
         {code && <div className="relative flex items-center justify-between gap-2 border-t border-ink/[0.07] px-4 py-1.5">
           <button type="button" aria-controls="jam-room-details" aria-expanded={expandedRoom === code}
             aria-label={`Room code ${code}, invite details`} onClick={() => setExpandedRoom(expandedRoom === code ? undefined : code)}

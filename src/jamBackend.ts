@@ -13,6 +13,8 @@ export async function jamBackend(): Promise<JamBackend> {
     const client = createClient(import.meta.env.VITE_SUPABASE_URL!, import.meta.env.VITE_SUPABASE_ANON_KEY!, {
       accessToken: () => useAccount.getState().user?.id === accountId ? token() : Promise.resolve(null),
     });
+    // The socket's first join must carry the token, or postgres_changes subscribe as anon and RLS hides every row (no "followed you").
+    await client.realtime.setAuth().catch(() => {});
     return { client, userId: accountId, accountId };
   })();
   cached = { accountId, ready };

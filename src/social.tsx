@@ -576,8 +576,12 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
   const handleStart = async () => {
     setBusy(true);
     setLocalError(undefined);
-    // A new Jam's invite goes straight to the clipboard, ready to paste to friends.
-    try { const made = await startJam(), link = jamLink(made); if (await copy("link", link ?? made)) notify({ text: "Jam started", detail: link ? "Invite link copied" : `Room code ${made} copied` }); } catch (e) { setLocalError(e instanceof Error ? e.message : String(e)); }
+    // A new Jam's invite goes straight to the clipboard. WebKit only lets the click itself write there, so the write starts
+    // now and gets the link once the room exists.
+    const made = startJam(), invite = made.then((c) => jamLink(c) ?? c);
+    navigator.clipboard.write([new ClipboardItem({ "text/plain": invite.then((t) => new Blob([t], { type: "text/plain" })) })])
+      .then(() => invite.then((t) => notify({ text: "Jam started", detail: t.startsWith("http") ? "Invite link copied" : `Room code ${t} copied` })), () => {});
+    try { await made; } catch (e) { setLocalError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
 

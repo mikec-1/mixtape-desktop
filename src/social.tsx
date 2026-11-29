@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import qrcode from "qrcode-generator";
-import { ArrowDown, ArrowUp, AudioLines, Check, ChevronRight, ChevronDown, Copy, EyeOff, Heart, Music2, Pause, Play, Plus, Share2, SkipBack, SkipForward, Radio, Search as SearchIcon, Trash2, UserCheck, UserPlus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, AudioLines, Check, ChevronRight, ChevronDown, Copy, EyeOff, Heart, Music2, Pause, Play, Plus, Share2, SkipBack, SkipForward, Radio, RefreshCw, Search as SearchIcon, Trash2, UserCheck, UserPlus, X } from "lucide-react";
 import { canSignIn, useAccount } from "./account";
 import { canHaveFiles } from "./local";
 import { avatarSrc } from "./avatar";
@@ -397,15 +397,21 @@ function JamPopover({ children }: { children: ReactNode }) {
     onKeyDown={e => e.stopPropagation()} className="jam-popover">{children}</div>, document.body);
 }
 
-function JamRecommendations({ queue, seed }: { queue: Track[]; seed?: string }) {
+// Radios of the playing song and the last two added (guests' too), mixed in turn, one song per artist,
+// nothing already in the Jam. The Home feed, charts, then your likes only fill in when radio comes up short.
+const radios = new Map<string, Promise<Track[]>>();
+function JamRecommendations({ queue, now }: { queue: Track[]; now?: Track }) {
   const liked = useLibrary(s => s.liked);
   const recent = useHistory(s => s.recent);
-  const [related, setRelated] = useState<Track[]>([]);
+  const seeds = [now, ...queue.slice(-2).reverse()].filter((t, i, a): t is Track => !!t && /^[\w-]{11}$/.test(t.id) && a.findIndex(x => x?.id === t.id) === i);
+  const key = seeds.map(t => t.id).join();
+  const [related, setRelated] = useState<Track[][]>([]);
   const [feed, setFeed] = useState(() => lastHome?.flatMap(s => s.tracks) ?? []);
   const [chartTracks, setChartTracks] = useState<Track[]>([]);
   const [chartLoading, setChartLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
+  const [page, setPage] = useState(0);
   const [pending, setPending] = useState<string[]>([]);
   const timers = useRef(new Map<string, number>());
   useEffect(() => {
@@ -415,24 +421,28 @@ function JamRecommendations({ queue, seed }: { queue: Track[]; seed?: string }) 
   useEffect(() => {
     let live = true;
     setLoading(true);
-    setRelated([]);
-    const fromRadio = seed && /^[\w-]{11}$/.test(seed) ? radio(seed) : Promise.resolve([]);
+    setPage(0);
+    const ids = key ? key.split(",") : [];
+    for (const id of ids) if (!radios.has(id)) radios.set(id, radio(id).catch(() => (radios.delete(id), [])));
     void Promise.allSettled([
-      fromRadio.then(ts => { if (live) setRelated(ts); }),
+      Promise.all(ids.map(id => radios.get(id)!)).then(ls => { if (live) setRelated(ls); }),
       home().then(shelves => { if (live) setFeed(shelves.flatMap(s => s.tracks)); }),
     ]).then(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [seed, retry]);
+  }, [key, retry]);
 
-  const picks: Track[] = [];
-  for (const pool of [related, liked, recent, feed, chartTracks]) {
+  // Each radio's songs in turn, so every seed gets a say.
+  const mixed = Array.from({ length: Math.max(0, ...related.map(l => l.length)) }, (_, i) => related.flatMap(l => (l[i] ? [l[i]] : []))).flat();
+  const all: [Track, string][] = [], artists = new Set<string>();
+  for (const [pool, from] of [[mixed, "radio"], [feed, "Popular with listeners like you"], [chartTracks, "Trending right now"], [recent, "From what you’ve played"], [liked, "From your likes"]] as [Track[], string][]) {
     for (const t of pool) {
-      if (!t.file && !t.local && t.title && !skipped(t) && !likedAs(t, queue) && !picks.some(pick => sameSong(pick, t))) picks.push(t);
-      if (picks.length === 3) break;
+      const artist = t.artists?.[0]?.name?.toLowerCase() ?? "";
+      if (!t.file && !t.local && t.title && artist && !skipped(t) && !likedAs(t, queue) && !artists.has(artist) && !all.some(([pick]) => sameSong(pick, t))) { all.push([t, from]); artists.add(artist); }
     }
-    if (picks.length === 3) break;
   }
-  const needCharts = !loading && picks.length < 3 && chartTracks.length === 0;
+  const pages = Math.floor(all.length / 3) || (all.length ? 1 : 0), shown = all.slice((page % (pages || 1)) * 3, (page % (pages || 1)) * 3 + 3), picks = shown.map(([t]) => t);
+  const from = shown[0]?.[1], because = from === "radio" ? `Because of ${seeds.slice(0, 2).map(t => t.title).join(" and ")}` : from;
+  const needCharts = !loading && all.length < 6 && chartTracks.length === 0;
   useEffect(() => {
     if (!needCharts) return;
     let live = true;
@@ -455,7 +465,10 @@ function JamRecommendations({ queue, seed }: { queue: Track[]; seed?: string }) 
     catch { clear(); notify({ text: "Couldn’t add to Jam", warn: true }); }
   };
   return <section aria-label="Recommended songs" className="px-3 pt-2.5 pb-2">
-    <h3 className="mb-2 text-xs font-bold text-muted">Recommended</h3>
+    <div className="mb-2 flex items-center gap-2">
+      <div className="min-w-0 flex-1"><h3 className="text-xs font-bold text-muted">Recommended</h3>{because && <p className="truncate text-[11px] text-muted/80">{because}</p>}</div>
+      {pages > 1 && <button type="button" onClick={() => setPage(page + 1)} aria-label="Show other songs" title="Show Others" className="press grid size-7 shrink-0 place-items-center rounded-full text-muted hover:text-ink"><RefreshCw size={14} /></button>}
+    </div>
     {picks.length ? <div className="grid grid-cols-3 gap-2">
       {picks.map(t => <div key={t.id} className="jam-pick min-w-0 text-left">
         <span className="relative block aspect-square w-full">
@@ -689,7 +702,7 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
           </section>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {friendPicker && <JamFriendPicker key={code} code={code} />}
-          <JamRecommendations key={code} seed={now?.id} queue={state?.queue ?? []} />
+          <JamRecommendations key={code} now={now} queue={state?.queue ?? []} />
           {/* Shared Queue */}
           <div className="px-2 pt-1 pb-2">
             <div className="px-1 pb-1 text-xs font-bold text-muted">Shared queue</div>

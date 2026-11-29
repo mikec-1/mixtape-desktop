@@ -1078,7 +1078,12 @@ function UpdateNotice() {
   // Nonchalant: the toast's raised card, the accent pill for Update and plain words for See Changes.
   return (
     <div role="status" data-silver className={`relative flex w-max max-w-[min(460px,calc(100vw-32px))] animate-enter flex-col items-center gap-2.5 px-10 py-3 ${ns ? "rounded-xl bg-raised text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08]" : "rounded-[10px] bg-white scheme-light text-black shadow-xl shadow-black/25"}`}>
-      <div className="max-w-full truncate text-[15px] font-semibold">{update.run ? `Mixtape ${update.version} is out` : `Updating to ${update.version}…`}</div>
+      <div className="max-w-full truncate text-[15px] font-semibold">{update.run ? `Mixtape ${update.version} is out` : update.step === "restart" ? "Restarting…" : update.step === "install" ? `Installing Mixtape ${update.version}…` : `Downloading Mixtape ${update.version}…`}</div>
+      {/* While it goes in: a bar that fills with the download, then runs full while it installs and restarts. */}
+      {!update.run && <div className="flex w-56 items-center gap-2.5">
+        <div className={`h-1 flex-1 overflow-hidden rounded-full ${ns ? "bg-ink/[0.1]" : "bg-black/[0.08]"}`}><div className={`h-full rounded-full bg-accent transition-[width] duration-300 ${update.part === undefined && update.step === "download" ? "w-1/3 animate-pulse" : ""}`} style={update.part !== undefined || update.step !== "download" ? { width: `${update.step === "download" ? Math.round((update.part ?? 0) * 100) : 100}%` } : undefined} /></div>
+        {update.step === "download" && update.part !== undefined && <span className={`w-9 text-right text-[12px] font-semibold tabular-nums ${ns ? "text-muted" : "text-black/50"}`}>{Math.round(update.part * 100)}%</span>}
+      </div>}
       {update.run && <>
         <div className="flex items-center gap-2 text-[14px] font-semibold">
           {update.notes && <button onClick={() => useStore.setState({ dialog: { kind: "update" } })} className={ns ? "ns-ghost h-8 px-2 text-[14px]!" : "press h-8 rounded-lg bg-black/[0.07] px-3.5 hover:bg-black/[0.12]"}>See Changes</button>}

@@ -10,7 +10,14 @@ import { notify, useSettings, useStore } from "./store";
 let found: Update | undefined;
 let staged = "";
 const offer = (u: Update) => useStore.setState({ update: { version: u.version, notes: u.body?.trim(), run: () => install(u) } });
-const install = (u: Update) => (useStore.setState({ update: { version: u.version } }), (localStorage.updateNotes = u.body?.trim() ?? ""), u.downloadAndInstall().then(relaunch, () => (offer(u), notify({ warn: true, text: "The update didn't download. Try again later." }))));
+// Update shows how far the download has got, then that it's installing and restarting, so the click visibly does something.
+const install = (u: Update) => {
+  let total = 0, got = 0;
+  const step = (s: "download" | "install" | "restart", part?: number) => useStore.setState({ update: { version: u.version, notes: u.body?.trim(), step: s, part } });
+  step("download"), (localStorage.updateNotes = u.body?.trim() ?? "");
+  return u.downloadAndInstall((e) => e.event === "Started" ? (total = e.data.contentLength ?? 0) : e.event === "Progress" ? step("download", total ? (got += e.data.chunkLength) / total : undefined) : step("install"))
+    .then(() => (step("restart"), relaunch()), () => (offer(u), notify({ warn: true, text: "The update didn't download. Try again later." })));
+};
 const small = (v: string) => v.split(".").slice(0, 2).join() === version.split(".").slice(0, 2).join();
 export async function checkForUpdate(): Promise<string> {
   found = (await check()) ?? found;

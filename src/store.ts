@@ -45,7 +45,7 @@ type State = {
   loading: boolean;
   error: string;
   toast?: Toast;
-  update?: { version: string; notes?: string; run?: () => void; done?: true }; // a new version, at the top of the window (update.ts); no run while it downloads, done once it went in (What's New)
+  update?: { version: string; notes?: string; run?: () => void; done?: true; step?: "download" | "install" | "restart"; part?: number }; // a new version, at the top of the window (update.ts); while it goes in, step and how much has downloaded (part, 0–1); done once it went in (What's New)
   more?: "finding" | "none"; // Autoplay looking for similar songs, or finding none
   held?: Track; // the song the player bar keeps showing while a new list's first song loads (Mixtape §8)
   queuedNow?: true; // the song playing is one you queued, for Remove Queued Songs Once Played

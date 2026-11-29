@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Infinity as InfinityIcon, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Users, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
-import { NONSTOP, ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying } from "./store";
+import { NONSTOP, shapes, ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { NonstopPage, StationPage, boxBlur, useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
@@ -976,13 +976,13 @@ function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
 // (yt.ts hear, which every song goes through). Flat until it's been heard, then the bars rise. A see-through
 // slider on top does the seeking, dragging and arrow keys.
 // The last songs' wave shapes, so one waiting to play (after a relaunch) shows its wave before it's heard again.
-const shapes: Record<string, number[]> = JSON.parse(localStorage.waves ?? "{}");
 function Wave({ time, duration, room }: { time: number; duration: number; room?: JamState }) {
   const localId = useStore((s) => s.queue[s.index]?.id);
   const id = room ? jamCurrent(room)?.id : localId;
-  const b = beats.get(audio), heard = !room && b?.src === audio.src ? b : undefined;
+  const b = beats.get(audio), heard = (!room || id === localId) && b?.src === audio.src ? b : undefined; // a guest playing along hears it here too
+  const sent = room?.wave; // the host's, on the host's device
   const bars = useMemo(() => {
-    if (!heard) return (id && shapes[id]) || Array<number>(72).fill(0);
+    if (!heard) return (id && shapes[id]) || (Array.isArray(sent) && sent.length === 72 ? sent.map((p) => Math.min(1, Math.max(0, +p || 0))) : Array<number>(72).fill(0));
     const [w, x, y, z] = heard.bands, from = Math.floor(heard.from * 30), step = (Math.min(w.length, Math.ceil(heard.to * 30)) - from) / 72;
     const v = Array.from({ length: 72 }, (_, i) => {
       let s = 0, n = 0;
@@ -992,7 +992,7 @@ function Wave({ time, duration, room }: { time: number; duration: number; room?:
     const top = Math.max(...v) || 1, out = v.map((p) => Math.round((p / top) * 100) / 100);
     if (id) delete shapes[id], (shapes[id] = out), (localStorage.waves = JSON.stringify(Object.fromEntries(Object.entries(shapes).slice(-200)))); // ponytail: newest 200 songs, ~80 KB
     return out;
-  }, [heard, id]);
+  }, [heard, id, sent]);
   const at = duration ? (time / duration) * 72 : 0;
   // Hovering shades the bars between the playhead and the pointer: darker grey ahead, faded colour behind.
   const [hover, setHover] = useState<number>();

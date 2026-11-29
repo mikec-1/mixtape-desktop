@@ -658,7 +658,9 @@ export const seekTo = (s: number) => void (audio.src ? (audio.currentTime = s + 
 // Time and length leave out silence at either end (yt.ts hear), like Mixtape: 0:00 is where the sound starts.
 // Until the song's loaded (a relaunch, or still fetching), they're where it'll start and its listed length.
 let dip = 0, pausing = false; // the play/pause fade's timer, and a pause still fading out (glide)
-const read = () => ((s, src) => ({ paused: audio.paused || pausing, time: Math.max(0, (src ? audio.currentTime : (resume.time ?? 0)) - s.from), duration: Math.min(src ? audio.duration : (parseSecs(get().queue[get().index]?.duration) ?? NaN), s.to + 0.3) - s.from, volume: vol, muted }))(sound(), !!audio.src);
+const read = () => mirror ? { paused: !mirror.playing, time: mirrored(mirror), duration: mirror.duration, volume: vol, muted } : ((s, src) => ({ paused: audio.paused || pausing, time: Math.max(0, (src ? audio.currentTime : (resume.time ?? 0)) - s.from), duration: Math.min(src ? audio.duration : (parseSecs(get().queue[get().index]?.duration) ?? NaN), s.to + 0.3) - s.from, volume: vol, muted }))(sound(), !!audio.src);
+// Wave shapes of the last songs heard here (App.tsx Wave), which a Jam host also sends its guests.
+export const shapes: Record<string, number[]> = JSON.parse(localStorage.waves ?? "{}");
 let snapshot = read();
 export const seekBy = (by: number) => ((s) => seekTo(Math.min(s.duration || 0, Math.max(0, s.time + by))))(read());
 const listeners = new Set<() => void>();
@@ -807,6 +809,7 @@ type JamPlayback = "host" | { select: (track: Track) => void; skip: (direction: 
 let jamPlayback: JamPlayback | undefined;
 export function setJamPlayback(mode?: JamPlayback) {
   jamPlayback = mode;
+  if (mirror) setMirror();
   if (!mode || mode === "host") return;
   latest++;
   tuning++;
@@ -827,16 +830,25 @@ export function setJamPlayback(mode?: JamPlayback) {
 const guestControls = () => typeof jamPlayback === "object" ? jamPlayback : undefined;
 // A Jam guest playing along hears the host's song here, kept within 2 s of the host. Their controls still steer the host.
 let along = false, shown = false;
-// On the host's device the guest's own app still shows the Jam's song (lyrics, menu bar, colours, Now Playing), silent.
-export function showAlong(track?: Track) {
+// On the host's device the guest's own app still shows the Jam's song (lyrics, menu bar, colours, Now Playing), silent,
+// with the player's clock running on the host's, so the lyrics and the menu bar keep up with it.
+let mirror: { at: number; since: number; speed: number; playing: boolean; duration: number } | undefined, ticking: ReturnType<typeof setInterval> | undefined;
+const mirrored = (m: NonNullable<typeof mirror>) => Math.min(m.duration || Infinity, m.at + (m.playing ? ((Date.now() - m.since) / 1000) * m.speed : 0));
+function setMirror(m?: typeof mirror) {
+  (mirror = m), clearInterval(ticking), (ticking = m?.playing ? setInterval(emit, 250) : undefined), emit();
+}
+export function showAlong(track?: Track, at = 0, playing = false, duration = 0, since = Date.now(), speed = 1) {
   if (!guestControls()) return;
   pause();
-  if (!track || get().queue[get().index]?.id === track.id) return;
-  set({ queue: [track], index: 0, original: undefined, added: 0, queuedNow: undefined, source: undefined, radio: undefined, more: undefined, heard: [] });
-  shown = true; setMediaSession(track); setAccent(art(track.thumb, 64));
+  if (track && get().queue[get().index]?.id !== track.id) {
+    set({ queue: [track], index: 0, original: undefined, added: 0, queuedNow: undefined, source: undefined, radio: undefined, more: undefined, heard: [] });
+    shown = true; setMediaSession(track); setAccent(art(track.thumb, 64));
+  }
+  setMirror(track ? { at, since, speed, playing, duration } : undefined);
 }
 export function playAlong(track?: Track, at = 0, playing = false) {
   if (!guestControls()) return;
+  if (mirror) setMirror();
   if (!track || !playing) return pause();
   const s = get();
   if (s.queue[s.index]?.id === track.id && s.loading) return;

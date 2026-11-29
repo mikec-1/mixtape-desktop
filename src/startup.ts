@@ -8,7 +8,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow, monitorFromPoint, PhysicalPosition, type PhysicalSize } from "@tauri-apps/api/window";
 import { useAccount } from "./account";
 import { lyricPart } from "./lyrics";
-import { audio, cycleRepeat, onSysCalm, fillUpNext, next, prev, follower, calm, LOGO, subscribeAudio, toggle, likedAs, toggleLike, toggleMini, toggleShuffle, useLibrary, useSettings, useStore } from "./store";
+import { audioSnapshot, cycleRepeat, onSysCalm, fillUpNext, next, prev, follower, calm, LOGO, subscribeAudio, toggle, likedAs, toggleLike, toggleMini, toggleShuffle, useLibrary, useSettings, useStore } from "./store";
 
 // Settings → Startup, for the main window. Opened at login the window starts hidden (lib.rs), and shows
 // unless you'd rather it stayed in the background. Close to Tray hides the window on close, and keeps
@@ -34,7 +34,8 @@ function now() {
   const { queue, index, shuffle, repeat } = useStore.getState();
   const t = queue[index];
   const liked = !!t && !!likedAs(t);
-  return { t, liked, shuffle, repeat, paused: audio.paused, key: [t?.id, liked, shuffle, repeat, audio.paused].join() };
+  const paused = audioSnapshot().paused; // a Jam on the host's device runs on the host's clock
+  return { t, liked, shuffle, repeat, paused, key: [t?.id, liked, shuffle, repeat, paused].join() };
 }
 function menu({ t, liked, shuffle, repeat, paused }: ReturnType<typeof now>) {
   return Menu.new({

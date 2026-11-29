@@ -2,7 +2,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
 import { canSignIn, jamLink, useAccount } from "./account";
 import { jamBackend, type JamBackend } from "./jamBackend";
-import { audioSnapshot, enqueue, playAlong, showAlong, jump, moveInQueue, next, notify, pause, play, prev, removeFromQueue, setJamPlayback, songBytes, follower, subscribeAudio, toggle, toggleLike, useSettings, useStore } from "./store";
+import { audioSnapshot, shapes, enqueue, playAlong, showAlong, jump, moveInQueue, next, notify, pause, play, prev, removeFromQueue, setJamPlayback, songBytes, follower, subscribeAudio, toggle, toggleLike, useSettings, useStore } from "./store";
 import type { Track } from "./yt";
 
 // Jam: listen together (Mixtape §17).
@@ -13,7 +13,7 @@ import type { Track } from "./yt";
 
 export type JamMember = { user_id: string; name: string; handle?: string; avatar?: string; host?: boolean };
 export type JamTrack = Track & { by?: { id: string; name: string; handle?: string } };
-export type JamState = { queue: JamTrack[]; index: number; playing: boolean; position: number; duration: number; updatedAt: number; current?: JamTrack; speed?: number };
+export type JamState = { queue: JamTrack[]; index: number; playing: boolean; position: number; duration: number; updatedAt: number; current?: JamTrack; speed?: number; wave?: number[] };
 
 export const jamCurrent = (state?: JamState) => state?.current ?? state?.queue[state.index];
 
@@ -43,7 +43,7 @@ const hostAt = (st: JamState) => st.position + (st.playing ? Math.max(0, Date.no
 function follow() {
   const { role, here, state } = useJam.getState();
   if (role !== "guest" || !state) return;
-  if (here === false) return showAlong(jamCurrent(state)); // undecided plays here, like the prompt's default
+  if (here === false) return showAlong(jamCurrent(state), state.position, state.playing, state.duration, state.updatedAt, state.speed ?? 1); // undecided plays here, like the prompt's default
   void playAlong(jamCurrent(state), hostAt(state), state.playing)?.then(() => { const st = useJam.getState().state; if (st && useJam.getState().here !== false) playAlong(jamCurrent(st), hostAt(st), st.playing); }); // the load took a moment: catch up
 }
 useJam.subscribe((s, was) => { if (s.state !== was.state || s.here !== was.here || s.role !== was.role) follow(); });
@@ -135,6 +135,7 @@ function hostSnapshot(): JamState {
     position: a.time,
     speed: useSettings.getState().speed,
     duration: Math.round(a.duration),
+    wave: shapes[st.queue[st.index]?.id ?? ""],
     updatedAt: lastSnapshotAt = Math.max(Date.now(), lastSnapshotAt + 1),
   };
 }

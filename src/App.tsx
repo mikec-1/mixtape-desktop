@@ -1,11 +1,14 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from "react";
-import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Infinity as InfinityIcon, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Infinity as InfinityIcon, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Users, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
 import { NONSTOP, ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { NonstopPage, StationPage, boxBlur, useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
-import { canSignIn, handingOff, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
+import { canSignIn, handingOff, jamFromLink, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
+import { startFriends } from "./friends";
+import { jamCurrent, jamSkip, jamToggle, useJam, type JamState } from "./jam";
+import { FriendsPanel, JamPill } from "./social";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -39,6 +42,7 @@ export default function App() {
   const owner = useOwner();
   // New-release alerts: a check soon after opening (once the library's loaded), then hourly; each waits 20 hours since the last.
   useEffect(() => {
+    startFriends();
     const first = setTimeout(watchReleases, 30e3), hourly = setInterval(watchReleases, 36e5);
     return () => (clearTimeout(first), clearInterval(hourly));
   }, []);
@@ -90,6 +94,7 @@ export default function App() {
   const root = stack[0].name;
   const look = useSettings((s) => s.look); // the sidebars read their own open and width, so folding or dragging one doesn't redraw the page
   const queue = useSettings((s) => s.queue);
+  const friends = useSettings((s) => s.friends);
 
   useEffect(() => {
     // Whether focus last moved by mouse or by Tab, so Space only presses buttons you tabbed to.
@@ -115,7 +120,10 @@ export default function App() {
     // A song link pasted outside a text field plays it; a playlist or album link imports it.
     const onPaste = (e: ClipboardEvent) => {
       const text = e.clipboardData?.getData("text") ?? "";
-      if ((e.target as Element).closest?.("input, textarea, [contenteditable]") || !isLink(text)) return;
+      if ((e.target as Element).closest?.("input, textarea, [contenteditable]")) return;
+      const jam = jamFromLink(text);
+      if (jam) return e.preventDefault(), void useStore.setState({ dialog: { kind: "jam", code: jam } });
+      if (!isLink(text)) return;
       e.preventDefault();
       void importLink(text);
     };
@@ -175,7 +183,7 @@ export default function App() {
       <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))]">
         {look === "nonchalant" ? <NSidebar root={root} /> : <Sidebar root={root} />}
         {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
-        <Main data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue ? "" : "-mr-[calc(8px/var(--z))]"} -mt-[calc(8px/var(--z))]`}`}>
+        <Main data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue || friends ? "" : "-mr-[calc(8px/var(--z))]"} -mt-[calc(8px/var(--z))]`}`}>
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position.
               They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
@@ -197,6 +205,17 @@ export default function App() {
               </button>
             ))}
             <span className="flex-1" />
+            {canSignIn && signedIn && (
+              <button
+                onClick={() => useSettings.setState((s) => ({ friends: !s.friends, queue: false }))}
+                aria-label="Friend Activity"
+                aria-pressed={friends}
+                title="Friend Activity"
+                className={`press grid size-10 place-items-center rounded-full backdrop-blur-md transition-colors ${friends ? "bg-accent text-paper" : look === "nonchalant" ? "face hover:bg-ink/10" : "bg-black/60 text-white hover:bg-black/75"}`}
+              >
+                <Users size={18} />
+              </button>
+            )}
             <ProfileButton />
           </div>
           {/* Files over the window: the card dims and an ink outline shows where they land. */}
@@ -208,7 +227,7 @@ export default function App() {
             </div>
           )}
         </Main>
-        {queue && <QueuePanel />}
+        {queue ? <QueuePanel /> : friends && <FriendsPanel />}
       </div>
       <PlayerBar />
 
@@ -290,7 +309,7 @@ function Room({ page }: { page?: View }) {
 }
 
 function useLiquid() {
-  const liquid = useSettings((s) => s.glass === "liquid" && s.look !== "nonchalant"), queue = useSettings((s) => s.queue), theme = useSettings((s) => s.theme);
+  const liquid = useSettings((s) => s.glass === "liquid" && s.look !== "nonchalant"), queue = useSettings((s) => s.queue || s.friends), theme = useSettings((s) => s.theme);
   // Before paint, so a pane that just opened (the queue) gets its glass on the frame it first shows.
   useLayoutEffect(() => {
     if (!onMac) return;
@@ -761,10 +780,11 @@ function usePanel() {
 }
 
 // The sheet or a dialog is over the page. The sidebar and page read it themselves, so opening the lyrics doesn't redraw every page in every tab.
-const covered = (s: { sheet?: unknown; dialog?: unknown }) => !!s.sheet || !!s.dialog;
+const modalOpen = (s: { dialog?: { kind: string } }) => !!s.dialog && s.dialog.kind !== "jam";
+const covered = (s: { sheet?: unknown; dialog?: { kind: string } }) => !!s.sheet || modalOpen(s);
 // Going inert restyles the whole page (some 20ms), so under the sheet it waits till the sheet has opened, keeping that off its first frame.
 function Main(props: ComponentProps<"main">) {
-  const dialog = useStore((s) => !!s.dialog), sheet = useStore((s) => !!s.sheet), [late, setLate] = useState(sheet);
+  const dialog = useStore(modalOpen), sheet = useStore((s) => !!s.sheet), [late, setLate] = useState(sheet);
   useEffect(() => {
     if (!sheet) return setLate(false);
     const t = setTimeout(() => setLate(true), 600);
@@ -774,9 +794,21 @@ function Main(props: ComponentProps<"main">) {
 }
 
 function PlayerBar() {
-  const track = useStore((s) => s.held ?? s.queue[s.index]); // the old song till the new list plays
-  const error = useStore((s) => s.error);
-  const { time, duration } = useAudio();
+  const room = useJam(s => s.role === "guest" ? s.state : undefined);
+  const localTrack = useStore(s => s.held ?? s.queue[s.index]);
+  const track = room ? jamCurrent(room) : localTrack;
+  const localError = useStore(s => s.error);
+  const error = room ? undefined : localError;
+  const audioState = useAudio();
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    if (!room?.playing) return;
+    setClock(Date.now());
+    const timer = window.setInterval(() => setClock(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, [room?.playing]);
+  const duration = room ? room.duration : audioState.duration;
+  const time = room ? Math.min(duration || Infinity, room.position + (room.playing ? Math.max(0, clock - room.updatedAt) / 1000 * (room.speed ?? 1) : 0)) : audioState.time;
   const [show, panel] = usePanel();
   const open = useStore((s) => !!s.sheet); // over the lyrics: the same bar, white in a faint glass box (in Nonchalant, bare on the room in its dark colours)
   const away = useStore((s) => s.sheet === "playing"); // Now Playing has its own controls, so the bar steps aside
@@ -796,8 +828,8 @@ function PlayerBar() {
       <div className="absolute inset-0 -z-10 rounded-(--frame) transition-opacity duration-500" style={{ opacity: track && (!open || ns) ? 1 : 0, background: ((p) => `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`)(duration ? (time / duration) * 100 : 0) }} />
       {/* Both sides grow as far as the title needs (the tools side through an unseen copy of it), so the seek bar shrinks evenly and stays centred under Play, never below 22rem. */}
       <div className="grid grid-cols-[minmax(max(14rem,29%),max-content)_minmax(min(22rem,34%),1fr)_minmax(max(14rem,29%),max-content)] items-center gap-4 py-2.5 pr-3 pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
-        <div onContextMenu={(e) => track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
-          <button onClick={() => toggleSheet("playing")} aria-label="Now Playing" className={`press size-12 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
+        <div onContextMenu={(e) => !room && track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
+          <button onClick={() => room ? useStore.setState({dialog: {kind: "jam"}}) : toggleSheet("playing")} aria-label={room ? "Jam now playing" : "Now Playing"} className={`press size-12 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
             {track && <img src={art(track.thumb, 120)} alt="" className="size-full object-cover" />}
           </button>
           <div className="min-w-0 flex-1">
@@ -805,14 +837,14 @@ function PlayerBar() {
             <div className="flex min-w-0 items-center gap-4">
               <div className="min-w-0">
                 <div title={track?.title} className="line-clamp-2 leading-tight font-semibold text-balance">{track ? <SongName t={track} /> : "Nothing playing"}</div>
-                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">Nonstop · {station.name}</button></>}</>}</div>
+                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{!room && NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">Nonstop · {station.name}</button></>}</>}</div>
               </div>
               {track && <span className="shrink-0"><LikeButton track={track} /></span>}
             </div>
-            {track && !error && !open && <div className="contain-inline-size"><Peek track={track} /></div>}
+            {!room && track && !error && !open && <div className="contain-inline-size"><Peek track={track} /></div>}
           </div>
         </div>
-        <Transport show={show} />
+        <Transport show={show} room={room} roomTime={time} />
         <div className="min-w-0">
           <Tools show={show} />
           <div aria-hidden className="invisible h-0 overflow-hidden pr-12 pl-15 font-semibold whitespace-nowrap">{track?.title}</div>
@@ -836,10 +868,13 @@ export function SheetControls() {
 }
 
 // The play buttons and the seek line: the bar's middle, and bigger on Now Playing, where the seek line goes on top.
-function Transport({ show, big }: { show: Show; big?: boolean }) {
-  const track = useStore((s) => s.held ?? s.queue[s.index]);
-  const loading = useStore((s) => s.loading);
-  const { paused, time, duration } = useAudio();
+function Transport({ show, big, room, roomTime = 0 }: { show: Show; big?: boolean; room?: JamState; roomTime?: number }) {
+  const localTrack = useStore((s) => s.held ?? s.queue[s.index]);
+  const track = room ? jamCurrent(room) : localTrack;
+  const localLoading = useStore((s) => s.loading);
+  const local = useAudio();
+  const paused = room ? !room.playing : local.paused, loading = !room && localLoading;
+  const time = room ? roomTime : local.time, duration = room ? room.duration : local.duration;
   const shuffle = useStore((s) => s.shuffle);
   const repeat = useStore((s) => s.repeat), station = usePlaying();
   const speed = useSettings((s) => s.speed);
@@ -851,22 +886,22 @@ function Transport({ show, big }: { show: Show; big?: boolean }) {
           <Shuffle size={big ? 19 : 17} />
           {shuffle === "smart" && <Sparkle size={9} className="absolute top-0.5 right-0.5 fill-current" />}
         </button>
-        <button onClick={prev} aria-label="Previous" disabled={!track} className={skip}><SkipBack size={big ? 26 : 20} className="fill-current" /></button>
-        <button onClick={toggle} aria-label={paused ? "Play" : "Pause"} aria-busy={loading} disabled={!track} className={`${skip} ${big ? "!size-16" : ""} bg-accent text-paper`}>
+        <button onClick={room ? () => jamSkip("prev") : prev} aria-label="Previous" disabled={!track} className={skip}><SkipBack size={big ? 26 : 20} className="fill-current" /></button>
+        <button onClick={room ? jamToggle : toggle} aria-label={paused ? "Play" : "Pause"} aria-busy={loading} disabled={!track} className={`${skip} ${big ? "!size-16" : ""} bg-accent text-paper`}>
           {loading ? <Dots /> : paused ? <Play size={big ? 26 : 18} className="ml-0.5 fill-current" /> : <Pause size={big ? 26 : 18} className="fill-current" />}
         </button>
-        <button onClick={next} aria-label="Next" disabled={!track} className={skip}><SkipForward size={big ? 26 : 20} className="fill-current" /></button>
+        <button onClick={room ? () => jamSkip("next") : next} aria-label="Next" disabled={!track} className={skip}><SkipForward size={big ? 26 : 20} className="fill-current" /></button>
         {station ? ( // a station never ends, so Repeat is its ∞: it opens the station
           <button onClick={() => openView({ name: "station", id: station.id })} aria-label={`Nonstop: ${station.name}`} title={`Nonstop · ${station.name}`} className={`${mode(true)} text-(--ns-a,var(--color-lilac-ink))!`}><InfinityIcon size={big ? 21 : 19} /></button>
         ) : (
-<button onClick={cycleRepeat} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={mode(repeat !== "off")}>
+          <button onClick={cycleRepeat} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={mode(repeat !== "off")}>
           {repeat === "one" ? <Repeat1 size={big ? 19 : 17} /> : <Repeat size={big ? 19 : 17} />}
         </button>
         )}
       </div>
       <div className={`flex w-full items-center gap-3 font-medium text-muted tabular-nums ${big ? "text-xs" : "text-[11px]"}`}>
         <span className="w-9 text-right">{fmt(time)}</span>
-        <Wave time={time} duration={duration} />
+        <Wave time={time} duration={duration} room={room} />
         <span className="w-9">{fmt(duration)}</span>
         {speed !== 1 && <button onClick={show("speed")} aria-label="Playback Speed" title="Playback Speed" className="press -ml-1 rounded-full bg-ink/[0.07] px-1.5 py-px font-semibold text-ink hover:bg-ink/[0.12]">{speed}×</button>}
       </div>
@@ -908,10 +943,11 @@ function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
       ) : (
         !open && (
           <>
+            <JamPill />
             <button onClick={() => toggleSheet("lyrics")} aria-label="Lyrics" aria-pressed={lyrics} title="Lyrics" className={mode(lyrics)}>
               <MicVocal size={17} />
             </button>
-            <button onClick={() => useSettings.setState({ queue: !queue })} aria-label="Queue" aria-pressed={queue} title="Queue" className={mode(queue)}>
+            <button onClick={() => useSettings.setState({ queue: !queue, friends: false })} aria-label="Queue" aria-pressed={queue} title="Queue" className={mode(queue)}>
               <ListMusic size={18} />
             </button>
           </>
@@ -936,8 +972,10 @@ function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
 // slider on top does the seeking, dragging and arrow keys.
 // The last songs' wave shapes, so one waiting to play (after a relaunch) shows its wave before it's heard again.
 const shapes: Record<string, number[]> = JSON.parse(localStorage.waves ?? "{}");
-function Wave({ time, duration }: { time: number; duration: number }) {
-  const b = beats.get(audio), heard = b?.src === audio.src ? b : undefined, id = useStore((s) => s.queue[s.index]?.id);
+function Wave({ time, duration, room }: { time: number; duration: number; room?: JamState }) {
+  const localId = useStore((s) => s.queue[s.index]?.id);
+  const id = room ? jamCurrent(room)?.id : localId;
+  const b = beats.get(audio), heard = !room && b?.src === audio.src ? b : undefined;
   const bars = useMemo(() => {
     if (!heard) return (id && shapes[id]) || Array<number>(72).fill(0);
     const [w, x, y, z] = heard.bands, from = Math.floor(heard.from * 30), step = (Math.min(w.length, Math.ceil(heard.to * 30)) - from) / 72;
@@ -955,9 +993,9 @@ function Wave({ time, duration }: { time: number; duration: number }) {
   const [hover, setHover] = useState<number>();
   const shade = (i: number) => (hover === undefined ? "" : i < at ? (i >= hover ? "opacity-60" : "") : i < hover ? "!bg-ink/[0.4]" : "");
   return (
-    <span onPointerMove={(e) => ((r) => setHover(((e.clientX - r.left) / r.width) * 72))(e.currentTarget.getBoundingClientRect())} onPointerLeave={() => setHover(undefined)} className="group relative flex h-5 min-w-0 flex-1 items-center gap-[min(2px,0.6%)] rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
+    <span onPointerMove={(e) => !room && ((r) => setHover(((e.clientX - r.left) / r.width) * 72))(e.currentTarget.getBoundingClientRect())} onPointerLeave={() => setHover(undefined)} className="group relative flex h-5 min-w-0 flex-1 items-center gap-[min(2px,0.6%)] rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
       {bars.map((p, i) => <i key={i} style={{ height: 3 + p * 15, transition: "height .3s ease-out, scale .12s ease-out", "--i": i } as CSSProperties} className={`min-w-px flex-1 rounded-[2px] group-hover:scale-y-112 ${i < at ? "bg-accent" : "bg-ink/[0.22]"} ${shade(i)}`} />)}
-      <input type="range" aria-label="Seek" min={0} max={duration || 0} step={0.1} value={time} onChange={(e) => seekTo(+e.target.value)} style={{ height: "100%" }} className="absolute inset-0 w-full opacity-0" />
+      <input type="range" aria-label={room ? "Jam playback progress" : "Seek"} disabled={!!room} min={0} max={duration || 0} step={0.1} value={time} onChange={(e) => seekTo(+e.target.value)} style={{ height: "100%" }} className="absolute inset-0 w-full opacity-0" />
     </span>
   );
 }

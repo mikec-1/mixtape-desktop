@@ -355,7 +355,7 @@ export async function token() {
   if (error || !data.session) throw error ?? new Error("You’re signed out");
   return data.session.access_token;
 }
-const rpc = <T>(fn: string, args: object, bearer?: string) => call<T>(`rpc/${fn}`, { method: "POST", body: JSON.stringify(args) }, bearer);
+export const rpc = <T>(fn: string, args: object, bearer?: string) => call<T>(`rpc/${fn}`, { method: "POST", body: JSON.stringify(args) }, bearer);
 // Your rows in the account's other tables (the Spotify ones), signed in.
 export const table = async <T>(path: string, init: RequestInit = {}) => call<T>(path, init, await token());
 async function call<T>(path: string, init: RequestInit, bearer?: string) {
@@ -650,8 +650,11 @@ const linkTo = (path: string) => (SHARE ? `${SHARE}/${path}` : `mixtape:${path}`
 export const sharedLink = (id: string) => (id.startsWith("~") ? linkTo(`p/${id.slice(1)}`) : /^[0-9a-f-]{36}$/.test(id.split("/")[1]) ? linkTo(`p/${toCode(id.split("/")[1])}`) : SHARE ? `${SHARE}/#/list/${id}` : `mixtape:list/${id}`); // id: "<owner>/<playlist>", or "~<code>"
 export const playlistLink = (id: string) => sharedLink(`${useAccount.getState().user?.id}/${id}`);
 export const profileLink = (user?: string, handle = user ? undefined : useAccount.getState().profile?.handle) => linkTo(handle ? `@${handle}` : user?.startsWith("@") ? user : `u/${user ?? useAccount.getState().user?.id}`);
+export const jamLink = (code: string) => linkTo(`jam/${code.toUpperCase()}`);
 // Only Mixtape's own links: a YouTube channel's /@name isn't someone here.
 const OURS = new RegExp(`(?:^/|#/|mixtape:|${(SHARE ? new URL(SHARE).host : "mixtaped.tech").replace(/^www\./, "").replace(/\./g, "\\.")}/)(?:list/([0-9a-f-]{36})/([\\w-]+)|u/([0-9a-f-]{36})|p/([0-9A-Za-z]{11})(?![\\w-])|@([a-z0-9_.]{3,24})(?![\\w.-]))`, "i");
+const JAM_URL = new RegExp(`(?:^/|#/|mixtape:|${(SHARE ? new URL(SHARE).host : "mixtaped.tech").replace(/^www\./, "").replace(/\./g, "\\.")}/)jam/([A-Z0-9]{6})(?![A-Z0-9])`, "i");
+export const jamFromLink = (text: string): string | undefined => JAM_URL.exec(text)?.[1]?.toUpperCase();
 export function fromLink(text: string): View | undefined {
   const m = OURS.exec(text);
   if (m?.[1]) return { name: "shared", id: `${m[1]}/${m[2]}` };
@@ -660,7 +663,7 @@ export function fromLink(text: string): View | undefined {
   if (m?.[5]) return { name: "profile", id: `@${m[5].toLowerCase()}` };
 }
 export type Shared = { playlist: Playlist; owner: Profile; at?: string; savers?: (Profile & { id: string })[] }; // at: its full id; savers: who saved a copy, newest first
-export type PublicProfile = { profile: Profile; playlists: { id: string; name: string; about?: string; cover?: string; count: number; thumbs: (string | null)[] }[] };
+export type PublicProfile = { id?: string; profile: Profile; followers?: number; following?: number; is_following?: boolean; playlists: { id: string; name: string; about?: string; cover?: string; count: number; thumbs: (string | null)[] }[] };
 // "@handle" to the account's id; an id stays as it is.
 const userId = async (user: string) => (user.startsWith("@") ? (await call<{ user_id: string }[]>(`handles?select=user_id&handle=eq.${encodeURIComponent(user.slice(1))}`, {}))[0]?.user_id : user);
 // A playlist opened from a profile page is "@handle/<playlist>", so the owner is looked up first.
@@ -693,6 +696,12 @@ export async function exportAll() {
 // the web build is opened with opens, and so does one followed in a tab that's already open.
 if (canSignIn && (useAccount.getState().user || Object.keys(localStorage).some((k) => k.startsWith(STORAGE)) || /[?&]code=/.test(location.search) || handingOff())) setTimeout(() => void auth(), 0);
 const openLinked = () => {
+  const jam = jamFromLink(location.hash) ?? (inApp ? undefined : jamFromLink(location.pathname));
+  if (jam) {
+    useStore.setState({ dialog: { kind: "jam", code: jam } });
+    if (inApp) history.replaceState(null, "", "/" + location.search);
+    return;
+  }
   const view = fromLink(location.hash) ?? (inApp ? undefined : fromLink(location.pathname));
   if (view) open(view), inApp && history.replaceState(null, "", "/" + location.search);
 };

@@ -11,7 +11,7 @@ import { bars, eqBars, Mark } from "./mark";
 import { Bars, stillOf } from "./bars";
 import qrcode from "qrcode-generator";
 export { Mark };
-import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -29,7 +29,11 @@ import { albumByName, albumBySong, art, asSongs, shownAs, useSwaps, artist, arti
 import { album as deezerAlbum, covers as coversFor, findAgain, genreOf, isDeezer, genreArtists, original, releaseDates, topSongs as dzTop, tryAnother, useOriginals, withGuests, known, youtubeId } from "./deezer";
 import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, lookUp, addedFiles, removeFiles, removeFolder, rescan, rescanAll, useLocal, useLocalTracks, type SongEdit } from "./local";
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
-import { canSignIn, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
+import { canSignIn, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, jamFromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
+import { avatarSrc } from "./avatar";
+import { followUser, unfollowUser, useFriends } from "./friends";
+import { jamAdd, useJam } from "./jam";
+import { FindPeopleDialog, JamDialog } from "./social";
 import { say, SignIn, useFree } from "./signin";
 import { keepWeek, shuffled, useWeekly, weeklyReady, weekOf } from "./weekly";
 import { genresOf, learn, useGenres } from "./genres";
@@ -183,7 +187,7 @@ export function Search() {
     return () => clearTimeout(t);
   }, [query]);
   const online = useOnline(); // a search that failed offline runs again on reconnect
-  const ok = term && !fromLink(term);
+  const ok = term && !fromLink(term) && !jamFromLink(term);
   const key = `${tab}:${term}`;
   // Tagged with its pill: the last pill's results stay up while the next one's load, and aren't its kind.
   const { data, error, loading } = useAsync(() => (ok && !kept.has(key) ? (tab === "all" ? searchOrLink(term) : tab === "songs" ? searchSongs(term) : searchKind(term, KINDS[tab])).then((v) => ({ tab, v: keep(key, v) })) : undefined), [key, online]);
@@ -194,6 +198,8 @@ export function Search() {
   const options: (Hit | string)[] = typing && sugs ? [...sugs.hits.slice(0, 3), ...sugs.text.slice(0, 6)] : [];
   // A Mixtape link pasted in opens what it's for.
   useEffect(() => {
+    const jam = jamFromLink(query);
+    if (jam) { useStore.setState({ query: "", dialog: { kind: "jam", code: jam } }); return; }
     const view = fromLink(query);
     if (view) useStore.setState({ query: "" }), open(view);
   }, [query]);
@@ -531,6 +537,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
       ? [
           { text: "Play Next", icon: ListStart, action: () => enqueue([t], true) },
           { text: "Add to Queue", icon: ListEnd, action: () => enqueue([t], false) },
+          ...(useJam.getState().code ? [{ text: "Add to Jam", icon: Radio, action: () => void jamAdd(t) }] : []),
         ]
       : [
           ...(q > index + 1 ? [{ text: "Move Up", icon: ArrowUp, action: () => moveInQueue(q, q - 1) }] : []),
@@ -3238,56 +3245,51 @@ function Owner({ profile, id }: { profile: Profile; id?: string }) {
 // Who can open a playlist: anyone with the link, or only you.
 const Seen = ({ on }: { on: boolean }) => <span className="inline-flex items-center gap-1 align-[-2px]">{on ? <Globe size={13} strokeWidth={2.2} /> : <Lock size={13} strokeWidth={2.2} />}{on ? "Public" : "Private"}</span>;
 
-// A picture, or the first letter of the name on a palette colour picked from the name.
+// A picture, or a deterministic blob avatar made from your @handle (Mixtape §16).
 function Avatar({ profile, className }: { profile?: Profile; className: string }) {
-  if (profile?.avatar) return <img src={profile.avatar} alt="" className={`shrink-0 rounded-full bg-ink/[0.06] object-cover ${className}`} />;
-  return <span className={`face grid shrink-0 place-items-center rounded-full font-extrabold text-on-colour ${funBg(profile?.name || "?")} ${className}`}>{(profile?.name || "?").trim()[0]?.toUpperCase()}</span>;
+  return <img src={avatarSrc(profile)} alt="" className={`shrink-0 rounded-full bg-ink/[0.06] object-cover ${className}`} />;
 }
 
 // Someone's profile: their name and picture, and the playlists they've made public.
 export function ProfilePage({ id }: { id: string }) {
   const online = useOnline(), ns = useSettings((s) => s.look) === "nonchalant";
+  const me = useAccount((s) => s.user?.id);
   const mine = useAccount((s) => s.user?.id === id || (!!s.profile?.handle && id === `@${s.profile.handle}`));
   const synced = useAccount((s) => (mine ? s.synced : 0)); // your own: as it is after each sync
+  const followingMap = useFriends((s) => s.following);
   const { data, error } = useAsync(() => (canSignIn ? publicProfile(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online, synced]);
-  const pic = data?.profile.avatar, { data: hue } = useAsync(() => (pic ? hueOf(pic) : Promise.resolve(undefined)), [pic]);
+  const pic = data && avatarSrc(data.profile), { data: hue } = useAsync(() => (pic ? hueOf(pic) : Promise.resolve(undefined)), [pic]);
   if (data === null) return <Lost title="No profile here" text="There’s no Mixtape profile here any more." />;
   if (!data && error) return <Lost why={error} title="Couldn’t open this profile" text="Check your connection and try again." />;
   if (!data) return <PageLoader say="Knocking on their door…" />;
-  const name = data.profile.name || "Mixtape Listener", onBand = `${btn} bg-white/15 text-white hover:bg-white/25`;
-  // The picture's hue, deepened so white sits on it; no picture (or one that can't be read): the name's colour.
-  const band = hue ? `color-mix(in oklab, ${hue} 50%, #000)` : MAST[FUN[funAt(name)]];
+  const name = data.profile.name || "Mixtape Listener";
+  const uid = data.id;
+  const isFollowing = uid ? (followingMap[uid] ?? !!data.is_following) : false;
+  const followerCount = (data.followers ?? 0) + (uid && followingMap[uid] !== undefined && followingMap[uid] !== !!data.is_following ? (followingMap[uid] ? 1 : -1) : 0);
+  const toggleFollowPerson = () => {
+    if (!uid) return;
+    void (isFollowing ? unfollowUser(uid, name) : followUser(uid, name)).catch((e) => notify({ text: e instanceof Error ? e.message : "Couldn’t update follow", warn: true }));
+  };
   return (
-    <div className={`animate-enter ${ns ? "ns-page" : ""}`}>
-      {ns ? (
-        // Nonchalant: Home's hero beside the picture, the last name in the accent, Copy Link and Edit Profile bare like Shuffle.
-        <div className="flex items-end gap-8 px-8 pb-6">
-          <Avatar profile={data.profile} className="size-[clamp(120px,14cqw,168px)] text-7xl" />
-          <div className="ns-hero grid min-w-0 flex-1">
-            <span className="ns-kick">Profile</span>
-            <h1 className="text-display"><Label title={name} /></h1>
-            <p>{data.profile.handle && <>@{data.profile.handle} · </>}{plural(data.playlists.length, "public playlist")}</p>
-            <div className="ns-acts">
-              <button onClick={() => copyLink(profileLink(id, data.profile.handle))} className="ns-ghost"><Link size={17} />Copy Link</button>
-              {mine && <button onClick={() => (go("settings", true), useStore.setState({ pane: "account" }))} className="ns-ghost"><Pencil size={16} />Edit Profile</button>}
-            </div>
+    <div className={`profile-page animate-enter ${ns ? "ns-page" : ""}`} style={{ "--profile-tone": hue || "var(--color-accent)" } as CSSProperties}>
+      <header className="profile-mast">
+        <Avatar profile={data.profile} className="profile-portrait" />
+        <div className="profile-identity">
+          <h1>{name}</h1>
+          {data.profile.handle && <p>@{data.profile.handle}</p>}
+          <div className="profile-actions">
+            {mine && <button onClick={() => (go("settings", true), useStore.setState({ pane: "account" }))}><Pencil size={15} />Edit profile</button>}
+            {!mine && me && uid && <button onClick={toggleFollowPerson} aria-pressed={isFollowing}>{isFollowing ? <UserCheck size={16} /> : <UserPlus size={16} />}{isFollowing ? "Following" : "Follow"}</button>}
+            <button onClick={() => copyLink(profileLink(id, data.profile.handle))}><Link size={15} />Copy link</button>
           </div>
         </div>
-      ) : (
-      <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${band}, color-mix(in oklab, ${band} 62%, #000))` }}>
-        <Avatar profile={data.profile} className="size-[clamp(120px,16cqw,184px)] text-7xl shadow-[0_24px_48px_-16px_rgb(0_0_0/.55)]" />
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-white/75">Profile</div>
-          <h1 className={title(name)}>{name}</h1>
-          <div className="mt-2 text-white/75">{data.profile.handle && <span className="font-semibold text-white">@{data.profile.handle} · </span>}{plural(data.playlists.length, "public playlist")}</div>
-          <div className="mt-5 flex gap-2">
-            <button onClick={() => copyLink(profileLink(id, data.profile.handle))} className={onBand}><Link size={16} /> Copy Link</button>
-            {mine && <button onClick={() => (go("settings", true), useStore.setState({ pane: "account" }))} className={onBand}>Edit Profile</button>}
-          </div>
-        </div>
-      </div>
-      )}
-      <div className="px-8 pb-8">
+      </header>
+      <dl className="profile-stats" aria-label="Profile statistics">
+        {[["Followers", Math.max(0, followerCount)], ["Following", data.following ?? 0], ["Public playlists", data.playlists.length]].map(([label, value]) => <div key={label}>
+          <dt>{label}</dt><dd>{value.toLocaleString()}</dd>
+        </div>)}
+      </dl>
+      <div className="profile-collection">
       <Section title="Public Playlists">
         {data.playlists.length ? (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-6">
@@ -3303,7 +3305,13 @@ export function ProfilePage({ id }: { id: string }) {
             ))}
           </ul>
         ) : (
-          <Empty title="Nothing public yet" text={mine && "Make a playlist public from its page: ••• then Copy Link."} />
+          <div className="profile-empty">
+            <span className="profile-sleeve" aria-hidden="true"><Disc3 size={32} strokeWidth={1.2} /></span>
+            <div><p className="font-semibold">{mine ? "Share your first playlist" : "No public playlists yet"}</p>
+              {mine && <><p className="mt-1 text-sm text-muted">Choose a playlist in your library and make it public from its menu.</p>
+              <button onClick={() => showLibrary("playlists")} className="press mt-2 inline-flex items-center gap-1 text-sm font-semibold text-accent">Open library <ChevronRight size={14} /></button></>}
+            </div>
+          </div>
         )}
       </Section>
       </div>
@@ -4981,7 +4989,7 @@ function Modal({ label, onClose, className, children }: { label: string; onClose
 export function Dialogs() {
   const dialog = useStore((s) => s.dialog), guest = useAccount((s) => canSignIn && !inApp && !s.user);
   // Importing needs an account, so on the website without one these ask you to sign up instead.
-  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|export)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "info" ? <SongInfo t={dialog.track} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : null;
+  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|export|people)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "info" ? <SongInfo t={dialog.track} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : dialog?.kind === "jam" ? <JamDialog initialCode={dialog.code} /> : dialog?.kind === "people" ? <FindPeopleDialog /> : null;
 }
 const closeDialog = () => useStore.setState({ dialog: undefined });
 
@@ -6256,7 +6264,7 @@ export function ProfileButton() {
     { text: "Support", icon: LifeBuoy, items: [{ text: "Report a Problem", icon: LifeBuoy, action: () => openLink("https://github.com/mikec-1/mixtape-desktop/issues") }, { text: "Send Feedback…", icon: MessageSquare, action: () => void import("./crash").then((c) => c.feedback()) }] },
     ...(canHaveFiles ? [{ text: "Check for Updates", icon: CloudDownload, action: () => void import("./update").then((u) => u.checkForUpdate()).then((text) => notify({ text }), () => notify({ text: "Couldn't check for updates. Try again later." })) }] : []),
   ];
-  const menu = (e: React.MouseEvent<HTMLElement>) => pick(me ? [{ item: "Header", node: who, action: () => open({ name: "profile", id: me }) }, line, { text: "Account", icon: UserCog, action: toAccount }, ...more(), line, { text: "Sign Out", icon: LogOut, action: leave }] : [{ text: "Sign In…", icon: LogIn, action: toAccount }, line, ...more()], e.currentTarget, true);
+  const menu = (e: React.MouseEvent<HTMLElement>) => pick(me ? [{ item: "Header", node: who, action: () => open({ name: "profile", id: me }) }, line, { text: "Friend Activity", icon: Users, checked: useSettings.getState().friends, action: () => useSettings.setState((s) => ({ friends: !s.friends, queue: false })) }, { text: "Find People…", icon: UserPlus, action: () => useStore.setState({ dialog: { kind: "people" } }) }, { text: useJam.getState().code ? "Open Jam" : "Start or Join a Jam…", icon: Radio, action: () => useStore.setState({ dialog: { kind: "jam" } }) }, line, { text: "Account", icon: UserCog, action: toAccount }, ...more(), line, { text: "Sign Out", icon: LogOut, action: leave }] : [{ text: "Sign In…", icon: LogIn, action: toAccount }, line, ...more()], e.currentTarget, true);
   // The website without an account: a Sign In pill where your picture goes, as Spotify's.
   if (!me && canSignIn && !inApp) return <button onClick={() => useAccount.setState({ out: true })} className={`press h-10 rounded-full bg-black/60 px-4 text-[14px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/75 ${ns ? "face" : ""}`}>Sign In</button>;
   return (
@@ -7616,12 +7624,13 @@ function DangerZone() {
 }
 
 function Privacy() {
-  const history = useSettings((s) => s.history), crashes = useSettings((s) => s.crashReports);
+  const history = useSettings((s) => s.history), crashes = useSettings((s) => s.crashReports), shareActivity = useSettings((s) => s.shareActivity);
   const priv = usePrivate((s) => s.on);
   return (
     <>
       <Group title="Listening" footer="A private session ends on its own after six hours.">
         <Toggle icon={EyeOff} label="Private Session" detail="Nothing you play is kept, for 6 hours or until Mixtape quits" on={priv} onChange={(on) => usePrivate.setState({ on })} />
+        <Toggle icon={Users} label="Share Listening Activity" detail="Let people who follow you see what you’re playing in Friend Activity" on={shareActivity} onChange={(shareActivity) => useSettings.setState({ shareActivity })} />
         <Toggle icon={HistoryIcon} label="Listening History" detail="Songs you play for 30 s are kept, on this computer only" on={history} onChange={(history) => useSettings.setState({ history })} />
         <Action kind="plain" icon={Sparkles} label="Your Wrapped" detail="Your top songs, artists and minutes, from your history" go="page" onClick={() => open({ name: "wrapped" })} />
       </Group>

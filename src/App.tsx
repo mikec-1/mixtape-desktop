@@ -843,7 +843,7 @@ function PlayerBar() {
               </div>
               {track && <span className="shrink-0"><LikeButton track={track} /></span>}
             </div>
-            {!room && track && !error && !open && <div className="contain-inline-size"><Peek track={track} /></div>}
+            {track && !error && !open && <div className="contain-inline-size"><Peek track={track} /></div>}
           </div>
         </div>
         <Transport show={show} room={room} roomTime={time} />

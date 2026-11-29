@@ -43,7 +43,8 @@ export const hostAt = (st: JamState) => st.position + (st.playing ? Math.max(0, 
 function follow() {
   const { role, here, state } = useJam.getState();
   if (role !== "guest" || !state) return;
-  if (here === false) return showAlong(jamCurrent(state), state.position, state.playing, state.duration, state.updatedAt, state.speed ?? 1); // undecided plays here, like the prompt's default
+  if (here === undefined) return pause(); // nothing plays, here or along, until they've picked a device
+  if (here === false) return showAlong(jamCurrent(state), state.position, state.playing, state.duration, state.updatedAt, state.speed ?? 1);
   void playAlong(jamCurrent(state), hostAt(state), state.playing)?.then(() => { const st = useJam.getState().state; if (st && useJam.getState().here !== false) playAlong(jamCurrent(st), hostAt(st), st.playing); }); // the load took a moment: catch up
 }
 useJam.subscribe((s, was) => { if (s.state !== was.state || s.here !== was.here || s.role !== was.role) follow(); });

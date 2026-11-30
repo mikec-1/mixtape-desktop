@@ -161,7 +161,7 @@ let lastSent = "";
 let sendTimer = 0;
 let published = false;
 
-async function pushPresence(forceClear = false) {
+async function pushPresence(forceClear = false, beat = false) {
   const me = useAccount.getState().user?.id;
   if (!me || !canSignIn) return;
   const hidden = forceClear || usePrivate.getState().on || !useSettings.getState().shareActivity;
@@ -178,7 +178,7 @@ async function pushPresence(forceClear = false) {
   const playing = !!track && !audioPaused;
   const payload = { user_id: me, track: track ? slim(track) : null, playing, updated_at: new Date().toISOString() };
   const sig = `${track?.id ?? ""}:${playing ? 1 : 0}`;
-  if (sig === lastSent) return;
+  if (sig === lastSent && !beat) return;
   lastSent = sig;
   published = true;
   await table("listening_now", {
@@ -302,6 +302,7 @@ export function startFriends() {
     }
   });
   usePrivate.subscribe(() => void pushPresence());
+  setInterval(() => void pushPresence(false, true), 60e3); // the online beat: friends count you online for 3 minutes after each
   useSettings.subscribe((s, was) => {
     if (s.shareActivity !== was.shareActivity) void pushPresence();
   });

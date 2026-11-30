@@ -71,7 +71,9 @@ export function FriendsPanel() {
   const { items, loading, invites, error } = useFriends();
   const activeRoom = useJam(s => s.code), members = useJam(s => s.members);
   const jammed = (f: Person) => !!activeRoom && members.some((m) => m.user_id === f.id || (!!f.handle && m.handle === f.handle)); // in your Jam: their song is the Jam's
-  const on = (f: Person & { updated_at?: string }) => !!f.updated_at && Date.now() - Date.parse(f.updated_at) < 15 * 60e3;
+  const on = (f: Person & { updated_at?: string }) => !!f.updated_at && Date.now() - Date.parse(f.updated_at) < 3 * 60e3;
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30e3); return () => clearInterval(t); }, []); // so people drop out of Online on time
   const priv = usePrivate((s) => s.on);
   const shareActivity = useSettings((s) => s.shareActivity);
   const width = useSettings((s) => s.queueWidth);
@@ -228,7 +230,7 @@ export function FriendsPanel() {
                     {f.handle && <div className="mt-0.5 truncate text-[12px] text-muted">@{f.handle}</div>}
                   </button>
                   <span className={`flex shrink-0 items-center gap-1 text-[12px] font-semibold ${f.playing || jammed(f) ? "text-accent" : "text-muted"}`}>
-                    {jammed(f) ? <><Radio size={13} />In your Jam</> : f.playing ? <><AudioLines size={13} />Live</> : ago(f.updated_at)}
+                    {jammed(f) ? <><Radio size={13} />In your Jam</> : f.playing ? <><AudioLines size={13} />Live</> : on(f) ? <><i className="size-[7px] rounded-full bg-[#3ecf6e]" />Online</> : ago(f.updated_at)}
                   </span>
                 </div>
                 {f.track && (

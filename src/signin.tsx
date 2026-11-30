@@ -49,7 +49,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
   const run = (what: string, fn: () => Promise<unknown>) => {
     if (handingOff() && ["password", "code", "email", "google"].includes(what)) sessionStorage.justIn = 1; // kept through Google's round trip
     setBusy(what), setError(""), setNote("");
-    fn().catch((e) => (/email not confirmed/i.test(e?.message) ? (setSent(email.trim()), setByCode(false), setMode("code"), resendSignUp(email.trim()).then(() => setWait(30), (e) => setError(say(e))), setNote("Confirm your email first: we sent you a new code.")) : setError(say(e)))).finally(() => setBusy(undefined));
+    fn().catch((e) => (/email not confirmed/i.test(e?.message) ? (setSent(email.trim()), setByCode(false), setMode("code"), resendSignUp(email.trim()).then(() => setWait(60), (e) => setError(say(e))), setNote("Confirm your email first: we sent you a new code.")) : setError(say(e)))).finally(() => setBusy(undefined));
   };
   // Signed in just now, for the app: straight back to it. Already signed in here, you confirm the account first.
   useEffect(() => {
@@ -64,7 +64,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
   const submit = () =>
     mode === "in"
       ? run("password", () => signInWithPassword(email.trim(), password))
-      : run("password", () => signUp(email.trim(), password).then(({ confirm }) => (confirm ? (setSent(email.trim()), setByCode(false), setWait(30), to("code")) : undefined)));
+      : run("password", () => signUp(email.trim(), password).then(({ confirm }) => (confirm ? (setSent(email.trim()), setByCode(false), setWait(60), to("code")) : undefined)));
 
   const s = poster
     ? {
@@ -138,7 +138,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
           <button disabled={!!busy} className={`${s.primary} mt-2`}>{busy === "password" ? "One moment…" : mode === "in" ? "Sign in" : "Create account"}</button>
         </form>
       ) : !sent ? (
-        <form onSubmit={(e) => (e.preventDefault(), run("email", () => sendCode(email.trim()).then(() => (setSent(email.trim()), setByCode(true)))))} className="flex flex-col gap-5">
+        <form onSubmit={(e) => (e.preventDefault(), run("email", () => sendCode(email.trim()).then(() => (setSent(email.trim()), setByCode(true), setWait(60)))))} className="flex flex-col gap-5">
           <label className={s.label}>
             Email
             <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} name="email" autoComplete="email" spellCheck={false} className={s.field} />
@@ -174,7 +174,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
 
       <div className={`mt-6 flex flex-col gap-2 text-sm ${s.quiet}`}>
         {mode === "code" && sent && (
-          <p>No email? Check your spam, or {wait ? <span>send a new code in {wait}s</span> : <button onClick={() => run("resend", () => (byCode ? sendCode(sent) : resendSignUp(sent)).then(() => (setWait(30), setNote("Sent a new code."))))} className={s.link}>send a new code</button>}</p>
+          <p>No email? Check your spam, or {wait ? <span>send a new code in {wait}s</span> : <button onClick={() => run("resend", () => (byCode ? sendCode(sent) : resendSignUp(sent)).then(() => (setWait(60), setNote("Sent a new code."))))} className={s.link}>send a new code</button>}</p>
         )}
         {mode === "in" && <p>New here? <button onClick={() => to("up")} className={s.link}>Create an account</button></p>}
         {mode === "up" && <p>Have an account? <button onClick={() => to("in")} className={s.link}>Sign in</button></p>}
@@ -242,10 +242,10 @@ function Checkup({ s, heading, why, email }: { s: Styles & { link: string }; hea
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const [wait, setWait] = useState(30); // one went out as this opened
+  const [wait, setWait] = useState(60); // one went out as this opened
   useEffect(() => void (wait && setTimeout(() => setWait(wait - 1), 1000)), [wait]);
   const verify = (c: string) => !busy && (setBusy(true), setError(""), enterCode(email, c).catch((e) => (setCode(""), setBusy(false), setError(say(e))))); // done: the new sign-in clears the checkup and this goes
-  const resend = () => (setError(""), setNote(""), sendCheckCode().then(() => (setWait(30), setNote("Sent a new code.")), (e) => setError(say(e))));
+  const resend = () => (setError(""), setNote(""), sendCheckCode().then(() => (setWait(60), setNote("Sent a new code.")), (e) => setError(say(e))));
   return (
     <form onSubmit={(e) => (e.preventDefault(), code.length === 6 && verify(code))} className="w-full max-w-sm">
       {heading("Confirm it’s you")}

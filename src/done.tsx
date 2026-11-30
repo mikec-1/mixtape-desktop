@@ -6,6 +6,9 @@ const PAGES: Record<string, [string, string, string, string]> = {
   "/signed-up": ["Welcome to Mixtape.", "Your account’s made, and Mixtape on this computer is signed in to it. You can close this tab and go back to the app.", "Signing up didn’t finish.", "Go back to Mixtape to see what happened, and try again."],
   "/spotify/connected": ["Spotify’s connected.", "Your Spotify account is linked to Mixtape. Go back to the app to pick what comes over.", "Spotify didn’t connect.", "Your Spotify account isn’t linked. Go back to Mixtape to see what happened, and try again."],
 };
+// Mixtape's waveform, in its orange (the landing page uses it too).
+export const Logo = ({ className = "" }: { className?: string }) => <svg viewBox="18 18 64 64" role="img" aria-label="Mixtape" className={`fill-[#ff6b00] ${className}`}><path d="M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z" /></svg>;
+
 export const isDone = (path: string) => path.replace(/\/$/, "") in PAGES;
 
 export default function Done() {
@@ -15,7 +18,7 @@ export default function Done() {
   return (
     <main className="dark grid min-h-screen place-items-center bg-[#0b0b0c] px-[clamp(32px,6vw,88px)] text-white [color-scheme:dark]">
       <div className="w-full max-w-[560px] animate-[rise_600ms_var(--ease-out)_both]">
-        <svg viewBox="18 18 64 64" role="img" aria-label="Mixtape" className="mb-10 size-10 fill-[#ff6b00]"><path d="M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z" /></svg>
+        <Logo className="mb-10 size-10" />
         <h1 className="text-[clamp(48px,6vw,84px)] leading-[0.9] text-display tracking-[-0.035em]">{shown}</h1>
         <p className="mt-5 max-w-[40ch] text-[17px] text-white/55">{line}</p>
       </div>

@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, AudioLines, Bell, Check, ChevronRight, ChevronDown,
 import { canSignIn, publicProfile, useAccount, type PublicProfile } from "./account";
 import { canHaveFiles } from "./local";
 import { avatarSrc } from "./avatar";
-import { ago, dismissJamInvite, sendJamInvite, followUser, markInboxSeen, refreshFriends, searchPeople, unfollowUser, useFollowers, useFriends, useInbox, type JamInvite, type Person } from "./friends";
+import { ago, dismissJamInvite, sendJamInvite, followList, followUser, markInboxSeen, refreshFriends, searchPeople, unfollowUser, useFollowers, useFriends, useInbox, type JamInvite, type Person } from "./friends";
 import { hostAt, jamCurrent, jamAdd, jamHere, jamJump, jamKick, jamLike, jamSelf, jamLink, jamMove, jamRemove, jamSkip, jamSpectrum, jamToggle, joinJam, leaveJam, parseJamCode, startJam, useJam, type JamState } from "./jam";
 import { sameSong } from "./import";
 import { calm, go, likedAs, LOGO, notify, open, play, skipped, useHistory, useLibrary, usePrivate, useSettings, useStore } from "./store";
@@ -71,6 +71,7 @@ export function FriendsPanel() {
   const { items, loading, invites, error } = useFriends();
   const activeRoom = useJam(s => s.code), members = useJam(s => s.members);
   const jammed = (f: Person) => !!activeRoom && members.some((m) => m.user_id === f.id || (!!f.handle && m.handle === f.handle)); // in your Jam: their song is the Jam's
+  const on = (f: Person & { updated_at?: string }) => !!f.updated_at && Date.now() - Date.parse(f.updated_at) < 15 * 60e3;
   const priv = usePrivate((s) => s.on);
   const shareActivity = useSettings((s) => s.shareActivity);
   const width = useSettings((s) => s.queueWidth);
@@ -212,40 +213,42 @@ export function FriendsPanel() {
             {error && <p className="px-2 pt-2 text-xs text-muted">{error} <button className="text-accent" onClick={() => void refreshFriends()}>Retry</button></p>}
           </div>
         ) : (
-          <div className="flex flex-col gap-1">
-            {items.map((f) => (
-              <div key={f.id} className="rounded-xl p-2 transition-colors hover:bg-ink/[0.05]">
-                <div className="flex items-center gap-2.5">
+          // Who's playing right now first, then who's been on in the last 15 minutes (paused, say), then everyone else.
+          [["Right now", items.filter((f) => f.playing || jammed(f))], ["Online", items.filter((f) => !f.playing && !jammed(f) && on(f))], ["Earlier", items.filter((f) => !f.playing && !jammed(f) && !on(f))]].map(([title, list]) => (list as typeof items).length > 0 && <section key={title as string} className="friends-group">
+            <h3>{title as string} <span>{(list as typeof items).length}</span></h3>
+            {(list as typeof items).map((f) => (
+              <div key={f.id} className="friend-card">
+                <div className="flex items-center gap-3">
                   <button onClick={() => open({ name: "profile", id: f.handle ? `@${f.handle}` : f.id })} className="relative shrink-0">
-                    <PersonAvatar profile={f} className="size-9" />
-                    {f.playing && <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-accent ring-2 ring-paper" />}
+                    <PersonAvatar profile={f} className="size-11" />
+                    {f.playing && <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full bg-accent ring-2 ring-(--rail)" />}
                   </button>
                   <button onClick={() => open({ name: "profile", id: f.handle ? `@${f.handle}` : f.id })} className="min-w-0 flex-1 text-left">
-                    <div className="truncate text-[13px] font-semibold leading-tight">{f.name}</div>
-                    {f.handle && <div className="truncate text-[11px] text-muted">@{f.handle}</div>}
+                    <div className="truncate text-[15px] font-semibold leading-tight">{f.name}</div>
+                    {f.handle && <div className="mt-0.5 truncate text-[12px] text-muted">@{f.handle}</div>}
                   </button>
-                  <span className={`flex shrink-0 items-center gap-1 text-[11px] font-semibold ${f.playing || jammed(f) ? "text-accent" : "text-muted"}`}>
-                    {jammed(f) ? <><Radio size={12} />In your Jam</> : f.playing ? "Listening" : ago(f.updated_at)}
+                  <span className={`flex shrink-0 items-center gap-1 text-[12px] font-semibold ${f.playing || jammed(f) ? "text-accent" : "text-muted"}`}>
+                    {jammed(f) ? <><Radio size={13} />In your Jam</> : f.playing ? <><AudioLines size={13} />Live</> : ago(f.updated_at)}
                   </span>
                 </div>
                 {f.track && (
                   <button
                     onClick={() => (jammed(f) ? useStore.setState({ dialog: { kind: "jam" } }) : play([f.track!], 0))}
-                    title={jammed(f) ? "Open the Jam" : undefined}
-                    className="mt-2 flex w-full items-center gap-2.5 rounded-lg bg-ink/[0.04] p-1.5 text-left transition-colors hover:bg-ink/[0.08]"
+                    title={jammed(f) ? "Open the Jam" : `Play ${f.track.title}`}
+                    className="friend-track"
                   >
-                    <div className="size-9 shrink-0 overflow-hidden rounded-md bg-ink/[0.08]">
-                      {f.track.thumb && <img src={art(f.track.thumb, 96)} alt="" className="size-full object-cover" />}
+                    <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-ink/[0.08]">
+                      {f.track.thumb && <img src={art(f.track.thumb, 120)} alt="" className="size-full object-cover" />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[12px] font-semibold leading-snug">{f.track.title}</div>
-                      <div className="truncate text-[11px] text-muted">{f.track.artists.map((a) => a.name).join(", ")}</div>
+                      <div className="truncate text-[14px] font-semibold leading-snug">{f.track.title}</div>
+                      <div className="mt-0.5 truncate text-[12.5px] text-muted">{f.track.artists.map((a) => a.name).join(", ")}</div>
                     </div>
                   </button>
                 )}
               </div>
             ))}
-          </div>
+          </section>)
         )}
         {me && !q.trim() && <div className="friends-actions">
           <button className="friends-action" onClick={() => useStore.setState({ dialog: { kind: "jam" } })}>
@@ -271,7 +274,6 @@ export function FindPeopleDialog() {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Person[]>([]);
   const [loading, setLoading] = useState(false);
-  const following = useFriends((s) => s.following);
 
   useEffect(() => {
     if (!q.trim()) return setResults([]), setLoading(false);
@@ -284,11 +286,6 @@ export function FindPeopleDialog() {
     }, 200);
     return () => ((gone = true), clearTimeout(t));
   }, [q]);
-
-  const toggle = (p: Person) => {
-    const on = following[p.id] ?? !!p.following;
-    void (on ? unfollowUser(p.id, p.name) : followUser(p.id, p.name)).catch((e) => notify({ text: e instanceof Error ? e.message : "Couldn’t update follow", warn: true }));
-  };
 
   return (
     <SocialModal label="Find People" onClose={closeDialog} className="w-[440px] max-w-full">
@@ -321,31 +318,62 @@ export function FindPeopleDialog() {
           <p className="px-3 py-8 text-center text-[13px] text-muted">No people matched “{q.trim()}”.</p>
         ) : (
           <div className="flex flex-col gap-1">
-            {results.map((p) => {
-              const on = following[p.id] ?? !!p.following;
-              return (
-                <div key={p.id} className="flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-ink/[0.05]">
-                  <button
-                    onClick={() => (closeDialog(), open({ name: "profile", id: p.handle ? `@${p.handle}` : p.id }))}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                  >
-                    <PersonAvatar profile={p} className="size-10" />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14px] font-semibold">{p.name}</div>
-                      {p.handle && <div className="truncate text-[12px] text-muted">@{p.handle}</div>}
-                    </div>
-                  </button>
-                  <button
-                    onClick={() => toggle(p)}
-                    className={`press flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold transition-colors ${on ? "text-accent hover:bg-ink/[0.06]" : "text-muted hover:bg-ink/[0.06] hover:text-ink"}`}
-                  >
-                    {on ? <><UserCheck size={14} />Following</> : <><UserPlus size={14} />Follow</>}
-                  </button>
-                </div>
-              );
-            })}
+            {results.map((p) => <PersonRow key={p.id} p={p} onOpen={closeDialog} />)}
           </div>
         )}
+      </div>
+    </SocialModal>
+  );
+}
+
+// One person in a list: their picture and name open their profile, and the button follows or unfollows them.
+function PersonRow({ p, onOpen }: { p: Person; onOpen: () => void }) {
+  const me = useAccount((s) => s.user?.id), on = useFriends((s) => s.following[p.id] ?? !!p.following);
+  const toggle = () => void (on ? unfollowUser(p.id, p.name) : followUser(p.id, p.name)).catch((e) => notify({ text: e instanceof Error ? e.message : "Couldn’t update follow", warn: true }));
+  return (
+    <div className="flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-ink/[0.05]">
+      <button onClick={() => (onOpen(), open({ name: "profile", id: p.handle ? `@${p.handle}` : p.id }))} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        <PersonAvatar profile={p} className="size-10" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[14px] font-semibold">{p.name}</div>
+          {p.handle && <div className="truncate text-[12px] text-muted">@{p.handle}</div>}
+        </div>
+      </button>
+      {p.id !== me && <button onClick={toggle} className={`press flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold transition-colors ${on ? "text-accent hover:bg-ink/[0.06]" : "text-muted hover:bg-ink/[0.06] hover:text-ink"}`}>
+        {on ? <><UserCheck size={14} />Following</> : <><UserPlus size={14} />Follow</>}
+      </button>}
+    </div>
+  );
+}
+
+// A profile's Followers and Following, as Instagram's: two tabs over one list, and a search that narrows it.
+export function FollowsDialog({ id, name, start, counts, onClose }: { id: string; name: string; start: "followers" | "following"; counts: [number, number]; onClose: () => void }) {
+  const [tab, setTab] = useState(start), [q, setQ] = useState("");
+  const [lists, setLists] = useState<Partial<Record<typeof tab, Person[]>>>({}), [failed, setFailed] = useState(false);
+  useEffect(() => { if (!lists[tab]) void followList(id, tab).then((l) => setLists((s) => ({ ...s, [tab]: l })), () => setFailed(true)); }, [id, tab]);
+  const list = lists[tab], n = q.trim().toLowerCase().replace(/^@/, "");
+  const shown = list?.filter((p) => !n || p.name.toLowerCase().includes(n) || p.handle?.includes(n));
+  return (
+    <SocialModal label={`${name}’s ${tab}`} onClose={onClose} className="follows w-[440px] max-w-full">
+      <div className="flex items-center justify-between px-5 pt-4 pb-1">
+        <h2 className="truncate text-[17px] font-bold tracking-tight">{name}</h2>
+        <button onClick={onClose} aria-label="Close" className="press grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink"><X size={18} /></button>
+      </div>
+      <div role="tablist" className="follows-tabs">
+        {(["followers", "following"] as const).map((t, i) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => (setTab(t), setFailed(false))}><b>{counts[i].toLocaleString()}</b> {t === "followers" ? (counts[0] === 1 ? "Follower" : "Followers") : "Following"}</button>)}
+      </div>
+      <div className="px-5 pt-3 pb-3">
+        <label className="flex h-10 items-center gap-2.5 rounded-xl bg-ink/[0.06] px-3 ring-accent/60 focus-within:ring-2">
+          <SearchIcon size={15} className="shrink-0 text-muted" />
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label={`Search ${tab}`} spellCheck={false} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted" />
+          {q && <button onClick={() => setQ("")} aria-label="Clear" className="press text-muted hover:text-ink"><X size={14} /></button>}
+        </label>
+      </div>
+      <div className="h-[400px] max-h-[60vh] overflow-y-auto px-3 pb-4">
+        {failed ? <p className="px-3 py-8 text-center text-[13px] text-muted">Couldn’t load this list. Check your connection and try again.</p>
+          : !shown ? <p className="px-3 py-8 text-center text-[13px] text-muted">Loading…</p>
+          : !shown.length ? <p className="px-3 py-8 text-center text-[13px] text-muted">{n ? `No one matched “${q.trim()}”.` : tab === "followers" ? "No followers yet." : "Not following anyone yet."}</p>
+          : <div className="flex flex-col gap-1">{shown.map((p) => <PersonRow key={p.id} p={p} onOpen={onClose} />)}</div>}
       </div>
     </SocialModal>
   );
@@ -652,7 +680,7 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
             <ChevronDown size={14} className="text-muted motion-safe:transition-transform group-aria-expanded:rotate-180" />
           </button>
               <div className="flex items-center gap-1.5">
-                <button onClick={() => (setPeople(!people), setFriendPicker(false))} aria-expanded={people} aria-label={`${members.length} in the Jam`} title="People in the Jam" className="press flex items-center py-1 pl-1">
+                <button onClick={() => (setPeople(!people), setFriendPicker(false))} aria-expanded={people} aria-label={`${members.length} of 25 in the Jam`} title={`${members.length} of 25 in the Jam`} className="press flex items-center py-1 pl-1">
                   {members.slice(0, 3).map(m => <span key={m.user_id} className="relative -ml-1 shrink-0 rounded-full ring-2 ring-paper"><PersonAvatar profile={m} className="size-6" /></span>)}
                   {members.length > 3 && <span className="ml-1 text-[11px] font-semibold text-muted">+{members.length - 3}</span>}
                 </button>
@@ -667,14 +695,14 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
       {!canSignIn || !me ? (
         <div className="p-6 text-center">
           <p className="text-[15px] font-semibold">Sign in to Jam with friends</p>
-          <p className="mt-1 text-[13px] text-muted">Host a shared queue or join with a code.</p>
+          <p className="mt-1 text-[13px] text-muted">Host a shared queue for up to 25 people, or join with a code.</p>
           {canSignIn && <button onClick={() => useStore.setState({dialog: {kind: "join"}})} className="press mt-3 font-semibold text-accent">Sign in</button>}
         </div>
       ) : !code ? (
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
           <div>
             <p className="text-[14px] font-semibold">Listen together</p>
-            <p className="mt-1 text-[13px] text-muted">Everyone controls the queue. Audio plays on the host’s device, and on yours too if you like.</p>
+            <p className="mt-1 text-[13px] text-muted">Up to 25 people, and everyone controls the queue. Audio plays on the host’s device, and on yours too if you like.</p>
             <button
               onClick={() => void handleStart()}
               disabled={busy || connecting}
@@ -721,7 +749,7 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {friendPicker && <JamFriendPicker key={code} code={code} />}
           {people && <section aria-label="People in the Jam" className="border-b border-ink/10 px-3 py-2">
-            <h3 className="text-xs font-bold text-muted">In the Jam · {members.length}</h3>
+            <h3 className="text-xs font-bold text-muted">In the Jam · {members.length} of 25</h3>
             <div className="mt-1 max-h-40 overflow-y-auto">
               {members.map(m => <div key={m.user_id} className="flex items-center gap-2 rounded-lg px-1 py-1 text-[13px] hover:bg-ink/5">
                 <button onClick={() => (closeDialog(), open({ name: "profile", id: m.handle ? `@${m.handle}` : m.user_id }))} className="press flex min-w-0 flex-1 items-center gap-2 text-left">

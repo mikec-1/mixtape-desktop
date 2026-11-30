@@ -34,7 +34,7 @@ import { avatarSrc } from "./avatar";
 import { blockUser, followUser, reportUser, unblockUser, unfollowUser, useFriends } from "./friends";
 import { rude, RUDE } from "./rude";
 import { jamAdd, jamJump, jamMove, jamRemove, slimTrack, useJam, type JamTrack } from "./jam";
-import { FindPeopleDialog, JamDialog } from "./social";
+import { FindPeopleDialog, FollowsDialog, JamDialog } from "./social";
 import { say, SignIn, useFree } from "./signin";
 import { keepWeek, shuffled, useWeekly, weeklyReady, weekOf } from "./weekly";
 import { genresOf, learn, useGenres } from "./genres";
@@ -3352,7 +3352,7 @@ export function ProfilePage({ id }: { id: string }) {
     const names = rows.map((r) => friends.find((f) => f.id === r.follower_id)?.name).filter(Boolean);
     return !names.length ? undefined : names.length < 3 ? `Followed by ${names.join(" and ")}` : `Followed by ${names[0]}, ${names[1]} and ${names.length - 2} other${names.length > 3 ? "s" : ""} you follow`;
   }).catch(() => undefined) : undefined), [other, friends.length]);
-  const [editing, setEditing] = useState(false), [blockedNow, setBlocked] = useState<boolean>();
+  const [editing, setEditing] = useState(false), [blockedNow, setBlocked] = useState<boolean>(), [follows, setFollows] = useState<"followers" | "following">();
   // Your widgets and flair keep up with your listening: worked out again each visit, published only when they changed.
   const showing = !!(own?.widgets?.length || own?.flair?.length);
   useEffect(() => void (mine && showing && snapOf().then((snap) => JSON.stringify(snap) !== JSON.stringify(useAccount.getState().profile?.snap) && setProfile({ snap }))), [mine, showing]);
@@ -3422,7 +3422,7 @@ export function ProfilePage({ id }: { id: string }) {
   );
   return (
     <div className={`profile-page animate-enter ${ns ? "ns-page" : ""}`} style={toneOf(profile, hue)}>
-      <ProfileFace profile={profile} stats={stats} badges={badges} mine={mine} mutual={mutual} onEdit={() => setEditing(true)} now={mine ? <MyNow /> : friendNow && <NowCard t={friendNow} paused={false} />} pinned={pins.length > 0 && (
+      <ProfileFace profile={profile} stats={stats} badges={badges} mine={mine} mutual={mutual} onCounts={me && uid ? setFollows : undefined} onEdit={() => setEditing(true)} now={mine ? <MyNow /> : friendNow && <NowCard t={friendNow} paused={false} />} pinned={pins.length > 0 && (
         // Pinned playlists like Liner's: big covers with the name on them, a card of their own beside the rest.
         <section key="pins" className="profile-card profile-pinned">
           <h2>Pinned Playlists</h2>
@@ -3457,6 +3457,7 @@ export function ProfilePage({ id }: { id: string }) {
         </Section>}
         {mine && priv.length > 0 && <Section title="Private Playlists">{grid(priv)}</Section>}
       </div>
+      {follows && uid && <FollowsDialog id={uid} name={name} start={follows} counts={[stats[1][1], stats[2][1]]} onClose={() => setFollows(undefined)} />}
       {editing && <ProfileSheet profile={profile} lists={pub} hue={hue} stats={stats} badges={badges} ns={ns} onClose={() => setEditing(false)} />}
     </div>
   );
@@ -3479,7 +3480,7 @@ function LocalTime({ tz }: { tz: string }) {
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 3e4); return () => clearInterval(t); }, []);
   try { return <>{new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: tz })}</>; } catch { return null; }
 }
-function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinned, mutual }: { profile: Profile; stats: [string, number][]; badges: Badge[]; mine?: boolean; mutual?: string; onEdit?: () => void; actions?: ReactNode; now?: ReactNode; pinned?: ReactNode }) {
+function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinned, mutual, onCounts }: { profile: Profile; stats: [string, number][]; badges: Badge[]; mine?: boolean; mutual?: string; onEdit?: () => void; onCounts?: (which: "followers" | "following") => void; actions?: ReactNode; now?: ReactNode; pinned?: ReactNode }) {
   const song = profile.song, { data: songHue } = useAsync(() => { const src = song && art(song.thumb, 120); return src ? hueOf(src) : Promise.resolve(undefined); }, [song?.thumb]);
   const [crop, setCrop] = useState<Crop>(), cropPicture = (image: Blob) => setCrop({ image, wide: 1, size: 256, use: (avatar) => setProfile({ avatar }) }), cropBanner = (image: Blob) => setCrop({ image, wide: 3, size: 960, use: (banner) => setProfile({ banner }) });
   const picture = useRef<HTMLInputElement>(null), choosePicture = () => pickImage(picture.current, cropPicture);
@@ -3522,7 +3523,7 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
         <div className="profile-line">
           {profile.handle && <span className="profile-handle"><i>@</i>{profile.handle}</span>}
           {profile.pronouns && <span className="profile-pronouns">{profile.pronouns}</span>}
-          <span><b>{stats[1][1].toLocaleString()}</b> {stats[1][0].toLowerCase()}</span>
+          <span>{onCounts ? <button onClick={() => onCounts("followers")} className="profile-count"><b>{stats[1][1].toLocaleString()}</b> {stats[1][0].toLowerCase()}</button> : <><b>{stats[1][1].toLocaleString()}</b> {stats[1][0].toLowerCase()}</>}</span>
           {profile.place && <span className="profile-place"><MapPin size={13} />{profile.place}{profile.tz && <> · <LocalTime tz={profile.tz} /></>}</span>}
           {profile.since && <span>Joined {new Date(profile.since).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</span>}
         </div>
@@ -3540,7 +3541,7 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
       ["about", <section key="about" className="profile-card profile-about">
         <h2>About me</h2>
         {mine ? <BioField bio={profile.bio} /> : profile.bio ? <p className="profile-bio">{richBio(profile.bio)}</p> : <p className="profile-bio text-muted">No bio yet.</p>}
-        <dl className="profile-stats">{stats.map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{n.toLocaleString()}</dd></div>)}</dl>
+        <dl className="profile-stats">{stats.map(([label, n], i) => <div key={label} className={i && onCounts ? "profile-count relative" : undefined}>{i > 0 && onCounts && <button onClick={() => onCounts(i === 1 ? "followers" : "following")} aria-label={`${n} ${label}`} className="hit" />}<dt>{label}</dt><dd>{n.toLocaleString()}</dd></div>)}</dl>
         {profile.since && <p className="profile-since"><CalendarDays size={14} />Member since {new Date(profile.since).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</p>}
       </section>, 220],
       !!pinned && ["pinned", pinned, 280, mine && ["Unpin All", () => setProfile({ pinned: [] })]],

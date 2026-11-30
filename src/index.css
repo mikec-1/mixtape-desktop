@@ -1638,13 +1638,29 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .friends-pair img { box-shadow: 0 3px 10px #0002; }
 .friends-pair > span { display: grid; place-items: center; margin-left: -7px; width: 37px; height: 37px; border-radius: 50%; border: 2px solid var(--color-paper); color: var(--color-accent); background: color-mix(in oklab, var(--color-accent) 13%, var(--color-paper)); }
 .friends-find-link { display: inline-flex; align-items: center; gap: 3px; margin-top: 13px; color: var(--color-accent); font-size: 12px; font-weight: 700; }
-.friends-actions { border-top: 1px solid color-mix(in oklab, var(--color-ink) 9%, transparent); margin: 12px 3px 0; padding-top: 5px; }
-.friends-action { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; padding: 6px 8px; min-height: 30px; border-radius: 7px; }
+.friends-actions { border-top: 1px solid color-mix(in oklab, var(--color-ink) 9%, transparent); margin: 20px 3px 0; padding-top: 10px; }
+.friends-action { display: flex; width: 100%; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; min-height: 40px; border-radius: 9px; }
 .friends-action > span { flex: 1; min-width: 0; }
 .friends-action strong, .friends-action small { display: block; }
-.friends-action strong { font-size: 12px; font-weight: 650; }
+.friends-action strong { font-size: 13.5px; font-weight: 650; }
 .friends-action small, .friends-discord { margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--color-muted); }
 .friends-action > svg { color: var(--color-muted); flex: none; }
+/* Friends: a group for who's live and one for earlier, each friend a card of its own with room between. */
+.friends-group + .friends-group { margin-top: 18px; }
+.friends-rail .friends-group h3 { display: flex; align-items: baseline; gap: 6px; padding: 4px 6px 8px; font: 650 12px/1 var(--font-sans); font-stretch: 100%; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-muted); }
+.friends-rail .friends-group h3 > span { font: 500 11px/1 var(--font-mono); letter-spacing: 0; color: var(--color-muted); opacity: .7; }
+.friend-card { padding: 12px; border-radius: 14px; background: color-mix(in oklab, var(--color-ink) 4%, transparent); transition: background-color .15s; }
+.friend-card + .friend-card { margin-top: 8px; }
+.friend-card:hover { background: color-mix(in oklab, var(--color-ink) 7%, transparent); }
+.friend-track { display: flex; width: 100%; align-items: center; gap: 12px; margin-top: 10px; padding: 6px; border-radius: 10px; text-align: left; background: color-mix(in oklab, var(--color-ink) 5%, transparent); transition: background-color .15s; }
+.friend-track:hover { background: color-mix(in oklab, var(--color-ink) 10%, transparent); }
+.ns-queue .friend-card { border-radius: 10px; background: var(--ns-raise); }
+.ns-queue .friend-card:hover { box-shadow: inset 0 0 0 1px var(--ns-ring); }
+.ns-queue .friend-track { border-radius: 7px; background: var(--ns-win); }
+.ns-queue .friend-track:hover { box-shadow: inset 0 0 0 1px var(--ns-ring); }
+.ns-queue .friends-group h3 { font-family: var(--font-mono); letter-spacing: 0.04em; color: var(--ns-dim); }
+.ns-queue .friends-group h3 > span { color: var(--ns-a); opacity: 1; }
+:root[data-motion="reduce"] .friend-card, :root[data-motion="reduce"] .friend-track { transition: none; }
 .friends-action:is(:hover,:focus-visible) { background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
 .friends-action:is(:hover,:focus-visible) > svg:first-child { color: var(--color-accent); }
 .friends-action[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
@@ -1754,6 +1770,16 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 .profile-stats > div { display:flex; flex-direction:column-reverse; }
 .profile-stats dd { white-space: nowrap; font:800 22px/1 var(--font-display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; color:var(--color-ink); }
 .profile-stats dt { margin-top:4px; font-size:12px; color:var(--color-muted); }
+/* Followers and Following open their lists, as Instagram's. */
+.profile-count { cursor: pointer; transition: color .15s; }
+.profile-count:hover, .profile-count:hover :is(dt, b) { color: var(--color-ink); }
+.profile-line .profile-count:hover { text-decoration: underline; text-underline-offset: 3px; }
+.follows-tabs { display: flex; margin: 8px 20px 0; border-bottom: 1px solid color-mix(in oklab, var(--color-ink) 10%, transparent); }
+.follows-tabs > button { flex: 1; padding: 10px 0 11px; margin-bottom: -1px; font-size: 14px; color: var(--color-muted); border-bottom: 2px solid transparent; transition: color .15s, border-color .15s; }
+.follows-tabs > button:hover { color: var(--color-ink); }
+.follows-tabs > button[aria-selected=true] { color: var(--color-ink); font-weight: 600; border-color: var(--color-accent); }
+.follows-tabs b { font-weight: 700; font-variant-numeric: tabular-nums; }
+[data-look="nonchalant"] .follows-tabs > button[aria-selected=true] { border-color: var(--ns-a); }
 .profile-since { display: flex; align-items: center; gap: 6px; margin-top: 16px; font-size: 12.5px; color: var(--color-muted); }
 .profile-collection { padding:0 var(--profile-gutter) 32px; }
 .profile-empty { display:flex; align-items:center; gap:20px; padding:20px 0; }

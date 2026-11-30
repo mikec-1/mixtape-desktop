@@ -104,6 +104,11 @@ export async function searchPeople(q: string): Promise<Person[]> {
   return (await rpc<Person[]>("search_people", { q: q.trim() }, await token())) ?? [];
 }
 
+// Someone's followers, or who they follow, for the lists behind a profile's counts.
+export async function followList(id: string, which: "followers" | "following"): Promise<Person[]> {
+  return (await rpc<Person[]>("follow_list", { owner: id, which }, await token())) ?? [];
+}
+
 export async function followUser(id: string, name?: string) {
   const me = useAccount.getState().user?.id;
   if (!me || me === id) return;

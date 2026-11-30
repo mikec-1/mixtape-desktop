@@ -39,7 +39,7 @@ import { say, SignIn, useFree } from "./signin";
 import { keepWeek, shuffled, useWeekly, weeklyReady, weekOf } from "./weekly";
 import { genresOf, learn, useGenres } from "./genres";
 import { Wall } from "./hello";
-import { bind, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, zoomStep, setRecording, showCombo } from "./keys";
+import { bind, capsOf, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, zoomStep, setRecording, showCombo } from "./keys";
 import { version } from "../package.json";
 import { clearDiscordRpc, lastfmAuthFinish, lastfmAuthStart, lastfmSignOut } from "./scrobble";
 import { importLink, importRows, importYouTube, importYouTubeMusic, importPlaylistFile, isLink, pickPlaylists, readLink, sameSong, songOf } from "./import";
@@ -8105,18 +8105,23 @@ function Shortcuts() {
   }, [editing]);
   return (
     <>
-      <Group footer="Click a shortcut, then press the keys you want. Esc keeps it, Delete removes it.">
-        {KEYS.map(({ id, label }) => {
-          const combo = comboOf(id);
-          return (
-            <Row key={id} label={label}>
-              <button onClick={() => setEditing(editing === id ? undefined : id)} aria-label={`Change shortcut for ${label}`} className={`press min-w-12 rounded-md px-2 py-0.5 text-center font-mono text-xs transition-colors ${editing === id ? "bg-accent text-white" : "bg-ink/[0.07] hover:bg-ink/[0.12]"} ${combo || editing === id ? "" : "text-muted"}`}>
-                {editing === id ? "Press keys…" : combo ? showCombo(combo) : "None"}
-              </button>
-            </Row>
-          );
-        })}
-      </Group>
+      {/* One group per heading in keys.ts, each key its own keycap. */}
+      <div className="keys">
+        {["Playback", "Navigation", "Library", "Window"].map((g, i, all) => (
+          <Group key={g} title={g} footer={i === all.length - 1 && "Click a shortcut, then press the keys you want. Esc keeps it, Delete removes it."}>
+            {KEYS.filter((k) => k.group === g).map(({ id, label }) => {
+              const combo = comboOf(id), on = editing === id;
+              return (
+                <Row key={id} label={label}>
+                  <button onClick={() => setEditing(on ? undefined : id)} aria-label={`Change shortcut for ${label}`} aria-pressed={on} className="press flex gap-1">
+                    {on ? <kbd className="keycap">Press keys…</kbd> : combo ? capsOf(combo).map((c) => <kbd key={c} className="keycap">{c}</kbd>) : <kbd className="keycap none">None</kbd>}
+                  </button>
+                </Row>
+              );
+            })}
+          </Group>
+        ))}
+      </div>
       {Object.keys(keymap).length > 0 && (
         <Group>
           <Action icon={RotateCcw} label="Restore Defaults" onClick={resetKeys} />

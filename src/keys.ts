@@ -21,34 +21,35 @@ export const zoomStep = (zoom: number) => ZOOMS.reduce((a, b) => (Math.abs(b - z
 const zoomBy = (step: number) => useSettings.setState((s) => ({ zoom: ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(zoomStep(s.zoom)) + step))] }));
 const toggleSidebar = () => useSettings.setState((s) => ({ sidebar: !s.sidebar }));
 
-export const KEYS: { id: string; label: string; combo: string; run: () => unknown }[] = [
-  { id: "play", label: "Play or pause", combo: " ", run: toggle },
-  { id: "back5", label: "Back 5 seconds", combo: "arrowleft", run: () => seekBy(-5) },
-  { id: "ahead5", label: "Forward 5 seconds", combo: "arrowright", run: () => seekBy(5) },
-  { id: "prev", label: "Previous song", combo: "mod+arrowleft", run: prev },
-  { id: "next", label: "Next song", combo: "mod+arrowright", run: next },
-  { id: "quieter", label: "Volume down", combo: "arrowdown", run: () => nudgeVolume(-0.1) },
-  { id: "louder", label: "Volume up", combo: "arrowup", run: () => nudgeVolume(0.1) },
-  { id: "shuffle", label: "Shuffle, then Smart Shuffle", combo: "mod+s", run: toggleShuffle },
-  { id: "repeat", label: "Repeat all, one or off", combo: inApp ? "mod+r" : "", run: cycleRepeat }, // the web keeps ⌘R for reloading
-  { id: "like", label: "Like the playing song", combo: "mod+l", run: () => {
+// group: the heading Settings → Shortcuts lists it under.
+export const KEYS: { id: string; group: string; label: string; combo: string; run: () => unknown }[] = [
+  { id: "play", group: "Playback", label: "Play or pause", combo: " ", run: toggle },
+  { id: "back5", group: "Playback", label: "Back 5 seconds", combo: "arrowleft", run: () => seekBy(-5) },
+  { id: "ahead5", group: "Playback", label: "Forward 5 seconds", combo: "arrowright", run: () => seekBy(5) },
+  { id: "prev", group: "Playback", label: "Previous song", combo: "mod+arrowleft", run: prev },
+  { id: "next", group: "Playback", label: "Next song", combo: "mod+arrowright", run: next },
+  { id: "quieter", group: "Playback", label: "Volume down", combo: "arrowdown", run: () => nudgeVolume(-0.1) },
+  { id: "louder", group: "Playback", label: "Volume up", combo: "arrowup", run: () => nudgeVolume(0.1) },
+  { id: "shuffle", group: "Playback", label: "Shuffle, then Smart Shuffle", combo: "mod+s", run: toggleShuffle },
+  { id: "repeat", group: "Playback", label: "Repeat all, one or off", combo: inApp ? "mod+r" : "", run: cycleRepeat }, // the web keeps ⌘R for reloading
+  { id: "like", group: "Library", label: "Like the playing song", combo: "mod+l", run: () => {
     const { queue, index } = useStore.getState();
     if (queue[index]) toggleLike(queue[index]);
   } },
-  { id: "search", label: "Search", combo: "mod+f", run: () => searchTab() },
-  { id: "find", label: "Find on This Page", combo: "mod+k", run: findSearch },
-  { id: "goBack", label: "Go back", combo: "mod+[", run: back },
-  { id: "goForward", label: "Go forward", combo: "mod+]", run: forward },
-  { id: "home", label: "Home", combo: "mod+1", run: () => go("home") },
-  { id: "searchTab", label: "Search tab", combo: "mod+2", run: () => searchTab(useStore.getState().stack[0].name === "search") },
-  { id: "library", label: "Library", combo: "mod+3", run: () => go("library") },
-  { id: "new", label: "New playlist", combo: "mod+n", run: () => useStore.setState({ dialog: { kind: "new" } }) },
-  { id: "settings", label: "Settings", combo: "mod+,", run: () => go("settings") },
-  { id: "sidebar", label: "Show or hide the sidebar", combo: "mod+b", run: toggleSidebar },
-  { id: "zoomIn", label: "Bigger", combo: "mod+=", run: () => zoomBy(1) },
-  { id: "zoomOut", label: "Smaller", combo: "mod+-", run: () => zoomBy(-1) },
-  { id: "zoomReset", label: "Actual size", combo: "mod+0", run: () => useSettings.setState({ zoom: 1 }) },
-  { id: "close", label: "Close full screen", combo: "escape", run: () => useStore.setState({ sheet: undefined }) },
+  { id: "search", group: "Navigation", label: "Search", combo: "mod+f", run: () => searchTab() },
+  { id: "find", group: "Navigation", label: "Find on This Page", combo: "mod+k", run: findSearch },
+  { id: "goBack", group: "Navigation", label: "Go back", combo: "mod+[", run: back },
+  { id: "goForward", group: "Navigation", label: "Go forward", combo: "mod+]", run: forward },
+  { id: "home", group: "Navigation", label: "Home", combo: "mod+1", run: () => go("home") },
+  { id: "searchTab", group: "Navigation", label: "Search tab", combo: "mod+2", run: () => searchTab(useStore.getState().stack[0].name === "search") },
+  { id: "library", group: "Navigation", label: "Library", combo: "mod+3", run: () => go("library") },
+  { id: "new", group: "Library", label: "New playlist", combo: "mod+n", run: () => useStore.setState({ dialog: { kind: "new" } }) },
+  { id: "settings", group: "Navigation", label: "Settings", combo: "mod+,", run: () => go("settings") },
+  { id: "sidebar", group: "Window", label: "Show or hide the sidebar", combo: "mod+b", run: toggleSidebar },
+  { id: "zoomIn", group: "Window", label: "Bigger", combo: "mod+=", run: () => zoomBy(1) },
+  { id: "zoomOut", group: "Window", label: "Smaller", combo: "mod+-", run: () => zoomBy(-1) },
+  { id: "zoomReset", group: "Window", label: "Actual size", combo: "mod+0", run: () => useSettings.setState({ zoom: 1 }) },
+  { id: "close", group: "Window", label: "Close full screen", combo: "escape", run: () => useStore.setState({ sheet: undefined }) },
 ];
 
 export const comboOf = (id: string) => useSettings.getState().keymap[id] ?? KEYS.find((k) => k.id === id)!.combo;
@@ -58,10 +59,9 @@ export const comboFrom = (e: KeyboardEvent) => (e.shiftKey || e.altKey ? undefin
 
 const mac = /Mac/.test(navigator.userAgent);
 const names: Record<string, string> = { " ": "Space", arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓", escape: "Esc", enter: "Return", backspace: "⌫", tab: "Tab" };
-export const showCombo = (combo: string) => {
-  const key = combo.replace(/^mod\+/, "");
-  return (combo.startsWith("mod+") ? (mac ? "⌘" : "Ctrl+") : "") + (names[key] ?? key.toUpperCase());
-};
+// A combo as its keys, one per keycap: ["⌘", "S"], ["Ctrl", "S"].
+export const capsOf = (combo: string) => { const key = combo.replace(/^mod\+/, ""); return [...(combo.startsWith("mod+") ? [mac ? "⌘" : "Ctrl"] : []), names[key] ?? key.toUpperCase()]; };
+export const showCombo = (combo: string) => capsOf(combo).join(mac ? "" : "+");
 
 // Sets id's shortcut, taking it from whichever action had it. Returns that action's label.
 export function bind(id: string, combo: string) {

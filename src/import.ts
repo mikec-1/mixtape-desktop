@@ -4,6 +4,7 @@ import { fetch, itunes } from "./http";
 import { asSongs, aboutVideo, names, nameVideo, visible, collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytOn, details, searchKind, searchYouTube, parseSecs, knob, type MyList, type Track } from "./yt";
 import { addPlays, addToPlaylist, begin, likeAll, patchAll, useImports, likedAs, needAccount, newPlaylist, notify, open, play, plural, seeIt, useHistory, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist, profile as dzProfile } from "./deezer";
+import { playlist as scPlaylist, profile as scProfile, resolve as scResolve } from "./soundcloud";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
 export type CsvTrack = { title: string; artist: string; album?: string; secs?: number; isrc?: string; id?: string; thumb?: string; explicit?: boolean; local?: boolean };
@@ -303,7 +304,7 @@ export const pickPlaylists = () => choose({ filters: [{ name: "Playlists", exten
 
 // Playlists and albums from a link. Spotify's and Apple Music's own pages list the songs (Spotify's embed the first 100,
 // its web player the rest), which are then matched like a CSV; Deezer's come as they are, and YouTube Music's just open.
-export const isLink = (text: string) => /^https:\/\/(open\.spotify\.com|spotify\.link|music\.apple\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link|((music|www|m)\.)?youtube\.com|youtu\.be)\//.test(text.trim());
+export const isLink = (text: string) => /^https:\/\/(open\.spotify\.com|spotify\.link|music\.apple\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link|((music|www|m)\.)?youtube\.com|youtu\.be|((m|on)\.)?soundcloud\.com)\//.test(text.trim());
 const UA = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" };
 const page = (url: string) => fetch(url, { headers: UA }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status === 429 && url.includes("spotify") ? `Spotify asked us to wait, try again at ${new Date(Date.now() + Number(r.headers.get("Retry-After") || 60) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : `The page answered ${r.status}`))));
 const script = (html: string, id: string) => JSON.parse(html.match(new RegExp(`<script[^>]*id="${id}"[^>]*>([\\s\\S]*?)</script>`))?.[1] ?? "null");
@@ -389,6 +390,11 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     let name = "Pasted from Spotify";
     for (let i = 2; names.has(name); i++) name = `Pasted from Spotify ${i}`; // a new playlist each time, never added to the last
     return { name, rows };
+  }
+  // A SoundCloud song or playlist comes over as it is, and plays from there (soundcloud.ts); a profile is importLink's.
+  if (/^https:\/\/((m|on)\.)?soundcloud\.com\//.test(text.trim())) {
+    const r = await scResolve(text);
+    return r && !("user" in r) ? r : undefined;
   }
   let url = new URL(text.trim());
   // Share links (spotify.link, link.deezer.com) go to the real page, by a redirect or from the page itself.
@@ -587,8 +593,24 @@ async function deezerProfile(id: string) {
   await import("./spotify").then((m) => m.bringOver("Deezer", albums, artists, brought, run)); // loaded here, as in readLink
 }
 
+// Someone's SoundCloud likes and playlists, from their profile link. The songs come over as they are.
+async function soundcloudProfile(user: { id: number; name: string }) {
+  notify({ text: "Reading SoundCloud Library…", sticky: true });
+  const { liked, lists } = await scProfile(user.id);
+  if (!liked.length && !lists.length) return notify({ text: "Nothing to Import", detail: `${user.name} has no likes or playlists on SoundCloud` });
+  const brought: string[] = [], run = begin("SoundCloud");
+  if (liked.length) likeAll(liked, true), brought.push(plural(liked.length, "liked song"));
+  for (const [i, l] of lists.entries()) {
+    notify({ text: "Importing Playlists…", detail: `${i + 1} of ${lists.length}`, sticky: true });
+    const p = await scPlaylist(l).catch(() => undefined);
+    if (p?.tracks.length) newPlaylist(p.tracks, undefined, p.name, p.cover);
+  }
+  if (lists.length) brought.push(plural(lists.length, "playlist"));
+  run.done("SoundCloud Library"), notify({ text: "Imported from SoundCloud", detail: brought.join(", "), action: seeIt({ name: "library" }) });
+}
+
 // Where a link is from, for Past Imports.
-export const service = (link: string) => ([[/spotify/, "Spotify"], [/apple/, "Apple Music"], [/deezer/, "Deezer"], [/music\.youtube/, "YouTube Music"], [/youtu/, "YouTube"]] as const).find(([r]) => r.test(link))?.[1] ?? "Link";
+export const service = (link: string) => ([[/spotify/, "Spotify"], [/apple/, "Apple Music"], [/deezer/, "Deezer"], [/music\.youtube/, "YouTube Music"], [/youtu/, "YouTube"], [/soundcloud/, "SoundCloud"]] as const).find(([r]) => r.test(link))?.[1] ?? "Link";
 // read: what Search already read from the link (or the error it got), so it isn't read twice.
 export async function importLink(text: string, read?: Linked | Error) {
   if (needAccount()) return;
@@ -596,9 +618,14 @@ export async function importLink(text: string, read?: Linked | Error) {
   try {
     const me = text.match(/deezer\.com\/(?:[\w-]+\/)?profile\/(\d+)/)?.[1];
     if (me) return await deezerProfile(me);
+    if (/soundcloud\.com\//.test(text) && !read) {
+      const r = await scResolve(text);
+      if (r && "user" in r) return await soundcloudProfile(r.user);
+      read = r;
+    }
     if (read instanceof Error) throw read;
     const got = read ?? (await readLink(text));
-    if (!got) return notify({ text: "Couldn’t Open That Link", detail: "Paste a song, playlist or album link from Spotify, Apple Music, Deezer or YouTube" });
+    if (!got) return notify({ text: "Couldn’t Open That Link", detail: "Paste a song, playlist or album link from Spotify, Apple Music, Deezer, YouTube or SoundCloud" });
     if ("view" in got) return useStore.setState({ toast: undefined }), open(got.view);
     if ("song" in got) return useStore.setState({ toast: undefined }), play([got.song], 0), covers([got.song], "now");
     const run = begin(service(text)), id = "tracks" in got ? newPlaylist(got.tracks, undefined, got.name, got.cover) : importRows(got.name, got.rows, got.cover)!;

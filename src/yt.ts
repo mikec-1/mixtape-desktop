@@ -915,6 +915,8 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
     if (autoplay) await audio.play();
     return void hear(audio, whole.buf, key).catch((e) => console.warn("Couldn't read the beat", e));
   }
+  // A sound MediaSource won't take (SoundCloud's MP3 in WebKit) plays whole, once it's all here.
+  if (!url && chunks.length && (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported(mime))) url = URL.createObjectURL(new Blob(await Promise.all(chunks), { type: mime }));
   if (url) {
     audio.src = url;
     audio.currentTime = start;

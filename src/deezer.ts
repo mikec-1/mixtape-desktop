@@ -147,7 +147,7 @@ export const known = (id: string): string | undefined => found[id];
 // The recording a song plays: its YouTube upload once found, else itself (a file of yours is its own). What
 // per-recording things are kept under (lyrics, timings, where the sound starts), so a song saved twice shares them.
 export const recording = (t: Track) => (t.file ? t.id : (found[t.id] ?? t.id));
-export const foundWhenPlayed = (id: string) => /^(dz|sp|csv):/.test(id);
+export const foundWhenPlayed = (id: string) => /^(dz|sp|csv|sc):/.test(id);
 // A song from your files is looked up the same way, for its radio.
 export function youtubeId(t: Track): Promise<string> {
   if (!t.thumb) covers([t], "now");

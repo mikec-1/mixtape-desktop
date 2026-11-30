@@ -11,6 +11,7 @@ import { art, asSongs, shownAs, beats, decoded, details, releaseArtists, edges, 
 import { cleanCopy, findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
 import { inApp } from "./http";
+import { isSoundCloud, scAudio } from "./soundcloud";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
 
 export type Root = "home" | "browse" | "search" | "library" | "settings";
@@ -706,7 +707,9 @@ function fetchCached({ id, ...t }: Track) {
   // Prefer Clean: an explicit song plays its clean copy when YouTube Music has one.
   const clean = t.explicit && useSettings.getState().explicit === "clean" ? cleanCopy({ id, ...t }) : Promise.resolve(undefined);
   const stream = () => clean.then((c) => c ?? youtubeId({ id, ...t })).then(async (y) => { const got = await fetchAudio(y, q), cut = y === id && got.duration && (await releasedCut({ id, ...t }, got.duration)); return cut ? fetchAudio(cut, q) : got; });
-  const p = cache.get(id) ?? (dl ? dl.catch(stream) : stream());
+  // A SoundCloud song plays from SoundCloud in the app (the web's proxy can't carry its streams), else its YouTube match.
+  const sc = isSoundCloud(id) && inApp ? () => scAudio({ id, ...t }).catch((e) => (console.warn("SoundCloud stream:", e), stream())) : stream;
+  const p = cache.get(id) ?? (dl ? dl.catch(sc) : sc());
   cache.delete(id);
   cache.set(id, p);
   if (cache.size > useSettings.getState().ahead + 4) cache.delete(cache.keys().next().value!);

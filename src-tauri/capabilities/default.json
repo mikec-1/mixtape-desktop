@@ -38,6 +38,18 @@
           "url": "https://*.youtube.com/*"
         },
         {
+          "url": "https://soundcloud.com/*"
+        },
+        {
+          "url": "https://*.soundcloud.com/*"
+        },
+        {
+          "url": "https://*.sndcdn.com/*"
+        },
+        {
+          "url": "https://*.soundcloud.cloud/*"
+        },
+        {
           "url": "https://*.googlevideo.com/*"
         },
         {

@@ -879,7 +879,7 @@ export function FollowCard() {
 
 // A Jam invite at the top of Friends: who's asking, big enough to notice, one Join button.
 function JamInviteCard({ invite, busy }: { invite: JamInvite; busy: boolean }) {
-  const profile = useProfile(invite.sender), name = profile?.name || (profile?.handle ? `@${profile.handle}` : "A friend");
+  const { profile } = useProfile(invite.sender), name = profile?.name || (profile?.handle ? `@${profile.handle}` : "A friend");
   return <div className="relative mx-4 mt-2 flex items-center gap-3 overflow-hidden rounded-xl bg-accent/[0.14] p-3 ring-1 ring-accent/25 ring-inset">
     <span className="relative shrink-0"><PersonAvatar profile={profile} className="size-11" /><span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-accent text-paper ring-2 ring-paper"><Radio size={11} strokeWidth={2.6} /></span></span>
     <p className="min-w-0 flex-1 text-[14px] leading-snug"><b className="font-semibold">{name}</b><span className="block text-[12px] text-muted">invited you to a Jam</span></p>
@@ -889,22 +889,27 @@ function JamInviteCard({ invite, busy }: { invite: JamInvite; busy: boolean }) {
 }
 
 // Someone's name and face for a notification, looked up once.
-const people = new Map<string, Promise<PublicProfile | null>>();
+// Answers are kept, so a row seen once draws with its name straight away; a failed look-up isn't, so the next one tries again.
+const people = new Map<string, Promise<PublicProfile | null>>(), known = new Map<string, PublicProfile>();
+const lookUp = (id: string) => {
+  if (!people.has(id)) people.set(id, publicProfile(id).then((x) => (x ? known.set(id, x) : people.delete(id), x), () => (people.delete(id), null)));
+  return people.get(id)!;
+};
 function useProfile(id: string) {
-  const [p, setP] = useState<PublicProfile | null>();
+  const [p, setP] = useState<PublicProfile | null | undefined>(() => known.get(id));
   useEffect(() => {
     let live = true;
-    if (!people.has(id)) people.set(id, publicProfile(id).catch(() => null));
-    void people.get(id)!.then((x) => live && setP(x));
+    void lookUp(id).then((x) => live && setP(x));
     return () => { live = false; };
   }, [id]);
-  return p?.profile;
+  return { profile: p?.profile, loading: p === undefined };
 }
 
 // One notification. The whole row is a button: it opens the person's profile, or does what the row is about (`go`).
 function Note({ who, at, children, action, go, label }: { who: string; at?: string; children: ReactNode; action?: ReactNode; go?: () => void; label?: string }) {
-  const profile = useProfile(who), name = profile?.name || (profile?.handle ? `@${profile.handle}` : "Someone");
-  return <div className="flex items-center gap-3 rounded-xl pr-2 hover:bg-ink/[0.05]">
+  const { profile, loading } = useProfile(who), name = profile?.name || (profile?.handle ? `@${profile.handle}` : "Someone");
+  // Hidden (but holding its place) until the name's in, so it never says "Someone" first.
+  return <div className={`flex items-center gap-3 rounded-xl pr-2 hover:bg-ink/[0.05] ${loading ? "invisible" : ""}`}>
     <button onClick={go ?? (() => open({ name: "profile", id: profile?.handle ? `@${profile.handle}` : who }))} aria-label={label ?? `Open ${name}’s profile`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 pl-2 text-left">
       <PersonAvatar profile={profile} className="size-10 shrink-0" />
       <span className="min-w-0 flex-1 text-[14px] leading-snug"><b className="font-semibold">{name}</b> {children}{at && <span className="block text-[12px] text-muted">{ago(at)}</span>}</span>
@@ -921,6 +926,7 @@ export function NotificationsButton({ className }: { className: string }) {
   const box = useRef<HTMLDivElement>(null);
   const notes = [...follows.map((f) => ({ key: "f" + f.id, at: f.at, follow: f.id })), ...invites.map((i) => ({ key: "j" + i.id, at: i.created_at ?? "", invite: i }))].sort((a, b) => b.at.localeCompare(a.at));
   const fresh = notes.filter((n) => n.at > seen).length, newest = notes[0]?.at ?? "";
+  useEffect(() => { follows.forEach((f) => void lookUp(f.id)), invites.forEach((i) => void lookUp(i.sender)); }, [follows, invites]); // names ready before the bell opens
   useEffect(() => { if (shown && newest) markInboxSeen(newest); }, [shown, newest]);
   useEffect(() => {
     if (!shown) return;

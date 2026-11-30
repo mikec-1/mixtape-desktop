@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw, Search } from "lucide-react";
-import { token } from "./account";
+import { rpc, token } from "./account";
 import { Modal, closeDialog } from "./views";
 
 // The owner's Sign-in Log (Settings → About): the last day of Supabase's sign-in logs (supabase/functions/auth_log),
@@ -113,6 +113,42 @@ export default function SignIns() {
                   </li>
                 ); })}
               </ol>
+            </section>
+          ))}
+      </div>
+    </Modal>
+  );
+}
+
+// The owner's Reports (Settings → About): every report anyone made, newest first (owner_reports in Supabase).
+type Report = { id: string; reason: string; at: string; by_email: string; by_name?: string; by_handle?: string; email: string; name?: string; handle?: string; total: number };
+const person = (email: string, name?: string, handle?: string) => [name && name !== handle ? name : undefined, handle && `@${handle}`, email].filter(Boolean).join(" · ");
+export function Reports() {
+  const [list, setList] = useState<Report[]>(), [error, setError] = useState("");
+  const load = () => (setError(""), token().then((t) => rpc<Report[]>("owner_reports", {}, t)).then(setList, (e) => setError(String(e?.message ?? e))));
+  useEffect(() => void load(), []);
+  return (
+    <Modal label="Reports" onClose={closeDialog} className="h-[min(760px,100%)] w-full max-w-[640px]">
+      <div className="flex items-start gap-3 border-b border-ink/10 p-5 pb-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-[19px] leading-snug font-bold tracking-[-0.015em]">Reports</p>
+          <p className="text-[13px] text-muted">Everyone who reported someone, newest first.</p>
+        </div>
+        <button onClick={() => (setList(undefined), load())} className="press flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold ring-1 ring-ink/12 hover:bg-ink/5"><RefreshCw size={14} />Refresh</button>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-5">
+        {error ? <p className="text-[14px] text-muted">Couldn't load reports: {error}</p>
+          : !list ? <p className="text-[14px] text-muted">Loading…</p>
+          : !list.length ? <p className="text-[14px] text-muted">No reports yet.</p>
+          : list.map((r) => (
+            <section key={r.id} className="rounded-xl bg-ink/[0.04] p-4 ring-1 ring-ink/8">
+              <div className="flex items-start gap-3">
+                <p className="min-w-0 flex-1 text-[15px] font-semibold">{r.reason}</p>
+                {r.total > 1 && <span className="shrink-0 rounded-full bg-[#ef4444]/15 px-2.5 py-1 text-[12px] font-semibold text-[#e5484d]">Reported {r.total}x</span>}
+              </div>
+              <p className="mt-2 text-[13px] leading-relaxed"><span className="text-muted">Reported </span>{person(r.email, r.name, r.handle)}</p>
+              <p className="text-[13px] leading-relaxed"><span className="text-muted">By </span>{person(r.by_email, r.by_name, r.by_handle)}</p>
+              <p className="mt-1 font-mono text-[12px] text-muted">{new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</p>
             </section>
           ))}
       </div>

@@ -1705,6 +1705,10 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 .profile-grid { display: flex; gap: 14px; align-items: flex-start; }
 .profile-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .profile-col > div:empty { display: none; } /* Now Playing, while nothing plays */
+/* Dragging a card into a new order: a dashed outline holds its slot while it lifts and follows the pointer. */
+.profile-cards { position: relative; }
+.profile-slot { border: 2px dashed color-mix(in oklab, var(--color-ink) 25%, transparent); border-radius: 18px; background: color-mix(in oklab, var(--color-ink) 4%, transparent); }
+.profile-lift { position: absolute; z-index: 20; border-radius: 18px; background: var(--color-paper); /* the card itself is see-through */ pointer-events: none; rotate: -1.5deg; scale: 1.03; filter: drop-shadow(0 24px 30px rgb(0 0 0 / .45)); animation: door-lift .2s var(--ease-out) backwards; }
 @container (max-width: 694px) { .profile-grid { flex-direction: column; align-items: stretch; } .profile-col { display: contents; } }
 .profile-card { padding: 16px 18px 18px; border-radius: 18px; background: linear-gradient(160deg, color-mix(in oklab, var(--profile-tone) 9%, transparent), color-mix(in oklab, var(--profile-tone2) 5%, transparent)), color-mix(in oklab, var(--color-ink) 3%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--profile-tone) 16%, transparent); }
 .profile-page .profile-cards .profile-card h2 { font-family: inherit; font-stretch: 100%; line-height: 1.2; display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 20px; font-weight: 700; letter-spacing: -.015em; color: var(--color-ink); }

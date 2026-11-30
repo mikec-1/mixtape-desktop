@@ -3470,7 +3470,7 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
   const picture = useRef<HTMLInputElement>(null), choosePicture = () => pickImage(picture.current, cropPicture);
   const banner = useRef<HTMLInputElement>(null), chooseBanner = () => pickImage(banner.current, cropBanner);
   const snap = profile.snap, [statusing, setStatusing] = useState(false);
-  const hide = (w: string, name: string): ProfileCard[2] => mine && [`Hide ${name}`, () => setProfile({ widgets: profile.widgets?.filter((x) => x !== w) })];
+  const hide = (w: string, name: string): ProfileCard[3] => mine && [`Hide ${name}`, () => setProfile({ widgets: profile.widgets?.filter((x) => x !== w) })];
   const flair = (profile.flair ?? []).filter((f) => FLAIR[f] && snap?.earned.includes(f));
   return <>
     {/* The banner: your picture, or your theme's two colours, fading into the page. */}
@@ -3521,32 +3521,32 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
       </div>
     </header>
     {/* Two columns, each card dropped into the shorter one by a rough height, so the tops line up and nothing overlaps. */}
-    <ProfileCards list={[
-      [<section key="about" className="profile-card profile-about">
+    <ProfileCards order={profile.order} onOrder={mine ? (order) => setProfile({ order }) : undefined} list={[
+      ["about", <section key="about" className="profile-card profile-about">
         <h2>About me</h2>
         {mine ? <BioField bio={profile.bio} /> : profile.bio ? <p className="profile-bio">{richBio(profile.bio)}</p> : <p className="profile-bio text-muted">No bio yet.</p>}
         <dl className="profile-stats">{stats.map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{n.toLocaleString()}</dd></div>)}</dl>
         {profile.since && <p className="profile-since"><CalendarDays size={14} />Member since {new Date(profile.since).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</p>}
       </section>, 220],
-      !!pinned && [pinned, 280, mine && ["Unpin All", () => setProfile({ pinned: [] })]],
-      !!now && [now, 140],
+      !!pinned && ["pinned", pinned, 280, mine && ["Unpin All", () => setProfile({ pinned: [] })]],
+      !!now && ["now", now, 140],
       /* Widgets, like Liner's modules: in the order you switched them on. */
-      ...(snap ? profile.widgets ?? [] : []).map((w): ProfileCard | false | null => !snap ? null : w === "stats" ? snap.songs > 0 && [<ClockCard key={w} snap={snap} />, 260, hide(w, "Listening Clock")]
-        : w === "top" && snap.top.length ? [
+      ...(snap ? profile.widgets ?? [] : []).map((w): ProfileCard | false | null => !snap ? null : w === "stats" ? snap.songs > 0 && [w, <ClockCard key={w} snap={snap} />, 260, hide(w, "Listening Clock")]
+        : w === "top" && snap.top.length ? [w,
         <section key={w} className="profile-card">
           <h2>Top artists</h2>
           <ol className="profile-top">{snap.top.map((a, i) => <li key={a.name}><button onClick={() => a.id && open({ name: "artist", id: a.id, by: a.name })} title={a.name}><ArtistPic a={a} /><b>{i + 1}</b><span>{a.name}</span></button></li>)}</ol>
-        </section>, 250, hide(w, "Top Artists")] : w === "repeat" && snap.repeat.length ? [
+        </section>, 250, hide(w, "Top Artists")] : w === "repeat" && snap.repeat.length ? [w,
         <section key={w} className="profile-card">
           <h2>On repeat</h2>
           <ol className="profile-repeat">{snap.repeat.map((t, i) => <li key={t.id}><button onClick={() => play(snap.repeat, i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))}><b>{i + 1}</b><span className="profile-repeat-art"><img src={art(t.thumb, i ? 80 : 160)} alt="" /><Play size={i ? 14 : 18} className="fill-current" /></span><span className="min-w-0 flex-1"><span className="block truncate font-semibold"><SongName t={t} /></span><span className="block truncate text-[13px] text-muted"><Artists list={t.artists} /></span></span></button></li>)}</ol>
-        </section>, 90 + 52 * snap.repeat.length, hide(w, "On Repeat")] : w === "recent" && snap.recent?.length ? [
+        </section>, 90 + 52 * snap.repeat.length, hide(w, "On Repeat")] : w === "recent" && snap.recent?.length ? [w,
         <section key={w} className="profile-card">
           <h2>Recently played</h2>
           <ol className="profile-repeat profile-recent">{snap.recent.map(({ t, at }, i, all) => <li key={t.id}><button onClick={() => play(all.map((r) => r.t), i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))}><span className="profile-repeat-art"><img src={art(t.thumb, 80)} alt="" /><Play size={14} className="fill-current" /></span><span className="min-w-0 flex-1"><span className="block truncate font-semibold"><SongName t={t} /></span><span className="block truncate text-[13px] text-muted"><Artists list={t.artists} /></span></span><time className="text-[12px] text-muted tabular-nums">{ago(at)}</time></button></li>)}</ol>
         </section>, 70 + 50 * snap.recent.length, hide(w, "Recently Played")] : null),
       /* Yours with no widgets yet: Discord's nudge to show off a bit more. */
-      mine && !!onEdit && !profile.widgets?.length && [
+      mine && !!onEdit && !profile.widgets?.length && ["nudge",
         <button key="nudge" onClick={onEdit} className="profile-card profile-song-empty profile-nudge">
           <span className="profile-nudge-art" aria-hidden="true"><i /><i /><i /></span>
           <span className="font-semibold text-ink">Show off your listening</span>
@@ -3557,11 +3557,56 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
 }
 
 // A card can carry a way to hide it, offered on right-click (a song or artist inside keeps its own menu).
-type ProfileCard = [ReactNode, number, ([string, () => void] | false)?];
-function ProfileCards({ list }: { list: (false | null | undefined | 0 | ProfileCard)[] }) {
+type ProfileCard = [string, ReactNode, number, ([string, () => void] | false)?];
+// Yours can be dragged into a new order: the card lifts and follows the pointer, a dashed outline holds the slot it
+// would land in, and the others slide aside (FLIP), as Home's cards do. order: the keys as you last left them.
+function ProfileCards({ list, order, onOrder }: { list: (false | null | undefined | 0 | ProfileCard)[]; order?: string[]; onOrder?: (order: string[]) => void }) {
+  const cards = list.filter((c): c is ProfileCard => !!c), rank = (k: string, i: number) => { const n = order?.indexOf(k) ?? -1; return n < 0 ? 1e3 + i : n; };
+  const [drag, setDrag] = useState<{ k: string; keys: string[]; x: number; y: number; w: number; h: number }>();
+  const box = useRef<HTMLDivElement>(null), moved = useRef(false), flipFrom = useRef<Map<string, DOMRect>>(undefined);
+  const sorted = drag ? drag.keys.flatMap((k) => cards.filter((c) => c[0] === k)) : cards.map((c, i) => [c, rank(c[0], i)] as const).sort((a, b) => a[1] - b[1]).map(([c]) => c);
+  // The lifted card's slide home starts from where it hangs, not from its outline.
+  const snap = (home?: boolean) => (flipFrom.current = new Map([...box.current!.querySelectorAll("[data-card]")].map((el) => [el.getAttribute("data-card")!, (home && el.querySelector(".profile-slot") && box.current!.querySelector(".profile-lift") || el).getBoundingClientRect()])));
+  useLayoutEffect(() => {
+    const m = flipFrom.current;
+    flipFrom.current = undefined;
+    box.current?.querySelectorAll("[data-card]").forEach((el) => { const r = m?.get(el.getAttribute("data-card")!), n = el.getBoundingClientRect(), dx = r ? r.left - n.left : 0, dy = r ? r.top - n.top : 0; if (dx || dy) el.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { id: "flip", duration: 300, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }); });
+  });
+  const grab = (k: string) => (e: React.PointerEvent<HTMLElement>) => {
+    moved.current = false;
+    if (e.button || (e.target as Element).closest("input, textarea, [contenteditable]")) return;
+    const r = e.currentTarget.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, dx = x0 - r.left, dy = y0 - r.top;
+    let keys = sorted.map((c) => c[0]), last: string | null | undefined;
+    // Placed against the cards' box, which holds absolutely placed things (its container query contains it).
+    const go = (ev: PointerEvent) => {
+      if (!moved.current && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      moved.current = true;
+      document.documentElement.classList.add("dragging");
+      const b = box.current!.getBoundingClientRect(), still = (n: Element) => !n.getAnimations().some((a) => a.id === "flip"); // a card still sliding aside doesn't count yet
+      const over = document.elementsFromPoint(ev.clientX, ev.clientY).find((n) => n.hasAttribute("data-card") && still(n))?.getAttribute("data-card");
+      // One swap per card you move onto: after it, the pointer has to leave that card first, or the two trade places back and forth.
+      if (over !== last && (last = over) && over !== k) { const to = keys.indexOf(over), from = keys.indexOf(k); keys = keys.filter((x) => x !== k); keys.splice(from < to ? keys.indexOf(over) + 1 : keys.indexOf(over), 0, k); snap(); }
+      setDrag({ k, keys, x: ev.clientX - b.left - dx, y: ev.clientY - b.top - dy, w: r.width, h: r.height });
+    };
+    const end = () => {
+      removeEventListener("pointermove", go), removeEventListener("pointerup", end), removeEventListener("pointercancel", end);
+      if (!moved.current) return;
+      document.documentElement.classList.remove("dragging");
+      snap(true), setDrag(undefined), onOrder?.(keys);
+    };
+    addEventListener("pointermove", go), addEventListener("pointerup", end), addEventListener("pointercancel", end);
+  };
   const cols: ReactNode[][] = [[], []], h = [0, 0];
-  list.forEach((c, i) => { if (!c) return; const k = h[1] < h[0] ? 1 : 0, hide = c[2]; h[k] += c[1] + 14; cols[k].push(<div key={i} style={{ order: i }} onContextMenu={hide ? (e) => void (!e.defaultPrevented && (e.preventDefault(), popup([{ text: hide[0], icon: EyeOff, action: hide[1] }]))) : undefined}>{c[0]}</div>); });
-  return <div className="profile-cards"><div className="profile-grid">{cols.map((c, i) => <div key={i} className="profile-col">{c}</div>)}</div></div>;
+  sorted.forEach(([key, node, height, hide], i) => {
+    const k = h[1] < h[0] ? 1 : 0, lifted = drag?.k === key;
+    h[k] += height + 14;
+    cols[k].push(<div key={key} data-card={key} style={{ order: i }} onPointerDown={onOrder && grab(key)} onClickCapture={(e) => moved.current && (e.stopPropagation(), (moved.current = false))} onContextMenu={hide ? (e) => void (!e.defaultPrevented && (e.preventDefault(), popup([{ text: hide[0], icon: EyeOff, action: hide[1] }]))) : undefined}>
+      {lifted ? <div className="profile-slot" style={{ height: drag.h }} /> : node}
+    </div>);
+  });
+  // The lifted card sits outside the columns, so the cards sliding aside never carry it or paint over it.
+  const held = drag && cards.find((c) => c[0] === drag.k)?.[1];
+  return <div ref={box} className="profile-cards"><div className="profile-grid">{cols.map((c, i) => <div key={i} className="profile-col">{c}</div>)}</div>{held && <div className="profile-lift" style={{ left: drag.x, top: drag.y, width: drag.w }}>{held}</div>}</div>;
 }
 
 // Listening Clock: a day as 24 bars, the busiest hour lit in your theme, with this week's hours above.

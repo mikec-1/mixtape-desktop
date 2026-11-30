@@ -1232,6 +1232,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-queue li:hover { background: var(--ns-raise); }
 .ns-queue li[aria-current] { background: color-mix(in oklab, var(--ns-a) 10%, transparent); }
 .ns-queue li img { width: 40px; height: 40px; border-radius: 5px; }
+.ns-queue li img.jam-by { width: 22px; height: 22px; border-radius: 50%; }
 .ns-queue li .font-semibold { font-size: 14px; }
 .ns-queue li .text-sm { font-size: 12.5px; color: var(--ns-dim); }
 .ns-queue li .text-accent { color: var(--ns-a); }

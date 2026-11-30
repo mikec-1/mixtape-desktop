@@ -7895,7 +7895,7 @@ const resizeQueue = (w: number) => useSettings.setState({ queueWidth: Math.round
 // the songs already played and the one playing above them; Now Playing (room) has the song beside it, and draws the rows bigger.
 function QueueSongs({ room }: { room?: boolean }) {
   // A Jam guest sees the Jam's queue (who added each song too), and jumping, moving and removing go to the host.
-  const jam = useJam((s) => (s.role === "guest" ? s.state : undefined));
+  const jam = useJam((s) => (s.role === "guest" ? s.state : undefined)), members = useJam((s) => (s.role ? s.members : undefined));
   const mineQ = useStore((s) => s.queue), mineI = useStore((s) => s.index), mineAdded = useStore((s) => s.added);
   const queue: JamTrack[] = jam?.queue ?? mineQ, index = jam ? jam.index : mineI, added = jam ? 0 : mineAdded;
   const toSong = jam ? jamJump : jump, moveTo = jam ? jamMove : moveInQueue, removeAt = jam ? jamRemove : removeFromQueue;
@@ -7949,9 +7949,10 @@ function QueueSongs({ room }: { room?: boolean }) {
         <div className="flex text-sm whitespace-nowrap text-muted">
           <span className="min-w-0 truncate"><Badges t={t} /><Artists list={t.artists} /></span>
           {t.rec && !jam && <span className="min-w-0 shrink-[999] truncate font-semibold text-accent">&nbsp;· Recommended</span>}
-          {jam && t.by && <span className="min-w-0 shrink-[999] truncate">&nbsp;· {t.by.name}</span>}
         </div>
       </div>
+      {/* In a Jam, who added the song: their picture, named on hover. */}
+      {members && t.by && <img src={avatarSrc(members.find((p) => p.user_id === t.by!.id) ?? t.by)} alt={`Added by ${t.by.name}`} title={`Added by ${t.by.name}`} className={`jam-by relative shrink-0 rounded-full bg-ink/[0.06] object-cover ${room ? "size-7" : "size-6"}`} />}
       {/* The room is wide: album and length get columns, as in a playlist. */}
       {room && <div className="hidden w-[32%] shrink-0 truncate text-sm text-muted @2xl/q:block">{t.album}</div>}
       {room && <div className="hidden w-12 shrink-0 text-right text-sm text-muted tabular-nums @lg/q:block">{t.duration}</div>}

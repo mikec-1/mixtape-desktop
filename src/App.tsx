@@ -1,3 +1,4 @@
+import { fetch as http } from "./http";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Infinity as InfinityIcon, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Users, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
@@ -261,12 +262,13 @@ const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent)
 // sheet tinted with the page's colour, so the whole page takes that colour, as the sketch, not only the room.
 // The cover blurred once on a small canvas, soft round edge and all, then stretched to the copy's size. CSS's blur(90px) on a layer
 // this big paints in tiles in WebKit, so a new song showed blocky squares before it smoothed. Undefined if the cover can't be read.
-const glows = new Map<string, Promise<string | undefined>>();
+const glows = new Map<string, Promise<string | undefined>>(), lights = new Map<string, number>();
 const glow = (u: string) => {
   if (!glows.has(u)) glows.set(u, new Promise((done) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onerror = () => done(undefined);
+    // A host that won't let the page read its pixels (SoundCloud's) is fetched by the app itself and read from a local copy.
+    img.onerror = () => (img.src.startsWith("blob:") ? done(undefined) : void http(u).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => (img.src = URL.createObjectURL(b)), () => done(undefined)));
     img.onload = () => {
       try {
         // The copy is 1.8× the cover (index.css .ns-room i), and the blur reaches about an eighth of the cover's width.
@@ -281,7 +283,13 @@ const glow = (u: string) => {
         boxBlur(im, 6);
         each((a) => (a ? 1 / a : 0));
         g.putImageData(im, 0, 0);
-        done(c.toDataURL());
+        // How light it is on average (0–1), so a pale cover is dimmed enough for the page's light text (and a dark one lifted in light mode).
+        let v = 0, w = 0;
+        for (let i = 0; i < px.length; i += 4) (v += (px[i] * 0.2126 + px[i + 1] * 0.7152 + px[i + 2] * 0.0722) * px[i + 3]), (w += px[i + 3]);
+        const url = c.toDataURL();
+        lights.set(url, w ? v / w / 255 : 0.5);
+        if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+        done(url);
       } catch {
         done(undefined);
       }
@@ -290,6 +298,9 @@ const glow = (u: string) => {
   }));
   return glows.get(u)!;
 };
+// At most a quarter light behind dark mode's light text, at least three quarters behind light mode's dark text (index.css .ns-room).
+// ponytail: by the cover's average; a cover read only by CSS ("raw") isn't measured and stays as it is.
+const fit = (v?: number): Record<string, number> => (v ? { "--dim": Math.min(1, 0.25 / (v * 0.72)), "--lift": Math.min(3, Math.max(1, 0.75 / (v * 1.1))) } : {});
 function Room({ page }: { page?: View }) {
   const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" ? s[page.id] : undefined)), hide = !!page && "id" in page && !own;
   const thumb = useStore((s) => s.queue[s.index]?.thumb), [lays, setLays] = useState<string[]>([]);
@@ -306,7 +317,7 @@ function Room({ page }: { page?: View }) {
     });
     return () => ((gone = true), clearTimeout(t));
   }, [own, thumb]);
-  return <div aria-hidden className={`ns-room ${hide ? "off" : ""}`}>{lays.map((u) => <div key={u} className={u.startsWith("raw ") ? "raw" : ""}>{[0, 1, 2].map((i) => <i key={i} style={{ "--img": `url("${u.replace(/^raw /, "")}")` } as CSSProperties} />)}</div>)}</div>;
+  return <div aria-hidden className={`ns-room ${hide ? "off" : ""}`}>{lays.map((u) => <div key={u} className={u.startsWith("raw ") ? "raw" : ""}>{[0, 1, 2].map((i) => <i key={i} style={{ "--img": `url("${u.replace(/^raw /, "")}")`, ...fit(lights.get(u)) } as CSSProperties} />)}</div>)}</div>;
 }
 
 function useLiquid() {
@@ -691,7 +702,7 @@ function NSidebar({ root }: { root: string }) {
   const combo = comboOf("search");
   return (
     <nav ref={ref} inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : 76 }} className={`ns-side ${open ? "" : "slim"}`}>
-      <div data-tauri-drag-region className="h-[calc(28px/var(--z))] shrink-0" />{/* the window's buttons (Lights) */}
+      {"__TAURI_INTERNALS__" in window && <div data-tauri-drag-region className="h-[calc(28px/var(--z))] shrink-0" />}{/* the window's buttons (Lights); the website has none, so the sidebar starts higher */}
       <div data-tauri-drag-region className="ns-logo">{/* the mark is the fold button: hovered, it blurs into the panel icon */}
         <button onClick={() => toggleSidebar()} aria-label={open ? "Hide Sidebar" : "Show Sidebar"} title={open ? "Hide Sidebar" : "Show Sidebar"} className="ns-swap"><Mark size={22} />{open ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}</button>
         <span>Mixtape</span>
@@ -808,7 +819,7 @@ function PlayerBar() {
       <div className="absolute inset-0 -z-10 bg-linear-to-r from-accent/30 via-accent/12 to-accent/5 transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0 }} />
       {/* And fills it as the song plays: the artwork's colour follows the song, under a lighter trail running ahead at twice the speed. */}
       <div className="absolute inset-0 -z-10 rounded-(--frame) transition-opacity duration-500" style={{ opacity: track && (!open || ns) ? 1 : 0, background: ((p) => `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`)(duration ? (time / duration) * 100 : 0) }} />
-      {/* Both sides grow as far as the title needs (the tools side through an unseen copy of it), so the seek bar shrinks evenly and stays centred under Play, never below 22rem
+      {/* Both sides grow as far as the title needs, up to 16rem before it wraps to two lines (the tools side through an unseen copy of it), so the seek bar shrinks evenly and stays centred under Play, never below 22rem
           and never past 44rem, so its 72 bars don't spread thin on a wide screen (the sides take the rest). */}
       <div className="grid grid-cols-[minmax(max(14rem,29%),max-content)_minmax(min(22rem,34%),44rem)_minmax(max(14rem,29%),max-content)] justify-between items-center gap-4 py-2.5 pr-3 pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
         <div onContextMenu={(e) => !room && track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
@@ -819,7 +830,7 @@ function PlayerBar() {
             {/* The plus follows the title and artist, centred on them; the lyrics run underneath both. */}
             <div className="flex min-w-0 items-center gap-4">
               <div className="min-w-0">
-                <div title={track?.title} className="line-clamp-2 leading-tight font-semibold text-balance">{track ? <SongName t={track} /> : "Nothing playing"}</div>
+                <div title={track?.title} className="line-clamp-2 max-w-64 leading-tight font-semibold *:line-clamp-2 *:whitespace-normal">{track ? <SongName t={track} /> : "Nothing playing"}</div>
                 <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{!room && NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">Nonstop · {station.name}</button></>}</>}</div>
               </div>
               {track && <span className="shrink-0"><LikeButton track={track} /></span>}
@@ -830,7 +841,7 @@ function PlayerBar() {
         <Transport show={show} room={room} roomTime={time} />
         <div className="min-w-0">
           <Tools show={show} />
-          <div aria-hidden className="invisible h-0 overflow-hidden pr-12 pl-15 font-semibold whitespace-nowrap">{track?.title}</div>
+          <div aria-hidden className="invisible h-0 max-w-[22.75rem] overflow-hidden pr-12 pl-15 font-semibold whitespace-nowrap">{track?.title}</div>
         </div>
       </div>
       {panel}

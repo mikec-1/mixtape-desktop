@@ -38,12 +38,13 @@ import { FindPeopleDialog, FollowsDialog, JamDialog } from "./social";
 import { say, SignIn, useFree } from "./signin";
 import { keepWeek, shuffled, useWeekly, weeklyReady, weekOf } from "./weekly";
 import { genresOf, learn, useGenres } from "./genres";
-import { Wall } from "./hello";
+import { Wall } from "./wall";
 import { bind, capsOf, comboFrom, comboOf, KEYS, resetKeys, ZOOMS, zoomStep, setRecording, showCombo } from "./keys";
 import { version } from "../package.json";
 import { clearDiscordRpc, lastfmAuthFinish, lastfmAuthStart, lastfmSignOut } from "./scrobble";
 import { importLink, importRows, importYouTube, importYouTubeMusic, importPlaylistFile, isLink, pickPlaylists, readLink, sameSong, songOf } from "./import";
 import { canWrite, connect, contents, disconnect, FOLLOW, HISTORY, holds, importSpotify, missingLikes, pickSpotifyData, plan, sendLikes, sendPlaylist, syncLinked, syncPlays, uri, useSpotify, whoAmI, WRITE, type Match } from "./spotify";
+import { isSoundCloud, scFresh } from "./soundcloud";
 
 // An album from Deezer (artist pages) or YouTube Music (search, Home).
 // Your own YouTube Music lists (kept separate, read live) open through your sign-in: they're private. One is known as yours
@@ -1311,12 +1312,20 @@ const SHAPE = [14, 24, 34, 20, 38, 26, 16, 30, 12];
 const WEEKLY = /^(daily-\d|discover|radar|repeat|capsule)$/, SMART = /^(most|gems|forgotten|deal)$/;
 function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id), no }: { m: Mix; tracks: Track[]; shape?: number[]; from?: string; no?: number }) {
   const top = WEEKLY.test(m.id) && tracks.find((x) => x.thumb)?.thumb, num = no !== undefined && <span className="ns-num">{String(no + 1).padStart(2, "0")}</span>; // Nonchalant: its place on its shelf (index.css .ns-num)
+  // The mix's lead artist's photo (its first song's artist), for the Lens cover below.
+  const lead = top ? tracks.find((x) => x.artists[0])?.artists[0] : undefined, online = useOnline();
+  const photo = useAsync(() => (lead && online ? (lead.id?.startsWith("UC") ? Promise.resolve(lead.id) : artistByName(lead.name)).then((id) => (id ? loadArtist(id, lead.name).page.then((p) => p.banner) : undefined)) : undefined), [lead?.name, online]).data;
+  const x = useAsync(() => (photo ? subjectX(photo) : undefined), [photo]).data;
   if (useSettings((s) => s.look) === "nonchalant") return <NsCover id={m.id} name={m.name} colour={m.colour} src={top ? art(top, 600) : undefined} from={from} num={num} />;
-  if (top) return (
-    <div className="@container relative size-full text-on-colour">
-      <img src={art(top, 600)} alt="" className="absolute inset-0 size-full bg-disc object-cover" />
-      <div style={{ background: `var(--color-${m.colour})` }} className="absolute inset-x-0 bottom-0 h-[34%] @max-[80px]:h-[44%]" />
-      <span className="text-white [text-shadow:0_0_6px_rgb(0_0_0/0.5)]">{num}</span>
+  // Lens (the mix covers sketch's B): the face sharp in the middle, melting into blur at the edges, the mix's colour a dot top left.
+  const src = photo ? art(photo, 600) : top && art(top, 600), pos = `${(x ?? 0.5) * 100}% 30%`;
+  if (src) return (
+    <div style={{ "--c": `var(--color-${m.colour})` } as CSSProperties} className="@container relative size-full overflow-hidden bg-disc text-white">
+      <img src={src} alt="" style={{ objectPosition: pos }} className="absolute inset-0 size-full scale-125 object-cover blur-[14px] saturate-[1.6] brightness-90" />
+      <img src={src} alt="" style={{ objectPosition: pos }} className="lens absolute inset-0 size-full object-cover" />
+      <div className="absolute inset-0 bg-linear-to-t from-black/65 to-transparent to-50%" />
+      <i className="absolute top-[7%] left-[7%] size-[6cqw] rounded-full bg-(--c) shadow-[0_0_0_1.2cqw_rgb(255_255_255/0.2)] @max-[80px]:hidden" />
+      {num}
       <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-2 py-[0.15em] font-display text-[13cqw] @max-[80px]:text-[17cqw] leading-[0.9] font-extrabold tracking-[-0.02em] [font-stretch:75%]">{m.name}</span>
     </div>
   );
@@ -6350,21 +6359,22 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
 // when it's fetched again (yours, "Untitled" included, is never looked up again). It still plays the same video.
 function SongInfo({ t }: { t: Track }) {
   const was = t.artists.map((a) => a.name).join(", ");
-  const [edit, setEdit] = useState({ title: t.title, artist: was });
-  // YouTube's own name for the video exactly, invisible characters and all.
-  const [asking, setAsking] = useState(false);
-  const theirs = () => (setAsking(true), aboutVideo(t.id).then((a) => setEdit((e) => ({ ...e, title: a.title || e.title })), () => notify({ warn: true, text: "Couldn’t Reach YouTube" })).finally(() => setAsking(false)));
+  const [edit, setEdit] = useState({ title: t.title, artist: was, thumb: t.thumb });
+  // The name where the song comes from: YouTube's for the video exactly, invisible characters and all; SoundCloud's read as an import reads it (title and artists).
+  const [asking, setAsking] = useState(false), sc = isSoundCloud(t.id), from = sc ? "SoundCloud" : "YouTube";
+  const theirs = () => (setAsking(true), (sc ? scFresh(t.id).then((f) => setEdit((e) => ({ ...e, title: f.title || e.title, artist: f.artists.map((a) => a.name).join(", ") || e.artist }))) : aboutVideo(t.id).then((a) => setEdit((e) => ({ ...e, title: a.title || e.title })))).catch(() => notify({ warn: true, text: `Couldn’t Reach ${from}` })).finally(() => setAsking(false)));
+  const pick = useRef<HTMLInputElement>(null), picked = (b: Blob) => coverFrom(b).then((thumb) => setEdit((e) => ({ ...e, thumb })), report);
   const save = () => {
     const title = visible(edit.title) ? edit.title.trim() : edit.title || "Untitled", names = edit.artist.split(",").map((n) => n.trim()).filter(Boolean);
     const artists = edit.artist === was || !names.length ? t.artists : names.map((n) => t.artists.find((a) => a.name === n) ?? { name: n });
-    patch(t.id, { title, artists }), nameVideo(t.id, title), lookAgain({ ...t, title, artists }), closeDialog(), notify({ text: "Changes Saved", detail: title });
+    patch(t.id, { title, artists, ...(edit.thumb !== t.thumb && { thumb: edit.thumb }) }), sc || nameVideo(t.id, title), lookAgain({ ...t, title, artists }), closeDialog(), notify({ text: "Changes Saved", detail: title });
   };
   return (
     <Modal label="Edit Song Info" onClose={closeDialog} className="w-[min(520px,94vw)]">
       <header className="flex items-start gap-4 px-6 pt-5">
         <div className="min-w-0 flex-1">
           <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Edit Song Info</h2>
-          <p className="mt-0.5 text-muted">Only Mixtape changes, not the video.</p>
+          <p className="mt-0.5 text-muted">Only Mixtape changes, not {sc ? "SoundCloud" : "the video"}.</p>
         </div>
         <button onClick={closeDialog} aria-label="Close" className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]">
           <X size={16} />
@@ -6372,7 +6382,12 @@ function SongInfo({ t }: { t: Track }) {
       </header>
       <form onSubmit={(e) => (e.preventDefault(), save())} className="px-6 pt-5">
         <div className="flex items-center gap-4">
-          <div className="size-20 shrink-0 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg shadow-black/25">{t.thumb && <img src={art(t.thumb, 200)} alt="" className="size-full object-cover" />}</div>
+          {/* Click the cover to choose your own. */}
+          <button type="button" onClick={() => pickImage(pick.current, picked)} aria-label="Change Cover" title="Change Cover" className="press group relative size-20 shrink-0 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg shadow-black/25">
+            {edit.thumb && <img src={art(edit.thumb, 200)} alt="" className="size-full object-cover" />}
+            <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100"><PencilLine size={18} /></span>
+            <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) picked(f); }} />
+          </button>
           <div className="min-w-0 flex-1">
             <div className="line-clamp-2 text-xl leading-tight font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{edit.title || "Untitled"}</div>
             <div className="mt-1 truncate text-lg font-semibold text-accent">{edit.artist || "Unknown Artist"}</div>
@@ -6388,7 +6403,7 @@ function SongInfo({ t }: { t: Track }) {
         </div>
         <footer className="flex items-center justify-end gap-2 pt-4 pb-5">
           <button type="button" onClick={theirs} disabled={asking} className="press mr-auto inline-flex items-center gap-1.5 rounded-full px-3 py-2.5 text-sm font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink disabled:opacity-60">
-            {asking ? <Loader size={14} /> : <RotateCcw size={14} />} Use YouTube’s Name
+            {asking ? <Loader size={14} /> : <RotateCcw size={14} />} Use {from}’s Name
           </button>
           <button type="button" onClick={closeDialog} className="press rounded-full px-5 py-2.5 font-semibold hover:bg-ink/[0.06]">Cancel</button>
           <button className="press rounded-full bg-accent px-6 py-2.5 font-semibold text-paper">Save</button>

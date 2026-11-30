@@ -828,8 +828,9 @@ function PlayerBar() {
       <div className="absolute inset-0 -z-10 bg-linear-to-r from-accent/30 via-accent/12 to-accent/5 transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0 }} />
       {/* And fills it as the song plays: the artwork's colour follows the song, under a lighter trail running ahead at twice the speed. */}
       <div className="absolute inset-0 -z-10 rounded-(--frame) transition-opacity duration-500" style={{ opacity: track && (!open || ns) ? 1 : 0, background: ((p) => `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`)(duration ? (time / duration) * 100 : 0) }} />
-      {/* Both sides grow as far as the title needs (the tools side through an unseen copy of it), so the seek bar shrinks evenly and stays centred under Play, never below 22rem. */}
-      <div className="grid grid-cols-[minmax(max(14rem,29%),max-content)_minmax(min(22rem,34%),1fr)_minmax(max(14rem,29%),max-content)] items-center gap-4 py-2.5 pr-3 pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
+      {/* Both sides grow as far as the title needs (the tools side through an unseen copy of it), so the seek bar shrinks evenly and stays centred under Play, never below 22rem
+          and never past 44rem, so its 72 bars don't spread thin on a wide screen (the sides take the rest). */}
+      <div className="grid grid-cols-[minmax(max(14rem,29%),max-content)_minmax(min(22rem,34%),44rem)_minmax(max(14rem,29%),max-content)] justify-between items-center gap-4 py-2.5 pr-3 pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
         <div onContextMenu={(e) => !room && track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
           <button onClick={() => toggleSheet("playing")} aria-label="Now Playing" className={`press size-12 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
             {track && <img src={art(track.thumb, 120)} alt="" className="size-full object-cover" />}

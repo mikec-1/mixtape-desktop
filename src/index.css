@@ -1855,3 +1855,20 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 :root[data-motion="reduce"] :is(.follow-card, .follow-face) { animation: fade .2s both; }
 
 /* Pinned playlists: bigger covers lifted on a tinted shadow, the theme colour showing through. */
+
+/* Cover grids (views.tsx FOUR/SIX): as before up to a 1500px page, then .c4 adds a column every 300px and .c6 two, so covers keep their size on a wide screen instead of growing. .one keeps a shelf to one row. */
+.covers { --n: 4; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.covers.c6 { --n: 6; }
+/* Nothing grows past five covers: .wide (a banner that is its own row of cover columns) and .lead (Browse's banner, with Charts and New Releases after it) stop there and leave the rest of the row empty. */
+.covers { --wide: var(--n); }
+@container (width >= 1500px) { .covers.c4 { --wide: 5; } }
+.covers.wide { grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); width: calc((100% + 1.25rem) * var(--wide) / var(--n) - 1.25rem); }
+.covers > .lead { grid-column: span calc(var(--wide) - 2); }
+@container (width < 760px) { .covers { --n: 3; } .covers.c6 { --n: 4; } .one.c4 > :nth-child(n+4), .one.c6 > :nth-child(n+5) { display: none; } }
+@container (760px <= width < 1200px) { .one.c4 > :nth-child(n+5), .one.c6 > :nth-child(n+7) { display: none; } }
+@container (1200px <= width < 1500px) { .covers { --n: 5; } .covers.c6 { --n: 8; } .one.c4 > :nth-child(n+6), .one.c6 > :nth-child(n+9) { display: none; } }
+@container (1500px <= width < 1800px) { .covers { --n: 6; } .covers.c6 { --n: 10; } .one.c4 > :nth-child(n+7), .one.c6 > :nth-child(n+11) { display: none; } }
+@container (1800px <= width < 2100px) { .covers { --n: 7; } .covers.c6 { --n: 12; } .one.c4 > :nth-child(n+8), .one.c6 > :nth-child(n+13) { display: none; } }
+@container (2100px <= width < 2400px) { .covers { --n: 8; } .covers.c6 { --n: 14; } .one.c4 > :nth-child(n+9), .one.c6 > :nth-child(n+15) { display: none; } }
+@container (2400px <= width < 2700px) { .covers { --n: 9; } .covers.c6 { --n: 16; } .one.c4 > :nth-child(n+10), .one.c6 > :nth-child(n+17) { display: none; } }
+@container (2700px <= width) { .covers { --n: 10; } .covers.c6 { --n: 18; } .one.c4 > :nth-child(n+11), .one.c6 > :nth-child(n+19) { display: none; } }

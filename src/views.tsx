@@ -346,8 +346,8 @@ export function Search() {
           )}
           <section className="mt-12 grid gap-3">
             <ShelfTitle title={ns ? "Browse All" : "Browse"} open={opened.includes("browse")} run={flip("browse")} />
-            <div className={`grid grid-cols-4 gap-4 @max-[760px]:grid-cols-3 ${opened.includes("browse") ? "" : "@max-[760px]:[&>:nth-child(4)]:hidden"}`}>
-              {genres.slice(0, opened.includes("browse") ? undefined : 4).map(([g], i) => (
+            <div className={`grid covers c4 gap-4 ${opened.includes("browse") ? "" : "one"}`}>
+              {genres.slice(0, opened.includes("browse") ? undefined : 10).map(([g], i) => (
                 <Tile key={g} name={g} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
               ))}
             </div>
@@ -894,10 +894,12 @@ export const Loader = ({ size = 16, className = "text-muted" }: { size?: number;
 // A button that's working shows these in place of its label.
 export const Dots = () => <span aria-label="Working" className="dots"><i /><i /><i /></span>;
 export const BARS = "M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z";
-const ALL = "grid grid-cols-6 gap-x-4 gap-y-6 @min-[1200px]:grid-cols-8 @max-[760px]:grid-cols-4"; // SIX, every card showing
-const SIX = "grid grid-cols-6 gap-4 @min-[1200px]:grid-cols-8 @min-[1200px]:[&>:nth-child(n+9)]:hidden @max-[1199px]:[&>:nth-child(n+7)]:hidden @max-[760px]:grid-cols-4 @max-[760px]:[&>:nth-child(n+5)]:hidden";
-const FOUR_ALL = "grid grid-cols-4 gap-x-5 gap-y-7 @min-[1200px]:grid-cols-5 @max-[760px]:grid-cols-3"; // FOUR, every card showing
-const FOUR = "grid grid-cols-4 gap-5 @min-[1200px]:grid-cols-5 @min-[1200px]:[&>:nth-child(n+6)]:hidden @max-[1199px]:[&>:nth-child(n+5)]:hidden @max-[760px]:grid-cols-3 @max-[760px]:[&>:nth-child(n+4)]:hidden"; // SIX's bigger cards
+const ALL = "grid covers c6 gap-x-4 gap-y-6"; // SIX, every card showing (columns per page width: index.css .covers)
+const SIX = "grid covers c6 one gap-4";
+const FOUR_ALL = "grid covers c4 gap-x-5 gap-y-7"; // FOUR, every card showing
+const FOUR = "grid covers c4 one gap-5"; // SIX's bigger cards
+// Each width step of .covers, for hiding a shelf's › where everything already fits in the row.
+const STEPS = ["@max-[760px]:hidden", "@min-[760px]:@max-[1200px]:hidden", "@min-[1200px]:@max-[1500px]:hidden", "@min-[1500px]:@max-[1800px]:hidden", "@min-[1800px]:@max-[2100px]:hidden", "@min-[2100px]:@max-[2400px]:hidden", "@min-[2400px]:@max-[2700px]:hidden", "@min-[2700px]:hidden"];
 
 // Your way in, on one screen: a greeting in the playing song's colour with your week in a line, big doors to
 // what you play from most, your lists as tiles, mixes made from your plays, moods, and new music around yours.
@@ -1014,7 +1016,7 @@ export function Home() {
         </div>
         <NewComputer />
         <div ref={top} className="grid gap-4">
-          {resume || shown.length ? <div style={{ "--cols": !resume ? "repeat(4,minmax(0,1fr))" : shown.length < 3 ? `minmax(300px,440px)${" minmax(200px,calc((100% - 48px) / 4))".repeat(shown.length)}` : "minmax(300px,440px) repeat(3,minmax(200px,1fr))" /* a card is a quarter of the row, as in Made for you, and only shares the row's rest with Jump back in when all three are out; Jump back in gives way first */ } as React.CSSProperties} data-flip className={`grid grid-cols-(--cols) gap-4 ${below ? "order-1" : ""} ${STACK[resume ? shown.length : 4]} @max-xl:grid-cols-2`}>
+          {resume || shown.length ? <div style={{ "--cols": !resume ? "repeat(4,minmax(0,1fr))" : shown.length < 3 ? `minmax(300px,440px)${" minmax(200px,calc((100% - 48px) / 4))".repeat(shown.length)}` : "minmax(300px,440px) repeat(3,minmax(200px,1fr))" /* a card is a quarter of the row, as in Made for you, and only shares the row's rest with Jump back in when all three are out; Jump back in gives way first */ } as React.CSSProperties} data-flip className={`grid max-w-[1500px] grid-cols-(--cols) gap-4 ${below ? "order-1" : ""} ${STACK[resume ? shown.length : 4]} @max-xl:grid-cols-2`}>
             {resume && <Resume items={items} extra={[hideCard("resume", "Jump back in"), ...cardMenu]} hide={() => hideFromHome("door:resume", "Jump back in")} />}
             {shown.map((k) => (
               <div key={k} data-door={k} onContextMenu={(e) => (e.preventDefault(), doorMenu(k))} onPointerDown={grab(k)} onClickCapture={(e) => moved.current && (e.stopPropagation(), (moved.current = false))} className={`door group relative ${drag?.k === k ? "" : "transition-[translate] duration-300 ease-(--ease-out) hover:-translate-y-1"}`}>
@@ -1026,7 +1028,7 @@ export function Home() {
             ))}
           </div> : null}
           {quick.length + songs.length > 0 && (
-            <ul ref={recentsEl} data-flip className={`grid grid-cols-4 gap-2 @max-4xl:grid-cols-2 ${ns ? "ns-recents" : ""}`}>
+            <ul ref={recentsEl} data-flip className={`grid max-w-[1500px] grid-cols-4 gap-2 @max-4xl:grid-cols-2 ${ns ? "ns-recents" : ""}`}>
               {songs.map((x) => (
                 <li key={x.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [offShelf(x.id, x.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
                   <button onClick={() => play([x], 0)} aria-label={`Play ${x.title}`} className="hit" />
@@ -1054,7 +1056,7 @@ export function Home() {
           )}
         </div>
         {!quick.length && !recent.length && !mixes.length && (ns ? ( // Modern: nothing made yet, so the doors' quiet card rather than a coloured band
-          <div className="relative min-h-[180px] overflow-hidden rounded-2xl bg-(--ns-raise) p-[22px] shadow-[inset_0_0_0_1px_var(--ns-ring)]">
+          <div className="relative min-h-[180px] max-w-[1500px] overflow-hidden rounded-2xl bg-(--ns-raise) p-[22px] shadow-[inset_0_0_0_1px_var(--ns-ring)]">
             <Mark size={120} className="absolute top-1/2 right-10 -translate-y-1/2 fill-(--ns-a) opacity-30" />
             <b className="block font-display text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em]">Made for <em className="text-(--ns-a)">you</em></b>
             <p className="mt-2 max-w-[min(34ch,60cqw)] text-[14px] text-(--ns-dim)">Bring your library over or play a few songs, and this fills with mixes made for you.</p>
@@ -1424,11 +1426,11 @@ export function MixPage({ id }: { id: string }) {
 // A shelf that fills one row and shows the rest in place with its heading's ›, only where there's more than a row.
 // big: FOUR's bigger cards; lead: a display heading too.
 function Shelf({ title, count, big, lead, round, children }: { title: string; count: number; big?: boolean; lead?: boolean; round?: boolean; children: (grid: string) => ReactNode }) {
-  const [asked, setMore] = useState(false), home = useContext(Foldable), more = home || asked, [narrow, mid, wide] = big ? [3, 4, 5] : [4, 6, 8]; // Home's shelves show everything
+  const [asked, setMore] = useState(false), home = useContext(Foldable), more = home || asked, cols = big ? [3, 4, 5, 6, 7, 8, 9, 10] : [4, 6, 8, 10, 12, 14, 16, 18]; // Home's shelves show everything
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: every cover on Home is a mix's size, artists (round) stay smaller
   return (
     <section className={`grid ${lead ? "gap-5" : big ? "gap-4" : "gap-3"}`}>
-      <ShelfTitle title={title} count={count} big={lead} {...(count > narrow && !home && { run: () => setMore(!more), open: more, more: `${count <= mid ? "@min-[760px]:@max-[1200px]:hidden" : ""} ${count <= wide ? "@min-[1200px]:hidden" : ""}` })} />
+      <ShelfTitle title={title} count={count} big={lead} {...(count > cols[0] && !home && { run: () => setMore(!more), open: more, more: cols.map((n, i) => (count <= n ? STEPS[i] : "")).join(" ") })} />
       {children(more ? (big || (home && ns && !round) ? FOUR_ALL : ALL) : big ? FOUR : SIX)}
     </section>
   );
@@ -1567,12 +1569,12 @@ function Released({ t }: { t?: Taste }) {
 // with the record's cover in its first column (a mix's size, in line with the covers under it), then its day, name and artist.
 function Newest({ r }: { r: Release }) {
   return (
-    <div onContextMenu={(e) => (e.preventDefault(), albumMenu(r))} className={`group relative isolate mb-4 overflow-hidden rounded-xl bg-disc text-white ${FOUR_ALL}`}>
+    <div onContextMenu={(e) => (e.preventDefault(), albumMenu(r))} className={`group relative isolate mb-4 overflow-hidden rounded-xl bg-disc text-white ${FOUR_ALL} wide`}>
       <button onClick={() => open({ name: "collection", id: r.id })} aria-label={`Open ${r.title}`} className="hit" />
       {r.face && <img src={art(r.face, 1200)} alt="" className="pointer-events-none absolute inset-0 -z-10 size-full object-cover object-[50%_30%] transition-transform duration-500 ease-(--ease-out) group-hover:scale-[1.03]" />}
       <div className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-r from-black/90 via-black/60 to-black/15" />
       <img src={art(r.thumb, 600)} alt="" className="pointer-events-none aspect-square w-full object-cover" />
-      <div className="pointer-events-none col-span-3 flex min-w-0 flex-col py-6 pr-6 @min-[1200px]:col-span-4 @max-[760px]:col-span-2">
+      <div className="pointer-events-none col-[2/-1] flex min-w-0 flex-col py-6 pr-6">
         <span className="font-mono text-[12px] tracking-[0.06em] text-white/70 uppercase">New {r.kind ?? "release"} · {new Date(`${r.out}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
         <b className="mt-auto line-clamp-2 max-w-[18ch] text-[clamp(28px,3.6cqw,52px)] leading-[0.95] font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">{r.title}</b>
         <div className="mt-4 flex items-center gap-4">
@@ -2190,7 +2192,7 @@ function Genres({ title }: { title: string }) {
   return (
     <section className="grid gap-3">
       <ShelfTitle title={title} />
-      <div className="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2">
+      <div className="grid covers c4 gap-4">
         {genres.map(([g], i) => (
           <Tile key={g} name={g} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
         ))}
@@ -2218,7 +2220,7 @@ export function Browse() {
       {ns ? (
         <div className={FOUR_ALL}>
           {hero ? (
-            <div onContextMenu={(e) => (e.preventDefault(), albumMenu(hero))} className="group relative isolate col-span-2 grid grid-cols-subgrid overflow-hidden rounded-xl bg-disc text-white @min-[1200px]:col-span-3 @max-[760px]:col-span-1">
+            <div onContextMenu={(e) => (e.preventDefault(), albumMenu(hero))} className="lead group relative isolate grid grid-cols-subgrid overflow-hidden rounded-xl bg-disc text-white">
               <button onClick={() => open({ name: "collection", id: hero.id })} aria-label={`Open ${hero.title}`} className="hit" />
               <img src={art(hero.thumb, 200)} alt="" className="pointer-events-none absolute inset-0 -z-10 size-full scale-150 object-cover blur-2xl brightness-[.45] saturate-150" />
               <img src={art(hero.thumb, 600)} alt="" className="pointer-events-none aspect-square w-full object-cover" />
@@ -2232,7 +2234,7 @@ export function Browse() {
               </div>
             </div>
           ) : (
-            <Skeleton className="col-span-2 rounded-xl @min-[1200px]:col-span-3 @max-[760px]:col-span-1" />
+            <Skeleton className="lead rounded-xl" />
           )}
           <Tile name="Charts" colour="cobalt" under="" thumb={thumbs.Charts} run={() => open({ name: "charts" })} className="aspect-square" />
           <Tile name="New Releases" colour="bubblegum" under="" thumb={thumbs["New Releases"]} run={() => open({ name: "releases" })} className="aspect-square" />
@@ -2707,7 +2709,7 @@ export const SavedMark = () => <svg viewBox="0 0 12 12" role="img" aria-label="D
 const SOURCE_COLOUR = { "Apple Music": "bg-bubblegum", "YouTube Music": "bg-tomato", Shazam: "bg-cobalt" } as const;
 
 // Items as a grid of covers or a list of rows. Playlists drag onto folders.
-function LibraryItems({ items, view, grid = "grid grid-cols-6 gap-x-4 gap-y-6 @min-[1200px]:grid-cols-8 @max-[760px]:grid-cols-4" }: { items: Item[]; view: "grid" | "list"; grid?: string }) {
+function LibraryItems({ items, view, grid = ALL }: { items: Item[]; view: "grid" | "list"; grid?: string }) {
   const pinned = useLibrary((s) => s.pinned);
   const [over, setOver] = useState<string>();
   return (

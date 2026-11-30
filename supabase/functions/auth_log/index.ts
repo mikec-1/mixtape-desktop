@@ -16,7 +16,7 @@ Deno.serve(async (req) => {
 
   const end = new Date(), start = new Date(+end - 24 * 3600e3);
   const sql = "select id, timestamp, event_message from auth_logs order by timestamp desc limit 2000";
-  const r = await fetch(`https://api.supabase.com/v1/projects/${REF}/analytics/endpoints/logs.all?${new URLSearchParams({ sql, iso_timestamp_start: start.toISOString(), iso_timestamp_end: end.toISOString() })}`, { headers: { Authorization: `Bearer ${pat}` } });
+  const r = await fetch(`https://api.supabase.com/v1/projects/${REF}/analytics/endpoints/logs?${new URLSearchParams({ sql, iso_timestamp_start: start.toISOString(), iso_timestamp_end: end.toISOString() })}`, { headers: { Authorization: `Bearer ${pat}` } });
   if (!r.ok) return new Response(`Supabase said ${r.status}: ${await r.text()}`, { status: 502, headers: cors });
   const { result = [] } = await r.json() as { result?: { id: string; timestamp: number; event_message: string }[] };
 

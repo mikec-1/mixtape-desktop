@@ -1667,28 +1667,67 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
   .friends-find:is(:hover,:focus-visible) .friends-find-link svg { transform: translateX(3px); }
 }
 
-.profile-page { --profile-gutter: clamp(16px, 4cqw, 48px); padding-top: 64px; background: radial-gradient(ellipse 78% 290px at 8% 0%, color-mix(in oklab, var(--profile-tone) 16%, transparent), transparent); }
-.profile-mast, .profile-collection { max-width: 1100px; margin-inline: auto; }
-.profile-mast { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: clamp(16px, 3cqw, 36px); padding: 16px var(--profile-gutter) 28px; }
-.profile-portrait { width: clamp(76px, 14cqw, 148px); aspect-ratio: 1; box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-ink) 10%, transparent), 0 12px 28px -16px color-mix(in oklab,var(--profile-tone) 65%,transparent); }
+/* Profiles, Discord-style: your banner (a picture, or your theme's two colours) runs edge to edge and fades into a page washed in them. */
+.profile-page { --profile-gutter: clamp(16px, 4cqw, 48px); background: radial-gradient(ellipse 90% 520px at 15% 0%, color-mix(in oklab, var(--profile-tone) 14%, transparent), transparent), radial-gradient(ellipse 70% 420px at 95% 10%, color-mix(in oklab, var(--profile-tone2) 12%, transparent), transparent); }
+.profile-banner { position: relative; height: clamp(150px, 24cqw, 270px); background: linear-gradient(118deg, var(--profile-tone), var(--profile-tone2)) center/cover; mask-image: linear-gradient(#000 55%, transparent); }
+.profile-banner-edit { position: absolute; top: 56px; right: var(--profile-gutter); display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; background: rgb(0 0 0 / .38); backdrop-filter: blur(12px); opacity: 0; transition: opacity .15s, background .15s; }
+.profile-banner:hover .profile-banner-edit, .profile-banner-edit:focus-visible, .profile-preview .profile-banner-edit { opacity: 1; }
+.profile-banner-edit:hover { background: rgb(0 0 0 / .55); }
+.profile-mast, .profile-cards, .profile-collection { max-width: 1100px; margin-inline: auto; }
+.profile-mast { position: relative; margin-top: calc(clamp(76px, 14cqw, 156px) * -.6); padding: 0 var(--profile-gutter) 24px; }
+.profile-identity { margin-top: 14px; }
+.profile-avatar { position: relative; width: max-content; }
+.profile-portrait { width: clamp(76px, 14cqw, 156px); aspect-ratio: 1; box-shadow: 0 0 0 clamp(4px, .7cqw, 7px) var(--color-paper), 0 18px 40px -18px color-mix(in oklab,var(--profile-tone) 80%,transparent); }
+/* The status: a thought bubble off the picture's shoulder, its two little dots trailing back to you. */
+.profile-status { position: absolute; left: calc(100% + 18px); bottom: 34%; z-index: 1; display: inline-flex; align-items: center; gap: 5px; width: max-content; max-width: min(260px, 40cqw); padding: 8px 13px; border-radius: 18px; font-size: 13px; font-weight: 500; line-height: 1.3; text-align: left; overflow-wrap: anywhere; color: var(--color-ink); background: var(--color-paper); box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0 0 1px color-mix(in oklab, var(--color-ink) 8%, transparent); animation: status-in .4s .1s cubic-bezier(.2,1.3,.3,1) both; transform-origin: 0 50%; }
+.profile-status::before, .profile-status::after { content: ""; position: absolute; border-radius: 50%; background: inherit; box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-ink) 8%, transparent); }
+.profile-status::before { width: 10px; height: 10px; left: -8px; bottom: 2px; }
+.profile-status::after { width: 6px; height: 6px; left: -16px; bottom: -3px; }
+button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0 0 1px var(--color-accent); }
+.profile-status-empty { color: var(--color-muted); font-weight: 600; }
+@keyframes status-in { from { opacity: 0; transform: scale(.6) translateY(6px); } }
 .profile-identity h1 { font: 800 clamp(28px, 5.7cqw, 68px)/1 var(--font-display); font-stretch: inherit; letter-spacing: -.045em; overflow-wrap: anywhere; }
-.profile-identity > p { margin-top: 7px; color: var(--color-muted); font-size: 14px; overflow-wrap: anywhere; }
+.profile-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 14px; color: var(--color-muted); }
+.profile-line > span + span::before { content: "·"; margin-right: 10px; }
+.profile-badges { display: flex; gap: 5px; }
+.profile-badges li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: color-mix(in oklab, var(--profile-tone) 70%, var(--color-ink)); background: color-mix(in oklab, var(--profile-tone) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--profile-tone) 28%, transparent); }
 .profile-actions { display:flex; flex-wrap:wrap; align-items:center; gap: 4px 18px; margin-top: 12px; }
 .profile-actions button { display:inline-flex; align-items:center; gap:6px; min-height:28px; font-size:13px; font-weight:600; }
 .profile-actions button:is(:hover,:focus-visible), .profile-actions button[aria-pressed=true] { color:var(--color-accent); }
-.profile-bio { margin-top:10px; max-width:56ch; font-size:15px; line-height:1.45; white-space:pre-line; overflow-wrap:anywhere; }
-.profile-stats { display:flex; gap:28px; margin-top:16px; }
+/* The cards: About Me, a profile song, and what's playing, tinted with your theme. */
+.profile-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: start; gap: 14px; padding: 0 var(--profile-gutter) 36px; }
+.profile-card { padding: 16px 18px 18px; border-radius: 18px; background: linear-gradient(160deg, color-mix(in oklab, var(--profile-tone) 9%, transparent), color-mix(in oklab, var(--profile-tone2) 5%, transparent)), color-mix(in oklab, var(--color-ink) 3%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--profile-tone) 16%, transparent); }
+.profile-page .profile-cards .profile-card h2 { font-family: inherit; font-stretch: 100%; line-height: 1.2; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--color-muted); }
+.profile-about { grid-row: span 2; }
+.profile-song { --song-tone: var(--profile-tone); background: linear-gradient(140deg, color-mix(in oklab, var(--song-tone) 26%, transparent), color-mix(in oklab, var(--song-tone) 6%, transparent)), color-mix(in oklab, var(--color-ink) 3%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--song-tone) 24%, transparent); }
+.profile-song-empty { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-ink) 12%, transparent); }
+.profile-bio { max-width:60ch; font-size:15px; line-height:1.5; white-space:pre-line; overflow-wrap:anywhere; }
+.profile-link { font-weight: 600; color: color-mix(in oklab, var(--profile-tone) 75%, var(--color-ink)); }
+.profile-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.profile-stats { display:flex; gap:28px; margin-top:18px; padding-top: 16px; border-top: 1px solid color-mix(in oklab, var(--color-ink) 9%, transparent); }
+.profile-about > .profile-stats:first-of-type:nth-child(2) { margin-top: 0; padding-top: 0; border: 0; }
 .profile-stats > div { display:flex; flex-direction:column-reverse; }
 .profile-stats dd { font:800 22px/1 var(--font-display); letter-spacing:-.02em; font-variant-numeric:tabular-nums; color:var(--color-ink); }
 .profile-stats dt { margin-top:4px; font-size:12px; color:var(--color-muted); }
+.profile-since { display: flex; align-items: center; gap: 6px; margin-top: 16px; font-size: 12.5px; color: var(--color-muted); }
 .profile-collection { padding:0 var(--profile-gutter) 32px; }
 .profile-empty { display:flex; align-items:center; gap:20px; padding:20px 0; }
 .profile-sleeve { display:grid; place-items:center; flex:none; width:62px; height:62px; border-radius:8px; color:var(--color-muted); background:linear-gradient(145deg,color-mix(in oklab,var(--profile-tone) 18%,var(--color-paper)),var(--color-paper)); border:1px solid color-mix(in oklab,var(--color-ink) 12%,transparent); box-shadow:3px -3px 0 var(--color-paper),4px -4px 0 color-mix(in oklab,var(--color-ink) 18%,transparent); }
+/* Edit Profile's preview card and theme swatches. */
+.profile-preview { --preview-ring: var(--color-paper); overflow: hidden; border-radius: 16px; background: color-mix(in oklab, var(--color-ink) 4%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 8%, transparent); }
+.profile-preview .profile-banner { height: 120px; mask-image: none; }
+.profile-preview .profile-status, :root[data-motion="reduce"] .profile-status { animation: none; }
+.profile-page.ns-page { padding-top: 0; }
+.profile-swatch { width: 30px; height: 30px; border-radius: 50%; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .4); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); transition: transform .12s; cursor: pointer; }
+.profile-swatch:hover { transform: scale(1.08); }
+.profile-swatch[aria-pressed=true] { box-shadow: 0 0 0 2px var(--color-paper), 0 0 0 4px var(--color-accent); }
 @container (max-width: 460px) {
-  .profile-mast { gap:14px; padding-bottom:18px; }
+  .profile-mast { padding-bottom:18px; }
+  .profile-status { max-width: 46cqw; }
   .profile-actions { gap:2px 12px; margin-top:6px; }
   .profile-empty { gap:12px; }
   .profile-sleeve { width:48px; height:48px; }
+  .profile-about { grid-row: auto; }
 }
 
 /* "X followed you": slides in from the right, the face pops, and the ring around it runs down the time it stays. */

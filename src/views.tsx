@@ -11,7 +11,7 @@ import { bars, eqBars, Mark } from "./mark";
 import { Bars, stillOf } from "./bars";
 import qrcode from "qrcode-generator";
 export { Mark };
-import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, Sprout, Palette, CalendarDays, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, playhead, stopped, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -32,7 +32,7 @@ import { canDownload, download, downloadedSize, listTracks, progress, removeAllD
 import { canSignIn, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, jamFromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile } from "./account";
 import { avatarSrc } from "./avatar";
 import { followUser, unfollowUser, useFriends } from "./friends";
-import { jamAdd, jamJump, jamMove, jamRemove, useJam, type JamTrack } from "./jam";
+import { jamAdd, jamJump, jamMove, jamRemove, slimTrack, useJam, type JamTrack } from "./jam";
 import { FindPeopleDialog, JamDialog } from "./social";
 import { say, SignIn, useFree } from "./signin";
 import { keepWeek, shuffled, useWeekly, weeklyReady, weekOf } from "./weekly";
@@ -560,6 +560,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
     toPlaylist([t]),
     ...(from && "playlist" in from ? [{ text: "Remove from This Playlist", icon: ListMinus, action: () => unlist(from.playlist, [from.index], [t]) }] : []),
     { text: hidden.some((x) => x.id === t.id) ? "Unhide Song" : "Hide Song", icon: hidden.some((x) => x.id === t.id) ? Eye : EyeOff, action: () => toggleHide(t) },
+    ...(useAccount.getState().user && !t.file && !t.local ? [{ text: "Set as Profile Song", icon: Sparkles, action: () => (setProfile({ song: slimTrack(t) }), notify({ text: "Profile Song Set", detail: t.title })) }] : []),
     ...(by.length ? [{ item: "Separator" as const }] : []),
     ...(by.length === 1 ? [{ text: `Go to ${by[0].name}`, icon: UserRound, action: () => goToArtist(by[0]) }] : by.length ? [{ text: "Go to Artist", icon: UserRound, items: by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []),
     ...(hasAlbum(t) ? [{ text: "Go to Album", icon: Disc3, action: () => goToAlbum(t) }] : []),
@@ -3149,12 +3150,13 @@ export function PlaylistPage({ id }: { id: string }) {
 // WebKit's file picker ignores accept="image/*", so in the app the native one, showing only images, picks it.
 const pickImage = (input: HTMLInputElement | null, use: (image: Blob) => unknown) =>
   canHaveFiles ? openFile({ filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "gif", "webp", "heic", "avif", "bmp", "tif", "tiff"] }], title: "Choose Image" }).then((p) => p && fetch(convertFileSrc(p)).then((r) => r.blob()).then(use)).catch(report) : input?.click();
-async function coverFrom(file: Blob, size = 640) {
+// wide: width over height (a profile banner is 3:1, at 960 px).
+async function coverFrom(file: Blob, size = 640, wide = 1) {
   const img = await createImageBitmap(file);
-  const side = Math.min(img.width, img.height);
+  const h = Math.min(img.height, img.width / wide), w = h * wide;
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = Math.min(size, side);
-  canvas.getContext("2d")!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+  canvas.width = Math.round(Math.min(size, w)); canvas.height = Math.round(canvas.width / wide);
+  canvas.getContext("2d")!.drawImage(img, (img.width - w) / 2, (img.height - h) / 2, w, h, 0, 0, canvas.width, canvas.height);
   img.close();
   return canvas.toDataURL("image/jpeg", 0.86);
 }
@@ -3250,6 +3252,14 @@ function Avatar({ profile, className }: { profile?: Profile; className: string }
 
 // Someone's profile: their name, picture and bio, and the playlists they've made public. Your own shows all your
 // playlists, public ones first, and Edit Profile opens a sheet for your picture, name, @ and bio.
+// Before Mixtape 1.0 (22 Dec 2026), everyone here is early.
+const ONE_POINT_OH = Date.UTC(2026, 11, 22);
+// Theme pairs for the banner and the page's wash, like a Discord profile theme. "Auto" takes the picture's colour.
+const THEMES: [string, string][] = [["#ff5a1f", "#ffb020"], ["#ff3d7f", "#7a5cff"], ["#2fb5ff", "#20e3b2"], ["#7a5cff", "#1b1b3a"], ["#20c46b", "#d6f25c"], ["#ffd166", "#ef476f"], ["#111114", "#4a4a52"], ["#f2efe9", "#c9b8a6"]];
+// The bio links what it can: web addresses open in the browser, and @someone opens their profile.
+const richBio = (text: string) => text.split(/(https?:\/\/[^\s]+|@[a-z0-9_.]{3,30})/gi).map((s, i) =>
+  i % 2 === 0 ? s : s.startsWith("@") ? <button key={i} onClick={() => open({ name: "profile", id: s.toLowerCase() })} className="profile-link">{s}</button> : <button key={i} onClick={() => openLink(s)} className="profile-link">{s.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</button>);
+
 export function ProfilePage({ id }: { id: string }) {
   const online = useOnline(), ns = useSettings((s) => s.look) === "nonchalant";
   const me = useAccount((s) => s.user?.id);
@@ -3260,8 +3270,14 @@ export function ProfilePage({ id }: { id: string }) {
   const { data, error } = useAsync(() => (canSignIn ? publicProfile(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online, synced]);
   const profile = own ?? data?.profile;
   const pic = profile && avatarSrc(profile), { data: hue } = useAsync(() => (pic ? hueOf(pic) : Promise.resolve(undefined)), [pic]);
+  const song = profile?.song, { data: songHue } = useAsync(() => { const src = song && art(song.thumb, 120); return src ? hueOf(src) : Promise.resolve(undefined); }, [song?.thumb]);
+  // What they're playing now: yours from the player, a friend's from their shared activity.
+  const friendNow = useFriends((s) => s.items.find((f) => f.id === data?.id && f.playing)?.track);
   const [editing, setEditing] = useState(false);
   const picture = useRef<HTMLInputElement>(null), choosePicture = () => pickImage(picture.current, (b) => coverFrom(b, 256).then((avatar) => setProfile({ avatar })));
+  const banner = useRef<HTMLInputElement>(null), chooseBanner = () => pickImage(banner.current, (b) => coverFrom(b, 960, 3).then((banner) => setProfile({ banner })));
+  // Member Since starts the first time you see your own page (accounts before this all count as early).
+  useEffect(() => void (mine && own && !own.since && setProfile({ since: Date.now() })), [mine, own]);
   if (data === null) return <Lost title="No profile here" text="There’s no Mixtape profile here any more." />;
   if (!data && error) return <Lost why={error} title="Couldn’t open this profile" text="Check your connection and try again." />;
   if (!data || !profile) return <PageLoader say="Knocking on their door…" />;
@@ -3278,6 +3294,12 @@ export function ProfilePage({ id }: { id: string }) {
   const shown: Tile[] = mine ? playlists.map((p) => ({ id: p.id, name: p.name, cover: p.cover, count: p.tracks.length, tracks: p.tracks, public: !!p.public })) : data.playlists.map((p) => ({ ...p, tracks: p.thumbs.map((thumb, i) => ({ id: `${i}`, title: "", artists: [], thumb: thumb ?? undefined })), public: true }));
   const pub = shown.filter((p) => p.public), priv = shown.filter((p) => !p.public);
   const stats: [string, number][] = [[pub.length === 1 ? "Public Playlist" : "Public Playlists", pub.length], [followerCount === 1 ? "Follower" : "Followers", Math.max(0, followerCount)], ["Following", data.following ?? 0]];
+  // Badges come from what anyone can see, so they mean the same on every profile.
+  const badges = ([
+    profile.since && profile.since < ONE_POINT_OH && ["Early Listener", "Here before Mixtape 1.0", Sprout],
+    pub.length >= 5 && ["Curator", "Five or more public playlists", ListMusic],
+    followerCount >= 10 && ["Crowd Favourite", "Ten or more followers", Sparkles],
+  ].filter(Boolean)) as [string, string, LucideIcon][];
   const go = (p: { id: string }) => open(mine ? { name: "playlist", id: p.id } : { name: "shared", id: `${uid ?? id}/${p.id}` });
   // Like the playlist's own ⋯ menu, cut down: play it, queue it, share it, and for yours, show or hide it here.
   const theirs = (p: Tile, use: (ts: Track[]) => void) => () => void sharedPlaylist(`${uid ?? id}/${p.id}`).then((d) => d && use(d.playlist.tracks), report);
@@ -3308,22 +3330,38 @@ export function ProfilePage({ id }: { id: string }) {
       ))}
     </ul>
   );
+  const tone = profile.colors?.[0] ?? hue ?? "var(--color-accent)", tone2 = profile.colors?.[1] ?? tone;
   return (
-    <div className={`profile-page animate-enter ${ns ? "ns-page" : ""}`} style={{ "--profile-tone": hue || "var(--color-accent)" } as CSSProperties}>
+    <div className={`profile-page animate-enter ${ns ? "ns-page" : ""}`} style={{ "--profile-tone": tone, "--profile-tone2": tone2 } as CSSProperties}>
+      {/* The banner: your picture, or your theme's two colours, fading into the page. */}
+      <div className="profile-banner group/banner" style={profile.banner ? { backgroundImage: `url(${profile.banner})` } : undefined}>
+        {mine && <>
+          <button onClick={() => (profile.banner ? popup([{ text: "Choose Banner…", icon: ImagePlus, action: chooseBanner }, { text: "Remove Banner", icon: ImageOff, action: () => setProfile({ banner: undefined }) }]) : chooseBanner())} className="profile-banner-edit"><ImagePlus size={15} />{profile.banner ? "Change Banner" : "Add Banner"}</button>
+          <input ref={banner} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0], 960, 3).then((banner) => setProfile({ banner }), report), (e.target.value = ""))} />
+        </>}
+      </div>
       <header className="profile-mast">
-        {mine ? <>
-          {/* Yours: hover shows it's changeable, as in Account. */}
-          <button onClick={() => (profile.avatar ? popup([{ text: "Choose Picture…", icon: ImagePlus, action: choosePicture }, { text: "Remove Picture", icon: ImageOff, action: () => warn("Remove your picture?", "Remove", () => setProfile({ avatar: undefined })) }]) : choosePicture())} aria-label="Change Picture" title="Change Picture" className="press group/avatar relative rounded-full">
-            <Avatar profile={profile} className="profile-portrait" />
-            <span className="absolute inset-0 grid place-items-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover/avatar:opacity-100"><ImagePlus size={26} /></span>
-          </button>
-          <input ref={picture} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0], 256).then((avatar) => setProfile({ avatar }), report), (e.target.value = ""))} />
-        </> : <Avatar profile={profile} className="profile-portrait" />}
+        <div className="profile-avatar">
+          {mine ? <>
+            {/* Yours: hover shows it's changeable, as in Account. */}
+            <button onClick={() => (profile.avatar ? popup([{ text: "Choose Picture…", icon: ImagePlus, action: choosePicture }, { text: "Remove Picture", icon: ImageOff, action: () => warn("Remove your picture?", "Remove", () => setProfile({ avatar: undefined })) }]) : choosePicture())} aria-label="Change Picture" title="Change Picture" className="press group/avatar relative rounded-full">
+              <Avatar profile={profile} className="profile-portrait" />
+              <span className="absolute inset-0 grid place-items-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover/avatar:opacity-100"><ImagePlus size={26} /></span>
+            </button>
+            <input ref={picture} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0], 256).then((avatar) => setProfile({ avatar }), report), (e.target.value = ""))} />
+          </> : <Avatar profile={profile} className="profile-portrait" />}
+          {/* The status bubble, as Discord's: what's on your mind, or for you an invitation to set one. */}
+          {(profile.status || mine) && (mine
+            ? <button onClick={() => setEditing(true)} className={`profile-status ${profile.status ? "" : "profile-status-empty"}`}>{profile.status || <><Plus size={13} />Song of the day?</>}</button>
+            : <p className="profile-status">{profile.status}</p>)}
+        </div>
         <div className="profile-identity">
           <h1>{name}</h1>
-          {profile.handle && <p>@{profile.handle}</p>}
-          {profile.bio && <p className="profile-bio">{profile.bio}</p>}
-          <dl className="profile-stats">{stats.map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{n.toLocaleString()}</dd></div>)}</dl>
+          <div className="profile-line">
+            {profile.handle && <span>@{profile.handle}</span>}
+            {profile.pronouns && <span>{profile.pronouns}</span>}
+            {badges.length > 0 && <ul className="profile-badges">{badges.map(([label, why, Icon]) => <li key={label} title={`${label}: ${why}`} aria-label={label}><Icon size={13} strokeWidth={2.25} /><span>{label}</span></li>)}</ul>}
+          </div>
           <div className="profile-actions">
             {mine && <button onClick={() => setEditing(true)}><Pencil size={15} />Edit profile</button>}
             {!mine && me && uid && <button onClick={toggleFollowPerson} aria-pressed={isFollowing}>{isFollowing ? <UserCheck size={16} /> : <UserPlus size={16} />}{isFollowing ? "Following" : "Follow"}</button>}
@@ -3331,6 +3369,34 @@ export function ProfilePage({ id }: { id: string }) {
           </div>
         </div>
       </header>
+      <div className="profile-cards">
+        <section className="profile-card profile-about">
+          <h2>About Me</h2>
+          {profile.bio ? <p className="profile-bio">{richBio(profile.bio)}</p> : mine ? <button onClick={() => setEditing(true)} className="profile-bio text-left text-muted hover:text-ink">Say something about you and your music…</button> : null}
+          <dl className="profile-stats">{stats.map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{n.toLocaleString()}</dd></div>)}</dl>
+          {profile.since && <p className="profile-since"><CalendarDays size={14} />Member since {new Date(profile.since).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</p>}
+        </section>
+        {/* A song to say who you are, like a MySpace profile song (it only plays when asked). */}
+        {song ? (
+          <section className="profile-card profile-song" style={songHue ? { "--song-tone": songHue } as CSSProperties : undefined} onContextMenu={(e) => (e.preventDefault(), trackMenu(song))}>
+            <h2>Profile Song</h2>
+            <div className="flex items-center gap-4">
+              <img src={art(song.thumb, 160)} alt="" className="size-20 shrink-0 rounded-lg bg-disc object-cover shadow-[0_10px_24px_-12px_rgb(0_0_0/0.6)]" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[17px] font-semibold"><SongName t={song} /></div>
+                <div className="truncate text-sm text-muted"><Badges t={song} /><Artists list={song.artists} /></div>
+              </div>
+              <button onClick={() => play([song], 0)} aria-label={`Play ${song.title}`} className="press grid size-11 shrink-0 place-items-center rounded-full bg-accent text-paper"><Play size={18} className="fill-current" /></button>
+            </div>
+          </section>
+        ) : mine && (
+          <section className="profile-card profile-song profile-song-empty">
+            <h2>Profile Song</h2>
+            <p className="text-sm text-muted">Right-click any song and choose <strong className="font-semibold text-ink">Set as Profile Song</strong>.</p>
+          </section>
+        )}
+        {mine ? <MyNow /> : friendNow && <NowCard t={friendNow} paused={false} />}
+      </div>
       <div className="profile-collection">
         <Section title="Public Playlists">
           {pub.length ? grid(pub) : (
@@ -3345,58 +3411,117 @@ export function ProfilePage({ id }: { id: string }) {
         </Section>
         {mine && priv.length > 0 && <Section title="Private Playlists">{grid(priv)}</Section>}
       </div>
-      {editing && <ProfileSheet profile={profile} onClose={() => setEditing(false)} />}
+      {editing && <ProfileSheet profile={profile} hue={hue} onClose={() => setEditing(false)} />}
     </div>
   );
 }
 
-// Edit Profile: your picture, name, username and bio in one sheet. Nothing changes until Save.
-function ProfileSheet({ profile, onClose }: { profile: Profile; onClose: () => void }) {
-  const [edit, setEdit] = useState({ name: profile.name, handle: profile.handle ?? "", bio: profile.bio ?? "", avatar: profile.avatar });
-  const picture = useRef<HTMLInputElement>(null);
+// Listening Now: the song playing, with the EQ moving. Yours reads the player in its own component, so its ticks don't redraw the page.
+const NowCard = ({ t, paused }: { t: Track; paused: boolean }) => (
+  <section className="profile-card profile-now" onContextMenu={(e) => (e.preventDefault(), trackMenu(t))}>
+    <h2><Eq paused={paused} />Listening Now</h2>
+    <div className="flex items-center gap-3">
+      <img src={art(t.thumb, 120)} alt="" className="size-12 shrink-0 rounded-md bg-disc object-cover" />
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-semibold"><SongName t={t} /></div>
+        <div className="truncate text-sm text-muted"><Artists list={t.artists} /></div>
+      </div>
+    </div>
+  </section>
+);
+function MyNow() {
+  const t = useStore((s) => s.queue[s.index]), { paused } = useAudio();
+  return t && !paused ? <NowCard t={t} paused={paused} /> : null;
+}
+
+// Edit Profile: everything on your page in one sheet, with a preview card on top. Nothing changes until Save.
+function ProfileSheet({ profile, hue, onClose }: { profile: Profile; hue?: string; onClose: () => void }) {
+  const [edit, setEdit] = useState({ name: profile.name, handle: profile.handle ?? "", pronouns: profile.pronouns ?? "", status: profile.status ?? "", bio: profile.bio ?? "", avatar: profile.avatar, banner: profile.banner, colors: profile.colors, song: profile.song });
+  const picture = useRef<HTMLInputElement>(null), banner = useRef<HTMLInputElement>(null);
   const handleChanged = edit.handle !== (profile.handle ?? ""), free = useFree(handleChanged ? edit.handle : "");
   const bad = handleChanged && (edit.handle.length < 3 || free === false);
   const [busy, setBusy] = useState(false);
   const picked = (b: Blob) => void coverFrom(b, 256).then((avatar) => setEdit((e) => ({ ...e, avatar })), report);
+  const pickedBanner = (b: Blob) => void coverFrom(b, 960, 3).then((banner) => setEdit((e) => ({ ...e, banner })), report);
   const save = () => {
     if (bad || busy) return;
-    setProfile({ name: edit.name.trim() || profile.name, bio: edit.bio.trim() || undefined, avatar: edit.avatar });
+    setProfile({ name: edit.name.trim() || profile.name, pronouns: edit.pronouns.trim() || undefined, status: edit.status.trim() || undefined, bio: edit.bio.trim() || undefined, avatar: edit.avatar, banner: edit.banner, colors: edit.colors, song: edit.song });
     if (!handleChanged) return onClose();
     setBusy(true);
     void claimHandle(edit.handle).then(onClose, report).finally(() => setBusy(false));
   };
+  const tone = edit.colors?.[0] ?? hue ?? "var(--color-accent)", tone2 = edit.colors?.[1] ?? tone;
+  const setColor = (i: 0 | 1, c: string) => setEdit((e) => { const pair: [string, string] = [...(e.colors ?? [hue ?? "#ff5a1f", hue ?? "#ff5a1f"])] as [string, string]; pair[i] = c; return { ...e, colors: pair }; });
+  const row = "flex items-center gap-4 px-4 focus-within:bg-ink/[0.03]", field = "min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-muted/60", key = "w-24 shrink-0 text-muted";
   return (
-    <Modal label="Edit Profile" onClose={onClose} className="w-[min(520px,94vw)]">
+    <Modal label="Edit Profile" onClose={onClose} className="w-[min(560px,94vw)]">
       <header className="flex items-start gap-4 px-6 pt-5">
         <h2 className="min-w-0 flex-1 text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Edit Profile</h2>
         <button onClick={onClose} aria-label="Close" className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]"><X size={16} /></button>
       </header>
       <form onSubmit={(e) => (e.preventDefault(), save())} className="min-h-0 overflow-y-auto px-6 pt-5">
-        <div className="flex flex-col items-center gap-3">
-          <Avatar profile={{ ...profile, name: edit.name || profile.name, avatar: edit.avatar }} className="size-32 shadow-xl shadow-black/25" />
-          <div className="flex items-center gap-1 text-sm font-semibold">
-            <button type="button" onClick={() => pickImage(picture.current, picked)} className="press rounded-full px-3 py-1.5 text-accent hover:bg-ink/[0.06]">{edit.avatar ? "Change" : "Add Picture"}</button>
+        {/* The preview: banner, picture and status as your page shows them. */}
+        <div className="profile-preview" style={{ "--profile-tone": tone, "--profile-tone2": tone2 } as CSSProperties}>
+          <div className="profile-banner" style={edit.banner ? { backgroundImage: `url(${edit.banner})` } : undefined}>
+            <div className="absolute top-2.5 right-2.5 flex gap-1.5">
+              <button type="button" onClick={() => pickImage(banner.current, pickedBanner)} className="profile-banner-edit !static">{edit.banner ? "Change Banner" : "Add Banner"}</button>
+              {edit.banner && <button type="button" onClick={() => setEdit({ ...edit, banner: undefined })} aria-label="Remove Banner" className="profile-banner-edit !static !px-2"><X size={14} /></button>}
+            </div>
+            <input ref={banner} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && pickedBanner(e.target.files[0]), (e.target.value = ""))} />
+          </div>
+          <div className="relative -mt-12 flex items-end gap-3 px-4 pb-4">
+            <Avatar profile={{ ...profile, name: edit.name || profile.name, avatar: edit.avatar }} className="size-24 shadow-xl shadow-black/25 ring-4 ring-[var(--preview-ring)]" />
+            {edit.status && <p className="profile-status !static mb-12 max-w-[60%] truncate">{edit.status}</p>}
+          </div>
+          <div className="-mt-1 flex items-center gap-1 px-3 pb-3 text-sm font-semibold">
+            <button type="button" onClick={() => pickImage(picture.current, picked)} className="press rounded-full px-3 py-1.5 text-accent hover:bg-ink/[0.06]">{edit.avatar ? "Change Picture" : "Add Picture"}</button>
             {edit.avatar && <><span className="text-muted" aria-hidden="true">·</span><button type="button" onClick={() => setEdit({ ...edit, avatar: undefined })} className="press rounded-full px-3 py-1.5 text-tomato-ink hover:bg-ink/[0.06]">Remove</button></>}
             <input ref={picture} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && picked(e.target.files[0]), (e.target.value = ""))} />
           </div>
         </div>
-        <div className="mt-5 divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04]">
-          <label className="flex items-center gap-4 px-4 focus-within:bg-ink/[0.03]">
-            <span className="w-24 shrink-0 text-muted">Name</span>
-            <input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} maxLength={40} placeholder="Your name" name="profile-name" autoComplete="off" className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-muted/60" />
-          </label>
-          <label className="flex items-center gap-4 px-4 focus-within:bg-ink/[0.03]">
-            <span className="w-24 shrink-0 text-muted">Username</span>
-            <span className="text-muted">@</span>
-            <input value={edit.handle} onChange={(e) => setEdit({ ...edit, handle: cleanHandle(e.target.value) })} placeholder="username" name="username" autoComplete="off" spellCheck={false} className="-ml-3.5 min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-muted/60" />
-            {handleChanged && <span className={`shrink-0 text-[13px] ${bad ? "text-tomato-ink" : "text-muted"}`}>{edit.handle.length < 3 ? "Too short" : free === false ? "Taken" : free ? "Available" : "Checking…"}</span>}
-          </label>
-          <label className="flex items-start gap-4 px-4 focus-within:bg-ink/[0.03]">
-            <span className="w-24 shrink-0 py-3 text-muted">Bio</span>
-            <textarea value={edit.bio} onChange={(e) => setEdit({ ...edit, bio: e.target.value })} onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && save()} maxLength={160} rows={3} placeholder="A line about you and your music" name="bio" className="min-w-0 flex-1 resize-none bg-transparent py-3 outline-none placeholder:text-muted/60" />
+        {/* Theme: the banner's two colours, which also wash the page. Auto takes them from your picture. */}
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <span className="mr-2 flex items-center gap-1.5 text-sm text-muted"><Palette size={15} />Theme</span>
+          <button type="button" onClick={() => setEdit({ ...edit, colors: undefined })} aria-pressed={!edit.colors} className="profile-swatch grid place-items-center text-[11px] font-semibold" style={{ background: hue ?? "var(--color-accent)" }}>Auto</button>
+          {THEMES.map((pair) => <button type="button" key={pair.join()} onClick={() => setEdit({ ...edit, colors: pair })} aria-pressed={edit.colors?.join() === pair.join()} aria-label={`Theme ${pair.join(" and ")}`} className="profile-swatch" style={{ background: `linear-gradient(135deg, ${pair[0]} 50%, ${pair[1]} 50%)` }} />)}
+          <label className="profile-swatch relative overflow-hidden" title="Your own colours" style={{ background: `linear-gradient(135deg, ${tone} 50%, ${tone2} 50%)` }}>
+            <input type="color" value={edit.colors?.[0] ?? "#ff5a1f"} onChange={(e) => setColor(0, e.target.value)} aria-label="First colour" className="absolute inset-0 h-full w-1/2 cursor-pointer opacity-0" />
+            <input type="color" value={edit.colors?.[1] ?? "#ffb020"} onChange={(e) => setColor(1, e.target.value)} aria-label="Second colour" className="absolute inset-y-0 right-0 h-full w-1/2 cursor-pointer opacity-0" />
           </label>
         </div>
-        <p className="mt-2 text-right text-[12px] text-muted tabular-nums">{edit.bio.length}/160</p>
+        <div className="mt-4 divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04]">
+          <label className={row}>
+            <span className={key}>Name</span>
+            <input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} maxLength={40} placeholder="Your name" name="profile-name" autoComplete="off" className={field} />
+          </label>
+          <label className={row}>
+            <span className={key}>Username</span>
+            <span className="text-muted">@</span>
+            <input value={edit.handle} onChange={(e) => setEdit({ ...edit, handle: cleanHandle(e.target.value) })} placeholder="username" name="username" autoComplete="off" spellCheck={false} className={`${field} -ml-3.5`} />
+            {handleChanged && <span className={`shrink-0 text-[13px] ${bad ? "text-tomato-ink" : "text-muted"}`}>{edit.handle.length < 3 ? "Too short" : free === false ? "Taken" : free ? "Available" : "Checking…"}</span>}
+          </label>
+          <label className={row}>
+            <span className={key}>Pronouns</span>
+            <input value={edit.pronouns} onChange={(e) => setEdit({ ...edit, pronouns: e.target.value })} maxLength={24} placeholder="Add your pronouns" name="pronouns" autoComplete="off" className={field} />
+          </label>
+          <label className={row}>
+            <span className={key}>Status</span>
+            <input value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value })} maxLength={60} placeholder="🎧 Song of the day? Mood? Anything." name="status" autoComplete="off" className={field} />
+          </label>
+          <label className="flex items-start gap-4 px-4 focus-within:bg-ink/[0.03]">
+            <span className={`${key} py-3`}>Bio</span>
+            <textarea value={edit.bio} onChange={(e) => setEdit({ ...edit, bio: e.target.value })} onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && save()} maxLength={190} rows={4} placeholder={"A few lines about you and your music.\nLinks and @usernames work."} name="bio" className={`${field} resize-none`} />
+          </label>
+          <div className={row}>
+            <span className={`${key} py-3`}>Song</span>
+            {edit.song ? <>
+              <img src={art(edit.song.thumb, 80)} alt="" className="size-8 shrink-0 rounded bg-disc object-cover" />
+              <span className="min-w-0 flex-1 truncate py-3">{edit.song.title} <span className="text-muted">· {edit.song.artists.map((a) => a.name).join(", ")}</span></span>
+              <button type="button" onClick={() => setEdit({ ...edit, song: undefined })} className="press shrink-0 text-sm font-semibold text-tomato-ink">Remove</button>
+            </> : <span className="min-w-0 flex-1 py-3 text-sm text-muted">Right-click any song and choose Set as Profile Song.</span>}
+          </div>
+        </div>
+        <p className="mt-2 text-right text-[12px] text-muted tabular-nums">{edit.bio.length}/190</p>
         <footer className="flex items-center justify-end gap-2 pt-2 pb-5">
           <button type="button" onClick={onClose} className="press rounded-full px-5 py-2.5 font-semibold hover:bg-ink/[0.06]">Cancel</button>
           <button disabled={bad || busy} className="press rounded-full bg-accent px-6 py-2.5 font-semibold text-paper disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>

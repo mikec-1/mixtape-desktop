@@ -79,7 +79,7 @@ function signedAudio(file?: string) {
   } catch { return false; }
 }
 const label = (value: unknown): value is string => typeof value === "string" && value.length <= 512;
-const slimTrack = (t: JamTrack): JamTrack => ({
+export const slimTrack = (t: JamTrack): JamTrack => ({
   id: publicId(t.id),
   title: t.title,
   artists: t.artists.map(a => ({ name: a.name, ...(label(a.id) && { id: a.id }) })),

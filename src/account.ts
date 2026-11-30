@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { GoTrueClient, User } from "@supabase/auth-js";
 import { addPlays, artistKey, followSaved, unshared, canAlign, clearHistory, deliberate, gate, idbDelete, idbGet, idbPut, notify, open, plays, resetPlayer, restoreLibrary, seeIt, useImports, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
+import type { Track } from "./yt";
 import { useMine, useTiming, type Mine } from "./lyrics";
 import { useLocal } from "./local";
 import { removeAllDownloads, useOffline } from "./offline";
@@ -29,7 +30,8 @@ export const mustSignIn = canSignIn && inApp;
 gate.guest = () => canSignIn && !inApp && !useAccount.getState().user;
 
 // welcomed: this account has been through the welcome (Bring your music, Pick a few artists), on any computer.
-export type Profile = { name: string; handle?: string; avatar?: string; bio?: string; welcomed?: boolean };
+// The rest dress up your profile page: a banner picture, two theme colours, a status bubble, pronouns, a profile song, and when you joined.
+export type Profile = { name: string; handle?: string; avatar?: string; bio?: string; welcomed?: boolean; banner?: string; colors?: [string, string]; status?: string; pronouns?: string; song?: Track; since?: number };
 // named: whether this account has picked an @ yet (undefined: still asking). The app and the website ask for
 // one before anything else.
 // checkup: why this sign-in has to show it's you with an emailed code first (checkup() in supabase/migrations).

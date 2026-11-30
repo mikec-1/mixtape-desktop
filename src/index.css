@@ -1685,8 +1685,12 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 /* The @ in your theme, your handle in ink; pronouns as an outlined tag, so the line reads as yours, not as small print. */
 .profile-handle { font-weight: 650; color: var(--color-ink); }
 .profile-handle i { font-style: normal; margin-right: 1px; color: oklch(from var(--profile-tone) clamp(.55, l, .75) max(c, .12) h); }
-.profile-line > .profile-pronouns { padding: 1px 8px; border-radius: 999px; font-size: 12.5px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 18%, transparent); }
-.profile-line > .profile-pronouns::before, .profile-line > .profile-pronouns + span::before { content: none; }
+.profile-line > :is(.profile-pronouns, .profile-genre) { padding: 1px 8px; border-radius: 999px; font-size: 12.5px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 18%, transparent); }
+.profile-line > .profile-genre { color: var(--color-ink); background: color-mix(in oklab, var(--profile-tone) 22%, transparent); box-shadow: none; }
+.profile-line > :is(.profile-pronouns, .profile-genre)::before, .profile-line > :is(.profile-pronouns, .profile-genre) + span::before { content: none; }
+.profile-line b { font-weight: 650; color: var(--color-ink); }
+.profile-place { display: inline-flex; align-items: center; gap: 4px; }
+.profile-mutual { margin-top: 6px; font-size: 13px; color: var(--color-muted); }
 .profile-badges { display: flex; gap: 5px; }
 .profile-badges { flex-wrap: wrap; }
 /* Ink text on a tone-tinted chip, so it reads on any theme; only the icon takes the colour. Flair glints with both tones. */
@@ -1717,9 +1721,9 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 .profile-about { grid-row: span 2; }
 .profile-namerow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
 /* The profile song: a rounded box as tall as your name, tinted by its cover. */
-.profile-tune { --song-tone: var(--profile-tone); display: flex; align-items: center; gap: 12px; max-width: min(300px, 100%); height: clamp(48px, 5.7cqw, 68px); text-align: left; font-size: 14px; line-height: 1.3; }
-.profile-tune b { font-weight: 650; }
-.profile-tune b + span { font-size: 13px; color: var(--color-muted); }
+.profile-tune { --song-tone: var(--profile-tone); display: flex; align-items: center; gap: 14px; max-width: min(420px, 100%); height: clamp(40px, 4.4cqw, 54px); text-align: left; line-height: 1.2; }
+.profile-tune b { display: block; font: 700 clamp(16px, 1.9cqw, 22px)/1.15 var(--font-display); letter-spacing: -.02em; }
+.profile-tune b + span { display: block; margin-top: 2px; font-size: clamp(13px, 1.3cqw, 15px); color: var(--color-muted); }
 /* The profile song as a record tinted by its cover: grooves, a still sheen, the cover as a big label round a spindle hole. */
 .profile-disc { position: relative; flex: none; height: 100%; aspect-ratio: 1; border-radius: 50%; background: oklch(from var(--song-tone) .17 min(c, .05) h); box-shadow: 0 8px 20px -10px rgb(0 0 0 / .7), inset 0 0 0 1px rgb(255 255 255 / .06); transition: scale .2s var(--ease-out); }
 .profile-tune:hover .profile-disc { scale: 1.06; }
@@ -1762,14 +1766,19 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 :is(.profile-page .profile-identity h1, .pe-name)[data-font=tall] { font-stretch: 62.5%; font-weight: 900; letter-spacing: -.02em; }
 :is(.profile-page .profile-identity h1, .pe-name)[data-font=serif] { font-family: ui-serif, "New York", Georgia, serif; font-style: italic; font-weight: 700; letter-spacing: -.03em; }
 :is(.profile-page .profile-identity h1, .pe-name)[data-font=mono] { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-weight: 700; letter-spacing: -.06em; }
-:is(.profile-page .profile-identity h1, .pe-name)[data-font=fade] { width: fit-content; max-width: 100%; background: linear-gradient(100deg, oklch(from var(--name-ink, var(--profile-tone)) max(l, .8) max(c, .2) h), oklch(from var(--profile-tone2) max(l, .66) max(c, .26) calc(h + 70))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:is(.profile-page .profile-identity h1, .pe-name)[data-font=fade] { width: fit-content; max-width: 100%; background: linear-gradient(100deg, var(--name-ink, oklch(from var(--profile-tone) max(l, .8) max(c, .2) h)), oklch(from var(--name-ink, var(--profile-tone2)) max(l, .66) max(c, .26) calc(h + 70))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Your name colour; the Gradient style blends from it instead (its own rule above wins). */
+:is(.profile-identity h1, .pe-name)[style] { color: var(--name-ink); }
 /* Picture frames: a ring of your theme turning, a soft breathing glow, or a record's grooves spinning. */
 .profile-avatar[data-frame] { isolation: isolate; }
 .profile-avatar[data-frame]::before { content: ""; position: absolute; z-index: -1; inset: -8%; border-radius: 50%; pointer-events: none; }
 .profile-avatar[data-frame=halo]::before { background: conic-gradient(var(--profile-tone), var(--profile-tone2), var(--profile-tone)); animation: frame-spin 6s linear infinite; }
 .profile-avatar[data-frame=glow]::before { inset: -14%; background: radial-gradient(closest-side, var(--profile-tone), color-mix(in oklab, var(--profile-tone2) 60%, transparent) 70%, transparent); filter: blur(10px); animation: frame-breathe 3.2s ease-in-out infinite alternate; }
-.profile-avatar[data-frame=wave]::before { inset: -15%; background: conic-gradient(var(--profile-tone), var(--profile-tone2), var(--profile-tone)); mask: repeating-conic-gradient(#000 0 2deg, transparent 2deg 7deg), radial-gradient(closest-side, transparent 82%, #000 83%); mask-composite: intersect; animation: frame-spin 24s linear infinite, frame-beat .5s ease-in-out infinite alternate; }
-@keyframes frame-beat { to { scale: 1.04; } }
+/* Beat: a ring of equaliser bars round your picture, in your theme, each bouncing to its own tempo. */
+.profile-beat { position: absolute; z-index: -1; inset: -18%; width: 136%; height: 136%; pointer-events: none; overflow: visible; }
+.profile-beat rect { transform-box: fill-box; transform-origin: 50% 100%; animation: beat-bar var(--d) ease-in-out var(--w) infinite alternate; }
+@keyframes beat-bar { from { scale: 1 .2; } to { scale: 1 1; } }
+:root[data-motion="reduce"] .profile-beat rect { animation: none; scale: 1 .5; }
 @keyframes frame-spin { to { rotate: 1turn; } }
 @keyframes frame-breathe { from { opacity: .55; scale: .96; } to { opacity: 1; scale: 1.04; } }
 :root[data-motion="reduce"] .profile-avatar[data-frame]::before { animation: none; }

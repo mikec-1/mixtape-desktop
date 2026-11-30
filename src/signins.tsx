@@ -33,8 +33,10 @@ const PATHS: Record<string, [string, string]> = {
 };
 const EMAILS = new Set(["/otp", "/signup", "/resend", "/recover"]);
 const bad = (r: Row) => r.status >= 400;
+// Coming back already signed in (a session refresh) isn't a sign-in, and a code sign-in finishes through /token too.
+const back = (r: Row) => r.action === "token_refreshed" || r.grant === "refresh_token";
 const step = (r: Row) => {
-  const [ok, tried] = PATHS[r.path] ?? [ACTIONS[r.action!] ?? r.action ?? r.path, r.path];
+  const [ok, tried] = back(r) ? ["Came back, already signed in", "Couldn't refresh their session"] : r.path === "/token" && r.grant && r.grant !== "password" ? ["Finished signing in", "Couldn't finish signing in"] : PATHS[r.path] ?? [ACTIONS[r.action!] ?? r.action ?? r.path, r.path];
   return { text: r.status && bad(r) ? tried : !r.status && r.action ? ACTIONS[r.action] ?? r.action : r.path === "/otp" && r.action === "user_confirmation_requested" ? "Got a confirmation code by email" : ok, why: bad(r) ? WHY[r.code!] ?? r.error ?? `failed (${r.status})` : undefined };
 };
 const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -42,7 +44,14 @@ const where = (from?: string) => (!from ? "App" : /mixtaped\.tech/.test(from) ? 
 
 // One visit: someone's steps with less than 15 minutes between them. A row without an email takes the email
 // another row from the same address had.
-function visits(rows: Row[]) {
+function visits(all: Row[]) {
+  // The auth server writes a request line and an event line for the same step; fold them into one.
+  const rows: Row[] = [];
+  for (const r of [...all].sort((a, b) => a.at - b.at)) {
+    const twin = rows.find((o) => o.path === r.path && Math.floor(o.at / 1e3) === Math.floor(r.at / 1e3) && (!o.status || !r.status || o.status === r.status) && (!o.email || !r.email || o.email === r.email) && !(o.action && r.action));
+    if (twin) for (const [k, v] of Object.entries(r)) (twin as Record<string, unknown>)[k] ??= v;
+    else rows.push({ ...r });
+  }
   const byIp = new Map(rows.filter((r) => r.email && r.ip).map((r) => [r.ip!, r]));
   const out: { who: string; name?: string; rows: Row[] }[] = [], last = new Map<string, (typeof out)[number]>();
   for (const r of [...rows].sort((a, b) => a.at - b.at)) {
@@ -54,8 +63,8 @@ function visits(rows: Row[]) {
   return out.reverse().map((v) => {
     const sent = v.rows.filter((r) => EMAILS.has(r.path) && !bad(r)).length, fails = v.rows.filter(bad);
     const reasons = [...new Set(fails.map((r) => step(r).why!))].map((w) => `${fails.filter((r) => step(r).why === w).length}× ${w}`);
-    const inside = v.rows.some((r) => r.action === "login" || (/^\/(verify|token|callback)$/.test(r.path) && !bad(r)));
-    return { ...v, sent, fails: fails.length, reasons, verdict: inside ? (fails.length ? "Got in, after trouble" : "Got in") : fails.length ? "Didn't get in" : "In progress" };
+    const inside = v.rows.some((r) => !back(r) && (r.action === "login" || (/^\/(verify|token|callback)$/.test(r.path) && !bad(r))));
+    return { ...v, sent, fails: fails.length, reasons, verdict: inside ? (fails.length ? "Got in, after trouble" : "Got in") : fails.length ? "Didn't get in" : v.rows.every(back) ? "Already signed in" : "In progress" };
   });
 }
 
@@ -92,7 +101,7 @@ export default function SignIns() {
                   <p className="truncate text-[15px] font-semibold">{v.name && v.name !== v.who ? v.name : v.who}</p>
                   <p className="truncate text-[12.5px] text-muted">{v.name && v.name !== v.who && `${v.who} · `}{where(v.rows.find((r) => r.from)?.from)} · {time(v.rows[0].at)}{v.rows.length > 1 && `–${time(v.rows.at(-1)!.at)}`}</p>
                 </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${v.verdict === "Got in" ? "bg-[#3ecf6e]/15 text-[#2a9d55]" : v.verdict === "Didn't get in" ? "bg-[#ef4444]/15 text-[#e5484d]" : "bg-[#f5a524]/15 text-[#c98a1b]"}`}>{v.verdict}</span>
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${v.verdict === "Got in" || v.verdict === "Already signed in" ? "bg-[#3ecf6e]/15 text-[#2a9d55]" : v.verdict === "Didn't get in" ? "bg-[#ef4444]/15 text-[#e5484d]" : "bg-[#f5a524]/15 text-[#c98a1b]"}`}>{v.verdict}</span>
               </div>
               {(v.sent > 1 || v.reasons.length > 0) && <p className="mt-2 text-[13px] leading-relaxed text-pretty">{[v.sent > 1 && `${v.sent} emails went out`, ...v.reasons].filter(Boolean).join(" · ")}</p>}
               <ol className="mt-3 flex flex-col gap-1.5">

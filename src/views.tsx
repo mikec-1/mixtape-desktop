@@ -11,7 +11,7 @@ import { bars, eqBars, Mark } from "./mark";
 import { Bars, stillOf } from "./bars";
 import qrcode from "qrcode-generator";
 export { Mark };
-import { type LucideIcon, Bell, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, Bell, Camera, FileSearch, CirclePlay, Split, Clock, CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, playhead, stopped, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -3248,19 +3248,26 @@ function Avatar({ profile, className }: { profile?: Profile; className: string }
   return <img src={avatarSrc(profile)} alt="" className={`shrink-0 rounded-full bg-ink/[0.06] object-cover ${className}`} />;
 }
 
-// Someone's profile: their name and picture, and the playlists they've made public.
+// Someone's profile: their name, picture and bio, and the playlists they've made public. Your own shows all your
+// playlists, and Edit Profile unlocks it in place: picture, name, @, bio, and which playlists are public.
 export function ProfilePage({ id }: { id: string }) {
   const online = useOnline(), ns = useSettings((s) => s.look) === "nonchalant";
   const me = useAccount((s) => s.user?.id);
   const mine = useAccount((s) => s.user?.id === id || (!!s.profile?.handle && id === `@${s.profile.handle}`));
   const synced = useAccount((s) => (mine ? s.synced : 0)); // your own: as it is after each sync
+  const own = useAccount((s) => (mine ? s.profile : undefined)), playlists = useLibrary((s) => s.playlists);
   const followingMap = useFriends((s) => s.following);
   const { data, error } = useAsync(() => (canSignIn ? publicProfile(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online, synced]);
-  const pic = data && avatarSrc(data.profile), { data: hue } = useAsync(() => (pic ? hueOf(pic) : Promise.resolve(undefined)), [pic]);
+  const profile = own ?? data?.profile;
+  const pic = profile && avatarSrc(profile), { data: hue } = useAsync(() => (pic ? hueOf(pic) : Promise.resolve(undefined)), [pic]);
+  const [edit, setEdit] = useState<{ name: string; handle: string; bio: string }>(); // the fields while you edit; Done saves them, Cancel and Esc drop them
+  const picture = useRef<HTMLInputElement>(null);
+  const handleChanged = !!edit && edit.handle !== (profile?.handle ?? ""), free = useFree(handleChanged ? edit!.handle : "");
+  const [busy, setBusy] = useState(false);
   if (data === null) return <Lost title="No profile here" text="There’s no Mixtape profile here any more." />;
   if (!data && error) return <Lost why={error} title="Couldn’t open this profile" text="Check your connection and try again." />;
-  if (!data) return <PageLoader say="Knocking on their door…" />;
-  const name = data.profile.name || "Mixtape Listener";
+  if (!data || !profile) return <PageLoader say="Knocking on their door…" />;
+  const name = profile.name || "Mixtape Listener";
   const uid = data.id;
   const isFollowing = uid ? (followingMap[uid] ?? !!data.is_following) : false;
   const followerCount = (data.followers ?? 0) + (uid && followingMap[uid] !== undefined && followingMap[uid] !== !!data.is_following ? (followingMap[uid] ? 1 : -1) : 0);
@@ -3268,45 +3275,71 @@ export function ProfilePage({ id }: { id: string }) {
     if (!uid) return;
     void (isFollowing ? unfollowUser(uid, name) : followUser(uid, name)).catch((e) => notify({ text: e instanceof Error ? e.message : "Couldn’t update follow", warn: true }));
   };
+  const handleBad = handleChanged && (edit!.handle.length < 3 || free === false);
+  const done = () => {
+    if (!edit || handleBad || busy) return;
+    setProfile({ name: edit.name.trim() || profile.name, bio: edit.bio.trim() || undefined });
+    if (!handleChanged) return setEdit(undefined);
+    setBusy(true);
+    void claimHandle(edit.handle).then(() => setEdit(undefined), report).finally(() => setBusy(false));
+  };
+  const keys = (e: React.KeyboardEvent) => e.key === "Escape" ? (e.stopPropagation(), setEdit(undefined)) : e.key === "Enter" && !(e.target instanceof HTMLTextAreaElement) && done();
+  // Yours: every playlist, public or private. Theirs: only what they've made public.
+  const shown = mine ? playlists.map((p) => ({ id: p.id, name: p.name, cover: p.cover, count: p.tracks.length, tracks: p.tracks, public: !!p.public })) : data.playlists.map((p) => ({ ...p, tracks: p.thumbs.map((thumb, i) => ({ id: `${i}`, title: "", artists: [], thumb: thumb ?? undefined })), public: true }));
+  const shared = mine ? shown.filter((p) => p.public).length : shown.length;
+  const stats: [string, number][] = [[shared === 1 ? "Public Playlist" : "Public Playlists", shared], [followerCount === 1 ? "Follower" : "Followers", Math.max(0, followerCount)], ["Following", data.following ?? 0]];
   return (
-    <div className={`profile-page animate-enter ${ns ? "ns-page" : ""}`} style={{ "--profile-tone": hue || "var(--color-accent)" } as CSSProperties}>
+    <div className={`profile-page animate-enter ${ns ? "ns-page" : ""}`} style={{ "--profile-tone": hue || "var(--color-accent)" } as CSSProperties} onKeyDown={edit ? keys : undefined}>
       <header className="profile-mast">
-        <Avatar profile={data.profile} className="profile-portrait" />
+        {edit ? (
+          <button onClick={() => pickImage(picture.current, (b) => coverFrom(b, 256).then((avatar) => setProfile({ avatar })))} aria-label="Change Picture" className="profile-portrait profile-pick press">
+            <Avatar profile={profile} className="size-full" /><span><Camera size={22} /></span>
+            <input ref={picture} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0], 256).then((avatar) => setProfile({ avatar }), report), (e.target.value = ""))} />
+          </button>
+        ) : <Avatar profile={profile} className="profile-portrait" />}
         <div className="profile-identity">
-          <h1>{name}</h1>
-          {data.profile.handle && <p>@{data.profile.handle}</p>}
+          {edit ? <>
+            <input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} maxLength={40} placeholder="Your name" aria-label="Your name" name="profile-name" autoComplete="off" className="profile-field profile-name" />
+            <label className="profile-field profile-at"><span>@</span><input value={edit.handle} onChange={(e) => setEdit({ ...edit, handle: cleanHandle(e.target.value) })} placeholder="username" aria-label="Username" name="username" autoComplete="off" spellCheck={false} /></label>
+            {handleChanged && <p className={`profile-hint ${handleBad ? "text-tomato-ink" : ""}`}>{edit.handle.length < 3 ? "At least 3 letters or numbers" : free === false ? "Someone already has that one" : free ? "It’s yours" : "Checking…"}</p>}
+            <textarea value={edit.bio} onChange={(e) => setEdit({ ...edit, bio: e.target.value })} maxLength={160} rows={2} placeholder="Add a bio" aria-label="Bio" name="bio" className="profile-field profile-bio-field" />
+          </> : <>
+            <h1>{name}</h1>
+            <p>{profile.handle && <span className="profile-stat">@{profile.handle}</span>}{stats.map(([label, n]) => <span key={label} className="profile-stat"><b>{n.toLocaleString()}</b> {label}</span>)}</p>
+            {profile.bio && <p className="profile-bio">{profile.bio}</p>}
+          </>}
           <div className="profile-actions">
-            {mine && <button onClick={() => (go("settings", true), useStore.setState({ pane: "account" }))}><Pencil size={15} />Edit profile</button>}
+            {mine && (edit ? <>
+              <button onClick={done} disabled={handleBad || busy} className="profile-done"><Check size={15} />{busy ? "Saving…" : "Done"}</button>
+              <button onClick={() => setEdit(undefined)}>Cancel</button>
+            </> : <button onClick={() => setEdit({ name: profile.name, handle: profile.handle ?? "", bio: profile.bio ?? "" })}><Pencil size={15} />Edit profile</button>)}
             {!mine && me && uid && <button onClick={toggleFollowPerson} aria-pressed={isFollowing}>{isFollowing ? <UserCheck size={16} /> : <UserPlus size={16} />}{isFollowing ? "Following" : "Follow"}</button>}
-            <button onClick={() => copyLink(profileLink(id, data.profile.handle))}><Link size={15} />Copy link</button>
+            {!edit && <button onClick={() => copyLink(profileLink(id, profile.handle))}><Link size={15} />Copy link</button>}
           </div>
         </div>
       </header>
-      <dl className="profile-stats" aria-label="Profile statistics">
-        {[["Followers", Math.max(0, followerCount)], ["Following", data.following ?? 0], ["Public playlists", data.playlists.length]].map(([label, value]) => <div key={label}>
-          <dt>{label}</dt><dd>{value.toLocaleString()}</dd>
-        </div>)}
-      </dl>
       <div className="profile-collection">
-      <Section title="Public Playlists">
-        {data.playlists.length ? (
+      <Section title={mine ? "Your Playlists" : "Public Playlists"}>
+        {edit && <p className="-mt-2 mb-4 text-sm text-muted">Tap a playlist to make it public or private. Public ones show here for everyone, and anyone with the link can play them.</p>}
+        {shown.length ? (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-6">
-            {data.playlists.map((p) => (
+            {shown.map((p) => (
               <li key={p.id} className="relative">
-                <button onClick={() => open({ name: "shared", id: `${id}/${p.id}` })} aria-label={`Open ${p.name}`} className="hit" />
-                <div className="pointer-events-none aspect-square w-full overflow-hidden rounded-xl bg-ink/[0.06] shadow-sm">
-                  <PlaylistCover id={p.id} cover={p.cover} tracks={p.thumbs.map((thumb, i) => ({ id: `${i}`, title: "", artists: [], thumb: thumb ?? undefined }))} />
+                {edit ? <button onClick={() => setPublic(p.id, !p.public)} aria-pressed={p.public} aria-label={`${p.name}: ${p.public ? "public" : "private"}`} className="hit press" />
+                  : <button onClick={() => open(mine ? { name: "playlist", id: p.id } : { name: "shared", id: `${id}/${p.id}` })} aria-label={`Open ${p.name}`} className="hit" />}
+                <div className={`pointer-events-none relative aspect-square w-full overflow-hidden rounded-xl bg-ink/[0.06] transition-[opacity,box-shadow] duration-200 ${edit && p.public ? "shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--color-accent)]" : edit ? "opacity-55 shadow-sm" : "shadow-sm"}`}>
+                  <PlaylistCover id={p.id} cover={p.cover} tracks={p.tracks} />
                 </div>
                 <div className="sys pointer-events-none mt-2.5 truncate text-[16px] font-semibold tracking-[-0.01em]">{p.name}</div>
-                <div className="sys pointer-events-none truncate text-[14px] text-muted">{count(p.count)}</div>
+                <div className="sys pointer-events-none truncate text-[14px] text-muted">{mine && <span title={p.public ? "Public" : "Private"} className="mr-1 inline-flex align-[-2px]">{p.public ? <Globe size={13} strokeWidth={2.2} aria-label="Public" /> : <Lock size={13} strokeWidth={2.2} aria-label="Private" />}</span>}{count(p.count)}</div>
               </li>
             ))}
           </ul>
         ) : (
           <div className="profile-empty">
             <span className="profile-sleeve" aria-hidden="true"><Disc3 size={32} strokeWidth={1.2} /></span>
-            <div><p className="font-semibold">{mine ? "Share your first playlist" : "No public playlists yet"}</p>
-              {mine && <><p className="mt-1 text-sm text-muted">Choose a playlist in your library and make it public from its menu.</p>
+            <div><p className="font-semibold">{mine ? "Make your first playlist" : "No public playlists yet"}</p>
+              {mine && <><p className="mt-1 text-sm text-muted">Playlists you make show here, and you choose which ones everyone can see.</p>
               <button onClick={() => showLibrary("playlists")} className="press mt-2 inline-flex items-center gap-1 text-sm font-semibold text-accent">Open library <ChevronRight size={14} /></button></>}
             </div>
           </div>

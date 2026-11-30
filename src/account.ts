@@ -29,7 +29,7 @@ export const mustSignIn = canSignIn && inApp;
 gate.guest = () => canSignIn && !inApp && !useAccount.getState().user;
 
 // welcomed: this account has been through the welcome (Bring your music, Pick a few artists), on any computer.
-export type Profile = { name: string; handle?: string; avatar?: string; welcomed?: boolean };
+export type Profile = { name: string; handle?: string; avatar?: string; bio?: string; welcomed?: boolean };
 // named: whether this account has picked an @ yet (undefined: still asking). The app and the website ask for
 // one before anything else.
 // checkup: why this sign-in has to show it's you with an emailed code first (checkup() in supabase/migrations).

@@ -451,7 +451,12 @@ export function WebMenu() {
   }, [menu]);
   if (!menu) return null;
   return (
-    <div className="fixed inset-0 z-[100]" onPointerDown={(e) => e.target === e.currentTarget && close()} onContextMenu={(e) => e.target === e.currentTarget && close()}>
+    // Scrolling outside closes it and still scrolls whatever's under the pointer, as menus do in a browser.
+    <div className="fixed inset-0 z-[100]" onPointerDown={(e) => e.target === e.currentTarget && close()} onContextMenu={(e) => e.target === e.currentTarget && close()} onWheel={(e) => {
+      if (e.target !== e.currentTarget) return;
+      close();
+      for (let el = document.elementsFromPoint(e.clientX, e.clientY)[1] as HTMLElement | null; el; el = el.parentElement) if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el.scrollBy({ top: e.deltaY, left: e.deltaX });
+    }}>
       <MenuList items={menu.items} close={close} at={menu.at} />
     </div>
   );

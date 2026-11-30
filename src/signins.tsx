@@ -54,7 +54,7 @@ function visits(rows: Row[]) {
   return out.reverse().map((v) => {
     const sent = v.rows.filter((r) => EMAILS.has(r.path) && !bad(r)).length, fails = v.rows.filter(bad);
     const reasons = [...new Set(fails.map((r) => step(r).why!))].map((w) => `${fails.filter((r) => step(r).why === w).length}× ${w}`);
-    const inside = v.rows.some((r) => r.action === "login" || (r.path === "/verify" && !bad(r)));
+    const inside = v.rows.some((r) => r.action === "login" || (/^\/(verify|token|callback)$/.test(r.path) && !bad(r)));
     return { ...v, sent, fails: fails.length, reasons, verdict: inside ? (fails.length ? "Got in, after trouble" : "Got in") : fails.length ? "Didn't get in" : "In progress" };
   });
 }

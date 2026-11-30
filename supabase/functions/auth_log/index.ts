@@ -31,7 +31,8 @@ Deno.serve(async (req) => {
     const path = String(m.path ?? "");
     // A plain token refresh is noise; a password or code sign-in through /token is kept (it has an auth event or fails).
     if (NOISE.test(path) && !(path === "/token" && (ev.action || +m.status >= 400))) return [];
-    if (!path && !ev.action) return [];
+    if (ev.action === "token_refreshed" || (m.grant_type === "refresh_token" && +m.status < 400)) return [];
+    if ((!path || path === "/") && !ev.action) return [];
     return [{ id, at: +at, path, status: +m.status || 0, action: ev.action, email: ev.actor_username, name: ev.actor_name, error: m.error, code: m.error_code, ip: m.remote_addr, from: m.referer, grant: m.grant_type }];
   });
   return Response.json(rows, { headers: cors });

@@ -1,4 +1,4 @@
-import { Children, createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { Children, createContext, Fragment, lazy, Suspense, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { inApp, onBroadcast } from "./http";
 import { createPortal, flushSync } from "react-dom";
 import { create as createStore } from "zustand";
@@ -5501,7 +5501,7 @@ function cascade(root: HTMLElement, el: HTMLElement | null, ref: number, m: Moti
 
 // One style for every modal: a card over a dimmed window. A click outside or Esc closes it, and it keeps
 // the keyboard to itself, so app shortcuts (⌘S is Shuffle) don't fire while you type in it.
-function Modal({ label, onClose, className, children }: { label: string; onClose: () => void; className: string; children: ReactNode }) {
+export function Modal({ label, onClose, className, children }: { label: string; onClose: () => void; className: string; children: ReactNode }) {
   // Esc closes it even when focus sits outside it (the page behind keeps focus after a click opens it), and marks
   // the press as used, so the app's Esc (close the lyrics) skips it even when it runs after this one has closed.
   useEffect(() => { const esc = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && (e.preventDefault(), onClose()); addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, [onClose]);
@@ -5522,12 +5522,14 @@ function Modal({ label, onClose, className, children }: { label: string; onClose
   );
 }
 
+// The owner's Sign-in Log, loaded only when opened.
+const SignIns = lazy(() => import("./signins"));
 export function Dialogs() {
   const dialog = useStore((s) => s.dialog), guest = useAccount((s) => canSignIn && !inApp && !s.user);
   // Importing needs an account, so on the website without one these ask you to sign up instead.
-  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|export|people)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "info" ? <SongInfo t={dialog.track} /> : dialog?.kind === "notice" ? <Notice d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : dialog?.kind === "jam" ? <JamDialog initialCode={dialog.code} /> : dialog?.kind === "people" ? <FindPeopleDialog /> : null;
+  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|export|people)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "info" ? <SongInfo t={dialog.track} /> : dialog?.kind === "notice" ? <Notice d={dialog} /> : dialog?.kind === "signins" ? <Suspense><SignIns /></Suspense> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : dialog?.kind === "jam" ? <JamDialog initialCode={dialog.code} /> : dialog?.kind === "people" ? <FindPeopleDialog /> : null;
 }
-const closeDialog = () => useStore.setState({ dialog: undefined });
+export const closeDialog = () => useStore.setState({ dialog: undefined });
 
 // A shortcut follows the word, the pair centred by the key's even padding.
 const hint = "flex items-center font-sans";
@@ -8290,6 +8292,7 @@ function About() {
         <Action icon={MessageSquare} label="Send Feedback…" onClick={() => void import("./crash").then((c) => c.feedback())} />
         <Action kind="plain" icon={Shield} label="Privacy Policy" go="web" onClick={() => openLink(legal("privacy"))} />
         <Action kind="plain" icon={FileText} label="Terms of Use" go="web" onClick={() => openLink(legal("terms"))} />
+        {owner && <Action icon={LogIn} label="Sign-in Log…" onClick={() => useStore.setState({ dialog: { kind: "signins" } })} />}
         {owner && <Action icon={Sparkle} label="Show the Welcome Again" onClick={() => ((sessionStorage.welcome = 1), location.reload())} />}
       </Group>
       <Group title="Licences" footer="Mixtape is built on these open-source projects. Thank you.">

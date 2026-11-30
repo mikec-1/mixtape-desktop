@@ -60,7 +60,7 @@ export type Dialog =
   | { kind: "card"; track: Track; pick: number[] }
   | { kind: "songs"; paths: string[]; editing?: boolean; again?: true } // again: songs already in, looked up afresh
   | { kind: "info"; track: Track } // Edit Song Info for a streamed song
-  | { kind: "notice"; title: string; text: string }
+  | { kind: "notice"; title: string; text: string } | { kind: "signins" }
   | { kind: "warn"; title: string; text: string; yes: string; then: () => void; art?: ReactNode[]; or?: { label: string; then: () => void } } // or: a safe second answer, which Return picks
   | { kind: "link"; youtube?: true }
   | { kind: "new"; link?: string }

@@ -48,16 +48,27 @@ export async function dismissJamInvite(id: string) {
   useFriends.setState(s => ({ invites: s.invites.filter(i => i.id !== id) }));
 }
 
-let inboxRequest = 0;
+// A Jam invite lasts half an hour: after that the Jam has usually ended, so it leaves Friends and the bell on its own, open or not.
+const INVITE_FOR = 30 * 60e3;
+// Ending a Jam takes back every invite to it, so friends don't get asked into a Jam that's over (the realtime DELETE below drops it from theirs).
+export const withdrawJamInvites = (code: string) => table(`friend_jam_invites?code=eq.${encodeURIComponent(code)}&project=eq.${encodeURIComponent(jamProject ?? "")}`, { method: "DELETE" }).catch(() => {});
+
+let inboxRequest = 0, expiry = 0;
+const live = (i: JamInvite) => !i.created_at || Date.parse(i.created_at) > Date.now() - INVITE_FOR;
+function setInvites(invites: JamInvite[]) {
+  invites = invites.filter(live), useFriends.setState({ invites }), clearTimeout(expiry);
+  const next = Math.min(...invites.map(i => i.created_at ? Date.parse(i.created_at) + INVITE_FOR : Infinity));
+  if (next < Infinity) expiry = window.setTimeout(() => setInvites(useFriends.getState().invites), next - Date.now() + 1000);
+}
 async function refreshInvites(userId: string) {
   const request = ++inboxRequest;
   const params = new URLSearchParams({ select: "id,sender,code,created_at", recipient: "eq." + userId, project: "eq." + jamProject,
-    created_at: "gt." + new Date(Date.now() - 86400000).toISOString(), order: "created_at.desc", limit: "50" });
+    created_at: "gt." + new Date(Date.now() - INVITE_FOR).toISOString(), order: "created_at.desc", limit: "50" });
   try {
     const invites = await table<JamInvite[]>(`friend_jam_invites?${params}`);
     if (request !== inboxRequest || useAccount.getState().user?.id !== userId) return;
     const fresh = invites.find(i => !useFriends.getState().invites.some(old => old.id === i.id));
-    useFriends.setState({ invites });
+    setInvites(invites);
     if (fresh) notify({ text: "You have a Jam invite", action: { label: "View", run: () => useSettings.setState({ friends: true }) } });
   } catch { /* Friends can run against deployments that predate Jam invites. */ }
 }
@@ -213,6 +224,11 @@ async function watchRealtime(userId?: string) {
     channel = sb
       .channel(`friends:${userId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "friend_jam_invites", filter: `recipient=eq.${userId}` }, () => void refreshInvites(userId))
+      // Deletes can't be filtered and only carry the id, so every one comes here and only ours change anything.
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "friend_jam_invites" }, ({ old }) => {
+        const id = (old as { id?: string }).id;
+        if (id && useFriends.getState().invites.some((i) => i.id === id)) setInvites(useFriends.getState().invites.filter((i) => i.id !== id));
+      })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "follows", filter: `following_id=eq.${userId}` }, ({ new: row }) => {
         const by = (row as { follower_id?: string }).follower_id;
         const at = (row as { created_at?: string }).created_at;

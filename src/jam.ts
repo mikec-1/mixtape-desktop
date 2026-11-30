@@ -1,6 +1,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
 import { canSignIn, jamLink, useAccount } from "./account";
+import { withdrawJamInvites } from "./friends";
 import { jamBackend, type JamBackend } from "./jamBackend";
 import { audioSnapshot, shapes, enqueue, playAlong, showAlong, jump, moveInQueue, next, notify, pause, play, prev, removeFromQueue, setJamPlayback, songBytes, follower, subscribeAudio, toggle, toggleLike, useSettings, useStore } from "./store";
 import type { Track } from "./yt";
@@ -462,6 +463,7 @@ export async function leaveJam() {
     if (role === "host") {
       await ch?.send({ type: "broadcast", event: "ended", payload: { reason: "The host ended the Jam" } }).catch(() => {});
       await backend.client.from("jams").update({ ended_at: new Date().toISOString() }).eq("code", code);
+      void withdrawJamInvites(code);
       notify({ text: "Jam Ended" });
     } else {
       await backend.client.from("jam_members").delete().eq("code", code).eq("user_id", backend.userId);

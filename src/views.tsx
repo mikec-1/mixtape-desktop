@@ -11,7 +11,7 @@ import { bars, eqBars, Mark } from "./mark";
 import { Bars, stillOf } from "./bars";
 import qrcode from "qrcode-generator";
 export { Mark };
-import { type LucideIcon, MapPin, Moon, Clock, Sunrise, Compass, Flame, Sprout, Palette, CalendarDays, Bell, FileSearch, CirclePlay, Split,  CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, ZoomOut, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, MapPin, Music2, Moon, Clock, Sunrise, Compass, Flame, Sprout, Palette, CalendarDays, Bell, FileSearch, CirclePlay, Split,  CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, ZoomOut, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, playhead, stopped, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -32,6 +32,7 @@ import { canDownload, download, downloadedSize, listTracks, progress, removeAllD
 import { canSignIn, table, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, jamFromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile, type Snap } from "./account";
 import { avatarSrc } from "./avatar";
 import { followUser, unfollowUser, useFriends } from "./friends";
+import { rude, RUDE } from "./rude";
 import { jamAdd, jamJump, jamMove, jamRemove, slimTrack, useJam, type JamTrack } from "./jam";
 import { FindPeopleDialog, JamDialog } from "./social";
 import { say, SignIn, useFree } from "./signin";
@@ -3305,7 +3306,10 @@ const FLAIR: Record<string, [string, string, LucideIcon]> = {
   explorer: ["Explorer", "50 artists or more in 90 days", Compass],
   marathon: ["Marathoner", "10 hours or more in a week", Flame],
   digger: ["Crate Digger", "You play your own music files", Disc3],
+  genre: ["Top Genre", "The genre you play most", Music2],
 };
+// Flair that names something: the artist you're a superfan of, or your genre.
+const flairName = (k: string, snap?: Snap) => k === "fan" && snap?.fan ? `${snap.fan} Superfan` : k === "genre" && snap?.genre ? snap.genre : FLAIR[k][0];
 // Widgets: cards made from your listening, off until you switch them on.
 const WIDGETS: [string, string, string][] = [["stats", "Listening Clock", "Your hours this week and when in the day you listen"], ["top", "Top Artists", "Your five most played artists lately"], ["repeat", "On Repeat", "Five songs you can't stop playing"]];
 // The bio links what it can: web addresses open in the browser, and @someone opens their profile.
@@ -3316,7 +3320,7 @@ const toneOf = (p: Profile, hue?: string) => { const tone = p.colors?.[0] ?? hue
 async function snapOf(): Promise<Snap | undefined> {
   if (!useSettings.getState().history) return;
   const t = await readTaste(), genre = (await genreFor(t).catch(() => undefined))?.name, n = Math.max(1, t.total), h = t.hours, peak = Math.max(1, ...h), at = (hs: number[]) => hs.reduce((s, i) => s + h[i], 0) / n, enough = t.total >= 20;
-  const earned = Object.keys(FLAIR).filter((k) => ({ night: enough && at([22, 23, 0, 1, 2, 3]) >= 1 / 3, early: enough && at([5, 6, 7, 8]) >= 0.2, fan: enough && (t.top[0]?.n ?? 0) / n >= 0.25, explorer: t.artists >= 50, marathon: t.week >= 36e3, digger: t.local >= 5 })[k]);
+  const earned = Object.keys(FLAIR).filter((k) => ({ night: enough && at([22, 23, 0, 1, 2, 3]) >= 1 / 3, early: enough && at([5, 6, 7, 8]) >= 0.2, fan: enough && (t.top[0]?.n ?? 0) / n >= 0.25, explorer: t.artists >= 50, marathon: t.week >= 36e3, digger: t.local >= 5, genre: !!genre })[k]);
   return { genre, top: t.top.slice(0, 5).map((a) => ({ name: a.name, id: a.id, thumb: a.tracks[0]?.thumb })), repeat: (t.repeat.length ? t.repeat : t.most).slice(0, 5).map(slimTrack), week: Math.round(t.week / 60), songs: t.played.size, artists: t.artists, hours: h.map((x) => Math.round((x / peak) * 100)), earned, ...(earned.includes("fan") && { fan: t.top[0].name }) };
 }
 type Badge = [string, string, LucideIcon];
@@ -3501,13 +3505,13 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
           {profile.pronouns && <span className="profile-pronouns">{profile.pronouns}</span>}
           <span><b>{stats[1][1].toLocaleString()}</b> {stats[1][0].toLowerCase()}</span>
           {profile.place && <span className="profile-place"><MapPin size={13} />{profile.place}{profile.tz && <> · <LocalTime tz={profile.tz} /></>}</span>}
-          {profile.snap?.genre && <span className="profile-genre">{profile.snap.genre}</span>}
           {profile.since && <span>Joined {new Date(profile.since).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</span>}
-          {badges.length + flair.length > 0 && <ul className="profile-badges">
-            {badges.map(([label, why, Icon]) => <li key={label} title={`${label}: ${why}`}><Icon size={13} strokeWidth={2.25} /><span>{label}</span></li>)}
-            {flair.map((f) => { const [label, why, Icon] = FLAIR[f]; return <li key={f} className="profile-flair" title={f === "fan" && snap?.fan ? `Superfan of ${snap.fan}` : why}><Icon size={13} strokeWidth={2.25} /><span>{f === "fan" && snap?.fan ? `${snap.fan} Superfan` : label}</span></li>; })}
-          </ul>}
         </div>
+        {/* Badges and the flair you chose, on a row of their own under the facts. */}
+        {badges.length + flair.length > 0 && <ul className="profile-badges">
+            {badges.map(([label, why, Icon]) => <li key={label} title={`${label}: ${why}`}><Icon size={13} strokeWidth={2.25} /><span>{label}</span></li>)}
+            {flair.map((f) => { const [, why, Icon] = FLAIR[f]; return <li key={f} className="profile-flair" title={f === "fan" && snap?.fan ? `Superfan of ${snap.fan}` : why}><Icon size={13} strokeWidth={2.25} /><span>{flairName(f, snap)}</span></li>; })}
+        </ul>}
         {mutual && <p className="profile-mutual">{mutual}</p>}
         {actions && <div className="profile-actions">{actions}</div>}
       </div>
@@ -3643,7 +3647,7 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
   const picture = useRef<HTMLInputElement>(null), banner = useRef<HTMLInputElement>(null);
   const handleChanged = edit.handle !== (profile.handle ?? ""), free = useFree(handleChanged ? edit.handle : "");
   const bad = handleChanged && (edit.handle.length < 3 || free === false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), rudeField = [edit.name, edit.handle, edit.bio, edit.status, edit.pronouns, edit.place].some(rude);
   const [crop, setCrop] = useState<Crop>(), picked = (image: Blob) => setCrop({ image, wide: 1, size: 256, use: (avatar) => set({ avatar }) }), pickedBanner = (image: Blob) => setCrop({ image, wide: 3, size: 960, use: (banner) => set({ banner }) });
   const showing = !!(edit.widgets.length || edit.flair.length);
   const next: Profile = { ...profile, name: edit.name.trim() || profile.name, handle: edit.handle || profile.handle, pronouns: edit.pronouns.trim() || undefined, place: edit.place.trim() || undefined, tz: edit.place.trim() ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined, status: edit.status.trim() || undefined, bio: edit.bio.trim() || undefined, avatar: edit.avatar, banner: edit.banner, colors: edit.colors, song: edit.song, font: edit.font || undefined, ink: edit.ink, frame: edit.frame || undefined, widgets: edit.widgets.length ? edit.widgets : undefined, flair: edit.flair.length ? edit.flair : undefined, pinned: edit.pinned.length ? edit.pinned : undefined, snap: showing ? (snap ?? profile.snap) : undefined };
@@ -3743,9 +3747,9 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
             <section className="pe-sec">
               <h3><Sparkles size={14} />Flair</h3>
               <p className="pe-hint">Earned from how you listen. Pick up to three to wear.</p>
-              <ul className="flex flex-wrap gap-1.5">{Object.entries(FLAIR).map(([k, [label, why, Icon]]) => {
+              <ul className="flex flex-wrap gap-1.5">{Object.entries(FLAIR).map(([k, [, why, Icon]]) => {
                 const earned = !!snap?.earned.includes(k), on = edit.flair.includes(k);
-                return <li key={k}><button onClick={() => earned && (on || edit.flair.length < 3) && toggle("flair", k)} disabled={!earned} aria-pressed={on} title={earned ? why : `Locked: ${why.charAt(0).toLowerCase()}${why.slice(1)}`} className="pe-flair">{earned ? <Icon size={13} strokeWidth={2.25} /> : <Lock size={12} />}{k === "fan" && snap?.fan ? `${snap.fan} Superfan` : label}</button></li>;
+                return <li key={k}><button onClick={() => earned && (on || edit.flair.length < 3) && toggle("flair", k)} disabled={!earned} aria-pressed={on} title={earned ? why : `Locked: ${why.charAt(0).toLowerCase()}${why.slice(1)}`} className="pe-flair">{earned ? <Icon size={13} strokeWidth={2.25} /> : <Lock size={12} />}{flairName(k, snap)}</button></li>;
               })}</ul>
             </section>
             <section className="pe-sec">
@@ -3761,7 +3765,8 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
           </div>
           <footer className="flex items-center justify-end gap-2 border-t border-ink/10 px-5 py-3">
             <button onClick={onClose} className="press rounded-full px-5 py-2 font-semibold hover:bg-ink/[0.06]">Cancel</button>
-            <button onClick={save} disabled={bad || busy} className="press rounded-full bg-accent px-6 py-2 font-semibold text-paper disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>
+            {rudeField && <p className="mr-auto text-[12.5px] text-red-400">{RUDE}</p>}
+            <button onClick={save} disabled={bad || busy || rudeField} className="press rounded-full bg-accent px-6 py-2 font-semibold text-paper disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>
           </footer>
         </div>
         {/* The live preview: your page as others see it, at this size. */}

@@ -11,6 +11,7 @@ import { useVersions } from "./deezer";
 import { useWeekly } from "./weekly";
 import { useGenres } from "./genres";
 import { fromCode, toCode } from "./short";
+import { rude, RUDE } from "./rude";
 import { useYtMusic, useYtPrefs, ytPrefsAtFirst } from "./yt";
 import { useSource } from "./lyrics";
 
@@ -43,7 +44,8 @@ export const useAccount = create<Account>()(persist((): Account => ({ state: "id
 // The owner's account gets the developer tools: replaying the welcome (Settings → About, ⌘⇧O). The database
 // decides (supabase owners table), asked on each sign-in; anything that reaches the server checks there again.
 export const useOwner = () => useAccount((s) => !!s.owner);
-export const setProfile = (p: Partial<Profile>) => useAccount.setState((s) => ({ profile: { name: "", ...s.profile, ...p } }));
+// Every profile change comes through here, so slurs and swearing are stopped once for all of them.
+export const setProfile = (p: Partial<Profile>) => [p.name, p.handle, p.bio, p.status, p.pronouns, p.place].some(rude) ? notify({ text: "Not saved", detail: RUDE, warn: true }) : useAccount.setState((s) => ({ profile: { name: "", ...s.profile, ...p } }));
 
 const STORAGE = "sleeve-auth";
 let client: Promise<GoTrueClient> | undefined;

@@ -1685,14 +1685,13 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 /* The @ in your theme, your handle in ink; pronouns as an outlined tag, so the line reads as yours, not as small print. */
 .profile-handle { font-weight: 650; color: var(--color-ink); }
 .profile-handle i { font-style: normal; margin-right: 1px; color: oklch(from var(--profile-tone) clamp(.55, l, .75) max(c, .12) h); }
-.profile-line > :is(.profile-pronouns, .profile-genre) { padding: 1px 8px; border-radius: 999px; font-size: 12.5px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 18%, transparent); }
-.profile-line > .profile-genre { color: var(--color-ink); background: color-mix(in oklab, var(--profile-tone) 22%, transparent); box-shadow: none; }
-.profile-line > :is(.profile-pronouns, .profile-genre)::before, .profile-line > :is(.profile-pronouns, .profile-genre) + span::before { content: none; }
+.profile-line > .profile-pronouns { padding: 1px 8px; border-radius: 999px; font-size: 12.5px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 18%, transparent); }
+.profile-line > .profile-pronouns::before, .profile-line > .profile-pronouns + span::before { content: none; }
 .profile-line b { font-weight: 650; color: var(--color-ink); }
 .profile-place { display: inline-flex; align-items: center; gap: 4px; }
 .profile-mutual { margin-top: 6px; font-size: 13px; color: var(--color-muted); }
 .profile-badges { display: flex; gap: 5px; }
-.profile-badges { flex-wrap: wrap; }
+.profile-badges { flex-wrap: wrap; margin-top: 10px; }
 /* Ink text on a tone-tinted chip, so it reads on any theme; only the icon takes the colour. Flair glints with both tones. */
 .profile-badges li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: var(--color-ink); background: color-mix(in oklab, var(--profile-tone) 16%, color-mix(in oklab, var(--color-ink) 7%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 10%, transparent); }
 .profile-badges li svg { color: color-mix(in oklab, var(--profile-tone) 55%, var(--color-ink)); }

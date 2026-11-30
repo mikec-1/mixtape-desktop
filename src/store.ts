@@ -1,4 +1,5 @@
 import type { Profile } from "./account";
+import { rude, RUDE } from "./rude";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -310,8 +311,10 @@ export const movePlaylistTrack = (id: string, from: number[], to: number) =>
     const at = rest.indexOf(p.tracks[to]) + (from[0] < to ? 1 : 0);
     return { tracks: [...rest.slice(0, at), ...from.map((i) => p.tracks[i]), ...rest.slice(at)] };
   }));
-export const renamePlaylist = (id: string, name: string) => lib(mine(id, () => ({ name })));
-export const describePlaylist = (id: string, about: string) => lib(mine(id, () => ({ about })));
+// A public playlist's name and description are seen by others, so they keep clear of slurs and swearing (rude.ts).
+const seen = (id: string, text: string) => !!playlist(id)?.public && rude(text) && (notify({ text: "Not saved", detail: RUDE, warn: true }), true);
+export const renamePlaylist = (id: string, name: string) => seen(id, name) || lib(mine(id, () => ({ name })));
+export const describePlaylist = (id: string, about: string) => seen(id, about) || lib(mine(id, () => ({ about })));
 // A saved mix follows the live one: its songs become the mix's songs now (only when they changed, so nothing syncs for nothing).
 export const followSaved = (id: string, { name, about, cover, tracks }: Playlist) => {
   const p = playlist(id), now = { name, about, cover, tracks };
@@ -390,7 +393,7 @@ export function dropImports(from: string) {
 export const undoRun = (r: Run) => (takeBack(r), useImports.setState((s) => ({ runs: s.runs.filter((x) => x.id !== r.id) })), notify({ text: "Import Undone", detail: r.name }));
 
 // Public: anyone with its link can see it and play it (account.ts playlistLink).
-export const setPublic = (id: string, on: boolean) =>
+export const setPublic = (id: string, on: boolean) => on && [playlist(id)?.name, playlist(id)?.about].some(rude) ? notify({ text: "Can’t make it public", detail: RUDE, warn: true }) :
   change(on ? "Playlist Is Public" : "Playlist Is Private", { title: on ? "Anyone with its link can see it" : playlist(id)?.name }, mine(id, () => ({ public: on || undefined })));
 // Someone's shared playlist in your Library, as Spotify saves one: it follows theirs (follow) and can't be changed, only
 // duplicated. saved: its "<owner>/<playlist>" and owner, so it's saved once, counts as a save and shows whose it is.

@@ -1817,6 +1817,11 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 .profile-repeat li:first-child .profile-repeat-art { width: 64px; height: 64px; border-radius: 10px; box-shadow: 0 10px 22px -12px rgb(0 0 0 / .6); }
 .profile-repeat li:first-child button > b { font-size: 15px; color: var(--profile-tone); }
 .profile-repeat li:first-child .font-semibold { font-size: 16px; }
+/* Recently played: plain rows, newest first, no big first song. */
+.profile-recent > li:first-child > button { margin: 0; padding: 5px 8px; background: none; }
+.profile-recent > li:first-child > button:hover { background: color-mix(in oklab, var(--color-ink) 6%, transparent); }
+.profile-recent li:first-child .profile-repeat-art { width: 40px; height: 40px; border-radius: 6px; box-shadow: none; }
+.profile-recent li:first-child .font-semibold { font-size: inherit; }
 .profile-nudge { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; transition: box-shadow .15s; }
 .profile-nudge:hover { box-shadow: inset 0 0 0 1.5px var(--profile-tone); }
 .profile-nudge-art { display: flex; align-items: flex-end; gap: 4px; height: 28px; margin-bottom: 10px; }

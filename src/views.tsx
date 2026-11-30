@@ -3311,7 +3311,7 @@ const FLAIR: Record<string, [string, string, LucideIcon]> = {
 // Flair that names something: the artist you're a superfan of, or your genre.
 const flairName = (k: string, snap?: Snap) => k === "fan" && snap?.fan ? `${snap.fan} Superfan` : k === "genre" && snap?.genre ? snap.genre : FLAIR[k][0];
 // Widgets: cards made from your listening, off until you switch them on.
-const WIDGETS: [string, string, string][] = [["stats", "Listening Clock", "Your hours this week and when in the day you listen"], ["top", "Top Artists", "Your five most played artists lately"], ["repeat", "On Repeat", "Five songs you can't stop playing"]];
+const WIDGETS: [string, string, string][] = [["stats", "Listening Clock", "Your hours this week and when in the day you listen"], ["top", "Top Artists", "Your five most played artists lately"], ["repeat", "On Repeat", "Five songs you can't stop playing"], ["recent", "Recently Played", "The last songs you played"]];
 // The bio links what it can: web addresses open in the browser, and @someone opens their profile.
 const richBio = (text: string) => text.split(/(https?:\/\/[^\s]+|@[a-z0-9_.]{3,30})/gi).map((s, i) =>
   i % 2 === 0 ? s : s.startsWith("@") ? <button key={i} onClick={() => open({ name: "profile", id: s.toLowerCase() })} className="profile-link">{s}</button> : <button key={i} onClick={() => openLink(s)} className="profile-link">{s.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</button>);
@@ -3321,7 +3321,11 @@ async function snapOf(): Promise<Snap | undefined> {
   if (!useSettings.getState().history) return;
   const t = await readTaste(), genre = (await genreFor(t).catch(() => undefined))?.name, n = Math.max(1, t.total), h = t.hours, peak = Math.max(1, ...h), at = (hs: number[]) => hs.reduce((s, i) => s + h[i], 0) / n, enough = t.total >= 20;
   const earned = Object.keys(FLAIR).filter((k) => ({ night: enough && at([22, 23, 0, 1, 2, 3]) >= 1 / 3, early: enough && at([5, 6, 7, 8]) >= 0.2, fan: enough && (t.top[0]?.n ?? 0) / n >= 0.25, explorer: t.artists >= 50, marathon: t.week >= 36e3, digger: t.local >= 5, genre: !!genre })[k]);
-  return { genre, top: t.top.slice(0, 5).map((a) => ({ name: a.name, id: a.id, thumb: a.tracks[0]?.thumb })), repeat: (t.repeat.length ? t.repeat : t.most).slice(0, 5).map(slimTrack), week: Math.round(t.week / 60), songs: t.played.size, artists: t.artists, hours: h.map((x) => Math.round((x / peak) * 100)), earned, ...(earned.includes("fan") && { fan: t.top[0].name }) };
+  // The last five different songs, newest first, with when each was played.
+  const recent: { t: Track; at: number }[] = [];
+  let looked = 0;
+  await plays((p) => (!recent.some((r) => r.t.id === p.t.id) && recent.push({ t: slimTrack(p.t), at: p.at }), recent.length < 5 && ++looked < 200)).catch(() => {});
+  return { genre, recent, top: t.top.slice(0, 5).map((a) => ({ name: a.name, id: a.id, thumb: a.tracks[0]?.thumb })), repeat: (t.repeat.length ? t.repeat : t.most).slice(0, 5).map(slimTrack), week: Math.round(t.week / 60), songs: t.played.size, artists: t.artists, hours: h.map((x) => Math.round((x / peak) * 100)), earned, ...(earned.includes("fan") && { fan: t.top[0].name }) };
 }
 type Badge = [string, string, LucideIcon];
 
@@ -3536,7 +3540,11 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
         <section key={w} className="profile-card">
           <h2>On repeat</h2>
           <ol className="profile-repeat">{snap.repeat.map((t, i) => <li key={t.id}><button onClick={() => play(snap.repeat, i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))}><b>{i + 1}</b><span className="profile-repeat-art"><img src={art(t.thumb, i ? 80 : 160)} alt="" /><Play size={i ? 14 : 18} className="fill-current" /></span><span className="min-w-0 flex-1"><span className="block truncate font-semibold"><SongName t={t} /></span><span className="block truncate text-[13px] text-muted"><Artists list={t.artists} /></span></span></button></li>)}</ol>
-        </section>, 90 + 52 * snap.repeat.length, hide(w, "On Repeat")] : null),
+        </section>, 90 + 52 * snap.repeat.length, hide(w, "On Repeat")] : w === "recent" && snap.recent?.length ? [
+        <section key={w} className="profile-card">
+          <h2>Recently played</h2>
+          <ol className="profile-repeat profile-recent">{snap.recent.map(({ t, at }, i, all) => <li key={t.id}><button onClick={() => play(all.map((r) => r.t), i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))}><span className="profile-repeat-art"><img src={art(t.thumb, 80)} alt="" /><Play size={14} className="fill-current" /></span><span className="min-w-0 flex-1"><span className="block truncate font-semibold"><SongName t={t} /></span><span className="block truncate text-[13px] text-muted"><Artists list={t.artists} /></span></span><time className="text-[12px] text-muted tabular-nums">{ago(at)}</time></button></li>)}</ol>
+        </section>, 70 + 50 * snap.recent.length, hide(w, "Recently Played")] : null),
       /* Yours with no widgets yet: Discord's nudge to show off a bit more. */
       mine && !!onEdit && !profile.widgets?.length && [
         <button key="nudge" onClick={onEdit} className="profile-card profile-song-empty profile-nudge">

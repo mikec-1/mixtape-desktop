@@ -35,7 +35,7 @@ gate.guest = () => canSignIn && !inApp && !useAccount.getState().user;
 export type Profile = { name: string; handle?: string; avatar?: string; bio?: string; welcomed?: boolean; banner?: string; colors?: [string, string]; status?: string; pronouns?: string; song?: Track; since?: number; font?: string; ink?: string; place?: string; tz?: string; frame?: string; widgets?: string[]; flair?: string[]; pinned?: string[]; snap?: Snap };
 // What a profile's widgets and flair show, made from your plays on your Mac and published with the profile, only once you switch one on.
 // hours: plays by hour of day, 0–100. earned: the flair your listening has earned.
-export type Snap = { top: { name: string; id?: string; thumb?: string }[]; repeat: Track[]; week: number; songs: number; artists: number; hours: number[]; earned: string[]; fan?: string; genre?: string };
+export type Snap = { top: { name: string; id?: string; thumb?: string }[]; repeat: Track[]; week: number; songs: number; artists: number; hours: number[]; earned: string[]; fan?: string; genre?: string; recent?: { t: Track; at: number }[] };
 // named: whether this account has picked an @ yet (undefined: still asking). The app and the website ask for
 // one before anything else.
 // checkup: why this sign-in has to show it's you with an emailed code first (checkup() in supabase/migrations).

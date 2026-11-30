@@ -131,6 +131,26 @@ export async function unfollowUser(id: string, name?: string) {
   }
 }
 
+// Block ends follows both ways on the server (and stops new ones); here it just drops them from what's shown.
+export async function blockUser(id: string, name: string) {
+  const me = useAccount.getState().user?.id;
+  if (!me || me === id) return;
+  await table("blocks", { method: "POST", headers: { prefer: "resolution=ignore-duplicates" }, body: JSON.stringify({ blocker_id: me, blocked_id: id }) });
+  useFriends.setState((s) => { const f = { ...s.following }; delete f[id]; return { following: f, items: s.items.filter((x) => x.id !== id), invites: s.invites.filter((i) => i.sender !== id) }; });
+  useInbox.setState((s) => ({ follows: s.follows.filter((f) => f.id !== id) }));
+  notify({ text: `Blocked ${name}` });
+}
+export async function unblockUser(id: string, name: string) {
+  const me = useAccount.getState().user?.id;
+  if (!me) return;
+  await table(`blocks?blocker_id=eq.${me}&blocked_id=eq.${id}`, { method: "DELETE" });
+  notify({ text: `Unblocked ${name}` });
+}
+export async function reportUser(id: string, reason: string) {
+  await table("reports", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({ reported: id, reason }) });
+  notify({ text: "Thanks, we’ll take a look" });
+}
+
 // Own live presence: published whenever track or play/pause changes; cleared in Private Session or when off in Privacy.
 let lastSent = "";
 let sendTimer = 0;

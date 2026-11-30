@@ -11,7 +11,7 @@ import { bars, eqBars, Mark } from "./mark";
 import { Bars, stillOf } from "./bars";
 import qrcode from "qrcode-generator";
 export { Mark };
-import { type LucideIcon, MapPin, Music2, Moon, Clock, Sunrise, Compass, Flame, Sprout, Palette, CalendarDays, Bell, FileSearch, CirclePlay, Split,  CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, ZoomOut, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, Flag, MapPin, Music2, Moon, Clock, Sunrise, Compass, Flame, Sprout, Palette, CalendarDays, Bell, FileSearch, CirclePlay, Split,  CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, ZoomOut, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, playhead, stopped, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -31,7 +31,7 @@ import { addFolder, canHaveFiles, fileTrack, guessTags, identify, localTracks, l
 import { canDownload, download, downloadedSize, listTracks, progress, removeAllDownloads, removeDownload, forgetArt, useOffline } from "./offline";
 import { canSignIn, table, changeEmail, changePassword, claimHandle, cleanHandle, deleteAccount, enterCode, me, exportAll, sendCode, signInWithPassword, fromLink, jamFromLink, legal, playlistLink, profileLink, publicProfile, setProfile, sharedLink, sharedPlaylist, signOut, syncNow, unsynced, useAccount, useOwner, type Profile, type Snap } from "./account";
 import { avatarSrc } from "./avatar";
-import { followUser, unfollowUser, useFriends } from "./friends";
+import { blockUser, followUser, reportUser, unblockUser, unfollowUser, useFriends } from "./friends";
 import { rude, RUDE } from "./rude";
 import { jamAdd, jamJump, jamMove, jamRemove, slimTrack, useJam, type JamTrack } from "./jam";
 import { FindPeopleDialog, JamDialog } from "./social";
@@ -3347,7 +3347,7 @@ export function ProfilePage({ id }: { id: string }) {
     const names = rows.map((r) => friends.find((f) => f.id === r.follower_id)?.name).filter(Boolean);
     return !names.length ? undefined : names.length < 3 ? `Followed by ${names.join(" and ")}` : `Followed by ${names[0]}, ${names[1]} and ${names.length - 2} other${names.length > 3 ? "s" : ""} you follow`;
   }).catch(() => undefined) : undefined), [other, friends.length]);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(false), [blockedNow, setBlocked] = useState<boolean>();
   // Your widgets and flair keep up with your listening: worked out again each visit, published only when they changed.
   const showing = !!(own?.widgets?.length || own?.flair?.length);
   useEffect(() => void (mine && showing && snapOf().then((snap) => JSON.stringify(snap) !== JSON.stringify(useAccount.getState().profile?.snap) && setProfile({ snap }))), [mine, showing]);
@@ -3358,6 +3358,14 @@ export function ProfilePage({ id }: { id: string }) {
   const uid = data.id;
   const isFollowing = uid ? (followingMap[uid] ?? !!data.is_following) : false;
   const followerCount = (data.followers ?? 0) + (uid && followingMap[uid] !== undefined && followingMap[uid] !== !!data.is_following ? (followingMap[uid] ? 1 : -1) : 0);
+  const blocked = blockedNow ?? !!data.blocked, failed = (e: unknown) => notify({ text: e instanceof Error ? e.message : "Something went wrong", warn: true });
+  // Block asks first; Report picks a reason and sends it, nothing more.
+  const reasons = ["Offensive name or picture", "Offensive playlists", "Spam", "Pretending to be someone", "Something else"];
+  const more = (e: { currentTarget: HTMLElement }) => uid && pick([
+    { text: "Report…", icon: Flag, items: reasons.map((r) => ({ text: r, action: () => void reportUser(uid, r).catch(failed) })) },
+    blocked ? { text: `Unblock ${name}`, icon: Ban, action: () => void unblockUser(uid, name).then(() => setBlocked(false), failed) }
+      : { text: `Block ${name}`, icon: Ban, action: () => warn(`Block ${name}?`, "Block", () => void blockUser(uid, name).then(() => setBlocked(true), failed), "You’ll stop following each other, and they won’t find you, see your profile or what you play, or ask you to Jam. They aren’t told.") },
+  ], e.currentTarget);
   const toggleFollowPerson = () => {
     if (!uid) return;
     void (isFollowing ? unfollowUser(uid, name) : followUser(uid, name)).catch((e) => notify({ text: e instanceof Error ? e.message : "Couldn’t update follow", warn: true }));
@@ -3425,8 +3433,10 @@ export function ProfilePage({ id }: { id: string }) {
         </section>
       )} actions={<>
         {mine && <button onClick={() => setEditing(true)}><Pencil size={15} />Edit profile</button>}
-        {!mine && me && uid && <button onClick={toggleFollowPerson} aria-pressed={isFollowing}>{isFollowing ? <UserCheck size={16} /> : <UserPlus size={16} />}{isFollowing ? "Following" : "Follow"}</button>}
+        {!mine && me && uid && (blocked ? <button onClick={() => void unblockUser(uid, name).then(() => setBlocked(false), failed)}><Ban size={15} />Unblock</button>
+          : <button onClick={toggleFollowPerson} aria-pressed={isFollowing}>{isFollowing ? <UserCheck size={16} /> : <UserPlus size={16} />}{isFollowing ? "Following" : "Follow"}</button>)}
         <button onClick={() => copyLink(profileLink(id, profile.handle))}><Link size={15} />Copy link</button>
+        {!mine && me && uid && <button onClick={more} aria-label="More" title="More"><Ellipsis size={16} /></button>}
       </>} />
       <div className="profile-collection">
         {(rest.length > 0 || !pins.length) && <Section title="Public Playlists">

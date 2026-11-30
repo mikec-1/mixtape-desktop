@@ -674,7 +674,7 @@ export function fromLink(text: string): View | undefined {
   if (m?.[5]) return { name: "profile", id: `@${m[5].toLowerCase()}` };
 }
 export type Shared = { playlist: Playlist; owner: Profile; at?: string; savers?: (Profile & { id: string })[] }; // at: its full id; savers: who saved a copy, newest first
-export type PublicProfile = { id?: string; profile: Profile; followers?: number; following?: number; is_following?: boolean; playlists: { id: string; name: string; about?: string; cover?: string; count: number; thumbs: (string | null)[] }[] };
+export type PublicProfile = { id?: string; profile: Profile; followers?: number; following?: number; is_following?: boolean; blocked?: boolean; playlists: { id: string; name: string; about?: string; cover?: string; count: number; thumbs: (string | null)[] }[] };
 // "@handle" to the account's id; an id stays as it is.
 const userId = async (user: string) => (user.startsWith("@") ? (await call<{ user_id: string }[]>(`handles?select=user_id&handle=eq.${encodeURIComponent(user.slice(1))}`, {}))[0]?.user_id : user);
 // A playlist opened from a profile page is "@handle/<playlist>", so the owner is looked up first.

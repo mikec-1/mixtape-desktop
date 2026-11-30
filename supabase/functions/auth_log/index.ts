@@ -15,19 +15,24 @@ Deno.serve(async (req) => {
   if (!pat) return new Response("Set the SB_PAT secret first", { status: 500, headers: cors });
 
   const end = new Date(), start = new Date(+end - 24 * 3600e3);
-  const sql = "select id, timestamp, event_message from auth_logs order by timestamp desc limit 2000";
+  // ClickHouse: every source sits in one logs table now, with its fields in the log_attributes map.
+  const sql = "select id, toUnixTimestamp64Milli(timestamp) as at, event_message, log_attributes from logs where source = 'auth_logs' order by timestamp desc limit 2000";
   const r = await fetch(`https://api.supabase.com/v1/projects/${REF}/analytics/endpoints/logs?${new URLSearchParams({ sql, iso_timestamp_start: start.toISOString(), iso_timestamp_end: end.toISOString() })}`, { headers: { Authorization: `Bearer ${pat}` } });
   if (!r.ok) return new Response(`Supabase said ${r.status}: ${await r.text()}`, { status: 502, headers: cors });
-  const { result = [] } = await r.json() as { result?: { id: string; timestamp: number; event_message: string }[] };
+  const { result = [], error } = await r.json() as { result?: { id: string; at: number | string; event_message: string; log_attributes?: Record<string, string> }[]; error?: unknown };
+  if (error) return new Response(`Supabase said: ${JSON.stringify(error)}`, { status: 502, headers: cors });
 
-  const rows = result.flatMap(({ id, timestamp, event_message }) => {
-    let m: Record<string, any>;
-    try { m = JSON.parse(event_message); } catch { return []; }
-    const path = String(m.path ?? ""), ev = m.auth_event ?? {};
+  const rows = result.flatMap(({ id, at, event_message, log_attributes: a = {} }) => {
+    // The message is usually the auth server's own JSON line; the attributes fill in whatever it lacks.
+    let m: Record<string, any> = {};
+    try { m = JSON.parse(event_message); } catch { /* plain text */ }
+    m = { ...a, ...m, error: m.error ?? m.msg ?? a.msg };
+    const ev = m.auth_event ?? { action: a["auth_event.action"], actor_username: a["auth_event.actor_username"] ?? a["auth_event.traits.user_email"], actor_name: undefined };
+    const path = String(m.path ?? "");
     // A plain token refresh is noise; a password or code sign-in through /token is kept (it has an auth event or fails).
     if (NOISE.test(path) && !(path === "/token" && (ev.action || +m.status >= 400))) return [];
     if (!path && !ev.action) return [];
-    return [{ id, at: Math.round(timestamp / 1000), path, status: +m.status || 0, action: ev.action, email: ev.actor_username, name: ev.actor_name, error: m.error, code: m.error_code, ip: m.remote_addr, from: m.referer, grant: m.grant_type }];
+    return [{ id, at: +at, path, status: +m.status || 0, action: ev.action, email: ev.actor_username, name: ev.actor_name, error: m.error, code: m.error_code, ip: m.remote_addr, from: m.referer, grant: m.grant_type }];
   });
   return Response.json(rows, { headers: cors });
 });

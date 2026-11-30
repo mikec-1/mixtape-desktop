@@ -992,6 +992,10 @@ export function Home() {
     };
     addEventListener("pointermove", go), addEventListener("pointerup", end), addEventListener("pointercancel", end);
   };
+  // Nothing played or made yet: what everyone's playing comes straight under the cards, so a first Home isn't empty.
+  const fresh = !quick.length && !recent.length && !mixes.length;
+  const discover = [<Trending key="t" title="Trending Now" />, <Playlists key="p" />, <PopularArtists key="a" />, <Genres key="g" title="Browse All" />];
+  const bring = () => (go("settings", true), useStore.setState({ pane: "linked" }));
   const face = (k: string) => { const [name, Icon, , sub] = all[k]; return <><Icon size={28} data-move={k} /><span className="grid min-w-0 gap-1"><span className="truncate pb-0.5 text-[28px] leading-none font-extrabold tracking-[-0.02em]">{name}</span><span className="truncate text-[13px] font-semibold opacity-70">{sub}</span></span></>; };
   return (
     <div className={`animate-enter relative ${ns ? "ns-home" : ""}`}>
@@ -1056,16 +1060,19 @@ export function Home() {
             </ul>
           )}
         </div>
-        {!quick.length && !recent.length && !mixes.length && (ns ? ( // Modern: nothing made yet, so the doors' quiet card rather than a coloured band
+        {fresh && discover}
+        {fresh && (ns ? ( // Modern: nothing made yet, so the doors' quiet card rather than a coloured band
           <div className="relative min-h-[180px] max-w-[1500px] overflow-hidden rounded-2xl bg-(--ns-raise) p-[22px] shadow-[inset_0_0_0_1px_var(--ns-ring)]">
             <Mark size={120} className="absolute top-1/2 right-10 -translate-y-1/2 fill-(--ns-a) opacity-30" />
             <b className="block font-display text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em]">Made for <em className="text-(--ns-a)">you</em></b>
             <p className="mt-2 max-w-[min(34ch,60cqw)] text-[14px] text-(--ns-dim)">Bring your library over or play a few songs, and this fills with mixes made for you.</p>
+            <button onClick={bring} className="press relative mt-4 inline-flex h-9 items-center gap-2 rounded-full bg-(--ns-a) px-4 text-[13px] font-semibold text-paper"><Import size={15} aria-hidden />Bring Your Library</button>
           </div>
         ) : (
           <Band colour="lime" className="min-h-[180px] rounded-2xl p-[22px]">
             <b className="block max-w-[8ch] text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">Made for you</b>
             <p className="mt-2 max-w-[min(30ch,50cqw)] text-[14px] font-semibold">Bring your library over or play a few songs, and this fills with mixes made for you.</p>
+            <button onClick={bring} className="press mt-4 inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper"><Import size={15} aria-hidden />Bring Your Library</button>
           </Band>
         ))}
         {mixes.length > 0 && <Shelf title="Made for you" count={mixes.length} big lead>{(grid) => <div className={grid}>{mixes.map((m, i) => <MixCard key={m.id} m={m} t={made!.taste} no={i} />)}</div>}</Shelf>}
@@ -1081,9 +1088,7 @@ export function Home() {
           </div>
         )}
         {t?.top.slice(0, 2).map((a) => <Fans key={a.name} name={a.name} id={a.id} />)}
-        <Trending title="Trending Now" />
-        <Playlists />
-        <PopularArtists />
+        {!fresh && discover.slice(0, 3)}
         {added.length > 0 && (
           <section className="grid gap-3">
             <ShelfTitle title="Recently Added" run={() => open({ name: "added" })} />
@@ -1092,7 +1097,7 @@ export function Home() {
         )}
         <OnThisDay />
         <Stats />
-        <Genres title="Browse All" />
+        {!fresh && discover[3]}
       </div>
       {drag && createPortal(<div style={{ left: drag.land?.left ?? drag.x - drag.dx, top: drag.land?.top ?? drag.y - drag.dy, width: drag.w, height: drag.h, background: `var(--color-${colourOf(drag.k)})` }} className={`door-ghost pointer-events-none fixed z-50 grid content-between rounded-2xl p-5 text-on-colour ${drag.land ? "landing" : ""}`}>{face(drag.k)}</div>, document.body)}
       </Foldable.Provider>

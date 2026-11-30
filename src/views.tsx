@@ -3447,6 +3447,7 @@ export function ProfilePage({ id }: { id: string }) {
           : <button onClick={toggleFollowPerson} aria-pressed={isFollowing}>{isFollowing ? <UserCheck size={16} /> : <UserPlus size={16} />}{isFollowing ? "Following" : "Follow"}</button>)}
         <button onClick={() => copyLink(profileLink(id, profile.handle))}><Link size={15} />Copy link</button>
         {!mine && me && uid && <button onClick={more} aria-label="More" title="More"><Ellipsis size={16} /></button>}
+        {mine && <span className="profile-tip"><GripVertical size={14} aria-hidden /><b>Tip</b> Drag a card to rearrange</span>}
       </>} />
       <div className="profile-collection">
         {(rest.length > 0 || !pins.length) && <Section title="Public Playlists">

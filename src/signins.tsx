@@ -62,7 +62,7 @@ function visits(all: Row[]) {
   }
   return out.reverse().map((v) => {
     const sent = v.rows.filter((r) => EMAILS.has(r.path) && !bad(r)).length, fails = v.rows.filter(bad);
-    const reasons = [...new Set(fails.map((r) => step(r).why!))].map((w) => `${fails.filter((r) => step(r).why === w).length}× ${w}`);
+    const reasons = [...new Set(fails.map((r) => step(r).why!))].map((w) => `${fails.filter((r) => step(r).why === w).length}x ${w}`);
     const inside = v.rows.some((r) => !back(r) && (r.action === "login" || (/^\/(verify|token|callback)$/.test(r.path) && !bad(r))));
     return { ...v, sent, fails: fails.length, reasons, verdict: inside ? (fails.length ? "Got in, after trouble" : "Got in") : fails.length ? "Didn't get in" : v.rows.every(back) ? "Already signed in" : "In progress" };
   });

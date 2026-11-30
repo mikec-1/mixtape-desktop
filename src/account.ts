@@ -31,7 +31,7 @@ gate.guest = () => canSignIn && !inApp && !useAccount.getState().user;
 
 // welcomed: this account has been through the welcome (Bring your music, Pick a few artists), on any computer.
 // The rest dress up your profile page: a banner picture, two theme colours, a status bubble, pronouns, a profile song, and when you joined.
-export type Profile = { name: string; handle?: string; avatar?: string; bio?: string; welcomed?: boolean; banner?: string; colors?: [string, string]; status?: string; pronouns?: string; song?: Track; since?: number; font?: string; frame?: string; widgets?: string[]; flair?: string[]; pinned?: string[]; snap?: Snap };
+export type Profile = { name: string; handle?: string; avatar?: string; bio?: string; welcomed?: boolean; banner?: string; colors?: [string, string]; status?: string; pronouns?: string; song?: Track; since?: number; font?: string; ink?: string; frame?: string; widgets?: string[]; flair?: string[]; pinned?: string[]; snap?: Snap };
 // What a profile's widgets and flair show, made from your plays on your Mac and published with the profile, only once you switch one on.
 // hours: plays by hour of day, 0–100. earned: the flair your listening has earned.
 export type Snap = { top: { name: string; id?: string; thumb?: string }[]; repeat: Track[]; week: number; songs: number; artists: number; hours: number[]; earned: string[]; fan?: string };

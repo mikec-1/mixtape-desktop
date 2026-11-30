@@ -11,7 +11,7 @@ import { bars, eqBars, Mark } from "./mark";
 import { Bars, stillOf } from "./bars";
 import qrcode from "qrcode-generator";
 export { Mark };
-import { type LucideIcon, Moon, Clock, Sunrise, Compass, Flame, Sprout, Palette, CalendarDays, Bell, FileSearch, CirclePlay, Split,  CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, Moon, Clock, Sunrise, Compass, Flame, Sprout, Palette, CalendarDays, Bell, FileSearch, CirclePlay, Split,  CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, ZoomOut, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, playhead, stopped, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -3166,6 +3166,36 @@ async function coverFrom(file: Blob, size = 640, wide = 1) {
   return canvas.toDataURL("image/jpeg", 0.86);
 }
 
+// Crop a picked image before it's used: drag to move it, scroll or the slider to zoom. Pictures show the circle they'll be
+// cut to; banners their 3:1. Saves as coverFrom does: a JPEG at most size px wide.
+type Crop = { image: Blob; wide: number; size: number; use: (url: string) => unknown };
+function Cropper({ image, wide, size, use, onClose }: Crop & { onClose: () => void }) {
+  const W = wide > 1 ? 480 : 300, H = W / wide;
+  const [img, setImg] = useState<HTMLImageElement>(), [zoom, setZoom] = useState(1), [at, setAt] = useState({ x: 0, y: 0 });
+  useEffect(() => { const url = URL.createObjectURL(image), i = new Image(); i.onload = () => (setImg(i), setAt({ x: (W - i.width * Math.max(W / i.width, H / i.height)) / 2, y: (H - i.height * Math.max(W / i.width, H / i.height)) / 2 })); i.onerror = () => (report(new Error("Couldn’t open that image")), onClose()); i.src = url; return () => URL.revokeObjectURL(url); }, [image]);
+  if (!img) return null;
+  const fit = Math.max(W / img.width, H / img.height), scale = fit * zoom;
+  // Keeps the image covering the frame, whatever the move or zoom.
+  const clamp = (x: number, y: number, s = scale) => ({ x: Math.min(0, Math.max(W - img.width * s, x)), y: Math.min(0, Math.max(H - img.height * s, y)) });
+  // Zooms round the frame's centre, so what you're looking at stays put.
+  const zoomTo = (z: number) => { z = Math.min(4, Math.max(1, z)); const s = fit * z; setZoom(z); setAt(clamp(W / 2 - (W / 2 - at.x) * s / scale, H / 2 - (H / 2 - at.y) * s / scale, s)); };
+  const drag = (e: React.PointerEvent) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); const { x, y } = at, sx = e.clientX, sy = e.clientY, move = (m: PointerEvent) => setAt(clamp(x + m.clientX - sx, y + m.clientY - sy)); const el = e.currentTarget as HTMLElement; el.addEventListener("pointermove", move); el.addEventListener("pointerup", () => el.removeEventListener("pointermove", move), { once: true }); };
+  const save = () => { const c = document.createElement("canvas"), sw = W / scale; c.width = Math.round(Math.min(size, sw)); c.height = Math.round(c.width / wide); c.getContext("2d")!.drawImage(img, -at.x / scale, -at.y / scale, sw, H / scale, 0, 0, c.width, c.height); use(c.toDataURL("image/jpeg", 0.86)); onClose(); };
+  return <Modal label={wide > 1 ? "Crop Banner" : "Crop Picture"} onClose={onClose} className="w-[min(540px,100%)]">
+    <div className="flex flex-col items-center gap-4 p-5">
+      <h2 className="self-start text-[18px] font-display font-extrabold tracking-[-0.02em]">{wide > 1 ? "Crop Banner" : "Crop Picture"}</h2>
+      <div onPointerDown={drag} onWheel={(e) => zoomTo(zoom - e.deltaY / 300)} className="crop-frame" data-round={wide > 1 ? undefined : ""} style={{ width: W, height: H }}>
+        <img src={img.src} alt="" draggable={false} style={{ width: img.width * scale, height: img.height * scale, translate: `${at.x}px ${at.y}px` }} />
+      </div>
+      <label className="flex w-full max-w-[300px] items-center gap-3 text-muted"><ZoomOut size={16} /><input type="range" min={1} max={4} step={0.01} value={zoom} onChange={(e) => zoomTo(+e.target.value)} aria-label="Zoom" autoFocus className="flex-1 accent-(--color-accent)" /><ZoomIn size={16} /></label>
+      <div className="flex gap-2 self-end">
+        <button type="button" onClick={onClose} className="press rounded-full px-5 py-2 text-[13px] font-semibold text-muted hover:text-ink">Cancel</button>
+        <button type="button" onClick={save} className="press rounded-full bg-accent px-5 py-2 text-[13px] font-semibold text-paper">Save</button>
+      </div>
+    </div>
+  </Modal>;
+}
+
 const copyLink = (link: string, detail = link) => navigator.clipboard.writeText(link).then(() => notify({ text: "Link Copied", detail }), report);
 
 // Someone's public playlist, from its link: play it, or save a copy to your library.
@@ -3263,8 +3293,10 @@ const ONE_POINT_OH = Date.UTC(2026, 11, 22);
 const THEMES: [string, string][] = [["#ff5a1f", "#ffb020"], ["#ff3d7f", "#7a5cff"], ["#2fb5ff", "#20e3b2"], ["#7a5cff", "#1b1b3a"], ["#20c46b", "#d6f25c"], ["#ffd166", "#ef476f"], ["#111114", "#4a4a52"], ["#f2efe9", "#c9b8a6"]];
 // Name styles (Discord's Display Name Style), from the app's own display font stretched and squeezed, plus a serif and a mono.
 const FONTS: [string, string][] = [["", "Bold"], ["wide", "Wide"], ["tall", "Tall"], ["serif", "Serif"], ["mono", "Mono"], ["fade", "Gradient"]];
-// Frames around your picture (Discord's avatar decoration): a ring in your theme turning, a soft glow, or a record's grooves.
-const FRAMES: [string, string][] = [["", "None"], ["halo", "Halo"], ["glow", "Glow"], ["vinyl", "Vinyl"]];
+// Name colours: your theme's first, then a few bright ones. The theme one follows your theme as it changes.
+const INKS = ["var(--profile-tone)", "#ff5a1f", "#ff3d7f", "#7a5cff", "#2fb5ff", "#20c46b", "#ffd166"];
+// Frames around your picture (Discord's avatar decoration): a ring in your theme turning, a soft glow, or a ring of ticks beating like a speaker.
+const FRAMES: [string, string][] = [["", "None"], ["halo", "Halo"], ["glow", "Glow"], ["wave", "Pulse"]];
 // Flair your listening earns, worked out from your plays (snapOf) and shown beside your badges once you pick it.
 const FLAIR: Record<string, [string, string, LucideIcon]> = {
   night: ["Night Owl", "A third of your plays are after 10 pm", Moon],
@@ -3405,8 +3437,9 @@ export function ProfilePage({ id }: { id: string }) {
 // live preview both draw it; mine adds the edit buttons, which the preview leaves out.
 function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinned }: { profile: Profile; stats: [string, number][]; badges: Badge[]; mine?: boolean; onEdit?: () => void; actions?: ReactNode; now?: ReactNode; pinned?: ReactNode }) {
   const song = profile.song, { data: songHue } = useAsync(() => { const src = song && art(song.thumb, 120); return src ? hueOf(src) : Promise.resolve(undefined); }, [song?.thumb]);
-  const picture = useRef<HTMLInputElement>(null), choosePicture = () => pickImage(picture.current, (b) => coverFrom(b, 256).then((avatar) => setProfile({ avatar })));
-  const banner = useRef<HTMLInputElement>(null), chooseBanner = () => pickImage(banner.current, (b) => coverFrom(b, 960, 3).then((banner) => setProfile({ banner })));
+  const [crop, setCrop] = useState<Crop>(), cropPicture = (image: Blob) => setCrop({ image, wide: 1, size: 256, use: (avatar) => setProfile({ avatar }) }), cropBanner = (image: Blob) => setCrop({ image, wide: 3, size: 960, use: (banner) => setProfile({ banner }) });
+  const picture = useRef<HTMLInputElement>(null), choosePicture = () => pickImage(picture.current, cropPicture);
+  const banner = useRef<HTMLInputElement>(null), chooseBanner = () => pickImage(banner.current, cropBanner);
   const snap = profile.snap, [statusing, setStatusing] = useState(false);
   const hide = (w: string, name: string): ProfileCard[2] => mine && [`Hide ${name}`, () => setProfile({ widgets: profile.widgets?.filter((x) => x !== w) })];
   const flair = (profile.flair ?? []).filter((f) => FLAIR[f] && snap?.earned.includes(f));
@@ -3415,7 +3448,8 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
     <div className="profile-banner group/banner" style={profile.banner ? { backgroundImage: `url(${profile.banner})` } : undefined}>
       {mine && <>
         <button onClick={() => (profile.banner ? popup([{ text: "Choose Banner…", icon: ImagePlus, action: chooseBanner }, { text: "Remove Banner", icon: ImageOff, action: () => setProfile({ banner: undefined }) }]) : chooseBanner())} className="profile-banner-edit"><ImagePlus size={15} />{profile.banner ? "Change Banner" : "Add Banner"}</button>
-        <input ref={banner} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0], 960, 3).then((banner) => setProfile({ banner }), report), (e.target.value = ""))} />
+        <input ref={banner} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && cropBanner(e.target.files[0]), (e.target.value = ""))} />
+        {crop && <Cropper {...crop} onClose={() => setCrop(undefined)} />}
       </>}
     </div>
     <header className="profile-mast">
@@ -3426,7 +3460,7 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
             <Avatar profile={profile} className="profile-portrait" />
             <span className="absolute inset-0 grid place-items-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover/avatar:opacity-100"><ImagePlus size={26} /></span>
           </button>
-          <input ref={picture} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0], 256).then((avatar) => setProfile({ avatar }), report), (e.target.value = ""))} />
+          <input ref={picture} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && cropPicture(e.target.files[0]), (e.target.value = ""))} />
         </> : <Avatar profile={profile} className="profile-portrait" />}
         {/* The status bubble, as Discord's: what's on your mind, or for you an invitation to set one. */}
         {(profile.status || (mine && onEdit)) && (mine
@@ -3436,13 +3470,14 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
       </div>
       <div className="profile-identity">
         <div className="profile-namerow">
-          <h1 data-font={profile.font || undefined}>{profile.name || "Mixtape Listener"}</h1>
+          <h1 data-font={profile.font || undefined} style={profile.ink ? { color: profile.ink, "--name-ink": profile.ink } as CSSProperties : undefined}>{profile.name || "Mixtape Listener"}</h1>
           {/* The profile song, MySpace-style, right by your name: the whole chip plays it (only when asked). */}
           {song && <ProfileTune song={song} hue={songHue} />}
         </div>
         <div className="profile-line">
-          {profile.handle && <span>@{profile.handle}</span>}
-          {profile.pronouns && <span>{profile.pronouns}</span>}
+          {profile.handle && <span className="profile-handle"><i>@</i>{profile.handle}</span>}
+          {profile.pronouns && <span className="profile-pronouns">{profile.pronouns}</span>}
+          {profile.since && <span className="profile-since">Joined {new Date(profile.since).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</span>}
           {badges.length + flair.length > 0 && <ul className="profile-badges">
             {badges.map(([label, why, Icon]) => <li key={label} title={`${label}: ${why}`}><Icon size={13} strokeWidth={2.25} /><span>{label}</span></li>)}
             {flair.map((f) => { const [label, why, Icon] = FLAIR[f]; return <li key={f} className="profile-flair" title={f === "fan" && snap?.fan ? `Superfan of ${snap.fan}` : why}><Icon size={13} strokeWidth={2.25} /><span>{f === "fan" && snap?.fan ? `${snap.fan} Superfan` : label}</span></li>; })}
@@ -3521,7 +3556,8 @@ function ArtistPic({ a }: { a: Snap["top"][number] }) {
 function ProfileTune({ song, hue }: { song: Track; hue?: string }) {
   const on = useStore((s) => s.queue[s.index]?.id === song.id), { paused } = useAudio(), spin = on && !paused;
   return <button onClick={() => (on ? toggle() : play([song], 0))} onContextMenu={(e) => (e.preventDefault(), trackMenu(song))} aria-label={spin ? `Pause ${song.title}` : `Play ${song.title}`} title="Profile song" data-on={spin || undefined} className="profile-tune" style={hue ? { "--song-tone": hue } as CSSProperties : undefined}>
-    <span className="profile-tune-art"><img src={art(song.thumb, 160)} alt="" /><span>{spin ? <Eq paused={false} /> : <Play size={16} className="fill-current" />}</span></span>
+    {/* A record with the cover as its label, always turning; the label shows Play, or the EQ while it plays. */}
+    <span className="profile-disc"><i><img src={art(song.thumb, 160)} alt="" /></i><span>{spin ? <Eq paused={false} /> : <Play size={14} className="fill-current" />}</span></span>
     <span className="min-w-0"><b className="block truncate"><SongName t={song} /></b><span className="block truncate"><Artists list={song.artists} /></span></span>
   </button>;
 }
@@ -3575,17 +3611,16 @@ function StatusSheet({ profile, onClose }: { profile: Profile; onClose: () => vo
 // Edit Profile, as Discord's: every choice down the left, and on the right your page as everyone will see it,
 // changing as you go. Nothing is saved until Save.
 function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { profile: Profile; lists: { id: string; name: string }[]; hue?: string; stats: [string, number][]; badges: Badge[]; ns: boolean; onClose: () => void }) {
-  const [edit, setEdit] = useState({ name: profile.name, handle: profile.handle ?? "", pronouns: profile.pronouns ?? "", status: profile.status ?? "", bio: profile.bio ?? "", avatar: profile.avatar, banner: profile.banner, colors: profile.colors, song: profile.song, font: profile.font ?? "", frame: profile.frame ?? "", widgets: profile.widgets ?? [], flair: profile.flair ?? [], pinned: (profile.pinned ?? []).filter((k) => lists.some((l) => l.id === k)) });
+  const [edit, setEdit] = useState({ name: profile.name, handle: profile.handle ?? "", pronouns: profile.pronouns ?? "", status: profile.status ?? "", bio: profile.bio ?? "", avatar: profile.avatar, banner: profile.banner, colors: profile.colors, song: profile.song, font: profile.font ?? "", ink: profile.ink, frame: profile.frame ?? "", widgets: profile.widgets ?? [], flair: profile.flair ?? [], pinned: (profile.pinned ?? []).filter((k) => lists.some((l) => l.id === k)) });
   const set = (p: Partial<typeof edit>) => setEdit((e) => ({ ...e, ...p }));
   const { data: snap } = useAsync(() => snapOf(), []);
   const picture = useRef<HTMLInputElement>(null), banner = useRef<HTMLInputElement>(null);
   const handleChanged = edit.handle !== (profile.handle ?? ""), free = useFree(handleChanged ? edit.handle : "");
   const bad = handleChanged && (edit.handle.length < 3 || free === false);
   const [busy, setBusy] = useState(false);
-  const picked = (b: Blob) => void coverFrom(b, 256).then((avatar) => set({ avatar }), report);
-  const pickedBanner = (b: Blob) => void coverFrom(b, 960, 3).then((banner) => set({ banner }), report);
+  const [crop, setCrop] = useState<Crop>(), picked = (image: Blob) => setCrop({ image, wide: 1, size: 256, use: (avatar) => set({ avatar }) }), pickedBanner = (image: Blob) => setCrop({ image, wide: 3, size: 960, use: (banner) => set({ banner }) });
   const showing = !!(edit.widgets.length || edit.flair.length);
-  const next: Profile = { ...profile, name: edit.name.trim() || profile.name, handle: edit.handle || profile.handle, pronouns: edit.pronouns.trim() || undefined, status: edit.status.trim() || undefined, bio: edit.bio.trim() || undefined, avatar: edit.avatar, banner: edit.banner, colors: edit.colors, song: edit.song, font: edit.font || undefined, frame: edit.frame || undefined, widgets: edit.widgets.length ? edit.widgets : undefined, flair: edit.flair.length ? edit.flair : undefined, pinned: edit.pinned.length ? edit.pinned : undefined, snap: showing ? (snap ?? profile.snap) : undefined };
+  const next: Profile = { ...profile, name: edit.name.trim() || profile.name, handle: edit.handle || profile.handle, pronouns: edit.pronouns.trim() || undefined, status: edit.status.trim() || undefined, bio: edit.bio.trim() || undefined, avatar: edit.avatar, banner: edit.banner, colors: edit.colors, song: edit.song, font: edit.font || undefined, ink: edit.ink, frame: edit.frame || undefined, widgets: edit.widgets.length ? edit.widgets : undefined, flair: edit.flair.length ? edit.flair : undefined, pinned: edit.pinned.length ? edit.pinned : undefined, snap: showing ? (snap ?? profile.snap) : undefined };
   const save = () => {
     if (bad || busy) return;
     const { handle: _, ...rest } = next;
@@ -3620,6 +3655,7 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
               </div>
               <input ref={picture} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && picked(e.target.files[0]), (e.target.value = ""))} />
               <input ref={banner} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && pickedBanner(e.target.files[0]), (e.target.value = ""))} />
+              {crop && <Cropper {...crop} onClose={() => setCrop(undefined)} />}
             </section>
             <section className="pe-sec">
               <h3><Palette size={14} />Theme</h3>
@@ -3634,7 +3670,15 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
             </section>
             <section className="pe-sec">
               <h3><CaseSensitive size={15} />Name Style</h3>
-              <div className="grid grid-cols-3 gap-2">{FONTS.map(([k, label]) => <button key={label} onClick={() => set({ font: k })} aria-pressed={edit.font === k} className="pe-choice"><span className="pe-name" data-font={k || undefined}>{(edit.name || profile.name || "Aa").split(" ")[0]}</span><small>{label}</small></button>)}</div>
+              <div className="grid grid-cols-3 gap-2">{FONTS.map(([k, label]) => <button key={label} onClick={() => set({ font: k })} aria-pressed={edit.font === k} className="pe-choice"><span className="pe-name" data-font={k || undefined} style={edit.ink ? { color: edit.ink, "--name-ink": edit.ink } as CSSProperties : undefined}>{(edit.name || profile.name || "Aa").split(" ")[0]}</span><small>{label}</small></button>)}</div>
+              {/* The name's colour: plain ink, your theme's, a few bright ones, or your own. */}
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <button onClick={() => set({ ink: undefined })} aria-pressed={!edit.ink} aria-label="Default colour" className="profile-swatch grid place-items-center text-[10px] font-semibold text-paper" style={{ background: "var(--color-ink)" }}>Aa</button>
+                {INKS.map((c) => <button key={c} onClick={() => set({ ink: c })} aria-pressed={edit.ink === c} aria-label={c === INKS[0] ? "Theme colour" : `Name colour ${c}`} className="profile-swatch" style={{ background: c }} />)}
+                <label className="profile-swatch relative overflow-hidden" title="Your own colour" style={{ background: edit.ink && !INKS.includes(edit.ink) ? edit.ink : "conic-gradient(red, yellow, lime, aqua, blue, magenta, red)" }}>
+                  <input type="color" value={edit.ink?.startsWith("#") ? edit.ink : "#ff5a1f"} onChange={(e) => set({ ink: e.target.value })} aria-label="Your own name colour" className="absolute inset-0 cursor-pointer opacity-0" />
+                </label>
+              </div>
             </section>
             <section className="pe-sec">
               <h3><Sparkle size={14} />Picture Frame</h3>
@@ -6675,7 +6719,8 @@ function AccountPane() {
   const playlists = useLibrary((s) => s.playlists), liked = useLibrary((s) => s.liked);
   const mine = useMemo(() => [...new Set([...playlists.flatMap((p) => p.tracks), ...liked].map((t) => t.thumb).filter(Boolean))].slice(0, 60).map((u) => art(u, 200)!), [playlists, liked]);
   const picture = useRef<HTMLInputElement>(null);
-  const choosePicture = () => pickImage(picture.current, (b) => coverFrom(b, 256).then((avatar) => setProfile({ avatar })));
+  const [crop, setCrop] = useState<Crop>(), cropPicture = (image: Blob) => setCrop({ image, wide: 1, size: 256, use: (avatar) => setProfile({ avatar }) });
+  const choosePicture = () => pickImage(picture.current, cropPicture);
   const [naming, setNaming] = useState<string>(); // the name while you change it: Enter or clicking away saves it, Esc puts it back
   const keepName = useRef(false); // Esc: the blur that follows doesn't save
   const saveName = () => (!keepName.current && naming?.trim() && naming.trim() !== profile?.name && setProfile({ name: naming.trim() }), (keepName.current = false), setNaming(undefined));
@@ -6714,7 +6759,8 @@ function AccountPane() {
               <Avatar profile={profile} className="size-[84px] text-4xl" />
               <span className="absolute inset-0 grid place-items-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover/avatar:opacity-100"><ImagePlus size={22} /></span>
             </button>
-            <input ref={picture} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0], 256).then((avatar) => setProfile({ avatar }), report), (e.target.value = ""))} />
+            <input ref={picture} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && cropPicture(e.target.files[0]), (e.target.value = ""))} />
+            {crop && <Cropper {...crop} onClose={() => setCrop(undefined)} />}
             <div className="min-w-0 flex-1">
               {/* Your name, with a pencil beside it that says it can change. Clicking either makes it a field. */}
               {naming === undefined ? (

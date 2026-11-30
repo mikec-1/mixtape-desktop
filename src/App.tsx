@@ -172,14 +172,13 @@ export default function App() {
   // Nonchalant's squarer window: a 16pt corner, not 26pt, with 8px cards inside (lib.rs square, index.css --frame).
   useEffect(() => void (onMac && invoke("square", { on: look === "nonchalant" }).catch(() => {})), [look]);
   // Linux keeps its own title bar outside Nonchalant, which draws its own buttons (Lights).
-  useEffect(() => void (onLinux && getCurrentWindow().setDecorations(look !== "nonchalant").catch(() => {})), [look]);
 
   return (
     // The sidebar, one big page card and the queue side by side, the player under all three. The gaps drag the window.
     // The toast sits at the bottom of the page card. The welcome goes over all of it.
     <>
     <div id="gaps" />
-    <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] ${onWindows && look !== "nonchalant" ? "pt-8" : ""}`}>
+    <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] ${onWindows ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))]">
         {look === "nonchalant" ? <NSidebar root={root} /> : <Sidebar root={root} />}
         {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
@@ -245,8 +244,8 @@ export default function App() {
     <ZoomLevel />
     <WebMenu />
     {(locked || leaving) && <Hello leaving={leaving} onSkip={mustSignIn || handingOff() ? undefined : () => useAccount.setState({ out: false })} />}
-    {onWindows && look !== "nonchalant" && <WindowButtons />}
-    {look === "nonchalant" && "__TAURI_INTERNALS__" in window && !onMac && <Lights />}
+    {/* Windows' own buttons in every look; Linux keeps its window manager's title bar. A custom set comes later. */}
+    {onWindows && <WindowButtons />}
     </>
   );
 }
@@ -376,25 +375,6 @@ function WindowButtons() {
   );
 }
 
-// Nonchalant's window buttons on Windows and Linux (a Mac keeps Apple's own, lib.rs): three quiet dots in the sidebar's top corner that show what they do
-// when you reach for them, close taking the accent. Outside the frame, so they work over the welcome too.
-const onLinux = "__TAURI_INTERNALS__" in window && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
-function Lights() {
-  const [win] = useState(getCurrentWindow);
-  const [on, setOn] = useState(() => document.hasFocus());
-  useEffect(() => {
-    const off = win.onFocusChanged(({ payload }) => setOn(payload));
-    return () => void off.then((f) => f());
-  }, [win]);
-  const dot = (label: string, click: () => void, d: string) => <button aria-label={label} onClick={click}><svg viewBox="0 0 8 8"><path d={d} /></svg></button>;
-  return (
-    <div className={`ns-lights ${on ? "" : "off"}`}>
-      {dot("Close", () => void win.close(), "M2 2l4 4M6 2 2 6")}
-      {dot("Minimise", () => void win.minimize(), "M1.5 4h5")}
-      {dot("Maximise", () => void win.toggleMaximize(), "M4 1.5v5M1.5 4h5")}
-    </div>
-  );
-}
 
 // Wide enough that the traffic lights (lib.rs) sit as far from the card's right edge as from its top and left; the rows' 9px inset centres the icons in it, open or folded, so nothing moves as it folds.
 const RAIL = 82;

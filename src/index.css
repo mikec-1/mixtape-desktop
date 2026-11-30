@@ -1148,15 +1148,6 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-side button { border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 /* The window's buttons (App.tsx Lights): grey dots at rest, fainter when the window isn't in front; reached for, each takes its colour (red, amber,
    green) and shows its sign in dark, bold strokes. Centred over the rail's icons (their middle is 46px in). Sized in screen pixels, like real window chrome. */
-.ns-lights { position: fixed; z-index: 60; top: calc(26px / var(--z)); left: calc(20px / var(--z)); display: flex; gap: calc(8px / var(--z)); }
-.ns-lights button { display: grid; place-items: center; width: calc(12px / var(--z)); height: calc(12px / var(--z)); padding: 0; border: 0; border-radius: 50%; background: color-mix(in oklab, var(--color-ink) 20%, transparent); color: transparent; cursor: pointer; transition: background 0.15s, color 0.15s; }
-.ns-lights.off button { background: color-mix(in oklab, var(--color-ink) 10%, transparent); }
-.ns-lights:hover button { color: rgb(0 0 0 / 0.62); }
-.ns-lights:hover button:nth-child(1) { background: #ff5f57; }
-.ns-lights:hover button:nth-child(2) { background: #febc2e; }
-.ns-lights:hover button:nth-child(3) { background: #28c840; }
-.ns-lights button:active { transform: scale(0.9); }
-.ns-lights svg { width: 70%; height: 70%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .ns-logo { display: flex; align-items: center; gap: 9px; padding: 6px 8px 18px 15px; font-size: 17px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
 .ns-logo > span { pointer-events: none; }
 /* The mark is the fold button: hovered or focused, it blurs into the panel icon; pressed, it gives a little */
@@ -1670,7 +1661,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 /* Profiles, Discord-style: your banner (a picture, or your theme's two colours) runs edge to edge and fades into a page washed in them. */
 .profile-page { --profile-gutter: clamp(16px, 4cqw, 48px); background: radial-gradient(ellipse 90% 520px at 15% 0%, color-mix(in oklab, var(--profile-tone) 14%, transparent), transparent), radial-gradient(ellipse 70% 420px at 95% 10%, color-mix(in oklab, var(--profile-tone2) 12%, transparent), transparent); }
 .profile-banner { position: relative; height: clamp(150px, 24cqw, 270px); background: linear-gradient(118deg, var(--profile-tone), var(--profile-tone2)) center/cover; mask-image: linear-gradient(#000 55%, transparent); }
-.profile-banner-edit { position: absolute; top: 56px; right: var(--profile-gutter); display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; background: rgb(0 0 0 / .38); backdrop-filter: blur(12px); opacity: 0; transition: opacity .15s, background .15s; }
+.profile-banner-edit { position: absolute; top: 56px; left: var(--profile-gutter); display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; background: rgb(0 0 0 / .38); backdrop-filter: blur(12px); opacity: 0; transition: opacity .15s, background .15s; }
 .profile-banner:hover .profile-banner-edit, .profile-banner-edit:focus-visible { opacity: 1; }
 .profile-banner-edit:hover { background: rgb(0 0 0 / .55); }
 .profile-mast, .profile-cards, .profile-collection { max-width: 1100px; margin-inline: auto; }
@@ -1690,7 +1681,12 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 @keyframes status-in { from { opacity: 0; transform: scale(.6) translateY(6px); } }
 .profile-identity h1 { font: 800 clamp(28px, 5.7cqw, 68px)/1 var(--font-display); font-stretch: inherit; letter-spacing: -.045em; overflow-wrap: anywhere; }
 .profile-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 14px; color: var(--color-muted); }
-.profile-line > span + span::before { content: "·"; margin-right: 10px; }
+.profile-line > span + span::before { content: "·"; margin-right: 10px; color: var(--color-muted); }
+/* The @ in your theme, your handle in ink; pronouns as an outlined tag, so the line reads as yours, not as small print. */
+.profile-handle { font-weight: 650; color: var(--color-ink); }
+.profile-handle i { font-style: normal; margin-right: 1px; color: oklch(from var(--profile-tone) clamp(.55, l, .75) max(c, .12) h); }
+.profile-line > .profile-pronouns { padding: 1px 8px; border-radius: 999px; font-size: 12.5px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 18%, transparent); }
+.profile-line > .profile-pronouns::before, .profile-line > .profile-pronouns + span::before { content: none; }
 .profile-badges { display: flex; gap: 5px; }
 .profile-badges { flex-wrap: wrap; }
 /* Ink text on a tone-tinted chip, so it reads on any theme; only the icon takes the colour. Flair glints with both tones. */
@@ -1721,14 +1717,20 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 .profile-about { grid-row: span 2; }
 .profile-namerow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
 /* The profile song: a rounded box as tall as your name, tinted by its cover. */
-.profile-tune { --song-tone: var(--profile-tone); display: flex; align-items: center; gap: 12px; max-width: min(300px, 100%); height: clamp(48px, 5.7cqw, 68px); padding: 6px 18px 6px 6px; border-radius: 16px; text-align: left; font-size: 14px; line-height: 1.3; background: color-mix(in oklab, var(--song-tone) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--song-tone) 22%, transparent); transition: background-color .2s; }
-.profile-tune:hover, .profile-tune[data-on] { background: color-mix(in oklab, var(--song-tone) 28%, transparent); }
+.profile-tune { --song-tone: var(--profile-tone); display: flex; align-items: center; gap: 12px; max-width: min(300px, 100%); height: clamp(48px, 5.7cqw, 68px); text-align: left; font-size: 14px; line-height: 1.3; }
 .profile-tune b { font-weight: 650; }
 .profile-tune b + span { font-size: 13px; color: var(--color-muted); }
-.profile-tune-art { position: relative; flex: none; height: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--color-disc); }
-.profile-tune-art img { width: 100%; height: 100%; object-fit: cover; }
-.profile-tune-art > span { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgb(0 0 0 / .45); opacity: 0; transition: opacity .15s; }
-.profile-tune:hover .profile-tune-art > span, .profile-tune[data-on] .profile-tune-art > span { opacity: 1; }
+/* The profile song as a record tinted by its cover: grooves, a still sheen, the cover as a big label round a spindle hole. */
+.profile-disc { position: relative; flex: none; height: 100%; aspect-ratio: 1; border-radius: 50%; background: oklch(from var(--song-tone) .17 min(c, .05) h); box-shadow: 0 8px 20px -10px rgb(0 0 0 / .7), inset 0 0 0 1px rgb(255 255 255 / .06); transition: scale .2s var(--ease-out); }
+.profile-tune:hover .profile-disc { scale: 1.06; }
+.profile-disc > i { position: absolute; inset: 0; border-radius: 50%; background: repeating-radial-gradient(circle, rgb(255 255 255 / .07) 0 1px, transparent 1px 3px); animation: turn 5s linear infinite; }
+.profile-tune[data-on] .profile-disc > i { animation-duration: 1.8s; }
+.profile-disc img { position: absolute; inset: 24%; width: 52%; height: 52%; border-radius: 50%; object-fit: cover; }
+.profile-disc > i::after { content: ""; position: absolute; inset: 47%; border-radius: 50%; background: var(--color-paper); }
+.profile-disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: conic-gradient(from 25deg, transparent 0 6%, rgb(255 255 255 / .14) 12%, transparent 19% 50%, rgb(255 255 255 / .14) 62%, transparent 69%); }
+.profile-disc > span { position: absolute; z-index: 1; inset: 24%; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgb(0 0 0 / .5); opacity: 0; transition: opacity .15s; }
+.profile-tune:hover .profile-disc > span, .profile-tune[data-on] .profile-disc > span { opacity: 1; }
+:root[data-motion="reduce"] .profile-disc > i { animation: none; }
 .profile-song-empty { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-ink) 12%, transparent); }
 .profile-bio { max-width:60ch; font-size:15px; line-height:1.5; white-space:pre-line; overflow-wrap:anywhere; }
 .profile-bio-edit { max-width: 60ch; }
@@ -1760,13 +1762,14 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 :is(.profile-page .profile-identity h1, .pe-name)[data-font=tall] { font-stretch: 62.5%; font-weight: 900; letter-spacing: -.02em; }
 :is(.profile-page .profile-identity h1, .pe-name)[data-font=serif] { font-family: ui-serif, "New York", Georgia, serif; font-style: italic; font-weight: 700; letter-spacing: -.03em; }
 :is(.profile-page .profile-identity h1, .pe-name)[data-font=mono] { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-weight: 700; letter-spacing: -.06em; }
-:is(.profile-page .profile-identity h1, .pe-name)[data-font=fade] { width: fit-content; max-width: 100%; background: linear-gradient(100deg, oklch(from var(--profile-tone) max(l, .8) max(c, .2) h), oklch(from var(--profile-tone2) max(l, .66) max(c, .26) calc(h + 70))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:is(.profile-page .profile-identity h1, .pe-name)[data-font=fade] { width: fit-content; max-width: 100%; background: linear-gradient(100deg, oklch(from var(--name-ink, var(--profile-tone)) max(l, .8) max(c, .2) h), oklch(from var(--profile-tone2) max(l, .66) max(c, .26) calc(h + 70))); -webkit-background-clip: text; background-clip: text; color: transparent; }
 /* Picture frames: a ring of your theme turning, a soft breathing glow, or a record's grooves spinning. */
 .profile-avatar[data-frame] { isolation: isolate; }
 .profile-avatar[data-frame]::before { content: ""; position: absolute; z-index: -1; inset: -8%; border-radius: 50%; pointer-events: none; }
 .profile-avatar[data-frame=halo]::before { background: conic-gradient(var(--profile-tone), var(--profile-tone2), var(--profile-tone)); animation: frame-spin 6s linear infinite; }
 .profile-avatar[data-frame=glow]::before { inset: -14%; background: radial-gradient(closest-side, var(--profile-tone), color-mix(in oklab, var(--profile-tone2) 60%, transparent) 70%, transparent); filter: blur(10px); animation: frame-breathe 3.2s ease-in-out infinite alternate; }
-.profile-avatar[data-frame=vinyl]::before { inset: -11%; background: radial-gradient(circle, transparent 60%, #0b0b0d 61%), repeating-radial-gradient(circle, #141417 0 2px, #222227 2px 3px), conic-gradient(from 30deg, transparent 0 20%, rgb(255 255 255 / .14) 25%, transparent 30% 70%, rgb(255 255 255 / .1) 75%, transparent 80%); background-blend-mode: normal, normal, screen; animation: frame-spin 4s linear infinite; }
+.profile-avatar[data-frame=wave]::before { inset: -15%; background: conic-gradient(var(--profile-tone), var(--profile-tone2), var(--profile-tone)); mask: repeating-conic-gradient(#000 0 2deg, transparent 2deg 7deg), radial-gradient(closest-side, transparent 82%, #000 83%); mask-composite: intersect; animation: frame-spin 24s linear infinite, frame-beat .5s ease-in-out infinite alternate; }
+@keyframes frame-beat { to { scale: 1.04; } }
 @keyframes frame-spin { to { rotate: 1turn; } }
 @keyframes frame-breathe { from { opacity: .55; scale: .96; } to { opacity: 1; scale: 1.04; } }
 :root[data-motion="reduce"] .profile-avatar[data-frame]::before { animation: none; }
@@ -1872,3 +1875,10 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 @container (2100px <= width < 2400px) { .covers { --n: 8; } .covers.c6 { --n: 14; } .one.c4 > :nth-child(n+9), .one.c6 > :nth-child(n+15) { display: none; } }
 @container (2400px <= width < 2700px) { .covers { --n: 9; } .covers.c6 { --n: 16; } .one.c4 > :nth-child(n+10), .one.c6 > :nth-child(n+17) { display: none; } }
 @container (2700px <= width) { .covers { --n: 10; } .covers.c6 { --n: 18; } .one.c4 > :nth-child(n+11), .one.c6 > :nth-child(n+19) { display: none; } }
+
+/* The crop editor's window onto the image: the picture's circle (or the banner's edges) drawn over a dimmed surround. */
+.crop-frame { position: relative; max-width: 100%; overflow: hidden; border-radius: 12px; cursor: grab; touch-action: none; user-select: none; background: var(--color-disc); }
+.crop-frame:active { cursor: grabbing; }
+.crop-frame img { position: absolute; top: 0; left: 0; max-width: none; pointer-events: none; }
+.crop-frame::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .7); }
+.crop-frame[data-round]::after { border-radius: 50%; box-shadow: 0 0 0 999px rgb(0 0 0 / .5), inset 0 0 0 1.5px rgb(255 255 255 / .7); }

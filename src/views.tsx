@@ -11,7 +11,7 @@ import { bars, eqBars, Mark } from "./mark";
 import { Bars, stillOf } from "./bars";
 import qrcode from "qrcode-generator";
 export { Mark };
-import { type LucideIcon, Flag, MapPin, Music2, Moon, Clock, Sunrise, Compass, Flame, Sprout, Palette, CalendarDays, Bell, FileSearch, CirclePlay, Split,  CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, ZoomOut, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
+import { type LucideIcon, Megaphone, Flag, MapPin, Music2, Moon, Clock, Sunrise, Compass, Flame, Sprout, Palette, CalendarDays, Bell, FileSearch, CirclePlay, Split,  CornerDownLeft, FolderOpen, ScanSearch, ListVideo, ArrowLeftRight, Globe, KeyRound, Mail, ShieldCheck, ArrowDown, ArrowUp, Ban, CircleCheck, CircleMinus, CirclePlus, Eye, FolderInput, FolderPlus, HeartOff, ImageOff, Import, ListEnd, ListMinus, ListPlus, ListStart, ListX, Lock, PinOff, RefreshCw, UserMinus, TriangleAlert, CircleAlert, ChevronRight, ListMusic, SlidersHorizontal, Sun, Info, Command, CodeXml, LifeBuoy, MessageSquare, MicVocal, UserRound, Power, ArrowDownToLine, Disc3, Link2, ArrowUpDown, Trash2, AudioLines, BadgeCheck, CircleArrowDown, Clock3, CaseSensitive, Check, ChevronDown, ChevronUp, Copy, Download, Link, Ellipsis, EyeOff, Folder as FolderIcon, GripVertical, HardDrive, Heart, History as HistoryIcon, ImageDown, ImagePlus, Languages, LayoutGrid, List, Maximize2, Minimize2, Music, Pencil, PencilLine, Pin, Play, Pause, Plus, Quote, Share, BookText, Radio, Search as SearchIcon, Shuffle, Sparkle, Upload, UserCheck, UserPlus, Users, X, Shield, FileText, AtSign, Cloud, LogOut, LogIn, UserCog, Settings as SettingsIcon, WandSparkles, ZoomIn, ZoomOut, Timer, Infinity as Endless, ListRestart, Headphones, Gauge, MousePointer2, AudioWaveform, SlidersVertical, PanelBottom, PanelTopClose, AppWindow, Wind, Image as FileSpreadsheet, RotateCw, RotateCcw, Bug, Ear, Wifi, BatteryFull, CloudDownload, Sparkles, User, UserX, ArrowUpRight, SkipBack, SkipForward } from "lucide-react";
 import {
   EQ_BANDS, canLiquid, calm, sysCalm, onSysCalm, EQ_PRESETS, addToPlaylist, canAlign, audio, playhead, stopped, back, go, clearHistory, resetPlayer, fill as fillIn, clearQueue, deleteFolder, deletePlaylist, describePlaylist, duplicatePlaylist, enqueue, firstPlayable, jump, libraryKey, moveInQueue,
   copyPlaylist, followSaved, unshared, movePlaylistTrack, moveToFolder, newFolder, newPlaylist, notify, open, play, plays, plural, removeFromPlaylist, radioFrom, radioList, removeFromQueue, renameFolder, renamePlaylist, report, restoreLibrary, setCover, setPublic,
@@ -165,7 +165,7 @@ const picked = new Map<string, Hit>();
 const kept = new Map<string, unknown>();
 const keep = <T,>(key: string, v: T) => (kept.set(key, v), kept.size > 50 && kept.delete(kept.keys().next().value!), v);
 type Found = Awaited<ReturnType<typeof search>>;
-// A pasted song link (YouTube, Spotify, Apple Music, Deezer) finds that very song rather than words matching the link; a playlist's or album's link opens it, or imports it when it's a list of songs (Spotify, Apple Music).
+// A pasted song link (YouTube, Spotify, Apple Music, Deezer, SoundCloud) finds that very song rather than words matching the link; a playlist's or album's link opens it, or imports it when it's a list of songs (Spotify, Apple Music).
 async function searchOrLink(q: string): Promise<Found> {
   const r = isLink(q) ? await readLink(q).catch((e: Error) => e) : undefined;
   if (r instanceof Error || (r && "name" in r)) return void importLink(q, r), { top: undefined, songs: [], albums: [], artists: [], playlists: [] };
@@ -5525,12 +5525,23 @@ function Modal({ label, onClose, className, children }: { label: string; onClose
 export function Dialogs() {
   const dialog = useStore((s) => s.dialog), guest = useAccount((s) => canSignIn && !inApp && !s.user);
   // Importing needs an account, so on the website without one these ask you to sign up instead.
-  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|export|people)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "info" ? <SongInfo t={dialog.track} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : dialog?.kind === "jam" ? <JamDialog initialCode={dialog.code} /> : dialog?.kind === "people" ? <FindPeopleDialog /> : null;
+  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|export|people)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "info" ? <SongInfo t={dialog.track} /> : dialog?.kind === "notice" ? <Notice d={dialog} /> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : dialog?.kind === "jam" ? <JamDialog initialCode={dialog.code} /> : dialog?.kind === "people" ? <FindPeopleDialog /> : null;
 }
 const closeDialog = () => useStore.setState({ dialog: undefined });
 
 // A shortcut follows the word, the pair centred by the key's even padding.
 const hint = "flex items-center font-sans";
+// A notice from resolver.json: news everyone should read once, in a box rather than a toast that slips by.
+function Notice({ d }: { d: Extract<Dialog, { kind: "notice" }> }) {
+  return (
+    <Modal label={d.title} onClose={closeDialog} className="w-full max-w-[420px] p-6">
+      <span className="grid size-11 place-items-center rounded-full bg-accent/15 text-accent"><Megaphone size={20} /></span>
+      <p className="mt-4 text-[19px] leading-snug font-bold tracking-[-0.015em]">{d.title}</p>
+      <p className="mt-1.5 text-[14px] leading-relaxed text-pretty whitespace-pre-line text-muted">{d.text}</p>
+      <button autoFocus onClick={closeDialog} className="press mt-6 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-accent text-[14px] font-semibold text-on-colour transition-[filter] hover:brightness-110">Got it<kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
+    </Modal>
+  );
+}
 function Warning({ d }: { d: Extract<Dialog, { kind: "warn" }> }) {
   return (
     // The question and its keys on the left, the cover of what's going on its own on the right. The question and
@@ -5840,7 +5851,7 @@ export const Band = ({ colour, className = "", children }: { colour: string; cla
 // read before it comes in and named as you like. Each side keeps its own draft, so a copied link never ends up
 // in a playlist you started from scratch. link: open on the link side ("" for none yet).
 export const newSheet = (link?: string) => useStore.setState({ dialog: { kind: "new", link: typeof link === "string" ? link : undefined } });
-const SERVICES: [RegExp, string][] = [[/spotify/, "Spotify"], [/apple/, "Apple Music"], [/deezer/, "Deezer"], [/music\.youtube/, "YouTube Music"], [/youtube/, "YouTube"]];
+const SERVICES: [RegExp, string][] = [[/spotify/, "Spotify"], [/apple/, "Apple Music"], [/deezer/, "Deezer"], [/music\.youtube/, "YouTube Music"], [/youtube/, "YouTube"], [/soundcloud/, "SoundCloud"]];
 const SWATCHES = ["tomato", "bubblegum", "lilac", "sky", "cobalt", "butter", "lime"];
 type Got = { name: string; cover?: string; tracks?: Track[]; rows?: Parameters<typeof importRows>[1]; view?: View; cut?: boolean };
 // One side's playlist: its name, description and cover (an image, or a made one in tint). typed: you named it.
@@ -5932,7 +5943,7 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
         <div className="flex min-w-0 flex-1 flex-col">
           {tab === "new" ? fields : (
             <>
-              <input autoFocus value={link} onChange={(e) => setLink(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && go()} placeholder="Paste a Spotify, Apple Music, Deezer or YouTube link" aria-label="Link" autoComplete="off" spellCheck={false} className={`${input} h-10 text-ellipsis text-[13px]`} />
+              <input autoFocus value={link} onChange={(e) => setLink(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && go()} placeholder="Paste a Spotify, Apple Music, Deezer, YouTube or SoundCloud link" aria-label="Link" autoComplete="off" spellCheck={false} className={`${input} h-10 text-ellipsis text-[13px]`} />
               {/* What the link holds, before anything comes in: then name it as you like. */}
               {got && !got.view ? (
                 <div key={link} className="mt-3 flex min-h-0 flex-1 animate-enter flex-col">
@@ -5969,7 +5980,7 @@ function LinkImport({ youtube }: { youtube?: true }) {
   return (
     <Modal label={title} onClose={closeDialog} className="w-[440px] p-6">
       <p className="text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{title}</p>
-      <p className="mt-1.5 text-sm text-muted">{youtube ? "A playlist link from YouTube or YouTube Music. It's added to your Library as a playlist." : "A playlist or album from Spotify, Apple Music, Deezer or YouTube Music, or a Deezer profile for its whole library. Pasting a link anywhere in the app works too."}</p>
+      <p className="mt-1.5 text-sm text-muted">{youtube ? "A playlist link from YouTube or YouTube Music. It's added to your Library as a playlist." : "A playlist or album from Spotify, Apple Music, YouTube Music or SoundCloud, or a Deezer or SoundCloud profile for its whole library. Pasting a link anywhere in the app works too."}</p>
       <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder={youtube ? "https://www.youtube.com/playlist?list=…" : "https://open.spotify.com/playlist/…"} aria-label="Link" autoComplete="off" spellCheck={false} className="mt-4 h-10 w-full rounded-lg bg-ink/[0.06] px-3 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
       <div className="mt-6 flex justify-end gap-2">
         <button onClick={closeDialog} className={quiet}>Cancel</button>

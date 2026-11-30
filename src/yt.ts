@@ -596,14 +596,14 @@ async function mint(event: string, payload: object): Promise<Minted> {
 // the next launch. signedIn: try your own account's stream first; tvPlay: the Samsung TV version used for it.
 // personal and heard: the radio fallbacks. chunk: bytes per range request; tries and wait: its retries.
 // spPlaylist and spTracks: the Spotify web player's query ids (import.ts), which change when Spotify ships.
-// notice: a line everyone sees once as a toast (an outage, say); a new text shows again, "" shows nothing.
-const BUILT = { tv: "7.20260311.12.00", tvPlay: "5.20260707", remix: "1.20260311.01.00", signedIn: true, personal: true, heard: true, chunk: 1 << 20, tries: 2, wait: 500, poTries: 15, poWait: 2000, spPlaylist: "21ea11a6ac75a5f3e01fd365d29c18e0a4a8b7dc09f89bbb5d73910190c6acaf", spTracks: "383de00240775c39a6afe0b1055dc562b2a3930894201f9762f3fc32a74971c7", notice: "" };
+// notice: a message everyone sees once in a box of its own (an outage, say), under noticeTitle if set; a new text shows again, "" shows nothing.
+const BUILT = { tv: "7.20260311.12.00", tvPlay: "5.20260707", remix: "1.20260311.01.00", signedIn: true, personal: true, heard: true, chunk: 1 << 20, tries: 2, wait: 500, poTries: 15, poWait: 2000, spPlaylist: "21ea11a6ac75a5f3e01fd365d29c18e0a4a8b7dc09f89bbb5d73910190c6acaf", spTracks: "383de00240775c39a6afe0b1055dc562b2a3930894201f9762f3fc32a74971c7", notice: "", noticeTitle: "" };
 const R = { ...BUILT };
 // Only known keys of the right type, so a typo in the JSON can't break playback.
 const take = (j: unknown) => j && typeof j === "object" && Object.assign(R, Object.fromEntries(Object.entries(j).filter(([k, v]) => typeof v === typeof BUILT[k as keyof typeof BUILT])));
 try { take(JSON.parse(localStorage.resolver ?? "{}")); } catch {}
 export const knob = <K extends keyof typeof BUILT>(k: K) => R[k];
-export const tune = () => globalThis.fetch("https://mixtaped.tech/resolver.json", { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : undefined)).then((j) => j && (localStorage.resolver = JSON.stringify(j), Object.assign(R, BUILT), take(j), R.notice && R.notice !== localStorage.noticeSeen && (localStorage.noticeSeen = R.notice, void import("./store").then((s) => s.notify({ text: R.notice, ms: 12000 }))))).catch(() => {});
+export const tune = () => globalThis.fetch("https://mixtaped.tech/resolver.json", { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : undefined)).then((j) => j && (localStorage.resolver = JSON.stringify(j), Object.assign(R, BUILT), take(j), R.notice && R.notice !== localStorage.noticeSeen && (localStorage.noticeSeen = R.notice, void import("./store").then((s) => s.useStore.setState({ dialog: { kind: "notice", title: R.noticeTitle || "A note from Mixtape", text: R.notice } }))))).catch(() => {});
 
 // How many of the last 20 songs failed to resolve (no ids or names kept). Half of them failing, with you online,
 // tells Sentry once a launch (only with crash reports on), so a YouTube change shows before anyone writes in.

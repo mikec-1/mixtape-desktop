@@ -663,8 +663,9 @@ export const playlistLink = (id: string) => sharedLink(`${useAccount.getState().
 export const profileLink = (user?: string, handle = user ? undefined : useAccount.getState().profile?.handle) => linkTo(handle ? `@${handle}` : user?.startsWith("@") ? user : `u/${user ?? useAccount.getState().user?.id}`);
 export const jamLink = (code: string) => linkTo(`jam/${code.toUpperCase()}`);
 // Only Mixtape's own links: a YouTube channel's /@name isn't someone here.
-const OURS = new RegExp(`(?:^/|#/|mixtape:|${(SHARE ? new URL(SHARE).host : "mixtaped.tech").replace(/^www\./, "").replace(/\./g, "\\.")}/)(?:list/([0-9a-f-]{36})/([\\w-]+)|u/([0-9a-f-]{36})|p/([0-9A-Za-z]{11})(?![\\w-])|@([a-z0-9_.]{3,24})(?![\\w.-]))`, "i");
-const JAM_URL = new RegExp(`(?:^/|#/|mixtape:|${(SHARE ? new URL(SHARE).host : "mixtaped.tech").replace(/^www\./, "").replace(/\./g, "\\.")}/)jam/([A-Z0-9]{6})(?![A-Z0-9])`, "i");
+const HOSTS = [...new Set(["mixtaped.tech", ...(SHARE ? [new URL(SHARE).host.replace(/^www\./, "")] : [])])].map((h) => `${h.replace(/\./g, "\\.")}/`).join("|");
+const OURS = new RegExp(`(?:^/|#/|mixtape:|${HOSTS})(?:list/([0-9a-f-]{36})/([\\w-]+)|u/([0-9a-f-]{36})|p/([0-9A-Za-z]{11})(?![\\w-])|@([a-z0-9_.]{3,24})(?![\\w.-]))`, "i");
+const JAM_URL = new RegExp(`(?:^/|#/|mixtape:|${HOSTS})jam/([A-Z0-9]{6})(?![A-Z0-9])`, "i");
 export const jamFromLink = (text: string): string | undefined => JAM_URL.exec(text)?.[1]?.toUpperCase();
 export function fromLink(text: string): View | undefined {
   const m = OURS.exec(text);

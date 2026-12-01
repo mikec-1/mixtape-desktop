@@ -23,7 +23,7 @@ export const useLocal = create<Local>()(
   persist((): Local => ({ folders: [], files: {}, edits: {}, skip: [], scanning: false }), { name: "local", storage: createJSONStorage(() => idb), partialize: ({ folders, files, edits, skip }) => ({ folders, files, edits, skip }) }),
 );
 
-export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+export const clock = (s: number) => ((n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`)(Math.max(0, Math.round(s)));
 // "A; B" and "A / B" are two artists; "A, B" may be one band, so it stays one.
 // "X - Topic" (a file saved from YouTube) is X.
 const artists = (s: string) => (s ? s.split(/\s*;\s*|\s+\/\s+/).filter(Boolean).map((name) => ({ name: name.replace(/\s*-\s*topic$/i, "") })) : []);
@@ -148,8 +148,23 @@ const key = (s: string) => s.trim().toLowerCase();
 const capped = <T,>(p: Promise<T>, none: T) => Promise.race([p.catch(() => none), new Promise<T>((ok) => setTimeout(() => ok(none), 6000))]);
 type Row = Apple & { wrapperType?: string; artistId?: number };
 const STORES = ["gb", "us", "au", "ca"];
-const itunes = (path: string, q: Record<string, string>) => capped(fetch(`https://itunes.apple.com/${path}?${new URLSearchParams(q)}`).then((r) => r.json() as Promise<{ results: Row[] }>).then((r) => r.results), []);
-const stores = async (q: (country: string) => Promise<Row[]>) => (await Promise.all(STORES.map(q))).flat();
+const appleCache = new Map<string, Promise<Row[]>>();
+let appleSlot = 0;
+const itunes = (path: string, q: Record<string, string>) => {
+  const qs = `${path}?${new URLSearchParams(q)}`;
+  const hit = appleCache.get(qs);
+  if (hit) return hit;
+  // Gentle spacing so dropping a whole album doesn't trip Apple's rate limit, with the 6 s timeout per request after its turn.
+  const wait = Math.max(0, appleSlot - Date.now());
+  appleSlot = Math.max(appleSlot, Date.now()) + 350;
+  const p = new Promise<void>((ok) => setTimeout(ok, wait)).then(() =>
+    capped(fetch(`https://itunes.apple.com/${qs}`).then((r) => (r.ok ? (r.json() as Promise<{ results: Row[] }>) : Promise.reject())).then((r) => r.results), []),
+  );
+  appleCache.set(qs, p);
+  if (appleCache.size > 200) appleCache.delete(appleCache.keys().next().value!);
+  void p.then((r) => r.length || appleCache.delete(qs), () => appleCache.delete(qs));
+  return p;
+};
 // Mixtape's search: the title in all four stores, plus every song the artist has (found in GB first, then
 // US, AU, CA). Apple's text search leaves a lot out ("Mist" by EsDeeKid); the artist's catalogue has it.
 // ponytail: GB first and the other stores only on a miss, as Apple throttles bursts (and a throttled
@@ -190,7 +205,11 @@ const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 async function wholeActs(f?: Found) {
   const names = f ? [f.edit.artist, ...credits(f.edit.feat)].filter(Boolean) : [];
   if (names.length < 2) return f;
-  const pairs = await Promise.all(names.slice(1).map(async (n, i) => (await stores((country) => itunes("search", { term: `${names[i]} & ${n}`, entity: "musicArtist", limit: "5", country }))).find((x) => squash(x.artistName) === squash(names[i] + n))?.artistName));
+  const findPair = async (term: string, match: string) => {
+    const byStore = async (country: string) => (await itunes("search", { term, entity: "musicArtist", limit: "5", country })).find((x) => squash(x.artistName) === match)?.artistName;
+    return (await byStore(STORES[0])) ?? (await Promise.all(STORES.slice(1).map(byStore))).find(Boolean);
+  };
+  const pairs = await Promise.all(names.slice(1).map((n, i) => findPair(`${names[i]} & ${n}`, squash(names[i] + n))));
   if (!pairs.some(Boolean)) return f;
   const out: string[] = [];
   for (let i = 0; i < names.length; i++) out.push(pairs[i] ?? names[i]), pairs[i] && (learnAct(pairs[i]!), i++);

@@ -107,15 +107,17 @@ pub async fn clipboard_link() -> String {
     if text.starts_with("https://") && text.len() < 500 && !text.contains(char::is_whitespace) { text } else { String::new() }
 }
 
-/// A playlist file dropped on the window: the page gets its path, not its contents. Only a .csv, so the
-/// page can't read any file it names; one saved by Excel needn't be UTF-8.
+/// A playlist or library export dropped on the window: the page gets its path, not its contents. Only
+/// .csv, .xml (Apple Music) and .json (Spotify / Mixtape exports) outside hidden folders are read.
 #[tauri::command]
 pub fn read_text(path: String) -> Result<String, String> {
-    // Playlists (csv) and library exports (json, under 50 MB) only.
-    if !Path::new(&path).extension().is_some_and(|x| x.eq_ignore_ascii_case("csv") || x.eq_ignore_ascii_case("json")) || fs::metadata(&path).map_or(true, |m| m.len() > 50_000_000) {
+    let real = fs::canonicalize(&path).map_err(|_| "Not a playlist file".to_string())?;
+    let hidden = real.components().any(|c| matches!(c, std::path::Component::Normal(s) if s.to_string_lossy().starts_with('.')));
+    let ok = real.extension().is_some_and(|x| x.eq_ignore_ascii_case("csv") || x.eq_ignore_ascii_case("json") || x.eq_ignore_ascii_case("xml"));
+    if hidden || !ok || fs::metadata(&real).map_or(true, |m| !m.is_file() || m.len() > 50_000_000) {
         return Err("Not a playlist file".into());
     }
-    fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| e.to_string())
+    fs::read(&real).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -319,5 +321,20 @@ mod tests {
     fn cover_names_are_stable() {
         assert_eq!(fnv(""), 0xcbf2_9ce4_8422_2325);
         assert_eq!(fnv("a"), 0xaf63_dc4c_8601_ec8c);
+    }
+
+    #[test]
+    fn reads_only_safe_exports() {
+        let dir = tempfile::Builder::new().prefix("mixtape-").tempdir().unwrap();
+        let hidden = dir.path().join(".hidden");
+        fs::create_dir_all(&hidden).unwrap();
+        for (name, body) in [("list.csv", "Title,Artist\n"), ("lib.xml", "<plist/>"), ("data.json", "{}"), ("note.txt", "no"), (".hidden/secret.json", "{}")] {
+            fs::write(dir.path().join(name), body).unwrap();
+        }
+        assert_eq!(read_text(dir.path().join("list.csv").to_string_lossy().into_owned()).unwrap(), "Title,Artist\n");
+        assert_eq!(read_text(dir.path().join("lib.xml").to_string_lossy().into_owned()).unwrap(), "<plist/>");
+        assert_eq!(read_text(dir.path().join("data.json").to_string_lossy().into_owned()).unwrap(), "{}");
+        assert!(read_text(dir.path().join("note.txt").to_string_lossy().into_owned()).is_err());
+        assert!(read_text(hidden.join("secret.json").to_string_lossy().into_owned()).is_err());
     }
 }

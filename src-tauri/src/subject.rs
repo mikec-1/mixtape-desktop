@@ -1,8 +1,15 @@
+static HTTP: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
+    reqwest::Client::builder().timeout(std::time::Duration::from_secs(5)).build().unwrap_or_else(|_| reqwest::Client::new())
+});
+
 // Where the artist stands in their banner, 0 (left) to 1 (right), from Apple's on-device Vision: the faces if it finds any, else the people, else where the eye goes first.
 // None elsewhere (or when it finds nobody), and the page falls back to reading the pixels itself.
 #[tauri::command]
 pub async fn subject_x(url: String) -> Option<f64> {
-    let bytes = reqwest::get(&url).await.ok()?.error_for_status().ok()?.bytes().await.ok()?.to_vec();
+    if !url.starts_with("https://") {
+        return None;
+    }
+    let bytes = HTTP.get(&url).send().await.ok()?.error_for_status().ok()?.bytes().await.ok()?.to_vec();
     tauri::async_runtime::spawn_blocking(move || find(&bytes)).await.ok()?
 }
 

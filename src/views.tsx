@@ -8622,9 +8622,10 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
     const page = list.current?.closest<HTMLElement>("[data-pages] > div, [data-scroller]");
     if (!page) return setShown([0, Infinity]);
     const update = () => {
-      rowH.current = list.current?.querySelector("li")?.getBoundingClientRect().height || rowH.current;
-      setSlim(list.current!.clientWidth < 680);
-      const top = list.current!.getBoundingClientRect().top - page.getBoundingClientRect().top;
+      if (!list.current?.offsetParent) return; // hidden background tabs keep their last layout
+      rowH.current = list.current.querySelector("li")?.getBoundingClientRect().height || rowH.current;
+      setSlim(list.current.clientWidth < 680);
+      const top = list.current.getBoundingClientRect().top - page.getBoundingClientRect().top;
       const first = Math.max(0, Math.floor(-top / rowH.current)), last = Math.max(0, Math.ceil((page.clientHeight - top) / rowH.current));
       coversFor(now.current.slice(first, last), true);
       const a = Math.max(0, Math.floor((first - 20) / 10) * 10), b = Math.ceil((last + 20) / 10) * 10;
@@ -8644,30 +8645,32 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
     page.scrollTop += top < 0 ? top : Math.max(0, top + rowH.current - p.height);
   };
   // A new list, not the same one made again on a render, starts with nothing picked.
-  const ids = tracks.map((t) => t.id).join("\n");
+  const ids = useMemo(() => tracks.map((t) => t.id).join("\n"), [tracks]);
   useEffect(() => setSel(new Set()), [ids]);
   // ⌘A picks the list the pointer is over, or the one already picked in.
   const hot = useRef(false);
   const typed = useRef({ text: "", at: 0 });
   useEffect(() => {
-    const up = () => setSweeping(false);
+    const up = () => { if (sweeping) setSweeping(false); };
     // Rows are found under the pointer: WebKit keeps sending a press's moves to the row it began on.
     const sweep = (e: PointerEvent) => {
-      if (!sweeping || !(e.buttons & 1)) return;
+      if (!list.current?.offsetParent || !sweeping || !(e.buttons & 1)) return;
       const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("li[data-i]");
-      if (row && list.current?.contains(row)) setSel(run(anchor.current, (lead.current = +row.dataset.i!)));
+      if (row && list.current.contains(row)) setSel(run(anchor.current, (lead.current = +row.dataset.i!)));
     };
     const away = (e: PointerEvent) => {
-      const t = e.target as Element, page = list.current?.closest<HTMLElement>("[data-pages] > div, [data-scroller]");
-      if (list.current?.contains(t) || t.closest?.("[role=menu]")) return;
+      if (!list.current?.offsetParent) return;
+      const t = e.target as Element, page = list.current.closest<HTMLElement>("[data-pages] > div, [data-scroller]");
+      if (list.current.contains(t) || t.closest?.("[role=menu]")) return;
       // Empty space on this list's page, level with it or below it (and below no later list): a box.
       const empty = e.button === 0 && page?.contains(t) && !t.closest("button, a, input, textarea, select, li, [role=separator]") && [...page.querySelectorAll("ol[data-rows]")].filter((o) => o.getBoundingClientRect().top <= e.clientY).pop() === list.current;
       if (empty && page) draw(e, page, e.metaKey || e.ctrlKey || e.shiftKey ? sel : new Set());
       else if (sel.size) setSel(new Set());
     };
     const keys = (e: KeyboardEvent) => {
+      if (!list.current?.offsetParent) return;
       // inside: focus is on a row (Tab got there), so the keys work without the pointer over the list.
-      const row = list.current?.contains(document.activeElement) ? document.activeElement!.closest<HTMLElement>("li[data-i]") : null, inside = !!row;
+      const row = list.current.contains(document.activeElement) ? document.activeElement!.closest<HTMLElement>("li[data-i]") : null, inside = !!row;
       if (e.defaultPrevented || (e.target as Element).closest?.("input, textarea, [role=dialog]") || !(sel.size || hot.current || inside)) return;
       const mod = e.metaKey || e.ctrlKey, end = tracks.length - 1, cur = sel.size || !row ? lead.current : +row.dataset.i!; // the picked row, not a stand-in focused while it's drawn
       const by = (e.altKey ? { ArrowDown: end, ArrowUp: -end } : { ArrowDown: 1, ArrowUp: -1 })[e.key] ?? { Home: -end, End: end }[e.key];

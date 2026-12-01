@@ -1,4 +1,4 @@
-import { fetch, inApp } from "./http";
+import { fetch, inApp, web, webHeaders } from "./http";
 import { md5 } from "js-md5";
 import { idbGet, idbPut, notify, usePrivate, useSettings } from "./store";
 import type { Track } from "./yt";
@@ -8,17 +8,20 @@ import type { Track } from "./yt";
 const KEY = import.meta.env.VITE_LASTFM_KEY || "";
 const SECRET = import.meta.env.VITE_LASTFM_SECRET || "";
 const LASTFM = "https://ws.audioscrobbler.com/2.0/";
+const proxyLastfm = !SECRET && !!import.meta.env.VITE_SUPABASE_URL;
+const canLastfm = !!(KEY && SECRET) || proxyLastfm;
 
 const by = (t: Track) => t.artists.map((a) => a.name).join(", ") || "Unknown Artist";
 
-// Last.fm signs every call: the params sorted and run together, then the secret, md5'd.
+// Last.fm signs every call: the params sorted and run together, then the secret, md5'd (or via the web function when no client secret is bundled).
 function signed(params: Record<string, string>) {
   const sig = md5(Object.keys(params).sort().map((k) => k + params[k]).join("") + SECRET);
   return new URLSearchParams({ ...params, api_key: KEY, api_sig: sig, format: "json" });
 }
 async function lastfm(params: Record<string, string>, post = true) {
-  const body = signed({ ...params, api_key: KEY });
-  const r = post ? await fetch(LASTFM, { method: "POST", body }) : await fetch(`${LASTFM}?${body}`);
+  const r = proxyLastfm
+    ? await globalThis.fetch(`${web}?lastfm=1`, { method: "POST", headers: { ...webHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ params, post }) })
+    : await (post ? fetch(LASTFM, { method: "POST", body: signed({ ...params, api_key: KEY }) }) : fetch(`${LASTFM}?${signed({ ...params, api_key: KEY })}`));
   const data = await r.json();
   if (!r.ok || data.error) throw Object.assign(new Error(data.message || `Last.fm: ${r.status}`), { code: data.error });
   return data;
@@ -27,12 +30,12 @@ async function lastfm(params: Record<string, string>, post = true) {
 // Sign-in: Last.fm's desktop flow. Start opens its page in the browser; finish is asked every few seconds
 // until you allow it there (false while Last.fm still says the token isn't allowed, error 14).
 export async function lastfmAuthStart() {
-  if (!KEY || !SECRET) throw new Error("Last.fm isn't set up in this build");
+  if (!canLastfm) throw new Error("Last.fm isn't set up in this build");
   // Web: a tab opened on the click itself, or the browser blocks it.
   const tab = inApp ? undefined : window.open("", "_blank");
   if (!inApp && !tab) throw new Error("Your browser blocked Last.fm’s page. Allow pop-ups for Mixtape, then try again");
-  const { token } = await lastfm({ method: "auth.getToken" }, false).catch((e) => (tab?.close(), Promise.reject(e)));
-  const url = `https://www.last.fm/api/auth?api_key=${KEY}&token=${token}`;
+  const { token, api_key } = await lastfm({ method: "auth.getToken" }, false).catch((e) => (tab?.close(), Promise.reject(e)));
+  const url = `https://www.last.fm/api/auth?api_key=${api_key ?? KEY}&token=${token}`;
   if (tab) tab.location.href = url;
   else await (await import("@tauri-apps/plugin-opener")).openUrl(url);
   return token as string;
@@ -71,7 +74,7 @@ export function sendNowPlaying(track: Track, secs?: number, at = 0) {
   if (usePrivate.getState().on) return;
   const { listenBrainzToken: lb, lastfmSessionKey: sk, discordRpc } = useSettings.getState();
   if (lb) brainz(lb, "playing_now", [toBrainz({ track })]).catch(() => {});
-  if (sk && KEY) {
+  if (sk && canLastfm) {
     const { timestamp: _, ...p } = toLastfm({ track, at: 0, secs });
     lastfm({ method: "track.updateNowPlaying", sk, ...p }).catch(() => {});
   }
@@ -100,7 +103,7 @@ export function sendScrobble(track: Track, at: number, secs?: number) {
   if (usePrivate.getState().on) return;
   const { listenBrainzToken, lastfmSessionKey } = useSettings.getState();
   if (listenBrainzToken) void send("brainz", { track, at, secs });
-  if (lastfmSessionKey && KEY) void send("lastfm", { track, at, secs });
+  if (lastfmSessionKey && canLastfm) void send("lastfm", { track, at, secs });
 }
 
 // Discord: at is how far into the song you are, so its elapsed timer matches after a resume.

@@ -264,11 +264,13 @@ const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent)
 // this big paints in tiles in WebKit, so a new song showed blocky squares before it smoothed. Undefined if the cover can't be read.
 const glows = new Map<string, Promise<string | undefined>>(), lights = new Map<string, number>();
 const glow = (u: string) => {
-  if (!glows.has(u)) glows.set(u, new Promise((done) => {
+  const hit = glows.get(u);
+  if (hit) return glows.delete(u), glows.set(u, hit), hit;
+  glows.set(u, new Promise((done) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     // A host that won't let the page read its pixels (SoundCloud's) is fetched by the app itself and read from a local copy.
-    img.onerror = () => (img.src.startsWith("blob:") ? done(undefined) : void http(u).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => (img.src = URL.createObjectURL(b)), () => done(undefined)));
+    img.onerror = () => (img.src.startsWith("blob:") ? (URL.revokeObjectURL(img.src), done(undefined)) : void http(u).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => (img.src = URL.createObjectURL(b)), () => done(undefined)));
     img.onload = () => {
       try {
         // The copy is 1.8× the cover (index.css .ns-room i), and the blur reaches about an eighth of the cover's width.
@@ -288,14 +290,21 @@ const glow = (u: string) => {
         for (let i = 0; i < px.length; i += 4) (v += (px[i] * 0.2126 + px[i + 1] * 0.7152 + px[i + 2] * 0.0722) * px[i + 3]), (w += px[i + 3]);
         const url = c.toDataURL();
         lights.set(url, w ? v / w / 255 : 0.5);
+        if (lights.size > 32) lights.delete(lights.keys().next().value!);
         if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
         done(url);
       } catch {
+        if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
         done(undefined);
       }
     };
     img.src = u;
   }));
+  if (glows.size > 24) {
+    const old = glows.keys().next().value!, p = glows.get(old);
+    glows.delete(old);
+    void p?.then((url) => url && lights.delete(url));
+  }
   return glows.get(u)!;
 };
 // At most a quarter light behind dark mode's light text, at least three quarters behind light mode's dark text (index.css .ns-room).

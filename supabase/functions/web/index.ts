@@ -4,7 +4,11 @@
 // (resolver.mixtaped.tech), as mixtape-web does, without waiting for the resolver's download (live=1): <audio> can't send a sign-in, so the link is good for
 // that one song for 6 hours. Secrets: RESOLVER_URL, RESOLVER_TOKEN (the token never leaves here).
 
+import { md5 } from "npm:js-md5@0.8.3";
+
 const HOSTS = /(^|\.)(youtube\.com|google\.com|googleapis\.com|ytimg\.com|deezer\.com|itunes\.apple\.com|music\.apple\.com|rss\.marketingtools\.apple\.com|lrclib\.net|genius\.com|lrc\.red|binimum\.org|music\.163\.com|shazam\.com|listenbrainz\.org|musicbrainz\.org|audioscrobbler\.com|open\.spotify\.com|api-partner\.spotify\.com|spotify\.link|soundcloud\.com|sndcdn\.com)$/;
+const ORIGINS = /^https:\/\/(www\.)?mixtaped\.tech$|^https:\/\/[a-z0-9-]+\.mixtape-desktop\.[a-z0-9-]+\.workers\.dev$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$|^tauri:\/\/localhost$|^https?:\/\/tauri\.localhost$/i;
+const LASTFM_METHODS = new Set(["auth.getToken", "auth.getSession", "track.updateNowPlaying", "track.scrobble"]);
 const key = crypto.subtle.importKey("raw", new TextEncoder().encode(Deno.env.get("RESOLVER_TOKEN")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 const sign = async (vid: string, exp: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", await key, new TextEncoder().encode(`${vid}.${exp}`))))).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" })[c]!);
 // Compared in constant time, so how long a wrong signature takes says nothing about the right one.
@@ -16,10 +20,44 @@ const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (
 const charts = new Map<string, { at: number; body: string; type: string }>();
 const DROP = ["host", "origin", "referer", "authorization", "apikey", "x-client-info", "cookie", "content-length"];
 
+// Follow redirects by hand so an allowlisted shortener can't bounce to an internal or disallowed host, and drop auth across hosts.
+async function safeFetch(start: URL, init: RequestInit, hops = 5): Promise<Response> {
+  let cur = start, method = init.method ?? "GET", body = init.body;
+  const headers = new Headers(init.headers);
+  for (let i = 0; i <= hops; i++) {
+    const res = await fetch(cur, { ...init, method, headers, body, redirect: "manual" });
+    if (![301, 302, 303, 307, 308].includes(res.status)) return res;
+    const loc = res.headers.get("location");
+    if (!loc) return res;
+    const next = new URL(loc, cur);
+    if (next.protocol !== "https:" || !HOSTS.test(next.hostname)) return new Response("not allowed", { status: 403 });
+    if (next.hostname !== cur.hostname) headers.delete("authorization");
+    if (res.status <= 303) (method = "GET"), (body = undefined);
+    cur = next;
+  }
+  return new Response("too many redirects", { status: 502 });
+}
+
 Deno.serve(async (req) => {
-  const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": req.headers.get("access-control-request-headers") ?? "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Expose-Headers": "x-duration" };
+  const origin = req.headers.get("origin");
+  if (origin && !ORIGINS.test(origin)) return new Response("not allowed", { status: 403 });
+  const cors = { "Access-Control-Allow-Origin": origin ?? "https://www.mixtaped.tech", Vary: "Origin", "Access-Control-Allow-Headers": req.headers.get("access-control-request-headers") ?? "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Expose-Headers": "x-duration" };
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const q = new URL(req.url).searchParams;
+
+  if (q.get("lastfm") && req.method === "POST") {
+    const lkey = Deno.env.get("LASTFM_KEY"), lsecret = Deno.env.get("LASTFM_SECRET");
+    if (!lkey || !lsecret) return new Response("Last.fm not configured", { status: 503, headers: cors });
+    const { params = {}, post = true } = await req.json().catch(() => ({})) as { params?: Record<string, string>; post?: boolean };
+    if (!LASTFM_METHODS.has(params.method)) return new Response("not allowed", { status: 403, headers: cors });
+    const signed: Record<string, string> = { ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])), api_key: lkey };
+    const sig = md5(Object.keys(signed).sort().map((k) => k + signed[k]).join("") + lsecret);
+    const body = new URLSearchParams({ ...signed, api_sig: sig, format: "json" });
+    const r = await (post ? fetch("https://ws.audioscrobbler.com/2.0/", { method: "POST", body }) : fetch(`https://ws.audioscrobbler.com/2.0/?${body}`));
+    const data = await r.json().catch(() => ({}));
+    if (params.method === "auth.getToken" && r.ok && !data.error) data.api_key = lkey;
+    return Response.json(data, { status: r.status, headers: cors });
+  }
 
   const pass = q.get("pass");
   if (pass) {
@@ -59,24 +97,23 @@ Deno.serve(async (req) => {
   const chart = to.hostname === "rss.marketingtools.apple.com" && req.method === "GET" ? charts.get(target!) : undefined;
   if (chart && Date.now() - chart.at < 3600_000) return new Response(chart.body, { headers: { ...cors, "content-type": chart.type } });
   if (to.hostname === "rss.marketingtools.apple.com" && req.method === "GET") {
-    const res = await fetch(target!, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(3000) }).catch(() => null);
-    if (res?.ok) { const body = await res.text(), type = res.headers.get("content-type") ?? "application/json"; charts.set(target!, { at: Date.now(), body, type }); return new Response(body, { headers: { ...cors, "content-type": type } }); }
+    const res = await safeFetch(to, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(3000) }).catch(() => null);
+    if (res?.ok) { const body = await res.text(), type = res.headers.get("content-type") ?? "application/json"; if (charts.size >= 100) charts.clear(); charts.set(target!, { at: Date.now(), body, type }); return new Response(body, { headers: { ...cors, "content-type": type } }); }
     if (chart) return new Response(chart.body, { headers: { ...cors, "content-type": chart.type } });
     return new Response("Apple's chart didn't answer", { status: res?.status ?? 504, headers: cors });
   }
   const headers = new Headers(req.headers);
   for (const h of DROP) headers.delete(h);
-  // The web app's YouTube Music sign-in, put back for YouTube only, and Spotify's guest pass for its web player's API
-  // (import.ts). They pass through and are never kept or logged.
+  // The web app's YouTube Music sign-in, Spotify's guest pass, and ListenBrainz's user token: put back for those hosts only.
   const own = req.headers.get("x-authorization");
   headers.delete("x-authorization");
-  if (own && /(^|\.)youtube\.com$|^api-partner\.spotify\.com$/.test(to.hostname)) headers.set("authorization", own);
+  if (own && /(^|\.)youtube\.com$|^api-partner\.spotify\.com$|^api\.listenbrainz\.org$/.test(to.hostname)) headers.set("authorization", own);
   // YouTube's pages fail from here for Chrome 152 and up, so every call goes out as one known browser, like the desktop app's.
   // ponytail: a pinned version; bump it if YouTube starts turning it away.
   // YouTube's TV page (where the TV sign-in's client is read, yt.ts) only names its script for a TV.
   headers.set("user-agent", to.hostname === "www.youtube.com" && to.pathname === "/tv" ? "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version" : UA);
   // A failed call answers with the reason (and CORS), so the browser sees it instead of a bare "Failed to fetch".
-  const res = await fetch(target, { method: req.method, headers, body: req.method === "GET" ? undefined : await req.arrayBuffer() }).catch((e) => new Response(String(e), { status: 502 }));
+  const res = await safeFetch(to, { method: req.method, headers, body: req.method === "GET" ? undefined : await req.arrayBuffer() }).catch((e) => new Response(String(e), { status: 502 }));
   const out = new Headers(cors);
   for (const h of ["content-type", "cache-control"]) res.headers.get(h) && out.set(h, res.headers.get(h)!);
   return new Response(res.body, { status: res.status, headers: out });

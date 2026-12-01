@@ -8,11 +8,12 @@ const platform = "__TAURI_INTERNALS__" in window ? (/Mac/.test(navigator.userAge
 const on = () => useSettings.getState().crashReports;
 
 // ponytail: every song name in the library is swapped out one by one; fine for one report, a Set lookup if libraries reach ~100k.
+const KEEP = /^(error|type|stack|null|true|false|object|array|string|number|boolean|function|promise|fetch|event|window|document|undefined|unknown|failed|timeout|network|script|module|index|views|store|audio|track|mixtape|tauri|chrome|safari|webkit|https|localhost)$/i;
 const names = () => {
   const { liked, playlists } = useLibrary.getState(), tracks = [...liked, ...playlists.flatMap((p) => p.tracks), ...useStore.getState().queue];
-  return [...new Set([...tracks.flatMap((t) => [t.title, ...t.artists.map((a) => a.name)]), ...playlists.map((p) => p.name)])].filter((n) => n?.length > 2).sort((a, b) => b.length - a.length);
+  return [...new Set([...tracks.flatMap((t) => [t.title, ...t.artists.map((a) => a.name)]), ...playlists.map((p) => p.name)])].filter((n) => n?.length > 3 && !KEEP.test(n)).sort((a, b) => b.length - a.length);
 };
-export const scrub = (text: string) => names().reduce((s, n) => s.split(JSON.stringify(n).slice(1, -1)).join("[song]"),
+export const scrub = (text: string, list = names()) => list.reduce((s, n) => s.replace(new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu"), "[song]"),
   text.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]")
     .replace(/Bearer\s+[\w.~+/=-]+/gi, "Bearer [token]").replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, "[token]")
     .replace(/((?:access_|refresh_|id_)?token|code|key|secret|session|sk|api_?key)=[^&\s"\\]+/gi, "$1=[token]").replace(/\b[\w-]{40,}\b/g, "[token]")
@@ -21,7 +22,11 @@ export const scrub = (text: string) => names().reduce((s, n) => s.split(JSON.str
 let sentry: Promise<typeof import("@sentry/react")> | undefined;
 export const start = () => (sentry ??= import("@sentry/react").then((S) => (S.init({
   dsn, release: version, environment: platform,
-  beforeSend: (e) => (on() ? JSON.parse(scrub(JSON.stringify(e))) : null),
+  beforeSend: (e) => {
+    if (!on()) return null;
+    const list = names();
+    return JSON.parse(JSON.stringify(e, (_, v) => (typeof v === "string" ? scrub(v, list) : v)));
+  },
   beforeBreadcrumb: (b) => (on() ? b : null),
   integrations: [S.feedbackIntegration({ autoInject: false, colorScheme: "system", showBranding: false, isEmailRequired: false })],
 }), S)));

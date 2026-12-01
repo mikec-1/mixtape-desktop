@@ -921,8 +921,8 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
     audio.src = url;
     audio.currentTime = start;
     if (autoplay) await audio.play();
-    // <audio> streams it itself, so the song is fetched once more to read its beat: the seek line's waves and the dancing logo, as on desktop.
-    // ponytail: twice the song through the web function; the resolver could send the bars with the link if that egress shows.
+    // Blob URLs (SoundCloud MP3s already in memory) read their beat here; remote https streams skip a second full-file download.
+    if (!url.startsWith("blob:")) return;
     return void globalThis.fetch(url).then((r) => r.arrayBuffer()).then((b) => hear(audio, b, key)).catch((e) => console.warn("Couldn't read the beat", e));
   }
   const ms = new MediaSource();

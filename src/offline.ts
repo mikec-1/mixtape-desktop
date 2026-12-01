@@ -215,7 +215,7 @@ downloads.read = (id) => {
       });
       void invoke("delete_downloads", { names: [file(id)] }).catch(() => {});
     }
-    return fetchAudio(id, useSettings.getState().quality);
+    throw e; // fetchCached (store.ts) catches and resolves sp:/dz:/csv:/sc: properly
   });
 };
 

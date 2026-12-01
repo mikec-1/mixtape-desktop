@@ -6,7 +6,8 @@ import { NONSTOP, shapes, playhead, ROOTS, type View, useRooms, audio, back, can
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { NonstopPage, StationPage, boxBlur, useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
-import { canSignIn, handingOff, jamFromLink, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
+import { canSignIn, handingOff, inApp, jamFromLink, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
+import { Logo } from "./done";
 import { startFriends } from "./friends";
 import { jamCurrent, jamSkip, jamToggle, useJam, type JamState } from "./jam";
 import { FollowCard, FriendsPanel, JamPill, NotificationsButton } from "./social";
@@ -205,6 +206,16 @@ export default function App() {
               </button>
             ))}
             <span className="flex-1" />
+            {!inApp && (
+              <a
+                href="/"
+                title="Back to Mixtape website & downloads"
+                className={`press inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-[13.5px] font-semibold backdrop-blur-md transition-colors ${look === "nonchalant" ? "face text-ink hover:bg-ink/10" : "bg-black/60 text-white hover:bg-black/75"}`}
+              >
+                <Logo className="size-4" />
+                <span className="max-sm:hidden">Website</span>
+              </a>
+            )}
             {canSignIn && signedIn && <NotificationsButton className={`press relative grid size-10 place-items-center rounded-full backdrop-blur-md transition-colors ${look === "nonchalant" ? "face hover:bg-ink/10" : "bg-black/60 text-white hover:bg-black/75"}`} />}
             {canSignIn && signedIn && (
               <button

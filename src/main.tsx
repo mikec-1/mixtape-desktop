@@ -19,6 +19,8 @@ try {
   else if (label === false && (await import("./done")).isDone(location.pathname)) Root = (await import("./done")).default;
   // The privacy policy and terms (legal.tsx), the same way.
   else if (label === false && (await import("./legal")).isLegal(location.pathname)) Root = (await import("./legal")).default;
+  // The front page, the first time someone opens the site (landing.tsx).
+  else if (label === false && (await import("./landing")).isLanding()) Root = (await import("./landing")).default;
   else if (label === "mini") Root = (await import("./mini")).default;
   else if (label === "bar") Root = (await import("./bar")).default;
   else if (label === "alert") Root = (await import("./alert")).default; // the new-release card (views.tsx tell)

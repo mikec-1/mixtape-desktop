@@ -50,5 +50,5 @@ export default { async fetch(request: Request, env: Env) {
   const tags = [["og:site_name", "Mixtape"], ["og:type", about.type], ["og:url", request.url], ["og:title", about.title], ["og:description", about.about], ["og:image", about.image], ["twitter:card", about.image ? "summary_large_image" : "summary"]]
     .filter(([, v]) => v).map(([k, v]) => `<meta ${k.startsWith("og:") ? "property" : "name"}="${k}" content="${esc(v!)}">`).join("");
   // @ts-expect-error HTMLRewriter is Cloudflare's, not in the app's types
-  return new HTMLRewriter().on("title", { element: (t: any) => t.setInnerContent(`${about.title} · Mixtape`) }).on("head", { element: (h: any) => h.append(`<meta name="description" content="${esc(about.about)}">${tags}`, { html: true }) }).transform(page);
+  return new HTMLRewriter().on("title", { element: (t: any) => t.setInnerContent(`${about.title} · Mixtape`) }).on('meta[name="description"], meta[property^="og:"], meta[name^="twitter:"]', { element: (m: any) => m.remove() }).on("head", { element: (h: any) => h.append(`<meta name="description" content="${esc(about.about)}">${tags}`, { html: true }) }).transform(page);
 } };

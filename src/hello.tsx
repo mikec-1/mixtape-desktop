@@ -1,4 +1,6 @@
-import { canSignIn, inApp, mustSignIn, useAccount } from "./account";
+import { ChevronLeft } from "lucide-react";
+import { canSignIn, handingOff, inApp, mustSignIn, useAccount } from "./account";
+import { Logo } from "./done";
 import { SignIn } from "./signin";
 import { useStore } from "./store";
 import { Wall } from "./wall";
@@ -16,6 +18,13 @@ export function Hello({ onSkip, leaving }: { onSkip?: () => void; leaving?: fals
       <Wall />
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-r from-[#0b0b0c] from-35% via-[#0b0b0c]/85 via-55% to-[#0b0b0c]/10" />
       <div data-tauri-drag-region className="@container relative flex h-full w-full max-w-[560px] flex-col overflow-y-auto px-[clamp(32px,6vw,88px)] pt-16 pb-10">
+        {!inApp && !leaving && !handingOff() && (
+          <a href="/" className="inline-flex w-fit items-center gap-2 text-sm font-semibold text-white/65 transition-colors hover:text-white">
+            <ChevronLeft size={16} strokeWidth={2.2} aria-hidden />
+            <Logo className="size-5" />
+            <span>Back to website</span>
+          </a>
+        )}
         <div key={leaving ? leaving === "wait" ? "wait" : "hi" : "in"} className="my-auto animate-[rise_600ms_var(--ease-out)_both] py-8">
           {leaving === "wait" ? null : leaving ? (
             // A long name shrinks to fit its line (a black letter is about half as wide as it's tall), and breaks if it still can't.

@@ -1,6 +1,7 @@
 import { Innertube, Misc, Parser, Platform, YTMusic, YTNodes } from "youtubei.js/web";
 import { fetch, inApp, itunes, web, webHeaders } from "./http";
 import { create } from "zustand";
+import { safeJson, safeLsSet } from "./storage";
 import { emitTo, listen } from "@tauri-apps/api/event";
 
 // youtubei.js needs a JS evaluator to decipher stream URLs; the webview is one.
@@ -44,7 +45,7 @@ export type Artist = { id?: string; name: string };
 // top artist for it is a shorter form of it (its first or last words) and Apple lists the old name too: an
 // artist Apple doesn't know stays as it is. Only names of two words or more are asked, each once ever (kept).
 // ponytail: renames that aren't a shorter form ("Kanye West" to "Ye") stay old; a list could cover those.
-export const useNames = create<Record<string, string>>(() => JSON.parse(localStorage.names ?? "{}"));
+export const useNames = create<Record<string, string>>(() => safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("names") : null, {}));
 export const nameOf = (name: string) => useNames.getState()[name] || name;
 const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
 export function newName(name: string, apple: string[]) {
@@ -59,7 +60,7 @@ export const checkNames = (names: string[]) =>
     if (!asked.has(n)) asked.set(n, itunes("search", { term: n, entity: "musicArtist", limit: "5" }, true).then((r) => {
       const now = newName(n, r.map((a) => a.artistName));
       useNames.setState({ [n]: now === n ? "" : now });
-      localStorage.names = JSON.stringify(useNames.getState());
+      safeLsSet("names", JSON.stringify(useNames.getState()));
     }, () => void asked.delete(n)));
     return asked.get(n);
   })).then(() => {});
@@ -88,10 +89,10 @@ export const SEP = /\s*(?:,|&|\+|\s+x\s+|\bfeat\.?(?=\s)|\bft\.?(?=\s)|\bfeaturi
 // Bands with a , & + or "and" in their name, kept whole wherever a credit is split.
 const BANDS = "earth, wind & fire|tyler, the creator|crosby, stills(?:, nash)? & (?:nash|young)|emerson, lake & palmer|blood, sweat & tears|peter, paul and mary|florence \\+ the machine|simon & garfunkel|hall & oates|kool & the gang|sam & dave|mumford & sons|echo & the bunnymen|chase & status|above & beyond|years & years";
 // Plus the ones found since (local.ts wholeActs), kept.
-const learnt: string[] = JSON.parse(localStorage.acts ?? "[]");
+const learnt: string[] = safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("acts") : null, []);
 const actsRe = () => new RegExp(`(?<![\\p{L}\\p{N}])(?:${[BANDS, ...learnt.map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))].join("|")})(?![\\p{L}\\p{N}])`, "giu");
 let ACTS = actsRe();
-export const learnAct = (name: string) => void (learnt.includes(name) || (learnt.push(name), (localStorage.acts = JSON.stringify(learnt)), (ACTS = actsRe())));
+export const learnAct = (name: string) => void (learnt.includes(name) || (learnt.push(name), safeLsSet("acts", JSON.stringify(learnt)), (ACTS = actsRe())));
 // A credit's artists in order: "Drake, 21 Savage & Future" is three, "Tyler, The Creator" one.
 export function credits(text: string) {
   const acts: string[] = [];
@@ -297,11 +298,11 @@ let homeFeed: ReturnType<typeof loadHome> | undefined;
 // Fetched once per launch, so going back Home is instant. A failed load is retried next time.
 export const home = () =>
   (homeFeed ??= loadHome().then(
-    (s) => ((localStorage.home = JSON.stringify(s)), s),
+    (s) => (safeLsSet("home", JSON.stringify(s)), s),
     (e) => ((homeFeed = undefined), Promise.reject(e)),
   ));
 // Last launch's Home: drawn instantly, and all there is when offline.
-export let lastHome: Shelf[] | undefined = JSON.parse(localStorage.home ?? "null") ?? undefined;
+export let lastHome: Shelf[] | undefined = safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("home") : null, undefined);
 
 async function loadHome(): Promise<Shelf[]> {
   const music = (await yt).music;
@@ -366,8 +367,8 @@ const asSong = new Map<string, Promise<Track>>();
 // The song each video turned out to be, so every list and the player show it the same: its name, artists, album
 // and cover, on the video's own id and sound.
 // Kept, so old plays and mixes show it at once next launch. ponytail: grows with every video played; prune if localStorage fills.
-export const useSwaps = create<Record<string, Track>>(() => JSON.parse(localStorage.swaps ?? "{}"));
-useSwaps.subscribe((s) => (localStorage.swaps = JSON.stringify(s)));
+export const useSwaps = create<Record<string, Track>>(() => safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("swaps") : null, {}));
+useSwaps.subscribe((s) => safeLsSet("swaps", JSON.stringify(s)));
 export const shownAs = (t: Track, s?: Track): Track => (s ? { ...t, title: s.title, artists: s.artists, album: s.album, thumb: s.thumb || t.thumb, explicit: s.explicit } : t);
 export function songOf(t: Track): Promise<Track> {
   if (t.albumId || t.file) return Promise.resolve(t);
@@ -382,16 +383,16 @@ export function songOf(t: Track): Promise<Track> {
   return asSong.get(t.id)!;
 }
 // A playlist with its videos swapped for their songs, six searches at a time.
-export async function asSongs(ts: Track[]) {
+export async function asSongs(ts: Track[], stopped = () => false) {
   const out = [...ts];
   let i = 0;
-  await Promise.all(Array.from({ length: 6 }, async () => { while (i < out.length) { const j = i++; out[j] = await songOf(out[j]); } }));
+  await Promise.all(Array.from({ length: 6 }, async () => { while (i < out.length && !stopped()) { const j = i++; out[j] = await songOf(out[j]); } }));
   return out;
 }
 // Apple Music's 50 most-played songs in a country. The feed often answers 502/504 or hangs for half a minute,
 // so each ask gets 4 s, a second ask, then the last chart it gave.
 type AppleRow = { id: string; name: string; artistName: string };
-const appleFeed = (cc: string, tries = 2): Promise<AppleRow[]> => fetch(`https://rss.marketingtools.apple.com/api/v2/${cc}/music/most-played/50/songs.json`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).then((d) => (localStorage.setItem(`apple-top-${cc}`, JSON.stringify(d.feed.results)), d.feed.results), () => (tries > 1 ? appleFeed(cc, tries - 1) : JSON.parse(localStorage.getItem(`apple-top-${cc}`) ?? "[]")));
+const appleFeed = (cc: string, tries = 2): Promise<AppleRow[]> => fetch(`https://rss.marketingtools.apple.com/api/v2/${cc}/music/most-played/50/songs.json`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).then((d) => (safeLsSet(`apple-top-${cc}`, JSON.stringify(d.feed.results)), d.feed.results), () => (tries > 1 ? appleFeed(cc, tries - 1) : safeJson(localStorage.getItem(`apple-top-${cc}`), [])));
 // Apple has no global chart, so global is the biggest markets' charts summed: 50 points for a number one, 1 for a fiftieth.
 const MARKETS = ["us", "gb", "de", "fr", "br", "mx", "jp", "in", "au", "ca"];
 const appleGlobal = async () => {
@@ -618,19 +619,24 @@ const tally = (ok: boolean) => {
 
 // high: the best stream this WebView can play (Opus ~160 kbps where WebM works, else AAC 128); low: AAC ~48 kbps.
 export type Quality = "high" | "low";
-let refused = false, nonPremium = false;
+const REFUSE_MS = 5 * 60_000;
+let refusedUntil = 0, nonPremium = false;
 async function stream(id: string, quality: Quality) {
   // Without Premium, YouTube gates TV streams behind a pre-roll ad timer; skip straight to anonymous after one, except on account-only tracks.
-  if (ytOn("play") && R.signedIn && !refused && !nonPremium) try { return await myStream(id, quality, false); } catch (e) {
+  if (ytOn("play") && R.signedIn && Date.now() >= refusedUntil && !nonPremium) try {
+    const s = await myStream(id, quality, false);
+    refusedUntil = 0;
+    return s;
+  } catch (e) {
     if (e instanceof Error && e.message === "ad-gated") nonPremium = true;
-    else refused = true;
+    else refusedUntil = Date.now() + REFUSE_MS;
     if (import.meta.env.DEV) console.warn(`Signed-in stream skipped (${e instanceof Error ? e.message : e}), using anonymous`);
   }
   const y = await yt;
   const [info, pot] = await Promise.all([y.getBasicInfo(id, { client: "YTMUSIC" }), poToken(id)]);
   // YouTube's own reason ("Sign in to confirm your age"), which store.ts load turns into a sign-in ask.
   if (info.playability_status?.status && info.playability_status.status !== "OK") {
-    if (ytOn("play") && R.signedIn && !refused) try { return await myStream(id, quality, true); } catch {}
+    if (ytOn("play") && R.signedIn && Date.now() >= refusedUntil) try { return await myStream(id, quality, true); } catch {}
     throw new Error(info.playability_status.reason || `YouTube says ${info.playability_status.status}`);
   }
   const best = quality === "high" ? info.chooseFormat({ type: "audio", quality: "best", format: "any" }) : undefined;
@@ -773,7 +779,7 @@ export const albumBySong = (title: string, artist: string, secs?: number) => sea
 // Also where the sound starts and stops (seconds), so silence at either end can be skipped, as Mixtape trims it.
 export const beats = new WeakMap<HTMLAudioElement, { src: string; bands: Float32Array[]; from: number; to: number }>();
 // Where each recording's sound starts and stops, kept so it plays trimmed from the first second next time.
-export const edges: Record<string, { from: number; to: number }> = JSON.parse(localStorage.edges ?? "{}");
+export const edges: Record<string, { from: number; to: number }> = safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("edges") : null, {});
 // Where a song's sound starts, from the 1 MB after any ID3 tag (which holds the cover, so can be big): a tenth
 // of the time it takes to hear the whole song. 0 if it's all silence. Throws if that much of the file won't decode.
 export async function soundStart(data: ArrayBuffer) {
@@ -787,32 +793,40 @@ export async function soundStart(data: ArrayBuffer) {
   }
   return 0;
 }
+import { analyzeBeats } from "./beatCore";
+
+let beatWorker: Worker | undefined, beatAsked = 0;
+const beatAnswers = new Map<number, (r: { bands?: ReturnType<typeof analyzeBeats>["bands"]; from?: number; to?: number; error?: string }) => void>();
+function analyzeBeatsAsync(samples: Float32Array<ArrayBuffer>, rate: number): Promise<ReturnType<typeof analyzeBeats>> {
+  if (typeof Worker === "undefined") return Promise.resolve(analyzeBeats(samples, rate));
+  return new Promise((ok) => {
+    if (!beatWorker) {
+      const w = (beatWorker = new Worker(new URL("./beat.worker.ts", import.meta.url), { type: "module" }));
+      const fail = () => {
+        for (const cb of beatAnswers.values()) cb({ error: "worker failed" });
+        beatAnswers.clear();
+        if (beatWorker === w) beatWorker = undefined;
+      };
+      w.onmessage = ({ data }) => (beatAnswers.get(data.id)?.(data), beatAnswers.delete(data.id));
+      w.onerror = fail;
+      w.onmessageerror = fail;
+    }
+    const id = ++beatAsked;
+    const copy = samples.slice();
+    beatAnswers.set(id, (r) => {
+      if (r.bands) ok({ bands: r.bands, from: r.from ?? 0, to: r.to ?? Infinity });
+      else ok(analyzeBeats(samples, rate));
+    });
+    beatWorker.postMessage({ id, samples: copy, rate }, [copy.buffer]);
+  });
+}
+
 export async function hear(audio: HTMLAudioElement, data: ArrayBuffer | AudioBuffer, key?: string) {
   const src = audio.src, buf = data instanceof AudioBuffer ? data : await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data);
-  const x = buf.getChannelData(0), rate = buf.sampleRate, step = Math.round(rate / 30), n = Math.ceil(x.length / step);
-  const cuts = [100, 250, 600, 1500, 4000].map((f) => 1 - Math.exp((-2 * Math.PI * f) / rate)), lp = new Float64Array(cuts.length);
-  const bands = [...cuts, 0].map(() => new Float32Array(n)), all = new Float32Array(n);
-  // Six parts, one per bar of the logo: split at 100 Hz, 250 Hz, 600 Hz, 1.5 kHz and 4 kHz with simple
-  // low-pass filters, and add up each part's power per frame.
-  for (let i = 0; i < x.length; i++) {
-    const v = x[i], f = (i / step) | 0;
-    let below = 0;
-    for (let j = 0; j < cuts.length; j++) (lp[j] += cuts[j] * (v - lp[j])), (bands[j][f] += (lp[j] - below) ** 2), (below = lp[j]);
-    (bands[cuts.length][f] += (v - below) ** 2), (all[f] += v * v);
-  }
-  // Silence is quieter than -50 dB; a fade-out's tail is kept.
-  const loud = (p: number) => Math.sqrt(p / step) > 0.003, first = all.findIndex(loud);
-  let last = n - 1;
-  while (last >= 0 && !loud(all[last])) last--;
-  // Each band against its own loud parts, so quiet treble still moves, and peaks stand out.
-  for (const band of bands) {
-    band.forEach((p, i) => (band[i] = Math.sqrt(p / step)));
-    const top = [...band].sort((p, q) => p - q)[Math.floor(n * 0.95)] || 1;
-    band.forEach((p, i) => (band[i] = Math.min(1, p / top) ** 1.5));
-  }
-  const sound = { from: first < 0 ? 0 : first / 30, to: last < 0 ? Infinity : (last + 1) / 30 };
+  const { bands, from, to } = await analyzeBeatsAsync(buf.getChannelData(0), buf.sampleRate);
+  const sound = { from, to };
   if (audio.src === src) beats.set(audio, { src, bands, ...sound });
-  if (key && last >= 0) (edges[key] = sound), (localStorage.edges = JSON.stringify(edges));
+  if (key && Number.isFinite(to)) (edges[key] = sound), safeLsSet("edges", JSON.stringify(edges));
 }
 
 // YouTube serves fragmented (DASH) MP4, which WebKit can't play from a plain src, so feed it via MSE.
@@ -905,7 +919,8 @@ const settle = (sb: SourceBuffer) => new Promise<void>((resolve, reject) => {
   sb.addEventListener("updateend", onEnd, { once: true });
   sb.addEventListener("error", onErr, { once: true });
 });
-export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duration, url }: Awaited<ReturnType<typeof fetchAudio>> & { url?: string }, start = 0, autoplay = true, key?: string, whole?: Awaited<ReturnType<typeof wav>>) {
+export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duration, url }: Awaited<ReturnType<typeof fetchAudio>> & { url?: string }, start = 0, autoplay = true, key?: string, whole?: Awaited<ReturnType<typeof wav>>, isStale: () => boolean = () => false) {
+  if (isStale()) return;
   URL.revokeObjectURL(audio.src); // each player's own last one
   decoded.delete(audio);
   if (whole) {
@@ -916,23 +931,38 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
     return void hear(audio, whole.buf, key).catch((e) => console.warn("Couldn't read the beat", e));
   }
   // A sound MediaSource won't take (SoundCloud's MP3 in WebKit) plays whole, once it's all here.
-  if (!url && chunks.length && (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported(mime))) url = URL.createObjectURL(new Blob(await Promise.all(chunks), { type: mime }));
+  if (!url && chunks.length && (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported(mime))) {
+    const built = URL.createObjectURL(new Blob(await Promise.all(chunks), { type: mime }));
+    if (isStale()) return void URL.revokeObjectURL(built);
+    url = built;
+  }
   if (url) {
+    if (isStale()) return;
     audio.src = url;
     audio.currentTime = start;
     if (autoplay) await audio.play();
+    if (isStale()) return;
     // Blob URLs (SoundCloud MP3s already in memory) read their beat here; remote https streams skip a second full-file download.
     if (!url.startsWith("blob:")) return;
     return void globalThis.fetch(url).then((r) => r.arrayBuffer()).then((b) => hear(audio, b, key)).catch((e) => console.warn("Couldn't read the beat", e));
   }
   const ms = new MediaSource();
-  audio.src = URL.createObjectURL(ms);
-  await new Promise((r) => ms.addEventListener("sourceopen", r, { once: true }));
+  const msUrl = URL.createObjectURL(ms);
+  audio.src = msUrl;
+  const opened = await new Promise<boolean>((resolve) => {
+    const done = (ok: boolean) => { ms.removeEventListener("sourceopen", onOpen); audio.removeEventListener("emptied", onAbort); audio.removeEventListener("error", onAbort); resolve(ok); };
+    const onOpen = () => done(!isStale());
+    const onAbort = () => done(false);
+    ms.addEventListener("sourceopen", onOpen, { once: true });
+    audio.addEventListener("emptied", onAbort, { once: true });
+    audio.addEventListener("error", onAbort, { once: true });
+  });
+  if (!opened || isStale() || ms.readyState !== "open") return void URL.revokeObjectURL(msUrl);
   const sb = ms.addSourceBuffer(mime);
   if (duration) ms.duration = duration; // fragmented MP4 doesn't say, and the scrubber needs it
   for (const [i, chunk] of chunks.entries()) {
     const data = await chunk;
-    if (ms.readyState !== "open") return; // another track took over the player
+    if (isStale() || ms.readyState !== "open") return; // another track took over the player
     // WebKit holds ~12 minutes of a song at once: a longer one (a 22-minute mix) fills it, so what played over
     // half a minute ago makes room and the rest goes in as the song gets there.
     // ponytail: seeking back into the cleared part stalls; re-append from chunks if long mixes get used a lot.
@@ -940,12 +970,14 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
       try { sb.appendBuffer(data); break; } catch (e) {
         if ((e as DOMException).name !== "QuotaExceededError") throw e;
         await new Promise((r) => setTimeout(r, 2000));
-        if (ms.readyState !== "open") return;
+        if (isStale() || ms.readyState !== "open") return;
         const upTo = audio.currentTime - 30;
         if (sb.buffered.length && upTo > sb.buffered.start(0)) sb.remove(0, upTo), await settle(sb);
+        if (isStale() || ms.readyState !== "open") return;
       }
     }
     await settle(sb);
+    if (isStale() || ms.readyState !== "open") return;
     if (i === 0 && !autoplay) {
       audio.currentTime = start; // buffered to start where the sound does
       continue;
@@ -953,8 +985,9 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
     if (i === 0 && !start) await audio.play();
     // Seeking past the first chunk makes play() wait for data that this loop hasn't appended yet.
     else if (i === 0) (audio.currentTime = start), audio.play().catch(() => {});
+    if (isStale() || ms.readyState !== "open") return;
   }
-  ms.endOfStream();
+  if (ms.readyState === "open" && !isStale()) ms.endOfStream();
   void Promise.all(chunks).then((all) => new Blob(all).arrayBuffer()).then((b) => hear(audio, b, key)).catch((e) => console.warn("Couldn't read the beat", e));
 }
 if (import.meta.env.DEV) { playsOf.set("a", 5e5).set("b", 3e8).set("c", 9e9); console.assert(ranked("friends", [{ id: "a", title: "Friends", artists: [] }, { id: "c", title: "Hello", artists: [] }, { id: "b", title: "FRIENDS", artists: [{ name: "X" }] }]).map((t) => t.id).join() === "b,a,c", "ranked"); ["a", "b", "c"].forEach((k) => playsOf.delete(k)); }
@@ -965,14 +998,20 @@ if (import.meta.env.DEV) { playsOf.set("a", 5e5).set("b", 3e8).set("c", 9e9); co
 // It stays on this computer; Disconnect forgets it. In a browser the TV sign-in only passes through Mixtape's
 // web function on its way to YouTube (http.ts), never kept there.
 type Auth = { token: string; refresh: string; until: number };
-export const useYtMusic = create<{ cookie?: string; auth?: Auth }>(() => ({ cookie: localStorage.ytCookie || undefined, auth: localStorage.ytAuth ? JSON.parse(localStorage.ytAuth) : undefined }));
+export const useYtMusic = create<{ cookie?: string; auth?: Auth }>(() => ({
+  cookie: (typeof localStorage !== "undefined" && localStorage.getItem("ytCookie")) || undefined,
+  auth: safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("ytAuth") : null, undefined),
+}));
 let mine: Promise<Innertube> | undefined;
 useYtMusic.subscribe((s, was) => {
-  if (s.cookie !== was.cookie || s.auth?.refresh !== was.auth?.refresh) (mine = undefined), (refused = false), (nonPremium = false); // a fresh token is the same account
+  if (s.cookie !== was.cookie || s.auth?.refresh !== was.auth?.refresh) (mine = undefined), (refusedUntil = 0), (nonPremium = false); // a fresh token is the same account
   // Another YouTube account (or none): its Home, made for it, isn't shown to the next.
-  if (s.cookie !== was.cookie || !s.auth !== !was.auth) (homeFeed = lastHome = undefined), delete localStorage.home;
-  s.cookie ? (localStorage.ytCookie = s.cookie) : delete localStorage.ytCookie;
-  s.auth ? (localStorage.ytAuth = JSON.stringify(s.auth)) : delete localStorage.ytAuth;
+  if (s.cookie !== was.cookie || !s.auth !== !was.auth) {
+    (homeFeed = lastHome = undefined);
+    try { localStorage.removeItem("home"); } catch {}
+  }
+  try { s.cookie ? localStorage.setItem("ytCookie", s.cookie) : localStorage.removeItem("ytCookie"); } catch {}
+  try { s.auth ? localStorage.setItem("ytAuth", JSON.stringify(s.auth)) : localStorage.removeItem("ytAuth"); } catch {}
 });
 // The TV app's client, read off YouTube's TV page as youtubei.js does (its OAuth2.getClientID), once per launch.
 // ponytail: the same two patterns as youtubei.js; when sign-in breaks, compare them with its newest Constants.OAUTH.
@@ -992,22 +1031,35 @@ export async function ytSignIn(show: (code: string, url: string) => void, stop: 
   const d = await google("device/code", { scope: "http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content", device_id: crypto.randomUUID(), device_model: "ytlr::" });
   if (!d.device_code) throw new Error(d.error_description ?? d.error ?? "Google didn't answer");
   show(d.user_code, d.verification_url);
-  for (const end = Date.now() + d.expires_in * 1000; Date.now() < end && !stop(); ) {
-    await new Promise((r) => setTimeout(r, (d.interval ?? 5) * 1000));
-    const r = await google("token", { code: d.device_code, grant_type: "http://oauth.net/grant_type/device/1.0" });
+  let wait = Number(d.interval) > 0 ? Number(d.interval) : 5;
+  for (const end = Date.now() + (Number(d.expires_in) || 600) * 1000; Date.now() < end && !stop(); ) {
+    await new Promise((r) => setTimeout(r, wait * 1000));
+    if (stop()) break;
+    const r = await google("token", { code: d.device_code, grant_type: "http://oauth.net/grant_type/device/1.0" }).catch(() => ({ error: "authorization_pending" }));
     const auth = signedIn(r);
     if (auth) return useYtMusic.setState({ auth }), true;
     if (r.error === "access_denied") return "denied" as const;
-    if (r.error !== "authorization_pending" && r.error !== "slow_down") return false;
+    if (r.error === "slow_down") wait += 5;
+    else if (r.error !== "authorization_pending") return false;
   }
   return false; // the code ran out
 }
 // The access token lasts an hour; the refresh token gets another.
+let refreshingBearer: Promise<string> | undefined;
 async function bearer(a: Auth) {
-  if (Date.now() < a.until - 60_000) return a.token;
-  const auth = signedIn(await google("token", { refresh_token: a.refresh, grant_type: "refresh_token" }), a.refresh);
-  if (!auth) throw new Error("Sign in to YouTube Music again");
-  return useYtMusic.setState({ auth }), auth.token;
+  const cur = useYtMusic.getState().auth ?? a;
+  if (Date.now() < cur.until - 60_000) return cur.token;
+  return (refreshingBearer ??= (async () => {
+    const latest = useYtMusic.getState().auth;
+    if (latest && Date.now() < latest.until - 60_000) return latest.token;
+    const res = await google("token", { refresh_token: cur.refresh, grant_type: "refresh_token" });
+    const auth = signedIn(res, cur.refresh);
+    if (!auth) {
+      if (res?.error === "invalid_grant" || res?.error === "unauthorized_client") useYtMusic.setState({ auth: undefined });
+      throw new Error("Sign in to YouTube Music again");
+    }
+    return useYtMusic.setState({ auth }), auth.token;
+  })().finally(() => (refreshingBearer = undefined)));
 }
 // YouTube takes a TV sign-in's token only from its TV app (every other app answers 400), so a connected
 // library is read off the TV app's pages: tiles, 15 to a page.
@@ -1036,8 +1088,8 @@ export async function ytWho(): Promise<YtWho | undefined> {
 // Kept here rather than in Settings, since store.ts reads this file.
 export type YtPrefs = { play: boolean; ask: boolean; sync: boolean; plays: boolean; likes: boolean; personal: boolean; separate: boolean };
 export const ytPrefsAtFirst: YtPrefs = { play: true, ask: true, sync: true, plays: true, likes: true, personal: true, separate: false };
-export const useYtPrefs = create<YtPrefs>(() => ({ ...ytPrefsAtFirst, ...JSON.parse(localStorage.ytPrefs ?? "{}") }));
-useYtPrefs.subscribe((s, was) => { localStorage.ytPrefs = JSON.stringify(s); if (s.personal !== was.personal) homeFeed = undefined; if (s.play !== was.play) (refused = false), (nonPremium = false); }); // Home asks again next time
+export const useYtPrefs = create<YtPrefs>(() => ({ ...ytPrefsAtFirst, ...safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("ytPrefs") : null, {}) }));
+useYtPrefs.subscribe((s, was) => { safeLsSet("ytPrefs", JSON.stringify(s)); if (s.personal !== was.personal) homeFeed = undefined; if (s.play !== was.play) (refusedUntil = 0), (nonPremium = false); }); // Home asks again next time
 export const ytOn = (k: Exclude<keyof YtPrefs, "ask">) => !!useYtMusic.getState().auth && useYtPrefs.getState()[k];
 // A song played through your own account: YouTube's TV app, the only one that takes its sign-in, plays what it holds
 // back from strangers (age-restricted songs, some countries) and, with Premium, its 256 kbps audio, the best bitrate
@@ -1122,13 +1174,13 @@ export async function ytPlayed(id: string) {
 export async function ytLike(id: string, on: boolean) {
   if (ytOn("likes") && /^[\w-]{11}$/.test(id)) await tv({ target: { videoId: id } }, on ? "like/like" : "like/removelike");
 }
-// A page's tiles and the pages after it (500 at most), with the page's title.
+// A page's tiles and the pages after it (up to ~3,000 at most), with the page's title.
 async function tvTiles(browseId: string) {
   let j = await tv({ browseId });
   const title = said(dig(j, "entityMetadataRenderer")[0]?.title), tiles: any[] = [];
-  for (let i = 0; i < 33; i++) {
+  for (let i = 0; i < 200; i++) {
     tiles.push(...dig(j, "tileRenderer"));
-    const next = dig(j, "nextContinuationData")[0]?.continuation;
+    const next = dig(j, "nextContinuationData")[0]?.continuation ?? dig(j, "continuationCommand").find((c) => c?.token)?.token;
     if (!next) break;
     j = await tv({ continuation: next });
   }
@@ -1138,8 +1190,16 @@ async function tvTiles(browseId: string) {
 // invisible characters is "Untitled"; a tile with no title at all is a deleted or private video, left out.
 export const visible = (s: string) => s.replace(/[\s\u200b-\u200f\u2060-\u2064\u3164\ufeff]/g, "") !== "";
 // Names for those videos, found by import.ts swapVideos or given in Edit Song Info, kept so a list fetched again shows them too.
-export const names: Record<string, string> = JSON.parse(localStorage.getItem("names") ?? "{}");
-export const nameVideo = (id: string, title: string) => ((names[id] = title), localStorage.setItem("names", JSON.stringify(names)));
+export const names: Record<string, string> = (() => {
+  if (typeof localStorage === "undefined") return {};
+  const raw = localStorage.getItem("videoNames");
+  if (raw !== null) return safeJson(raw, {});
+  const old = safeJson<Record<string, string>>(localStorage.getItem("names"), {});
+  const migrated = Object.fromEntries(Object.entries(old).filter(([k, v]) => /^[\w-]{11}$/.test(k) && typeof v === "string"));
+  if (Object.keys(migrated).length) safeLsSet("videoNames", JSON.stringify(migrated));
+  return migrated;
+})();
+export const nameVideo = (id: string, title: string) => ((names[id] = title), safeLsSet("videoNames", JSON.stringify(names)));
 const untitled = (id: string) => names[id] ?? "Untitled";
 const tileTrack = (t: any): Track => {
   const m = t.metadata?.tileMetadataRenderer, by = said(m?.lines?.[0]?.lineRenderer?.items?.[0]?.lineItemRenderer?.text), title = said(m?.title);

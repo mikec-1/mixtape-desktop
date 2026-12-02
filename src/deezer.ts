@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { findSong, latin, rowOf, versions, wanted } from "./import";
 import { heard } from "./recognize";
+import { safeJson, safeLsSet } from "./storage";
 import { notify, patch, patchAll, replay } from "./store";
 import { details, parseSecs, type Artist, type Collection, type Track } from "./yt";
 
@@ -38,7 +39,7 @@ async function get(path: string, tries = 0, lang?: string, soon = false): Promis
 
 type DzArtist = { id: number; name: string };
 type DzAlbum = { id: number; title: string; cover_xl?: string; release_date?: string; record_type?: string; artist?: DzArtist; contributors?: DzArtist[] };
-type DzTrack = { id: number; title: string; duration?: number; rank?: number; explicit_lyrics?: boolean; artist: DzArtist; album?: DzAlbum; contributors?: DzArtist[] };
+type DzTrack = { id: number; title: string; duration?: number; rank?: number; explicit_lyrics?: boolean; isrc?: string; artist: DzArtist; album?: DzAlbum; contributors?: DzArtist[] };
 
 export const isDeezer = (id: string) => id.startsWith("dz:");
 const who = (a: DzArtist): Artist => ({ id: `dz:artist:${a.id}`, name: a.name });
@@ -51,7 +52,12 @@ const toTrack = (t: DzTrack, album = t.album): Track => ({
   ...(album && { albumId: `dz:album:${album.id}`, thumb: album.cover_xl }),
   duration: length(t.duration),
   ...(t.explicit_lyrics && { explicit: true as const }),
+  ...(t.isrc && { isrc: t.isrc }),
 });
+export const trackById = async (id: string): Promise<Track | undefined> => {
+  const d = await get(`track/${id}`).catch(() => undefined);
+  return d?.title ? toTrack(d) : undefined;
+};
 const KIND: Record<string, string> = { album: "Album", ep: "EP", single: "Single", compile: "Compilation" };
 
 // One of each song, the explicit version where there are both.
@@ -123,11 +129,17 @@ const every = async <T,>(path: string): Promise<T[]> => {
   }
   return out;
 };
-export async function profile(id: string) {
+export async function profile(id: string, onProgress?: (done: number, total: number) => void, stopped = () => false) {
   const [liked, lists, albums, artists] = await Promise.all([every<DzTrack>(`user/${id}/tracks`), every<{ id: number; title: string; picture_xl?: string; is_loved_track?: boolean }>(`user/${id}/playlists`), every<DzAlbum>(`user/${id}/albums`), every<DzArtist>(`user/${id}/artists`)]);
-  const playlists = [];
-  for (const l of lists.filter((l) => !l.is_loved_track)) playlists.push({ name: l.title, cover: l.picture_xl, tracks: (await every<DzTrack>(`playlist/${l.id}/tracks`)).map((t) => toTrack(t)) });
-  return { liked: liked.map((t) => toTrack(t)), lists: playlists.filter((l) => l.tracks.length), albums: albums.map((a) => ({ name: a.title, by: a.artist?.name ?? "" })), artists: artists.map((a) => a.name) };
+  const playlists: { name: string; cover?: string; tracks: Track[] }[] = [];
+  const own = lists.filter((l) => !l.is_loved_track);
+  for (let i = 0; i < own.length && !stopped(); i++) {
+    const l = own[i];
+    onProgress?.(i + 1, own.length);
+    const tracks = await every<DzTrack>(`playlist/${l.id}/tracks`).then((ts) => ts.map((t) => toTrack(t)), () => []);
+    if (tracks.length) playlists.push({ name: l.title, cover: l.picture_xl, tracks });
+  }
+  return { liked: liked.map((t) => toTrack(t)), lists: playlists, albums: albums.map((a) => ({ name: a.title, by: a.artist?.name ?? "" })), artists: artists.map((a) => a.name) };
 }
 
 // An album's songs with their guests, from each song's own entry, as in Mixtape. One request a song, so
@@ -139,9 +151,9 @@ export const withGuests = (tracks: Track[]) =>
 // A song from Deezer, Spotify or a CSV plays from its copy on YouTube, found the first time it's played or
 // queued up next, and remembered; one without a cover takes the copy's. Any song can be pinned to another
 // version (Wrong Version…).
-const found: Record<string, string> = JSON.parse(localStorage.youtubeIds ?? "{}");
+const found: Record<string, string> = safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("youtubeIds") : null, {});
 const finding = new Map<string, Promise<string>>();
-const keep = (id: string, yt: string) => ((found[id] = yt), (localStorage.youtubeIds = JSON.stringify(found)));
+const keep = (id: string, yt: string) => ((found[id] = yt), safeLsSet("youtubeIds", JSON.stringify(found)));
 // The YouTube song an imported one was found as, if it has been.
 export const known = (id: string): string | undefined => found[id];
 // The recording a song plays: its YouTube upload once found, else itself (a file of yours is its own). What
@@ -177,14 +189,14 @@ useVersions.subscribe((s, was) => {
 });
 // YouTube songs an earlier Wrong Version renamed to the copy they played; each gets its own details back from
 // YouTube the next time it's looked for.
-const renamed = new Set<string>(JSON.parse(localStorage.renamed ?? "null") ?? Object.keys(useVersions.getState().songs).filter((id) => !foundWhenPlayed(id)));
-localStorage.renamed = JSON.stringify([...renamed]);
+const renamed = new Set<string>(safeJson<string[] | null>(typeof localStorage !== "undefined" ? localStorage.getItem("renamed") : null, null) ?? Object.keys(useVersions.getState().songs).filter((id) => !foundWhenPlayed(id)));
+safeLsSet("renamed", JSON.stringify([...renamed]));
 // Once: copies turned down while searches drifted to other songs are forgotten, so the song's own come back.
-if (localStorage.unrejected !== "1") (localStorage.unrejected = 1), useVersions.setState((s) => ({ songs: Object.fromEntries(Object.entries(s.songs).map(([k, v]) => [k, { id: v.id }])) }));
+if (typeof localStorage !== "undefined" && localStorage.getItem("unrejected") !== "1") safeLsSet("unrejected", "1"), useVersions.setState((s) => ({ songs: Object.fromEntries(Object.entries(s.songs).map(([k, v]) => [k, { id: v.id }])) }));
 async function own(t: Track) {
   const d = renamed.has(t.id) ? await details(t.id).catch(() => undefined) : undefined;
   if (!d?.title) return t;
-  renamed.delete(t.id), (localStorage.renamed = JSON.stringify([...renamed]));
+  renamed.delete(t.id), safeLsSet("renamed", JSON.stringify([...renamed]));
   const p = { title: d.title, artists: d.artists, album: d.album, albumId: d.albumId, duration: d.duration ?? t.duration };
   patch(t.id, p);
   return { ...t, ...p };
@@ -232,11 +244,15 @@ export async function releasedCut(t: Track, heard: number) {
 const cleans = new Map<string, Promise<string | undefined>>();
 export const cleanCopy = (t: Track) => (cleans.has(t.id) || cleans.set(t.id, versions(wanted(t)).then((l) => l.find((c) => !c.explicit)?.id, () => undefined)), cleans.get(t.id)!);
 // Lets these be looked for again next time they play.
-export const findAgain = (ids: string[]) => (ids.forEach((id) => delete found[id]), (localStorage.youtubeIds = JSON.stringify(found)));
+export const findAgain = (ids: string[]) => (ids.forEach((id) => delete found[id]), safeLsSet("youtubeIds", JSON.stringify(found)));
 // Once, after karaoke and instrumental copies stopped counting as matches, and again after other people's uploads
 // went behind the artist's own, and once more after other people's uploads stopped ending the search: every song
 // not pinned is looked for again.
-if (localStorage.refound !== "3") (localStorage.refound = 3), findAgain(Object.keys(found).filter((id) => !useVersions.getState().songs[id]));
+if (typeof localStorage !== "undefined") {
+  let refound: string | null = null;
+  try { refound = localStorage.getItem("refound"); } catch {}
+  if (refound !== "3") safeLsSet("refound", "3"), findAgain(Object.keys(found).filter((id) => !useVersions.getState().songs[id]));
+}
 
 // Covers (and lengths) for songs that came without them (a CSV), by ISRC, three calls out at a time so
 // others still get in. The songs on screen go first (onScreen: replacing the last screen's) and are drawn
@@ -249,6 +265,7 @@ const save = (ms: number) => {
   clearTimeout(flush), (due = Date.now() + ms);
   flush = setTimeout(() => (patchAll(new Map(got)), got.clear(), (due = Infinity)), ms);
 };
+const SP_TRACK_ID = /^sp:[A-Za-z0-9]{22}$/;
 async function coverNext() {
   workers++;
   for (;;) {
@@ -260,20 +277,24 @@ async function coverNext() {
     // Songs from a Spotify link have no ISRC (and no album, if the link's list didn't say), so their cover and album are
     // Spotify's own, from the song's page: "Artist · Album · Song · Year" (no quota to queue behind).
     if (!t.isrc) {
+      if (!SP_TRACK_ID.test(t.id)) continue;
       const doc = await fetch(`https://open.spotify.com/track/${t.id.slice(3)}`, { headers: { "User-Agent": "Mozilla/5.0" } }).then((r) => (r.ok ? r.text() : undefined)).then((h) => (h ? new DOMParser().parseFromString(h, "text/html") : undefined)).catch(() => void tried.delete(t.id));
       const meta = (p: string) => doc?.querySelector(`meta[property="${p}"]`)?.getAttribute("content") ?? undefined, about = meta("og:description")?.split(" · ");
       const thumb = meta("og:image"), album = about?.length === 4 && about[2] === "Song" ? about[1] : undefined;
       if (thumb || album) got.set(t.id, { ...(!t.thumb && thumb && { thumb }), ...(!t.album && album && { album }) }), save(soon ? 150 : 1500);
       continue;
     }
-    const d: DzTrack | undefined = await get(`track/isrc:${t.isrc}`, 0, undefined, soon).catch(() => void tried.delete(t.id));
+    const d: DzTrack | undefined = await get(`track/isrc:${t.isrc}`, 0, undefined, soon).catch((e) => {
+      if (!(e instanceof Error && /no data|not found|800|404/i.test(e.message))) tried.delete(t.id);
+      return undefined;
+    });
     if (d?.album?.cover_xl) got.set(t.id, { thumb: d.album.cover_xl, ...(!t.duration && d.duration && { duration: length(d.duration) }) }), save(soon ? 150 : 5000);
   }
   workers--;
 }
 // now: the song just played, ahead of everything.
 export function covers(tracks: Track[], onScreen: boolean | "now" = false) {
-  const need = tracks.filter((t) => (!t.thumb || (!t.album && t.id.startsWith("sp:"))) && !t.file && (t.isrc || t.id.startsWith("sp:")) && !tried.has(t.id));
+  const need = tracks.filter((t) => (!t.thumb || (!t.album && SP_TRACK_ID.test(t.id))) && !t.file && (t.isrc || SP_TRACK_ID.test(t.id)) && !tried.has(t.id));
   if (onScreen === "now") screen.unshift(...need);
   else if (onScreen) screen = need;
   else rest.push(...need);
@@ -288,11 +309,11 @@ export function covers(tracks: Track[], onScreen: boolean | "now" = false) {
 // ponytail: Cyrillic and Greek only (what latin() spells); Japanese or Korean would need romanising.
 export const sound = (s: string) => latin(s).replace(/[^a-z0-9]+/g, "").replace(/shch/g, "s").replace(/[sc]h/g, (m) => m[0]).replace(/zh/g, "z").replace(/kh|x/g, "h").replace(/ts/g, "c").replace(/[jy]/g, "i");
 // An artist's genre as Apple Music files them ("Hip-Hop/Rap", "Alternative"), for Home's genre mix. Kept on this computer.
-const genres: Record<string, string> = JSON.parse(localStorage.genres ?? "{}");
+const genres: Record<string, string> = safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("genres") : null, {});
 export const genreOf = (name: string): Promise<string | undefined> =>
   bare(name) in genres ? Promise.resolve(genres[bare(name)] || undefined) : itunes("search", { term: name, entity: "musicArtist", limit: "5" }).then((as) => {
     genres[bare(name)] = as.find((a) => bare(a.artistName) === bare(name))?.primaryGenreName ?? "";
-    localStorage.genres = JSON.stringify(genres);
+    safeLsSet("genres", JSON.stringify(genres));
     return genres[bare(name)] || undefined;
   }, () => undefined);
 type AppleSong = { wrapperType?: string; trackName: string; trackTimeMillis?: number };
@@ -308,7 +329,7 @@ function songsBy(name: string) {
 }
 const OTHER = /(?!\p{Script=Latin})\p{L}/u;
 // What lists show a song as, whether or not it's in your library (search results, albums).
-export const useOriginals = create<Record<string, string>>(() => JSON.parse(localStorage.originals ?? "{}"));
+export const useOriginals = create<Record<string, string>>(() => safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("originals") : null, {}));
 export async function original(ts: Track[]) {
   for (const t of ts) {
     if (t.file || /^(sp|csv):/.test(t.id) || OTHER.test(t.title) || !t.artists[0]) continue;
@@ -321,7 +342,7 @@ export async function original(ts: Track[]) {
     if (!songs) continue;
     const x = songs.find((x) => OTHER.test(x.trackName) && sound(x.trackName) === heard && (!secs || !x.trackTimeMillis || Math.abs(x.trackTimeMillis / 1000 - secs) <= 3));
     useOriginals.setState({ [t.id]: x?.trackName ?? "" });
-    localStorage.originals = JSON.stringify(useOriginals.getState());
+    safeLsSet("originals", JSON.stringify(useOriginals.getState()));
     if (x) patch(t.id, { title: x.trackName });
   }
 }

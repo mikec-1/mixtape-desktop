@@ -109,6 +109,16 @@ html[data-theme="light"] .lp .glow { opacity: .28; filter: blur(90px) saturate(1
 .lp details summary { list-style: none; cursor: pointer; display: flex; min-height: 56px; align-items: center; justify-content: space-between; gap: 16px; padding: 0 14px; border-radius: 8px; font-family: var(--font-display); font-stretch: 125%; font-size: 16px; font-weight: 700; transition: background .15s; }
 .lp details summary::-webkit-details-marker { display: none; } .lp details summary:hover { background: var(--raise); }
 .lp details summary i { font-style: normal; color: var(--dim); transition: transform .2s var(--ease-out); } .lp details[open] summary i { transform: rotate(45deg); color: var(--a); }
+@supports not (color: light-dark(#000, #fff)) {
+  .lp, .lp-pop { --a: #c24e00; --dim: #5c5852; --win: #f5f4f0; --surface: #ffffff; --raise: rgb(18 16 14 / 0.045); --ring: rgb(18 16 14 / 0.1); --menu: rgb(255 255 255 / 0.94); }
+  html[data-theme="dark"] .lp, html[data-theme="dark"] .lp-pop { --a: #ff7a1a; --dim: #a39d96; --win: #0b0b0c; --surface: #141416; --raise: rgb(255 250 245 / 0.055); --ring: rgb(255 250 245 / 0.1); --menu: rgb(24 23 21 / 0.92); }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) .lp, html:not([data-theme="light"]) .lp-pop { --a: #ff7a1a; --dim: #a39d96; --win: #0b0b0c; --surface: #141416; --raise: rgb(255 250 245 / 0.055); --ring: rgb(255 250 245 / 0.1); --menu: rgb(24 23 21 / 0.92); }
+  }
+}
+@supports not (color: oklch(from red l c h)) {
+  .lp { --b: #ff9233; }
+}
 `;
 
 // Fades a block up the first time it scrolls into view.

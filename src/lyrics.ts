@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { type LyricsSource, playhead, stopped, idb, idbDelete, idbGet, idbKeys, idbPut, notify, setLyricLine, songBytes, subscribeAudio, useOnline, useSettings, useStore } from "./store";
+import { type LyricsSource, playhead, stopped, idb, idbDel, idbDelete, idbGet, idbKeys, idbPut, notify, setLyricLine, songBytes, subscribeAudio, useOnline, useSettings, useStore } from "./store";
 import { latin } from "./import";
 import { recording as heard } from "./deezer";
 import { collection, edges, searchKind, stripVersion, type Track } from "./yt";
@@ -172,11 +172,13 @@ function words(row: string): Omit<Line, "time"> {
   return { text: ws.map((w) => w.text).join("").trim(), words: ws, end };
 }
 
+const shiftWord = (w: Word, by: number): Word => ({ ...w, time: w.time + by, end: w.end === undefined ? undefined : w.end + by });
 const shift = (l: Line, by: number): Line => ({
   ...l,
   time: l.time + by,
   end: l.end === undefined ? undefined : l.end + by,
-  words: l.words?.map((w) => ({ ...w, time: w.time + by, end: w.end === undefined ? undefined : w.end + by })),
+  words: l.words?.map((w) => shiftWord(w, by)),
+  bgWords: l.bgWords?.map((w) => shiftWord(w, by)),
 });
 
 const stretched = (l: Lyrics, speed: number, lag: number): Lyrics => {
@@ -231,6 +233,29 @@ type Song = { id: number; name: string; artists?: { name: string }[]; duration?:
 // The credits NetEase opens its lyrics with: "作词 : …", "Composer: …".
 const CREDIT = /^(作词|作曲|编曲|制作人?|监制|混音|母带|和声|录音|吉他|贝斯|鼓|弦乐|出品|发行|企划|统筹|词|曲|lyrics|lyricist|composer|producers?|arranger|written by|mix(ed|ing)?|master(ed|ing)?)\s*(by)?\s*[:：]/i;
 
+// NetEase YRC: "[lineMs,durMs](wordMs,durMs,0)syllable..." syllable/word-synced format.
+export function parseYrc(yrc: string): Line[] {
+  const out: Line[] = [];
+  for (const raw of yrc.split(/\r?\n/)) {
+    const row = raw.trim();
+    if (!row || row.startsWith("{")) continue;
+    const lm = /^\[(\d+),(\d+)\]/.exec(row);
+    if (!lm) continue;
+    const time = +lm[1] / 1000, end = (+lm[1] + +lm[2]) / 1000;
+    const ws: Word[] = [];
+    for (const m of row.slice(lm[0].length).matchAll(/\((\d+),(\d+)(?:,\d+)?\)([^(\r\n]*)/g)) {
+      if (!m[3]) continue;
+      const wt = +m[1] / 1000, wd = +m[2] / 1000;
+      ws.push({ time: wt, end: wt + wd, text: m[3] });
+    }
+    const text = ws.map((w) => w.text).join("").trim();
+    if (!text && !ws.length) continue;
+    if (ws.length) ws[ws.length - 1].text = ws[ws.length - 1].text.trimEnd();
+    out.push({ time, end, text, ...(ws.length && { words: ws }) });
+  }
+  return out;
+}
+
 async function netease(t: Track, words?: string): Promise<Lyrics | undefined> {
   const name = title(t);
   const artist = t.artists[0]?.name ?? "";
@@ -248,10 +273,16 @@ async function netease(t: Track, words?: string): Promise<Lyrics | undefined> {
     .filter((s: Song) => matches(t, s.name, s.artists?.map((a) => a.name) ?? [], s.duration && s.duration / 1000))
     .sort((a: Song, b: Song) => off(a) - off(b))
     .slice(0, 4);
-  const got = await Promise.allSettled(songs.map((s) => call("song/lyric", { id: String(s.id), lv: "1", kv: "1", tv: "-1" })));
+  const got = await Promise.allSettled(songs.map((s) => call("song/lyric", { id: String(s.id), lv: "1", kv: "1", tv: "-1", yv: "1" })));
   if (got.length && got.every((g) => g.status === "rejected")) throw (got[0] as PromiseRejectedResult).reason;
-  const lrcs = got.map((g) => (g.status === "fulfilled" && typeof g.value?.lrc?.lyric === "string" ? (g.value.lrc.lyric as string) : ""));
   const source = "NetEase";
+  // Prefer uncensored syllable-synced YRC over line-only LRC when available.
+  const yrcs = got
+    .map((g) => (g.status === "fulfilled" && typeof g.value?.yrc?.lyric === "string" ? parseYrc(g.value.yrc.lyric).filter((l) => !CREDIT.test(l.text)) : []))
+    .filter((lines) => lines.some((l) => l.words?.length));
+  const cleanYrc = yrcs.find((lines) => !lines.some((l) => l.text.includes("**")));
+  if (cleanYrc) return { lines: tidy(cleanYrc), synced: true, source };
+  const lrcs = got.map((g) => (g.status === "fulfilled" && typeof g.value?.lrc?.lyric === "string" ? (g.value.lrc.lyric as string) : ""));
   // Synced only: NetEase's untimed lyrics come stamped all at 0.
   const synced = lrcs.map((l) => parseLrc(l).filter((l) => !CREDIT.test(l.text))).filter((lines) => lines.filter((l) => l.time > 0).length > 1);
   if (!synced.length) return lrcs[0]?.includes("纯音乐，请欣赏") ? { lines: [], synced: false, source, instrumental: true } : undefined; // "pure music, enjoy"
@@ -317,21 +348,27 @@ async function apple(t: Track): Promise<Lyrics | undefined> {
   if (r.status === 404) return;
   if (!r.ok) throw new Error(`Apple lyrics: ${r.status}`);
   const hits: AppleHit[] = (await r.json())?.results ?? [];
-  const url = hits.find(
-    (h) =>
-      typeof h.lyricsUrl === "string" &&
-      (!h.timing_type || h.timing_type === "word") &&
-      (!h.track_name || alike(h.track_name, name)) &&
-      (!h.artist_name || alike(h.artist_name, artist)) &&
-      (!secs || !h.duration || Math.abs(h.duration - secs) <= 3),
-  )?.lyricsUrl as string | undefined;
+  const candidates = hits
+    .filter(
+      (h): h is AppleHit & { lyricsUrl: string } =>
+        typeof h.lyricsUrl === "string" &&
+        (!h.timing_type || h.timing_type === "word") &&
+        (!h.track_name || alike(h.track_name, name)) &&
+        (!h.artist_name || alike(h.artist_name, artist)) &&
+        (!secs || !h.duration || Math.abs(h.duration - secs) <= 12),
+    )
+    .sort((a, b) => (secs ? Math.abs((a.duration ?? secs) - secs) - Math.abs((b.duration ?? secs) - secs) : 0));
+  const url = candidates[0]?.lyricsUrl;
   if (!url) return;
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return; }
+  if (parsed.protocol !== "https:") return;
   // The file lives wherever the index says; off the app's allowlist, the webview fetches it itself.
-  const file = await http(url, { signal }).catch(() => fetch(url, { signal }));
+  const file = await http(parsed.href, { signal }).catch(() => fetch(parsed.href, { signal }));
   if (!file.ok) throw new Error(`Apple lyrics file: ${file.status}`);
   const lyrics = parseTtml(await file.text());
   const last = lyrics?.lines.at(-1);
-  if (!lyrics?.lines.some((l) => l.words) || (secs && last && (last.end ?? last.time) > secs + 3)) return;
+  if (!lyrics?.lines.some((l) => l.words) || (secs && last && (last.end ?? last.time) > secs + 12)) return;
   return lyrics;
 }
 
@@ -344,10 +381,32 @@ function clock(v: string | null) {
   return n === undefined || Number.isNaN(n) ? undefined : n;
 }
 
-// Apple's TTML: a <p> a line and a timed <span> a syllable, with a space between spans where a word ends.
-// Backing vocals are spans marked ttm:role="x-bg"; songwriters and sometimes a romanisation (by each line's
-// key) sit in the head. Attributes are read by namespace too, as lrc.red's copies name some (the key)
-// in its own. undefined unless the file is timed by the word.
+// Proportionally subdivide an occasional multi-word span inside an otherwise word/syllable-timed line.
+function subdivideMultiWord(ws: Word[], lineEnd?: number): Word[] {
+  const out: Word[] = [];
+  for (let i = 0; i < ws.length; i++) {
+    const w = ws[i];
+    if (!/\S\s+\S/.test(w.text.trim())) {
+      out.push(w);
+      continue;
+    }
+    const end = w.end ?? ws[i + 1]?.time ?? lineEnd ?? w.time + 1;
+    const chunks = w.text.match(/\S+\s*/g) ?? [w.text];
+    const total = chunks.reduce((s, c) => s + Math.max(1, c.trim().length), 0) || 1;
+    let at = w.time;
+    const dur = Math.max(0.05, end - w.time);
+    for (const c of chunks) {
+      const span = (dur * Math.max(1, c.trim().length)) / total;
+      out.push({ time: at, end: at + span, text: c });
+      at += span;
+    }
+  }
+  return out;
+}
+
+// Apple's TTML: a <p> a line and a timed <span> a syllable (or nested word/syllable spans), with a space between
+// spans where a word ends. Backing vocals are spans marked ttm:role="x-bg"; songwriters and sometimes a
+// romanisation (by each line's key) sit in the head.
 const NS = { itunes: "http://music.apple.com/lyric-ttml-internal", ttm: "http://www.w3.org/ns/ttml#metadata", lrc: "http://lrc.red/lyric-ttml-internal" };
 const attr = (el: Element, name: string, ...ns: string[]) => el.getAttribute(name) || ns.map((n) => el.getAttributeNS(n, name.split(":")[1])).find(Boolean) || null;
 export function parseTtml(xml: string): Lyrics | undefined {
@@ -364,21 +423,34 @@ export function parseTtml(xml: string): Lyrics | undefined {
   const lines: Line[] = [];
   for (const p of doc.getElementsByTagName("p")) {
     const main = syllables(p.childNodes);
-    // Some copies say they're timed by the word but time a whole line (or phrase) as one span: those lines
-    // count as timed by the line, so the word finder times their words.
-    if (main.words.some((w) => /\S\s+\S/.test(w.text.trim()))) (main.loose = main.words.map((w) => w.text).join("")), (main.words = []);
+    const pEnd = clock(p.getAttribute("end"));
+    // If every span holds multiple words (line/phrase-timed disguised as word-timed), let the word finder time it;
+    // otherwise subdivide only the occasional multi-word span so valid syllables stay intact.
+    if (main.words.length) {
+      const multi = main.words.filter((w) => /\S\s+\S/.test(w.text.trim())).length;
+      if (multi === main.words.length) (main.loose = main.words.map((w) => w.text).join("")), (main.words = []);
+      else if (multi > 0) main.words = subdivideMultiWord(main.words, pEnd);
+    }
     const time = clock(p.getAttribute("begin")) ?? main.words[0]?.time;
     if (time === undefined) continue;
     const key = attr(p, "itunes:key", NS.itunes, NS.lrc);
-    const bg = main.bg && syllables(main.bg.childNodes);
-    const bgText = bg && (bg.words.length ? bg.words.map((w) => w.text).join("") : bg.loose).trim();
+    const bgParts = main.bgs.map((el) => syllables(el.childNodes));
+    const bgText = bgParts.map((b) => (b.words.length ? b.words.map((w) => w.text).join("") : b.loose).trim()).filter(Boolean).join(" ");
+    const bgWords: Word[] = [];
+    for (let bi = 0; bi < bgParts.length; bi++) {
+      const b = bgParts[bi];
+      if (!b.words.length) continue;
+      if (bgWords.length && !/\s$/.test(bgWords[bgWords.length - 1].text)) bgWords[bgWords.length - 1].text += " ";
+      bgWords.push(...b.words);
+    }
+    if (bgWords.length) bgWords[bgWords.length - 1].text = bgWords[bgWords.length - 1].text.trimEnd();
     singers.push(attr(p, "ttm:agent", NS.ttm) ?? undefined);
     lines.push({
       time,
-      end: clock(p.getAttribute("end")),
+      end: pEnd,
       text: (main.words.length ? main.words.map((w) => w.text).join("") : main.loose).trim(),
       ...(main.words.length && { words: main.words }),
-      ...(bgText && { bg: bgText, ...(bg.words.length && { bgWords: bg.words }) }),
+      ...(bgText && { bg: bgText, ...(bgWords.length && { bgWords }) }),
       ...(key && roman.has(key) && { roman: roman.get(key) }),
     });
   }
@@ -387,24 +459,31 @@ export function parseTtml(xml: string): Lyrics | undefined {
   return lines.length ? { lines: tidy(lines), synced: true, source: "Apple Music", ...(writers && { writers }) } : undefined;
 }
 
-// A line's (or its backing vocals') timed spans: syllables, with a space after one where a word ends.
-// Untimed text is kept as loose; the backing-vocal span is handed back to read the same way.
-function syllables(nodes: NodeListOf<ChildNode>) {
-  const words: Word[] = [];
-  let loose = "", bg: Element | undefined;
+// A line's (or its backing vocals') timed spans: syllables, with recursion for nested word/syllable <span>s
+// and a space after a span where a word ends.
+function walkSyllables(nodes: NodeListOf<ChildNode>, words: Word[], bgs: Element[]) {
+  let loose = "";
   for (const node of nodes) {
     if (!(node instanceof Element)) {
-      if (/\s/.test(node.textContent ?? "") && words.length) words[words.length - 1].text += " "; // a word ends
-      else loose += node.textContent ?? "";
-    } else if (attr(node, "ttm:role", NS.ttm) === "x-bg") bg = node;
-    else {
+      if (/\s/.test(node.textContent ?? "") && words.length && !/\s$/.test(words[words.length - 1].text)) words[words.length - 1].text += " ";
+      else if (!/\s/.test(node.textContent ?? "")) loose += node.textContent ?? "";
+    } else if (attr(node, "ttm:role", NS.ttm) === "x-bg") {
+      bgs.push(node);
+    } else if ([...node.children].some((c) => attr(c, "ttm:role", NS.ttm) !== "x-bg" && clock(c.getAttribute("begin")) !== undefined)) {
+      loose += walkSyllables(node.childNodes, words, bgs);
+    } else {
       const time = clock(node.getAttribute("begin"));
       if (time === undefined) loose += node.textContent ?? "";
       else words.push({ time, end: clock(node.getAttribute("end")), text: node.textContent ?? "" });
     }
   }
+  return loose;
+}
+function syllables(nodes: NodeListOf<ChildNode>) {
+  const words: Word[] = [], bgs: Element[] = [];
+  const loose = walkSyllables(nodes, words, bgs);
   if (words.length) words[words.length - 1].text = words[words.length - 1].text.trimEnd();
-  return { words, loose, bg };
+  return { words, loose, bgs };
 }
 
 // Duets, as am-lyrics lays them out: the first singer on the left, and each change of singer swaps
@@ -487,7 +566,7 @@ async function original(t: Track) {
 // it, so its slowed or sped-up version is as well timed as it is, and nothing's aligned again on the edit's sound.
 async function shown(o: Track) {
   const l = await stored(o);
-  const kept = l?.synced ? await idbGet<{ words: (Word[] | null)[] }>(`words:v5:${heard(o)}:${hash(l.lines)}`).catch(() => undefined) : undefined;
+  const kept = l?.synced ? await idbGet<{ words: (Word[] | null)[] }>(`words:v6:${heard(o)}:${hash(l.lines)}`).catch(() => undefined) : undefined;
   return withWords(l, kept?.words);
 }
 async function find(t: Track): Promise<Lyrics | null> {
@@ -537,7 +616,7 @@ export const forgetLyrics = () => idbDelete("lyrics:");
 export function lookAgain(t: Track) {
   const key = `lyrics:${heard(t)}`;
   put(key, {});
-  idbDelete(`lyrics:v5:${heard(t)}`).catch(() => {}).then(() => stored(t)).then((value) => put(key, { value }), () => put(key, { failed: true }));
+  idbDel(`lyrics:v6:${heard(t)}`).catch(() => {}).then(() => stored(t)).then((value) => put(key, { value }), () => put(key, { failed: true }));
 }
 
 export const keepLyrics = (t: Track) => stored(t).then(() => {}, () => {});
@@ -548,14 +627,15 @@ export const keepLyrics = (t: Track) => stored(t).then(() => {}, () => {});
 // carrying that name plays it (missed, read by useLyrics). ponytail: never pruned (a few KB a song); bump
 // the version when a source is added, or what's read from one changes (v2: Apple's backing-vocal timings
 // and duet sides; v3: Mixtape's matching; v4: no copies that can't fit the song;
-// v5: a span holding several words isn't a word).
+// v5: a span holding several words isn't a word; v6: CTC syllable alignment, YRC & word-sync slide).
 const missed = new Map<string, string>();
+const askedKey = (t: Track) => songKey(t) + (sped(t) ? "~2" : "");
 async function stored(t: Track): Promise<Lyrics | null> {
   // A source you picked beats the file's own lyrics; This File (no pick) puts them first.
   const own = t.file && !pinned(t) ? await fromFile(t.file) : undefined;
   if (own) return own;
   // Lyrics found under the song's old name (a video renamed to its song or remix) are asked for again.
-  const key = `lyrics:v5:${heard(t)}`, asked = songKey(t) + (sped(t) ? "~2" : ""); // ~2: a miss from before versions borrowed their original's (or read "Artist ~ Song" names) is asked again
+  const key = `lyrics:v6:${heard(t)}`, asked = askedKey(t); // ~2: a miss from before versions borrowed their original's (or read "Artist ~ Song" names) is asked again
   const kept = await idbGet<{ at: number; lyrics: Lyrics | null; asked?: string }>(key).catch(() => undefined);
   const pin = pinned(t), use = kept && !(sped(t) && kept.lyrics && kept.lyrics.borrowed !== 0 && kept.lyrics.borrowed !== BORROWED) && (kept.lyrics ? (!kept.asked || kept.asked.replace(/~\d*$/, "") === asked.replace(/~\d*$/, "")) && (pin ? kept.lyrics.source === SOURCES[pin] : !off(kept.lyrics.source)) : kept.asked === asked && Date.now() - kept.at < 2 * 86_400_000);
   const lyrics = use ? kept.lyrics : await find(t);
@@ -607,6 +687,7 @@ export const asText = (l: Lyrics) => l.lines.map((x) => (l.synced ? `[${lrcTime(
 // A result with neither value nor failed is still loading.
 type Result<T> = { value?: T; failed?: true };
 const results = new Map<string, Result<unknown>>();
+class CancelledError extends Error {}
 const listeners = new Set<() => void>();
 function put(key: string, r: Result<unknown>) {
   results.delete(key);
@@ -614,11 +695,18 @@ function put(key: string, r: Result<unknown>) {
   if (results.size > 60) results.delete(results.keys().next().value!);
   listeners.forEach((l) => l());
 }
+function drop(key: string) {
+  results.delete(key);
+  listeners.forEach((l) => l());
+}
 function fetchOnce(key: string, fn: () => Promise<unknown>) {
   const r = results.get(key);
   if (r && !r.failed) return;
   put(key, {});
-  fn().then((value) => put(key, { value }), () => put(key, { failed: true }));
+  fn().then(
+    (value) => put(key, { value }),
+    (e) => (e instanceof CancelledError ? drop(key) : put(key, { failed: true })),
+  );
 }
 const subscribe = (cb: () => void) => (listeners.add(cb), () => void listeners.delete(cb));
 function useResult<T>(key: string | undefined, fn: () => Promise<T>) {
@@ -656,49 +744,208 @@ const SPELLED = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}\p{S}\s]*$/u;
 const CYRILLIC = Object.fromEntries([..."абвгдеёжзийклмнопрстуфхцчшщъыьэюяіїєґ"].map((c, i) => [c, "A B V G D E YO ZH Z I Y K L M N O P R S T U F H TS CH SH SHCH - Y - E YU YA I YI YE G".split(" ")[i].replace("-", "")]));
 const letters = (w: string) => w.toLowerCase().replace(/[а-яёіїєґ]/g, (c) => CYRILLIC[c]).normalize("NFKD").replace(/\p{M}/gu, "").replace(/[’‘`]/g, "'").toUpperCase().replace(/[^A-Z']/g, "");
 const hash = (lines: Line[]) => [...lines.map((l) => `${l.time}${l.text}`).join("\n")].reduce((h, c) => (h * 31 + c.codePointAt(0)!) | 0, 0) >>> 0;
+
+function splitCore(core: string): string[] {
+  const vowels: { index: number; end: number }[] = [];
+  for (const m of core.matchAll(/[aeiouy]+/gi)) vowels.push({ index: m.index, end: m.index + m[0].length });
+  if (vowels[0]?.index === 0 && /^y[aeiou]/i.test(core)) {
+    vowels[0].index += 1;
+    if (vowels[0].index >= vowels[0].end) vowels.shift();
+  }
+  if (vowels.length > 1) {
+    const last = vowels[vowels.length - 1];
+    const syllabicLe = /[bcdfghjklmnpqrstvwxz]le$/i.test(core);
+    if (last.index === core.length - 1 && core[last.index].toLowerCase() === "e" && !syllabicLe) vowels.pop();
+    else if (last.index === core.length - 2 && (/[^td]ed$/i.test(core) || (/[^aeiou]es$/i.test(core) && !/(?:s|z|x|ch|sh|c|g)es$/i.test(core)))) vowels.pop();
+  }
+  if (core.length < 5 || vowels.length < 2) return [core];
+  const cuts: number[] = [];
+  let prev = 0;
+  for (let i = 0; i < vowels.length - 1; i++) {
+    const a = vowels[i].end, b = vowels[i + 1].index, cons = core.slice(a, b).toLowerCase();
+    let cut = -1;
+    if (vowels[i + 1].index === core.length - 1 && /[bcdfghjklmnpqrstvwxz]le$/i.test(core) && cons.length >= 2) cut = b - 2;
+    else if (cons.length === 1) cut = a;
+    else if (cons.length >= 2) {
+      if (cons === "ck" || cons === "ng") cut = b;
+      else if (/(?:thr|str|spr|scr|chr|sch)$/.test(cons)) cut = b - 3;
+      else if (/(?:th|ch|sh|ph|wh|qu|pl|bl|cl|fl|gl|pr|br|cr|dr|fr|gr|tr|st|sp|sk|sm|sn|sw)$/.test(cons)) cut = b - 2;
+      else cut = a + Math.floor(cons.length / 2);
+    }
+    if (cut > prev && cut < core.length) cuts.push(cut), (prev = cut);
+  }
+  if (!cuts.length) return [core];
+  const out: string[] = [];
+  let at = 0;
+  for (const c of cuts) out.push(core.slice(at, c)), (at = c);
+  out.push(core.slice(at));
+  return out;
+}
+
+/** Splits an English/Latin word (preserving leading/trailing punctuation and trailing space) into natural syllables. */
+export function splitSyllables(wordWithSpace: string): string[] {
+  const m = /^([^A-Za-z]*)([A-Za-z]+(?:-[A-Za-z]+)*)([^A-Za-z]*)$/.exec(wordWithSpace);
+  if (!m) return [wordWithSpace];
+  const [, pre, body, suf] = m;
+  const segs = body.split("-");
+  const clean: string[] = [];
+  segs.forEach((seg, idx) => {
+    const parts = splitCore(seg);
+    if (idx < segs.length - 1) parts[parts.length - 1] += "-";
+    clean.push(...parts);
+  });
+  if (clean.length) {
+    clean[0] = pre + clean[0];
+    clean[clean.length - 1] += suf;
+  }
+  return clean.length ? clean : [wordWithSpace];
+}
+
 // On the web the same aligner runs in a worker (align.ts), kept for the next song so the model loads once.
 type Aligned = [number, ([number, number][] | null)[], boolean];
-let worker: Worker | undefined, asked = 0;
+let worker: Worker | undefined, asked = 0, alignGen = 1;
 const answers = new Map<number, (r: { ok?: Aligned; error?: string }) => void>();
-const alignHere = (pcm: Float32Array, lines: unknown, alt?: unknown) => new Promise<Aligned>((ok, no) => {
-  if (!worker) (worker = new Worker(new URL("./align.ts", import.meta.url), { type: "module" })).onmessage = ({ data }) => (answers.get(data.id)?.(data), answers.delete(data.id));
+const cancelPendingAlign = () => {
+  const gen = ++alignGen;
+  if ("__TAURI_INTERNALS__" in window) void invoke("cancel_align", { generation: gen }).catch(() => {});
+  else worker?.postMessage({ cancel: gen });
+};
+const alignHere = (pcm: Float32Array, lines: unknown, alt?: unknown, slideOnly?: boolean, gen?: number, sampleOnly?: boolean) => new Promise<Aligned>((ok, no) => {
+  if (!worker) {
+    const w = (worker = new Worker(new URL("./align.ts", import.meta.url), { type: "module" }));
+    const fail = (msg: string) => {
+      for (const cb of answers.values()) cb({ error: msg });
+      answers.clear();
+      if (worker === w) worker = undefined;
+    };
+    w.onmessage = ({ data }) => (answers.get(data.id)?.(data), answers.delete(data.id));
+    w.onerror = () => fail("Alignment worker failed");
+    w.onmessageerror = () => fail("Alignment worker message failed");
+  }
   answers.set(++asked, (r) => (r.ok ? ok(r.ok) : no(new Error(r.error))));
-  worker.postMessage({ id: asked, pcm, lines, alt }, [pcm.buffer]);
+  const copy = pcm.slice();
+  worker.postMessage({ id: asked, pcm: copy, lines, alt, slideOnly, gen, sampleOnly }, [copy.buffer]);
 });
-// The song at 16 kHz mono, what the model hears.
-async function hearable(t: Track) {
-  const buf = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await songBytes(t));
-  const pcm = new Float32Array(buf.length);
-  for (let c = 0; c < buf.numberOfChannels; c++) buf.getChannelData(c).forEach((v, i) => (pcm[i] += v / buf.numberOfChannels));
-  return pcm;
+function packAlign(pcm: Float32Array, lines: unknown, alt?: unknown, slideOnly?: boolean, gen?: number, sampleOnly?: boolean) {
+  const payload = { lines, ...(alt !== undefined && { alt }), ...(slideOnly && { slide_only: true }), ...(sampleOnly && { sample_only: true }), ...(gen !== undefined && { gen }), format: "i16" };
+  const meta = new TextEncoder().encode(JSON.stringify(payload));
+  const i16 = new Int16Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) {
+    const v = Math.max(-1, Math.min(1, pcm[i]));
+    i16[i] = v < 0 ? Math.round(v * 32768) : Math.round(v * 32767);
+  }
+  const pcmBytes = new Uint8Array(i16.buffer, i16.byteOffset, i16.byteLength);
+  const out = new Uint8Array(4 + meta.byteLength + pcmBytes.byteLength);
+  new DataView(out.buffer).setUint32(0, meta.byteLength, true);
+  out.set(meta, 4);
+  out.set(pcmBytes, 4 + meta.byteLength);
+  return out;
 }
+async function runAlign(pcm: Float32Array, lines: unknown, alt: unknown, slideOnly: boolean, gen: number, sampleOnly: boolean): Promise<Aligned> {
+  if (gen !== alignGen) throw new CancelledError();
+  try {
+    return "__TAURI_INTERNALS__" in window
+      ? await invoke<Aligned>("align_words", packAlign(pcm, lines, alt, slideOnly, gen, sampleOnly))
+      : await alignHere(pcm, lines, alt, slideOnly, gen, sampleOnly);
+  } catch (e) {
+    if (gen !== alignGen || /cancelled/i.test(String(e))) throw new CancelledError();
+    throw e;
+  }
+}
+// The song at 16 kHz mono, filtered to the vocal band (120 Hz – 4.5 kHz) so bass/cymbals don't confuse alignment.
+// Kept briefly in RAM (last 2 tracks) so judge() reuses hearable() without re-decoding the song.
+const pcmCache = new Map<string, Promise<Float32Array>>();
+function hearable(t: Track): Promise<Float32Array> {
+  const k = heard(t);
+  const hit = pcmCache.get(k);
+  if (hit) return hit;
+  const run = (async () => {
+    const buf = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await songBytes(t));
+    const length = Math.max(1, Math.ceil(buf.duration * 16000));
+    try {
+      const ctx = new OfflineAudioContext(1, length, 16000);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 120;
+      hp.Q.value = 0.7;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 4500;
+      lp.Q.value = 0.7;
+      src.connect(hp);
+      hp.connect(lp);
+      lp.connect(ctx.destination);
+      src.start(0);
+      const filtered = await ctx.startRendering();
+      return filtered.getChannelData(0);
+    } catch {
+      const pcm = new Float32Array(buf.length);
+      for (let c = 0; c < buf.numberOfChannels; c++) buf.getChannelData(c).forEach((v, i) => (pcm[i] += v / buf.numberOfChannels));
+      return pcm;
+    }
+  })().catch((e) => {
+    if (pcmCache.get(k) === run) pcmCache.delete(k);
+    throw e;
+  });
+  pcmCache.set(k, run);
+  if (pcmCache.size > 2) pcmCache.delete(pcmCache.keys().next().value!);
+  return run;
+}
+const nextTime = (lines: Line[], i: number) => lines[i].end ?? lines.slice(i + 1).find((x) => x.time > lines[i].time)?.time ?? Infinity;
 async function align(t: Track, l: Lyrics, key: string, fetched: boolean): Promise<(Word[] | null)[]> {
+  const myGen = alignGen;
   const kept = await idbGet<{ by: number; words: (Word[] | null)[] }>(key).catch(() => undefined);
   if (kept) return slide(t, l, kept, fetched);
   const job = (lines: Line[]) => {
     const want = lines.flatMap((line, i) => (line.text && !line.words && SPELLED.test(line.text) ? [i] : []));
-    const parts = want.map((i) => lines[i].text.match(WORDS) ?? []);
-    // A line before a long instrumental is looked for in its first 12 s, not across the break.
-    return { want, parts, send: want.map((i, k) => ({ start: lines[i].time, end: Math.min(lines[i].end ?? lines[i + 1]?.time ?? Infinity, lines[i].time + 12), words: parts[k].map(letters) })) };
+    const parts = want.map((i) => (lines[i].text.match(WORDS) ?? []).flatMap(splitSyllables));
+    // A line before a long instrumental is looked for in its first 12 s, not across the break; keep trailing spaces so aligner separates words without breaking syllables.
+    return {
+      want,
+      parts,
+      send: want.map((i, k) => ({
+        start: lines[i].time,
+        end: Math.min(nextTime(lines, i), lines[i].time + 12),
+        words: parts[k].map((p) => letters(p) + (/\s$/.test(p) ? " " : "")),
+      })),
+    };
   };
-  const shown = job(l.lines), other = fetched && l.alt ? job(l.alt) : undefined;
-  let use = l, { want, parts } = shown, out = l.lines.map((): Word[] | null => null), by = 0;
+  const shownJob = job(l.lines), other = fetched && l.alt ? job(l.alt) : undefined;
+  let use = l, { want, parts } = shownJob, out = l.lines.map((): Word[] | null => null), by = 0;
   if (want.length) {
+    await new Promise((r) => setTimeout(r, 300));
+    if (myGen !== alignGen) throw new CancelledError();
     const pcm = await hearable(t);
-    const [slid, got, alt] = "__TAURI_INTERNALS__" in window
-      ? await invoke<Aligned>("align_words", new Uint8Array(pcm.buffer), { headers: { "x-lines": JSON.stringify(shown.send), ...(other?.want.length && { "x-alt": JSON.stringify(other.send) }) } })
-      : await alignHere(pcm, shown.send, other?.want.length ? other.send : undefined);
+    const [slid, got, alt] = await runAlign(pcm, shownJob.send, other?.want.length ? other.send : undefined, false, myGen, false);
     // The song fit the other copy clearly better: it's what this song shows from now on, its words kept under it.
     if (alt) {
       ({ want, parts } = other!);
       use = { ...l, lines: l.alt!, alt: undefined };
       out = use.lines.map(() => null);
-      key = `words:v5:${heard(t)}:${hash(use.lines)}`;
-      idbPut(`lyrics:v5:${heard(t)}`, { at: Date.now(), lyrics: use }).catch(() => {});
+      key = `words:v6:${heard(t)}:${hash(use.lines)}`;
+      idbPut(`lyrics:v6:${heard(t)}`, { at: Date.now(), lyrics: use }).catch(() => {});
       put(`lyrics:${heard(t)}`, { value: use });
     }
     want.forEach((i, k) => (out[i] = got[k]?.map(([time, end], j) => ({ time, end, text: parts[k][j] })) ?? null));
     by = slid;
+  } else if (fetched && l.slid === undefined) {
+    // Even pre-timed word/syllable lyrics (Apple TTML, LRCLIB Lyricsfile, NetEase YRC) can be globally offset on YouTube uploads.
+    const timedIdx = l.lines.flatMap((line, i) => (line.text && line.words?.length && SPELLED.test(line.text) ? [i] : []));
+    if (timedIdx.length >= 4) {
+      await new Promise((r) => setTimeout(r, 300));
+      if (myGen !== alignGen) throw new CancelledError();
+      const send = timedIdx.map((i) => ({
+        start: l.lines[i].time,
+        end: Math.min(nextTime(l.lines, i), l.lines[i].time + 12),
+        words: (l.lines[i].text.match(WORDS) ?? []).map(letters),
+      }));
+      const pcm = await hearable(t);
+      const wantFullLp = l.source === SOURCES.apple && !pinned(t) && !sped(t);
+      const [slid] = await runAlign(pcm, send, undefined, true, myGen, !wantFullLp);
+      by = slid;
+    }
   }
   idbPut(key, { by, words: out }).catch(() => {});
   const words = await slide(t, use, { by, words: out }, fetched);
@@ -709,8 +956,13 @@ async function align(t: Track, l: Lyrics, key: string, fetched: boolean): Promis
 async function slide(t: Track, l: Lyrics, { by, words }: { by: number; words: (Word[] | null)[] }, fetched: boolean) {
   if (!by || !fetched) return words;
   const moved = { ...timed(l, by), slid: (l.slid ?? 0) + by, alt: undefined };
-  await idbPut(`words:v5:${heard(t)}:${hash(moved.lines)}`, { by: 0, words: words.map((w) => w?.map((x) => ({ ...x, time: x.time + by, end: x.end! + by })) ?? null) }).catch(() => {});
-  idbPut(`lyrics:v5:${heard(t)}`, { at: Date.now(), lyrics: moved }).catch(() => {});
+  if (words.some(Boolean)) {
+    await idbPut(`words:v6:${heard(t)}:${hash(moved.lines)}`, {
+      by: 0,
+      words: words.map((w) => w?.map((x) => ({ ...x, time: x.time + by, end: x.end === undefined ? undefined : x.end + by })) ?? null),
+    }).catch(() => {});
+  }
+  idbPut(`lyrics:v6:${heard(t)}`, { at: Date.now(), lyrics: moved }).catch(() => {});
   put(`lyrics:${heard(t)}`, { value: moved });
   return words;
 }
@@ -718,26 +970,29 @@ async function slide(t: Track, l: Lyrics, { by, words }: { by: number; words: (W
 // song, and whichever copy's word times sit closer to where it hears those words is the song's lyrics from then
 // on. Judged once a song (the verdict kept under key), only on the lyrics view with Words on.
 async function judge(t: Track, a: Lyrics, key: string) {
+  const myGen = alignGen;
   const kept = await idbGet<boolean>(key).catch(() => undefined);
   if (kept === false) return false;
   const b = await peek(t, "lrclib");
   if (!b?.synced || !b.lines.some((x) => x.words?.length)) return false;
   let won: boolean | undefined = kept;
   if (won === undefined) {
-    const pcm = await hearable(t), [ae, an] = await drift(pcm, a.lines), [be, bn] = await drift(pcm, b.lines);
+    await new Promise((r) => setTimeout(r, 300));
+    if (myGen !== alignGen) throw new CancelledError();
+    const pcm = await hearable(t), [ae, an] = await drift(pcm, a.lines, myGen), [be, bn] = await drift(pcm, b.lines, myGen);
     // ponytail: a 50 ms margin and 20 words each; tune if close calls flip the wrong way.
     won = an >= 20 && bn >= 20 && be / bn < ae / an - 0.05;
     idbPut(key, won).catch(() => {});
   }
-  if (won) idbPut(`lyrics:v5:${heard(t)}`, { at: Date.now(), lyrics: b }).catch(() => {}), put(`lyrics:${heard(t)}`, { value: b });
+  if (won) idbPut(`lyrics:v6:${heard(t)}`, { at: Date.now(), lyrics: b }).catch(() => {}), put(`lyrics:${heard(t)}`, { value: b });
   return won;
 }
 // How far (s, summed) a copy's word times sit from where the model hears those words in its own lines, and how many
 // words. Both copies get slid onto the song as a whole afterwards, so only how well the words line up counts.
-async function drift(pcm: Float32Array, lines: Line[]): Promise<[number, number]> {
-  const ls = lines.flatMap((x, i) => (x.words?.length && SPELLED.test(x.text) ? [{ x, end: Math.min(x.end ?? lines[i + 1]?.time ?? Infinity, x.time + 12) }] : []));
-  const send = ls.map(({ x, end }) => ({ start: x.time, end, words: x.words!.map((w) => letters(w.text)) }));
-  const [, got] = "__TAURI_INTERNALS__" in window ? await invoke<Aligned>("align_words", new Uint8Array(pcm.buffer), { headers: { "x-lines": JSON.stringify(send) } }) : await alignHere(pcm.slice(), send);
+async function drift(pcm: Float32Array, lines: Line[], gen: number): Promise<[number, number]> {
+  const ls = lines.flatMap((x, i) => (x.words?.length && SPELLED.test(x.text) ? [{ x, end: Math.min(nextTime(lines, i), x.time + 12) }] : []));
+  const send = ls.map(({ x, end }) => ({ start: x.time, end, words: x.words!.map((w) => letters(w.text) + (/\s$/.test(w.text) ? " " : "")) }));
+  const [, got] = await runAlign(pcm, send, undefined, false, gen, false);
   let sum = 0, n = 0;
   ls.forEach(({ x }, k) => got[k]?.forEach(([time], j) => x.words![j] && ((sum += Math.abs(x.words![j].time - time)), n++)));
   return [sum, n];
@@ -758,7 +1013,7 @@ export function useLyrics(t?: Track, words = false) {
   const fetched = useResult(t && !mine ? `lyrics:${heard(t)}` : undefined, () => stored(t!));
   // None found under the name it had then (renamed to its original title since, or another song playing
   // the same recording): ask again under this one.
-  const name = t && songKey(t);
+  const name = t && askedKey(t);
   useEffect(() => void (t && !mine && fetched.value === null && missed.get(heard(t)) !== name && lookAgain(t)), [fetched.value, name]);
   // A source busy for longer than find waits (LRCLIB often is): asked again by itself every 10 s while it's on screen.
   useEffect(() => {
@@ -769,9 +1024,9 @@ export function useLyrics(t?: Track, words = false) {
   const base = mine ? fromMine(mine) : fetched.value;
   // Aligned before the timing nudge, so nudging shifts the found words instead of looking again in the wrong place.
   const want = useSettings((s) => s.lyricsWords) && words && !!t && !!base?.synced && base.borrowed !== BORROWED;
-  const key = want ? `words:v5:${heard(t!)}:${hash(base!.lines)}` : undefined;
+  const key = want ? `words:v6:${heard(t!)}:${hash(base!.lines)}` : undefined;
   const aligned = useResult(key, () => align(t!, base!, key!, !mine));
-  const rival = want && !mine && base!.source === SOURCES.apple && !pinned(t!) && !sped(t!) ? `judge:v1:${heard(t!)}` : undefined;
+  const rival = want && !mine && base!.source === SOURCES.apple && !pinned(t!) && !sped(t!) ? `judge:v2:${heard(t!)}` : undefined;
   useResult(rival, () => judge(t!, base!, rival!));
   const value = timed(withWords(base, aligned.value), by);
   // timing: the words are still being found (the song has to download first), so nothing guesses at them meanwhile.
@@ -788,6 +1043,7 @@ export const lyricsNow = (t: Track, raw = false) => {
 // This song's lyrics load before you press play (the one left up at launch too), and the next song's while
 // this one plays, so they're there the moment it starts.
 useStore.subscribe((s, was) => {
+  if (s.queue[s.index]?.id !== was.queue[was.index]?.id) cancelPendingAlign();
   if (s.index !== was.index || s.queue !== was.queue) for (const t of [s.queue[s.index], s.queue[s.index + 1]]) if (t) fetchOnce(`lyrics:${heard(t)}`, () => stored(t));
 });
 
@@ -837,7 +1093,7 @@ export function useLine(lyrics?: Lyrics | null, lead = 0) {
       const at = lineAt(lines, now);
       setSeen((s) => (s.lines === lines && s.at === at ? s : { lines, at }));
       const next = lines[at + 1];
-      if (next && !stopped()) timer = setTimeout(update, (next.time - now) * 1000 + 5);
+      if (next && !stopped()) timer = setTimeout(update, ((next.time - now) / (useSettings.getState().speed || 1)) * 1000 + 5);
     };
     update();
     const off = subscribeAudio(update);
@@ -848,12 +1104,18 @@ export function useLine(lyrics?: Lyrics | null, lead = 0) {
 
 // How far through each of line i's words the song is, 0 to 1. A last word with no end of its own
 // is held for a second at most, so a gap after it doesn't stretch it out.
+export function wordProgressInto(words: Word[], lines: Line[], i: number, now: number, out: Float32Array): Float32Array {
+  const line = lines[i], nextLineTime = lines[i + 1]?.time ?? Infinity;
+  for (let j = 0; j < words.length; j++) {
+    const w = words[j];
+    const end = w.end ?? words[j + 1]?.time ?? line.end ?? Math.min(nextLineTime, w.time + 1);
+    const p = (now - w.time) / Math.max(0.05, end - w.time);
+    out[j] = p <= 0 ? 0 : p >= 1 ? 1 : p;
+  }
+  return out;
+}
 export function wordProgress(words: Word[], lines: Line[], i: number, now: number) {
-  const line = lines[i];
-  return words.map((w, j) => {
-    const end = w.end ?? words[j + 1]?.time ?? line.end ?? Math.min(lines[i + 1]?.time ?? Infinity, w.time + 1);
-    return Math.min(1, Math.max(0, (now - w.time) / Math.max(0.05, end - w.time)));
-  });
+  return [...wordProgressInto(words, lines, i, now, new Float32Array(words.length))];
 }
 
 // Syllables into words: a word ends where a syllable ends in a space. Its motion, as am-lyrics picks it

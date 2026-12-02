@@ -66,11 +66,25 @@ export function blobAvatar(seed: string): string {
     </svg>
   </svg>`;
   const uri = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  if (cache.size >= 200) cache.clear();
   cache.set(key, uri);
   return uri;
 }
 
+const DATA_IMG = /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)$/i;
+
+export function safeImageUrl(url?: string, { allowData = true, maxData = 200_000, allowHttps = true } = {}): string | undefined {
+  if (typeof url !== "string" || !url) return;
+  if (allowData && url.length <= maxData && DATA_IMG.test(url)) return url;
+  if (allowHttps && url.startsWith("https://")) {
+    try {
+      const u = new URL(url);
+      if (u.protocol === "https:" && !u.username && !u.password && !LOCAL_HOST.test(u.hostname)) return url;
+    } catch {}
+  }
+}
+
 export function avatarSrc(profile?: { avatar?: string; handle?: string; name?: string }): string {
-  if (profile?.avatar) return profile.avatar;
-  return blobAvatar(profile?.handle || profile?.name || "mixtape");
+  return safeImageUrl(profile?.avatar) ?? blobAvatar(profile?.handle || profile?.name || "mixtape");
 }

@@ -67,7 +67,8 @@ export default function Bar() {
   const [pick, setPick] = useState(0);
   const [seeking, setSeeking] = useState<number>();
   const [sleepy, setSleepy] = useState(false);
-  const [open, setOpen] = useState(localStorage.upNext !== "0");
+  const [open, setOpen] = useState(() => { try { return localStorage.upNext !== "0"; } catch { return true; } });
+  useEffect(() => setSeeking(undefined), [s?.track?.id]);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -182,7 +183,7 @@ export default function Bar() {
 
         <div className="mt-3 flex items-center gap-2 px-4 text-[11px] font-medium text-muted tabular-nums">
           <span className="w-8 text-right">{fmt(time)}</span>
-          <input type="range" aria-label="Seek" min={0} max={s?.duration || 0} step={0.1} value={time} onChange={(e) => (setSeeking(+e.target.value), send("seek", +e.target.value))} onPointerUp={() => setSeeking(undefined)} style={fill(time, s?.duration ?? 0)} className="flex-1" />
+          <input type="range" aria-label="Seek" min={0} max={s?.duration || 0} step={0.1} value={time} disabled={!s?.duration} onChange={(e) => (setSeeking(+e.target.value), send("seek", +e.target.value))} onPointerUp={() => setSeeking(undefined)} onPointerCancel={() => setSeeking(undefined)} onBlur={() => setSeeking(undefined)} onKeyUp={() => setSeeking(undefined)} style={fill(time, s?.duration ?? 0)} className="flex-1" />
           <span className="w-8">{fmt(s?.duration)}</span>
         </div>
 
@@ -217,7 +218,7 @@ export default function Bar() {
           </div>
         ) : (
           // Folds away (and stays folded) for a smaller player; folded, it still names the next song.
-          <button onClick={() => (setOpen(!open), (localStorage.upNext = open ? "0" : "1"))} aria-expanded={open} className="flex w-full items-center gap-1 px-4 pt-3 pb-1 text-left text-[13px] font-bold">
+          <button onClick={() => { const next = !open; setOpen(next); try { localStorage.upNext = next ? "1" : "0"; } catch {} }} aria-expanded={open} className="flex w-full items-center gap-1 px-4 pt-3 pb-1 text-left text-[13px] font-bold">
             Up Next
             <ChevronDown size={14} className={`shrink-0 text-muted transition-transform ${open ? "" : "-rotate-90"}`} />
             {!open && s?.next[0] && <span className="ml-1 truncate font-medium text-muted">{s.next[0].title}</span>}

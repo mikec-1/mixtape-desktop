@@ -1,7 +1,8 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
-import { canSignIn, publicProfile, rpc, table, token, useAccount, type PublicProfile } from "./account";
+import { canSignIn, keepaliveDelete, publicProfile, rpc, table, token, useAccount, type PublicProfile } from "./account";
 import { jamBackend } from "./jamBackend";
+import { safeLsGet, safeLsSet } from "./storage";
 import { audioSnapshot, notify, subscribeAudio, usePrivate, useSettings, useStore } from "./store";
 import type { Track } from "./yt";
 
@@ -11,7 +12,8 @@ import type { Track } from "./yt";
 export type Person = { id: string; handle?: string; name: string; avatar?: string; following?: boolean };
 export type FriendItem = Person & { track?: Track; playing: boolean; updated_at?: string };
 
-export type JamInvite = { id: string; sender: string; code: string; created_at?: string };
+export type JamInvite = { id: string; sender: string; code: string; created_at?: string; handle?: string; name?: string; avatar?: string };
+export type InboxFollow = { id: string; at: string; handle?: string; name?: string; avatar?: string };
 const jamProject = import.meta.env.VITE_SUPABASE_URL;
 
 type FriendsState = {
@@ -25,12 +27,12 @@ type FriendsState = {
 export const useFriends = create<FriendsState>()(() => ({ invites: [], items: [], loading: false, following: {} }));
 
 const slim = (t: Track): Track => ({
-  id: t.id,
+  id: t.id.startsWith("file:") ? "local" : t.id,
   title: t.title,
   artists: t.artists,
   ...(t.album && { album: t.album }),
   ...(t.albumId && { albumId: t.albumId }),
-  ...(t.thumb && { thumb: t.thumb }),
+  ...(t.thumb && /^https:\/\//.test(t.thumb) && { thumb: t.thumb }),
   ...(t.duration && { duration: t.duration }),
   ...(t.explicit && { explicit: true }),
 });
@@ -60,23 +62,46 @@ function setInvites(invites: JamInvite[]) {
   const next = Math.min(...invites.map(i => i.created_at ? Date.parse(i.created_at) + INVITE_FOR : Infinity));
   if (next < Infinity) expiry = window.setTimeout(() => setInvites(useFriends.getState().invites), next - Date.now() + 1000);
 }
-async function refreshInvites(userId: string) {
+function applyInvites(invites: JamInvite[]) {
+  const fresh = invites.find((i) => !useFriends.getState().invites.some((old) => old.id === i.id));
+  setInvites(invites);
+  if (fresh) notify({ text: "You have a Jam invite", action: { label: "View", run: () => useSettings.setState({ friends: true, queue: false }) } });
+}
+async function refreshSocialInbox(userId: string) {
   const request = ++inboxRequest;
-  const params = new URLSearchParams({ select: "id,sender,code,created_at", recipient: "eq." + userId, project: "eq." + jamProject,
-    created_at: "gt." + new Date(Date.now() - INVITE_FOR).toISOString(), order: "created_at.desc", limit: "50" });
+  useInbox.setState({ seen: safeLsGet(`inboxSeen:${userId}`) ?? "" });
   try {
-    const invites = await table<JamInvite[]>(`friend_jam_invites?${params}`);
+    const data = await rpc<{ follows?: InboxFollow[]; invites?: JamInvite[] }>("social_inbox", { project_url: jamProject ?? null }, await token());
+    if (request !== inboxRequest || useAccount.getState().user?.id !== userId || !data) return;
+    applyInvites(data.invites ?? []);
+    useInbox.setState({ follows: data.follows ?? [] });
+  } catch (e) {
     if (request !== inboxRequest || useAccount.getState().user?.id !== userId) return;
-    const fresh = invites.find(i => !useFriends.getState().invites.some(old => old.id === i.id));
-    setInvites(invites);
-    if (fresh) notify({ text: "You have a Jam invite", action: { label: "View", run: () => useSettings.setState({ friends: true }) } });
-  } catch { /* Friends can run against deployments that predate Jam invites. */ }
+    if ((e as { code?: string }).code !== "PGRST202") return;
+    // Fallback for servers that predate social_inbox RPC.
+    const params = new URLSearchParams({
+      select: "id,sender,code,created_at",
+      recipient: "eq." + userId,
+      project: "eq." + jamProject,
+      created_at: "gt." + new Date(Date.now() - INVITE_FOR).toISOString(),
+      order: "created_at.desc",
+      limit: "50",
+    });
+    void table<JamInvite[]>(`friend_jam_invites?${params}`)
+      .then((invites) => request === inboxRequest && useAccount.getState().user?.id === userId && applyInvites(invites))
+      .catch(() => {});
+    void table<{ follower_id: string; created_at: string }[]>(
+      `follows?select=follower_id,created_at&following_id=eq.${userId}&created_at=gt.${encodeURIComponent(new Date(Date.now() - 30 * 86400000).toISOString())}&order=created_at.desc&limit=30`,
+    )
+      .then((rows) => request === inboxRequest && useAccount.getState().user?.id === userId && useInbox.setState({ follows: rows.map((r) => ({ id: r.follower_id, at: r.created_at })) }))
+      .catch(() => {});
+  }
 }
 
 export async function refreshFriends() {
   const userId = useAccount.getState().user?.id;
   if (!canSignIn || !userId) return useFriends.setState({ items: [], loading: false, error: undefined, following: {} });
-  void refreshInvites(userId), void refreshInbox(userId);
+  void refreshSocialInbox(userId);
   useFriends.setState({ loading: true, error: undefined });
   try {
     const items = (await rpc<FriendItem[]>("friend_activity", {}, await token())) ?? [];
@@ -126,9 +151,9 @@ export async function followUser(id: string, name?: string) {
 export async function unfollowUser(id: string, name?: string) {
   const me = useAccount.getState().user?.id;
   if (!me) return;
-  useFriends.setState((s) => { const f = { ...s.following }; delete f[id]; return { following: f, items: s.items.filter((x) => x.id !== id) }; });
+  useFriends.setState((s) => ({ following: { ...s.following, [id]: false }, items: s.items.filter((x) => x.id !== id) }));
   try {
-    await table(`follows?follower_id=eq.${me}&following_id=eq.${id}`, { method: "DELETE" });
+    await table(`follows?follower_id=eq.${encodeURIComponent(me)}&following_id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
     if (name) notify({ text: `Unfollowed ${name}` });
   } catch (e) {
     void refreshFriends();
@@ -141,15 +166,24 @@ export async function blockUser(id: string, name: string) {
   const me = useAccount.getState().user?.id;
   if (!me || me === id) return;
   await table("blocks", { method: "POST", headers: { prefer: "resolution=ignore-duplicates" }, body: JSON.stringify({ blocker_id: me, blocked_id: id }) });
-  useFriends.setState((s) => { const f = { ...s.following }; delete f[id]; return { following: f, items: s.items.filter((x) => x.id !== id), invites: s.invites.filter((i) => i.sender !== id) }; });
+  useFriends.setState((s) => ({ following: { ...s.following, [id]: false }, items: s.items.filter((x) => x.id !== id), invites: s.invites.filter((i) => i.sender !== id) }));
   useInbox.setState((s) => ({ follows: s.follows.filter((f) => f.id !== id) }));
+  useFollowers.setState((s) => ({ cards: s.cards.filter((c) => c.id !== id) }));
+  void import("./jam").then((j) => {
+    const st = j.useJam.getState();
+    if (st.code && st.role === "host" && st.members.some((m) => m.user_id === id)) void j.jamKick(id);
+  }).catch(() => {});
   notify({ text: `Blocked ${name}` });
 }
 export async function unblockUser(id: string, name: string) {
   const me = useAccount.getState().user?.id;
   if (!me) return;
-  await table(`blocks?blocker_id=eq.${me}&blocked_id=eq.${id}`, { method: "DELETE" });
+  await table(`blocks?blocker_id=eq.${encodeURIComponent(me)}&blocked_id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
   notify({ text: `Unblocked ${name}` });
+}
+export async function blockedUsers(): Promise<Person[]> {
+  if (!canSignIn || !useAccount.getState().user) return [];
+  return (await rpc<Person[]>("blocked_users", {}, await token())) ?? [];
 }
 export async function reportUser(id: string, reason: string) {
   await table("reports", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({ reported: id, reason }) });
@@ -160,32 +194,46 @@ export async function reportUser(id: string, reason: string) {
 let lastSent = "";
 let sendTimer = 0;
 let published = false;
+let presenceSeq = 0;
 
-async function pushPresence(forceClear = false, beat = false) {
+async function pushPresence(forceClear = false, beat = false, explicitHide = false) {
   const me = useAccount.getState().user?.id;
   if (!me || !canSignIn) return;
+  const seq = ++presenceSeq;
   const hidden = forceClear || usePrivate.getState().on || !useSettings.getState().shareActivity;
   if (hidden) {
-    if (!published) return;
+    if (!published && !explicitHide) return;
     published = false;
     lastSent = "";
-    await table(`listening_now?user_id=eq.${me}`, { method: "DELETE" }).catch(() => {});
+    await table(`listening_now?user_id=eq.${encodeURIComponent(me)}`, { method: "DELETE" }).catch(() => {});
     return;
   }
   const st = useStore.getState();
   const track = st.queue[st.index];
-  // Don't publish local-only songs without an online id if we want, or publish title/artist so friends still see what you're listening to.
-  const playing = !!track && !audioPaused;
-  const payload = { user_id: me, track: track ? slim(track) : null, playing, updated_at: new Date().toISOString() };
-  const sig = `${track?.id ?? ""}:${playing ? 1 : 0}`;
+  const paused = audioSnapshot().paused;
+  audioPaused = paused;
+  if (beat && (paused || (typeof document !== "undefined" && document.visibilityState === "hidden"))) return;
+  const playing = !!track && !paused;
+  const slimmed = track ? slim(track) : null;
+  const payload = { user_id: me, track: slimmed, playing, updated_at: new Date().toISOString() };
+  const sig = `${slimmed?.id ?? ""}:${slimmed?.title ?? ""}:${slimmed?.thumb ?? ""}:${playing ? 1 : 0}`;
   if (sig === lastSent && !beat) return;
-  lastSent = sig;
-  published = true;
-  await table("listening_now", {
-    method: "POST",
-    headers: { prefer: "resolution=merge-duplicates" },
-    body: JSON.stringify(payload),
-  }).catch(() => {});
+  try {
+    await table("listening_now", {
+      method: "POST",
+      headers: { prefer: "resolution=merge-duplicates" },
+      body: JSON.stringify(payload),
+    });
+    if (seq === presenceSeq) {
+      lastSent = sig;
+      published = true;
+    }
+  } catch {}
+}
+
+export async function clearPresenceNow() {
+  clearTimeout(sendTimer);
+  await pushPresence(true, false, true);
 }
 
 let audioPaused = true;
@@ -196,15 +244,8 @@ const schedulePresence = (ms = 600) => {
 
 // The bell's list: who followed you in the last 30 days (Jam invites come from useFriends), and when you last looked.
 // Shared playlists and the rest join it here.
-export const useInbox = create<{ follows: { id: string; at: string }[]; seen: string }>()(() => ({ follows: [], seen: "" }));
-async function refreshInbox(me: string) {
-  useInbox.setState({ seen: localStorage[`inboxSeen:${me}`] ?? "" });
-  try {
-    const rows = await table<{ follower_id: string; created_at: string }[]>(`follows?select=follower_id,created_at&following_id=eq.${me}&created_at=gt.${encodeURIComponent(new Date(Date.now() - 30 * 86400000).toISOString())}&order=created_at.desc&limit=30`);
-    if (useAccount.getState().user?.id === me) useInbox.setState({ follows: rows.map((r) => ({ id: r.follower_id, at: r.created_at })) });
-  } catch {}
-}
-export const markInboxSeen = (at: string) => { const me = useAccount.getState().user?.id; if (me && at > useInbox.getState().seen) localStorage[`inboxSeen:${me}`] = at, useInbox.setState({ seen: at }); };
+export const useInbox = create<{ follows: InboxFollow[]; seen: string }>()(() => ({ follows: [], seen: "" }));
+export const markInboxSeen = (at: string) => { const me = useAccount.getState().user?.id; if (me && at > useInbox.getState().seen) safeLsSet(`inboxSeen:${me}`, at), useInbox.setState({ seen: at }); };
 
 // "X followed you" cards, one at a time. Follows made while the app was closed or its socket was down show on the next look.
 export const useFollowers = create<{ cards: { id: string; profile: PublicProfile["profile"]; back?: boolean }[] }>()(() => ({ cards: [] }));
@@ -214,31 +255,63 @@ async function followedBy(by: string) {
   pending.add(by);
   const p = await publicProfile(by).catch(() => null);
   pending.delete(by);
-  if (p) useFollowers.setState((s) => ({ cards: [...s.cards, { id: by, profile: p.profile, back: p.is_following }] }));
+  if (p) {
+    useFollowers.setState((s) => ({ cards: [...s.cards, { id: by, profile: p.profile, back: p.is_following }] }));
+    useInbox.setState((s) => ({
+      follows: s.follows.map((f) => (f.id === by ? { ...f, handle: p.profile.handle, name: p.profile.name, avatar: p.profile.avatar } : f)),
+    }));
+  }
 }
 async function catchUpFollowers(me: string) {
-  const key = `followSeen:${me}`, since = localStorage[key];
-  if (!since) return void (localStorage[key] = new Date().toISOString()); // a new sign-in starts from now, not every follower ever
+  const key = `followSeen:${me}`, since = safeLsGet(key);
+  if (!since) return void safeLsSet(key, new Date().toISOString()); // a new sign-in starts from now, not every follower ever
   try {
     const rows = await table<{ follower_id: string; created_at: string }[]>(`follows?select=follower_id,created_at&following_id=eq.${me}&created_at=gt.${encodeURIComponent(since)}&order=created_at.asc&limit=5`);
     if (useAccount.getState().user?.id !== me || !rows?.length) return;
-    localStorage[key] = rows[rows.length - 1].created_at;
+    safeLsSet(key, rows[rows.length - 1].created_at);
     for (const r of rows) void followedBy(r.follower_id);
   } catch {}
 }
 
 // Realtime subscription for followed friends' listening_now changes.
 let channel: RealtimeChannel | undefined;
+let rtClient: Awaited<ReturnType<typeof jamBackend>>["client"] | undefined;
 let watchedUser: string | undefined;
 let refreshTimer = 0;
+let retryTimer = 0;
+let retryAttempt = 0;
+
+const readyUserId = (s: ReturnType<typeof useAccount.getState>) =>
+  s.user?.id && s.checked !== false && !s.checkup ? s.user.id : undefined;
+
+function scheduleRetry(userId: string) {
+  clearTimeout(retryTimer);
+  const delay = Math.min(30_000, 2000 * 2 ** retryAttempt);
+  retryAttempt = Math.min(retryAttempt + 1, 4);
+  retryTimer = window.setTimeout(() => {
+    if (readyUserId(useAccount.getState()) !== userId) return;
+    watchedUser = undefined;
+    void watchRealtime(userId);
+  }, delay);
+}
 
 async function watchRealtime(userId?: string) {
   if (watchedUser === userId) return;
   watchedUser = userId;
-  useFriends.setState({ invites: [] }), useInbox.setState({ follows: [], seen: "" });
+  clearTimeout(sendTimer);
+  clearTimeout(refreshTimer);
+  clearTimeout(retryTimer);
+  clearTimeout(expiry);
+  lastSent = "";
+  published = false;
+  pending.clear();
+  useFriends.setState({ invites: [], items: [], loading: false, error: undefined, following: {} });
+  useInbox.setState({ follows: [], seen: "" });
+  useFollowers.setState({ cards: [] });
   if (channel) {
-    try { await channel.unsubscribe(); } catch {}
+    const old = channel;
     channel = undefined;
+    try { if (rtClient) await rtClient.removeChannel(old); else await old.unsubscribe(); } catch {}
   }
   if (!userId || !canSignIn) return;
   void refreshFriends();
@@ -246,27 +319,38 @@ async function watchRealtime(userId?: string) {
   try {
     const sb = (await jamBackend()).client;
     if (watchedUser !== userId) return;
+    rtClient = sb;
     channel = sb
       .channel(`friends:${userId}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "friend_jam_invites", filter: `recipient=eq.${userId}` }, () => void refreshInvites(userId))
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "friend_jam_invites", filter: `recipient=eq.${userId}` }, () => {
+        if (watchedUser === userId) void refreshSocialInbox(userId);
+      })
       // Deletes can't be filtered and only carry the id, so every one comes here and only ours change anything.
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "friend_jam_invites" }, ({ old }) => {
+        if (watchedUser !== userId) return;
         const id = (old as { id?: string }).id;
         if (id && useFriends.getState().invites.some((i) => i.id === id)) setInvites(useFriends.getState().invites.filter((i) => i.id !== id));
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "follows", filter: `following_id=eq.${userId}` }, ({ new: row }) => {
+        if (watchedUser !== userId) return;
         const by = (row as { follower_id?: string }).follower_id;
         const at = (row as { created_at?: string }).created_at;
-        if (at) localStorage[`followSeen:${userId}`] = at;
+        if (at) safeLsSet(`followSeen:${userId}`, at);
         if (by) useInbox.setState((s) => ({ follows: [{ id: by, at: at ?? new Date().toISOString() }, ...s.follows.filter((f) => f.id !== by)] }));
         if (by) void followedBy(by);
       })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "follows" }, () => {
+        if (watchedUser !== userId) return;
+        clearTimeout(refreshTimer);
+        refreshTimer = window.setTimeout(() => watchedUser === userId && void refreshFriends(), 400);
+      })
       .on("postgres_changes", { event: "*", schema: "public", table: "listening_now" }, (payload) => {
-        const row = (payload.new || payload.old) as { user_id?: string; track?: Track; playing?: boolean; updated_at?: string } | undefined;
+        if (watchedUser !== userId) return;
+        const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as { user_id?: string; track?: Track; playing?: boolean; updated_at?: string } | undefined;
         if (!row?.user_id || row.user_id === userId) return;
         if (payload.eventType === "DELETE") {
           useFriends.setState((s) => ({
-            items: s.items.map((f) => (f.id === row.user_id ? { ...f, track: undefined, playing: false } : f)),
+            items: s.items.map((f) => (f.id === row.user_id ? { ...f, track: undefined, playing: false, updated_at: undefined } : f)),
           }));
           return;
         }
@@ -279,18 +363,29 @@ async function watchRealtime(userId?: string) {
           }));
         } else {
           clearTimeout(refreshTimer);
-          refreshTimer = window.setTimeout(() => void refreshFriends(), 400);
+          refreshTimer = window.setTimeout(() => watchedUser === userId && void refreshFriends(), 400);
         }
       })
-      .subscribe(status => { if (status === "SUBSCRIBED") void refreshInvites(userId), void catchUpFollowers(userId); });
-  } catch {}
+      .subscribe((status) => {
+        if (watchedUser !== userId) return;
+        if (status === "SUBSCRIBED") {
+          retryAttempt = 0;
+          void refreshFriends();
+          void catchUpFollowers(userId);
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          scheduleRetry(userId);
+        }
+      });
+  } catch {
+    if (watchedUser === userId) scheduleRetry(userId);
+  }
 }
 
 let started = false;
 export function startFriends() {
   if (started || !canSignIn) return;
   started = true;
-  useAccount.subscribe((s) => void watchRealtime(s.user?.id));
+  useAccount.subscribe((s) => void watchRealtime(readyUserId(s)));
   useStore.subscribe((s, was) => {
     if (s.queue[s.index]?.id !== was.queue[was.index]?.id) schedulePresence(400);
   });
@@ -301,16 +396,36 @@ export function startFriends() {
       schedulePresence(350);
     }
   });
-  usePrivate.subscribe(() => void pushPresence());
+  usePrivate.subscribe((s, was) => {
+    if (s.on !== was.on) void pushPresence(false, false, s.on);
+  });
   setInterval(() => void pushPresence(false, true), 60e3); // the online beat: friends count you online for 3 minutes after each
   useSettings.subscribe((s, was) => {
-    if (s.shareActivity !== was.shareActivity) void pushPresence();
+    if (s.shareActivity !== was.shareActivity) void pushPresence(false, false, !s.shareActivity);
   });
-  addEventListener("focus", () => { const me = useAccount.getState().user?.id; if (me) void refreshFriends(), void catchUpFollowers(me); });
-  addEventListener("beforeunload", () => {
-    if (published) void pushPresence(true);
-  });
-  void watchRealtime(useAccount.getState().user?.id);
+  const refreshOnReturn = () => {
+    const me = readyUserId(useAccount.getState());
+    if (!me) return;
+    void refreshFriends();
+    void catchUpFollowers(me);
+    if (!channel) {
+      watchedUser = undefined;
+      void watchRealtime(me);
+    }
+  };
+  addEventListener("focus", refreshOnReturn);
+  addEventListener("online", refreshOnReturn);
+  const flushUnload = () => {
+    const me = useAccount.getState().user?.id;
+    if (!published || !me) return;
+    published = false;
+    lastSent = "";
+    presenceSeq++;
+    keepaliveDelete(`listening_now?user_id=eq.${encodeURIComponent(me)}`);
+  };
+  addEventListener("pagehide", flushUnload);
+  addEventListener("beforeunload", flushUnload);
+  void watchRealtime(readyUserId(useAccount.getState()));
 }
 
 // Helper for Friend Activity timestamps ("Live", "2m", "1h", etc.).

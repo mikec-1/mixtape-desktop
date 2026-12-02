@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-remember-window"
+description = "Enables the remember_window command without any pre-configured scope."
+commands.allow = ["remember_window"]
+
+[[permission]]
+identifier = "deny-remember-window"
+description = "Denies the remember_window command without any pre-configured scope."
+commands.deny = ["remember_window"]

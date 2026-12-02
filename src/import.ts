@@ -1,19 +1,32 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open as choose } from "@tauri-apps/plugin-dialog";
-import { fetch, itunes } from "./http";
+import { fetch, finalUrl, itunes } from "./http";
 import { asSongs, aboutVideo, names, nameVideo, visible, collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytOn, details, searchKind, searchYouTube, parseSecs, knob, type MyList, type Track } from "./yt";
-import { addPlays, addToPlaylist, begin, likeAll, patchAll, useImports, likedAs, needAccount, newPlaylist, notify, open, play, plural, seeIt, useHistory, useLibrary, useStore, type View } from "./store";
-import { covers, length, playlist as dzPlaylist, profile as dzProfile } from "./deezer";
+import { addPlays, addToPlaylist, begin, likeAll, patchAll, setTwin, useImports, likedAs, needAccount, newPlaylist, notify, open, play, plural, seeIt, useHistory, useLibrary, useStore, type View } from "./store";
+import { covers, length, playlist as dzPlaylist, profile as dzProfile, trackById as dzTrack } from "./deezer";
 import { playlist as scPlaylist, profile as scProfile, resolve as scResolve } from "./soundcloud";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
 export type CsvTrack = { title: string; artist: string; album?: string; secs?: number; isrc?: string; id?: string; thumb?: string; explicit?: boolean; local?: boolean };
 export const rowOf = (t: Track): CsvTrack => ({ title: t.title, artist: t.artists.map((a) => a.name).join(", "), album: t.album, secs: parseSecs(t.duration), isrc: t.isrc });
-// A Spotify track id from a URI, a link or on its own (22 letters and digits).
-const spotifyId = (s?: string) => s?.trim().match(/(?:^|[:/])([A-Za-z0-9]{22})$/)?.[1];
+// A Spotify track id from a URI, a link (with optional ?si=...) or on its own (22 letters and digits).
+const spotifyId = (s?: string) => s?.trim().match(/(?:^|[:/])([A-Za-z0-9]{22})(?:[?#].*)?$/)?.[1];
 
-// RFC 4180: quoted fields, "" escapes, CRLF or LF.
+// RFC 4180 (with automatic `,`, `;`, or `\t` delimiter detection): quoted fields, "" escapes, CRLF or LF.
 export function parseCsv(text: string): string[][] {
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  let sep = ",";
+  {
+    const counts = { ",": 0, ";": 0, "\t": 0 };
+    let q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === '"') q = !q;
+      else if (!q && (ch === "\n" || ch === "\r")) break;
+      else if (!q && (ch === "," || ch === ";" || ch === "\t")) counts[ch]++;
+    }
+    if (counts["\t"] > counts[sep as ","] && counts["\t"] >= counts[";"]) sep = "\t";
+    else if (counts[";"] > counts[sep as ","]) sep = ";";
+  }
   const rows: string[][] = [];
   let row: string[] = [], field = "", quoted = false;
   for (let i = 0; i < text.length; i++) {
@@ -22,8 +35,8 @@ export function parseCsv(text: string): string[][] {
       if (c !== '"') field += c;
       else if (text[i + 1] === '"') (field += '"'), i++;
       else quoted = false;
-    } else if (c === '"') quoted = true;
-    else if (c === ",") row.push(field), (field = "");
+    } else if (c === '"' && !field) quoted = true;
+    else if (c === sep) row.push(field), (field = "");
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && text[i + 1] === "\n") i++;
       row.push(field), rows.push(row), (row = []), (field = "");
@@ -39,19 +52,21 @@ export function parsePlaylistCsv(text: string): CsvTrack[] {
   if (!head) return [];
   const h = head.map((x) => x.trim().toLowerCase());
   const col = (...names: string[]) => h.findIndex((x) => names.includes(x));
-  const title = col("track name", "title", "song", "name");
-  const artist = col("artist name(s)", "artist name", "artist", "artists");
+  const title = col("track name", "title", "song", "name", "track");
+  const artist = col("artist name(s)", "artist name", "artist", "artists", "artist(s)", "artists name");
   const album = col("album name", "album");
   const dur = col("duration (ms)", "track duration (ms)", "duration (s)", "duration", "length");
+  const durHeader = h[dur] ?? "", isMsCol = /\(ms\)|\bms\b/i.test(durHeader), isSecCol = /\((?:s|sec|secs)\)|\bsecs?\b/i.test(durHeader);
   const isrc = col("isrc"), uri = col("track uri", "spotify - id", "spotify id"), image = col("album image url"), explicit = col("explicit");
   if (title < 0 || artist < 0) return [];
   return rows.flatMap((r) => {
     const t = r[title]?.trim(), a = r[artist]?.trim();
     if (!t || !a) return [];
     const d = r[dur]?.trim() ?? "", n = Number(d);
-    const secs = n > 0 ? Math.round(n > 1000 ? n / 1000 : n) : parseSecs(d);
+    const secs = n > 0 ? Math.round(isMsCol ? n / 1000 : isSecCol ? n : n > 1000 ? n / 1000 : n) : parseSecs(d);
     const sp = spotifyId(r[uri]);
-    return [{ title: t, artist: a, album: r[album]?.trim() || undefined, secs, isrc: r[isrc]?.trim() || undefined, id: sp && `sp:${sp}`, thumb: r[image]?.trim() || undefined, explicit: r[explicit] === "true" }];
+    const exp = (r[explicit] ?? "").trim().toLowerCase();
+    return [{ title: t, artist: a, album: r[album]?.trim() || undefined, secs, isrc: r[isrc]?.trim() || undefined, id: sp && `sp:${sp}`, thumb: r[image]?.trim() || undefined, explicit: exp === "true" || exp === "1" || exp === "yes" }];
   });
 }
 
@@ -108,7 +123,7 @@ const FAKE = /\b(?:karaoke|instrumental|tribute|covers?|made famous|originally p
 
 // The wrong song is worse than no song: the title must be there, and one of the artists.
 export function matches(row: CsvTrack, c: Track) {
-  const hay = norm(`${c.title} ${c.artists.map((a) => a.name).join(" ")} ${c.album ?? ""}`);
+  const hay = norm(`${c.title} ${c.artists.map((a) => a.name).join(" ")}`);
   const wanted = norm(`${row.title} ${row.artist} ${row.album ?? ""}`);
   if (hay.match(FAKE)?.some((w) => !wanted.includes(w))) return false;
   const plain = squash(hay);
@@ -154,9 +169,9 @@ const own = (row: CsvTrack, c: Track) => {
 // Another take of the song: a remix, sped-up, live or bass-boosted copy, unless that's the one wanted. And the
 // other way: a slowed or sped-up song (often a Spotify local file) isn't the official one, which runs at another
 // speed; any slowed take will do ("slowed" finds "slowed & reverb"), and the length picks the one it is.
-const EDIT = /\b(?:remix|mix|edit|sped|slowed|reverb|nightcore|mashup|8d|extended|live|acoustic|boosted|loop|hour)\b/g, SPEED = /\b(?:sped|slowed|reverb|nightcore|8d|boosted)\b/g;
-const edit = (row: CsvTrack, c: Track) => {
-  const mine = norm(row.title), theirs = norm(c.title), fast = mine.match(SPEED);
+const EDIT = /\b(?:remix|mix|edit|sped|slowed|reverb|nightcore|mashup|8d|extended|live|acoustic|boosted|loop|hour)\b/g, SPEED = /\b(?:sped|slowed|reverb|nightcore|8d|boosted)\b/g, RELEASE_TAG = /\b(?:original|album|single|radio)\s+(?:mix|edit|version)\b/gi;
+export const edit = (row: CsvTrack, c: Track) => {
+  const mine = norm(row.title), theirs = norm(c.title).replace(RELEASE_TAG, " "), fast = mine.match(SPEED);
   return !!theirs.match(EDIT)?.some((w) => !mine.includes(w) && !(fast && w.match(SPEED))) || !!fast?.some((w) => !theirs.includes(w));
 };
 
@@ -179,6 +194,7 @@ async function retry<T>(run: () => Promise<T>, waits = [2000, 6000, 15000]): Pro
     try {
       return await run();
     } catch {
+      if (typeof navigator !== "undefined" && !navigator.onLine) break;
       await sleep(ms);
     }
   }
@@ -197,8 +213,6 @@ export async function findSong(row: CsvTrack, exclude?: string) {
     if (!cache.has(key)) cache.set(key, retry(() => SEARCH[kind](query!)).catch(() => []));
     return cache.get(key)!;
   };
-  // The ISRC and the plain song search go out together, as one or the other almost always hits.
-  if (row.isrc) void get(steps[1]);
   let guess: [Track, number] | undefined;
   for (const step of steps) {
     if (!step[1]) continue;
@@ -262,11 +276,13 @@ const plist = (n: Element): Plist =>
   n.tagName === "dict" ? Object.fromEntries([...n.children].flatMap((k, i, a) => (k.tagName === "key" && a[i + 1] ? [[k.textContent!, plist(a[i + 1])]] : []))) :
   n.tagName === "array" ? [...n.children].map(plist) : n.tagName === "integer" || n.tagName === "real" ? Number(n.textContent) : n.tagName === "true" ? true : n.tagName === "false" ? false : n.textContent ?? "";
 export function parseAppleLibrary(xml: string) {
-  const root = new DOMParser().parseFromString(xml, "text/xml").querySelector("plist > dict");
+  const doc = new DOMParser().parseFromString(xml, "text/xml");
+  if (doc.querySelector("parsererror")) return { playlists: [], loved: [], parseError: true as const };
+  const root = doc.querySelector("plist > dict");
   const lib = (root ? plist(root) : {}) as { Tracks?: Record<string, Record<string, Plist>>; Playlists?: Record<string, Plist>[] };
   const row = (t: Record<string, Plist>): CsvTrack | undefined => (t.Name && t.Artist ? { title: String(t.Name), artist: String(t.Artist), ...(t.Album && { album: String(t.Album) }), ...(t["Total Time"] && { secs: Math.round(Number(t["Total Time"]) / 1000) }) } : undefined);
   const tracks = lib.Tracks ?? {}, all = lib.Playlists ?? [];
-  const playlists = all.filter((p) => !p.Master && !p["Distinguished Kind"] && !p.Folder && p.Visible !== false).map((p) => ({
+  const playlists = all.filter((p) => !p.Master && !p["Distinguished Kind"] && !p.Folder && p.Visible !== false && !("Smart Info" in p) && !("Smart Criteria" in p)).map((p) => ({
     name: String(p.Name || "Apple Music Playlist"),
     rows: ((p["Playlist Items"] ?? []) as Record<string, Plist>[]).flatMap((i) => { const r = tracks[String(i["Track ID"])] && row(tracks[String(i["Track ID"])]); return r ? [r] : []; }),
   })).filter((p) => p.rows.length);
@@ -274,21 +290,125 @@ export function parseAppleLibrary(xml: string) {
   return { playlists, loved };
 }
 
+const splitDash = (raw: string): [string, string] => {
+  const s = raw.trim();
+  const i = s.includes(" - ") ? s.indexOf(" - ") : s.indexOf(" – ");
+  return i > 0 ? [s.slice(0, i).trim(), s.slice(i + 3).trim()] : ["", s];
+};
+const stemFromPath = (raw: string) => {
+  const leaf = raw.trim().split(/[?#]/)[0].split(/[\\/]/).pop() ?? "";
+  let stem = leaf.replace(/\.[^.]+$/, "");
+  try { stem = decodeURIComponent(stem); } catch {}
+  if (!stem.includes(" ")) stem = stem.replace(/_/g, " ");
+  return stem.replace(/^\d{1,2}\s*[.-]\s+(?=.+\s+[-–]\s+)/, "").trim();
+};
+
+export function parseM3u(text: string): { name?: string; rows: CsvTrack[] } {
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  let name: string | undefined;
+  let ext: { secs?: number; label: string } | undefined;
+  const rows: CsvTrack[] = [];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith("#")) {
+      const pl = line.match(/^#PLAYLIST:\s*(.+)$/i);
+      if (pl) name = pl[1].trim();
+      const info = line.match(/^#EXTINF:\s*([^,\s]+)[^,]*,(.*)$/i);
+      if (info) {
+        const secs = Number(info[1]);
+        ext = { secs: Number.isFinite(secs) && secs > 0 ? Math.round(secs) : undefined, label: info[2].trim() };
+      }
+      continue;
+    }
+    const label = ext?.label || stemFromPath(line);
+    const [artist, title] = splitDash(label);
+    if (title) rows.push({ title, artist, ...(ext?.secs && { secs: ext.secs }) });
+    ext = undefined;
+  }
+  return { name, rows };
+}
+
+export function parsePls(text: string): CsvTrack[] {
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  const items = new Map<number, { file?: string; title?: string; len?: number }>();
+  for (const rawLine of text.split(/\r?\n/)) {
+    const m = rawLine.trim().match(/^(File|Title|Length)(\d+)\s*=\s*(.*)$/i);
+    if (!m) continue;
+    const idx = Number(m[2]), cur = items.get(idx) ?? {};
+    const kind = m[1].toLowerCase(), val = m[3].trim();
+    if (kind === "file") cur.file = val;
+    else if (kind === "title") cur.title = val;
+    else if (kind === "length") cur.len = Number(val);
+    items.set(idx, cur);
+  }
+  const rows: CsvTrack[] = [];
+  for (const [, it] of [...items.entries()].sort((a, b) => a[0] - b[0])) {
+    const label = it.title || (it.file ? stemFromPath(it.file) : "");
+    const [artist, title] = splitDash(label);
+    if (title) rows.push({ title, artist, ...(it.len && Number.isFinite(it.len) && it.len > 0 && { secs: Math.round(it.len) }) });
+  }
+  return rows;
+}
+
+export function parseXspf(text: string): { name?: string; rows: CsvTrack[]; parseError?: true } {
+  const doc = new DOMParser().parseFromString(text, "text/xml");
+  if (doc.querySelector("parsererror")) return { rows: [], parseError: true };
+  const childText = (el: Element, tag: string) => [...el.children].find((c) => c.localName === tag)?.textContent?.trim() || "";
+  const name = childText(doc.documentElement, "title") || undefined;
+  const rows: CsvTrack[] = [];
+  for (const tr of [...doc.getElementsByTagName("track")]) {
+    const title = childText(tr, "title");
+    if (!title) continue;
+    const artist = childText(tr, "creator"), album = childText(tr, "album"), image = childText(tr, "image");
+    const durMs = Number(childText(tr, "duration"));
+    rows.push({
+      title,
+      artist,
+      ...(album && { album }),
+      ...(Number.isFinite(durMs) && durMs > 0 && { secs: Math.round(durMs / 1000) }),
+      ...(image && { thumb: image }),
+    });
+  }
+  return { name, rows };
+}
+
 export async function importPlaylistFile(file: File) {
   if (needAccount()) return;
-  const text = await file.text();
-  if (/^\s*<\?xml|<plist/.test(text.slice(0, 500))) {
-    const { playlists, loved } = parseAppleLibrary(text), run = begin("Apple Music");
+  const text = await file.text(), head = text.slice(0, 600), ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const stem = file.name.replace(/\.[^.]+$/, "") || "Imported Playlist";
+  if (ext === "m3u" || ext === "m3u8" || /^\s*#EXTM3U\b/im.test(head)) {
+    const { name, rows } = parseM3u(text);
+    if (!rows.length) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} has no playable entries` });
+    const n = name || stem, run = begin("Playlist File"), id = importRows(n, rows);
+    return run.done(n), id;
+  }
+  if (ext === "pls" || /^\s*\[playlist\]/im.test(head)) {
+    const rows = parsePls(text);
+    if (!rows.length) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} has no playlist entries` });
+    const run = begin("Playlist File"), id = importRows(stem, rows);
+    return run.done(stem), id;
+  }
+  if (ext === "xspf" || (head.includes("<playlist") && !head.includes("<plist"))) {
+    const { name, rows, parseError } = parseXspf(text);
+    if (parseError) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} isn’t valid XML` });
+    if (!rows.length) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} has no tracks` });
+    const n = name || stem, run = begin("Playlist File"), id = importRows(n, rows);
+    return run.done(n), id;
+  }
+  if (/^\s*<\?xml|<plist/.test(head)) {
+    const { playlists, loved, parseError } = parseAppleLibrary(text), run = begin("Apple Music");
+    if (parseError) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} isn’t valid XML` });
     if (!playlists.length && !loved.length) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} isn’t an Apple Music library or playlist` });
     if (loved.length) importRows("Liked Songs", loved, undefined, true);
     const ids = playlists.map((p) => importRows(p.name, p.rows));
     if (playlists.length + (loved.length ? 1 : 0) > 1) notify({ text: "Imported Apple Music Library", detail: [plural(playlists.length, "playlist"), loved.length && plural(loved.length, "loved song")].filter(Boolean).join(" · ") });
-    return run.done(file.name.replace(/\.[^.]+$/, "")), ids[0];
+    return run.done(stem), ids[0];
   }
   const rows = parsePlaylistCsv(text);
   if (!rows.length) return void notify({ text: "Couldn’t Import Playlist", detail: `${file.name} has no title and artist columns` });
-  const name = file.name.replace(/\.[^.]+$/, "") || "Imported Playlist", run = begin("Playlist File"), id = importRows(name, rows);
-  return run.done(name), id;
+  const run = begin("Playlist File"), id = importRows(stem, rows);
+  return run.done(stem), id;
 }
 // The ids of the playlists that came in.
 export async function importCsvPaths(paths: string[]) {
@@ -300,11 +420,11 @@ export async function importCsvPaths(paths: string[]) {
   return done;
 }
 // The system's own picker, as the webview's lets any file through on macOS.
-export const pickPlaylists = () => choose({ filters: [{ name: "Playlists", extensions: ["csv", "xml"] }], multiple: true, title: "Import Playlist" }).then((ps) => importCsvPaths(ps ?? []), () => [] as string[]);
+export const pickPlaylists = () => invoke<string[]>("pick_text_files", { title: "Import Playlist", filterName: "Playlists", extensions: ["csv", "tsv", "xml", "m3u", "m3u8", "pls", "xspf"], multiple: true }).then((ps) => importCsvPaths(ps ?? []), () => [] as string[]);
 
 // Playlists and albums from a link. Spotify's and Apple Music's own pages list the songs (Spotify's embed the first 100,
 // its web player the rest), which are then matched like a CSV; Deezer's come as they are, and YouTube Music's just open.
-export const isLink = (text: string) => /^https:\/\/(open\.spotify\.com|spotify\.link|music\.apple\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link|((music|www|m)\.)?youtube\.com|youtu\.be|((m|on)\.)?soundcloud\.com)\//.test(text.trim());
+export const isLink = (text: string) => /^https:\/\/(open\.spotify\.com|spotify\.link|music\.apple\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link|((music|www|m)\.)?youtube\.com|youtu\.be|((m|on)\.)?soundcloud\.com|(www\.)?listenbrainz\.org)\//.test(text.trim());
 const UA = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" };
 const page = (url: string) => fetch(url, { headers: UA }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status === 429 && url.includes("spotify") ? `Spotify asked us to wait, try again at ${new Date(Date.now() + Number(r.headers.get("Retry-After") || 60) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : `The page answered ${r.status}`))));
 const script = (html: string, id: string) => JSON.parse(html.match(new RegExp(`<script[^>]*id="${id}"[^>]*>([\\s\\S]*?)</script>`))?.[1] ?? "null");
@@ -324,9 +444,18 @@ async function embed(path: string) {
 // A query to the Spotify web player's API, as a guest: whole playlists of any size, and songs 100 at a time.
 // ponytail: its query ids (knob) change when Spotify ships; set the new ones in resolver.json, and the old
 // 100-song embed answers until then.
-async function spQuery(op: string, hash: string, variables: object) {
+async function spQuery(op: string, hash: string, variables: object, tries = 0): Promise<any> {
   if (!pass || pass.until < Date.now()) await embed("track/4cOdK2wGLETKBW3PvgPWqT");
   const r = await fetch("https://api-partner.spotify.com/pathfinder/v2/query", { method: "POST", headers: { ...UA, authorization: `Bearer ${pass?.token}`, "content-type": "application/json", "app-platform": "WebPlayer" }, body: JSON.stringify({ operationName: op, variables, extensions: { persistedQuery: { version: 1, sha256Hash: hash } } }) });
+  if (r.status === 401 && tries === 0) {
+    pass = undefined;
+    return spQuery(op, hash, variables, 1);
+  }
+  if (r.status === 429 && tries < 2) {
+    const ra = Number(r.headers.get("Retry-After"));
+    await sleep(Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 15_000) : 2000 * (tries + 1));
+    return spQuery(op, hash, variables, tries + 1);
+  }
   const j = r.ok ? await r.json() : undefined;
   if (!j?.data) throw new Error(`Spotify answered ${r.status}`);
   return j.data;
@@ -345,7 +474,7 @@ const found = (xs: (CsvTrack | undefined)[]) => xs.filter((r): r is CsvTrack => 
 async function spPlaylist(id: string) {
   const at = (offset: number) => spQuery("fetchPlaylistContents", knob("spPlaylist"), { uri: `spotify:playlist:${id}`, offset, limit: 500 }).then((d) => d.playlistV2.content);
   const first = await at(0), total: number = first.totalCount, rest = Array.from({ length: Math.ceil(total / 500) - 1 }, (_, i) => (i + 1) * 500);
-  const pages = await pool(rest, at, (n) => notify({ text: "Reading Playlist…", detail: `${Math.min(total, (n + 1) * 500)} of ${total}`, sticky: true }));
+  const pages = await pool(rest, (o) => at(o).catch(() => at(o)), (n) => notify({ text: "Reading Playlist…", detail: `${Math.min(total, (n + 1) * 500)} of ${total}`, sticky: true }));
   return found([first, ...pages].flatMap((c) => c.items.map((i: any) => spRow(i.itemV2?.data))));
 }
 // Spotify songs by id, 100 a query; if the query fails, each from its own embed page, 6 at a time.
@@ -371,6 +500,7 @@ async function spEpisode(id: string): Promise<CsvTrack | undefined> {
 }
 // One of your own files, from the link Spotify copies for it (local/artist/album/title/seconds): the same row and id a whole playlist's import gives it.
 const spLocal = (path: string): CsvTrack | undefined => {
+  path = path.split(/[?#]/)[0];
   const parts = path.split("/"), [artist, album, title, secs] = parts.map((x) => decodeURIComponent(x.replace(/\+/g, " ")));
   const [, by, named] = artist ? [, artist, title] : (title?.match(/^(.+?) - (.+)$/) ?? [, "", title]);
   return named ? { title: named, artist: by!, ...(album && { album }), secs: Number(secs) || undefined, id: `sp:spotify:local:${parts.join(":")}`, local: true } : undefined;
@@ -397,10 +527,11 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     return r && !("user" in r) ? r : undefined;
   }
   let url = new URL(text.trim());
-  // Share links (spotify.link, link.deezer.com) go to the real page, by a redirect or from the page itself.
+  // Share links (spotify.link, link.deezer.com, deezer.page.link) go to the real page, by a redirect or from the page itself.
   if (/^(spotify\.link|link\.deezer\.com|deezer\.page\.link)$/.test(url.host)) {
     const r = await fetch(url, { headers: UA });
-    url = new URL(/spotify\.com|deezer\.com\/(?!s\/)/.test(r.url) ? r.url : ((await r.text()).match(/https:\/\/(open\.spotify\.com|www\.deezer\.com)\/[^"'\s<>]+/)?.[0] ?? r.url));
+    const landed = finalUrl(r);
+    url = new URL(/spotify\.com|deezer\.com\/(?!s\/)/.test(landed) ? landed : ((await r.text()).match(/https:\/\/(open\.spotify\.com|www\.deezer\.com)\/[^"'\s<>]+/)?.[0] ?? landed));
   }
   const [kind, id] = url.pathname.replace(/^\/(intl-[\w-]+|[a-z]{2})(?=\/)/, "").split("/").filter(Boolean);
   const list = url.searchParams.get("list"), v = url.host === "youtu.be" ? kind : url.searchParams.get("v");
@@ -411,51 +542,80 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     const d = v ? await details(v) : undefined;
     if (v && d) return { song: { id: v, ...d, thumb: `https://i.ytimg.com/vi/${v}/hqdefault.jpg` } };
   } else if (url.host.endsWith("deezer.com") && kind === "track" && id) {
-    const d = await fetch(`https://api.deezer.com/track/${id}`).then((r) => r.json());
-    if (d?.title) return { song: asIs({ title: d.title, artist: d.contributors?.map((c: { name: string }) => c.name).join(", ") || d.artist?.name, album: d.album?.title, secs: d.duration, isrc: d.isrc, thumb: d.album?.cover_xl, explicit: d.explicit_lyrics }) };
-  } else if (url.host === "open.spotify.com" && kind === "track" && id) {
-    const r = await spSong(id);
+    const d = await dzTrack(id);
+    if (d) return { song: d };
+  } else if (url.host === "open.spotify.com" && (kind === "track" || kind === "episode") && id) {
+    const r = kind === "episode" ? await spEpisode(id) : await spSong(id);
+    if (r) return { song: asIs(r) };
+  } else if (url.host === "open.spotify.com" && kind === "local") {
+    const localPath = url.pathname.replace(/^\/(?:intl-[\w-]+\/)?local\//, "");
+    const r = spLocal(localPath);
     if (r) return { song: asIs(r) };
   } else if (url.host === "music.apple.com" && (kind === "song" || url.searchParams.get("i"))) {
-    const [a] = await itunes("lookup", { id: (kind === "song" ? url.pathname.split("/").pop() : url.searchParams.get("i"))!, country: url.pathname.match(/^\/([a-z]{2})\//)?.[1] ?? "us" }, true);
-    if (a?.trackName) return { song: asIs({ title: a.trackName, artist: a.artistName, album: a.collectionName, secs: Math.round(a.trackTimeMillis / 1000), thumb: a.artworkUrl100?.replace("100x100bb", "600x600bb"), explicit: a.trackExplicitness === "explicit" }) };
+    const songId = (kind === "song" ? url.pathname.replace(/\/+$/, "").split("/").pop() : url.searchParams.get("i"))!;
+    const [a] = await itunes("lookup", { id: songId, country: url.pathname.match(/^\/([a-z]{2})\//)?.[1] ?? "us" }, true);
+    if (a?.trackName) return { song: asIs({ title: a.trackName, artist: a.artistName, album: a.collectionName, secs: Number.isFinite(a.trackTimeMillis) ? Math.round(a.trackTimeMillis / 1000) : undefined, thumb: a.artworkUrl100?.replace("100x100bb", "600x600bb"), explicit: a.trackExplicitness === "explicit" }) };
   } else if (url.host.endsWith("deezer.com") && id) {
     if (kind === "album") return { view: { name: "collection", id: `dz:album:${id}` } };
     if (kind === "playlist") return dzPlaylist(id);
   } else if (url.host === "open.spotify.com" && id && (kind === "playlist" || kind === "album")) {
-    const [e, whole] = await Promise.all([embed(`${kind}/${id}`), kind === "playlist" ? import("./spotify").then((m) => m.wholePlaylist(id)) : undefined]); // loaded here: importing spotify.ts up top starts local.ts before store.ts is ready
-    const cover = art(e);
-    if (e && whole?.length) return { name: e.name, cover, tracks: whole };
+    const [e, whole] = await Promise.all([embed(`${kind}/${id}`).catch(() => undefined), kind === "playlist" ? import("./spotify").then((m) => m.wholePlaylistMeta(id)) : undefined]); // loaded here: importing spotify.ts up top starts local.ts before store.ts is ready
+    const cover = art(e) ?? whole?.cover;
+    if (whole?.tracks.length) return { name: e?.name ?? whole.name ?? "Spotify Playlist", cover, tracks: whole.tracks };
     // Past the embed's 100, the whole playlist from the web player's API; the embed's 100 if that fails.
     const all = e && kind === "playlist" ? await spPlaylist(id).catch((x) => void console.warn("Spotify playlist query failed:", String(x))) : undefined;
     if (all?.length) return { name: e.name, cover, rows: all };
-    if (e?.trackList?.length) return { name: e.name, cover, rows: e.trackList.map((t: { uri?: string; title: string; subtitle: string; duration: number }) => ({ title: t.title, artist: t.subtitle, album: kind === "album" ? e.name : undefined, secs: Math.round(t.duration / 1000), id: spotifyId(t.uri) && `sp:${spotifyId(t.uri)}` })), cut: kind === "playlist" && e.trackList.length >= 90 }; // the embed leaves out what isn’t a song, so 100 shows as fewer
+    if (e?.trackList?.length) return { name: e.name, cover, rows: e.trackList.map((t: { uri?: string; title: string; subtitle: string; duration: number }) => ({ title: t.title, artist: t.subtitle, album: kind === "album" ? e.name : undefined, secs: Math.round(t.duration / 1000), id: spotifyId(t.uri) && `sp:${spotifyId(t.uri)}` })), cut: e.trackList.length >= 90 }; // the embed leaves out what isn’t a song, so 100 shows as fewer
     // A private playlist's page is Spotify's "Page not found", the same as a wrong link.
     if (!e && kind === "playlist") throw new Error("This playlist is private on Spotify. Make it public for a minute, or use a CSV.");
+  } else if (url.host.endsWith("listenbrainz.org") && kind === "playlist" && id && /^[0-9a-f-]{36}$/i.test(id)) {
+    const j = await fetch(`https://api.listenbrainz.org/1/playlist/${id}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`ListenBrainz answered ${r.status}`))));
+    const pl = j?.playlist;
+    const rows: CsvTrack[] = (pl?.track ?? []).filter((t: any) => t?.title).map((t: any) => ({
+      title: String(t.title),
+      artist: String(t.creator ?? ""),
+      ...(t.album && { album: String(t.album) }),
+      ...(Number.isFinite(t.duration) && t.duration > 0 && { secs: Math.round(t.duration / 1000) }),
+    }));
+    if (rows.length) return { name: String(pl?.title || "ListenBrainz Playlist"), rows };
   } else if (url.host === "music.apple.com" && /^(playlist|album)$/.test(kind)) {
     type Link = { title: string };
     const sections: { itemKind: string; items: any[] }[] = script(await page(url.href), "serialized-server-data")?.data?.[0]?.data?.sections ?? [];
-    const head = sections[0]?.items[0], by = head?.subtitleLinks?.map((l: Link) => l.title).join(", ");
-    const rows = sections.filter((s) => s.itemKind === "trackLockup").flatMap((s) => s.items).map((t) => ({ title: t.title, artist: t.subtitleLinks?.map((l: Link) => l.title).join(", ") || by, album: t.tertiaryLinks?.[0]?.title ?? (kind === "album" ? head.title : undefined), secs: Math.round(t.duration / 1000), thumb: t.artwork?.dictionary?.url?.replace("{w}x{h}bb.{f}", "300x300bb.jpg") }));
-    if (rows.length) return { name: head.title, cover: head.artwork?.dictionary?.url?.replace("{w}x{h}bb.{f}", "600x600bb.jpg"), rows };
+    const head = sections[0]?.items?.[0], by = head?.subtitleLinks?.map((l: Link) => l.title).join(", ");
+    const rows = sections.filter((s) => s.itemKind === "trackLockup").flatMap((s) => s.items).filter((t) => t?.title).map((t) => ({ title: t.title, artist: t.subtitleLinks?.map((l: Link) => l.title).join(", ") || by || "", album: t.tertiaryLinks?.[0]?.title ?? (kind === "album" ? head?.title : undefined), secs: Number.isFinite(t.duration) ? Math.round(t.duration / 1000) : undefined, thumb: t.artwork?.dictionary?.url?.replace("{w}x{h}bb.{f}", "300x300bb.jpg") }));
+    if (rows.length && head?.title) return { name: head.title, cover: head.artwork?.dictionary?.url?.replace("{w}x{h}bb.{f}", "600x600bb.jpg"), rows, cut: kind === "playlist" && rows.length >= 90 };
   }
 }
 
 // Music videos come in as their songs (the album's audio, the length lyrics sites know), so the library never changes
 // under you afterwards; one with no song stays a video. A song that was there as its video too comes once.
-const songsOf = async (ts: Track[]) => [...new Map((await asSongs(ts)).map((t) => [t.id, t])).values()];
+const songsOf = async (ts: Track[], stopped?: () => boolean) => [...new Map((await asSongs(ts, stopped)).map((t) => [t.id, t])).values()];
 
-// A playlist from YouTube or YouTube Music, saved to your Library as a playlist of your own.
+// A playlist from YouTube or YouTube Music, saved to your Library as a playlist of your own (merged if already imported).
 export async function importYouTube(text: string) {
   const list = new URL(text.trim()).searchParams.get("list");
   if (!list) return notify({ text: "Couldn’t Import That Link", detail: "Paste a link to a YouTube playlist (one with list= in it)" });
+  const listId = list.startsWith("VL") ? list : `VL${list}`;
   notify({ text: "Reading Playlist…", sticky: true });
   try {
-    const c = await collection(list.startsWith("VL") ? list : `VL${list}`);
+    const c = await collection(listId);
     if (!c.tracks.length) return notify({ text: "Couldn’t Import That Playlist", detail: "It’s empty or private" });
-    const run = begin("YouTube"), id = newPlaylist(await songsOf(c.tracks), undefined, c.title, c.thumb);
+    const songs = await songsOf(c.tracks);
+    const had = useLibrary.getState().playlists.find((p) => !p.saved && (p.ytId === listId || p.name === c.title));
+    const run = begin("YouTube");
+    let id: string, added = songs.length;
+    if (had) {
+      const fresh = songs.filter((t) => !had.tracks.some((x) => sameSong(x, t)));
+      if (fresh.length) addToPlaylist(had.id, fresh);
+      if (!had.ytId) setTwin(had.id, { ytId: listId });
+      id = had.id;
+      added = fresh.length;
+    } else {
+      id = newPlaylist(songs, undefined, c.title, c.thumb);
+      setTwin(id, { ytId: listId });
+    }
     run.done(c.title);
-    notify({ text: `Imported ${c.title}`, detail: plural(c.tracks.length, "song"), thumb: c.thumb, action: seeIt({ name: "playlist", id }) });
+    notify({ text: `Imported ${c.title}`, detail: added ? plural(added, "song") : "Already up to date", thumb: c.thumb, action: seeIt({ name: "playlist", id }) });
   } catch (e) {
     notify({ text: "Couldn’t Import That Playlist", detail: String(e instanceof Error ? e.message : e) });
   }
@@ -463,7 +623,7 @@ export async function importYouTube(text: string) {
 
 // Your YouTube Music library, signed in with YouTube's TV code: liked songs,
 // every playlist (private ones too) and recent plays. Its songs are YouTube Music's own, so nothing needs matching.
-// A playlist already here by that name only gets the songs it's missing. Cancel takes back the whole run.
+// A playlist already here by that id/name only gets the songs it's missing. Cancel takes back the whole run.
 // pick: what the connect sheet's list ticked (views.tsx YtConnect); without it, everything comes.
 export async function importYouTubeMusic(pick?: { liked: boolean; lists: MyList[] }) {
   if (needAccount()) return; // a guest on the website: asked to sign up before Google, not after the import
@@ -471,12 +631,14 @@ export async function importYouTubeMusic(pick?: { liked: boolean; lists: MyList[
   if (!pick) return void useStore.setState({ dialog: { kind: "youtube" } }); // its own sheet: sign in, then choose (views.tsx)
   let stopped = false;
   const say = (text: string, detail?: string) => notify({ text, detail, sticky: true, action: { label: "Cancel", run: () => (stopped = true) } });
-  const brought: string[] = [], run = begin("YouTube Music");
+  const brought: string[] = [], seenNew: string[] = [], run = begin("YouTube Music");
   try {
     if (pick?.liked ?? true) {
       say("Importing Liked Songs…");
-      const liked = (await songsOf((await myCollection("VLLM")).tracks)).filter((t) => !likedAs(t));
-      if (liked.length) likeAll(liked, true);
+      const raw = (await myCollection("VLLM")).tracks;
+      for (const t of raw) seenNew.push(`LM:${t.id}`);
+      const liked = (await songsOf(raw, () => stopped)).filter((t) => !likedAs(t));
+      if (liked.length && !stopped) likeAll(liked, true);
       brought.push(plural(liked.length, "liked song"));
     }
     const lists = pick?.lists ?? (await myPlaylists());
@@ -484,11 +646,22 @@ export async function importYouTubeMusic(pick?: { liked: boolean; lists: MyList[
       if (stopped) break;
       say("Importing Playlists…", `${i + 1} of ${lists.length}`);
       const c = await myCollection(l.id).catch(() => undefined);
-      const had = c && useLibrary.getState().playlists.find((p) => p.name === c.title && !p.saved);
-      const fresh = c ? (await songsOf(c.tracks)).filter((t) => !had?.tracks.some((x) => sameSong(x, t))) : [];
-      if (fresh.length) had ? addToPlaylist(had.id, fresh) : fromYouTube([newPlaylist(fresh, undefined, c!.title, c!.thumb ?? l.thumb)]);
+      if (c) for (const t of c.tracks) seenNew.push(`${l.id}:${t.id}`);
+      const had = c && useLibrary.getState().playlists.find((p) => !p.saved && (p.ytId === l.id || p.name === c.title));
+      const fresh = c ? (await songsOf(c.tracks, () => stopped)).filter((t) => !had?.tracks.some((x) => sameSong(x, t))) : [];
+      if (stopped) break;
+      if (fresh.length) {
+        if (had) {
+          addToPlaylist(had.id, fresh);
+          if (!had.ytId || !had.from) setTwin(had.id, { ytId: l.id, from: "YouTube Music" });
+        } else {
+          const nid = newPlaylist(fresh, undefined, c!.title, c!.thumb ?? l.thumb);
+          fromYouTube([nid]);
+          setTwin(nid, { ytId: l.id });
+        }
+      } else if (had && !had.ytId) setTwin(had.id, { ytId: l.id });
     }
-    if (lists.length) brought.push(plural(lists.length, "playlist"));
+    if (lists.length && !stopped) brought.push(plural(lists.length, "playlist"));
     // A TV sign-in (auth) only sees YouTube's watch history, videos and all, so recent plays come over with a cookie only.
     if (!stopped && !auth) {
       say("Importing Recent Plays…");
@@ -496,6 +669,14 @@ export async function importYouTubeMusic(pick?: { liked: boolean; lists: MyList[
       await addPlays(plays), brought.push(plural(plays.length, "play"));
     }
     if (stopped) return run.back(), notify({ text: "Import Cancelled", detail: "Nothing was added" });
+    if (seenNew.length) {
+      try {
+        const cur = JSON.parse(localStorage.getItem("ytSeen") ?? "[]");
+        const merged = new Set<string>(Array.isArray(cur) ? cur : []);
+        for (const k of seenNew) merged.add(k);
+        localStorage.setItem("ytSeen", JSON.stringify([...merged]));
+      } catch {}
+    }
     run.done("YouTube Music Library"), void swapVideos(), notify({ text: "Imported from YouTube Music", detail: brought.join(", "), action: seeIt({ name: "library" }) });
   } catch (e) {
     run.done("YouTube Music Library"); // what came before it failed stays, and can be undone
@@ -506,25 +687,28 @@ export async function importYouTubeMusic(pick?: { liked: boolean; lists: MyList[
 }
 
 // Sync Library: while connected, songs liked on YouTube Music (with Likes Both Ways on) and songs added to the
-// playlists you brought from it (matched by name) come over on launch and every half hour. Only what's new since
+// playlists you brought from it (matched by id or name) come over on launch and every half hour. Only what's new since
 // the last look: a list's first look just notes what's there, and a song you took out here stays out.
 // ponytail: additions only; a song taken out on YouTube stays here until you take it out too.
-async function syncYouTubeMusic() {
+export async function syncYouTubeMusic() {
   if (!ytOn("sync") || ytOn("separate")) return; // kept separate: it's read live in Library instead
   if (!useLibrary.persist.hasHydrated()) await new Promise((r) => useLibrary.persist.onFinishHydration(r));
-  const seen = new Set<string>(JSON.parse(localStorage.ytSeen ?? "[]")), looked = new Set([...seen].map((k) => k.split(":")[0]));
+  const safeArr = (k: string): string[] => { try { const v = JSON.parse(localStorage.getItem(k) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const safePut = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
+  const seen = new Set<string>(safeArr("ytSeen")), looked = new Set([...seen].map((k) => k.split(":")[0]));
   const fresh = (key: string, ts: Track[]) => ts.filter((t) => { const k = `${key}:${t.id}`, is = !seen.has(k); seen.add(k); return is && looked.has(key); }); // a list's first look only notes
   if (ytOn("likes")) { const liked = (await songsOf(fresh("LM", (await myCollection("VLLM")).tracks))).filter((t) => !likedAs(t)); if (liked.length) likeAll(liked, true); }
   const mine = useLibrary.getState().playlists.filter((p) => p.from === "YouTube Music" && !p.saved);
   if (mine.length) for (const l of await myPlaylists()) {
-    const had = mine.find((p) => p.name === l.title), c = had && (await myCollection(l.id).catch(() => undefined));
+    const had = mine.find((p) => (p.ytId ? p.ytId === l.id : p.name === l.title)), c = had && (await myCollection(l.id).catch(() => undefined));
+    if (had && !had.ytId) setTwin(had.id, { ytId: l.id });
     const add = c ? (await songsOf(fresh(l.id, c.tracks))).filter((t) => !had.tracks.some((x) => sameSong(x, t))) : [];
     if (add.length) addToPlaylist(had!.id, add);
   }
-  localStorage.ytSeen = JSON.stringify([...seen]);
+  safePut("ytSeen", JSON.stringify([...seen]));
   void swapVideos();
 }
-if ("__TAURI_INTERNALS__" in window) {
+if (typeof window !== "undefined") {
   const sync = () => void syncYouTubeMusic().catch((e) => console.warn("YouTube Music sync:", e));
   setTimeout(() => (sync(), setInterval(sync, 30 * 60_000)), 20_000);
 }
@@ -547,9 +731,11 @@ export async function swapVideos() {
   // ponytail: a channel name, not the artist it belongs to (ManBetterKnow, not Jme): YouTube doesn't link them.
   // "heardFix": once, songs named before the uploader was credited (their name and artist are the song heard).
   // "ownerFix": once, videos looked at before a channel named after an artist counted as theirs are looked at again.
-  if (!localStorage.getItem("ownerFix")) localStorage.removeItem("noSongs"), localStorage.setItem("ownerFix", "1");
-  const seen = new Set<string>(JSON.parse(localStorage.getItem("noSongs") ?? "[]"));
-  const fix = localStorage.getItem("heardFix") ? [] : all.filter((t) => !t.file && !t.albumId && t.artists.length === 1 && seen.has(t.id));
+  const safeArr = (k: string): string[] => { try { const v = JSON.parse(localStorage.getItem(k) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const safePut = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
+  try { if (!localStorage.getItem("ownerFix")) localStorage.removeItem("noSongs"), localStorage.setItem("ownerFix", "1"); } catch {}
+  const seen = new Set<string>(safeArr("noSongs"));
+  const fix = (() => { try { return localStorage.getItem("heardFix"); } catch { return "1"; } })() ? [] : all.filter((t) => !t.file && !t.albumId && t.artists.length === 1 && seen.has(t.id));
   const blank = [...new Map([...all.filter((t) => !t.file && !names[t.id] && (t.title === "Untitled" || !visible(t.title ?? ""))), ...fix].map((t) => [t.id, t])).values()];
   // With no song heard: the uploader's one song (credited to them) of the same length (to the second), else the description's first line
   // if it reads like a name, else the day it came out ("Untitled · 5 Aug 2026"), as Jme's nameless drops have nothing else.
@@ -569,8 +755,8 @@ export async function swapVideos() {
     const day = new Date(/[A-Z][a-z]{2} \d{1,2}, \d{4}/.exec(date)?.[0] ?? NaN);
     if (!isNaN(+day)) return { title: `Untitled · ${day.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` };
   };
-  const heard = (await Promise.all(blank.map((t) => name(t).then((p) => p && ([t.id, p] as [string, Partial<Track>]), () => undefined)))).filter((x) => !!x);
-  heard.forEach(([id, p]) => (seen.add(id), nameVideo(id, p.title!))), heard.length && patchAll(new Map(heard)), localStorage.setItem("heardFix", "1");
+  const heard = (await pool(blank, (t) => name(t).then((p) => p && ([t.id, p] as [string, Partial<Track>]), () => undefined), () => {})).filter((x): x is [string, Partial<Track>] => !!x);
+  heard.forEach(([id, p]) => (seen.add(id), nameVideo(id, p.title!))), heard.length && patchAll(new Map(heard)), safePut("heardFix", "1");
   const vids = [...new Map(all.filter((t) => !t.albumId && !t.file && /^[\w-]{11}$/.test(t.id) && !seen.has(t.id)).map((t) => [t.id, t])).values()];
   if (!vids.length) return;
   const songs = await asSongs(vids), swap = new Map<string, Partial<Track>>();
@@ -578,48 +764,71 @@ export async function swapVideos() {
   // The runs that brought them follow the new ids, so Undo and Remove Music still find them.
   const to = new Set([...swap.values()].map((s) => s.id)), once = (ts: Track[]) => ts.filter((t, i) => !to.has(t.id) || ts.findIndex((x) => x.id === t.id) === i);
   if (swap.size) patchAll(swap), useLibrary.setState((st) => ({ liked: once(st.liked), playlists: st.playlists.map((p) => ({ ...p, tracks: once(p.tracks) })) })), useImports.setState((st) => ({ runs: st.runs.map((r) => ({ ...r, liked: r.liked.map((id) => swap.get(id)?.id ?? id) })) }));
-  localStorage.setItem("noSongs", JSON.stringify([...seen, ...vids.filter((t) => !swap.has(t.id)).map((t) => t.id)])), localStorage.removeItem("swapped"), localStorage.removeItem("noSong");
+  if (typeof navigator === "undefined" || navigator.onLine) safePut("noSongs", JSON.stringify([...seen, ...vids.filter((t) => !swap.has(t.id)).map((t) => t.id)]));
+  try { localStorage.removeItem("swapped"); localStorage.removeItem("noSong"); } catch {}
+}
+
+function addOrMergePlaylist(name: string, tracks: Track[], cover?: string) {
+  const had = useLibrary.getState().playlists.find((p) => p.name === name && !p.saved);
+  if (!had) return newPlaylist(tracks, undefined, name, cover);
+  const fresh = tracks.filter((t) => !had.tracks.some((x) => sameSong(x, t)));
+  if (fresh.length) addToPlaylist(had.id, fresh);
+  return had.id;
 }
 
 // Everything in someone's Deezer library, from their profile link. Its songs come over as they are.
 async function deezerProfile(id: string) {
-  notify({ text: "Reading Deezer Library…", sticky: true });
-  const { liked, lists, albums, artists } = await dzProfile(id);
+  let stopped = false;
+  const say = (text: string, detail?: string) => notify({ text, detail, sticky: true, action: { label: "Cancel", run: () => (stopped = true) } });
+  say("Reading Deezer Library…");
+  const { liked, lists, albums, artists } = await dzProfile(id, (i, n) => say("Importing Playlists…", `${i} of ${n}`), () => stopped);
+  if (stopped) return notify({ text: "Import Cancelled", detail: "Nothing was added" });
   if (!liked.length && !lists.length && !albums.length && !artists.length) return notify({ text: "Nothing to Import", detail: "This profile’s library is private on Deezer" });
   const brought: string[] = [], run = begin("Deezer");
   if (liked.length) likeAll(liked, true), brought.push(plural(liked.length, "liked song"));
-  for (const l of lists) newPlaylist(l.tracks, undefined, l.name, l.cover);
+  for (const l of lists) addOrMergePlaylist(l.name, l.tracks, l.cover);
   if (lists.length) brought.push(plural(lists.length, "playlist"));
   await import("./spotify").then((m) => m.bringOver("Deezer", albums, artists, brought, run)); // loaded here, as in readLink
 }
 
 // Someone's SoundCloud likes and playlists, from their profile link. The songs come over as they are.
 async function soundcloudProfile(user: { id: number; name: string }) {
-  notify({ text: "Reading SoundCloud Library…", sticky: true });
-  const { liked, lists } = await scProfile(user.id);
+  let stopped = false;
+  const say = (text: string, detail?: string) => notify({ text, detail, sticky: true, action: { label: "Cancel", run: () => (stopped = true) } });
+  say("Reading SoundCloud Library…");
+  const { liked, lists } = await scProfile(user.id, () => stopped);
+  if (stopped) return notify({ text: "Import Cancelled", detail: "Nothing was added" });
   if (!liked.length && !lists.length) return notify({ text: "Nothing to Import", detail: `${user.name} has no likes or playlists on SoundCloud` });
   const brought: string[] = [], run = begin("SoundCloud");
   if (liked.length) likeAll(liked, true), brought.push(plural(liked.length, "liked song"));
+  let addedLists = 0;
   for (const [i, l] of lists.entries()) {
-    notify({ text: "Importing Playlists…", detail: `${i + 1} of ${lists.length}`, sticky: true });
+    if (stopped) break;
+    say("Importing Playlists…", `${i + 1} of ${lists.length}`);
     const p = await scPlaylist(l).catch(() => undefined);
-    if (p?.tracks.length) newPlaylist(p.tracks, undefined, p.name, p.cover);
+    if (p?.tracks.length) addOrMergePlaylist(p.name, p.tracks, p.cover), addedLists++;
   }
-  if (lists.length) brought.push(plural(lists.length, "playlist"));
+  if (stopped) return run.back(), notify({ text: "Import Cancelled", detail: "Nothing was added" });
+  if (addedLists) brought.push(plural(addedLists, "playlist"));
   run.done("SoundCloud Library"), notify({ text: "Imported from SoundCloud", detail: brought.join(", "), action: seeIt({ name: "library" }) });
 }
 
 // Where a link is from, for Past Imports.
-export const service = (link: string) => ([[/spotify/, "Spotify"], [/apple/, "Apple Music"], [/deezer/, "Deezer"], [/music\.youtube/, "YouTube Music"], [/youtu/, "YouTube"], [/soundcloud/, "SoundCloud"]] as const).find(([r]) => r.test(link))?.[1] ?? "Link";
+export const service = (link: string) => ([[/spotify/, "Spotify"], [/apple/, "Apple Music"], [/deezer/, "Deezer"], [/listenbrainz/, "ListenBrainz"], [/music\.youtube/, "YouTube Music"], [/youtu/, "YouTube"], [/soundcloud/, "SoundCloud"]] as const).find(([r]) => r.test(link))?.[1] ?? "Link";
 // read: what Search already read from the link (or the error it got), so it isn't read twice.
 export async function importLink(text: string, read?: Linked | Error) {
   if (needAccount()) return;
   notify({ text: "Reading Link…", sticky: true });
   try {
-    const me = text.match(/deezer\.com\/(?:[\w-]+\/)?profile\/(\d+)/)?.[1];
+    let target = text.trim();
+    if (/^https:\/\/(link\.deezer\.com|deezer\.page\.link)\//.test(target)) {
+      const r = await fetch(target, { headers: UA });
+      target = finalUrl(r);
+    }
+    const me = target.match(/deezer\.com\/(?:[\w-]+\/)?profile\/(\d+)/)?.[1];
     if (me) return await deezerProfile(me);
-    if (/soundcloud\.com\//.test(text) && !read) {
-      const r = await scResolve(text);
+    if (/soundcloud\.com\//.test(target) && !read) {
+      const r = await scResolve(target);
       if (r && "user" in r) return await soundcloudProfile(r.user);
       read = r;
     }
@@ -643,7 +852,7 @@ export async function importLink(text: string, read?: Linked | Error) {
 // A song as the list has it, found on YouTube the first time it's played (deezer.ts youtubeId), as Mixtape
 // does, so a list of any length comes over at once.
 const asIs = (r: CsvTrack): Track => ({
-  id: r.id ?? `csv:${squash(norm(r.title))}:${squash(norm(rowArtists(r.artist).join(" ")))}`,
+  id: r.id ?? `csv:${squash(norm(r.title))}:${squash(norm(rowArtists(r.artist).join(" ")))}${r.secs ? `:${r.secs}` : ""}`,
   title: r.title,
   artists: rowArtists(r.artist).map((name) => ({ name })),
   album: r.album ?? "",

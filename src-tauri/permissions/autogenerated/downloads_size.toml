@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-downloads-size"
+description = "Enables the downloads_size command without any pre-configured scope."
+commands.allow = ["downloads_size"]
+
+[[permission]]
+identifier = "deny-downloads-size"
+description = "Denies the downloads_size command without any pre-configured scope."
+commands.deny = ["downloads_size"]

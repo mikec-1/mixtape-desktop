@@ -9,8 +9,9 @@ import { Wall } from "./wall";
 // so it has no skip and shows again whenever you're signed out). Behind it, a wall of what the world is
 // playing right now (Apple's top albums), drifting in columns. leaving: you just signed in, so it says hi
 // and fades into the app (App.tsx).
-export function Hello({ onSkip, leaving }: { onSkip?: () => void; leaving?: false | "wait" | "hi" | "out" }) {
-  const name = useAccount((s) => s.profile?.name.split(" ")[0]);
+export function Hello({ onSkip, leaving, greetingName }: { onSkip?: () => void; leaving?: false | "wait" | "hi" | "out"; greetingName?: string }) {
+  const fallbackName = useAccount((s) => s.profile?.name?.split(" ")[0]);
+  const name = greetingName ?? fallbackName;
   // Opened from a shared link: what waits behind the sign-in, so the link doesn't seem to have gone nowhere.
   const shared = useStore((s) => ({ shared: "playlist", profile: "profile" })[s.stack.at(-1)?.name as string]);
   return (

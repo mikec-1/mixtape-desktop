@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-square"
+description = "Enables the square command without any pre-configured scope."
+commands.allow = ["square"]
+
+[[permission]]
+identifier = "deny-square"
+description = "Denies the square command without any pre-configured scope."
+commands.deny = ["square"]

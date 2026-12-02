@@ -23,7 +23,7 @@ async function chart(cc: string): Promise<string[]> {
 }
 const big = (url: string) => url.replace(/\/\d+x\d+bb\./, "/400x400bb.");
 // The last wall, however old: shown at once, and all there is when Apple can't be reached.
-const kept = (): { at: number; covers: string[] } | undefined => { try { return JSON.parse(localStorage.wall ?? "null") ?? undefined; } catch { return undefined; } };
+const kept = (): { at: number; covers: string[] } | undefined => { try { const v = JSON.parse(localStorage.wall ?? "null"); return v && Array.isArray(v.covers) ? v : undefined; } catch { return undefined; } };
 // For a network that blocks Apple (a university's, say) on a first launch: a recent chart's covers, shipped in public/wall.
 export const SHIPPED = Array.from({ length: 19 }, (_, i) => `${import.meta.env.BASE_URL}wall/${i + 1}.jpg`);
 const COLS = 5;
@@ -45,7 +45,7 @@ export function Wall({ mine }: { mine?: string[] }) {
     chart(region).catch(() => chart("us")).then((all) => {
       if (!all.length) return fill();
       const c = all.map(big);
-      localStorage.wall = JSON.stringify({ at: Date.now(), covers: c });
+      try { localStorage.wall = JSON.stringify({ at: Date.now(), covers: c }); } catch {}
       setCovers((was) => (was.length ? was : c));
     }, fill);
     return () => clearTimeout(late);

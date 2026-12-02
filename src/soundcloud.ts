@@ -1,4 +1,4 @@
-import { fetch } from "./http";
+import { fetch, finalUrl } from "./http";
 import { credits, type Track } from "./yt";
 import { length } from "./deezer";
 
@@ -17,23 +17,31 @@ async function clientId() {
   }
   throw new Error("SoundCloud didn’t answer");
 }
-async function get(path: string, q: Record<string, string> = {}, again = true): Promise<any> {
+async function get(path: string, q: Record<string, string> = {}, again = true, retries = 0): Promise<any> {
   const url = new URL(path.startsWith("https://") ? path : API + path);
   for (const [k, v] of Object.entries(q)) url.searchParams.set(k, v);
   url.searchParams.set("client_id", await (client ??= clientId().catch((e) => ((client = undefined), Promise.reject(e)))));
   const r = await fetch(url, { headers: UA });
-  if ((r.status === 401 || r.status === 403) && again) return (client = undefined), get(path, q, false);
+  if ((r.status === 401 || r.status === 403) && again) return (client = undefined), get(path, q, false, retries);
+  if ((r.status === 429 || r.status >= 500) && retries < 2) {
+    const ra = Number(r.headers.get("Retry-After"));
+    const waitMs = Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 10_000) : 1000 * 2 ** retries;
+    await new Promise((ok) => setTimeout(ok, waitMs));
+    return get(path, q, again, retries + 1);
+  }
   if (r.status === 404) throw new Error("That isn’t on SoundCloud, or it’s private");
   if (!r.ok) throw new Error(`SoundCloud answered ${r.status}`);
   return r.json();
 }
-// Every page of a list (next_href until there's none).
-async function all(path: string): Promise<any[]> {
+// Every page of a list (next_href until there's none or cap reached).
+async function all(path: string, stopped = () => false): Promise<any[]> {
   const out: any[] = [];
-  for (let page = await get(path, { limit: "200", linked_partitioning: "1" }); ; page = await get(page.next_href)) {
+  for (let page = await get(path, { limit: "200", linked_partitioning: "1" }), n = 0; n < 50 && !stopped(); n++) {
     out.push(...(page.collection ?? []));
-    if (!page.next_href) return out;
+    if (!page.next_href || stopped()) break;
+    page = await get(page.next_href);
   }
+  return out;
 }
 
 // A song as Mixtape keeps it. A label's upload says its artist and album (publisher_metadata); anyone else's is
@@ -41,13 +49,15 @@ async function all(path: string): Promise<any[]> {
 // A cover at 500px. Ones from before ~2012 (artworks-000…) only come in the small "large" size.
 const big = (u: string) => (/artworks-000/.test(u) ? u : u.replace("-large.", "-t500x500."));
 const FEAT = /(?<=\S)\s*\(?\b(?:feat\.?|ft\.|featuring)\s+([^()[\]]+?)\)?(?=\s*[([]|$)/i;
+const SUBTITLE_HEAD = /^(?:part|pt\.?)\s*\d+\b|^chapter\s+\d+\b|^vol\.?\s*\d+\b/i;
 export const isSoundCloud = (id: string) => id.startsWith("sc:");
 // A song as SoundCloud has it now (Edit Song Info's reset).
 export const scFresh = async (id: string) => scTrack(await get(`/tracks/${id.slice(3)}`));
 export function scTrack(t: any): Track {
   // "Artist - Title" (or – — ~); a label's own artist wins, and its name comes off the title when the head names them.
   const m = t.publisher_metadata ?? {}, split = t.title.match(/^(.+?)\s+[-–—~]\s+(.+)$/), lc = (s: string) => s.toLowerCase().trim();
-  const [by, named]: string[] = m.artist ? [m.artist, split && (lc(split[1]).includes(lc(m.artist)) || lc(m.artist).includes(lc(split[1]))) ? split[2] : t.title] : split ? [split[1], split[2]] : [t.user?.username ?? "", t.title];
+  const realSplit = split && !( !m.artist && SUBTITLE_HEAD.test(split[2]) && t.user?.username && !lc(split[1]).includes(lc(t.user.username)) );
+  const [by, named]: string[] = m.artist ? [m.artist, split && (lc(split[1]).includes(lc(m.artist)) || lc(m.artist).includes(lc(split[1]))) ? split[2] : t.title] : realSplit ? [split[1], split[2]] : [t.user?.username ?? "", t.title];
   // SoundCloud's grey person stands in when there's no picture; none is better (a cover is looked up instead).
   const art = [t.artwork_url, t.user?.avatar_url].find((u) => u && !/default_avatar/.test(u));
   return {
@@ -76,15 +86,15 @@ export const playlist = async (p: any) => {
 // What a soundcloud.com link is: a song, a playlist or album (/sets/), or someone's profile.
 export async function resolve(link: string): Promise<{ song: Track } | { name: string; cover?: string; tracks: Track[] } | { user: { id: number; name: string } } | undefined> {
   let url = link.trim().replace(/^https:\/\/m\./, "https://");
-  if (/^https:\/\/on\.soundcloud\.com\//.test(url)) url = (await fetch(url, { headers: UA })).url; // a share link goes to the real page
+  if (/^https:\/\/on\.soundcloud\.com\//.test(url)) url = finalUrl(await fetch(url, { headers: UA })); // a share link goes to the real page
   const r = await get("/resolve", { url: url.replace(/\/(likes|tracks|sets|albums|popular-tracks|reposts)\/?$/, "").split("?")[0] });
   if (r.kind === "track") return { song: scTrack(r) };
   if (r.kind === "playlist") return playlist(r);
   if (r.kind === "user") return { user: { id: r.id, name: r.username } };
 }
 // Someone's liked songs, and their playlists and albums: their own and the ones they liked.
-export async function profile(user: number) {
-  const [likes, own, albums] = await Promise.all([all(`/users/${user}/likes`), all(`/users/${user}/playlists_without_albums`), all(`/users/${user}/albums`)]);
+export async function profile(user: number, stopped = () => false) {
+  const [likes, own, albums] = await Promise.all([all(`/users/${user}/likes`, stopped), all(`/users/${user}/playlists_without_albums`, stopped), all(`/users/${user}/albums`, stopped)]);
   return { liked: likes.flatMap((l) => (l.track ? [scTrack(l.track)] : [])), lists: [...own, ...albums, ...likes.flatMap((l) => (l.playlist ? [l.playlist] : []))] };
 }
 

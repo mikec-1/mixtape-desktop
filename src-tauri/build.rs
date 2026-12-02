@@ -11,9 +11,46 @@ fn main() {
     // onnxruntime's CoreML code calls ___isPlatformVersionAtLeast, which lives in clang's runtime; release links drop it unless we add it.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         if let Ok(out) = std::process::Command::new("clang").arg("--print-runtime-dir").output() {
-            println!("cargo:rustc-link-search={}", String::from_utf8_lossy(&out.stdout).trim());
-            println!("cargo:rustc-link-lib=static=clang_rt.osx");
+            if out.status.success() {
+                let dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if !dir.is_empty() {
+                    println!("cargo:rustc-link-search={dir}");
+                    println!("cargo:rustc-link-lib=static=clang_rt.osx");
+                }
+            }
         }
     }
-    tauri_build::build()
+    let attributes = tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            "float",
+            "liquid",
+            "drag",
+            "stage_update",
+            "dance",
+            "scan_music",
+            "allow_music",
+            "local_lyrics",
+            "read_text",
+            "pick_text_files",
+            "clipboard_link",
+            "spotify_files",
+            "downloads_dir",
+            "save_download",
+            "delete_downloads",
+            "downloads_size",
+            "oauth_start",
+            "oauth_wait",
+            "oauth_done",
+            "oauth_cancel",
+            "discord_set",
+            "discord_clear",
+            "subject_x",
+            "can_align",
+            "can_liquid",
+            "remember_window",
+            "square",
+            "align_words",
+        ]),
+    );
+    tauri_build::try_build(attributes).expect("error while running tauri build script");
 }

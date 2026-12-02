@@ -40,7 +40,8 @@ const step = (r: Row) => {
   return { text: r.status && bad(r) ? tried : !r.status && r.action ? ACTIONS[r.action] ?? r.action : r.path === "/otp" && r.action === "user_confirmation_requested" ? "Got a confirmation code by email" : ok, why: bad(r) ? WHY[r.code!] ?? r.error ?? `failed (${r.status})` : undefined };
 };
 const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const where = (from?: string) => (!from ? "App" : /mixtaped\.tech/.test(from) ? "Website" : /localhost|tauri/.test(from) ? "App" : new URL(from).hostname);
+const hostOf = (u: string) => { try { return new URL(u).hostname; } catch { return u; } };
+const where = (from?: string) => (!from ? "App" : /mixtaped\.tech/.test(from) ? "Website" : /localhost|tauri/.test(from) ? "App" : hostOf(from));
 
 // One visit: someone's steps with less than 15 minutes between them. A row without an email takes the email
 // another row from the same address had.
@@ -87,7 +88,7 @@ export default function SignIns() {
         </div>
         <div className="flex gap-2">
           <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg bg-ink/6 px-3 text-muted"><Search size={15} /><input id="signins-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Email or name" className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-muted" /></label>
-          <button aria-pressed={trouble} onClick={() => setTrouble(!trouble)} className={`press h-9 rounded-lg px-3 text-[13px] font-semibold ${trouble ? "bg-accent text-on-colour" : "ring-1 ring-ink/12 hover:bg-ink/5"}`}>Only trouble</button>
+          <button aria-pressed={trouble} onClick={() => setTrouble(!trouble)} className={`press h-9 rounded-lg px-3 text-[13px] font-semibold ${trouble ? "bg-accent text-paper" : "ring-1 ring-ink/12 hover:bg-ink/5"}`}>Only trouble</button>
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-5">

@@ -25,9 +25,12 @@
   }
   // Answers a BotGuard challenge (the web one above, or the TV app's, which the app reads off youtube.com/tv) and
   // returns a minter for that challenge's tokens.
+  const ALLOWED_SCRIPT = /^https:\/\/(www\.google\.com|www\.gstatic\.com|www\.youtube\.com)\//;
   async function attest(script, program, globalName, key) {
-    if (script.startsWith("https:")) await new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), { src: script, onload: ok, onerror: () => no(new Error("BotGuard didn't load")) })));
-    else document.head.appendChild(Object.assign(document.createElement("script"), { textContent: script }));
+    if (script.startsWith("https:")) {
+      if (!ALLOWED_SCRIPT.test(script)) throw new Error("Unexpected BotGuard script host");
+      await new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), { src: script, onload: ok, onerror: () => no(new Error("BotGuard didn't load")) })));
+    } else document.head.appendChild(Object.assign(document.createElement("script"), { textContent: script }));
     const noop = () => {};
     const snapshot = await new Promise((resolve) =>
       window[globalName].a(program, resolve, true, undefined, noop, [[], []], undefined, false, Array(5).fill(noop)));
@@ -43,7 +46,7 @@
   const getMinter = () => {
     if (!minter) {
       minter = createMinter();
-      minter.then((m) => setTimeout(() => (minter = undefined), m.expires - Date.now()), () => (minter = undefined));
+      minter.then((m) => setTimeout(() => (minter = undefined), Math.max(60_000, (Number.isFinite(m.expires) ? m.expires : Date.now() + 60_000) - Date.now())), () => (minter = undefined));
     }
     return minter;
   };

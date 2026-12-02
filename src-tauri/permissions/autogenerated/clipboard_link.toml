@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-clipboard-link"
+description = "Enables the clipboard_link command without any pre-configured scope."
+commands.allow = ["clipboard_link"]
+
+[[permission]]
+identifier = "deny-clipboard-link"
+description = "Denies the clipboard_link command without any pre-configured scope."
+commands.deny = ["clipboard_link"]

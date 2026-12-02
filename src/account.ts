@@ -39,7 +39,7 @@ export type Snap = { top: { name: string; id?: string; thumb?: string }[]; repea
 // named: whether this account has picked an @ yet (undefined: still asking). The app and the website ask for
 // one before anything else.
 // checkup: why this sign-in has to show it's you with an emailed code first (checkup() in supabase/migrations).
-type Account = { user?: { id: string; email?: string }; owner?: boolean; checkup?: string; profile?: Profile; named?: boolean; out?: boolean | "up"; state: "idle" | "syncing" | "error"; synced?: number; error?: string };
+type Account = { user?: { id: string; email?: string }; owner?: boolean; checked?: boolean; checkup?: string; checkupError?: string; profile?: Profile; named?: boolean; out?: boolean | "up"; state: "idle" | "syncing" | "error"; synced?: number; error?: string };
 export const useAccount = create<Account>()(persist((): Account => ({ state: "idle" }), { name: "account", partialize: ({ user, profile, synced }) => ({ user, profile, synced }) }));
 // The owner's account gets the developer tools: replaying the welcome (Settings → About, ⌘⇧O). The database
 // decides (supabase owners table), asked on each sign-in; anything that reaches the server checks there again.
@@ -50,15 +50,52 @@ export const setProfile = (p: Partial<Profile>) => [p.name, p.handle, p.bio, p.s
 const STORAGE = "sleeve-auth";
 let client: Promise<GoTrueClient> | undefined;
 let who: User | undefined; // for a first profile: the name and picture Google or Apple gave
+let clearedSid: string | undefined;
+let checking: { sid?: string; run: Promise<string | null> } | undefined;
+let sentCheckForSid: string | undefined;
+let startReady: Promise<void> | undefined;
+let latestToken: string | undefined;
+let caughtUp: string | undefined;
+
+export function sessionId(jwt?: string): string | undefined {
+  if (!jwt) return undefined;
+  const part = jwt.split(".")[1];
+  if (!part) return undefined;
+  try {
+    const b64 = part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=");
+    const parsed = JSON.parse(atob(b64)) as { session_id?: unknown };
+    return typeof parsed.session_id === "string" && parsed.session_id ? parsed.session_id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function auth() {
   return (client ??= import("@supabase/auth-js").then(({ GoTrueClient }) => {
     const c = new GoTrueClient({ url: `${BASE}/auth/v1`, headers: { apikey: KEY! }, storageKey: STORAGE, persistSession: true, autoRefreshToken: true, detectSessionInUrl: !inApp, flowType: "pkce" });
     // Its own calls can't be made from inside this callback, so the work waits a tick.
     c.onAuthStateChange((event, session) => {
-      setTimeout(() => (session?.user ? signedIn(session.user) : (event === "SIGNED_OUT" || event === "INITIAL_SESSION") && signedOut()));
+      latestToken = session?.access_token;
+      setTimeout(() => {
+        if (session?.user) {
+          signedIn(session.user, sessionId(session.access_token));
+        } else if (event === "SIGNED_OUT") {
+          void signedOut();
+        } else if (event === "INITIAL_SESSION") {
+          // Launching offline with an expired JWT preserves the stored session; don't wipe downloads.
+          let kept = false;
+          try { kept = !!localStorage.getItem(STORAGE); } catch {}
+          if (!kept) void signedOut();
+        }
+      });
     });
     return c;
   }));
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => {
+    if (useAccount.getState().user) void auth().then((c) => c.getSession()).catch(() => {});
+  });
 }
 
 // Another sign-up code, for when the first didn't come.
@@ -116,10 +153,16 @@ export async function signInWith(provider: "google" | "apple") {
     return;
   }
   const port = await invoke<number>("oauth_start");
-  const { data, error } = await c.signInWithOAuth({ provider, options: { redirectTo: `http://127.0.0.1:${port}/callback`, skipBrowserRedirect: true } });
-  if (error) throw error;
-  await (await import("@tauri-apps/plugin-opener")).openUrl(data.url);
-  const back = new URLSearchParams(await invoke<string>("oauth_wait"));
+  let back: URLSearchParams;
+  try {
+    const { data, error } = await c.signInWithOAuth({ provider, options: { redirectTo: `http://127.0.0.1:${port}/callback`, skipBrowserRedirect: true } });
+    if (error) throw error;
+    await (await import("@tauri-apps/plugin-opener")).openUrl(data.url);
+    back = new URLSearchParams(await invoke<string>("oauth_wait"));
+  } catch (e) {
+    void invoke("oauth_cancel").catch(() => {});
+    throw e;
+  }
   void (await import("@tauri-apps/api/window")).getCurrentWindow().setFocus().catch(() => {});
   await land("signed-in", async () => {
     const code = back.get("code");
@@ -130,8 +173,8 @@ export async function signInWith(provider: "google" | "apple") {
   });
 }
 // Signing in on the website instead (the app with a site to go to): the site's own sign-in page, opened
-// with the port this app listens on and a one-off state. Once you sign in there (or press Continue, if you
-// already were) it sends the session back to the listener (handBack), which checks the state.
+// with the port this app listens on, a one-off state, and a PKCE challenge. Once you sign in there, it mints
+// a single-use code via the handoff function and posts only { state, code } back to 127.0.0.1.
 const SITE = import.meta.env.VITE_SHARE_URL?.replace(/\/$/, "");
 // The privacy policy and terms (legal.tsx), on the website: from the app, the live site's.
 export const legal = (page: "privacy" | "terms") => (inApp ? `${SITE ?? "https://www.mixtaped.tech"}/${page}` : `/${page}`);
@@ -144,62 +187,101 @@ export async function land(page: string, work: () => Promise<string | void>) {
 // An account made in the last ten minutes is new: its sign-up, not a sign-in.
 const made = (u?: User | null) => (u && Date.parse(u.last_sign_in_at ?? "") - Date.parse(u.created_at) < 600_000 ? "signed-up" : undefined);
 export const viaBrowser = inApp && !!SITE;
+const b64u = (u8: Uint8Array) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const sha256B64u = async (s: string) => b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
 export async function signInInBrowser() {
   const c = await auth();
   const port = await invoke<number>("oauth_start");
-  const state = crypto.randomUUID();
-  await (await import("@tauri-apps/plugin-opener")).openUrl(`${SITE}/?app=${port}&state=${state}`);
-  const back = new URLSearchParams(await invoke<string>("oauth_wait"));
+  const state = crypto.randomUUID(), verifier = b64u(crypto.getRandomValues(new Uint8Array(32))), challenge = await sha256B64u(verifier);
+  let back: URLSearchParams;
+  try {
+    await (await import("@tauri-apps/plugin-opener")).openUrl(`${SITE}/?app=${port}&state=${encodeURIComponent(state)}&challenge=${encodeURIComponent(challenge)}`);
+    back = new URLSearchParams(await invoke<string>("oauth_wait", { state, origin: new URL(SITE!).origin }));
+  } catch (e) {
+    void invoke("oauth_cancel").catch(() => {});
+    throw e;
+  }
   void (await import("@tauri-apps/api/window")).getCurrentWindow().setFocus().catch(() => {});
   await land("signed-in", async () => {
     if (back.get("error")) throw new Error(`The website couldn’t sign you in: ${back.get("error_description") ?? back.get("error")}`);
     if (back.get("state") !== state) throw new Error("The website answered an older sign-in. Press Sign in again.");
-    if (!back.get("access_token") || !back.get("refresh_token")) throw new Error("The website didn’t send your account back. Press Sign in again.");
-    const { data, error } = await c.setSession({ access_token: back.get("access_token")!, refresh_token: back.get("refresh_token")! });
+    const code = back.get("code");
+    if (!code) throw new Error("The website didn’t send your sign-in back. Press Sign in again.");
+    const res = await fetch(`${BASE}/functions/v1/handoff`, { method: "POST", headers: { apikey: KEY!, "content-type": "application/json" }, body: JSON.stringify({ action: "exchange", code, verifier }) });
+    const exchanged = await res.json().catch(() => ({})) as { token_hash?: string; error?: string };
+    if (!res.ok || !exchanged.token_hash) throw new Error(exchanged.error ?? "Mixtape couldn’t finish signing in.");
+    const { data, error } = await c.verifyOtp({ token_hash: exchanged.token_hash, type: "magiclink" });
     if (error) throw new Error(`Mixtape couldn’t use the website’s sign-in: ${error.message}`);
     return made(data.user);
   });
 }
-export const cancelBrowserSignIn = () => void invoke("oauth_start").catch(() => {}); // a new start gives up on the wait
-// The website's half: opened by the app (?app=<port>&state=…), it remembers that for this tab, through a
-// Google round trip too. Only Mixtape's own ports.
+export const cancelBrowserSignIn = () => void invoke("oauth_cancel").catch(() => {});
+// The website's half: opened by the app (?app=<port>&state=…&challenge=…), it remembers that for this tab,
+// through a Google round trip too. Only Mixtape's own ports.
 const asked = new URLSearchParams(location.search);
-if (!inApp && /^5368[2-4]$/.test(asked.get("app") ?? "") && asked.get("state")) {
-  sessionStorage.handoff = JSON.stringify({ port: asked.get("app"), state: asked.get("state") });
+let pendingAuthError = !inApp && asked.has("error") ? (asked.get("error_description") ?? asked.get("error") ?? "Signing in didn’t finish.") : undefined;
+if (!inApp && (asked.has("error") || asked.has("error_code"))) {
+  asked.delete("error");
+  asked.delete("error_description");
+  asked.delete("error_code");
+  const q = asked.toString();
+  history.replaceState(null, "", location.pathname + (q ? `?${q}` : "") + location.hash);
+}
+export const takeAuthError = () => {
+  const err = pendingAuthError;
+  pendingAuthError = undefined;
+  return err;
+};
+if (!inApp && /^5368[2-4]$/.test(asked.get("app") ?? "") && asked.get("state") && /^[A-Za-z0-9_-]{43,128}$/.test(asked.get("challenge") ?? "")) {
+  try { sessionStorage.handoff = JSON.stringify({ port: asked.get("app"), state: asked.get("state"), challenge: asked.get("challenge") }); } catch {}
   history.replaceState(null, "", location.pathname + location.hash);
 }
-export const handingOff = (): { port: string; state: string } | undefined => (sessionStorage.handoff ? JSON.parse(sessionStorage.handoff) : undefined);
+export const handingOff = (): { port: string; state: string; challenge: string } | undefined => {
+  try {
+    const h = sessionStorage.handoff ? JSON.parse(sessionStorage.handoff) as Partial<{ port: string; state: string; challenge: string }> : undefined;
+    if (h && /^5368[2-4]$/.test(h.port ?? "") && typeof h.state === "string" && h.state && typeof h.challenge === "string" && /^[A-Za-z0-9_-]{43,128}$/.test(h.challenge)) {
+      return h as { port: string; state: string; challenge: string };
+    }
+  } catch {}
+};
+export function cancelHandoff() {
+  try {
+    delete sessionStorage.handoff;
+    delete sessionStorage.justIn;
+  } catch {}
+  useAccount.setState({ out: false });
+}
 export async function handBack() {
   const h = handingOff();
   if (!h) throw new Error("This page wasn’t opened by the app. Press Sign in in Mixtape again.");
-  // What you just changed here (the name and @ you picked) goes up first, or the app starts without it. Twice,
-  // since one already running doesn't wait for what came in after it started. Not for long, though: pressing
-  // Continue on a tab signed in a while waits on a whole library catching up, and the app pulls that itself.
-  await Promise.race([syncNow().then(syncNow), new Promise((r) => setTimeout(r, 4000))]);
-  // The tokens as kept, read straight from storage: asking the client waits on a lock that another tab of this
-  // site can hold for good (one the browser froze in the background). An expired one is fine: the app's setSession refreshes it.
-  const c = await auth(), session = (() => { try { return JSON.parse(localStorage[STORAGE]) as { access_token?: string; refresh_token?: string }; } catch { return undefined; } })();
-  if (!session?.access_token || !session.refresh_token) throw new Error("You’re not signed in here any more. Sign in again.");
-  // The app takes the sign-in over and this browser forgets it, without telling the server: the two would share
-  // one refresh token, and the server signs both out when the second one uses it. ponytail: an edge function
-  // minting the app its own session (a magic link's token_hash) would keep both signed in.
-  await c.stopAutoRefresh();
-  for (const k of Object.keys(localStorage)) if (k.startsWith(STORAGE)) localStorage.removeItem(k);
-  delete sessionStorage.handoff;
-  // Posted, not put in the link, so the tokens never land in the address bar or the browser's history.
+  if (!(await checkup(true))) return;
+  if (startReady) await Promise.race([startReady, new Promise((r) => setTimeout(r, 4000))]);
+  const uid = useAccount.getState().user?.id;
+  if (uid && (running || changes(await loadMeta(uid)).length > 0)) {
+    await Promise.race([syncNow().then(() => syncNow()), new Promise((r) => setTimeout(r, 4000))]);
+  }
+  const bearer = await token();
+  const res = await fetch(`${BASE}/functions/v1/handoff`, { method: "POST", headers: { apikey: KEY!, authorization: `Bearer ${bearer}`, "content-type": "application/json" }, body: JSON.stringify({ action: "mint", challenge: h.challenge }) });
+  const minted = await res.json().catch(() => ({})) as { code?: string; error?: string };
+  if (!res.ok || !minted.code) throw new Error(minted.error ?? "Couldn’t hand off sign-in to the app.");
+  // Posted as a one-time PKCE code, never raw tokens and never in the address bar or browser history.
   const form = Object.assign(document.createElement("form"), { method: "POST", action: `http://127.0.0.1:${h.port}/callback` });
-  for (const [name, value] of Object.entries({ state: h.state, access_token: session.access_token, refresh_token: session.refresh_token })) form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
+  for (const [name, value] of Object.entries({ state: h.state, code: minted.code })) form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
   document.body.append(form);
   form.submit();
+  await new Promise<never>((_, reject) => setTimeout(() => { form.remove(); reject(new Error("Mixtape didn’t answer. Make sure the app is open and try again.")); }, 12_000));
 }
 // Your @handle: lowercase letters, numbers, dots and underscores. Claimed in public.handles, which says
 // no when it's someone else's, then kept in your profile.
 export const cleanHandle = (h: string) => h.toLowerCase().replace(/^@/, "").replace(/[^a-z0-9_.]/g, "").slice(0, 24);
-export const handleFree = async (h: string) => !(await table<unknown[]>(`handles?select=user_id&handle=eq.${h}&user_id=neq.${useAccount.getState().user?.id}`)).length;
-export async function claimHandle(handle: string) {
+export const handleFree = async (h: string) => {
+  const uid = useAccount.getState().user?.id;
+  return !(await table<unknown[]>(`handles?select=user_id&handle=eq.${encodeURIComponent(h)}${uid ? `&user_id=neq.${encodeURIComponent(uid)}` : ""}`)).length;
+};
+export async function claimHandle(handle: string, name?: string) {
   const user_id = useAccount.getState().user?.id;
   await table("handles", { method: "POST", headers: { prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id, handle }) }).catch((e) => Promise.reject(e.code === "23505" ? new Error("Someone already has that one.") : e));
-  setProfile({ handle });
+  setProfile({ handle, ...(name ? { name } : {}) });
 }
 // The @handle in your profile is only a copy: public.handles says whose it is. One that isn't yours there
 // (left over from another account) is dropped, and one missing here (picked on the website) is filled in.
@@ -225,13 +307,17 @@ export async function unsynced() {
 // everywhere: every device and browser signed in to this account is signed out too, at its next refresh.
 export async function signOut(everywhere = false) {
   const id = useAccount.getState().user?.id;
-  if (id && localStorage.libraryOwner === id) await park(id); // before the server's sign-out, in case it fails halfway
+  let owner: string | undefined;
+  try { owner = localStorage.libraryOwner; } catch {}
+  if (id) await import("./friends").then((f) => f.clearPresenceNow()).catch(() => {});
+  if (id && owner === id) await park(id); // before the server's sign-out, in case it fails halfway
   await (await auth()).signOut({ scope: everywhere ? "global" : "local" });
   await signedOut();
-  notify({ text: everywhere ? "Signed Out Everywhere" : "Signed Out", detail: "Your library is safe in your account and on this computer" });
+  notify({ text: everywhere ? "Signed Out Everywhere" : "Signed Out", detail: `Your library is safe in your account and on ${here}` });
 }
 export async function deleteAccount() {
   const id = useAccount.getState().user?.id;
+  if (!(await checkup(true))) throw new Error("Confirm it’s you with the code we emailed first.");
   await rpc("delete_me", {}, await token());
   localStorage.removeItem("libraryOwner"); // nothing of it is put away
   await (await auth()).signOut({ scope: "local" }).catch(() => {});
@@ -240,23 +326,31 @@ export async function deleteAccount() {
 }
 
 // Also on each token refresh (hourly), which changes nothing.
-function signedIn(user: User) {
+function signedIn(user: User, sid?: string) {
   who = user;
   const was = useAccount.getState().user;
   // Another account than the last one here: nothing of the last one's (its name, @handle, owner) carries over,
   // or it would sync up as this one's.
-  if (was?.id !== user.id) useAccount.setState({ user: { id: user.id, email: user.email }, out: false, profile: undefined, owner: undefined, named: undefined, synced: undefined });
+  if (was?.id !== user.id) useAccount.setState({ user: { id: user.id, email: user.email }, out: false, checked: false, checkup: undefined, checkupError: undefined, profile: undefined, owner: undefined, named: undefined, synced: undefined });
   else if (was.email !== user.email) useAccount.setState({ user: { id: user.id, email: user.email }, out: false });
   // Picked an @ yet? Asked on its own rather than after a whole library sync, so the right screen shows at once.
   // Not knowing (offline) doesn't hold you up: it asks again next time.
   const { profile, named } = useAccount.getState();
   if (!profile?.handle && named === undefined) void table<{ handle: string }[]>(`handles?select=handle&user_id=eq.${user.id}`).then(([m]) => !!m, () => true).then((named) => useAccount.getState().user?.id === user.id && useAccount.setState({ named }));
   void token().then((t) => rpc<boolean>("am_owner", {}, t)).then((owner) => useAccount.setState({ owner }), () => {});
-  if (watching && was?.id === user.id && !useAccount.getState().checkup) return;
+  if (watching && was?.id === user.id && !useAccount.getState().checkup) {
+    if (!sid || sid !== clearedSid) {
+      useAccount.setState({ checked: false });
+      void checkup();
+    } else if (!useAccount.getState().checked) {
+      useAccount.setState({ checked: true });
+    }
+    return;
+  }
+  useAccount.setState({ checked: false });
   if (!inApp) void import("./yt").then((y) => y.warmWebPass());
   // A security checkup first, once per sign-in: until it's passed nothing loads or syncs (and the server won't either).
-  // Not on the website while it hands this sign-in to the app: the app asks itself, or you'd get a code from each.
-  void (handingOff() ? Promise.resolve(true) : checkup()).then((pass) => pass && useAccount.getState().user?.id === user.id && start(user, was));
+  void checkup().then((pass) => pass && useAccount.getState().user?.id === user.id && start(user, was));
 }
 function start(user: User, was: Account["user"]) {
   // Signing in to the app opens on Home, wherever you were before. Not coming back signed in at launch, nor when
@@ -267,7 +361,7 @@ function start(user: User, was: Account["user"]) {
   // (park) and gets its own copy back, or starts empty and gets only its own from the server.
   // Waits for everything to load from disk first, or loading would bring the old one back.
   const loaded = (st: { persist: { hasHydrated: () => boolean; onFinishHydration: (f: () => void) => void } }) => new Promise<void>((r) => (st.persist.hasHydrated() ? r() : st.persist.onFinishHydration(() => r())));
-  void Promise.all([useLibrary, useMine, useTiming, useVersions, useRecents, useRecentSearches, useLocal, useOffline, useImports].map(loaded)).then(async () => {
+  const ready = Promise.all([useLibrary, useMine, useTiming, useVersions, useRecents, useRecentSearches, useLocal, useOffline, useImports].map(loaded)).then(async () => {
     // A copy of the library as it was before libraries were kept per account, in case.
     if (!localStorage.backedUp) await idbPut("backup", JSON.stringify(useLibrary.getState())), (localStorage.backedUp = 1);
     const owner = localStorage.libraryOwner;
@@ -283,17 +377,53 @@ function start(user: User, was: Account["user"]) {
     if (useAccount.getState().user?.id !== user.id) return; // signed out (or in as someone else) meanwhile
     localStorage.libraryOwner = user.id;
     watch();
+    consumePendingJam();
     void syncNow().then(checkHandle, () => {});
+  });
+  startReady = ready.finally(() => {
+    if (startReady === ready) startReady = undefined;
   });
 }
 // The server notes this device (a random id kept here) and where you are, and says why it wants a code, if it does.
 // Not reaching it (offline, or no checkups on the server yet) lets you in: the server still holds sync back if one's owed (SV003).
-async function checkup() {
-  const why = await rpc<string | null>("checkup", { device: (localStorage.device ??= crypto.randomUUID()) }, await token()).catch(() => null);
-  useAccount.setState({ checkup: why ?? undefined });
-  if (why) void sendCheckCode().catch(() => {}); // a code from a minute ago still works if this one's held back
-  return !why;
+async function checkup(strict = false) {
+  try {
+    const bearer = await token();
+    const sid = sessionId(bearer);
+    if (sid && sid === clearedSid) {
+      useAccount.setState({ checked: true, checkup: undefined, checkupError: undefined });
+      return true;
+    }
+    let run: Promise<string | null>;
+    if (sid && checking?.sid === sid) {
+      run = checking.run;
+    } else {
+      let device = "";
+      try {
+        device = localStorage.device ??= crypto.randomUUID();
+      } catch {
+        device = crypto.randomUUID();
+      }
+      run = rpc<string | null>("checkup", { device }, bearer).finally(() => {
+        if (checking?.run === run) checking = undefined;
+      });
+      checking = { sid, run };
+    }
+    const why = await run;
+    if (!why && sid) clearedSid = sid;
+    useAccount.setState({ checked: true, checkup: why ?? undefined, checkupError: undefined });
+    if (why && (!sid || sentCheckForSid !== sid)) {
+      sentCheckForSid = sid;
+      void sendCheckCode().catch((e) => useAccount.setState({ checkupError: e instanceof Error ? e.message : String(e) }));
+    }
+    return !why;
+  } catch (e) {
+    if (strict) throw e;
+    useAccount.setState({ checked: true, checkup: undefined, checkupError: undefined });
+    return true;
+  }
 }
+export const ensureCleared = () => checkup(true);
 // The code is Supabase's sign-in code; entering it (enterCode) signs you in again with it, which clears the checkup.
 export async function sendCheckCode() {
   const email = useAccount.getState().user?.email;
@@ -312,7 +442,7 @@ function wipe() {
   resetPlayer(), useSettings.setState({ ...useSettings.getInitialState(), lyricsWords: canAlign });
   useLocal.setState({ folders: [], files: {}, edits: {}, skip: [] }), removeAllDownloads();
   useYtMusic.setState({ cookie: undefined, auth: undefined }), useYtPrefs.setState(ytPrefsAtFirst), useSource.setState({ songs: {} }); // YouTube Music is the account's, like Spotify
-  for (const k of ["libraryOwner", "onboarded", "upNext", "ytSeen"]) localStorage.removeItem(k);
+  for (const k of ["libraryOwner", "onboarded", "upNext", "ytSeen"]) try { localStorage.removeItem(k); } catch {}
 }
 // One saved library per account. What's on screen is the signed-in account's; every other one waits in
 // IndexedDB (library:<id>, or library:guest signed out) with its plays, settings, Spotify and place in the
@@ -328,9 +458,13 @@ async function park(owner: string) {
   await idbPut(`library:${owner}`, JSON.stringify({ ...Object.fromEntries(Object.entries(KEPT).map(([k, st]) => [k, st.getState()])), plays: all.reverse(), spotify, sync: sync?.user === owner ? sync : undefined }));
 }
 async function unpark(owner: string) {
-  const saved = await idbGet<string>(`library:${owner}`), p = saved ? JSON.parse(saved) : {}, onboarded = localStorage.onboarded;
+  const saved = await idbGet<string>(`library:${owner}`);
+  let p: Record<string, any> = {};
+  try { p = saved ? JSON.parse(saved) : {}; } catch {}
+  let onboarded: string | undefined;
+  try { onboarded = localStorage.onboarded; } catch {}
   wipe();
-  if (onboarded) localStorage.onboarded = onboarded; // the welcome is once per computer, not per account
+  if (onboarded) try { localStorage.onboarded = onboarded; } catch {} // the welcome is once per computer, not per account
   for (const [k, st] of Object.entries(KEPT)) if (p[k]) st.setState(p[k]);
   if (p.spotify) void import("./spotify").then((m) => m.useSpotify.setState(p.spotify, true)); // after wipe's dropSpotify, which went first
   if (p.plays?.length) await addPlays(p.plays);
@@ -343,9 +477,16 @@ async function unpark(owner: string) {
 let leaving: Promise<void> | undefined;
 const signedOut = () => (leaving ??= leave().finally(() => (leaving = undefined)));
 async function leave() {
+  clearedSid = undefined;
+  checking = undefined;
+  sentCheckForSid = undefined;
+  startReady = undefined;
+  latestToken = undefined;
+  caughtUp = undefined;
   if (!inApp) void import("./yt").then((y) => y.clearWebPass());
-  const owner = localStorage.libraryOwner;
-  localStorage.removeItem("libraryOwner");
+  void import("./jam").then((j) => (j.useJam.getState().code ? j.leaveJam() : undefined)).catch(() => {});
+  let owner: string | undefined;
+  try { owner = localStorage.libraryOwner; localStorage.removeItem("libraryOwner"); } catch {}
   useAccount.setState({ user: undefined });
   if (owner) {
     switching = true;
@@ -355,13 +496,29 @@ async function leave() {
   meta = undefined;
   seen.clear();
   clearTimeout(soon);
+  clearTimeout(saving);
   void idbPut("sync", undefined);
-  useAccount.setState({ user: undefined, checkup: undefined, owner: undefined, profile: undefined, named: undefined, synced: undefined, state: "idle", error: undefined });
+  useAccount.setState({ user: undefined, checked: undefined, checkup: undefined, checkupError: undefined, owner: undefined, profile: undefined, named: undefined, synced: undefined, state: "idle", error: undefined });
 }
 export async function token() {
   const { data, error } = await (await auth()).getSession();
   if (error || !data.session) throw error ?? new Error("You’re signed out");
+  latestToken = data.session.access_token;
   return data.session.access_token;
+}
+async function maybeToken(): Promise<string | undefined> {
+  if (!canSignIn || !useAccount.getState().user) return undefined;
+  return token().catch(() => undefined);
+}
+export function keepaliveDelete(path: string) {
+  if (!BASE || !KEY || !latestToken) return;
+  try {
+    void fetch(`${BASE}/rest/v1/${path}`, {
+      method: "DELETE",
+      keepalive: true,
+      headers: { apikey: KEY, authorization: `Bearer ${latestToken}` },
+    }).catch(() => {});
+  } catch {}
 }
 export const rpc = <T>(fn: string, args: object, bearer?: string) => call<T>(`rpc/${fn}`, { method: "POST", body: JSON.stringify(args) }, bearer);
 // Your rows in the account's other tables (the Spotify ones), signed in.
@@ -604,9 +761,11 @@ export function syncNow(): Promise<void> {
       if (m === meta) useAccount.setState({ state: "idle", synced: Date.now(), error: undefined });
       // A new account's profile: the name and picture the sign-in gave (Google's), if any. Never your email:
       // you pick a name and an @ first (NameYourself).
-      if (m === meta && !useAccount.getState().profile && who) {
-        const d = who.user_metadata ?? {};
-        setProfile({ name: d.full_name ?? d.name ?? "", ...((d.avatar_url ?? d.picture) && { avatar: d.avatar_url ?? d.picture }) });
+      const d = who?.user_metadata ?? {}, avatar = d.avatar_url ?? d.picture, p0 = useAccount.getState().profile;
+      if (m === meta && !p0 && who) {
+        setProfile({ name: d.full_name ?? d.name ?? "", ...(avatar && { avatar }) });
+      } else if (m === meta && p0 && !p0.avatar && avatar) {
+        setProfile({ avatar });
       }
       // Member Since: when the account was made, on every profile (friends see it too).
       const p = useAccount.getState().profile;
@@ -663,7 +822,7 @@ export const playlistLink = (id: string) => sharedLink(`${useAccount.getState().
 export const profileLink = (user?: string, handle = user ? undefined : useAccount.getState().profile?.handle) => linkTo(handle ? `@${handle}` : user?.startsWith("@") ? user : `u/${user ?? useAccount.getState().user?.id}`);
 export const jamLink = (code: string) => linkTo(`jam/${code.toUpperCase()}`);
 // Only Mixtape's own links: a YouTube channel's /@name isn't someone here.
-const HOSTS = [...new Set(["mixtaped.tech", ...(SHARE ? [new URL(SHARE).host.replace(/^www\./, "")] : [])])].map((h) => `${h.replace(/\./g, "\\.")}/`).join("|");
+const HOSTS = [...new Set(["mixtaped.tech", ...(SHARE ? [new URL(SHARE).host.replace(/^www\./, "")] : [])])].map((h) => `(?:https?://(?:www\\.)?|^)${h.replace(/\./g, "\\.")}/`).join("|");
 const OURS = new RegExp(`(?:^/|#/|mixtape:|${HOSTS})(?:list/([0-9a-f-]{36})/([\\w-]+)|u/([0-9a-f-]{36})|p/([0-9A-Za-z]{11})(?![\\w-])|@([a-z0-9_.]{3,24})(?![\\w.-]))`, "i");
 const JAM_URL = new RegExp(`(?:^/|#/|mixtape:|${HOSTS})jam/([A-Z0-9]{6})(?![A-Z0-9])`, "i");
 export const jamFromLink = (text: string): string | undefined => JAM_URL.exec(text)?.[1]?.toUpperCase();
@@ -675,18 +834,20 @@ export function fromLink(text: string): View | undefined {
   if (m?.[5]) return { name: "profile", id: `@${m[5].toLowerCase()}` };
 }
 export type Shared = { playlist: Playlist; owner: Profile; at?: string; savers?: (Profile & { id: string })[] }; // at: its full id; savers: who saved a copy, newest first
-export type PublicProfile = { id?: string; profile: Profile; followers?: number; following?: number; is_following?: boolean; blocked?: boolean; playlists: { id: string; name: string; about?: string; cover?: string; count: number; thumbs: (string | null)[] }[] };
+export type PublicProfile = { id?: string; profile: Profile; followers?: number; following?: number; is_following?: boolean; blocked?: boolean; mutuals?: { names: string[]; count: number } | null; playlists: { id: string; name: string; about?: string; cover?: string; count: number; thumbs: (string | null)[] }[] };
 // "@handle" to the account's id; an id stays as it is.
 const userId = async (user: string) => (user.startsWith("@") ? (await call<{ user_id: string }[]>(`handles?select=user_id&handle=eq.${encodeURIComponent(user.slice(1))}`, {}))[0]?.user_id : user);
 // A playlist opened from a profile page is "@handle/<playlist>", so the owner is looked up first.
 export const sharedPlaylist = async (id: string) => {
-  if (id.startsWith("~")) return fromCode(id.slice(1)) ? rpc<Shared | null>("shared_by_prefix", { prefix: fromCode(id.slice(1)) }) : null;
+  const bearer = await maybeToken();
+  if (id.startsWith("~")) return fromCode(id.slice(1)) ? rpc<Shared | null>("shared_by_prefix", { prefix: fromCode(id.slice(1)) }, bearer) : null;
   const [who, list] = id.split("/"), owner = await userId(who);
-  return owner ? rpc<Shared | null>("shared_playlist", { owner, list }) : null;
+  return owner ? rpc<Shared | null>("shared_playlist", { owner, list }, bearer) : null;
 };
 export const publicProfile = async (who: string) => {
   const user = await userId(who);
-  return user ? rpc<PublicProfile | null>("public_profile", { owner: user }) : null;
+  if (!user) return null;
+  return rpc<PublicProfile | null>("public_profile", { owner: user }, await maybeToken());
 };
 
 // Everything Mixtape keeps about you, as one file: library, your lyrics, history, settings, profile.
@@ -706,10 +867,19 @@ export async function exportAll() {
 
 // Launch: back in if you were signed in (or coming back from Google in the web build). A shared link
 // the web build is opened with opens, and so does one followed in a tab that's already open.
+const consumePendingJam = () => {
+  try {
+    const code = sessionStorage.pendingJam;
+    if (!code) return;
+    delete sessionStorage.pendingJam;
+    if (/^[A-Z0-9]{6}$/i.test(code)) useStore.setState({ dialog: { kind: "jam", code: code.toUpperCase() } });
+  } catch {}
+};
 if (canSignIn && (useAccount.getState().user || Object.keys(localStorage).some((k) => k.startsWith(STORAGE)) || /[?&]code=/.test(location.search) || handingOff())) setTimeout(() => void auth(), 0);
 const openLinked = () => {
   const jam = jamFromLink(location.hash) ?? (inApp ? undefined : jamFromLink(location.pathname));
   if (jam) {
+    if (!useAccount.getState().user) try { sessionStorage.pendingJam = jam; } catch {}
     useStore.setState({ dialog: { kind: "jam", code: jam } });
     if (inApp) history.replaceState(null, "", "/" + location.search);
     return;
@@ -717,16 +887,17 @@ const openLinked = () => {
   const view = fromLink(location.hash) ?? (inApp ? undefined : fromLink(location.pathname));
   if (view) open(view), inApp && history.replaceState(null, "", "/" + location.search);
 };
-// On the web the address follows the page, so a shared playlist or a profile can be copied straight from the address bar; any other page is the bare site.
-if (!inApp) useStore.subscribe(({ stack }) => {
+// On the web the address follows the page, so a shared playlist or a profile can be copied straight from the address bar; any other page stays on /app.
+if (!inApp) useStore.subscribe(({ stack, dialog }) => {
+  if (dialog?.kind === "jam") return;
   const v = stack.at(-1), link = v?.name === "shared" ? new URL(sharedLink(v.id)) : v?.name === "profile" ? new URL(profileLink(v.id)) : undefined;
-  const to = (link?.pathname ?? "/") + location.search + (link?.hash ?? "");
+  const fallback = location.pathname.startsWith("/app") || !!useAccount.getState().user ? "/app" : "/";
+  const to = (link?.pathname ?? fallback) + location.search + (link?.hash ?? "");
   if (to !== location.pathname + location.search + location.hash) history.replaceState(null, "", to);
 });
 openLinked();
 addEventListener("hashchange", openLinked);
 // Once a launch, after the first sync, the playlists you saved catch up with their owners', and the ones they stopped sharing leave your Library.
-let caughtUp: string | undefined;
 useAccount.subscribe(({ user, synced }) => {
   if (!user || !synced || caughtUp === user.id) return;
   caughtUp = user.id;

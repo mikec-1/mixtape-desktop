@@ -11,7 +11,9 @@ import { addFolder } from "./local";
 // fields. Built again when you remap a shortcut.
 const keyNames: Record<string, string> = { arrowleft: "Left", arrowright: "Right", arrowup: "Up", arrowdown: "Down", "[": "BracketLeft", "]": "BracketRight", "=": "Equal", "-": "Minus", ",": "Comma" };
 const item = (id: string, text?: string) => {
-  const k = KEYS.find((x) => x.id === id)!, combo = comboOf(id);
+  const k = KEYS.find((x) => x.id === id);
+  if (!k) return MenuItem.new({ text: text ?? id, enabled: false });
+  const combo = comboOf(id);
   const accelerator = combo.startsWith("mod+") ? `CmdOrCtrl+${keyNames[combo.slice(4)] ?? combo.slice(4).toUpperCase()}` : undefined;
   return MenuItem.new({ text: text ?? k.label, accelerator, action: () => void k.run() });
 };
@@ -19,7 +21,9 @@ const run = (text: string, action: () => unknown, accelerator?: string) => MenuI
 const line = () => PredefinedMenuItem.new({ item: "Separator" });
 const sub = async (text: string, items: Promise<unknown>[]) => Submenu.new({ text, items: (await Promise.all(items)) as never });
 
+let buildSeq = 0;
 async function build() {
+  const seq = ++buildSeq;
   const menu = await Menu.new({
     items: await Promise.all([
       sub("Mixtape", [PredefinedMenuItem.new({ item: { About: null } }), line(), item("settings", "Settings…"), line(), PredefinedMenuItem.new({ item: "Services" }), line(), PredefinedMenuItem.new({ item: "Hide" }), PredefinedMenuItem.new({ item: "HideOthers" }), PredefinedMenuItem.new({ item: "ShowAll" }), line(), PredefinedMenuItem.new({ item: "Quit" })]),
@@ -31,8 +35,9 @@ async function build() {
       sub("Help", [run("Mixtape on GitHub", () => openUrl("https://github.com/mikec-1/mixtape-desktop")), run("Report a Problem", () => openUrl("https://github.com/mikec-1/mixtape-desktop/issues/new"))]),
     ]),
   });
+  if (seq !== buildSeq) return void menu.close();
   await menu.setAsAppMenu();
 }
 
-void build();
-useSettings.subscribe((s, was) => s.keymap !== was.keymap && void build());
+void build().catch(() => {});
+useSettings.subscribe((s, was) => s.keymap !== was.keymap && void build().catch(() => {}));

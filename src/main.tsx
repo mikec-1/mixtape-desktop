@@ -30,6 +30,8 @@ try {
     if (label !== false) void import("./startup").catch(console.error); // never holds the window up
     if (label !== false && /Mac/.test(navigator.userAgent)) void import("./menubar").catch(console.error);
     void import("./crash").catch(console.error); // crash reports, once you turn them on
+    void import("./yt").then((y) => y.tune()).catch(() => {}); // resolver overrides and remote notices, on desktop and web alike
+    if (label === false && !import.meta.env.DEV && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => {});
     // Turning Repeat off or Autoplay on mid-song fills Next Up then, not when the next song starts (main window only, web too).
     void import("./store").then(({ useStore, useSettings, fillUpNext }) => (useStore.subscribe((s, p) => s.repeat !== p.repeat && fillUpNext()), useSettings.subscribe((s, p) => s.autoplay && !p.autoplay && fillUpNext())));
     // Draw once the library, your own lyrics, what's downloaded and your files are read (a few ms), so none
@@ -43,7 +45,12 @@ try {
 } catch (e) {
   // Never a blank window: say what went wrong. On the web, a page opened before a deploy asks for files that are gone: reload once for the new ones.
   console.error(e);
-  if (/dynamically imported module|Importing a module script failed/.test(String(e)) && Date.now() - +(sessionStorage.reloaded ?? 0) > 1e4) (sessionStorage.reloaded = Date.now()), location.reload(); // not again within 10s, so it never loops
+  try {
+    if (/dynamically imported module|Importing a module script failed/.test(String(e)) && Date.now() - +(sessionStorage.reloaded ?? 0) > 1e4) {
+      sessionStorage.reloaded = String(Date.now());
+      location.reload(); // not again within 10s, so it never loops
+    }
+  } catch {}
   Root = () => <Broken error={e} />;
 }
 

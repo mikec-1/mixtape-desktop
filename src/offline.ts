@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { fetch as appFetch } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { downloads, idb, idbGet, idbPut, libraryKey, notify, plural, useHistory, useLibrary, useSettings } from "./store";
@@ -98,6 +99,7 @@ async function work() {
         const parts = await Promise.all(chunks);
         const plain = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
         parts.reduce((at, p) => (plain.set(new Uint8Array(p), at), at + p.byteLength), 0);
+        if (!plain.byteLength || !isValidAudio(plain.buffer)) throw new Error("Invalid audio");
         const data = await seal(plain);
         await invoke("save_download", data, { headers: { "x-name": file(id) } });
         const t = wanted().get(id);
@@ -128,7 +130,7 @@ async function keepArt(url?: string) {
   if (!url || !/^https?:/.test(url) || get().art[artBase(url)]) return;
   const name = `art-${fnv(artBase(url))}`;
   for (const [x, w] of SIZES) {
-    const r = await fetch(sizedArt(url, w));
+    const r = await appFetch(sizedArt(url, w));
     if (!r.ok) throw new Error(`Artwork: ${r.status}`);
     await invoke("save_download", new Uint8Array(await r.arrayBuffer()), { headers: { "x-name": `${name}-${x}` } });
   }
@@ -156,23 +158,35 @@ async function nextExtras() {
 
 // The key: made once, kept in IndexedDB as raw bytes. A stored CryptoKey would be safer, but WebKit wraps
 // those with a Keychain key, which asks for your password on every new build. Each file starts with its own 16-byte counter block.
-const key = (async () => {
-  let raw = await idbGet<Uint8Array>("offline-key-raw").catch(() => undefined);
-  if (!raw || !(raw instanceof Uint8Array) || raw.byteLength !== 32) {
-    raw = crypto.getRandomValues(new Uint8Array(32));
-    await idbPut("offline-key-raw", raw).catch(() => {});
-  }
-  return crypto.subtle.importKey("raw", raw as Uint8Array<ArrayBuffer>, { name: "AES-CTR" }, false, ["encrypt", "decrypt"]);
-})();
+let keyPromise: Promise<CryptoKey> | undefined;
+function getKey(): Promise<CryptoKey> {
+  if (keyPromise) return keyPromise;
+  const p = (async () => {
+    let raw = await idbGet<Uint8Array>("offline-key-raw");
+    if (raw === undefined) {
+      raw = crypto.getRandomValues(new Uint8Array(32));
+      await idbPut("offline-key-raw", raw);
+    } else if (!(raw instanceof Uint8Array) || raw.byteLength !== 32) {
+      throw new Error("Invalid offline encryption key");
+    }
+    return crypto.subtle.importKey("raw", raw as Uint8Array<ArrayBuffer>, { name: "AES-CTR" }, false, ["encrypt", "decrypt"]);
+  })();
+  keyPromise = p;
+  return p.catch((e) => {
+    if (keyPromise === p) keyPromise = undefined;
+    throw e;
+  });
+}
 async function seal(plain: Uint8Array<ArrayBuffer>) {
   const counter = crypto.getRandomValues(new Uint8Array(16));
-  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CTR", counter, length: 64 }, await key, plain));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CTR", counter, length: 64 }, await getKey(), plain));
   const out = new Uint8Array(16 + sealed.byteLength);
   out.set(counter), out.set(sealed, 16);
   return out;
 }
 async function open(data: ArrayBuffer) {
-  return crypto.subtle.decrypt({ name: "AES-CTR", counter: new Uint8Array(data, 0, 16), length: 64 }, await key, new Uint8Array(data, 16));
+  if (data.byteLength < 16) throw new Corrupt();
+  return crypto.subtle.decrypt({ name: "AES-CTR", counter: new Uint8Array(data, 0, 16), length: 64 }, await getKey(), new Uint8Array(data, 16));
 }
 
 const folder = canDownload ? invoke<string>("downloads_dir") : Promise.reject(new Error("Downloads need the app"));

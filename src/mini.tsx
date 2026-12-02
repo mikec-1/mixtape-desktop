@@ -29,18 +29,27 @@ const fmt = (s = NaN) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(M
 
 export default function Mini() {
   const [s, setS] = useState<MiniState>();
+  const timeRef = useRef({ time: 0, duration: 0 });
+  timeRef.current = { time: s?.time ?? 0, duration: s?.duration ?? 0 };
   useEffect(() => {
     const off = listen<MiniState>("player", (e) => (setS(e.payload), (document.documentElement.dataset.motion = e.payload.calm ? "reduce" : ""))) /* Reduce Motion, as the main window has it (index.css) */;
+    const gone = () => send("miniVis", false);
+    addEventListener("beforeunload", gone);
+    send("miniVis", true);
     send("ready");
-    return () => void off.then((f) => f());
+    return () => {
+      removeEventListener("beforeunload", gone);
+      gone();
+      void off.then((f) => f());
+    };
   }, []);
   useEffect(() => {
     if (s?.accent) root.style.setProperty("--accent-raw", s.accent);
   }, [s?.accent]);
-  const [look, setLook] = useState<keyof typeof sizes>(localStorage.miniLook === "minimal" ? "minimal" : "more");
+  const [look, setLook] = useState<keyof typeof sizes>(() => { try { return localStorage.miniLook === "minimal" ? "minimal" : "more"; } catch { return "more"; } });
   const flip = () => {
     const next = look === "more" ? "minimal" : "more", { min, max } = limits[next], [w, h] = saved(next);
-    localStorage.miniLook = next;
+    try { localStorage.miniLook = next; } catch {}
     setLook(next);
     // Limits wide enough for both while it changes, so neither look's size is clamped by the other's.
     void win.setMinSize(new LogicalSize(Math.min(min[0], limits[look].min[0]), Math.min(min[1], limits[look].min[1])))
@@ -50,7 +59,7 @@ export default function Mini() {
   };
   // The size you drag it to, kept for this look.
   useEffect(() => {
-    const off = win.onResized(({ payload }: { payload: PhysicalSize }) => void win.scaleFactor().then((k) => (localStorage[`mini-${look}`] = JSON.stringify([Math.round(payload.width / k), Math.round(payload.height / k)]))));
+    const off = win.onResized(({ payload }: { payload: PhysicalSize }) => void win.scaleFactor().then((k) => { try { localStorage[`mini-${look}`] = JSON.stringify([Math.round(payload.width / k), Math.round(payload.height / k)]); } catch {} }));
     return () => void off.then((f) => f());
   }, [look]);
   // How many letters of the line being sung fit, so a long one comes in parts as it's sung (lyrics.ts lyricPart).
@@ -64,18 +73,19 @@ export default function Mini() {
   }, [look]);
   // Dragging or clicking along the bar, or ← and →, move through the song; space plays and pauses.
   const [seeking, setSeeking] = useState<number>();
+  useEffect(() => setSeeking(undefined), [s?.track?.id]);
   const time = seeking ?? s?.time ?? 0;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement && e.target.type === "range") return; // the bar takes its own arrows
       if (e.key === " ") e.preventDefault(), send("toggle");
-      else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && s?.duration) e.preventDefault(), send("seek", Math.min(s.duration, Math.max(0, s.time + (e.key === "ArrowLeft" ? -5 : 5))));
+      else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && timeRef.current.duration) e.preventDefault(), send("seek", Math.min(timeRef.current.duration, Math.max(0, timeRef.current.time + (e.key === "ArrowLeft" ? -5 : 5))));
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [s?.time, s?.duration]);
+  }, []);
   const scrub = (className: string) => (
-    <input type="range" aria-label="Seek" min={0} max={s?.duration || 0} step={0.1} value={time} disabled={!s?.duration} onChange={(e) => (setSeeking(+e.target.value), send("seek", +e.target.value))} onPointerUp={() => setSeeking(undefined)} style={fill(time, s?.duration ?? 0)} className={className} />
+    <input type="range" aria-label="Seek" min={0} max={s?.duration || 0} step={0.1} value={time} disabled={!s?.duration} onChange={(e) => (setSeeking(+e.target.value), send("seek", +e.target.value))} onPointerUp={() => setSeeking(undefined)} onPointerCancel={() => setSeeking(undefined)} onBlur={() => setSeeking(undefined)} onKeyUp={() => setSeeking(undefined)} style={fill(time, s?.duration ?? 0)} className={className} />
   );
   const t = s?.track;
   const playing = s?.paused === false;

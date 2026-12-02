@@ -12,6 +12,7 @@ import { cleanCopy, findAgain, foundWhenPlayed, known, original, recording, rele
 import { sameSong, songOf } from "./import";
 import { inApp } from "./http";
 import { isSoundCloud, scAudio } from "./soundcloud";
+import { safeJson, safeLsDel, safeLsGet, safeLsSet } from "./storage";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
 
 export type Root = "home" | "browse" | "search" | "library" | "settings";
@@ -80,11 +81,49 @@ export type Dialog =
 // bare icons; for: a song it's about, so it goes once another plays.
 export type Toast = { id: number; text: string; detail?: string; thumb?: string; undo?: () => void; action?: { label: string; run: () => void }; actions?: { label: string; icon?: LucideIcon; run: () => void }[]; ms?: number; sticky?: boolean; warn?: boolean; for?: string };
 
-// The queue and modes survive a relaunch; where you were in the track is in localStorage.resume.
+// Your library, in IndexedDB: no 5 MB cap like localStorage, and the same code runs in the web build.
+// ponytail: the whole library is rewritten on every change; per-row SQLite if imports reach ~100k tracks.
+// plays is the listening history, one row a play (keys count up, so newest last), appended without
+// rewriting the rest.
+const db = new Promise<IDBDatabase>((ok, fail) => {
+  const r = indexedDB.open("sleeve", 2);
+  r.onupgradeneeded = () => {
+    if (!r.result.objectStoreNames.contains("kv")) r.result.createObjectStore("kv");
+    if (!r.result.objectStoreNames.contains("plays")) r.result.createObjectStore("plays", { autoIncrement: true });
+  };
+  r.onblocked = () => console.warn("IndexedDB upgrade blocked by another tab");
+  r.onsuccess = () => {
+    r.result.onversionchange = () => r.result.close();
+    ok(r.result);
+  };
+  r.onerror = () => fail(r.error);
+});
+const kv = <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, store = "kv") =>
+  db.then((d) => new Promise<T>((ok, fail) => {
+    const r = fn(d.transaction(store, mode).objectStore(store));
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => fail(r.error);
+  }));
+// Lyrics found online are kept here too (lyrics.ts), one entry a song.
+export const idbGet = <T,>(key: string) => kv<T | undefined>("readonly", (s) => s.get(key));
+export const idbPut = (key: string, value: unknown) => kv("readwrite", (s) => s.put(value, key));
+export const idbDel = (key: string) => kv("readwrite", (s) => s.delete(key)).then(() => {});
+const range = (prefix: string) => IDBKeyRange.bound(prefix, prefix + "\uffff");
+export const idbKeys = (prefix: string) => kv<IDBValidKey[]>("readonly", (s) => s.getAllKeys(range(prefix)));
+export const idbDelete = (prefix: string) => kv("readwrite", (s) => s.delete(range(prefix)));
+export const idbBytes = (prefix: string) => kv<unknown[]>("readonly", (s) => s.getAll(range(prefix))).then((v) => new Blob([JSON.stringify(v)]).size);
+export const idb: StateStorage = {
+// Libraries saved before the move are still in localStorage until their first write here.
+  getItem: async (k) => (await kv<string | undefined>("readonly", (s) => s.get(k))) ?? safeLsGet(k),
+  setItem: (k, v) => kv("readwrite", (s) => s.put(v, k)).then(() => safeLsDel(k)),
+  removeItem: (k) => kv("readwrite", (s) => s.delete(k)).then(() => {}),
+};
+
+// The queue and modes survive a relaunch (stored in IndexedDB so large queues never hit localStorage's 5 MB cap).
 export const useStore = create<State>()(
   persist(
     (): State => ({ stack: [{ name: "home" }], ahead: [], tabs: {}, query: "", queue: [], index: -1, added: 0, shuffle: false, shuffles: {}, repeat: "off", loading: false, error: "" }),
-    { name: "player", partialize: ({ queue, index, added, original, source, radio, shuffle, shuffles, repeat, heard }) => ({ queue, index, added, original, source, radio, shuffle, shuffles, repeat, heard }) },
+    { name: "player", storage: createJSONStorage(() => idb), partialize: ({ queue, index, added, original, source, radio, shuffle, shuffles, repeat, heard }) => ({ queue, index, added, original, source, radio, shuffle, shuffles, repeat, heard }) },
   ),
 );
 const { setState: set, getState: get } = useStore;
@@ -112,42 +151,9 @@ export const showLibrary = (libraryFilter?: LibraryFilter, librarySort?: "added"
 export const toggleSheet = (sheet: State["sheet"]) => set((s) => ({ sheet: s.sheet === sheet ? undefined : sheet }));
 export const report = (e: unknown) => (console.warn("Playback:", e), set({ error: e instanceof Error ? e.message : String(e), loading: false }));
 
-// Your library, in IndexedDB: no 5 MB cap like localStorage, and the same code runs in the web build.
-// ponytail: the whole library is rewritten on every change; per-row SQLite if imports reach ~100k tracks.
-// plays is the listening history, one row a play (keys count up, so newest last), appended without
-// rewriting the rest.
-const db = new Promise<IDBDatabase>((ok, fail) => {
-  const r = indexedDB.open("sleeve", 2);
-  r.onupgradeneeded = () => {
-    if (!r.result.objectStoreNames.contains("kv")) r.result.createObjectStore("kv");
-    if (!r.result.objectStoreNames.contains("plays")) r.result.createObjectStore("plays", { autoIncrement: true });
-  };
-  r.onsuccess = () => ok(r.result);
-  r.onerror = () => fail(r.error);
-});
-const kv = <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, store = "kv") =>
-  db.then((d) => new Promise<T>((ok, fail) => {
-    const r = fn(d.transaction(store, mode).objectStore(store));
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => fail(r.error);
-  }));
-// Lyrics found online are kept here too (lyrics.ts), one entry a song.
-export const idbGet = <T,>(key: string) => kv<T | undefined>("readonly", (s) => s.get(key));
-export const idbPut = (key: string, value: unknown) => kv("readwrite", (s) => s.put(value, key));
-const range = (prefix: string) => IDBKeyRange.bound(prefix, prefix + "\uffff");
-export const idbKeys = (prefix: string) => kv<IDBValidKey[]>("readonly", (s) => s.getAllKeys(range(prefix)));
-export const idbDelete = (prefix: string) => kv("readwrite", (s) => s.delete(range(prefix)));
-export const idbBytes = (prefix: string) => kv<unknown[]>("readonly", (s) => s.getAll(range(prefix))).then((v) => new Blob([JSON.stringify(v)]).size);
-export const idb: StateStorage = {
-  // Libraries saved before the move are still in localStorage until their first write here.
-  getItem: async (k) => (await kv<string | undefined>("readonly", (s) => s.get(k))) ?? localStorage.getItem(k),
-  setItem: (k, v) => kv("readwrite", (s) => s.put(v, k)).then(() => localStorage.removeItem(k)),
-  removeItem: (k) => kv("readwrite", (s) => s.delete(k)).then(() => {}),
-};
-
 // about, cover (a data URL of the image you picked, or a link to an imported playlist's own) and sort (how its page lists the songs) are yours to
 // set; folder is the folder it's in. public: anyone with its link can see it (account.ts).
-export type Playlist = { id: string; name: string; tracks: Track[]; about?: string; cover?: string; folder?: string; sort?: TrackSort; public?: boolean; at?: number; made?: string; saved?: { at: string; by: Profile }; look?: { colour: string; by?: { name: string; id?: string } }; spotify?: SpotifyLink; from?: "YouTube Music" }; // from: the service it was imported from (Library's chip); made: the mix or radio it was saved from; look: its cover's colour and the radio's artist, to keep its cover
+export type Playlist = { id: string; name: string; tracks: Track[]; about?: string; cover?: string; folder?: string; sort?: TrackSort; public?: boolean; at?: number; made?: string; saved?: { at: string; by: Profile }; look?: { colour: string; by?: { name: string; id?: string } }; spotify?: SpotifyLink; from?: "YouTube Music"; ytId?: string }; // from: the service it was imported from (Library's chip); made: the mix or radio it was saved from; look: its cover's colour and the radio's artist, to keep its cover
 export type SortKey = "custom" | "title" | "artist" | "album" | "added" | "duration";
 export type TrackSort = SortKey | `-${SortKey}`; // "-": the other way round, from a column header clicked again
 export type Folder = { id: string; name: string; at?: number };
@@ -257,8 +263,8 @@ export const likeAll = (ts: Track[], on: boolean) => (
 // with the names you had first and the version you liked last. And songs titled in Cyrillic or Greek look
 // for their YouTube copy again, now that titles match across scripts (they often found the music video).
 function tidy() {
-  if (localStorage.sameSongs) return;
-  localStorage.sameSongs = 1;
+  try { if (localStorage.sameSongs) return; } catch {}
+  safeLsSet("sameSongs", "1");
   const l = useLibrary.getState(), kept: Track[] = [], at = new Map<string, number[]>();
   for (const x of [...l.liked].reverse()) {
     const same = at.get(songOf(x)) ?? [], i = same.find((i) => sameSong(kept[i], x));
@@ -352,7 +358,7 @@ export function duplicatePlaylist(id: string) {
 // Its twin on Spotify (spotify.ts syncLinked). pull: changes there come here; push: changes here go there; both:
 // merged. base: the songs (songOf keys) Spotify had after the last sync, to tell an add from a removal.
 export type SpotifyLink = { id: string; pull?: true; push?: true; base: string[] };
-export const setTwin = (id: string, p: { spotify?: SpotifyLink; tracks?: Track[] }) => lib(mine(id, () => p));
+export const setTwin = (id: string, p: Partial<Pick<Playlist, "spotify" | "tracks" | "ytId" | "from">>) => lib(mine(id, () => p));
 export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string, cover?: string, made?: string, look?: Playlist["look"]) {
   if (needAccount()) return "";
   const p: Playlist = { id: crypto.randomUUID(), name: name || `Playlist ${useLibrary.getState().playlists.length + 1}`, tracks: tracks.map(entry), at: Date.now(), ...(folder && { folder }), ...(cover && { cover }), ...(made && { made }), ...(look && { look }) };
@@ -552,13 +558,15 @@ void (async () => {
   useHistory.setState((s) => ({ recent: [...s.recent, ...seen.filter((t) => !s.recent.some((x) => sameSong(x, t)))].slice(0, RECENT) }));
   // Plays kept before songs were kept up to date in them: each music video becomes its song, and a file's "X - Topic"
   // just X. Once; after that only plays newer than the last sweep, since patchAll keeps them up to date.
-  const from = Number(localStorage.swept ?? -1), olds = new Map<string, Track>();
+  let sweptRaw: string | null = null;
+  try { sweptRaw = localStorage.swept ?? null; } catch {}
+  const from = Number(sweptRaw ?? -1), olds = new Map<string, Track>();
   let last = from;
   await plays((p, key) => (last = Math.max(last, key), olds.set(p.t.id, p.t), key > from)).catch(() => {});
   const vids = [...olds.values()].filter((t) => !t.albumId && !t.file && /^[\w-]{11}$/.test(t.id)), songs = await asSongs(vids);
   const topic = [...olds.values()].filter((t) => t.artists.some((a) => / - topic$/i.test(a.name)));
   patchAll(new Map([...topic.map((t) => [t.id, { artists: t.artists.map((a) => ({ ...a, name: a.name.replace(/\s*-\s*topic$/i, "") })) }] as const), ...vids.flatMap((t, i) => (songs[i].id !== t.id ? [[t.id, shownAs(t, songs[i])] as const] : []))]));
-  localStorage.swept = last;
+  safeLsSet("swept", String(last));
 })();
 // A private session (Settings → Privacy, until Mixtape quits or 6 hours pass) or history switched off: plays aren't kept.
 export const usePrivate = create<{ on: boolean }>()(() => ({ on: false }));
@@ -625,7 +633,7 @@ export let audio = players[0];
 const other = () => (audio === players[0] ? players[1] : players[0]);
 
 // After a relaunch nothing is loaded yet: Play picks up where you left off.
-const resume: { time?: number; volume?: number; muted?: boolean } = JSON.parse(localStorage.resume ?? "{}");
+const resume: { time?: number; volume?: number; muted?: boolean } = safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("resume") : null, {});
 // Your volume is vol; each player plays at vol × its track's normalisation × its crossfade.
 let vol = resume.volume ?? 1;
 let muted = !!resume.muted;
@@ -657,7 +665,10 @@ const sound = () => ((b, t) => padded(b?.src === audio.src ? b : (t && edges[rec
 const padded = (s: { from: number; to: number }, t?: Track) => ((l) => (l && audio.duration > l + 8 ? { from: s.from, to: Math.min(s.to, s.from + l + 2) } : s))(t && !t.file && parseSecs(t.duration));
 const lead = (t: Track) => edges[recording(t)]?.from ?? 0;
 // Before the song's loaded (just relaunched), seeking moves where it'll start.
-export const seekTo = (s: number) => void (audio.src ? (audio.currentTime = s + sound().from) : ((resume.time = s + sound().from), emit()));
+const seekPlayer = (s: number) => void (audio.src ? (audio.currentTime = s + sound().from) : ((resume.time = s + sound().from), emit()));
+export const seekTo = (s: number) => {
+  if (!guestControls()) seekPlayer(s);
+};
 // Live player state, snapshotted on each media event. useSyncExternalStore needs a stable snapshot:
 // reading audio.currentTime directly changes between calls and loops React.
 // Time and length leave out silence at either end (yt.ts hear), like Mixtape: 0:00 is where the sound starts.
@@ -666,7 +677,7 @@ let mirror: { at: number; since: number; speed: number; playing: boolean; durati
 let dip = 0, pausing = false; // the play/pause fade's timer, and a pause still fading out (glide)
 const read = () => mirror ? { paused: !mirror.playing, time: mirrored(mirror), duration: mirror.duration, volume: vol, muted } : ((s, src) => ({ paused: audio.paused || pausing, time: Math.max(0, (src ? audio.currentTime : (resume.time ?? 0)) - s.from), duration: Math.min(src ? audio.duration : (parseSecs(get().queue[get().index]?.duration) ?? NaN), s.to + 0.3) - s.from, volume: vol, muted }))(sound(), !!audio.src);
 // Wave shapes of the last songs heard here (App.tsx Wave), which a Jam host also sends its guests.
-export const shapes: Record<string, number[]> = JSON.parse(localStorage.waves ?? "{}");
+export const shapes: Record<string, number[]> = safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("waves") : null, {});
 let snapshot = read();
 export const seekBy = (by: number) => ((s) => seekTo(Math.min(s.duration || 0, Math.max(0, s.time + by))))(read());
 const listeners = new Set<() => void>();
@@ -675,6 +686,9 @@ const on = (e: string, fn: () => void) => players.forEach((p) => p.addEventListe
 for (const e of ["timeupdate", "durationchange", "play", "pause", "emptied"]) on(e, emit);
 const subscribe = (cb: () => void) => (listeners.add(cb), () => void listeners.delete(cb));
 export const useAudio = () => useSyncExternalStore(subscribe, () => snapshot);
+export const usePaused = () => useSyncExternalStore(subscribe, () => snapshot.paused);
+export const useVolume = () => useSyncExternalStore(subscribe, () => snapshot.volume);
+export const useMuted = () => useSyncExternalStore(subscribe, () => snapshot.muted);
 // For what needs the player's events without re-rendering on each (lyrics.ts useLine, the karaoke fill).
 export const subscribeAudio = subscribe;
 export const audioSnapshot = () => snapshot;
@@ -690,12 +704,13 @@ export const files: { has?: (path: string) => boolean } = {};
 // tried again; picking it tries at once. Mixtape §4: never "something close" in its place.
 export const useMissing = create<{ songs: Record<string, number> }>()(persist(() => ({ songs: {} }), { name: "missing" }));
 const missing = (t: Track, on: boolean) => useMissing.setState((s) => (!on === !(s.songs[t.id] ?? 0) ? s : on ? { songs: { ...s.songs, [t.id]: Date.now() } } : { songs: Object.fromEntries(Object.entries(s.songs).filter(([id]) => id !== t.id)) }));
-export const gone = (t: Track) => (t.file ? files.has?.(t.file) === false : !!t.local || Date.now() - (useMissing.getState().songs[t.id] ?? 0) < 86_400_000);
+const fileUrl = (path: string) => (/^https?:\/\//.test(path) ? path : convertFileSrc(path));
+export const gone = (t: Track) => (t.file ? (!/^https?:\/\//.test(t.file) && files.has?.(t.file) === false) : !!t.local || Date.now() - (useMissing.getState().songs[t.id] ?? 0) < 86_400_000);
 // A song that was your own file on Spotify and isn't found here (local.ts linkFiles) doesn't play some other
 // recording in its place: picking it says so, with Locate File… (local.ts sets it).
 export const locate: { file?: (t: Track) => void } = {};
 const notHere = (t: Track) => !!t.local && !t.file && (notify({ warn: true, text: `“${t.title}” is a file on your computer`, detail: "Mixtape couldn’t find it here", ...(locate.file && { action: { label: "Locate File…", run: () => (set({ toast: undefined }), locate.file!(t)) } }) }), true);
-export const unavailable = (t: Track) => gone(t) || (!t.file && !navigator.onLine && !downloads.has?.(t.id));
+export const unavailable = (t: Track) => gone(t) || ((!t.file || /^https?:\/\//.test(t.file)) && !navigator.onLine && !downloads.has?.(t.id));
 const playable = (t: Track) => !skipped(t) && !unavailable(t);
 
 // Instant skip: the songs coming up are fetched while this one plays, and recent ones are kept.
@@ -718,7 +733,7 @@ function fetchCached({ id, ...t }: Track) {
 }
 // A song's whole file, to work things out from its sound (lyrics.ts word timings). Usually here already.
 export const songBytes = (t: Track) =>
-  t.file ? fetch(convertFileSrc(t.file)).then((r) => r.arrayBuffer()) : fetchCached(t).then((d) => Promise.all(d.chunks)).then((c) => new Blob(c).arrayBuffer());
+  t.file ? fetch(fileUrl(t.file)).then((r) => r.arrayBuffer()) : fetchCached(t).then((d) => Promise.all(d.chunks)).then((c) => new Blob(c).arrayBuffer());
 // A song pinned to another version (deezer.ts pin): its old audio goes, and if it's the one on, it goes on
 // from the same place in the new one.
 export function replay(id: string) {
@@ -777,7 +792,7 @@ export function follower() {
 // read whole and played from memory instead. start resumes partway in; autoplay false only loads it.
 async function playFile(el: HTMLAudioElement, path: string, start = 0, autoplay = true, key?: string) {
   URL.revokeObjectURL(el.src);
-  const url = /^https?:\/\//.test(path) ? path : convertFileSrc(path);
+  const url = fileUrl(path);
   el.src = url;
   const loads = await new Promise<boolean>((ok) => {
     const done = (e: Event) => (el.removeEventListener("loadedmetadata", done), el.removeEventListener("error", done), ok(e.type === "loadedmetadata"));
@@ -812,13 +827,30 @@ async function playFile(el: HTMLAudioElement, path: string, start = 0, autoplay 
   if (autoplay) await el.play();
 }
 
-// A Jam guest sends playback intents to the host. Its personal queue stays paused.
-type JamPlayback = "host" | { select: (track: Track) => void; skip: (direction: "next" | "prev") => void; toggle: () => void };
+// A Jam guest sends playback intents to the host. Its personal queue stays paused and preserved until leaving.
+type JamPlayback = "host" | { select: (track: Track) => void; enqueue: (tracks: Track[], soon: boolean) => void; skip: (direction: "next" | "prev") => void; toggle: () => void };
+type SavedQueue = Pick<State, "queue" | "index" | "original" | "added" | "queuedNow" | "source" | "radio" | "more" | "heard" | "held">;
 let jamPlayback: JamPlayback | undefined;
+let savedPersonal: SavedQueue | undefined;
 export function setJamPlayback(mode?: JamPlayback) {
   jamPlayback = mode;
   if (mirror) setMirror();
-  if (!mode || mode === "host") return;
+  if (!mode || mode === "host") {
+    if (savedPersonal) {
+      const snap = savedPersonal;
+      savedPersonal = undefined;
+      latest++;
+      set({ ...snap, loading: false, error: undefined });
+      const cur = snap.queue[snap.index];
+      if (cur) setMediaSession(cur), setAccent(art(cur.thumb, 64));
+    }
+    speed();
+    return;
+  }
+  if (!savedPersonal) {
+    const s = get();
+    savedPersonal = { queue: s.queue, index: s.index, original: s.original, added: s.added, queuedNow: s.queuedNow, source: s.source, radio: s.radio, more: s.more, heard: s.heard, held: s.held };
+  }
   latest++;
   tuning++;
   ready = undefined;
@@ -836,11 +868,11 @@ export function setJamPlayback(mode?: JamPlayback) {
   emit();
 }
 const guestControls = () => typeof jamPlayback === "object" ? jamPlayback : undefined;
-// A Jam guest playing along hears the host's song here, kept within 2 s of the host. Their controls still steer the host.
+// A Jam guest playing along hears the host's song here, kept within 1 s of the host. Their controls still steer the host.
 let along = false, shown = false;
 // On the host's device the guest's own app still shows the Jam's song (lyrics, menu bar, colours, Now Playing), silent,
 // with the player's clock running on the host's, so the lyrics and the menu bar keep up with it.
-const mirrored = (m: NonNullable<typeof mirror>) => Math.min(m.duration || Infinity, m.at + (m.playing ? ((Date.now() - m.since) / 1000) * m.speed : 0));
+const mirrored = (m: NonNullable<typeof mirror>) => Math.min(m.duration || Infinity, m.at + (m.playing ? (Math.max(0, Date.now() - m.since) / 1000) * m.speed : 0));
 // The song's own clock, for lyrics: the host's in a Jam on their device (nothing plays here), else this player's.
 export const playhead = () => (mirror ? mirrored(mirror) + sound().from : audio.currentTime), stopped = () => (mirror ? !mirror.playing : audio.paused);
 function setMirror(m?: typeof mirror) {
@@ -855,10 +887,16 @@ export function showAlong(track?: Track, at = 0, playing = false, duration = 0, 
   }
   setMirror(track ? { at, since, speed, playing, duration } : undefined);
 }
-export function playAlong(track?: Track, at = 0, playing = false) {
+export function playAlong(track?: Track, at = 0, playing = false, hostSpeed = 1) {
   if (!guestControls()) return;
   if (mirror) setMirror();
-  if (!track || !playing) return pause();
+  if (!track || !playing) {
+    latest++;
+    return pause();
+  }
+  players.forEach((p) => {
+    if (p.playbackRate !== hostSpeed) p.defaultPlaybackRate = p.playbackRate = hostSpeed;
+  });
   const s = get();
   if (s.queue[s.index]?.id === track.id && s.loading) return;
   if (s.queue[s.index]?.id !== track.id || !audio.src || shown) {
@@ -869,7 +907,7 @@ export function playAlong(track?: Track, at = 0, playing = false) {
     along = false;
     return loading;
   }
-  if (Math.abs(read().time - at) > 2) seekTo(at);
+  if (Math.abs(read().time - at) > 1.0) seekPlayer(at);
   if (audio.paused || pausing) unpause();
 }
 
@@ -897,6 +935,8 @@ export function shufflePlay(tracks: Track[], from?: string) {
 export const firstPlayable = (tracks: Track[]) => Math.max(0, tracks.findIndex(playable));
 // A song's radio: it plays now and its "watch next" mix fills Up Next.
 export function startRadio(t: Track, from?: string) {
+  const guest = guestControls();
+  if (guest) return guest.select(t);
   play([t], 0, from);
   set({ radio: true });
   if (get().repeat !== "off") extend(t); // load() only does it when the queue would otherwise stop
@@ -1042,7 +1082,7 @@ async function load(index: number, start = 0, fade = 0) {
   setAccent(art(track.thumb, 64));
   listened(start);
   fill([track]), credit(track);
-  if (nextIndex(index, false) === get().queue.length && get().repeat === "off" && (useSettings.getState().autoplay || stationOf(get().source))) extend(track); // autoplay; a station always goes on
+  if (!guestControls() && nextIndex(index, false) === get().queue.length && get().repeat === "off" && (useSettings.getState().autoplay || stationOf(get().source))) extend(track); // autoplay; a station always goes on
   try {
     if (buffered) await audio.play();
     else if (track.file) loudness.set(audio, 0), level(audio), await playFile(audio, track.file, start, true, track.id);
@@ -1052,17 +1092,21 @@ async function load(index: number, start = 0, fade = 0) {
       // Playing at all means it's there: a long mix still loading the rest loses its Unavailable at once.
       audio.addEventListener("playing", () => me === latest && missing(track, false), { once: true });
       loudness.set(audio, data.loudness), level(audio);
-      await playAudio(audio, data, start, true, recording(track));
+      await playAudio(audio, data, start, true, recording(track), undefined, () => me !== latest);
     }
     if (me !== latest) return;
     if (whole() && !buffered) void reopen(); // starts at once, and the EQ takes over once it's rendered (a second)
     missing(track, false);
-    prefetch();
+    if (!guestControls()) prefetch();
     if (fade) crossfade(old, audio, fade);
   } catch (e) {
     if (me !== latest) return; // cut short by the next load: its audio is still good for going back
     cache.delete(track.id);
     report(e);
+    if (guestControls()) {
+      set({ error: e instanceof Error ? e.message : String(e) });
+      return;
+    }
     // Say so where it can't be missed, and move on to the next song, never wrapping round, so a queue of
     // songs that won't play can't loop forever.
     const after = nextIndex(index, false), by = track.artists.map((a) => a.name).join(", ");
@@ -1120,7 +1164,7 @@ async function preload(t: Track) {
     const data = await fetchCached(t), w = await decode(data);
     if (ready?.el !== el || ready.id !== t.id) return w && URL.revokeObjectURL(w.url);
     loudness.set(el, data.loudness);
-    await playAudio(el, data, lead(t), false, recording(t), w);
+    await playAudio(el, data, lead(t), false, recording(t), w, () => ready?.el !== el || ready.id !== t.id);
   } catch {
     if (ready?.el === el) ready = undefined;
   }
@@ -1132,6 +1176,7 @@ on("timeupdate", () => {
   if (!audio.paused && from > 0.5 && audio.currentTime < from - 0.25) audio.currentTime = from;
   else if (!audio.paused && audio.currentTime > to + 0.3) audio.currentTime = audio.duration;
   const { queue, index, repeat, sleep, loading } = get();
+  if (guestControls()) return;
   const t = queue[nextIndex(index)];
   if (!t || loading || repeat === "one" || sleep === "track") return;
   const left = Math.min(audio.duration, to + 0.3) - audio.currentTime;
@@ -1166,6 +1211,7 @@ const inQueue = (queue: Track[]) => new Set(queue.flatMap((t) => [t.id, known(t.
 
 // Reopened on the last song: fill Next Up now, not when you press Play. Only the main window calls it (startup.ts).
 export function fillUpNext() {
+  if (guestControls()) return;
   const { queue, index, repeat } = get();
   if (queue[index] && get().more !== "finding" && nextIndex(index, false) === queue.length && repeat === "off" && useSettings.getState().autoplay) void extend(queue[index]);
 }
@@ -1265,7 +1311,7 @@ export const toggle = () => (guestControls() ? guestControls()!.toggle() : get()
 let saved = 0;
 const save = () => {
   saved = audio.currentTime;
-  localStorage.resume = JSON.stringify({ time: audio.src ? audio.currentTime : resume.time, volume: vol, muted });
+  safeLsSet("resume", JSON.stringify({ time: audio.src ? audio.currentTime : resume.time, volume: vol, muted }));
 };
 on("timeupdate", () => Math.abs(audio.currentTime - saved) > 5 && save());
 on("pause", save);
@@ -1289,6 +1335,7 @@ async function recommend() {
 
 // Off, Shuffle, Smart Shuffle, as in Spotify. It's also the setting of the list that's playing.
 export const toggleShuffle = () => {
+  if (guestControls()) return;
   const { shuffle, queue, index, added, original, source, radio } = get();
   const keep = queue.slice(0, index + 1 + added); // played, current, and what you queued stay put
   if (!shuffle) set({ shuffle: true, original: queue, queue: [...keep, ...shuffled(queue.slice(keep.length))] });
@@ -1309,26 +1356,34 @@ export const toggleListShuffle = (key: string) => {
   const now = shuffles[key];
   set({ shuffles: { ...shuffles, [key]: !now ? true : now === true ? "smart" : false } });
 };
-export const cycleRepeat = () => set((s) => ({ repeat: s.repeat === "off" ? "all" : s.repeat === "all" ? "one" : "off" }));
+export const cycleRepeat = () => {
+  if (!guestControls()) set((s) => ({ repeat: s.repeat === "off" ? "all" : s.repeat === "all" ? "one" : "off" }));
+};
 
 // Play Next goes straight after the current track; Add to Queue after what you've already queued.
-export function enqueue(tracks: Track[], soon: boolean) {
+export function enqueue(tracks: Track[], soon: boolean, quiet = false) {
   if (needAccount()) return;
+  const guest = guestControls();
+  if (guest) return guest.enqueue(tracks, soon);
   const { queue, index, added } = get();
   if (!queue[index]) return play(tracks, 0);
   const at = index + 1 + (soon ? 0 : added);
   set({ queue: [...queue.slice(0, at), ...tracks, ...queue.slice(at)], added: added + tracks.length });
-  notify({ text: soon ? "Playing Next" : "Added to Queue", detail: tracks.length > 1 ? plural(tracks.length, "song") : tracks[0]?.title, thumb: tracks[0]?.thumb, action: useSettings.getState().queue ? undefined : { label: "View", run: () => (set({ toast: undefined }), useSettings.setState({ queue: true })) } });
+  if (!quiet) notify({ text: soon ? "Playing Next" : "Added to Queue", detail: tracks.length > 1 ? plural(tracks.length, "song") : tracks[0]?.title, thumb: tracks[0]?.thumb, action: useSettings.getState().queue ? undefined : { label: "View", run: () => (set({ toast: undefined }), useSettings.setState({ queue: true })) } });
   prefetch();
 }
 // Indexes are into the whole queue; Up Next only offers ones after the current track. A song dropped in another
 // lane joins it: into Next in Queue it counts as queued, into Autoplay it's one of its songs (views.tsx QueuePanel).
 export const moveInQueue = (from: number, to: number) =>
   set((s) => {
+    if (from === s.index || from === to || from < 0 || to < 0 || from >= s.queue.length || to >= s.queue.length) return s;
     const queue = [...s.queue], mine = (i: number) => i > s.index && i <= s.index + s.added;
     const { auto, ...t } = queue.splice(from, 1)[0];
     queue.splice(to, 0, s.queue[to]?.auto && !mine(to) ? { ...t, auto: true } : t);
-    return { queue, added: s.added + +mine(to) - +mine(from) };
+    let index = s.index;
+    if (from < s.index && to >= s.index) index--;
+    else if (from > s.index && to <= s.index) index++;
+    return { queue, index, added: s.added + +mine(to) - +mine(from) };
   });
 export const removeFromQueue = (i: number) => set((s) => ({ queue: s.queue.filter((_, j) => j !== i), index: i < s.index ? s.index - 1 : s.index, added: i > s.index && i <= s.index + s.added ? Math.max(0, s.added - 1) : s.added })); // a played song taken out keeps the same one playing
 export function clearQueue() {
@@ -1340,7 +1395,7 @@ export function clearQueue() {
 let sleepTimer = 0;
 export function sleepIn(minutes?: number | "track", quiet?: boolean) {
   clearTimeout(sleepTimer);
-  if (typeof minutes === "number") sleepTimer = setTimeout(() => (pause(), set({ sleep: undefined })), minutes * 60_000);
+  if (typeof minutes === "number") sleepTimer = setTimeout(() => { if (!guestControls()) pause(); set({ sleep: undefined }); }, minutes * 60_000);
   set({ sleep: typeof minutes === "number" ? Date.now() + minutes * 60_000 : minutes });
   if (minutes && !quiet) notify({ text: "Sleep Timer Set", detail: minutes === "track" ? "Stops at the end of this track" : `Stops in ${minutes} minutes` });
   else if (get().toast?.text === "Sleep Timer Set") set({ toast: undefined });
@@ -1462,7 +1517,7 @@ export const useSettings = create<Settings>()(
 // Both players keep your speed from song to song (a new song resets playbackRate to the default), pitch kept
 // unless Vinyl links them. Only touched when they change: each write restarts WebKit's time-stretcher, which
 // stutters and doubles the sound (and every other setting change ran this too).
-const speed = () => ((s) => players.forEach((p) => { if (p.playbackRate !== s.speed) p.defaultPlaybackRate = p.playbackRate = s.speed; if (p.preservesPitch === s.vinyl) p.preservesPitch = !s.vinyl; }))(useSettings.getState());
+const speed = () => ((s) => players.forEach((p) => { if (!guestControls() && p.playbackRate !== s.speed) p.defaultPlaybackRate = p.playbackRate = s.speed; if (p.preservesPitch === s.vinyl) p.preservesPitch = !s.vinyl; }))(useSettings.getState());
 speed(), useSettings.subscribe(speed);
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 // Intel Macs can't time words from the song (lib.rs can_align), so they highlight whole lines like Spotify:
@@ -1554,7 +1609,7 @@ async function reopen() {
   const t = get().queue[get().index], from = audio, to = other(), me = ++tuning;
   if (!t || !from.src || (!whole() && decoded.get(from) !== from.src)) return;
   if (!to.paused) return void (retune = setTimeout(reopen, 1000)); // still fading out the last song
-  const w = t.file ? await wav([fetch(convertFileSrc(t.file)).then((r) => r.arrayBuffer())], eqNow(), t.file) : await wav((await fetchCached(t)).chunks, eqNow());
+  const w = t.file ? await wav([fetch(fileUrl(t.file)).then((r) => r.arrayBuffer())], eqNow(), t.file) : await wav((await fetchCached(t)).chunks, eqNow());
   if (me !== tuning || audio !== from || get().queue[get().index] !== t || !to.paused) return URL.revokeObjectURL(w.url);
   URL.revokeObjectURL(to.src), (to.src = w.url), decoded.set(to, w.url);
   const b = beats.get(from); // the waves stay: same song, same beat
@@ -1613,7 +1668,7 @@ applySettings(useSettings.getState());
 // Settings → Playback: start with an empty queue instead of the last one, and pause when headphones
 // come out (any audio device change, so plugging some in pauses too).
 if (!useSettings.getState().resumeQueue) useStore.setState({ queue: [], index: -1, added: 0, original: undefined });
-navigator.mediaDevices?.addEventListener("devicechange", () => useSettings.getState().pauseOnDevice && !audio.paused && pause());
+navigator.mediaDevices?.addEventListener("devicechange", () => !guestControls() && useSettings.getState().pauseOnDevice && !audio.paused && pause());
 useSettings.subscribe(applySettings);
 
 // Media keys, Control Center / taskbar controls.
@@ -1646,13 +1701,22 @@ if (restored) setMediaSession(restored), setAccent(art(restored.thumb, 64));
 export type MiniState = ReturnType<typeof read> & { track?: Track; loading: boolean; accent: string; line?: string; part?: string; calm: boolean; liked: boolean; index: number; next: Track[]; look?: "classic" | "nonchalant" } & Pick<State, "shuffle" | "repeat" | "sleep">;
 let lyricLine: (max?: number) => string | undefined = () => undefined;
 let miniFit = Infinity; // letters the mini player has room for (its fit), so it gets the line in parts that fit
+let miniOpen = false, barOpen = false;
 export const setLyricLine = (fn: typeof lyricLine) => void (lyricLine = fn);
-const share = () => {
+export const setWindowActive = (win: "mini" | "bar", active: boolean) => {
+  if (win === "mini") miniOpen = active;
+  else barOpen = active;
+  if (active) shareEmit();
+};
+const shareEmit = (force = false) => {
+  if (!force && !miniOpen && !barOpen) return;
   const { queue, index, loading, shuffle, repeat, sleep } = get();
   const t = queue[index];
   const state: MiniState = { ...snapshot, track: t, loading, accent: document.documentElement.style.getPropertyValue("--accent-raw"), line: lyricLine(), part: lyricLine(miniFit), calm: calm(), liked: !!t && !!likedAs(t), index, next: queue.slice(index + 1, index + 6), shuffle, repeat, sleep, look: useSettings.getState().look };
-  for (const to of ["mini", "bar"]) void emitTo(to, "player", state);
+  if (force || miniOpen) void emitTo("mini", "player", state);
+  if (force || barOpen) void emitTo("bar", "player", state);
 };
+const share = () => shareEmit(false);
 const main = () => void WebviewWindow.getByLabel("main").then((w) => w?.show().then(() => w.setFocus()));
 // The menu bar player's search: your liked songs at once (more: YouTube Music's are on the way), then theirs.
 async function find(q: string) {
@@ -1664,7 +1728,8 @@ async function find(q: string) {
   void emitTo("bar", "found", { q, songs: [...mine, ...songs.filter((t) => !ids.has(t.id))].slice(0, 7) });
 }
 const remote = {
-  ready: share, toggle, next, prev, jump, shuffle: toggleShuffle, repeat: cycleRepeat, mini: () => void toggleMini(), find,
+  ready: () => shareEmit(true), toggle, next, prev, jump, shuffle: toggleShuffle, repeat: cycleRepeat, mini: () => void toggleMini(), find,
+  miniVis: (on: boolean) => setWindowActive("mini", on),
   like: () => void (get().queue[get().index] && toggleLike(get().queue[get().index])),
   seek: seekTo,
   fit: (n: number) => ((miniFit = n), share()),
@@ -1683,7 +1748,9 @@ if ("__TAURI_INTERNALS__" in window) {
   useStore.subscribe(share);
   useLibrary.subscribe(share);
   useSettings.subscribe(share), onSysCalm(share); // Reduce Motion reaches the other windows too
-  void listen<Remote>("remote", ({ payload: [c, arg] }) => (remote[c] as (a?: unknown) => unknown)(arg));
+  void listen<Remote>("remote", ({ payload: [c, arg] }) => {
+    if (typeof c === "string" && Object.hasOwn(remote, c)) (remote[c] as (a?: unknown) => unknown)(arg);
+  });
 }
 // The same sizes as mini.tsx (which only imports types from here, so it never builds a second player), or the size you dragged it to.
 const miniSize = { more: [380, 140], minimal: [320, 64] } as const;
@@ -1693,8 +1760,12 @@ export async function toggleMini() {
   const mini = await WebviewWindow.getByLabel("mini");
   if (mini) return mini.close();
   // Borderless and transparent: mini.tsx draws the rounded card and its own close button, at the size it was left (Minimal or More).
-  const look = localStorage.miniLook === "minimal" ? "minimal" : "more", { min, max } = miniLimits[look];
+  let miniLook: string | null = null;
+  try { miniLook = localStorage.miniLook ?? null; } catch {}
+  const look = miniLook === "minimal" ? "minimal" : "more", { min, max } = miniLimits[look];
   let [width, height]: readonly number[] = miniSize[look];
-  try { [width, height] = JSON.parse(localStorage[`mini-${look}`]) ?? [width, height]; } catch { /* the usual size */ }
+  let savedMini: string | null = null;
+  try { savedMini = localStorage.getItem(`mini-${look}`); } catch {}
+  [width, height] = safeJson(savedMini, [width, height]);
   new WebviewWindow("mini", { title: "Mixtape", width, height, minWidth: min[0], minHeight: min[1], maxWidth: max[0], maxHeight: max[1], resizable: true, alwaysOnTop: true, visibleOnAllWorkspaces: true, decorations: false, transparent: true, shadow: true, visible: false, focus: false }); // mini.tsx shows it once it's a panel
 }

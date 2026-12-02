@@ -1,15 +1,15 @@
 import { fetch as http } from "./http";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from "react";
+import { Component, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Infinity as InfinityIcon, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Users, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
-import { NONSTOP, shapes, playhead, ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying } from "./store";
+import { NONSTOP, shapes, playhead, ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useMuted, usePaused, useVolume, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { NonstopPage, StationPage, boxBlur, useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
+import { NonstopPage, StationPage, boxBlur, useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, restore, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
 import { canSignIn, handingOff, inApp, jamFromLink, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Logo } from "./done";
 import { startFriends } from "./friends";
-import { jamCurrent, jamSkip, jamToggle, useJam, type JamState } from "./jam";
+import { hostAt, jamCurrent, jamSkip, jamToggle, useJam, type JamState } from "./jam";
 import { FollowCard, FriendsPanel, JamPill, NotificationsButton } from "./social";
 import { Welcome } from "./welcome";
 import { Hello } from "./hello";
@@ -18,7 +18,7 @@ import { Effect, EffectState, getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { addFiles, canHaveFiles, localTracks, useLocal } from "./local";
 import { create } from "zustand";
-import { importCsvPaths, importLink, isLink } from "./import";
+import { importCsvPaths, importLink, importPlaylistFile, isLink } from "./import";
 import { importSpotifyData } from "./spotify";
 import { art, beats, useYtMusic, useYtPrefs, type Track } from "./yt";
 
@@ -27,19 +27,45 @@ import { art, beats, useYtMusic, useYtPrefs, type Track } from "./yt";
 addEventListener("error", (e) => e.target instanceof HTMLImageElement && (e.target.style.visibility = "hidden"), true);
 addEventListener("load", (e) => e.target instanceof HTMLImageElement && e.target.style.visibility && (e.target.style.visibility = ""), true);
 
+class ViewGuard extends Component<{ label: string; overlay?: boolean; onReset?: () => void; children: ReactNode }, { err?: Error }> {
+  state: { err?: Error } = {};
+  static getDerivedStateFromError(err: Error) { return { err }; }
+  componentDidCatch(err: Error, info: ErrorInfo) { console.error(`[${this.props.label}]`, err, info.componentStack); }
+  render() {
+    if (!this.state.err) return this.props.children;
+    const card = (
+      <div className={this.props.overlay ? "max-w-sm rounded-2xl bg-paper p-6 text-ink shadow-2xl ring-1 ring-ink/10" : "max-w-sm"}>
+        <p className="text-base font-bold">Something went wrong in {this.props.label}</p>
+        <p className="mt-1 text-sm text-muted">{this.state.err.message || "Unexpected error"}</p>
+        <button onClick={() => (this.props.onReset?.(), this.setState({ err: undefined }))} className="press mt-4 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper">Try Again</button>
+      </div>
+    );
+    return (
+      <div className={this.props.overlay ? "fixed inset-0 z-50 grid place-items-center bg-black/45 p-6 text-center" : "grid min-h-full place-items-center p-8 text-center"}>
+        {card}
+      </div>
+    );
+  }
+}
+
 // The welcome is for a new library: one that's already got things in it (from before it existed) skips it.
 // With accounts, the account decides once you're in (below): a new install's empty library says nothing about it.
 function firstLaunch() {
-  if (canSignIn || localStorage.onboarded || !useLibrary.persist.hasHydrated()) return false; // not read yet: can't tell
+  let seen = false;
+  try { seen = !!localStorage.onboarded; } catch {}
+  if (canSignIn || seen || !useLibrary.persist.hasHydrated()) return false; // not read yet: can't tell
   const l = useLibrary.getState();
   const fresh = !l.liked.length && !l.playlists.length && !l.saved.length && !l.followed.length && !useAccount.getState().user;
-  if (!fresh) localStorage.onboarded = 1;
+  if (!fresh) try { localStorage.onboarded = 1; } catch {}
   return fresh;
 }
 
 export default function App() {
   // Settings → About can show it again ("preview"), after a reload.
-  const [welcome, setWelcome] = useState<boolean | "preview">(() => (sessionStorage.welcome ? (delete sessionStorage.welcome, "preview") : firstLaunch()));
+  const [welcome, setWelcome] = useState<boolean | "preview">(() => {
+    try { if (sessionStorage.welcome) return delete sessionStorage.welcome, "preview"; } catch {}
+    return firstLaunch();
+  });
   // The owner only: ⌘⇧O replays the welcome from sign-in, without wiping anything.
   const owner = useOwner();
   // New-release alerts: a check soon after opening (once the library's loaded), then hourly; each waits 20 hours since the last.
@@ -57,11 +83,15 @@ export default function App() {
   // The app, signed out: sign in before anything else (and the website, signing the app in, or when you asked to
   // sign in: out). Signed in without an
   // @ yet (or still asking): pick one first, on the app and the website alike.
-  const locked = useAccount((s) => ((mustSignIn || s.out) && !s.user) || (!!s.user && ((!s.profile?.handle && !s.named) || !!s.checkup))) || !!handingOff();
+  const signedIn = useAccount((s) => !!s.user), profile = useAccount((s) => s.profile);
+  const oauthCode = !inApp && /[?&]code=/.test(location.search);
+  const locked = useAccount((s) => ((mustSignIn || s.out) && !s.user) || (!!s.user && ((!s.profile?.handle && !s.named) || s.checked === false || !!s.checkup))) || !!handingOff() || (oauthCode && !signedIn);
+  useEffect(() => {
+    if (!signedIn) setWelcome(false);
+  }, [signedIn]);
   // An account that's never had the welcome gets it, even after a reload mid sign-in. One from before the
   // welcome (it already has a library) is marked done instead. Not by this browser's onboarded flag: that
   // belongs to whoever used it before. Waits for the profile so it never syncs a blank name.
-  const signedIn = useAccount((s) => !!s.user), profile = useAccount((s) => s.profile);
   useEffect(() => {
     if (!signedIn || locked || !profile?.name || profile.welcomed) return;
     const l = useLibrary.getState();
@@ -70,26 +100,35 @@ export default function App() {
   }, [signedIn, locked, profile]);
   // Just signed in: the sign-in says hi and fades into the app, rather than vanishing the moment the account lands.
   const [leaving, setLeaving] = useState<false | "wait" | "hi" | "out">(false);
+  const [hiName, setHiName] = useState<string>();
   const wasLocked = useRef(locked);
   useEffect(() => {
     const go = wasLocked.current && !locked && !!useAccount.getState().user; // not when you skip it
     wasLocked.current = locked;
-    if (locked) setLeaving(false); // signed out again mid-hi: back to the form, not a blank screen
+    if (locked) setLeaving(false), setHiName(undefined); // signed out again mid-hi: back to the form, not a blank screen
     if (!go) return;
+    let cancelled = false, settled = false;
     setLeaving("wait"); // blank until the name comes, so it never says "You’re in." and then swaps
-    const out = () => (setLeaving("out"), (t = setTimeout(() => setLeaving(false), 450)));
-    // Says hi by name, so it waits for the profile (asked of the server directly; a new account's hasn't
-    // synced yet), then holds the hi long enough to read. An account that's never had the welcome gets it.
+    const out = () => !cancelled && (setLeaving("out"), (t = setTimeout(() => !cancelled && setLeaving(false), 450)));
+    // Says hi by name, so it waits for the profile without mutating synced profile state.
     const me = useAccount.getState().user!.id;
-    let t = setTimeout(() => (setLeaving("hi"), (t = setTimeout(out, 1600))), 2000); // the server's slow: carry on without the name
+    let t = setTimeout(() => {
+      if (cancelled) return;
+      settled = true;
+      setLeaving("hi");
+      t = setTimeout(out, 1600);
+    }, 2000);
     void publicProfile(me).then((p) => {
-      if (useAccount.getState().user?.id !== me) return;
-      const name = p?.profile?.name;
-      if (name && !useAccount.getState().profile?.name) useAccount.setState({ profile: { ...useAccount.getState().profile, ...p!.profile } });
-      if (!p?.profile?.welcomed) setWelcome(true);
+      if (cancelled || settled || useAccount.getState().user?.id !== me) return;
+      settled = true;
+      const first = p?.profile?.name?.split(" ")[0];
+      if (first) setHiName(first);
       clearTimeout(t), setLeaving("hi"), (t = setTimeout(out, 1600));
     }, () => {});
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [locked]);
   const stack = useStore((s) => s.stack), backable = useStore(canBack), forwardable = useStore(canForward);
   const tabs = useStore((s) => s.tabs);
@@ -121,6 +160,7 @@ export default function App() {
     addEventListener("pointerdown", onPointer, true);
     // A song link pasted outside a text field plays it; a playlist or album link imports it.
     const onPaste = (e: ClipboardEvent) => {
+      if (useStore.getState().dialog) return;
       const text = e.clipboardData?.getData("text") ?? "";
       if ((e.target as Element).closest?.("input, textarea, [contenteditable]")) return;
       const jam = jamFromLink(text);
@@ -130,9 +170,28 @@ export default function App() {
       void importLink(text);
     };
     addEventListener("paste", onPaste);
-    // A link dragged in from a browser does what pasting it does (and never sends the window to that page).
-    const onOver = (e: DragEvent) => void (e.dataTransfer?.types.includes("text/uri-list") && e.preventDefault());
+    // A link or file dragged in (on Web or Windows, where native Tauri file drop is disabled).
+    const isBackup = (d: unknown): d is { liked: unknown[]; playlists: unknown[] } => !!d && typeof d === "object" && !Array.isArray(d) && Array.isArray((d as any).liked) && Array.isArray((d as any).playlists);
+    const dropFiles = async (files: File[]) => {
+      for (const f of files.filter((x) => /\.(csv|tsv|xml|m3u8?|pls|xspf)$/i.test(x.name))) await importPlaylistFile(f);
+      const sp: File[] = [];
+      for (const f of files.filter((x) => /\.(json|zip)$/i.test(x.name))) {
+        if (/\.json$/i.test(f.name)) {
+          try { if (isBackup(JSON.parse(await f.text()))) { await restore(f); continue; } } catch {}
+        }
+        sp.push(f);
+      }
+      if (sp.length) await importSpotifyData(sp);
+    };
+    const onOver = (e: DragEvent) => {
+      const t = e.dataTransfer?.types;
+      if (t?.includes("text/uri-list") || (t?.includes("Files") && (!canHaveFiles || onWindows))) e.preventDefault();
+    };
     const onDrop = (e: DragEvent) => {
+      if (e.dataTransfer?.files?.length && (!canHaveFiles || onWindows)) {
+        e.preventDefault();
+        return void dropFiles([...e.dataTransfer.files]);
+      }
       if (!e.dataTransfer?.types.includes("text/uri-list")) return;
       e.preventDefault();
       const text = e.dataTransfer.getData("text/uri-list").split(/\r?\n/).find((l) => !l.startsWith("#")) ?? "";
@@ -142,29 +201,40 @@ export default function App() {
     return () => (removeEventListener("keydown", onKey), removeEventListener("pointerdown", onPointer, true), removeEventListener("paste", onPaste), removeEventListener("dragover", onOver), removeEventListener("drop", onDrop));
   }, []);
 
-  // Files dropped on the window: a playlist (.csv) imports, songs play from Local Files.
+  // Files dropped on the window: a playlist (.csv/.xml) imports, songs play from Local Files.
   // While they're held over it, a sheet says what dropping them will do.
   const [dragging, setDragging] = useState<string>();
   useEffect(() => {
     if (!canHaveFiles) return;
+    const isBackup = (d: unknown): d is { liked: unknown[]; playlists: unknown[] } => !!d && typeof d === "object" && !Array.isArray(d) && Array.isArray((d as any).liked) && Array.isArray((d as any).playlists);
     const sort = (paths: string[]) => ({
-      csv: paths.filter((p) => /\.(csv|xml)$/i.test(p)), // a playlist, or Apple Music's exported library
-      data: paths.filter((p) => /\.json$/i.test(p)), // Spotify's data download
-      // Folders (no extension; "Vol. 2" isn't one) are added whole, like Settings → Add Folder.
-      songs: paths.filter((p) => /\.(mp3|m4a|aac|flac|wav|aiff?|ogg|oga|opus)$/i.test(p) || !/\.[a-z0-9]{1,5}$/i.test(p)),
+      csv: paths.filter((p) => /\.(csv|tsv|xml|m3u8?|pls|xspf)$/i.test(p)), // a playlist, or Apple Music's exported library
+      data: paths.filter((p) => /\.(json|zip)$/i.test(p)), // Spotify's data download (.zip or .json) or Mixtape export
+      // Folders (no extension; "Vol. 2" or "Audio.2024" aren't file extensions) are added whole, like Settings → Add Folder.
+      songs: paths.filter((p) => { const b = p.split(/[\\/]/).pop() ?? ""; return /\.(mp3|m4a|aac|flac|wav|aiff?|ogg|oga|opus)$/i.test(b) || !/\.[a-z][a-z0-9]{0,5}$/i.test(b); }),
     });
     const off = getCurrentWebview().onDragDropEvent(async ({ payload: e }) => {
       if (e.type === "over") return;
       if (e.type === "enter") {
         if (!e.paths.length) return; // a drag from inside the app (moving songs in a list), not files
         const { csv, data, songs } = sort(e.paths);
-        return setDragging(data.length ? "Import Spotify Data" : csv.length ? (csv.length > 1 ? `Import ${csv.length} Playlists` : "Import Playlist") : songs.length ? "Add to Local Files" : "Can’t Open These");
+        return setDragging(data.length ? (data.some((p) => /mixtape/i.test(p) && /\.json$/i.test(p)) ? "Restore Library Backup" : "Import Spotify Data") : csv.length ? (csv.length > 1 ? `Import ${csv.length} Playlists` : "Import Playlist") : songs.length ? "Add to Local Files" : "Can’t Open These");
       }
       setDragging(undefined);
       if (e.type !== "drop") return;
       const { csv, data, songs } = sort(e.paths);
       if (songs.length) void addFiles(songs);
-      if (data.length) void importSpotifyData(data);
+      if (data.length) {
+        const sp: string[] = [];
+        for (const p of data) {
+          if (/\.json$/i.test(p)) {
+            const text = await invoke<string>("read_text", { path: p }).catch(() => "");
+            try { if (text && isBackup(JSON.parse(text))) { await restore(new File([text], p.split(/[\\/]/).pop()!)); continue; } } catch {}
+          }
+          sp.push(p);
+        }
+        if (sp.length) void importSpotifyData(sp);
+      }
       void importCsvPaths(csv);
     });
     return () => void off.then((f) => f());
@@ -180,28 +250,30 @@ export default function App() {
     // The toast sits at the bottom of the page card. The welcome goes over all of it.
     <>
     <div id="gaps" />
-    <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] ${onWindows ? "pt-8" : ""}`}>
-      <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))]">
+    <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] max-md:gap-0 max-md:p-0 ${onWindows ? "pt-8" : ""}`}>
+      <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))] max-md:gap-0">
         {look === "nonchalant" ? <NSidebar root={root} /> : <Sidebar root={root} />}
         {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
-        <Main data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue || friends ? "" : "-mr-[calc(8px/var(--z))]"} -mt-[calc(8px/var(--z))]`}`}>
+        <Main data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper max-md:m-0 max-md:rounded-none ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue || friends ? "" : "-mr-[calc(8px/var(--z))]"} -mt-[calc(8px/var(--z))]`}`}>
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
           {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position.
               They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
           <div data-pages className="absolute inset-0 [container-type:size]">
           {ROOTS.flatMap((tab) => (tab === root ? stack : (tabs[tab]?.stack ?? [])).map((view, i, list) => (
             <div key={tab + i + view.name + ("id" in view ? view.id : "")} hidden={tab !== root || i !== list.length - 1} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
-              {look === "nonchalant" && tab === root && i === list.length - 1 && <Room page={view} />}
-              {"id" in view ? (
-                view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "station" ? <StationPage id={view.id} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
-              ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "nonstop" ? <NonstopPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
+              <ViewGuard label={view.name}>
+                {look === "nonchalant" && tab === root && i === list.length - 1 && <Room page={view} />}
+                {"id" in view ? (
+                  view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "station" ? <StationPage id={view.id} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
+                ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "nonstop" ? <NonstopPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
+              </ViewGuard>
             </div>
           )))}
           </div>
           {/* Back and Forward at the top left and your picture at the top right, as Spotify's: always there, over every page. */}
-          <div data-nav className="pointer-events-none absolute inset-x-4 top-4 z-30 flex items-center gap-2 [&>*]:pointer-events-auto">
+          <div data-nav className="pointer-events-none absolute inset-x-4 top-4 z-30 flex items-center gap-2 max-md:inset-x-3 max-md:top-[max(0.75rem,env(safe-area-inset-top))] [&>*]:pointer-events-auto">
             {([[back, backable, ChevronLeft, "Back"], [forward, forwardable, ChevronRight, "Forward"]] as const).map(([go, can, Icon, label]) => (
-              <button key={label} onClick={go} disabled={!can} aria-label={label} title={label} className="press grid size-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition-[background-color,opacity] hover:bg-black/75 disabled:opacity-40 disabled:hover:bg-black/60">
+              <button key={label} onClick={go} disabled={!can} aria-label={label} title={label} className={`press grid size-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition-[background-color,opacity] hover:bg-black/75 disabled:opacity-40 disabled:hover:bg-black/60 ${label === "Forward" ? "max-md:hidden" : ""}`}>
                 <Icon size={20} strokeWidth={2.4} className={label === "Back" ? "-ml-0.5" : "ml-0.5"} />
               </button>
             ))}
@@ -239,23 +311,24 @@ export default function App() {
             </div>
           )}
         </Main>
-        {queue ? <QueuePanel /> : friends && <FriendsPanel />}
+        {queue ? <ViewGuard label="Up Next"><QueuePanel /></ViewGuard> : friends && <ViewGuard label="Friend Activity"><FriendsPanel /></ViewGuard>}
       </div>
       <PlayerBar />
+      <MobileNav root={root} />
 
-      <NowPlaying controls={<SheetControls />} />
-      <Dialogs />
+      <ViewGuard label="Now Playing" overlay onReset={() => useStore.setState({ sheet: undefined })}><NowPlaying controls={<SheetControls />} /></ViewGuard>
       <Notices />
     </div>
     {/* The welcome sits under the hi as it fades, so the app never shows in between. */}
     {!locked && welcome && <Welcome preview={welcome === "preview"} onDone={() => setWelcome(false)} />}
+    <ViewGuard label="Dialog" overlay onReset={() => useStore.setState({ dialog: undefined })}><Dialogs /></ViewGuard>
     {/* Outside the frame, which goes inert under the welcome, so its buttons still answer there. */}
     <Toast />
     <FollowCard />
     <Tip />
     <ZoomLevel />
     <WebMenu />
-    {(locked || leaving) && <Hello leaving={leaving} onSkip={mustSignIn || handingOff() ? undefined : () => useAccount.setState({ out: false })} />}
+    {(locked || leaving) && <Hello leaving={leaving} greetingName={hiName} onSkip={mustSignIn || handingOff() || signedIn ? undefined : () => useAccount.setState({ out: false })} />}
     {/* Windows' own buttons in every look; Linux keeps its window manager's title bar. A custom set comes later. */}
     {onWindows && <WindowButtons />}
     </>
@@ -393,12 +466,13 @@ function WindowButtons() {
   const [win] = useState(getCurrentWindow);
   const [max, setMax] = useState(false);
   useEffect(() => {
+    void win.isMaximized().then(setMax);
     const off = win.onResized(() => void win.isMaximized().then(setMax));
     return () => void off.then((f) => f());
   }, [win]);
   const button = "grid h-8 w-[46px] place-items-center font-['Segoe_Fluent_Icons','Segoe_MDL2_Assets'] text-[10px] text-ink/80 transition-colors";
   return (
-    <div className="fixed top-0 right-0 z-[60] flex">
+    <div className="fixed top-0 right-0 z-[110] flex">
       <button aria-label="Minimise" onClick={() => win.minimize()} className={`${button} hover:bg-ink/10`}>{"\uE921"}</button>
       <button aria-label={max ? "Restore" : "Maximise"} onClick={() => win.toggleMaximize()} className={`${button} hover:bg-ink/10`}>{max ? "\uE923" : "\uE922"}</button>
       <button aria-label="Close" onClick={() => win.close()} className={`${button} hover:bg-[#c42b1c] hover:text-white`}>{"\uE8BB"}</button>
@@ -477,7 +551,7 @@ const plays: Record<string, () => Track[]> = { liked: () => useLibrary.getState(
 function Sidebar({ root }: { root: string }) {
   const inert = useStore(covered);
   const { open, width } = useSidebar();
-  const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = useAudio().paused;
+  const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = usePaused();
   const { libraryFilter, librarySort, folded = [], openFolders = [] } = useSettings();
   const l = useLibrary(), local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const onLibrary = root === "library" && !top;
@@ -590,7 +664,7 @@ function Sidebar({ root }: { root: string }) {
     </button>
   );
   return (
-    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : `max(${RAIL}px, ${RAIL}px / var(--z))` }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-[calc(12px/var(--z))] pb-2.5 ${open ? "px-2.5" : "px-[calc((max(82px,82px/var(--z))-62px)/2)]"} transition-[width,padding] duration-300 ease-drawer in-[.zooming]:transition-none in-[.resizing]:transition-none`}>
+    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : `max(${RAIL}px, ${RAIL}px / var(--z))` }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-[calc(12px/var(--z))] pb-2.5 max-md:hidden ${open ? "px-2.5" : "px-[calc((max(82px,82px/var(--z))-62px)/2)]"} transition-[width,padding] duration-300 ease-drawer in-[.zooming]:transition-none in-[.resizing]:transition-none`}>
       {/* The traffic lights' row (lib.rs puts them here); the wordmark sits at its end while the sidebar's open.
           Every row keeps the closed rail's place when it opens, and only gains its name. */}
       <div data-tauri-drag-region className={`flex h-[calc(28px/var(--z))] shrink-0 items-center px-1 ${onWindows ? "" : "justify-end"}`}>
@@ -713,7 +787,7 @@ function NSidebar({ root }: { root: string }) {
   const inert = useStore(covered);
   const { open, width } = useSidebar(), ref = useRef<HTMLElement>(null);
   useFold(ref, open, open ? width : 76);
-  const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = useAudio().paused;
+  const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = usePaused();
   const { librarySort } = useSettings(), l = useLibrary(), recents = useRecents(), local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const [chip, setChip] = useState<(typeof CHIPS)[number][0]>();
   const list = libraryItems(l, recents, librarySort, chip, "", local);
@@ -721,7 +795,7 @@ function NSidebar({ root }: { root: string }) {
   const nav = (Icon: LucideIcon | ReturnType<typeof ni>, label: string, on: boolean, click: () => void) => <button onClick={click} aria-label={label} title={open ? undefined : label} aria-current={on ? "page" : undefined} className={`side ${on ? "on" : ""}`}><Icon size={24} /><span>{label}</span></button>;
   const combo = comboOf("search");
   return (
-    <nav ref={ref} inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : 76 }} className={`ns-side ${open ? "" : "slim"}`}>
+    <nav ref={ref} inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : 76 }} className={`ns-side max-md:hidden ${open ? "" : "slim"}`}>
       {"__TAURI_INTERNALS__" in window && <div data-tauri-drag-region className="h-[calc(28px/var(--z))] shrink-0" />}{/* the window's buttons (Lights); the website has none, so the sidebar starts higher */}
       <div data-tauri-drag-region className="ns-logo">{/* the mark is the fold button: hovered, it blurs into the panel icon */}
         <button onClick={() => toggleSidebar()} aria-label={open ? "Hide Sidebar" : "Show Sidebar"} title={open ? "Hide Sidebar" : "Show Sidebar"} className="ns-swap"><Mark size={22} />{open ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}</button>
@@ -806,22 +880,70 @@ function Main(props: ComponentProps<"main">) {
   return <main inert={dialog || (sheet && late)} {...props} />;
 }
 
+function useJamRoom() {
+  const room = useJam((s) => (s.role === "guest" ? s.state : undefined));
+  const here = useJam((s) => (s.role === "guest" ? s.here : undefined));
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!room?.playing) return;
+    const timer = window.setInterval(() => setTick((t) => (t + 1) & 1023), 500);
+    return () => clearInterval(timer);
+  }, [room?.playing, room?.updatedAt, room?.position]);
+  const duration = room ? room.duration : 0;
+  const time = room ? Math.min(duration || Infinity, hostAt(room)) : 0;
+  return { room, here, time, duration };
+}
+
+function BarFill({ open, ns, room, roomTime, roomDuration }: { open: boolean; ns: boolean; room?: JamState; roomTime: number; roomDuration: number }) {
+  const local = useAudio();
+  const duration = room ? roomDuration : local.duration;
+  const time = room ? roomTime : local.time;
+  const p = duration ? (time / duration) * 100 : 0;
+  return (
+    <div
+      className="absolute inset-0 -z-10 rounded-(--frame) transition-opacity duration-500"
+      style={{
+        opacity: !open || ns ? 1 : 0,
+        background: `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`,
+      }}
+    />
+  );
+}
+
+function MobileNav({ root }: { root: string }) {
+  const items = [
+    { id: "home", label: "Home", icon: House },
+    { id: "browse", label: "Browse", icon: Compass },
+    { id: "search", label: "Search", icon: SearchIcon },
+    { id: "library", label: "Library", icon: LibraryIcon },
+    { id: "settings", label: "Settings", icon: SettingsIcon },
+  ] as const;
+  return (
+    <nav aria-label="Primary" className="grid shrink-0 grid-cols-5 border-t border-ink/[0.08] bg-(--chrome) pb-[env(safe-area-inset-bottom)] md:hidden">
+      {items.map(({ id, label, icon: Icon }) => {
+        const on = root === id;
+        return (
+          <button
+            key={id}
+            onClick={() => go(id, true)}
+            aria-current={on ? "page" : undefined}
+            className={`press flex min-h-12 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors ${on ? "text-accent" : "text-muted hover:text-ink"}`}
+          >
+            <Icon size={20} strokeWidth={on ? 2.25 : 1.9} />
+            <span>{label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
 function PlayerBar() {
-  const room = useJam(s => s.role === "guest" ? s.state : undefined);
+  const { room, here, time: roomTime, duration: roomDuration } = useJamRoom();
   const localTrack = useStore(s => s.held ?? s.queue[s.index]);
   const track = room ? jamCurrent(room) : localTrack;
   const localError = useStore(s => s.error);
-  const error = room ? undefined : localError;
-  const audioState = useAudio();
-  const [clock, setClock] = useState(Date.now);
-  useEffect(() => {
-    if (!room?.playing) return;
-    setClock(Date.now());
-    const timer = window.setInterval(() => setClock(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, [room?.playing]);
-  const duration = room ? room.duration : audioState.duration;
-  const time = room ? Math.min(duration || Infinity, room.position + (room.playing ? Math.max(0, clock - room.updatedAt) / 1000 * (room.speed ?? 1) : 0)) : audioState.time;
+  const error = !room || here === true ? localError : undefined;
   const [show, panel] = usePanel();
   const open = useStore((s) => !!s.sheet); // over the lyrics: the same bar, white in a faint glass box (in Nonchalant, bare on the room in its dark colours)
   const away = useStore((s) => s.sheet === "playing"); // Now Playing has its own controls, so the bar steps aside
@@ -832,34 +954,34 @@ function PlayerBar() {
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
   // tightens up and lets go of the volume slider (mute and ⌘↑/↓ stay).
   return (
-    <div data-player data-liquid="2" inert={away} className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-(--frame) transition-opacity duration-300 ${ns ? "ns-bar" : ""} ${away ? "opacity-0" : ""} ${open ? (ns ? "[color-scheme:dark]" : "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]") : ""}`}>
+    <div data-player data-liquid="2" inert={away} className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-(--frame) max-md:rounded-none max-md:border-t max-md:border-ink/[0.08] transition-opacity duration-300 ${ns ? "ns-bar" : ""} ${away ? "opacity-0" : ""} ${open ? (ns ? "[color-scheme:dark]" : "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]") : ""}`}>
       {/* Over the sheet the card turns to a faint glass box, so it never vanishes or leaves a cream rim. */}
-      <div className={`absolute inset-0 -z-20 rounded-(--frame) transition-[background-color,box-shadow] duration-300 ease-out ${open ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-(--chrome)"}`} />
+      <div className={`absolute inset-0 -z-20 rounded-(--frame) max-md:rounded-none transition-[background-color,box-shadow] duration-300 ease-out ${open ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-(--chrome)"}`} />
       {/* The artwork's colour washes the bar, strongest behind the artwork. */}
       <div className="absolute inset-0 -z-10 bg-linear-to-r from-accent/30 via-accent/12 to-accent/5 transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0 }} />
       {/* And fills it as the song plays: the artwork's colour follows the song, under a lighter trail running ahead at twice the speed. */}
-      <div className="absolute inset-0 -z-10 rounded-(--frame) transition-opacity duration-500" style={{ opacity: track && (!open || ns) ? 1 : 0, background: ((p) => `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`)(duration ? (time / duration) * 100 : 0) }} />
+      {!away && track && <BarFill open={open} ns={ns} room={room} roomTime={roomTime} roomDuration={roomDuration} />}
       {/* Both sides grow as far as the title needs, up to 16rem before it wraps to two lines (the tools side through an unseen copy of it), so the seek bar shrinks evenly and stays centred under Play, never below 22rem
           and never past 44rem, so its 72 bars don't spread thin on a wide screen (the sides take the rest). */}
-      <div className="grid grid-cols-[minmax(max(14rem,29%),max-content)_minmax(min(22rem,34%),44rem)_minmax(max(14rem,29%),max-content)] justify-between items-center gap-4 py-2.5 pr-3 pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 px-2.5 py-2 max-md:py-1.5 @[48rem]:grid-cols-[minmax(max(14rem,29%),max-content)_minmax(min(22rem,34%),44rem)_minmax(max(14rem,29%),max-content)] @[48rem]:justify-between @[48rem]:gap-4 @[48rem]:py-2.5 @[48rem]:pr-3 @[48rem]:pl-2.5 @[70rem]:gap-6 @[70rem]:pr-4">
         <div onContextMenu={(e) => !room && track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
-          <button onClick={() => toggleSheet("playing")} aria-label="Now Playing" className={`press size-12 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
+          <button onClick={() => toggleSheet("playing")} aria-label="Now Playing" className={`press size-12 max-md:size-11 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
             {track && <img src={art(track.thumb, 120)} alt="" className="size-full object-cover" />}
           </button>
           <div className="min-w-0 flex-1">
             {/* The plus follows the title and artist, centred on them; the lyrics run underneath both. */}
-            <div className="flex min-w-0 items-center gap-4">
-              <div className="min-w-0">
-                <div title={track?.title} className="line-clamp-2 max-w-64 leading-tight font-semibold *:line-clamp-2 *:whitespace-normal">{track ? <SongName t={track} /> : "Nothing playing"}</div>
-                <div aria-live="polite" className="truncate text-sm text-muted">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{!room && NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">Nonstop · {station.name}</button></>}</>}</div>
+            <div className="flex min-w-0 items-center gap-4 max-md:gap-2">
+              <div onClick={() => matchMedia("(max-width: 767px)").matches && toggleSheet("playing")} className="min-w-0 max-md:flex-1 max-md:cursor-pointer">
+                <div title={track?.title} className="line-clamp-2 max-w-64 leading-tight font-semibold *:line-clamp-2 *:whitespace-normal max-md:line-clamp-1 max-md:*:line-clamp-1">{track ? <SongName t={track} /> : "Nothing playing"}</div>
+                <div aria-live="polite" className="truncate text-sm text-muted max-md:text-xs">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{!room && NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">Nonstop · {station.name}</button></>}</>}</div>
               </div>
               {track && <span className="shrink-0"><LikeButton track={track} /></span>}
             </div>
-            {track && !error && !open && <div className="contain-inline-size"><Peek track={track} /></div>}
+            {track && !error && !open && <div className="contain-inline-size max-md:hidden"><Peek track={track} /></div>}
           </div>
         </div>
-        <Transport show={show} room={room} roomTime={time} />
-        <div className="min-w-0">
+        <Transport show={show} room={room} roomTime={roomTime} hidden={away} />
+        <div className="hidden min-w-0 @[48rem]:block">
           <Tools show={show} />
           <div aria-hidden className="invisible h-0 max-w-[22.75rem] overflow-hidden pr-12 pl-15 font-semibold whitespace-nowrap">{track?.title}</div>
         </div>
@@ -872,60 +994,70 @@ function PlayerBar() {
 // Now Playing's own controls, once the bar steps aside: the seek line on top, the buttons spread under it, and the rest under those.
 export function SheetControls() {
   const [show, panel] = usePanel();
+  const { room, time } = useJamRoom();
   return (
     <div className="flex flex-col gap-3">
-      <Transport show={show} big />
+      <Transport show={show} big room={room} roomTime={time} />
       <Tools show={show} sheet />
       {panel}
     </div>
   );
 }
 
+function TransportSeek({ show, big, room, roomTime = 0, speed }: { show: Show; big?: boolean; room?: JamState; roomTime?: number; speed: number }) {
+  const local = useAudio();
+  const time = room ? roomTime : local.time, duration = room ? room.duration : local.duration;
+  return (
+    <div className={`w-full items-center gap-3 font-medium text-muted tabular-nums ${big ? "flex text-xs" : "hidden @[48rem]:flex text-[11px]"}`}>
+      <span className="w-9 text-right">{fmt(time)}</span>
+      <Wave time={time} duration={duration} room={room} />
+      <span className="w-9">{fmt(duration)}</span>
+      {speed !== 1 && <button onClick={show("speed")} aria-label="Playback Speed" title="Playback Speed" className="press -ml-1 rounded-full bg-ink/[0.07] px-1.5 py-px font-semibold text-ink hover:bg-ink/[0.12]">{speed}×</button>}
+    </div>
+  );
+}
+
 // The play buttons and the seek line: the bar's middle, and bigger on Now Playing, where the seek line goes on top.
-function Transport({ show, big, room, roomTime = 0 }: { show: Show; big?: boolean; room?: JamState; roomTime?: number }) {
+function Transport({ show, big, room, roomTime = 0, hidden = false }: { show: Show; big?: boolean; room?: JamState; roomTime?: number; hidden?: boolean }) {
+  const here = useJam((s) => (s.role === "guest" ? s.here : undefined));
   const localTrack = useStore((s) => s.held ?? s.queue[s.index]);
   const track = room ? jamCurrent(room) : localTrack;
   const localLoading = useStore((s) => s.loading);
-  const local = useAudio();
-  const paused = room ? !room.playing : local.paused, loading = !room && localLoading;
-  const time = room ? roomTime : local.time, duration = room ? room.duration : local.duration;
+  const localPaused = usePaused();
+  const paused = room ? !room.playing : localPaused, loading = (!room || here === true) && localLoading;
   const shuffle = useStore((s) => s.shuffle);
   const repeat = useStore((s) => s.repeat), station = usePlaying();
-  const speed = useSettings((s) => s.speed);
+  const localSpeed = useSettings((s) => s.speed);
+  const speed = room ? (room.speed ?? 1) : localSpeed;
   const skip = `press grid disabled:opacity-35 place-items-center rounded-full ${big ? "size-12" : "size-10"}`;
   return (
     <div className={`flex items-center ${big ? "flex-col-reverse gap-3" : "flex-col gap-0.5"}`}>
-      <div className={`flex items-center ${big ? "w-full justify-between" : "gap-2"}`}>
-        <button onClick={toggleShuffle} aria-label={shuffle === "smart" ? "Smart Shuffle" : "Shuffle"} aria-pressed={!!shuffle} title={shuffle === "smart" ? "Smart Shuffle: mixing in recommendations" : shuffle ? "Shuffle (again for Smart Shuffle)" : "Shuffle"} className={mode(!!shuffle)}>
+      <div className={`flex items-center ${big ? "w-full justify-between" : "gap-1 @[48rem]:gap-2"}`}>
+        <button onClick={toggleShuffle} disabled={!!room} aria-label={shuffle === "smart" ? "Smart Shuffle" : "Shuffle"} aria-pressed={!!shuffle} title={shuffle === "smart" ? "Smart Shuffle: mixing in recommendations" : shuffle ? "Shuffle (again for Smart Shuffle)" : "Shuffle"} className={`${mode(!!shuffle)} ${big ? "" : "hidden @[48rem]:grid"} disabled:opacity-35`}>
           <Shuffle size={big ? 19 : 17} />
           {shuffle === "smart" && <Sparkle size={9} className="absolute top-0.5 right-0.5 fill-current" />}
         </button>
-        <button onClick={room ? () => jamSkip("prev") : prev} aria-label="Previous" disabled={!track} className={skip}><SkipBack size={big ? 26 : 20} className="fill-current" /></button>
+        <button onClick={room ? () => jamSkip("prev") : prev} aria-label="Previous" disabled={!track} className={`${skip} ${big ? "" : "hidden @[48rem]:grid"}`}><SkipBack size={big ? 26 : 20} className="fill-current" /></button>
         <button onClick={room ? jamToggle : toggle} aria-label={paused ? "Play" : "Pause"} aria-busy={loading} disabled={!track} className={`${skip} ${big ? "!size-16" : ""} bg-accent text-paper`}>
           {loading ? <Dots /> : paused ? <Play size={big ? 26 : 18} className="ml-0.5 fill-current" /> : <Pause size={big ? 26 : 18} className="fill-current" />}
         </button>
         <button onClick={room ? () => jamSkip("next") : next} aria-label="Next" disabled={!track} className={skip}><SkipForward size={big ? 26 : 20} className="fill-current" /></button>
         {station ? ( // a station never ends, so Repeat is its ∞: it opens the station
-          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={`Nonstop: ${station.name}`} title={`Nonstop · ${station.name}`} className={`${mode(true)} text-(--ns-a,var(--color-lilac-ink))!`}><InfinityIcon size={big ? 21 : 19} /></button>
+          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={`Nonstop: ${station.name}`} title={`Nonstop · ${station.name}`} className={`${mode(true)} ${big ? "" : "hidden @[48rem]:grid"} text-(--ns-a,var(--color-lilac-ink))!`}><InfinityIcon size={big ? 21 : 19} /></button>
         ) : (
-          <button onClick={cycleRepeat} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={mode(repeat !== "off")}>
+          <button onClick={cycleRepeat} disabled={!!room} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={`${mode(repeat !== "off")} ${big ? "" : "hidden @[48rem]:grid"} disabled:opacity-35`}>
           {repeat === "one" ? <Repeat1 size={big ? 19 : 17} /> : <Repeat size={big ? 19 : 17} />}
         </button>
         )}
       </div>
-      <div className={`flex w-full items-center gap-3 font-medium text-muted tabular-nums ${big ? "text-xs" : "text-[11px]"}`}>
-        <span className="w-9 text-right">{fmt(time)}</span>
-        <Wave time={time} duration={duration} room={room} />
-        <span className="w-9">{fmt(duration)}</span>
-        {speed !== 1 && <button onClick={show("speed")} aria-label="Playback Speed" title="Playback Speed" className="press -ml-1 rounded-full bg-ink/[0.07] px-1.5 py-px font-semibold text-ink hover:bg-ink/[0.12]">{speed}×</button>}
-      </div>
+      {!hidden && <TransportSeek show={show} big={big} room={room} roomTime={roomTime} speed={speed} />}
     </div>
   );
 }
 
 // Sound, Speed, Sleep, the lyrics and queue, and volume. On Now Playing, the lyrics and queue buttons open them beside the song instead.
 function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
-  const { volume, muted } = useAudio();
+  const volume = useVolume(), muted = useMuted();
   const sleep = useStore((s) => s.sleep), speed = useSettings((s) => s.speed), eqOn = useSettings((s) => s.eqOn);
   const lyrics = useStore((s) => s.sheet === "lyrics");
   const open = useStore((s) => !!s.sheet);
@@ -993,18 +1125,25 @@ function Wave({ time, duration, room }: { time: number; duration: number; room?:
   const id = room ? jamCurrent(room)?.id : localId;
   const b = beats.get(audio), heard = (!room || id === localId) && b?.src === audio.src ? b : undefined; // a guest playing along hears it here too
   const sent = room?.wave; // the host's, on the host's device
-  const bars = useMemo(() => {
-    if (!heard) return (id && shapes[id]) || (Array.isArray(sent) && sent.length === 72 ? sent.map((p) => Math.min(1, Math.max(0, +p || 0))) : Array<number>(72).fill(0));
-    const [w, x, y, z] = heard.bands, from = Math.floor(heard.from * 30), step = (Math.min(w.length, Math.ceil(heard.to * 30)) - from) / 72;
+  const [bars, computed] = useMemo(() => {
+    const fallback = (id && shapes[id]) || (Array.isArray(sent) && sent.length === 72 ? sent.map((p) => Math.min(1, Math.max(0, +p || 0))) : Array<number>(72).fill(0));
+    if (!heard) return [fallback, false] as const;
+    const [w, x, y, z] = heard.bands, from = Math.max(0, Math.floor(heard.from * 30)), to = Math.min(w.length, Math.ceil(heard.to * 30)), step = (to - from) / 72;
+    if (!(step > 0) || !w.length) return [fallback, false] as const;
     const v = Array.from({ length: 72 }, (_, i) => {
       let s = 0, n = 0;
-      for (let f = Math.floor(from + i * step); f < from + (i + 1) * step; f++, n++) s += w[f] + x[f] + y[f] + z[f];
+      const start = Math.max(0, Math.floor(from + i * step)), end = Math.min(w.length, from + (i + 1) * step);
+      for (let f = start; f < end; f++, n++) s += (w[f] ?? 0) + (x[f] ?? 0) + (y[f] ?? 0) + (z[f] ?? 0);
       return n ? s / n : 0;
     });
-    const top = Math.max(...v) || 1, out = v.map((p) => Math.round((p / top) * 100) / 100);
-    if (id) delete shapes[id], (shapes[id] = out), (localStorage.waves = JSON.stringify(Object.fromEntries(Object.entries(shapes).slice(-200)))); // ponytail: newest 200 songs, ~80 KB
-    return out;
+    const top = Math.max(...v) || 1;
+    return [v.map((p) => Math.round((p / top) * 100) / 100), true] as const;
   }, [heard, id, sent]);
+  useEffect(() => {
+    if (!computed || !id) return;
+    delete shapes[id], (shapes[id] = bars);
+    try { localStorage.waves = JSON.stringify(Object.fromEntries(Object.entries(shapes).slice(-200))); } catch {} // ponytail: newest 200 songs, ~80 KB
+  }, [computed, id, bars]);
   const at = duration ? (time / duration) * 72 : 0;
   // Hovering shades the bars between the playhead and the pointer: darker grey ahead, faded colour behind.
   const [hover, setHover] = useState<number>();
@@ -1020,6 +1159,7 @@ function Wave({ time, duration, room }: { time: number; duration: number; room?:
 // The line being sung, under the artist, for songs with synced lyrics; it opens the lyrics. Its height
 // is the artwork's and the controls', so it never makes the bar taller. It runs on under the heart, and a
 // line longer than that shows a piece at a time, each when it's sung.
+let peekCtx: CanvasRenderingContext2D | null | undefined;
 function Peek({ track }: { track: Track }) {
   const on = useSettings((s) => s.lyricsPeek);
   const { value } = useLyrics(track);
@@ -1032,13 +1172,22 @@ function Peek({ track }: { track: Track }) {
   useLayoutEffect(() => {
     const el = box.current, shown = el?.firstElementChild;
     if (!el || !shown || !line) return setPart(undefined);
-    // Measured in a copy of the line as shown, to the fraction of a pixel (whole pixels let a hair too much
-    // through, and the "…" then takes a letter or two), with a little to spare.
-    const pen = el.appendChild(shown.cloneNode() as HTMLElement), room = shown.getBoundingClientRect().width - 3;
-    pen.style.cssText = "position:absolute;visibility:hidden;width:max-content";
-    const fits = (t: string) => ((pen.textContent = t), pen.getBoundingClientRect().width <= room);
+    const room = shown.getBoundingClientRect().width - 3;
+    if (peekCtx === undefined) peekCtx = document.createElement("canvas").getContext("2d");
+    let pen: HTMLElement | undefined;
+    const fits = peekCtx
+      ? (() => {
+          const cs = getComputedStyle(shown);
+          peekCtx!.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+          return (t: string) => peekCtx!.measureText(t).width <= room;
+        })()
+      : (() => {
+          pen = el.appendChild(shown.cloneNode() as HTMLElement);
+          pen.style.cssText = "position:absolute;visibility:hidden;width:max-content";
+          return (t: string) => ((pen!.textContent = t), pen!.getBoundingClientRect().width <= room);
+        })();
     const list = words.split(" ").reduce<string[]>((out, w) => (out.length && fits(`${out.at(-1)} ${w}`) ? (out[out.length - 1] += ` ${w}`) : out.push(w), out), []);
-    pen.remove();
+    pen?.remove();
     if (list.length < 2) return setPart(undefined);
     // ponytail: takes the singing as even through the line; its word timings would place each switch exactly.
     const end = line.end ?? lyrics!.lines[at + 1]?.time ?? line.time + 5;

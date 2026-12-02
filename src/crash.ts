@@ -13,18 +13,30 @@ const names = () => {
   const { liked, playlists } = useLibrary.getState(), tracks = [...liked, ...playlists.flatMap((p) => p.tracks), ...useStore.getState().queue];
   return [...new Set([...tracks.flatMap((t) => [t.title, ...t.artists.map((a) => a.name)]), ...playlists.map((p) => p.name)])].filter((n) => n?.length > 3 && !KEEP.test(n)).sort((a, b) => b.length - a.length);
 };
-export const scrub = (text: string, list = names()) => list.reduce((s, n) => s.replace(new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu"), "[song]"),
-  text.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]")
+const CHUNK = 400;
+const compileNames = (list: string[]): RegExp[] => {
+  const out: RegExp[] = [];
+  for (let i = 0; i < list.length; i += CHUNK) {
+    const part = list.slice(i, i + CHUNK).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    if (part) out.push(new RegExp(`(?<![\\p{L}\\p{N}])(?:${part})(?![\\p{L}\\p{N}])`, "gu"));
+  }
+  return out;
+};
+export const scrub = (text: string, list: string[] | RegExp[] = names()) => {
+  const res = typeof list[0] === "string" ? compileNames(list as string[]) : (list as RegExp[]);
+  const base = text.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]")
     .replace(/Bearer\s+[\w.~+/=-]+/gi, "Bearer [token]").replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, "[token]")
     .replace(/((?:access_|refresh_|id_)?token|code|key|secret|session|sk|api_?key)=[^&\s"\\]+/gi, "$1=[token]").replace(/\b[\w-]{40,}\b/g, "[token]")
-    .replace(/(?:file|asset):\/\/[^\s"']+|https?:\/\/asset\.localhost[^\s"']*|\/(?:Users|home|Volumes)\/[^\s"':]+|[A-Za-z]:\\\\[^\s"':]+/g, "[path]"));
+    .replace(/(?:file|asset):\/\/[^\s"']+|https?:\/\/asset\.localhost[^\s"']*|\/(?:Users|home|Volumes)\/[^\s"':]+|[A-Za-z]:\\[^\s"':]+/g, "[path]");
+  return res.reduce((s, r) => s.replace(r, "[song]"), base);
+};
 
 let sentry: Promise<typeof import("@sentry/react")> | undefined;
 export const start = () => (sentry ??= import("@sentry/react").then((S) => (S.init({
   dsn, release: version, environment: platform,
   beforeSend: (e) => {
     if (!on()) return null;
-    const list = names();
+    const list = compileNames(names());
     return JSON.parse(JSON.stringify(e, (_, v) => (typeof v === "string" ? scrub(v, list) : v)));
   },
   beforeBreadcrumb: (b) => (on() ? b : null),
@@ -38,7 +50,11 @@ export const spike = (bad: number, of: number) => on() && void start().then((S) 
 export const turnOn = (e?: unknown) => (useSettings.setState({ crashReports: true }), e === undefined ? void start() : send(e));
 
 // After a crash with reports off: true once, the first time, so Mixtape asks then and never again.
-export const firstCrash = () => !on() && !localStorage.crashAsked && !!(localStorage.crashAsked = 1);
+export const firstCrash = () => {
+  if (on()) return false;
+  try { if (localStorage.crashAsked) return false; localStorage.crashAsked = 1; } catch {}
+  return true;
+};
 export const crashed = (e: unknown) => (on() ? send(e) : firstCrash() && notify({ warn: true, text: "Mixtape ran into a problem", detail: "Send crash reports to help fix it?", ms: 10000, action: { label: "Turn On", run: () => (turnOn(e), useStore.setState({ toast: undefined })) } }));
 
 // Send Feedback (Settings → About): Sentry's form with reports on, your mail app otherwise.

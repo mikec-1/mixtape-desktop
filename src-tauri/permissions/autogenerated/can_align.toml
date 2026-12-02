@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-can-align"
+description = "Enables the can_align command without any pre-configured scope."
+commands.allow = ["can_align"]
+
+[[permission]]
+identifier = "deny-can-align"
+description = "Denies the can_align command without any pre-configured scope."
+commands.deny = ["can_align"]

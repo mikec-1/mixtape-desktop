@@ -1,0 +1,12 @@
+# Edge functions verify their own auth/JWTs or shared secrets explicitly.
+[functions.web]
+verify_jwt = false
+
+[functions.spotify_history]
+verify_jwt = false
+
+[functions.handoff]
+verify_jwt = false
+
+[functions.auth_log]
+verify_jwt = false

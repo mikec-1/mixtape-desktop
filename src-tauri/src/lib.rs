@@ -7,7 +7,6 @@ mod discord;
 mod local;
 mod offline;
 mod subject;
-mod ytmusic;
 
 /// Lets the mini player and the menu bar player float over other apps' full-screen spaces (a Chrome
 /// video, say). macOS only shows a regular app's windows there if they're non-activating panels, so
@@ -88,7 +87,14 @@ fn square(app: tauri::AppHandle, on: bool) -> Result<(), String> {
     let mark = app.path().app_config_dir().map_err(|e| e.to_string())?.join("square-window");
     if on { std::fs::create_dir_all(mark.parent().unwrap()).and_then(|_| std::fs::write(&mark, "")).map_err(|e| e.to_string())?; } else { let _ = std::fs::remove_file(&mark); }
     #[cfg(target_os = "macos")]
-    if let Some(main) = app.get_webview_window("main") { if let Ok(ns) = main.ns_window() { unsafe { toolbar(&*(ns as *const objc2::runtime::AnyObject), !on) } } }
+    if let Some(main) = app.get_webview_window("main") {
+        let win = main.clone();
+        let _ = main.run_on_main_thread(move || {
+            if let Ok(ns) = win.ns_window() {
+                unsafe { toolbar(&*(ns as *const objc2::runtime::AnyObject), !on) }
+            }
+        });
+    }
     Ok(())
 }
 /// An empty, invisible toolbar, only so macOS rounds the window at 26pt like Finder's: the cards inside (index.css --frame)
@@ -139,7 +145,7 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, width:
             if width > 0.0 && (bounds.size.width / width - zoom).abs() > 0.02 { return }
             // A new zoom resizes every pane at once, and resized glass shows a flat frame (a flicker over the windows behind), so it gets fresh
             // glass instead, built under the old, which goes a moment later once the new has drawn.
-            let rezoomed = { let mut z = LIQUID_ZOOM.lock().unwrap(); let was = std::mem::replace(&mut *z, zoom); was != 0.0 && was != zoom };
+            let rezoomed = { let mut z = LIQUID_ZOOM.lock().unwrap_or_else(|e| e.into_inner()); let was = std::mem::replace(&mut *z, zoom); was != 0.0 && was != zoom };
             let old_id = objc2_foundation::NSString::from_str("mixtape.liquid.old");
             let mut under = None;
             // Each pane is a rounded clip (the pane's own shape) round its glass, which spans the pane's reach (rx, rw): while a sidebar or
@@ -282,39 +288,42 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, width:
 #[tauri::command]
 fn float(window: tauri::WebviewWindow) {
     #[cfg(target_os = "macos")]
-    unsafe {
-        use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
-        use objc2::{sel, ClassType};
-        use objc2_app_kit::{NSPanel, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask};
-        let Ok(ptr) = window.ns_window() else { return };
-        let mut floated = FLOATED.lock().unwrap();
-        if floated.iter().any(|(label, _)| label == window.label()) {
-            return; // already one (the page reloaded)
-        }
-        let class = AnyClass::get(c"MixtapeMiniPanel").unwrap_or_else(|| {
-            extern "C-unwind" fn yes(_: &AnyObject, _: Sel) -> Bool {
-                Bool::YES
+    {
+        let win = window.clone();
+        let _ = window.run_on_main_thread(move || unsafe {
+            use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
+            use objc2::{sel, ClassType};
+            use objc2_app_kit::{NSPanel, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask};
+            let Ok(ptr) = win.ns_window() else { return };
+            let mut floated = FLOATED.lock().unwrap_or_else(|e| e.into_inner());
+            if floated.iter().any(|(label, _)| label == win.label()) {
+                return; // already one (the page reloaded)
             }
-            let mut panel = ClassBuilder::new(c"MixtapeMiniPanel", NSPanel::class()).unwrap();
-            panel.add_method(sel!(canBecomeKeyWindow), yes as extern "C-unwind" fn(_, _) -> _);
-            panel.register()
+            let class = AnyClass::get(c"MixtapeMiniPanel").unwrap_or_else(|| {
+                extern "C-unwind" fn yes(_: &AnyObject, _: Sel) -> Bool {
+                    Bool::YES
+                }
+                let mut panel = ClassBuilder::new(c"MixtapeMiniPanel", NSPanel::class()).unwrap();
+                panel.add_method(sel!(canBecomeKeyWindow), yes as extern "C-unwind" fn(_, _) -> _);
+                panel.register()
+            });
+            floated.push((win.label().into(), objc2::ffi::object_getClass(ptr.cast()) as usize));
+            objc2::ffi::object_setClass(ptr.cast(), class);
+            let ns = &*ptr.cast::<NSWindow>();
+            ns.setStyleMask(ns.styleMask() | NSWindowStyleMask::NonactivatingPanel);
+            ns.setCollectionBehavior(ns.collectionBehavior() | NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary);
+            ns.setHidesOnDeactivate(false);
+            // Clips the window to the page's 18px card, so its shadow follows the rounded corners instead of a square box.
+            use objc2::msg_send;
+            let view: *mut AnyObject = msg_send![ns, contentView];
+            let _: () = msg_send![view, setWantsLayer: true];
+            let layer: *mut AnyObject = msg_send![view, layer];
+            if !layer.is_null() {
+                let _: () = msg_send![layer, setCornerRadius: 18.0f64];
+                let _: () = msg_send![layer, setMasksToBounds: true];
+            }
+            ns.invalidateShadow();
         });
-        floated.push((window.label().into(), objc2::ffi::object_getClass(ptr.cast()) as usize));
-        objc2::ffi::object_setClass(ptr.cast(), class);
-        let ns = &*ptr.cast::<NSWindow>();
-        ns.setStyleMask(ns.styleMask() | NSWindowStyleMask::NonactivatingPanel);
-        ns.setCollectionBehavior(ns.collectionBehavior() | NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary);
-        ns.setHidesOnDeactivate(false);
-        // Clips the window to the page's 18px card, so its shadow follows the rounded corners instead of a square box.
-        use objc2::msg_send;
-        let view: *mut AnyObject = msg_send![ns, contentView];
-        let _: () = msg_send![view, setWantsLayer: true];
-        let layer: *mut AnyObject = msg_send![view, layer];
-        if !layer.is_null() {
-            let _: () = msg_send![layer, setCornerRadius: 18.0f64];
-            let _: () = msg_send![layer, setMasksToBounds: true];
-        }
-        ns.invalidateShadow();
     }
     #[cfg(not(target_os = "macos"))]
     let _ = window;
@@ -324,7 +333,7 @@ fn float(window: tauri::WebviewWindow) {
 fn sink(window: &tauri::Window) {
     #[cfg(target_os = "macos")]
     {
-        let mut floated = FLOATED.lock().unwrap();
+        let mut floated = FLOATED.lock().unwrap_or_else(|e| e.into_inner());
         let Some(at) = floated.iter().position(|(label, _)| label == window.label()) else { return };
         let (_, own) = floated.remove(at);
         if let Ok(ptr) = window.ns_window() {
@@ -342,16 +351,19 @@ fn sink(window: &tauri::Window) {
     let _ = window;
 }
 
-/// One frame of the menu-bar icon's bars while a song plays (startup.ts draws them, up to 30 a second). Tauri's
+/// One frame of the menu-bar icon's bars while a song plays (startup.ts draws them). Tauri's
 /// set_icon re-encodes the picture and resets the icon's click area each time, which made the bars stutter and
 /// lost clicks on the icon.
 #[tauri::command]
-async fn dance(app: tauri::AppHandle, id: String, frame: Vec<u8>) {
+async fn dance(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         use objc2::AnyThread;
         use objc2_app_kit::NSImage;
-        let Some(tray) = app.tray_by_id(&id) else { return };
+        let tauri::ipc::InvokeBody::Raw(frame) = request.body() else { return Ok(()) };
+        let id = request.headers().get("x-tray-id").and_then(|v| v.to_str().ok()).unwrap_or("mixtape");
+        let Some(tray) = app.tray_by_id(id) else { return Ok(()) };
+        let frame = frame.clone();
         let _ = tray.with_inner_tray_icon(move |t| {
             let (Some(item), Some(image)) = (t.ns_status_item(), NSImage::initWithData(NSImage::alloc(), &objc2_foundation::NSData::with_bytes(&frame))) else { return };
             image.setSize(objc2_foundation::NSSize::new(18.0, 18.0));
@@ -360,7 +372,8 @@ async fn dance(app: tauri::AppHandle, id: String, frame: Vec<u8>) {
         });
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (app, id, frame);
+    let _ = (app, request);
+    Ok(())
 }
 
 /// A small update (update.ts), downloaded while you listen and put in as the app quits, so it never stops a song.
@@ -392,7 +405,11 @@ pub fn run() {
         // Settings → Startup. Opened at login it starts hidden; main.tsx shows it unless you chose otherwise.
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--login"])))
         // WebKit holds pages to 60 frames a second; let go of that so every window moves at 120 on ProMotion screens.
-        .on_page_load(|webview, _| {
+        // A reload swaps the page under a floated window too, so sink first; the new page floats it again.
+        .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Started {
+                sink(&webview.window());
+            }
             #[cfg(target_os = "macos")]
             let _ = webview.with_webview(|w| unsafe {
                 use objc2::{msg_send, runtime::AnyObject, sel};
@@ -402,10 +419,8 @@ pub fn run() {
                 let set = sel!(_setPreferPageRenderingUpdatesNear60FPSEnabled:);
                 if msg_send![prefs, respondsToSelector: set] { let _: () = msg_send![prefs, _setPreferPageRenderingUpdatesNear60FPSEnabled: false]; }
             });
-            #[cfg(not(target_os = "macos"))]
-            let _ = webview;
         })
-        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, ytmusic::yt_signin, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, remember_window, square, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words])
+        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::read_zip_bytes, local::pick_text_files, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, account::oauth_cancel, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, remember_window, square, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::cancel_align])
         .setup(|app| {
             // Built here rather than from config alone so downloads (Settings → Export) save to Downloads;
             // WKWebView cancels them without a handler.
@@ -449,8 +464,9 @@ pub fn run() {
             // minted in a hidden window there; robots.txt is the lightest page on that origin.
             let po = WebviewWindowBuilder::new(app, "potoken", WebviewUrl::External("https://www.youtube.com/robots.txt".parse()?))
                 .visible(false)
+                .on_navigation(|u| u.as_str() == "https://www.youtube.com/robots.txt")
                 .on_page_load(|webview, payload| {
-                    if payload.event() == PageLoadEvent::Finished {
+                    if payload.event() == PageLoadEvent::Finished && payload.url().as_str() == "https://www.youtube.com/robots.txt" {
                         let _ = webview.eval(include_str!("potoken.js"));
                     }
                 })
@@ -474,12 +490,10 @@ pub fn run() {
         })
         // A reload (Vite reloads every page the first time it bundles a new dependency, as on a fresh clone) swaps the
         // page under a floated window too, so it's put back first; the new page floats it again.
-        .on_page_load(|webview, payload| {
-            if payload.event() == PageLoadEvent::Started {
-                sink(&webview.window());
-            }
-        })
         .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                local::approve_dropped(paths);
+            }
             if let WindowEvent::CloseRequested { .. } = event {
                 sink(window);
             }
@@ -493,7 +507,7 @@ pub fn run() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 app.webview_windows().values().for_each(|w| sink(&w.as_ref().window()));
-                if let Some((update, bytes)) = STAGED.lock().unwrap().take() {
+                if let Some((update, bytes)) = STAGED.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     let _ = update.install(bytes);
                 }
             }

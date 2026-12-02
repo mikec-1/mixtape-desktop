@@ -2,6 +2,7 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 
 // The desktop app fetches through Rust (no CORS). In a browser, calls go through the "web" Supabase function.
 export const inApp = "__TAURI_INTERNALS__" in window;
+export const finalUrl = (r: Response) => r.headers.get("x-final-url") || r.url;
 export const web = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/web`;
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 export const webHeaders = (bearer = anon) => ({ apikey: anon, authorization: `Bearer ${bearer}` });

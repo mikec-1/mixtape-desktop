@@ -3,8 +3,12 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, Runtime};
+
+const MAX_DOWNLOAD_BYTES: usize = 256 * 1024 * 1024;
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// The folder downloads live in. Lets the webview read it: at launch, before anything plays from it.
 #[tauri::command]
@@ -16,32 +20,56 @@ pub fn downloads_dir<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
 
 /// Saves a download: the bytes are the request's body (no JSON in between), its name the x-name header.
 #[tauri::command]
-pub fn save_download<R: Runtime>(app: AppHandle<R>, request: Request<'_>) -> Result<(), String> {
-    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).and_then(safe).ok_or("bad name")?;
+pub async fn save_download<R: Runtime>(app: AppHandle<R>, request: Request<'_>) -> Result<(), String> {
+    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).and_then(safe).ok_or("bad name")?.to_string();
     let InvokeBody::Raw(bytes) = request.body() else { return Err("no bytes".into()) };
-    let path = dir(&app)?.join(name);
-    // Through a temporary name, so a song cut off mid-write is never taken for a whole one.
-    let tmp = path.with_extension("part");
-    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    if bytes.len() > MAX_DOWNLOAD_BYTES {
+        return Err("download too large".into());
+    }
+    let bytes = bytes.clone();
+    let folder = dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = folder.join(&name);
+        let tmp = folder.join(format!("{name}.part.{}", TMP_SEQ.fetch_add(1, Ordering::Relaxed)));
+        let res = fs::write(&tmp, &bytes).and_then(|_| fs::rename(&tmp, &path));
+        if res.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        res.map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn delete_downloads<R: Runtime>(app: AppHandle<R>, names: Vec<String>) -> Result<(), String> {
-    let dir = dir(&app)?;
-    for name in names.iter().filter_map(|n| safe(n)) {
-        let _ = fs::remove_file(dir.join(name));
-    }
-    Ok(())
+pub async fn delete_downloads<R: Runtime>(app: AppHandle<R>, names: Vec<String>) -> Result<(), String> {
+    let folder = dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        for name in names.iter().filter_map(|n| safe(n)) {
+            let _ = fs::remove_file(folder.join(name));
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// How much room downloads take, in bytes: the songs, then the artwork (its files start art-).
 #[tauri::command]
-pub fn downloads_size<R: Runtime>(app: AppHandle<R>) -> Result<(u64, u64), String> {
-    Ok(fs::read_dir(dir(&app)?).map_err(|e| e.to_string())?.flatten().fold((0, 0), |(songs, art), e| {
-        let n = e.metadata().map(|m| m.len()).unwrap_or(0);
-        if e.file_name().to_string_lossy().starts_with("art-") { (songs, art + n) } else { (songs + n, art) }
-    }))
+pub async fn downloads_size<R: Runtime>(app: AppHandle<R>) -> Result<(u64, u64), String> {
+    let folder = dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        Ok(fs::read_dir(folder).map_err(|e| e.to_string())?.flatten().fold((0, 0), |(songs, art), e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            if name.contains(".part") {
+                return (songs, art);
+            }
+            let n = e.metadata().map(|m| m.len()).unwrap_or(0);
+            if name.starts_with("art-") { (songs, art + n) } else { (songs + n, art) }
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
@@ -51,9 +79,19 @@ fn dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
 }
 
 /// A song's id as a file name: YouTube's are letters, digits, - and _, and nothing else gets through,
-/// so a name can't climb out of the folder.
+/// so a name can't climb out of the folder (or hit Windows reserved device names).
 fn safe(name: &str) -> Option<&str> {
-    (!name.is_empty() && name.len() <= 64 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then_some(name)
+    let ok = !name.is_empty() && name.len() <= 64 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if !ok {
+        return None;
+    }
+    let upper = name.to_ascii_uppercase();
+    if matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((upper.starts_with("COM") || upper.starts_with("LPT")) && upper.len() == 4 && matches!(upper.as_bytes()[3], b'1'..=b'9'))
+    {
+        return None;
+    }
+    Some(name)
 }
 
 #[cfg(test)]
@@ -63,7 +101,7 @@ mod tests {
     #[test]
     fn names_stay_in_the_folder() {
         assert_eq!(safe("dQw4w9WgXcQ"), Some("dQw4w9WgXcQ"));
-        for bad in ["", "../x", "a/b", "a\\b", "x.bin", "file:/etc/passwd", &"a".repeat(65)] {
+        for bad in ["", "../x", "a/b", "a\\b", "x.bin", "file:/etc/passwd", "con", "NUL", "COM1", "lpt9", &"a".repeat(65)] {
             assert_eq!(safe(bad), None, "{bad}");
         }
     }

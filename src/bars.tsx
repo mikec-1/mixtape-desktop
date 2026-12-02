@@ -43,7 +43,10 @@ function wash(x: CanvasRenderingContext2D, img: Pic["img"], col: string) {
 function draw(p: Pic, col: string, c: HTMLCanvasElement, t?: number, a = 1) {
   const W = c.width, x = c.getContext("2d")!, cell = W / BN, round = cell * 0.4 >= 4, key = `${col}@${W}`;
   let b = p.base.get(key);
-  if (!b) { const y = (b = canvas(BW)).getContext("2d")!; y.fillStyle = "#0b0b0c"; y.fillRect(0, 0, BW, BW); wash(y, p.img, col); if (W !== BW) { const z = canvas(W); z.getContext("2d")!.drawImage(b, 0, 0, W, W); b = z; } p.base.set(key, b); }
+  if (!b) {
+    if (p.base.size >= 2) { const oldest = p.base.keys().next().value; if (oldest !== undefined) p.base.delete(oldest); }
+    const y = (b = canvas(BW)).getContext("2d")!; y.fillStyle = "#0b0b0c"; y.fillRect(0, 0, BW, BW); wash(y, p.img, col); if (W !== BW) { const z = canvas(W); z.getContext("2d")!.drawImage(b, 0, 0, W, W); b = z; } p.base.set(key, b);
+  }
   x.drawImage(b, 0, 0);
   const lit = new Path2D(), dim = new Path2D(), float = t !== undefined && p.img.blob;
   // A cloud floats instead: it drifts a little and breathes in and out, read between cells so it glides rather than steps.
@@ -62,17 +65,21 @@ function draw(p: Pic, col: string, c: HTMLCanvasElement, t?: number, a = 1) {
 }
 
 // A photo needs CORS to be read; one that won't load or can't be read gets the name's cloud instead.
+const MAX_PICS = 40;
 const pics = new Map<string, Promise<Pic>>();
 const cloud = (name: string): Pic => { const img = blob(name); return { img, g: grid(img, BN), base: new Map() }; };
 // A wide picture (an artist's banner) is cut square around at (0–1 across), a little above the middle.
 const square = (img: HTMLImageElement, at: number) => { const w = img.naturalWidth, h = img.naturalHeight, s = Math.min(w, h), c = canvas(BW); c.getContext("2d")!.drawImage(img, (w - s) * at, (h - s) * 0.3, s, s, 0, 0, BW, BW); return c; };
 const pic = (src: string | undefined, name: string, at = 0.5) => {
   const key = src ? `${src}@${at}` : `cloud:${name}`;
-  if (!pics.has(key)) pics.set(key, !src ? Promise.resolve().then(() => cloud(name)) : new Promise<Pic>((ok) => {
-    const img = new Image(); img.crossOrigin = "anonymous";
-    img.onload = () => { try { const sq = square(img, at); ok({ img: sq, g: grid(sq, BN), base: new Map() }); } catch { ok(cloud(name)); } };
-    img.onerror = () => ok(cloud(name)); img.src = src;
-  }));
+  if (!pics.has(key)) {
+    if (pics.size >= MAX_PICS) { const oldest = pics.keys().next().value; if (oldest !== undefined) pics.delete(oldest); }
+    pics.set(key, !src ? Promise.resolve().then(() => cloud(name)) : new Promise<Pic>((ok) => {
+      const img = new Image(); img.crossOrigin = "anonymous";
+      img.onload = () => { try { const sq = square(img, at); ok({ img: sq, g: grid(sq, BN), base: new Map() }); } catch { ok(cloud(name)); } };
+      img.onerror = () => ok(cloud(name)); img.src = src;
+    }));
+  }
   return pics.get(key)!;
 };
 const hexOf = (colour: string) => { const v = getComputedStyle(document.documentElement).getPropertyValue(`--color-${colour}`).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : "#ff7a1a"; };
@@ -107,7 +114,8 @@ export function Bars({ src, name, colour, from, at = 0.5 }: { src?: string; name
   useEffect(() => { const g = me.current?.closest(".group"); if (!g) return; const a = () => setHover(true), b = () => setHover(false); g.addEventListener("pointerenter", a); g.addEventListener("pointerleave", b); return () => (g.removeEventListener("pointerenter", a), g.removeEventListener("pointerleave", b)); }, []);
   useEffect(() => { const el = me.current!, io = new IntersectionObserver(([e]) => (setSeen(e.isIntersecting), e.isIntersecting && setW(Math.min(BW, Math.max(BN, Math.round(el.clientWidth * devicePixelRatio)))))); io.observe(el); return () => io.disconnect(); }, []);
   useEffect(() => setP(undefined), [src, name, at]); // a new picture (a weekly mix filling in) moves as itself
-  useEffect(() => { if (live && !p) pic(src, name, at).then(setP); }, [live, p, src, name, at]);
+  useEffect(() => { if (!live || p) return; let gone = false; void pic(src, name, at).then((next) => !gone && setP(next)); return () => void (gone = true); }, [live, p, src, name, at]);
+  useEffect(() => { const c = cv.current; return () => { if (c) moving.delete(c); }; }, [p]);
   useEffect(() => { const c = cv.current; if (!p || !c) return; const m = moving.get(c); if (m) Object.assign(m, { p, col, live }); else if (live) moving.set(c, { p, col, a: 0, live }), draw(p, col, c, performance.now(), 0); if (live) tick ||= requestAnimationFrame(loop); }, [live, p, col, W]);
   return (
     <span ref={me} className="ns-bars" style={{ background: `radial-gradient(70% 70% at 50% 38%, ${col}55, ${col}00) #0b0b0c` }}>

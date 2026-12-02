@@ -72,6 +72,7 @@ export function FriendsPanel() {
   const activeRoom = useJam(s => s.code), members = useJam(s => s.members);
   const jammed = (f: Person) => !!activeRoom && members.some((m) => m.user_id === f.id || (!!f.handle && m.handle === f.handle)); // in your Jam: their song is the Jam's
   const on = (f: Person & { updated_at?: string }) => !!f.updated_at && Date.now() - Date.parse(f.updated_at) < 3 * 60e3;
+  const isLive = (f: Person & { playing: boolean; updated_at?: string }) => f.playing && on(f);
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30e3); return () => clearInterval(t); }, []); // so people drop out of Online on time
   const priv = usePrivate((s) => s.on);
@@ -112,7 +113,7 @@ export function FriendsPanel() {
   };
 
   return (
-    <aside aria-label="Friend Activity" data-liquid="1" style={{ width }} className={`friends-rail relative flex shrink-0 flex-col rounded-(--frame) bg-(--rail) ${ns ? "ns-queue" : ""}`}>
+    <aside aria-label="Friend Activity" data-liquid="1" style={{ width }} className={`friends-rail relative flex shrink-0 flex-col rounded-(--frame) bg-(--rail) max-md:fixed max-md:inset-0 max-md:z-45 max-md:!w-full max-md:!max-w-none max-md:rounded-none max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] ${ns ? "ns-queue" : ""}`}>
       <div
         role="separator"
         aria-orientation="vertical"
@@ -127,7 +128,7 @@ export function FriendsPanel() {
           el.style.width = `${live.current}px`;
         }}
         onLostPointerCapture={() => (sizing(false), live.current && useSettings.setState({ queueWidth: live.current }), (live.current = 0))}
-        className={`absolute inset-y-0 -left-2 z-10 w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 ${resizing ? "before:opacity-100" : "before:opacity-0"}`}
+        className={`absolute inset-y-0 -left-2 z-10 w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 max-md:hidden ${resizing ? "before:opacity-100" : "before:opacity-0"}`}
       />
 
       <div className="flex items-center gap-1.5 px-5 pt-5">
@@ -215,39 +216,43 @@ export function FriendsPanel() {
             {error && <p className="px-2 pt-2 text-xs text-muted">{error} <button className="text-accent" onClick={() => void refreshFriends()}>Retry</button></p>}
           </div>
         ) : (
-          // Who's playing right now first, then who's been on in the last 15 minutes (paused, say), then everyone else.
-          [["Right now", items.filter((f) => f.playing || jammed(f))], ["Online", items.filter((f) => !f.playing && !jammed(f) && on(f))], ["Earlier", items.filter((f) => !f.playing && !jammed(f) && !on(f))]].map(([title, list]) => (list as typeof items).length > 0 && <section key={title as string} className="friends-group">
+          // Who's playing right now first, then who's been on in the last 3 minutes (paused, say), then everyone else.
+          [["Right now", items.filter((f) => isLive(f) || jammed(f))], ["Online", items.filter((f) => !isLive(f) && !jammed(f) && on(f))], ["Earlier", items.filter((f) => !isLive(f) && !jammed(f) && !on(f))]].map(([title, list]) => (list as typeof items).length > 0 && <section key={title as string} className="friends-group">
             <h3>{title as string} <span>{(list as typeof items).length}</span></h3>
             {(list as typeof items).map((f) => (
               <div key={f.id} className="friend-card">
                 <div className="flex items-center gap-3">
                   <button onClick={() => open({ name: "profile", id: f.handle ? `@${f.handle}` : f.id })} className="relative shrink-0">
                     <PersonAvatar profile={f} className="size-11" />
-                    {f.playing && <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full bg-accent ring-2 ring-(--rail)" />}
+                    {isLive(f) && <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full bg-accent ring-2 ring-(--rail)" />}
                   </button>
                   <button onClick={() => open({ name: "profile", id: f.handle ? `@${f.handle}` : f.id })} className="min-w-0 flex-1 text-left">
                     <div className="truncate text-[15px] font-semibold leading-tight">{f.name}</div>
                     {f.handle && <div className="mt-0.5 truncate text-[12px] text-muted">@{f.handle}</div>}
                   </button>
-                  <span className={`flex shrink-0 items-center gap-1 text-[12px] font-semibold ${f.playing || jammed(f) ? "text-accent" : "text-muted"}`}>
-                    {jammed(f) ? <><Radio size={13} />In your Jam</> : f.playing ? <><AudioLines size={13} />Live</> : on(f) ? <><i className="size-[7px] rounded-full bg-[#3ecf6e]" />Online</> : ago(f.updated_at)}
+                  <span className={`flex shrink-0 items-center gap-1 text-[12px] font-semibold ${isLive(f) || jammed(f) ? "text-accent" : "text-muted"}`}>
+                    {jammed(f) ? <><Radio size={13} />In your Jam</> : isLive(f) ? <><AudioLines size={13} />Live</> : on(f) ? <><i className="size-[7px] rounded-full bg-[#3ecf6e]" />Online</> : ago(f.updated_at)}
                   </span>
                 </div>
-                {f.track && (
-                  <button
-                    onClick={() => (jammed(f) ? useStore.setState({ dialog: { kind: "jam" } }) : play([f.track!], 0))}
-                    title={jammed(f) ? "Open the Jam" : `Play ${f.track.title}`}
-                    className="friend-track"
-                  >
-                    <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-ink/[0.08]">
-                      {f.track.thumb && <img src={art(f.track.thumb, 120)} alt="" className="size-full object-cover" />}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14px] font-semibold leading-snug">{f.track.title}</div>
-                      <div className="mt-0.5 truncate text-[12.5px] text-muted">{f.track.artists.map((a) => a.name).join(", ")}</div>
-                    </div>
-                  </button>
-                )}
+                {f.track && (() => {
+                  const localOnly = f.track.id === "local" || f.track.id.startsWith("file:");
+                  const qSong = `${f.track.title} ${f.track.artists.map((a) => a.name).join(" ")}`.trim();
+                  return (
+                    <button
+                      onClick={() => (jammed(f) ? useStore.setState({ dialog: { kind: "jam" } }) : localOnly ? (useStore.setState({ query: qSong }), go("search")) : play([f.track!], 0))}
+                      title={jammed(f) ? "Open the Jam" : localOnly ? `Search ${f.track.title}` : `Play ${f.track.title}`}
+                      className="friend-track"
+                    >
+                      <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-ink/[0.08]">
+                        {f.track.thumb && <img src={art(f.track.thumb, 120)} alt="" className="size-full object-cover" />}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[14px] font-semibold leading-snug">{f.track.title}</div>
+                        <div className="mt-0.5 truncate text-[12.5px] text-muted">{f.track.artists.map((a) => a.name).join(", ")}</div>
+                      </div>
+                    </button>
+                  );
+                })()}
               </div>
             ))}
           </section>)
@@ -276,18 +281,22 @@ export function FindPeopleDialog() {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Person[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (!q.trim()) return setResults([]), setLoading(false);
+    setError(false);
+    setResults([]);
+    if (!q.trim()) return setLoading(false);
     let gone = false;
     setLoading(true);
     const t = setTimeout(() => {
       void searchPeople(q)
         .then((res) => !gone && (setResults(res), setLoading(false)))
-        .catch(() => !gone && setLoading(false));
+        .catch(() => !gone && (setError(true), setLoading(false)));
     }, 200);
     return () => ((gone = true), clearTimeout(t));
-  }, [q]);
+  }, [q, retry]);
 
   return (
     <SocialModal label="Find People" onClose={closeDialog} className="w-[440px] max-w-full">
@@ -314,6 +323,8 @@ export function FindPeopleDialog() {
       <div className="max-h-[360px] min-h-[160px] overflow-y-auto px-3 pb-4">
         {!q.trim() ? (
           <p className="px-3 py-8 text-center text-[13px] text-muted">Type a friend’s @handle or name to find their profile and follow them.</p>
+        ) : error ? (
+          <p role="status" className="px-3 py-8 text-center text-[13px] text-muted">People search is unavailable. <button className="press text-accent" onClick={() => setRetry((n) => n + 1)}>Try again</button></p>
         ) : loading && !results.length ? (
           <p className="px-3 py-8 text-center text-[13px] text-muted">Searching…</p>
         ) : !results.length ? (
@@ -547,9 +558,11 @@ function JamWave({ track, state }: { track: string; state: JamState }) {
 
 function JamFriendPicker({ code }: { code: string }) {
   const { items, loading, error } = useFriends();
+  const members = useJam((s) => s.members);
   const [sent, setSent] = useState<string[]>([]);
   const [pending, setPending] = useState<string[]>([]);
   useEffect(() => { void refreshFriends(); }, []);
+  const available = items.filter((f) => !members.some((m) => m.user_id === f.id));
   const send = async (friend: Person) => {
     setPending(ids => [...ids, friend.id]);
     try { await sendJamInvite(friend.id, code); setSent(ids => [...ids, friend.id]); }
@@ -559,10 +572,10 @@ function JamFriendPicker({ code }: { code: string }) {
   return <section aria-label="Invite a friend" className="border-b border-ink/10 px-3 py-2">
     <h3 className="text-xs font-bold text-muted">Invite a friend</h3>
     <div className="mt-1 max-h-32 overflow-y-auto">
-      {items.map(friend => <button key={friend.id} disabled={pending.includes(friend.id) || sent.includes(friend.id)} onClick={() => void send(friend)} className="press flex w-full items-center gap-2 rounded-lg px-1 py-1 text-xs hover:bg-ink/5">
+      {available.map(friend => <button key={friend.id} disabled={pending.includes(friend.id) || sent.includes(friend.id)} onClick={() => void send(friend)} className="press flex w-full items-center gap-2 rounded-lg px-1 py-1 text-xs hover:bg-ink/5">
         <PersonAvatar profile={friend} className="size-6" /><span className="flex-1 truncate text-left">{friend.name}{friend.handle && <span className="text-muted"> (@{friend.handle})</span>}</span><span className="text-accent">{sent.includes(friend.id) ? "Invited" : pending.includes(friend.id) ? "Sending…" : "Invite"}</span>
       </button>)}
-      {!items.length && <p className="py-2 text-xs text-muted">{loading ? "Loading friends…" : error ? "Couldn’t load friends. Copy the invite link instead." : "Follow someone in Friends to invite them here."}</p>}
+      {!available.length && <p className="py-2 text-xs text-muted">{loading ? "Loading friends…" : error ? "Couldn’t load friends. Copy the invite link instead." : items.length ? "All your friends are already in this Jam." : "Follow someone in Friends to invite them here."}</p>}
     </div>
   </section>;
 }
@@ -775,7 +788,7 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
                   const isLiked = !!likedAs(t, liked);
                   return (
                     <div key={`${t.id}-${i}`} className={`group flex items-center gap-2.5 rounded-xl px-2 py-1.5 ${current ? "bg-accent/10" : "hover:bg-ink/[0.05]"}`}>
-                      <button onClick={() => jamJump(i)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+                      <button onClick={() => jamJump(i, t.id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
                         <div className="size-9 shrink-0 overflow-hidden rounded-md bg-ink/[0.08]">
                           {t.thumb && <img src={art(t.thumb, 96)} alt="" className="size-full object-cover" />}
                         </div>
@@ -791,18 +804,18 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
                         <button onClick={() => jamLike(t)} aria-label="Like" className={`press grid size-7 place-items-center rounded-full ${isLiked ? "text-accent" : "text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink"}`}>
                           <Heart size={13} className={isLiked ? "fill-current" : ""} />
                         </button>
-                        {!current && i > 0 && (
-                          <button onClick={() => jamMove(i, i - 1)} aria-label="Move up" className="press grid size-7 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink">
+                        {!current && i > 0 && i !== state.index + 1 && (
+                          <button onClick={() => jamMove(i, i - 1, t.id)} aria-label="Move up" className="press grid size-7 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink">
                             <ArrowUp size={13} />
                           </button>
                         )}
-                        {!current && i < state.queue.length - 1 && (
-                          <button onClick={() => jamMove(i, i + 1)} aria-label="Move down" className="press grid size-7 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink">
+                        {!current && i < state.queue.length - 1 && i !== state.index - 1 && (
+                          <button onClick={() => jamMove(i, i + 1, t.id)} aria-label="Move down" className="press grid size-7 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink">
                             <ArrowDown size={13} />
                           </button>
                         )}
                         {!current && (
-                          <button onClick={() => jamRemove(i)} aria-label="Remove from Jam" className="press grid size-7 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-tomato-ink">
+                          <button onClick={() => jamRemove(i, t.id)} aria-label="Remove from Jam" className="press grid size-7 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-tomato-ink">
                             <Trash2 size={13} />
                           </button>
                         )}
@@ -877,37 +890,63 @@ export function FollowCard() {
   </div>;
 }
 
+function acceptJamInvite(invite: JamInvite) {
+  useStore.setState({ dialog: { kind: "jam", code: invite.code } });
+  void joinJam(invite.code).then(
+    () => void dismissJamInvite(invite.id).catch(() => {}),
+    (e) => {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/ended|not exist|not found/i.test(msg)) void dismissJamInvite(invite.id).catch(() => {});
+    },
+  );
+}
+
+type ProfileHint = { name?: string; handle?: string; avatar?: string };
+
 // A Jam invite at the top of Friends: who's asking, big enough to notice, one Join button.
 function JamInviteCard({ invite, busy }: { invite: JamInvite; busy: boolean }) {
-  const { profile } = useProfile(invite.sender), name = profile?.name || (profile?.handle ? `@${profile.handle}` : "A friend");
+  const hint = invite.name || invite.handle ? { name: invite.name, handle: invite.handle, avatar: invite.avatar } : undefined;
+  const { profile: looked } = useProfile(invite.sender, !!hint);
+  const profile = hint ?? looked, name = profile?.name || (profile?.handle ? `@${profile.handle}` : "A friend");
   return <div className="relative mx-4 mt-2 flex items-center gap-3 overflow-hidden rounded-xl bg-accent/[0.14] p-3 ring-1 ring-accent/25 ring-inset">
     <span className="relative shrink-0"><PersonAvatar profile={profile} className="size-11" /><span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-accent text-paper ring-2 ring-paper"><Radio size={11} strokeWidth={2.6} /></span></span>
     <p className="min-w-0 flex-1 text-[14px] leading-snug"><b className="font-semibold">{name}</b><span className="block text-[12px] text-muted">invited you to a Jam</span></p>
-    <button disabled={busy} title={busy ? "Leave your current Jam first" : undefined} onClick={() => useStore.setState({ dialog: { kind: "jam", code: invite.code } })} className="press h-8 shrink-0 rounded-full bg-accent px-4 text-[13px] font-semibold text-paper hover:brightness-110 disabled:opacity-40">Join</button>
+    <button disabled={busy} title={busy ? "Leave your current Jam first" : undefined} onClick={() => acceptJamInvite(invite)} className="press h-8 shrink-0 rounded-full bg-accent px-4 text-[13px] font-semibold text-paper hover:brightness-110 disabled:opacity-40">Join</button>
     <button aria-label="Dismiss invitation" onClick={() => void dismissJamInvite(invite.id).catch(() => notify({ text: "Couldn’t dismiss invitation", warn: true }))} className="press -mr-1 grid size-7 shrink-0 place-items-center rounded-full text-muted hover:text-ink"><X size={15} /></button>
   </div>;
 }
 
-// Someone's name and face for a notification, looked up once.
-// Answers are kept, so a row seen once draws with its name straight away; a failed look-up isn't, so the next one tries again.
+// Someone's name and face for a notification, looked up once when the inbox item doesn't already carry them.
+// Answers are kept per account, so switching accounts or blocking clears stale caches.
 const people = new Map<string, Promise<PublicProfile | null>>(), known = new Map<string, PublicProfile>();
+useAccount.subscribe((s, was) => {
+  if (s.user?.id !== was.user?.id) {
+    people.clear();
+    known.clear();
+  }
+});
 const lookUp = (id: string) => {
   if (!people.has(id)) people.set(id, publicProfile(id).then((x) => (x ? known.set(id, x) : people.delete(id), x), () => (people.delete(id), null)));
   return people.get(id)!;
 };
-function useProfile(id: string) {
-  const [p, setP] = useState<PublicProfile | null | undefined>(() => known.get(id));
+function useProfile(id: string, skip = false) {
+  const [p, setP] = useState<PublicProfile | null | undefined>(() => (skip ? undefined : known.get(id)));
   useEffect(() => {
+    if (skip) return;
     let live = true;
     void lookUp(id).then((x) => live && setP(x));
     return () => { live = false; };
-  }, [id]);
-  return { profile: p?.profile, loading: p === undefined };
+  }, [id, skip]);
+  return { profile: skip ? undefined : p?.profile, loading: !skip && p === undefined };
 }
 
 // One notification. The whole row is a button: it opens the person's profile, or does what the row is about (`go`).
-function Note({ who, at, children, action, go, label }: { who: string; at?: string; children: ReactNode; action?: ReactNode; go?: () => void; label?: string }) {
-  const { profile, loading } = useProfile(who), name = profile?.name || (profile?.handle ? `@${profile.handle}` : "Someone");
+function Note({ who, hint, at, children, action, go, label }: { who: string; hint?: ProfileHint; at?: string; children: ReactNode; action?: ReactNode; go?: () => void; label?: string }) {
+  const hasHint = !!(hint?.name || hint?.handle);
+  const { profile: looked, loading } = useProfile(who, hasHint);
+  const profile = hasHint ? hint : looked;
+  if (!hasHint && !loading && !profile) return null;
+  const name = profile?.name || (profile?.handle ? `@${profile.handle}` : "Someone");
   // Hidden (but holding its place) until the name's in, so it never says "Someone" first.
   return <div className={`flex items-center gap-3 rounded-xl pr-2 hover:bg-ink/[0.05] ${loading ? "invisible" : ""}`}>
     <button onClick={go ?? (() => open({ name: "profile", id: profile?.handle ? `@${profile.handle}` : who }))} aria-label={label ?? `Open ${name}’s profile`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-2 pl-2 text-left">
@@ -924,9 +963,11 @@ export function NotificationsButton({ className }: { className: string }) {
   const invites = useFriends((s) => s.invites), following = useFriends((s) => s.following), inJam = useJam((s) => !!s.code);
   const [shown, setShown] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const notes = [...follows.map((f) => ({ key: "f" + f.id, at: f.at, follow: f.id })), ...invites.map((i) => ({ key: "j" + i.id, at: i.created_at ?? "", invite: i }))].sort((a, b) => b.at.localeCompare(a.at));
+  const notes = [
+    ...follows.map((f) => ({ key: "f" + f.id, at: f.at, follow: f })),
+    ...invites.map((i) => ({ key: "j" + i.id, at: i.created_at ?? "", invite: i })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
   const fresh = notes.filter((n) => n.at > seen).length, newest = notes[0]?.at ?? "";
-  useEffect(() => { follows.forEach((f) => void lookUp(f.id)), invites.forEach((i) => void lookUp(i.sender)); }, [follows, invites]); // names ready before the bell opens
   useEffect(() => { if (shown && newest) markInboxSeen(newest); }, [shown, newest]);
   useEffect(() => {
     if (!shown) return;
@@ -944,10 +985,10 @@ export function NotificationsButton({ className }: { className: string }) {
       className="absolute top-12 right-0 flex max-h-[min(480px,70vh)] w-[min(360px,calc(100vw-32px))] animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 ring-ink/10">
       <p className="px-4 pt-4 pb-2 font-bold tracking-tight">Notifications</p>
       {notes.length ? <div className="min-h-0 overflow-y-auto px-2 pb-2">
-        {notes.map((n) => "invite" in n ? <Note key={n.key} who={n.invite.sender} at={n.at || undefined} go={inJam ? undefined : () => useStore.setState({ dialog: { kind: "jam", code: n.invite.code } })} label={inJam ? undefined : "Join Jam"}
-            action={<div className="flex shrink-0 items-center gap-1"><button disabled={inJam} title={inJam ? "Leave your current Jam first" : undefined} onClick={() => useStore.setState({ dialog: { kind: "jam", code: n.invite.code } })} className="press h-8 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper hover:brightness-110 disabled:opacity-40">Join</button>
+        {notes.map((n) => "invite" in n ? <Note key={n.key} who={n.invite.sender} hint={n.invite} at={n.at || undefined} go={inJam ? undefined : () => acceptJamInvite(n.invite)} label={inJam ? undefined : "Join Jam"}
+            action={<div className="flex shrink-0 items-center gap-1"><button disabled={inJam} title={inJam ? "Leave your current Jam first" : undefined} onClick={() => acceptJamInvite(n.invite)} className="press h-8 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper hover:brightness-110 disabled:opacity-40">Join</button>
               <button data-keep aria-label="Dismiss invitation" onClick={() => void dismissJamInvite(n.invite.id).catch(() => notify({ text: "Couldn’t dismiss invitation", warn: true }))} className="press grid size-8 place-items-center rounded-full text-muted hover:text-ink"><X size={15} /></button></div>}>invited you to a Jam</Note>
-          : <Note key={n.key} who={n.follow} at={n.at} action={!following[n.follow] && <button data-keep onClick={() => void followUser(n.follow).catch(() => {})} className="press h-8 shrink-0 self-end rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper hover:brightness-110">Follow Back</button>}>followed you</Note>)}
+          : <Note key={n.key} who={n.follow.id} hint={n.follow} at={n.at} action={!following[n.follow.id] && <button data-keep onClick={() => void followUser(n.follow.id).catch(() => {})} className="press h-8 shrink-0 self-end rounded-full bg-accent px-3.5 text-[13px] font-semibold text-paper hover:brightness-110">Follow Back</button>}>followed you</Note>)}
       </div> : <div className="grid place-items-center px-6 pt-6 pb-8 text-center">
         <span className="grid size-12 place-items-center rounded-full bg-ink/[0.06] text-muted"><Bell size={20} /></span>
         <p className="mt-3 text-[14px] font-semibold">Nothing new</p>

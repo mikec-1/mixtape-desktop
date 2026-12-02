@@ -8,7 +8,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow, monitorFromPoint, PhysicalPosition, type PhysicalSize } from "@tauri-apps/api/window";
 import { useAccount } from "./account";
 import { lyricPart } from "./lyrics";
-import { audioSnapshot, cycleRepeat, onSysCalm, fillUpNext, next, prev, follower, calm, LOGO, subscribeAudio, toggle, likedAs, toggleLike, toggleMini, toggleShuffle, useLibrary, useSettings, useStore } from "./store";
+import { audioSnapshot, cycleRepeat, onSysCalm, fillUpNext, next, prev, follower, calm, LOGO, subscribeAudio, toggle, likedAs, toggleLike, toggleMini, toggleShuffle, useLibrary, useSettings, useStore, setWindowActive } from "./store";
 
 // Settings → Startup, for the main window. Opened at login the window starts hidden (lib.rs), and shows
 // unless you'd rather it stayed in the background. Close to Tray hides the window on close, and keeps
@@ -22,9 +22,6 @@ if (!import.meta.env.DEV) {
   setTimeout(look, 5000), setInterval(look, 6 * 3600_000);
   void import("./update").then((u) => u.sayUpdated());
 }
-
-// The resolver's values from mixtaped.tech, for this launch and the next (yt.ts tune).
-void import("./yt").then((y) => y.tune());
 
 const show = () => void win.show().then(() => win.setFocus());
 const isMac = /Mac/.test(navigator.userAgent);
@@ -66,12 +63,20 @@ function menu({ t, liked, shuffle, repeat, paused }: ReturnType<typeof now>) {
 // While something plays, the logo's six bars in the menu bar move with the music (bass on the left, treble
 // on the right), rising out of the logo when it starts and settling back into it on a pause, or holding still
 // with Reduce Motion (Settings → Appearance). Drawn where the logo's are (icons/tray.png), black on clear: a template image the menu bar colours.
+let trayCanvas: OffscreenCanvas | undefined, trayCtx: OffscreenCanvasRenderingContext2D | null | undefined;
 const draw = (levels: number[]) => {
-  const c = new OffscreenCanvas(44, 44), g = c.getContext("2d")!;
-  levels.forEach((v, i) => {
-    const h = 4.2 + 35.8 * v;
-    g.beginPath(), g.roundRect(2.28 + i * 7.05, 22 - h / 2, 4.2, h, 2.1), g.fill();
-  });
+  if (!trayCanvas) {
+    trayCanvas = new OffscreenCanvas(44, 44);
+    trayCtx = trayCanvas.getContext("2d");
+  }
+  const c = trayCanvas, g = trayCtx!;
+  g.clearRect(0, 0, 44, 44);
+  for (let i = 0; i < levels.length; i++) {
+    const h = 4.2 + 35.8 * levels[i];
+    g.beginPath();
+    g.roundRect(2.28 + i * 7.05, 22 - h / 2, 4.2, h, 2.1);
+    g.fill();
+  }
   return c;
 };
 
@@ -92,36 +97,43 @@ let hid = 0;
 async function pop({ position: p, size }: { position: PhysicalPosition; size: PhysicalSize }) {
   // The click that hid it (by taking its focus away) shouldn't open it again.
   if (!bar || Date.now() - hid < 300) return;
-  if (await bar.isVisible()) return void bar.hide();
+  if (await bar.isVisible()) return setWindowActive("bar", false), void bar.hide();
   const m = await monitorFromPoint(p.x, p.y), k = m?.scaleFactor ?? 1, area = m?.workArea ?? { position: p, size };
   const w = 340 * k, h = (await bar.outerSize()).height, gap = 6 * k; // it sizes itself to fit (bar.tsx fit)
   const x = Math.min(Math.max(p.x + size.width / 2 - w / 2, area.position.x + gap), area.position.x + area.size.width - w - gap);
   const y = p.y < area.position.y + area.size.height / 2 ? p.y + size.height + gap : p.y - h - gap;
   await bar.setPosition(new PhysicalPosition(Math.round(x), Math.round(y)));
+  setWindowActive("bar", true);
   await bar.show();
 }
 
-let tray: Promise<TrayIcon> | undefined;
+let tray: Promise<TrayIcon | undefined> | undefined;
 let stop: (() => void) | undefined;
-async function makeTray(player: boolean) {
+let trayGen = 0;
+async function makeTray(player: boolean, gen: number) {
   let state = now();
   // On a Mac, a black-and-white template icon, so it matches the other menu-bar icons in light and dark.
   const icon = isMac ? await Image.fromPath(await resolveResource("icons/tray.png")) : ((await defaultWindowIcon()) ?? undefined);
+  if (gen !== trayGen) return undefined;
   // A page reload (Show the Welcome Again, Try Again, or a dev reload) loses this code but not the icon, which then
   // sits frozen and deaf to clicks; so the one left over is taken away first, and its player window reused.
   await TrayIcon.removeById("mixtape").catch(() => {});
+  if (gen !== trayGen) return undefined;
   let shown = await menu(state);
+  if (gen !== trayGen) return void shown.close(), undefined;
   // A left click opens the player (on a Mac as the button goes down, like the menu bar's own), a right click the
   // menu. With the player off, any click opens the menu.
   const made = await TrayIcon.new({
     id: "mixtape", icon, iconAsTemplate: isMac, tooltip: "Mixtape", menu: shown, showMenuOnLeftClick: !player,
     action: (e) => player && e.type === "Click" && e.button === "Left" && e.buttonState === (isMac ? "Down" : "Up") && void pop(e.rect),
   });
+  if (gen !== trayGen) return void shown.close(), void made.close(), undefined;
   if (player) bar = (await WebviewWindow.getByLabel("bar")) ?? new WebviewWindow("bar", { title: "Mixtape", url: "/", visible: false, focus: false, width: 340, height: 548, resizable: false, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, shadow: true });
-  const offBlur = bar?.onFocusChanged(({ payload }) => !payload && ((hid = Date.now()), void bar?.hide()));
-  // Up to 30 a second, each frame drawn here and shown by lib.rs's dance (Tauri's set_icon stuttered and lost
+  if (gen !== trayGen) return void shown.close(), void made.close(), void bar?.close(), (bar = undefined), undefined;
+  const offBlur = bar?.onFocusChanged(({ payload }) => !payload && ((hid = Date.now()), setWindowActive("bar", false), void bar?.hide()));
+  // Up to 20 a second, each frame drawn here and shown by lib.rs's dance (Tauri's set_icon stuttered and lost
   // clicks), and only when a bar moves a pixel, so the icon is left alone to take clicks as much as it can.
-  let said = "", dance: ReturnType<typeof setInterval> | undefined, busy = 0, moving = false, levels = [...LOGO], drawn = "";
+  let said = "", dance: ReturnType<typeof setInterval> | undefined, busy = 0, moving = false, levels = [...LOGO], drawn = "", menuSeq = 0;
   const follow = follower();
   // Paused, the song stays beside the bars a while; only after 5 minutes (or at quit) does it go.
   let nap: ReturnType<typeof setTimeout> | undefined, napping = false;
@@ -134,7 +146,7 @@ async function makeTray(player: boolean) {
     const key = levels.map((v) => Math.round(v * 36)).join();
     if (busy || key === drawn) return;
     (busy = Date.now()), (drawn = key);
-    void draw(levels).convertToBlob().then((b) => b.arrayBuffer()).then((b) => dance && invoke("dance", { id: made.id, frame: [...new Uint8Array(b)] })).finally(() => (busy = 0));
+    void draw(levels).convertToBlob().then((b) => b.arrayBuffer()).then((b) => dance && invoke("dance", new Uint8Array(b), { headers: { "x-tray-id": made.id } })).catch(() => {}).finally(() => (busy = 0));
   };
   const hold = () => (clearInterval(dance), (dance = undefined), (drawn = ""));
   const update = () => {
@@ -146,9 +158,13 @@ async function makeTray(player: boolean) {
     if (text !== said) void made.setTitle((said = text) && ` ${text}`);
     // Bars while playing, settling into the logo when not or with Reduce Motion, like the playing bars in lists.
     moving = isMac && !state.paused && !calm();
-    if (moving && !dance) dance = setInterval(beat, 1000 / 30);
+    if (moving && !dance) dance = setInterval(beat, 1000 / 20);
     if (state.key === was.key) return;
-    void menu(state).then(async (m) => (await made.setMenu(m), void shown.close(), (shown = m)));
+    const seq = ++menuSeq;
+    void menu(state).then(async (m) => {
+      if (seq !== menuSeq || gen !== trayGen) return void m.close();
+      await made.setMenu(m), void shown.close(), (shown = m);
+    }).catch(() => {});
     void made.setTooltip(state.t ? `${state.t.title} · ${state.t.artists.map((a) => a.name).join(", ")}` : "Mixtape");
   };
   update();
@@ -162,8 +178,9 @@ const applyTray = () => {
   const { menuBar, menuBarFor, closeToTray } = useSettings.getState(), id = useAccount.getState().user?.id ?? "local";
   const want = menuBar !== "off" && menuBarFor.includes(id) ? "player" : closeToTray ? "menu" : "";
   if (want === made) return;
-  if (tray) stop?.(), void tray.then((t) => t.close()), (tray = undefined);
-  if ((made = want)) tray = makeTray(want === "player");
+  const gen = ++trayGen;
+  if (tray) stop?.(), void tray.then((t) => t?.close()), (tray = undefined);
+  if ((made = want)) tray = makeTray(want === "player", gen);
 };
 applyTray();
 useSettings.subscribe(applyTray);

@@ -13,7 +13,7 @@ import { albumOf, credits, learnAct, searchKind, stripVersion, type Track } from
 // so Local Files is there at once on launch; a scan in the background then picks up what changed.
 // Only in the app: a browser can't read your folders.
 export const canHaveFiles = "__TAURI_INTERNALS__" in window;
-type LocalFile = { path: string; mtime: number; title: string; artist: string; album: string; albumArtist: string; track: number; disc: number; duration: number; cover?: string };
+type LocalFile = { path: string; mtime: number; title: string; artist: string; album: string; albumArtist: string; year?: string; genre?: string; isrc?: string; track: number; disc: number; duration: number; cover?: string };
 // What you typed over a song's own tags when it was dropped in (SongImport in views.tsx). cover: a picture URL;
 // isrc: the release's code when Shazam heard it, so it's found on YouTube exactly. speed: a slowed or sped-up
 // file's, against the original (0.95: 5% slower); lag: where the original's start falls in the file (s).
@@ -37,7 +37,7 @@ export const fileTrack = (f: LocalFile): Track => {
     album: (e ? e.album : f.album) || undefined,
     thumb: e?.cover ?? (f.cover && convertFileSrc(f.cover)),
     duration: clock(f.duration),
-    ...(e?.isrc && { isrc: e.isrc }),
+    ...((e?.isrc || f.isrc) && { isrc: e?.isrc || f.isrc }),
     ...(e?.albumId && { albumId: e.albumId }),
   };
 };
@@ -45,15 +45,18 @@ export const fileTrack = (f: LocalFile): Track => {
 // A song's tags read the way you'd write them: "Artist - Song (feat. X) [Official Audio]" from a bare
 // file name split up, the feature taken out of either field, the upload junk dropped.
 const FEAT = /(?<=\S)\s+[([]?\s*\b(?:feat|ft|featuring)\b\.?\s+([^)\]]+?)\s*[)\]]?\s*$/i;
-export function guessTags(f: Pick<LocalFile, "title" | "artist" | "album">): SongEdit {
+export function guessTags(f: Pick<LocalFile, "title" | "artist" | "album" | "year" | "genre">): SongEdit {
   let title = f.title.replace(/_/g, " ").replace(/\s*[([](?:official\s*)?(?:music\s*)?(?:audio|video|lyrics?|visuali[sz]er|hq|hd)[^)\]]*[)\]]/gi, "").trim();
   let artist = f.artist;
-  if (!artist && title.includes(" - ")) [artist, title] = [title.slice(0, title.indexOf(" - ")), title.slice(title.indexOf(" - ") + 3)];
+  if (!artist) {
+    title = title.replace(/^(?:\d{1,2}\.\s+|\d{1,2}\s+-\s+(?=.+\s+-\s+))/, "");
+    if (title.includes(" - ")) [artist, title] = [title.slice(0, title.indexOf(" - ")), title.slice(title.indexOf(" - ") + 3)];
+  }
   const feats: string[] = [];
   const take = (s: string) => s.replace(FEAT, (_, who: string) => (feats.push(who.trim()), ""));
   title = take(title).trim();
   artist = take(artist).trim();
-  return { title, artist, feat: feats.join(", "), album: f.album };
+  return { title, artist, feat: feats.join(", "), album: f.album, ...(f.year && { year: f.year }), ...(f.genre && { genre: f.genre }) };
 }
 // Songs with no artist go last.
 const by = (a: LocalFile, b: LocalFile) =>
@@ -257,7 +260,15 @@ export function removeFiles(paths: string[]) {
 }
 // No entry twice, and none inside another (a song dropped in from a folder you have, or a folder inside one).
 const tidy = (folders: string[]) => [...new Set(folders)].filter((f, _, all) => !all.some((g) => g !== f && inside(f, g)));
-const inside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`) || path.startsWith(`${folder}\\`);
+const normPath = (s: string) => {
+  const p = s.replace(/\\/g, "/");
+  return /^[A-Za-z]:\//.test(p) ? p.toLowerCase() : p;
+};
+const inside = (path: string, folder: string) => {
+  const p = normPath(path), f = normPath(folder).replace(/\/+$/, "");
+  if (p === f) return true;
+  return f ? p.startsWith(`${f}/`) : p.startsWith("/");
+};
 export function removeFolder(folder: string) {
   const before = Object.keys(useLocal.getState().files);
   useLocal.setState((s) => {

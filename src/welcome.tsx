@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronLeft, FileJson, FileSpreadsheet, FolderPlus, Link2, Upload, type LucideIcon } from "lucide-react";
-import { follow, useLibrary } from "./store";
-import { importLink, isLink, pickPlaylists } from "./import";
+import { Check, ChevronLeft, Disc3, FileJson, FileSpreadsheet, FolderPlus, Link2, ListVideo, Upload, type LucideIcon } from "lucide-react";
+import { follow, useLibrary, useStore } from "./store";
+import { importLink, importPlaylistFile, isLink, pickPlaylists } from "./import";
 import { canSignIn, setProfile, useAccount } from "./account";
 import { addFolder, canHaveFiles, useLocal } from "./local";
 import { Dots, pickExport, restore, solid } from "./views";
+import { useSpotify } from "./spotify";
+import { useYtMusic } from "./yt";
 import { Hello } from "./hello";
 import { art, artist, findArtist, type SearchArtist } from "./yt";
 
@@ -18,12 +20,13 @@ export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boo
   useEffect(() => void (signedIn && !was.current && setStep((s) => Math.max(s, 1)), (was.current = signedIn)), [signedIn]);
   // The end says welcome, holds a moment, then fades into the app.
   const [bye, setBye] = useState<"hi" | "out">();
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const finish = () => {
-    localStorage.onboarded = 1;
+    try { localStorage.onboarded = 1; } catch {}
     if (signedIn) setProfile({ welcomed: true });
     setBye("hi");
-    setTimeout(() => setBye("out"), 1300);
-    setTimeout(onDone, 1750);
+    timers.current.push(setTimeout(() => setBye("out"), 1300), setTimeout(onDone, 1750));
   };
   // Back goes as far as sign-in only while it's still yours to do.
   const first = preview || (canSignIn && !signedIn) ? 0 : 1;
@@ -272,33 +275,67 @@ function PickArtists({ onNext }: { onNext: () => void }) {
 
 function BringMusic({ onNext }: { onNext: () => void }) {
   const file = useRef<HTMLInputElement>(null);
+  const csvFile = useRef<HTMLInputElement>(null);
+  const spFile = useRef<HTMLInputElement>(null);
   const songs = useLocal((s) => Object.keys(s.files).length);
   const [before] = useState(songs);
   const playlists = useLibrary((s) => s.playlists);
+  const spConnected = useSpotify((s) => !!s.name);
+  const ytmConnected = useYtMusic((s) => !!(s.auth || s.cookie));
   // Each ticks from what its own import says came in, and adds up over several goes.
-  const [csv, setCsv] = useState<string[]>([]), [link, setLink] = useState(""), [linked, setLinked] = useState(0), [data, setData] = useState(false), [restored, setRestored] = useState(false), [folder, setFolder] = useState(false), [busy, setBusy] = useState<string>();
+  const [csv, setCsv] = useState<string[]>([]), [link, setLink] = useState(""), [linkErr, setLinkErr] = useState(""), [linked, setLinked] = useState(0), [data, setData] = useState(false), [restored, setRestored] = useState(false), [folder, setFolder] = useState(false), [busy, setBusy] = useState<string>();
   const run = <T,>(key: string, job: () => Promise<T>, then: (r: T) => void) => () => busy !== key && (setBusy(key), void job().then(then).finally(() => setBusy((b) => (b === key ? undefined : b))));
+  const submitLink = () => {
+    const trimmed = link.trim();
+    if (!trimmed) return;
+    if (!isLink(trimmed)) return setLinkErr("Paste a valid Spotify, Apple Music, Deezer, YouTube or SoundCloud link");
+    setLinkErr("");
+    run(
+      "link",
+      () => {
+        const { playlists: wasL, liked: wasK } = useLibrary.getState();
+        const prevTotal = wasL.reduce((n, p) => n + p.tracks.length, 0) + wasK.length;
+        return importLink(trimmed).then((id) => {
+          const { playlists: nowL, liked: nowK } = useLibrary.getState();
+          const nowTotal = nowL.reduce((n, p) => n + p.tracks.length, 0) + nowK.length;
+          return !!(id || nowL.length > wasL.length || nowTotal > prevTotal);
+        });
+      },
+      (ok) => {
+        if (ok) setLinked((n) => n + 1), setLink("");
+        else setLinkErr("Couldn’t import that link — check it or try another");
+      },
+    )();
+  };
   // Undo takes a playlist away, and with it its tick.
   const lists = playlists.filter((p) => csv.includes(p.id)).map((p) => p.name);
-  const added = songs - before, any = added > 0 || linked > 0 || data || folder || lists.length > 0 || restored;
+  const spDone = spConnected && playlists.some((p) => !!p.spotify);
+  const ytmDone = ytmConnected && playlists.some((p) => p.from === "YouTube Music");
+  const added = songs - before, any = added > 0 || linked > 0 || data || folder || lists.length > 0 || restored || spDone || ytmDone;
   const many = (n: number, one: string) => `${n} ${one}${n > 1 ? "s" : ""}`;
   return (
-    <Step title="Bring your music" about="Paste a playlist link, or bring your library from another app or this computer. You can add more any time.">
+    <Step title="Bring your music" about="Connect your library, paste a playlist link, or bring files from this computer. You can add more any time.">
       <div className="grid w-full max-w-lg gap-3 text-left">
-        {/* A link comes in on Enter; what it made ticks it. */}
+        {/* A link comes in on Enter or Import; what it made ticks it. */}
         <label className={`flex items-center gap-4 rounded-2xl p-4 transition-colors focus-within:ring-2 focus-within:ring-accent ${linked ? "bg-accent/[0.09]" : "bg-ink/[0.05]"}`}>
           <Chip icon={Link2} done={linked > 0} busy={busy === "link"} />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">Paste a Link</span>
-            <input value={link} onChange={(e) => setLink(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && isLink(link) && run("link", () => { const had = playlists.length; return importLink(link).then(() => useLibrary.getState().playlists.length > had); }, (ok) => ok && (setLinked((n) => n + 1), setLink("")))()} placeholder={linked ? `${many(linked, "link")} brought in. Paste another` : "A playlist or album from Spotify, Apple Music, Deezer, YouTube or SoundCloud"} aria-label="Playlist or album link" autoComplete="off" spellCheck={false} className="block w-full truncate bg-transparent text-sm outline-none placeholder:text-muted" />
+            <input value={link} onChange={(e) => { setLink(e.target.value); if (linkErr) setLinkErr(""); }} onKeyDown={(e) => e.key === "Enter" && submitLink()} placeholder={linked ? `${many(linked, "link")} brought in. Paste another` : "Spotify, Apple Music, Deezer, YouTube or SoundCloud link"} aria-label="Playlist or album link" autoComplete="off" spellCheck={false} className="block w-full truncate bg-transparent text-sm outline-none placeholder:text-muted" />
+            {linkErr && <span className="mt-0.5 block text-xs text-red-500">{linkErr}</span>}
           </span>
+          {link.trim() && <button type="button" onClick={submitLink} disabled={busy === "link"} className="press shrink-0 rounded-full bg-ink px-3.5 py-1.5 text-xs font-semibold text-paper disabled:opacity-50">Import</button>}
         </label>
-        {canHaveFiles && <Choice icon={FileJson} title="Import Spotify Data" busy={busy === "data"} detail={busy === "data" ? "Coming over now…" : data ? "Your Spotify library is here" : "The Playlist and Library files from Spotify’s data download"} done={data} onClick={run("data", () => import("./spotify").then((m) => m.pickSpotifyData()), (n) => n && setData(true))} />}
-        {canHaveFiles && <Choice icon={FileSpreadsheet} title="Import Playlist Files" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : lists.length ? `${lists.length > 2 ? many(lists.length, "playlist") : lists.join(", ")} added. Click to add more` : "CSVs from Apple Music, Deezer or Exportify"} done={lists.length > 0} onClick={run("csv", pickPlaylists, (n) => setCsv((c) => [...c, ...n]))} />}
+        <Choice icon={Disc3} title="Import from Spotify" done={spDone} detail={spConnected ? "Choose playlists, liked songs, albums and artists" : "Connect Spotify to bring your library over"} onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} />
+        <Choice icon={ListVideo} title="Import from YouTube Music" done={ytmDone} detail={ytmConnected ? "Choose liked songs and playlists" : "Sign in with Google to bring your library over"} onClick={() => useStore.setState({ dialog: { kind: "youtube" } })} />
+        <Choice icon={FileJson} title="Import Spotify Data" busy={busy === "data"} detail={busy === "data" ? "Coming over now…" : data ? "Your Spotify library is here" : "Spotify’s .zip or JSON files from Download your data"} done={data} onClick={canHaveFiles ? run("data", () => import("./spotify").then((m) => m.pickSpotifyData()), (n) => n && setData(true)) : () => spFile.current?.click()} />
+        <Choice icon={FileSpreadsheet} title="Import Playlist Files" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : lists.length ? `${lists.length > 2 ? many(lists.length, "playlist") : lists.join(", ")} added. Click to add more` : "CSV, M3U, PLS, XSPF or Apple Music’s Library.xml"} done={lists.length > 0} onClick={canHaveFiles ? run("csv", pickPlaylists, (n) => setCsv((c) => [...c, ...n])) : () => csvFile.current?.click()} />
         {canHaveFiles && <Choice icon={FolderPlus} title="Add Your Music Folder" busy={busy === "folder"} detail={busy === "folder" ? "Looking for songs…" : added > 0 ? `${many(added, "song")} added to Local Files` : folder ? "In your Local Files" : "Its songs land in Local Files"} done={added > 0 || folder} onClick={run("folder", addFolder, (ok) => ok && setFolder(true))} />}
         <Choice icon={Upload} title="Restore an Export" busy={busy === "restore"} detail={busy === "restore" ? "Restoring…" : restored ? "Your library is back" : "Liked songs, playlists and more, from a file"} done={restored} onClick={run("restore", () => pickExport(file.current), (ok) => ok && setRestored(true))} />
       </div>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => (e.target.files?.[0] && void restore(e.target.files[0]).then((ok) => ok && setRestored(true)), (e.target.value = ""))} />
+      <input ref={csvFile} type="file" accept=".csv,.tsv,.xml,.m3u,.m3u8,.pls,.xspf,text/csv,text/xml" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void run("csv", async () => { const ids: string[] = []; for (const f of fs) { const id = await importPlaylistFile(f); if (id) ids.push(id); } return ids; }, (ids) => setCsv((c) => [...c, ...ids]))(); e.target.value = ""; }} />
+      <input ref={spFile} type="file" accept=".json,.zip,application/json,application/zip" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void run("data", () => import("./spotify").then((m) => m.importSpotifyData(fs)), (ok) => ok && setData(true))(); e.target.value = ""; }} />
       <button onClick={onNext} className={`${solid} mt-10`}>{any ? "Continue" : "Skip for Now"}</button>
     </Step>
   );

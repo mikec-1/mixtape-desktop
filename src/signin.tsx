@@ -1,7 +1,8 @@
 import { eqBars } from "./mark";
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { cancelCheckup, sendCheckCode, claimHandle, cleanHandle, handleFree, setProfile, cancelBrowserSignIn, enterCode, handBack, handingOff, resendSignUp, sendCode, signInInBrowser, signInWith, signInWithPassword, signOut, signUp, useAccount, viaBrowser, inApp, legal } from "./account";
+import { cancelCheckup, cancelHandoff, sendCheckCode, claimHandle, cleanHandle, handleFree, cancelBrowserSignIn, enterCode, handBack, handingOff, resendSignUp, sendCode, signInInBrowser, signInWith, signInWithPassword, signOut, signUp, takeAuthError, useAccount, viaBrowser, inApp, legal } from "./account";
+import { rude, RUDE } from "./rude";
 
 // Signing in: email and password, or Google. Making an account then asks for the
 // 6-digit code Supabase emails to confirm the address ({{ .Token }} in its "Confirm signup" template).
@@ -21,7 +22,7 @@ export const say = (e: unknown) => {
   if (/password should|weak password/i.test(m)) return "Pick a stronger password: at least 8 characters.";
   if (/valid email|invalid format/i.test(m)) return "That doesn’t look like an email address.";
   if (/failed to fetch|network|load failed/i.test(m)) return "Can’t reach Mixtape. Check your connection.";
-  if (/started again/i.test(m)) return ""; // you pressed Cancel
+  if (/started again|cancelled/i.test(m)) return ""; // you pressed Cancel
   return m ? (/[.!?]$/.test(m) ? m : m + ".") : "Something went wrong. Try again."; // say what actually happened
 };
 
@@ -41,22 +42,44 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
   const [byCode, setByCode] = useState(false); // the code came from "email me a code", not a new password account
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<string>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => takeAuthError() ?? "");
   const [note, setNote] = useState("");
   const { user } = useAccount();
   const named = useAccount((s) => (s.profile?.handle ? true : s.named)); // picked an @ yet (undefined: still asking)
   const check = useAccount((s) => s.checkup);
+  const checkedOk = useAccount((s) => s.checked);
+  const checkupError = useAccount((s) => s.checkupError);
+  const busyRef = useRef(false);
   const run = (what: string, fn: () => Promise<unknown>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    let keepBusy = false;
     if (handingOff() && ["password", "code", "email", "google"].includes(what)) sessionStorage.justIn = 1; // kept through Google's round trip
     setBusy(what), setError(""), setNote("");
-    fn().catch((e) => (/email not confirmed/i.test(e?.message) ? (setSent(email.trim()), setByCode(false), setMode("code"), resendSignUp(email.trim()).then(() => setWait(60), (e) => setError(say(e))), setNote("Confirm your email first: we sent you a new code.")) : setError(say(e)))).finally(() => setBusy(undefined));
+    fn()
+      .then(() => {
+        if (!inApp && what === "google") {
+          keepBusy = true;
+          setTimeout(() => {
+            busyRef.current = false;
+            setBusy(undefined);
+          }, 10_000);
+        }
+      })
+      .catch((e) => (/email not confirmed/i.test(e?.message) ? (setSent(email.trim()), setByCode(false), setMode("code"), resendSignUp(email.trim()).then(() => setWait(60), (e) => setError(say(e))), setNote("Confirm your email first: we sent you a new code.")) : setError(say(e))))
+      .finally(() => {
+        if (!keepBusy) {
+          busyRef.current = false;
+          setBusy(undefined);
+        }
+      });
   };
-  // Signed in just now, for the app: straight back to it. Already signed in here, you confirm the account first.
+  // Signed in just now, for the app: straight back to it once the checkup has cleared. Already signed in here, you confirm the account first.
   useEffect(() => {
-    if (!sessionStorage.justIn || !handingOff() || !user || !named || check) return;
+    if (!sessionStorage.justIn || !handingOff() || !user || !named || checkedOk !== true || check) return;
     delete sessionStorage.justIn;
     run("back", handBack);
-  }, [user?.id, named, check]);
+  }, [user?.id, named, checkedOk, check]);
   const to = (m: Mode) => (setMode(m), setError(""), setNote(""));
   // Once per code: pasting or autofill can also submit the form, and a second check of a used code fails after the first signed you in.
   const checked = useRef("");
@@ -89,8 +112,8 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
   const heading = (text: string) => poster && <h1 className="mb-5 text-[clamp(48px,6vw,84px)] leading-[0.9] text-display tracking-[-0.035em] text-balance">{text}</h1>;
   const bad = error ? { "aria-invalid": true, "aria-describedby": "said" } : {};
   const said = (error || note) && <p id="said" role={error ? "alert" : "status"} className={`mt-4 text-sm font-medium ${error ? s.error : s.quiet}`}>{error || note}</p>;
-  if (user && check) return <Checkup s={s} heading={heading} why={check} email={user.email ?? ""} />;
-  if (user && named === undefined) return <span role="status" aria-label="Loading" style={{ width: 24, height: 24 }} className="eq loader mx-auto text-white/50">{eqBars(24)}</span>;
+  if (user && check) return <Checkup s={s} heading={heading} why={check} email={user.email ?? ""} initialError={checkupError} />;
+  if (user && (named === undefined || checkedOk === false)) return <span role="status" aria-label="Loading" style={{ width: 24, height: 24 }} className={`eq loader mx-auto ${s.quiet}`}>{eqBars(24)}</span>;
   if (user && !named) return <NameYourself s={s} heading={heading} />;
   if (viaBrowser)
     return (
@@ -109,9 +132,12 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
     return (
       <div className="w-full max-w-sm">
         {heading("Back to the app")}
-        <p className={`mb-7 ${s.quiet}`}>Signed in as <span className="font-semibold text-ink">{user.email}</span>. Mixtape takes this sign-in over, so this browser signs out.</p>
-        <button onClick={() => run("back", handBack)} disabled={!!busy} className={s.primary}>{busy ? "Opening the app…" : "Continue to the app"}</button>
-        <button onClick={() => run("out", signOut)} disabled={!!busy} className={`${s.quiet} mt-4 text-sm hover:underline`}>Use a different account</button>
+        <p className={`mb-7 ${s.quiet}`}>Signed in as <span className={`font-semibold ${poster ? "text-white" : "text-ink"}`}>{user.email}</span>. Continue to sign in to Mixtape on this computer.</p>
+        <button onClick={() => run("back", handBack)} disabled={!!busy || checkedOk === false} className={s.primary}>{busy ? "Opening the app…" : checkedOk === false ? "Checking…" : "Continue to the app"}</button>
+        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          <button onClick={() => run("out", signOut)} disabled={!!busy} className={`${s.quiet} hover:underline`}>Use a different account</button>
+          <button onClick={cancelHandoff} disabled={!!busy} className={`${s.quiet} hover:underline`}>Stay on web</button>
+        </div>
         {said}
       </div>
     );
@@ -119,6 +145,12 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
   return (
     <div className="w-full max-w-sm">
       {heading(HEADINGS[mode])}
+      {handingOff() && (
+        <p className={`mb-5 text-sm font-medium ${s.quiet}`}>
+          Signing in here will open Mixtape on this computer.{" "}
+          <button type="button" onClick={cancelHandoff} className={s.link}>Stay on web</button>
+        </p>
+      )}
       {mode !== "code" ? (
         <form onSubmit={(e) => (e.preventDefault(), submit())} className="flex flex-col gap-5">
           <label className={s.label}>
@@ -178,12 +210,11 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
         )}
         {mode === "in" && <p>New here? <button onClick={() => to("up")} className={s.link}>Create an account</button></p>}
         {mode === "up" && <p>Have an account? <button onClick={() => to("in")} className={s.link}>Sign in</button></p>}
-        {/* Email codes, off for now:
         {mode === "code" ? (
           <p>Or <button onClick={() => (to("in"), setSent(undefined))} className={s.link}>use a password</button></p>
         ) : (
           <p>Or <button onClick={() => to("code")} className={s.link}>email me a code instead</button></p>
-        )} */}
+        )}
       </div>
 
       <button onClick={() => run("google", () => signInWith("google"))} disabled={!!busy} className={`${s.secondary} mt-7`}>
@@ -193,8 +224,11 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
           <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2A11.9 11.9 0 0 1 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
           <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z" />
         </svg>
-        {busy === "google" ? "Finish in your browser…" : "Continue with Google"}
+        {busy === "google" ? (inApp ? "Finish in your browser…" : "Continuing to Google…") : "Continue with Google"}
       </button>
+      {inApp && busy === "google" && (
+        <button type="button" onClick={cancelBrowserSignIn} className={`${s.quiet} mt-3 block text-sm hover:underline`}>Cancel</button>
+      )}
       <p className={`mt-5 text-xs leading-relaxed ${s.quiet}`}>By continuing, you agree to the <a {...out(legal("terms"))} className={s.link}>Terms of Use</a> and acknowledge the <a {...out(legal("privacy"))} className={s.link}>Privacy Policy</a>.</p>
     </div>
   );
@@ -213,8 +247,12 @@ function NameYourself({ s, heading }: { s: Styles; heading: (t: string) => React
   const free = useFree(handle);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const ok = name.trim() && handle.length >= 3 && free !== false;
-  const save = () => (setBusy(true), setError(""), claimHandle(handle).then(() => setProfile({ name: name.trim() })).catch((e) => setError(say(e))).finally(() => setBusy(false)));
+  const ok = name.trim() && handle.length >= 3 && (free === true || free === "error");
+  const save = () => {
+    if (rude(name.trim()) || rude(handle)) return setError(RUDE);
+    setBusy(true), setError("");
+    void claimHandle(handle, name.trim()).catch((e) => setError(say(e))).finally(() => setBusy(false));
+  };
   return (
     <form onSubmit={(e) => (e.preventDefault(), ok && save())} className="w-full max-w-sm">
       {heading("What should we call you?")}
@@ -224,6 +262,7 @@ function NameYourself({ s, heading }: { s: Styles; heading: (t: string) => React
         <button disabled={!ok || busy} className={`${s.primary} mt-2`}>{busy ? "One moment…" : "Continue"}</button>
         {error && <p role="alert" className={`text-sm font-medium ${s.error}`}>{error}</p>}
       </div>
+      <button type="button" onClick={() => void signOut()} disabled={busy} className={`${s.quiet} mt-5 text-sm hover:underline`}>Use a different account</button>
     </form>
   );
 }
@@ -237,14 +276,20 @@ const WHY: Record<string, string> = {
   gap: "It’s been a while since you last signed in.",
   random: "Every now and then, we check it’s really you.",
 };
-function Checkup({ s, heading, why, email }: { s: Styles & { link: string }; heading: (t: string) => React.ReactNode; why: string; email: string }) {
+function Checkup({ s, heading, why, email, initialError }: { s: Styles & { link: string }; heading: (t: string) => React.ReactNode; why: string; email: string; initialError?: string }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => initialError ?? "");
   const [note, setNote] = useState("");
-  const [wait, setWait] = useState(60); // one went out as this opened
+  const [wait, setWait] = useState(initialError ? 0 : 60); // one went out as this opened
   useEffect(() => void (wait && setTimeout(() => setWait(wait - 1), 1000)), [wait]);
-  const verify = (c: string) => !busy && (setBusy(true), setError(""), enterCode(email, c).catch((e) => (setCode(""), setBusy(false), setError(say(e))))); // done: the new sign-in clears the checkup and this goes
+  const verifiedRef = useRef("");
+  const verify = (c: string) => {
+    if (busy || verifiedRef.current === c) return;
+    verifiedRef.current = c;
+    setBusy(true), setError("");
+    enterCode(email, c).catch((e) => (setCode(""), (verifiedRef.current = ""), setBusy(false), setError(say(e)))); // done: the new sign-in clears the checkup and this goes
+  };
   const resend = () => (setError(""), setNote(""), sendCheckCode().then(() => (setWait(60), setNote("Sent a new code.")), (e) => setError(say(e))));
   return (
     <form onSubmit={(e) => (e.preventDefault(), code.length === 6 && verify(code))} className="w-full max-w-sm">
@@ -266,17 +311,26 @@ function Checkup({ s, heading, why, email }: { s: Styles & { link: string }; hea
 
 // Whether an @ is free, checked 300ms after you stop typing (undefined while checking).
 export function useFree(handle: string) {
-  const [free, setFree] = useState<boolean>();
+  const [free, setFree] = useState<boolean | "error">();
   useEffect(() => {
     setFree(undefined);
     if (handle.length < 3) return;
-    const t = setTimeout(() => handleFree(handle).then(setFree, () => {}), 300);
-    return () => clearTimeout(t);
+    let stale = false;
+    const t = setTimeout(() => {
+      handleFree(handle).then(
+        (ok) => !stale && setFree(ok),
+        () => !stale && setFree("error"),
+      );
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
   }, [handle]);
   return free;
 }
 
-function NameFields({ s, name, setName, handle, setHandle, free, autoFocus }: { s: Styles; name: string; setName: (v: string) => void; handle: string; setHandle: (v: string) => void; free?: boolean; autoFocus?: boolean }) {
+function NameFields({ s, name, setName, handle, setHandle, free, autoFocus }: { s: Styles; name: string; setName: (v: string) => void; handle: string; setHandle: (v: string) => void; free?: boolean | "error"; autoFocus?: boolean }) {
   return (
     <>
       <label className={s.label}>
@@ -289,7 +343,7 @@ function NameFields({ s, name, setName, handle, setHandle, free, autoFocus }: { 
           <span className="pointer-events-none absolute top-1/2 left-4 mt-[3px] -translate-y-1/2 text-[16px] opacity-40">@</span>
           <input required value={handle} onChange={(e) => setHandle(cleanHandle(e.target.value))} name="handle" autoComplete="off" spellCheck={false} minLength={3} className={`${s.field} pl-9`} />
         </span>
-        <span className={`mt-2 block text-[13px] font-medium ${handle.length < 3 ? s.quiet : free === false ? s.error : free ? "text-[#3ddc84]" : s.quiet}`}>{handle.length < 3 ? "At least 3 letters or numbers." : free === false ? "Someone already has that one." : free ? "It’s yours." : "Checking…"}</span>
+        <span className={`mt-2 block text-[13px] font-medium ${handle.length < 3 ? s.quiet : free === false ? s.error : free === true ? "text-[#3ddc84]" : s.quiet}`}>{handle.length < 3 ? "At least 3 letters or numbers." : free === false ? "Someone already has that one." : free === true ? "It’s yours." : free === "error" ? "Couldn’t check right now." : "Checking…"}</span>
       </label>
     </>
   );

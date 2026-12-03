@@ -54,11 +54,11 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
     if (busyRef.current) return;
     busyRef.current = true;
     let keepBusy = false;
-    if (handingOff() && ["password", "code", "email", "google"].includes(what)) sessionStorage.justIn = 1; // kept through Google's round trip
+    if (handingOff() && ["password", "code", "email", "google", "discord"].includes(what)) sessionStorage.justIn = 1; // kept through OAuth's round trip
     setBusy(what), setError(""), setNote("");
     fn()
       .then(() => {
-        if (!inApp && what === "google") {
+        if (!inApp && (what === "google" || what === "discord")) {
           keepBusy = true;
           setTimeout(() => {
             busyRef.current = false;
@@ -226,7 +226,13 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
         </svg>
         {busy === "google" ? (inApp ? "Finish in your browser…" : "Continuing to Google…") : "Continue with Google"}
       </button>
-      {inApp && busy === "google" && (
+      <button onClick={() => run("discord", () => signInWith("discord"))} disabled={!!busy} className={`${s.secondary} mt-2.5`}>
+        <svg viewBox="0 0 24 24" aria-hidden className="size-[18px]" fill="#5865F2">
+          <path d="M20.32 4.37a19.8 19.8 0 0 0-4.9-1.52.07.07 0 0 0-.08.04c-.21.38-.45.87-.61 1.26a18.3 18.3 0 0 0-5.46 0 12.6 12.6 0 0 0-.62-1.26.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.89 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.05 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.1 13.1 13.1 0 0 1-1.87-.9.08.08 0 0 1-.01-.12c.13-.1.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1 0 .13c-.6.35-1.22.65-1.87.9a.08.08 0 0 0-.04.1c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z" />
+        </svg>
+        {busy === "discord" ? (inApp ? "Finish in your browser…" : "Continuing to Discord…") : "Continue with Discord"}
+      </button>
+      {inApp && (busy === "google" || busy === "discord") && (
         <button type="button" onClick={cancelBrowserSignIn} className={`${s.quiet} mt-3 block text-sm hover:underline`}>Cancel</button>
       )}
       <p className={`mt-5 text-xs leading-relaxed ${s.quiet}`}>By continuing, you agree to the <a {...out(legal("terms"))} className={s.link}>Terms of Use</a> and acknowledge the <a {...out(legal("privacy"))} className={s.link}>Privacy Policy</a>.</p>

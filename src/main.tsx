@@ -2,6 +2,11 @@ import React, { type ComponentType, type ReactNode } from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
 
+// Pause background GPU animations whenever the window or tab is hidden.
+const syncHidden = () => document.documentElement.toggleAttribute("data-hidden", document.hidden);
+syncHidden();
+document.addEventListener("visibilitychange", syncHidden);
+
 // Artwork that won't load (a moved file, a dead link) shows as no artwork (index.css), not a broken image.
 addEventListener("error", (e) => e.target instanceof HTMLImageElement && e.target.removeAttribute("src"), true);
 

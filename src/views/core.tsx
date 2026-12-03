@@ -1017,7 +1017,7 @@ export function Home() {
                 <li key={x.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [offShelf(x.id, x.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
                   <button onClick={() => play([x], 0)} aria-label={`Play ${x.title}`} className="hit" />
                   <img src={art(x.thumb, 104)} alt="" className="pointer-events-none size-[52px] shrink-0 bg-disc object-cover" />
-                  <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b>{x.title}</b><small>{x.artists.map((a) => a.name).join(", ")}</small></> : x.title}</span>
+                  <span className="line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></b><small><Artists list={x.artists} /></small></> : <span className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></span>}</span>
                   <span aria-hidden className="rp pointer-events-none mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100">
                     <Play size={12} className="ml-px fill-current" />
                   </span>
@@ -1750,23 +1750,24 @@ function Stats() {
   return (
     <section className="grid gap-3">
       <ShelfTitle title="Your Month in Music" run={() => open({ name: "wrapped" })} />
-      <button onClick={() => open({ name: "wrapped" })} className="press group relative isolate grid min-h-60 grid-cols-[1fr_auto] items-end gap-6 overflow-hidden rounded-2xl bg-disc p-7 text-left text-white">
-        {photo ? <img src={art(photo, 1200)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="animate-enter absolute inset-0 -z-10 size-full object-cover transition-transform duration-500 ease-(--ease-out) group-hover:scale-[1.02]" />
-          : <img src={art(song.thumb, 120)} alt="" className="absolute inset-0 -z-10 size-full scale-125 object-cover blur-3xl brightness-50 saturate-150" />}
-        <div className="absolute inset-0 -z-10 bg-linear-to-r from-black/75 via-black/35 to-transparent" />
+      <div className="press group relative isolate grid min-h-60 grid-cols-[1fr_auto] items-end gap-6 overflow-hidden rounded-2xl bg-disc p-7 text-left text-white">
+        <button onClick={() => open({ name: "wrapped" })} aria-label="Open Your Month in Music" className="hit" />
+        {photo ? <img src={art(photo, 1200)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="pointer-events-none animate-enter absolute inset-0 -z-10 size-full object-cover transition-transform duration-500 ease-(--ease-out) group-hover:scale-[1.02]" />
+          : <img src={art(song.thumb, 120)} alt="" className="pointer-events-none absolute inset-0 -z-10 size-full scale-125 object-cover blur-3xl brightness-50 saturate-150" />}
+        <div className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-r from-black/75 via-black/35 to-transparent" />
         <div className="grid min-w-0 gap-5">
-          <span className="text-[13px] font-semibold text-white/70">{new Date().toLocaleString(undefined, { month: "long" })} so far</span>
-          <span className="grid gap-2">
+          <span className="pointer-events-none text-[13px] font-semibold text-white/70">{new Date().toLocaleString(undefined, { month: "long" })} so far</span>
+          <span className="pointer-events-none grid gap-2">
             <b className="text-[clamp(64px,8cqw,96px)] leading-[0.8] font-extrabold tracking-[-0.04em] tabular-nums [font-stretch:87.5%]">{r.minutes.toLocaleString()}</b>
             <span className="text-[15px] font-semibold text-white/80">minutes · {plural(r.plays, "play")}</span>
           </span>
-          {who && <span className="grid gap-0.5"><span className="text-[13px] font-semibold text-white/70">Most played</span><b className="truncate text-[28px] leading-tight font-extrabold tracking-[-0.02em]">{who.name}</b></span>}
+          {who && <span className="grid gap-0.5"><span className="pointer-events-none text-[13px] font-semibold text-white/70">Most played</span><button onClick={(e) => (e.stopPropagation(), goToArtist(who))} className="relative w-fit max-w-full truncate text-left text-[28px] leading-tight font-extrabold tracking-[-0.02em] hover:underline">{who.name}</button></span>}
         </div>
         <span className="flex max-w-72 items-center gap-3 rounded-xl bg-black/35 p-2 pr-4 backdrop-blur-xl @max-3xl:hidden">
-          <img src={art(song.thumb, 120)} alt="" className="size-14 shrink-0 rounded-lg object-cover" />
-          <span className="grid min-w-0 gap-0.5"><span className="text-[12px] font-semibold text-white/70">Top song</span><b className="truncate text-[15px] leading-tight">{song.title}</b><span className="truncate text-[13px] text-white/70">{song.artists.map((a) => a.name).join(", ")}</span></span>
+          <img src={art(song.thumb, 120)} alt="" className="pointer-events-none size-14 shrink-0 rounded-lg object-cover" />
+          <span className="grid min-w-0 gap-0.5"><span className="pointer-events-none text-[12px] font-semibold text-white/70">Top song</span><b className="relative truncate text-[15px] leading-tight"><SongName t={song} /></b><span className="truncate text-[13px] text-white/70"><Artists list={song.artists} /></span></span>
         </span>
-      </button>
+      </div>
     </section>
   );
 }
@@ -1947,7 +1948,7 @@ export function Browse() {
                 <span className="font-mono text-[12px] tracking-[0.06em] text-white/70 uppercase">{mine ? "New from an artist you follow" : "New release"}</span>
                 <b className="mt-auto line-clamp-2 max-w-[18ch] text-[clamp(22px,3cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em] break-words [font-stretch:87.5%]">{hero.title}</b>
                 <div className="mt-4 flex items-center gap-4">
-                  <span className="min-w-0 truncate text-[16px] font-semibold text-white/85">{hero.by}</span>
+                  <button onClick={() => open({ name: "artist", id: "", by: hero.by })} className="press pointer-events-auto relative min-w-0 truncate text-[16px] font-semibold text-white/85 hover:text-white hover:underline">{hero.by}</button>
                   <button onClick={() => void playCollection(hero.id)} aria-label={`Play ${hero.title}`} className="press pointer-events-auto relative ml-auto grid size-12 shrink-0 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/30"><Play size={19} className="ml-0.5 fill-current" /></button>
                 </div>
               </div>
@@ -4329,16 +4330,19 @@ function Albums({ items, grid, remember, className }: { items: Album[]; grid?: b
   return (
     <div className={className ?? (grid ? GRID : ROW)}>
       {items.map((a) => (
-        <div key={a.id} onContextMenu={(e) => (e.preventDefault(), albumMenu(a))} className={`group relative ${grid || className ? "" : "w-44 shrink-0"}`}>
-          <button onClick={() => (pick(a), open({ name: "collection", id: a.id }))} className="press block w-full rounded-xl text-left">
-            <div className="overflow-hidden rounded-xl bg-ink/[0.06]">
-              <img src={art(a.thumb, 400)} alt="" decoding="async" className="aspect-square w-full object-cover" />
-            </div>
-            <div className="sys mt-2.5 truncate text-[16px] font-semibold tracking-[-0.01em]">{a.title}</div>
-            <div className="sys truncate text-[14px] text-muted">{[a.kind, a.year ?? a.by].filter(Boolean).join(" · ")}</div>
-          </button>
+        <div key={a.id} onContextMenu={(e) => (e.preventDefault(), albumMenu(a))} className={`group press relative rounded-xl text-left ${grid || className ? "" : "w-44 shrink-0"}`}>
+          <button onClick={() => (pick(a), open({ name: "collection", id: a.id }))} aria-label={a.title} className="hit" />
+          <div className="pointer-events-none overflow-hidden rounded-xl bg-ink/[0.06]">
+            <img src={art(a.thumb, 400)} alt="" decoding="async" className="aspect-square w-full object-cover" />
+          </div>
+          <div className="sys pointer-events-none mt-2.5 truncate text-[16px] font-semibold tracking-[-0.01em]">{a.title}</div>
+          <div className="sys truncate text-[14px] text-muted">
+            {isAlbum(a.id) && a.by && !a.year ? (
+              <>{a.kind ? `${a.kind} · ` : ""}<button onClick={(e) => (e.stopPropagation(), pick(a), open({ name: "artist", id: "", by: a.by }))} className="relative hover:text-ink hover:underline">{a.by}</button></>
+            ) : [a.kind, a.year ?? a.by].filter(Boolean).join(" · ")}
+          </div>
           {/* Sits on the cover's bottom-right corner. */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 aspect-square">
             <button
               onClick={() => (pick(a), playCollection(a.id))}
               aria-label={`Play ${a.title}`}

@@ -1,18 +1,34 @@
 import { fetch as http } from "./http";
-import { Component, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { Component, Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { CirclePlay, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Infinity as InfinityIcon, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, Users, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
 import { NONSTOP, shapes, playhead, ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useMuted, usePaused, useVolume, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { useExtras, useLine, useLyrics } from "./lyrics";
-import { NonstopPage, StationPage, boxBlur, useYtLists, newSheet, BarPanel, SleepPanel, SoundPanel, SpeedPanel, addedTracks, playList, AddedPage, Artist, Artists, Mark, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, Dialogs, WebMenu, FolderPage, GenrePage, HistoryPage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, NowPlaying, setSide, PlaylistPage, popup, ProfileButton, ProfilePage, QueuePanel, RecentPage, ReleasesPage, restore, YouTubeMusicPage, Search, Settings, SharedPage, trackMenu, watchReleases, WrappedPage } from "./views";
-import { canSignIn, handingOff, inApp, jamFromLink, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
+import { Mark } from "./mark";
+import { useYtLists, addedTracks, playList, AddedPage, Artist, Artists, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, WebMenu, FolderPage, GenrePage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, PlaylistPage, popup, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, SharedPage, trackMenu, watchReleases } from "./views/core";
+import { boxBlur, newSheet, Dialogs } from "./views/dialogs";
+import { BarPanel, SleepPanel, SoundPanel, SpeedPanel, ProfileButton, restore, Settings } from "./views/settings";
+import { canSignIn, handingOff, inApp, jamFromLink, legal, mustSignIn, publicProfile, setProfile, useAccount, useOwner } from "./account";
 import { Logo } from "./done";
 import { startFriends } from "./friends";
 import { hostAt, jamCurrent, jamSkip, jamToggle, useJam, type JamState } from "./jam";
 import { FollowCard, FriendsPanel, JamPill, NotificationsButton } from "./social";
-import { Welcome } from "./welcome";
 import { Hello } from "./hello";
+import { endViewSwitch, markColdPaint } from "./perf";
+import { consentPending, setUsageEnabled, track } from "./stats";
+const Welcome = lazy(() => import("./welcome").then((m) => ({ default: m.Welcome })));
+const ProfilePage = lazy(() => import("./views/profile").then((m) => ({ default: m.ProfilePage })));
+const HistoryPage = lazy(() => import("./views/history").then((m) => ({ default: m.HistoryPage })));
+const WrappedPage = lazy(() => import("./views/history").then((m) => ({ default: m.WrappedPage })));
+const NonstopPage = lazy(() => import("./views/nonstop").then((m) => ({ default: m.NonstopPage })));
+const StationPage = lazy(() => import("./views/nonstop").then((m) => ({ default: m.StationPage })));
+const NowPlaying = lazy(() => import("./views/nowPlaying").then((m) => ({ default: m.NowPlaying })));
+const setSide = (nowSide: "lyrics" | "queue" | "none") => {
+  const step = () => flushSync(() => useSettings.setState({ nowSide }));
+  document.startViewTransition ? document.startViewTransition(step) : step();
+};
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Effect, EffectState, getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
@@ -69,6 +85,13 @@ export default function App() {
   // The owner only: ⌘⇧O replays the welcome from sign-in, without wiping anything.
   const owner = useOwner();
   // New-release alerts: a check soon after opening (once the library's loaded), then hourly; each waits 20 hours since the last.
+  useEffect(() => {
+    let f = 0;
+    f = requestAnimationFrame(() => markColdPaint());
+    setUsageEnabled(useSettings.getState().usageStats);
+    track("app_open");
+    return () => cancelAnimationFrame(f);
+  }, []);
   useEffect(() => {
     startFriends();
     const first = setTimeout(watchReleases, 30e3), hourly = setInterval(watchReleases, 36e5);
@@ -133,6 +156,12 @@ export default function App() {
   const stack = useStore((s) => s.stack), backable = useStore(canBack), forwardable = useStore(canForward);
   const tabs = useStore((s) => s.tabs);
   const root = stack[0].name;
+  const activeView = stack.at(-1)!;
+  const activeViewKey = `${root}:${stack.length}:${activeView.name}:${"id" in activeView ? activeView.id : ""}`;
+  useEffect(() => {
+    const f = requestAnimationFrame(() => endViewSwitch());
+    return () => cancelAnimationFrame(f);
+  }, [activeViewKey]);
   const look = useSettings((s) => s.look); // the sidebars read their own open and width, so folding or dragging one doesn't redraw the page
   const queue = useSettings((s) => s.queue);
   const friends = useSettings((s) => s.friends);
@@ -262,10 +291,12 @@ export default function App() {
           {ROOTS.flatMap((tab) => (tab === root ? stack : (tabs[tab]?.stack ?? [])).map((view, i, list) => (
             <div key={tab + i + view.name + ("id" in view ? view.id : "")} hidden={tab !== root || i !== list.length - 1} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
               <ViewGuard label={view.name}>
-                {look === "nonchalant" && tab === root && i === list.length - 1 && <Room page={view} />}
-                {"id" in view ? (
-                  view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "station" ? <StationPage id={view.id} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
-                ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "nonstop" ? <NonstopPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
+                <Suspense fallback={null}>
+                  {look === "nonchalant" && tab === root && i === list.length - 1 && <Room page={view} />}
+                  {"id" in view ? (
+                    view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "station" ? <StationPage id={view.id} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
+                  ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "nonstop" ? <NonstopPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />}
+                </Suspense>
               </ViewGuard>
             </div>
           )))}
@@ -316,14 +347,15 @@ export default function App() {
       <PlayerBar />
       <MobileNav root={root} />
 
-      <ViewGuard label="Now Playing" overlay onReset={() => useStore.setState({ sheet: undefined })}><NowPlaying controls={<SheetControls />} /></ViewGuard>
+      <ViewGuard label="Now Playing" overlay onReset={() => useStore.setState({ sheet: undefined })}><Suspense fallback={null}><NowPlaying controls={<SheetControls />} /></Suspense></ViewGuard>
       <Notices />
     </div>
     {/* The welcome sits under the hi as it fades, so the app never shows in between. */}
-    {!locked && welcome && <Welcome preview={welcome === "preview"} onDone={() => setWelcome(false)} />}
+    {!locked && welcome && <Suspense fallback={null}><Welcome preview={welcome === "preview"} onDone={() => setWelcome(false)} /></Suspense>}
     <ViewGuard label="Dialog" overlay onReset={() => useStore.setState({ dialog: undefined })}><Dialogs /></ViewGuard>
     {/* Outside the frame, which goes inert under the welcome, so its buttons still answer there. */}
     <Toast />
+    {!locked && !welcome && <ConsentBar />}
     <FollowCard />
     <Tip />
     <ZoomLevel />
@@ -397,6 +429,7 @@ const fit = (v?: number): Record<string, number> => (v ? { "--dim": Math.min(1, 
 function Room({ page }: { page?: View }) {
   const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" ? s[page.id] : undefined)), hide = !!page && "id" in page && !own;
   const thumb = useStore((s) => s.queue[s.index]?.thumb), [lays, setLays] = useState<string[]>([]);
+  const paused = usePaused(), covered = useStore((s) => !!s.sheet);
   useEffect(() => {
     if (!own && !thumb) return;
     // A cover that can't be read on a canvas falls back to CSS's blur ("raw").
@@ -410,7 +443,7 @@ function Room({ page }: { page?: View }) {
     });
     return () => ((gone = true), clearTimeout(t));
   }, [own, thumb]);
-  return <div aria-hidden className={`ns-room ${hide ? "off" : ""}`}>{lays.map((u) => <div key={u} className={u.startsWith("raw ") ? "raw" : ""}>{[0, 1, 2].map((i) => <i key={i} style={{ "--img": `url("${u.replace(/^raw /, "")}")`, ...fit(lights.get(u)) } as CSSProperties} />)}</div>)}</div>;
+  return <div aria-hidden data-paused={paused || covered || undefined} className={`ns-room ${hide ? "off" : ""}`}>{lays.map((u) => <div key={u} className={u.startsWith("raw ") ? "raw" : ""}>{[0, 1, 2].map((i) => <i key={i} style={{ "--img": `url("${u.replace(/^raw /, "")}")`, ...fit(lights.get(u)) } as CSSProperties} />)}</div>)}</div>;
 }
 
 function useLiquid() {
@@ -1211,6 +1244,32 @@ function Peek({ track }: { track: Track }) {
 
 const PANELS = { sound: "Sound", speed: "Speed", sleep: "Sleep Timer" };
 type Kind = keyof typeof PANELS;
+
+// Asked once on the web, as the toast's raised card above the player: the logo, one plain sentence, and Allow as the only filled button.
+function ConsentBar() {
+  const [show, setShow] = useState(consentPending);
+  if (!show) return null;
+  const pick = (allow: boolean) => {
+    try { localStorage.consentAsked = "1"; } catch {}
+    useSettings.setState({ usageStats: allow });
+    setUsageEnabled(allow);
+    if (allow) track("app_open");
+    setShow(false);
+  };
+  return (
+    <div role="region" aria-label="Usage counts" data-silver className="fixed bottom-[110px] left-1/2 z-[60] flex w-[min(520px,calc(100vw-24px))] -translate-x-1/2 animate-enter items-center gap-3.5 rounded-xl bg-raised py-3 pr-2.5 pl-4 text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08] max-md:bottom-[calc(116px+env(safe-area-inset-bottom))] max-sm:flex-wrap">
+      <Logo className="size-7 shrink-0" />
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <b className="text-[14px] leading-tight font-semibold">Help make Mixtape better</b>
+        <p className="text-[13px] leading-snug text-pretty text-muted">Count which features get used and when songs don’t play. No account, song names or cookies. <a href={legal("privacy")} target="_blank" rel="noopener noreferrer" className="font-semibold text-ink/75 hover:text-ink hover:underline">Privacy</a></p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1 max-sm:ml-auto">
+        <button onClick={() => pick(false)} className="press h-8 px-2.5 text-[14px] font-semibold text-muted transition-colors hover:text-ink">Not Now</button>
+        <button onClick={() => pick(true)} className="press h-8 rounded-full bg-accent px-4 text-[14px] font-semibold text-white">Allow</button>
+      </div>
+    </div>
+  );
+}
 
 // News that stays (offline, a new version) waits at the top, over the drag strip, where it covers no page or player.
 function Notices() {

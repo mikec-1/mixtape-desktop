@@ -10,6 +10,7 @@ import { hostAt, jamCurrent, jamAdd, jamHere, jamJump, jamKick, jamLike, jamSelf
 import { sameSong } from "./import";
 import { calm, go, likedAs, LOGO, notify, open, play, skipped, useHistory, useLibrary, usePrivate, useSettings, useStore } from "./store";
 import { art, charts, home, lastHome, radio, type Track } from "./yt";
+import { Artists, SongName } from "./views/core";
 
 const closeDialog = () => useStore.setState({ dialog: undefined });
 
@@ -248,7 +249,7 @@ export function FriendsPanel() {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[14px] font-semibold leading-snug">{f.track.title}</div>
-                        <div className="mt-0.5 truncate text-[12.5px] text-muted">{f.track.artists.map((a) => a.name).join(", ")}</div>
+                        <div className="mt-0.5 truncate text-[12.5px] text-muted"><Artists list={f.track.artists} /></div>
                       </div>
                     </button>
                   );
@@ -520,8 +521,8 @@ function JamRecommendations({ queue, now }: { queue: Track[]; now?: Track }) {
           <button type="button" onClick={() => void add(t)} disabled={pending.includes(t.id) || queue.length >= 120} aria-label={`Add ${t.title} to Jam`} title="Add to queue" className="jam-add-mark bottom-1.5 left-1.5"><Plus size={14} /></button>
           <button type="button" onClick={() => void add(t, true)} disabled={pending.includes(t.id) || queue.length >= 120} aria-label={`Play ${t.title} now`} title="Play now" className="jam-add-mark right-1.5 top-1.5"><Play size={12} className="fill-current" /></button>
         </span>
-        <span className="mt-1.5 block truncate text-xs leading-tight font-semibold">{t.title}</span>
-        <span className="block truncate text-[11px] text-muted">{t.artists.map(a => a.name).join(", ")}</span>
+        <span className="mt-1.5 block truncate text-xs leading-tight font-semibold"><SongName t={t} /></span>
+        <span className="block truncate text-[11px] text-muted"><Artists list={t.artists} /></span>
       </div>)}
     </div> : <div role="status" className="flex items-center gap-2 text-xs text-muted">{loading || (needCharts && chartLoading) ? "Finding songs…" : <>No recommendations available. <button className="press text-accent" onClick={() => setRetry(v => v + 1)}>Retry</button></>}</div>}
   </section>;
@@ -655,8 +656,8 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
           <div className="flex items-center gap-3">
             <div className="size-14 shrink-0 overflow-hidden rounded-[10px] bg-ink/[0.05] grid place-items-center">{now.thumb ? <img src={art(now.thumb, 160)} alt="" className="size-full object-cover" /> : <Music2 size={22} className="text-muted" />}</div>
             <div key={now.id} className="min-w-0 flex-1 animate-enter">
-              <p className="truncate text-[18px] leading-tight font-extrabold tracking-tight">{now.title}</p>
-              <p className="mt-0.5 truncate text-xs text-muted">{now.artists.map(a => a.name).join(", ")}</p>
+              <p className="truncate text-[18px] leading-tight font-extrabold tracking-tight"><SongName t={now} /></p>
+              <p className="mt-0.5 truncate text-xs text-muted"><Artists list={now.artists} /></p>
               {now.by && <p className="truncate text-[11px] text-muted">Added by {now.by.name}</p>}
             </div>
             <button onClick={() => jamLike(now)} aria-label="Like song" aria-pressed={!!likedAs(now, liked)} className="press p-2 text-muted aria-pressed:text-accent"><Heart size={16} className={likedAs(now, liked) ? "fill-current" : ""} /></button>
@@ -795,7 +796,7 @@ export function JamDialog({ initialCode }: { initialCode?: string }) {
                         <div className="min-w-0 flex-1">
                           <div className={`truncate text-[13px] font-semibold ${current ? "text-accent" : ""}`}>{t.title}</div>
                           <div className="truncate text-[11px] text-muted">
-                            {t.artists.map((a) => a.name).join(", ")}
+                            <Artists list={t.artists} />
                             {t.by && <> · {t.by.name}</>}
                           </div>
                         </div>

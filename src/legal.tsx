@@ -37,13 +37,14 @@ const PAGES: Record<string, Page> = {
         <h3>Things you turn on</h3>
         <p><strong>Scrobbling:</strong> connect Last.fm or ListenBrainz and Mixtape tells them each song you play. <strong>Discord:</strong> turn on Discord status (both in Settings → Linked Accounts) and Mixtape shows the current song on your Discord profile through the Discord app on your computer.</p>
         <p><strong>Crash reports:</strong> off until you turn them on in Settings → Privacy (Mixtape asks once, after its first crash). Reports go to Sentry with your email, passwords, tokens, file paths and song and playlist names removed. Send Feedback uses Sentry too while reports are on, otherwise your email app.</p>
+        <p><strong>Anonymous usage counts:</strong> aggregated daily tallies of which features get used and whether songs succeed or fail to play (plus platform and app version), with no user IDs, cookies, or song names. On the web, Mixtape asks once in a consent bar before sending them; on desktop they can be turned off at any time in Settings → Privacy.</p>
         <h3>Email, the website and updates</h3>
         <p>When you email Mixtape, your message and address are kept as long as needed to answer you. The website is hosted by Cloudflare, which keeps short-lived server logs (including IP addresses) to run it and fend off attacks. The app checks GitHub for updates, so GitHub sees your IP address.</p>
       </>],
       ["bases", "Legal bases", <>
         <ul>
           <li><strong>Providing what you asked for</strong> (GDPR Art. 6(1)(b)): your account, syncing, sharing, Spotify import and history, and finding and playing music.</li>
-          <li><strong>Your consent</strong> (Art. 6(1)(a)): crash reports, scrobbling and Discord status. You can withdraw it at any time by turning them off; that doesn’t undo what was already sent.</li>
+          <li><strong>Your consent</strong> (Art. 6(1)(a)): crash reports, optional anonymous usage counts on the web, scrobbling and Discord status. You can withdraw it at any time by turning them off; that doesn’t undo what was already sent.</li>
           <li><strong>Legitimate interests</strong> (Art. 6(1)(f)): keeping the website and accounts running and secure, checking for updates, and answering your emails.</li>
         </ul>
       </>],
@@ -61,7 +62,7 @@ const PAGES: Record<string, Page> = {
         </ul>
       </>],
       ["storage", "Cookies and storage on your device", <>
-        <p>Mixtape sets no cookies and has no analytics, advertising or tracking. It does keep data in your browser or app storage (local storage and IndexedDB): your sign-in, so you stay signed in; your library, history and settings; where you were in a song; and copies of artwork and lyrics so they load quickly. All of it is needed for the service you asked for, which is why there’s no consent banner. Crash reporting loads only after you turn it on.</p>
+        <p>Mixtape sets no cookies and has no advertising or cross-site tracking. It does keep data in your browser or app storage (local storage and IndexedDB): your sign-in, so you stay signed in; your library, history and settings; where you were in a song; copies of artwork and lyrics so they load quickly; and whether you answered the web usage-counts prompt. Crash reporting loads only after you turn it on, and on the web anonymous usage counts are off until you choose Allow.</p>
       </>],
       ["rights", "Your rights", <>
         <p>You can ask to see your data, get a copy, have it corrected or deleted, restrict or object to how it’s used, and withdraw consent. Most of this is built in:</p>
@@ -69,7 +70,7 @@ const PAGES: Record<string, Page> = {
           <li><strong>Copy of your data:</strong> Settings → Account → Export Your Data.</li>
           <li><strong>Delete everything:</strong> Settings → Account → Delete Account.</li>
           <li><strong>Correct it:</strong> edit your profile, name and @handle in Settings → Account.</li>
-          <li><strong>Withdraw consent:</strong> turn off crash reports in Settings → Privacy, disconnect Last.fm, ListenBrainz or Discord in Settings → Linked Accounts, and sign out of Spotify in the Spotify import.</li>
+          <li><strong>Withdraw consent:</strong> turn off crash reports or anonymous usage counts in Settings → Privacy, disconnect Last.fm, ListenBrainz or Discord in Settings → Linked Accounts, and sign out of Spotify in the Spotify import.</li>
           <li><strong>History:</strong> clear it, turn it off, or use a Private Session in Settings → Privacy.</li>
         </ul>
         <p>For anything else, write to <Mail />. If you think your data is mishandled, you can complain to a data protection authority. In Austria that’s the Datenschutzbehörde (<Out to="https://dsb.gv.at">dsb.gv.at</Out>); you can also go to the one where you live.</p>

@@ -440,6 +440,25 @@ pub fn run() {
             #[cfg(windows)]
             let main = main.disable_drag_drop_handler().decorations(false);
             let main = main.build()?;
+            // WebKit holds a page to 60 frames a second even on a 120 Hz ProMotion screen. Its own switch for that
+            // (Safari's "Prefer Page Rendering Updates near 60fps") goes off, so motion runs at the screen's rate.
+            #[cfg(target_os = "macos")]
+            let _ = main.with_webview(|w| unsafe {
+                use objc2::{msg_send, sel, runtime::{AnyClass, AnyObject}};
+                let web = &*(w.inner() as *const AnyObject);
+                let config: *mut AnyObject = msg_send![web, configuration];
+                let Some(config) = config.as_ref() else { return };
+                let prefs: *mut AnyObject = msg_send![config, preferences];
+                let (Some(prefs), Some(cls)) = (prefs.as_ref(), AnyClass::get(c"WKPreferences")) else { return };
+                let can: bool = msg_send![prefs, respondsToSelector: sel!(_setEnabled:forFeature:)];
+                let listed: bool = msg_send![cls, respondsToSelector: sel!(_features)];
+                if !can || !listed { return }
+                let features: &objc2_foundation::NSArray<AnyObject> = msg_send![cls, _features];
+                for f in features.iter() {
+                    let key: *mut objc2_foundation::NSString = msg_send![&*f, key];
+                    if key.as_ref().is_some_and(|k| k.to_string() == "PreferPageRenderingUpdatesNear60FPSEnabled") { let _: () = msg_send![prefs, _setEnabled: false, forFeature: &*f]; }
+                }
+            });
             if remember_window(app.handle().clone(), None).unwrap_or(false) {
                 use tauri_plugin_window_state::WindowExt;
                 let _ = main.restore_state(WINDOW);

@@ -6,7 +6,7 @@ import { Bars } from "../bars";
 import { Mark } from "../mark";
 import { useState, useRef, useEffect, type CSSProperties } from "react";
 import { covers as coversFor } from "../deezer";
-import { FUN, funAt, ShelfTitle, FOUR_ALL, Shelf, popup, warn, trackMenu, Thumb, Eq, NsCover, useAsync, Empty, Artists, dropZone, Section, TrackList } from "./core";
+import { FUN, funAt, ShelfTitle, FOUR_ALL, Shelf, popup, warn, trackMenu, Thumb, Eq, NsCover, useAsync, Empty, Artists, SongName, dropZone, Section, TrackList } from "./core";
 import { Segments } from "./settings";
 
 // Nonstop: pick a mood and it plays until you stop it. The dial is how much of it is new to you.
@@ -50,7 +50,7 @@ export function NonstopPage() {
             {found.map((f, i) => (
               <div key={f.t.id} onDoubleClick={() => play(found.map((x) => x.t), i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(f.t, undefined, [{ text: "Remove from Found on Nonstop", icon: X, action: () => unfind(f.t.id) }]))} className="group flex items-center gap-3 rounded-lg p-1.5 text-left hover:bg-(--ns-raise)">
                 <Thumb t={f.t} />
-                <span className="grid min-w-0 flex-1"><b className="truncate text-[14px] font-semibold">{f.t.title}</b><span className="truncate text-[13px] text-muted">{f.t.artists.map((a) => a.name).join(", ")} · on {stations.find((s) => s.id === f.on)?.name ?? "a station"}</span></span>
+                <span className="grid min-w-0 flex-1"><b className="truncate text-[14px] font-semibold"><SongName t={f.t} /></b><span className="truncate text-[13px] text-muted"><Artists list={f.t.artists} /> · on {stations.find((s) => s.id === f.on)?.name ?? "a station"}</span></span>
                 <button onClick={() => unfind(f.t.id)} aria-label={`Remove ${f.t.title} from Found on Nonstop`} title="Remove" className="press grid size-8 shrink-0 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink"><X size={16} /></button>
               </div>
             ))}
@@ -107,7 +107,7 @@ export function NonstopPage() {
             {found.map((f, i) => (
               <button key={f.t.id} onDoubleClick={() => play(found.map((x) => x.t), i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(f.t))} className={`flex items-center gap-3 rounded-lg p-1.5 text-left ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"}`}>
                 <img src={art(f.t.thumb, 96)} alt="" loading="lazy" className="size-10 shrink-0 rounded bg-disc object-cover" />
-                <span className="grid min-w-0"><b className="truncate text-[14px] font-semibold">{f.t.title}</b><span className="truncate text-[13px] text-muted">{f.t.artists.map((a) => a.name).join(", ")} · on {stations.find((s) => s.id === f.on)?.name ?? "a station"}</span></span>
+                <span className="grid min-w-0"><b className="truncate text-[14px] font-semibold">{f.t.title}</b><span className="truncate text-[13px] text-muted"><Artists list={f.t.artists} /> · on {stations.find((s) => s.id === f.on)?.name ?? "a station"}</span></span>
               </button>
             ))}
           </div>

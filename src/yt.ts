@@ -612,6 +612,7 @@ const lately: boolean[] = [];
 let told = false;
 const tally = (ok: boolean) => {
   if (!navigator.onLine) return;
+  void import("./stats").then((s) => s.track(ok ? "play_ok" : "play_fail"));
   lately.push(ok), lately.length > 20 && lately.shift();
   const bad = lately.filter((x) => !x).length;
   if (!told && lately.length >= 6 && bad * 2 >= lately.length) told = true, void import("./crash").then((c) => c.spike(bad, lately.length));

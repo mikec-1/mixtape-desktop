@@ -1,3 +1,4 @@
+import { timeLyrics, usePerf } from "./perf";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "./http";
@@ -1010,7 +1011,7 @@ function withWords<L extends Lyrics | null | undefined>(l: L, words?: (Word[] | 
 export function useLyrics(t?: Track, words = false) {
   const mine = useMine((s) => (t ? s.songs[songKey(t)] : undefined));
   const by = useTiming((s) => (t ? s.songs[songKey(t)] : undefined));
-  const fetched = useResult(t && !mine ? `lyrics:${heard(t)}` : undefined, () => stored(t!));
+  const fetched = useResult(t && !mine ? `lyrics:${heard(t)}` : undefined, () => timeLyrics(stored(t!)));
   // None found under the name it had then (renamed to its original title since, or another song playing
   // the same recording): ask again under this one.
   const name = t && askedKey(t);
@@ -1044,7 +1045,12 @@ export const lyricsNow = (t: Track, raw = false) => {
 // this one plays, so they're there the moment it starts.
 useStore.subscribe((s, was) => {
   if (s.queue[s.index]?.id !== was.queue[was.index]?.id) cancelPendingAlign();
-  if (s.index !== was.index || s.queue !== was.queue) for (const t of [s.queue[s.index], s.queue[s.index + 1]]) if (t) fetchOnce(`lyrics:${heard(t)}`, () => stored(t));
+  if (s.index !== was.index || s.queue !== was.queue) for (const t of [s.queue[s.index], s.queue[s.index + 1]]) if (t) {
+    // Performance budget: how long this song's lyrics took, 0 when they were already there (fetched while the last one played).
+    const now = t === s.queue[s.index] && t.id !== was.queue[was.index]?.id, key = `lyrics:${heard(t)}`;
+    if (now && results.get(key)?.value !== undefined) usePerf.setState({ lyricsMs: 0 });
+    fetchOnce(key, () => (now ? timeLyrics(stored(t)) : stored(t)));
+  }
 });
 
 // The mini player and menu bar player show it too (store.ts sends it along).

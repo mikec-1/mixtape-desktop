@@ -143,13 +143,22 @@ export async function changePassword(password: string, nonce?: string) {
   }
   if (error) throw error;
 }
-// Google (or Apple), in your browser. In the app it comes back to src-tauri/src/account.rs, listening on
+const providerName = (p: string) => (p === "discord" ? "Discord" : p === "google" ? "Google" : p === "apple" ? "Apple" : p[0].toUpperCase() + p.slice(1));
+const linkError = (e: unknown) => {
+  const m = e instanceof Error ? e.message : String(e);
+  return /manual linking/i.test(m) ? new Error("Account linking needs Manual Linking enabled in Supabase Auth settings.") : e instanceof Error ? e : new Error(m);
+};
+// Google, Discord (or Apple), in your browser. In the app it comes back to src-tauri/src/account.rs, listening on
 // this computer, with a code to swap for a session; the web build just goes there and back.
-export async function signInWith(provider: "google" | "apple") {
+export async function signInWith(provider: "google" | "discord" | "apple") {
   const c = await auth();
   if (!inApp) {
+    try { sessionStorage.oauthPending = provider; } catch {}
     const { error } = await c.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } });
-    if (error) throw error;
+    if (error) {
+      try { delete sessionStorage.oauthPending; } catch {}
+      throw error;
+    }
     return;
   }
   const port = await invoke<number>("oauth_start");
@@ -169,8 +178,52 @@ export async function signInWith(provider: "google" | "apple") {
     if (!code) throw new Error(back.get("error_description") ?? "Signing in didn’t finish");
     const { data: d, error: failed } = await c.exchangeCodeForSession(code);
     if (failed) throw failed;
+    notify({ text: `Signed in with ${providerName(provider)}`, ms: 4500 });
     return made(d.user);
   });
+}
+export async function linkProvider(provider: "google" | "discord") {
+  const c = await auth();
+  if (!inApp) {
+    try { sessionStorage.oauthLinking = provider; } catch {}
+    const { error } = await c.linkIdentity({ provider, options: { redirectTo: location.origin + location.pathname } });
+    if (error) {
+      try { delete sessionStorage.oauthLinking; } catch {}
+      throw linkError(error);
+    }
+    return;
+  }
+  const port = await invoke<number>("oauth_start");
+  let back: URLSearchParams;
+  try {
+    const { data, error } = await c.linkIdentity({ provider, options: { redirectTo: `http://127.0.0.1:${port}/callback`, skipBrowserRedirect: true } });
+    if (error) throw linkError(error);
+    if (!data?.url) throw new Error("Couldn’t start connecting");
+    await (await import("@tauri-apps/plugin-opener")).openUrl(data.url);
+    back = new URLSearchParams(await invoke<string>("oauth_wait"));
+  } catch (e) {
+    void invoke("oauth_cancel").catch(() => {});
+    throw linkError(e);
+  }
+  void (await import("@tauri-apps/api/window")).getCurrentWindow().setFocus().catch(() => {});
+  const code = back.get("code");
+  if (!code) throw new Error(back.get("error_description") ?? "Connecting didn’t finish");
+  const { error: failed } = await c.exchangeCodeForSession(code);
+  if (failed) throw linkError(failed);
+  await c.refreshSession().catch(() => {});
+  notify({ text: `${providerName(provider)} Connected`, detail: `You can now sign in to Mixtape with ${providerName(provider)}`, ms: 4500 });
+}
+export async function unlinkProvider(provider: "google" | "discord") {
+  const c = await auth();
+  const { data, error } = await c.getUserIdentities();
+  if (error) throw error;
+  if ((data?.identities.length ?? 0) < 2) throw new Error("Add a password or another sign-in method before disconnecting this one.");
+  const id = data.identities.find((x) => x.provider === provider);
+  if (!id) return;
+  const { error: failed } = await c.unlinkIdentity(id);
+  if (failed) throw failed;
+  await c.refreshSession().catch(() => {});
+  notify({ text: `${providerName(provider)} Disconnected` });
 }
 // Signing in on the website instead (the app with a site to go to): the site's own sign-in page, opened
 // with the port this app listens on, a one-off state, and a PKCE challenge. Once you sign in there, it mints
@@ -328,6 +381,19 @@ export async function deleteAccount() {
 // Also on each token refresh (hourly), which changes nothing.
 function signedIn(user: User, sid?: string) {
   who = user;
+  try {
+    const linked = sessionStorage.oauthLinking;
+    if (linked) {
+      delete sessionStorage.oauthLinking;
+      notify({ text: `${providerName(linked)} Connected`, detail: `You can now sign in to Mixtape with ${providerName(linked)}`, ms: 4500 });
+    } else {
+      const p = sessionStorage.oauthPending;
+      if (p) {
+        delete sessionStorage.oauthPending;
+        notify({ text: `Signed in with ${providerName(p)}`, ms: 4500 });
+      }
+    }
+  } catch {}
   const was = useAccount.getState().user;
   // Another account than the last one here: nothing of the last one's (its name, @handle, owner) carries over,
   // or it would sync up as this one's.
@@ -339,15 +405,14 @@ function signedIn(user: User, sid?: string) {
   if (!profile?.handle && named === undefined) void table<{ handle: string }[]>(`handles?select=handle&user_id=eq.${user.id}`).then(([m]) => !!m, () => true).then((named) => useAccount.getState().user?.id === user.id && useAccount.setState({ named }));
   void token().then((t) => rpc<boolean>("am_owner", {}, t)).then((owner) => useAccount.setState({ owner }), () => {});
   if (watching && was?.id === user.id && !useAccount.getState().checkup) {
-    if (!sid || sid !== clearedSid) {
-      useAccount.setState({ checked: false });
-      void checkup();
-    } else if (!useAccount.getState().checked) {
+    // Already in: checked again in the background, so renewing the sign-in never brings the sign-in page (and its hi) back. One it owes still locks (checkup).
+    if (!sid || sid !== clearedSid) void checkup();
+    else if (!useAccount.getState().checked) {
       useAccount.setState({ checked: true });
     }
     return;
   }
-  useAccount.setState({ checked: false });
+  // Only a new account here waits for it on the sign-in page (checked: false above); yours opens straight in while it's checked, and sync waits for it either way.
   if (!inApp) void import("./yt").then((y) => y.warmWebPass());
   // A security checkup first, once per sign-in: until it's passed nothing loads or syncs (and the server won't either).
   void checkup().then((pass) => pass && useAccount.getState().user?.id === user.id && start(user, was));

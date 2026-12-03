@@ -3,9 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { notify, type Playlist, restoreLibrary, type Library as LibraryData, useStore, useSettings, report, go, usePrivate, open, useOnline, useLibrary, setPublic, dropImports, canLiquid, useImports, plural, EQ_PRESETS, EQ_BANDS, spectrum, usePaused, type LyricsSource, audio, sleepIn, canAlign, undoRun, toggleHide, toggleBlock, useRecentSearches, idbBytes, idbDelete, resetPlayer, useRecents, clearHistory, clearLibrary, resetSettings, deleteAllPlaylists } from "../store";
 import { type Track, art, useYtMusic, type YtWho, ytWho, useYtPrefs } from "../yt";
 import { useMine, type Group, useTiming, songKey, nudgeLyrics, type Lyrics, useSource, peek, fromFile, pickSource, lineNow, translateTarget, removeMine, forgetLyrics } from "../lyrics";
-import { type LucideIcon, UserRound, Sun, Play, SlidersHorizontal, MicVocal, ListMusic, HardDrive, Shield, Link2, Power, Command, Info, TriangleAlert, Search as SearchIcon, X, ChevronRight, History as HistoryIcon, EyeOff, Settings as SettingsIcon, LifeBuoy, MessageSquare, CloudDownload, Users, UserPlus, Radio, UserCog, LogOut, LogIn, ImagePlus, ImageOff, Pencil, Link, Cloud, UserX, Mail, KeyRound, ShieldCheck, Globe, AtSign, Heart, Disc3, Clock, Import, Ear, WandSparkles, ZoomIn, ArrowUpRight, AudioLines, Split, RefreshCw, Check, SkipBack, Pause, SkipForward, Wifi, BatteryFull, AudioWaveform, Timer, Infinity as Endless, ListRestart, ListX, Headphones, Bell, Gauge, MousePointer2, SlidersVertical, Sparkles, PanelBottom, Sparkle, Wind, Quote, Languages, ArrowDownToLine, ListVideo, FileSpreadsheet, Download, Upload, Ban, Trash2, CircleArrowDown, Folder as FolderIcon, FolderOpen, CircleMinus, CirclePlus, Music, RotateCw, RotateCcw, Bug, PanelTopClose, Maximize2, AppWindow, CodeXml, FileText, Flag } from "lucide-react";
+import { type LucideIcon, UserRound, Sun, Play, SlidersHorizontal, MicVocal, ListMusic, HardDrive, Shield, Link2, Power, Command, Info, TriangleAlert, Search as SearchIcon, X, ChevronRight, History as HistoryIcon, EyeOff, Settings as SettingsIcon, LifeBuoy, MessageSquare, CloudDownload, Users, UserPlus, Radio, UserCog, LogOut, LogIn, ImagePlus, ImageOff, Pencil, Link, Cloud, UserX, Mail, KeyRound, ShieldCheck, Globe, AtSign, Heart, Disc3, Clock, Import, Ear, WandSparkles, ZoomIn, ArrowUpRight, AudioLines, Split, RefreshCw, Check, SkipBack, Pause, SkipForward, Wifi, BatteryFull, AudioWaveform, Timer, Infinity as Endless, ListRestart, ListX, Headphones, Bell, Gauge, MousePointer2, SlidersVertical, Sparkles, PanelBottom, Sparkle, Wind, Quote, Languages, ArrowDownToLine, ListVideo, FileSpreadsheet, Download, Upload, Ban, Trash2, CircleArrowDown, Folder as FolderIcon, FolderOpen, CircleMinus, CirclePlus, Music, RotateCw, RotateCcw, Bug, BarChart3, PanelTopClose, Maximize2, AppWindow, CodeXml, FileText, Flag } from "lucide-react";
 import { type ReactNode, createContext, useState, useRef, useEffect, useMemo, type CSSProperties, Children, useContext, useId, useLayoutEffect } from "react";
-import { signOut, unsynced, useAccount, canSignIn, setProfile, profileLink, syncNow, me, changeEmail, changePassword, playlistLink, claimHandle, cleanHandle, exportAll, legal, useOwner } from "../account";
+import { signOut, unsynced, useAccount, canSignIn, setProfile, profileLink, syncNow, me, changeEmail, changePassword, playlistLink, claimHandle, cleanHandle, exportAll, legal, useOwner, linkProvider, unlinkProvider } from "../account";
 import { inApp } from "../http";
 import { useJam } from "../jam";
 import { blockedUsers, unblockUser, type Person } from "../friends";
@@ -21,6 +21,7 @@ import { createPortal } from "react-dom";
 import { useOffline, downloadedSize, forgetArt, removeAllDownloads, canDownload, listTracks } from "../offline";
 import { version } from "../../package.json";
 import { warn, pick, type Crop, pickImage, ago, popup, Cropper, copyLink, useAsync, PlaylistCover, Picker, allowAlerts, watchReleases, count, unsave, isMac } from "./core";
+import { BUDGET, usePerf, useFrames } from "../perf";
 import { Avatar } from "./profile";
 import { newSheet, Band } from "./dialogs";
 
@@ -327,14 +328,39 @@ function AccountPane() {
 function SignInGroup() {
   const email = useAccount((s) => s.user?.email);
   const [edit, setEdit] = useState<"email" | "password">();
-  const [value, setValue] = useState(""), [code, setCode] = useState<string>(), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [value, setValue] = useState(""), [code, setCode] = useState<string>(), [busy, setBusy] = useState(false), [linking, setLinking] = useState<"google" | "discord">(), [error, setError] = useState("");
   const [asked, setAsked] = useState(0); // looks again after an email change, for the one waiting to be confirmed
   const { data: user } = useAsync(() => me(), [email, asked]);
   const providers = user?.app_metadata.providers ?? [];
+  const identities = user?.identities ?? [];
   const password = providers.includes("email");
-  const others = providers.filter((p) => p !== "email").map((p) => p[0].toUpperCase() + p.slice(1));
+  const others = providers.filter((p) => p !== "email").map((p) => (p === "discord" ? "Discord" : p === "google" ? "Google" : p[0].toUpperCase() + p.slice(1)));
+  const providerInfo = (p: "google" | "discord") => {
+    const id = identities.find((x) => x.provider === p);
+    if (!id && !providers.includes(p)) return undefined;
+    const d = (id?.identity_data ?? {}) as Record<string, unknown>;
+    const cc = typeof d.custom_claims === "object" && d.custom_claims ? (d.custom_claims as Record<string, unknown>) : undefined;
+    const raw = cc?.global_name ?? d.full_name ?? d.name ?? d.preferred_username ?? d.user_name ?? d.email;
+    return typeof raw === "string" && raw ? raw : true;
+  };
   const start = (what: typeof edit) => (setEdit(what), setValue(""), setCode(undefined), setError(""));
   const run = (work: () => Promise<unknown>) => (setBusy(true), setError(""), work().catch((e) => setError(say(e))).finally(() => setBusy(false)));
+  const connectProvider = (p: "google" | "discord") => {
+    setLinking(p);
+    void linkProvider(p)
+      .then(() => setAsked((a) => a + 1))
+      .catch((e) => notify({ warn: true, text: `Couldn’t connect ${p === "discord" ? "Discord" : "Google"}`, detail: say(e) }))
+      .finally(() => setLinking(undefined));
+  };
+  const disconnectProvider = (p: "google" | "discord", label: string) => {
+    warn(`Disconnect ${label}?`, "Disconnect", () => {
+      setLinking(p);
+      void unlinkProvider(p)
+        .then(() => setAsked((a) => a + 1))
+        .catch((e) => notify({ warn: true, text: `Couldn’t disconnect ${label}`, detail: say(e) }))
+        .finally(() => setLinking(undefined));
+    }, "You’ll still be able to sign in with your other connected methods.");
+  };
   const save = () =>
     edit === "email"
       ? run(() => changeEmail(value.trim()).then(() => (start(undefined), setAsked((a) => a + 1), notify({ text: "Check Your Email", detail: `Open the link sent to ${value.trim()} to finish` }))))
@@ -362,7 +388,27 @@ function SignInGroup() {
       {edit === "email" && editor}
       <Row icon={KeyRound} label="Password" detail={password ? "For signing in with your email" : `You sign in with ${others.join(" or ") || "a link"}. Add one to sign in with your email too`}>{edit !== "password" && <button onClick={() => start("password")} className={inline}>{password ? "Change" : "Add"}</button>}</Row>
       {edit === "password" && editor}
-      {others.length > 0 && <Row icon={ShieldCheck} label="Signed In With" detail="The accounts you can sign in to Mixtape with"><span className={shown}>{[...others, ...(password ? ["Email"] : [])].join(", ")}</span></Row>}
+      {([
+        ["google", "Google", <svg viewBox="0 0 48 48" aria-hidden className="size-4"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z" /><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" /><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2A11.9 11.9 0 0 1 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" /><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z" /></svg>],
+        ["discord", "Discord", <svg viewBox="0 0 24 24" aria-hidden className="size-4" fill="#5865F2"><path d="M20.32 4.37a19.8 19.8 0 0 0-4.9-1.52.07.07 0 0 0-.08.04c-.21.38-.45.87-.61 1.26a18.3 18.3 0 0 0-5.46 0 12.6 12.6 0 0 0-.62-1.26.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.89 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.05 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.1 13.1 13.1 0 0 1-1.87-.9.08.08 0 0 1-.01-.12c.13-.1.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1 0 .13c-.6.35-1.22.65-1.87.9a.08.08 0 0 0-.04.1c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z" /></svg>],
+      ] as const).map(([p, label, icon]) => {
+        const info = providerInfo(p);
+        const canDisconnect = identities.length > 1;
+        return (
+          <Row
+            key={p}
+            lead={icon}
+            label={label}
+            detail={info ? <span className="flex items-center gap-1.5"><span className="size-1.5 shrink-0 rounded-full bg-[#30d158]" />{typeof info === "string" ? `Connected as ${info}` : "Connected"}</span> : `Sign in to Mixtape with your ${label} account`}
+          >
+            {info ? (
+              canDisconnect && <button disabled={busy || !!linking} onClick={() => disconnectProvider(p, label)} className={inline}>{linking === p ? "Disconnecting…" : "Disconnect"}</button>
+            ) : (
+              <button disabled={busy || !!linking} onClick={() => connectProvider(p)} className={inline}>{linking === p ? (inApp ? "Finish in browser…" : "Connecting…") : "Connect"}</button>
+            )}
+          </Row>
+        );
+      })}
     </Group>
   );
 }
@@ -1589,7 +1635,7 @@ function BlockedUsers({ userId }: { userId: string }) {
 }
 function Privacy() {
   const user = useAccount((s) => s.user);
-  const history = useSettings((s) => s.history), crashes = useSettings((s) => s.crashReports), shareActivity = useSettings((s) => s.shareActivity);
+  const history = useSettings((s) => s.history), crashes = useSettings((s) => s.crashReports), usageStats = useSettings((s) => s.usageStats), shareActivity = useSettings((s) => s.shareActivity);
   const priv = usePrivate((s) => s.on);
   return (
     <>
@@ -1602,6 +1648,7 @@ function Privacy() {
       {canSignIn && user && <BlockedUsers userId={user.id} />}
       <Group title="Diagnostics">
         <Toggle icon={Bug} label="Send Crash Reports" detail="When something breaks, what went wrong is sent to help fix it, without your email, files or songs" on={crashes} onChange={(on) => (on ? void import("../crash").then((c) => c.turnOn()) : useSettings.setState({ crashReports: false }))} />
+        <Toggle icon={BarChart3} label="Share Anonymous Usage Counts" detail="Counts which features get used and whether songs fail to play, with no account, cookies or song names" on={usageStats} onChange={(usageStats) => useSettings.setState({ usageStats })} />
       </Group>
       <Group title="Your Data">
         <Action icon={Download} label="Download Your Data" detail="Your library, lyrics, history and settings, as one file" onClick={() => void exportAll()} />
@@ -1674,12 +1721,35 @@ export function openLink(url: string) {
   if (canHaveFiles) void import("@tauri-apps/plugin-opener").then((o) => o.openUrl(u.href));
   else window.open(u.href, "_blank", "noopener,noreferrer");
 }
+// Press ⌥ in About to show or hide it. Frame rate runs only while it shows. A cold start with the window hidden (opened at login) isn't counted.
+function Perf({ perf, budget }: { perf: ReturnType<typeof usePerf.getState>; budget: (ms: number | undefined, max: number) => ReactNode }) {
+  const f = useFrames();
+  const val = (v: ReactNode, ok?: boolean) => <span className={`${shown} tabular-nums font-semibold ${ok === undefined ? "" : ok ? "text-green-500" : "text-amber-500"}`}>{v}</span>;
+  return (
+    <Group title="Performance Budget" footer="Press ⌥ to show or hide. Targets: cold start < 1 s, view switch < 100 ms, skip < 300 ms, lyrics < 0.8 s, 55+ fps. Busy is the share of frames that ran late, the nearest a page gets to CPU load.">
+      <Row label="Cold Start">{budget(perf.coldMs, BUDGET.cold)}</Row>
+      <Row label="View Switch">{budget(perf.viewMs, BUDGET.view)}</Row>
+      <Row label="Skip to Sound">{perf.findMs !== undefined && perf.skipMs !== undefined && <span className="mr-2 text-[12px] opacity-60 tabular-nums">finding {perf.findMs} ms</span>}{budget(perf.skipMs, BUDGET.skip)}</Row>
+      <Row label="Lyrics">{budget(perf.lyricsMs, BUDGET.lyrics)}</Row>
+      <Row label="Frame Rate">{f ? val(`${f.fps} fps`, f.fps >= BUDGET.fps) : val("—")}</Row>
+      <Row label="Main Thread Busy">{f ? val(`${f.late}%`, f.late <= 5) : val("—")}</Row>
+      {f?.heap !== undefined && <Row label="Memory (JS)">{val(`${f.heap} MB`)}</Row>}
+    </Group>);
+}
 function About() {
   const owner = useOwner();
   const autoUpdate = useSettings((s) => s.autoUpdate), ns = useSettings((s) => s.look) === "nonchalant";
   const [update, setUpdate] = useState<string>();
+  const [alt, setAlt] = useState(false);
+  const perf = usePerf();
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => e.key === "Alt" && !e.repeat && setAlt((a) => !a); // ⌥ shows it and ⌥ again hides it, so it stays up for a screenshot
+    addEventListener("keydown", down);
+    return () => removeEventListener("keydown", down);
+  }, []);
   const look = () => (setUpdate("Checking…"), import("../update").then((u) => u.checkForUpdate()).then(setUpdate, () => setUpdate("Couldn't check. Try again later.")));
   const platform = inApp ? (/Mac/.test(navigator.userAgent) ? "Mac" : /Win/.test(navigator.userAgent) ? "Windows" : "Linux") : "Web";
+  const budget = (ms: number | undefined, max: number) => (ms === undefined ? <span className={shown}>—</span> : <span className={`${shown} tabular-nums font-semibold ${ms <= max ? "text-green-500" : "text-amber-500"}`}>{ms} ms</span>);
   return (
     <>
       {/* Nonchalant: the name and version on the page itself, no colour card. */}
@@ -1690,6 +1760,9 @@ function About() {
         <b className="block text-[30px] leading-none font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">Mixtape</b>
         <span className="mt-1.5 block text-[13px] font-semibold tabular-nums">v{version} Beta <span className="opacity-60">· {platform} · {__BUILD__}</span></span>
       </Band>}
+      {alt && (
+        <Perf perf={perf} budget={budget} />
+      )}
       {canHaveFiles && (
         <Group title="Updates">
           <Toggle icon={RefreshCw} label="Update Automatically" detail="Small updates install as you quit Mixtape. New features still ask first" on={autoUpdate} onChange={(autoUpdate) => useSettings.setState({ autoUpdate })} />

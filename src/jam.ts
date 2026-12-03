@@ -354,6 +354,7 @@ export async function startJam(): Promise<string> {
     if (useAccount.getState().user?.id !== backend.accountId) throw new Error("Account changed");
     setJamPlayback("host");
     useJam.setState({ code, role: "host", hostId, state: snap, connecting: false });
+    void import("./stats").then((s) => s.track("jam_host"));
     syncPresenceMembers(hostId);
     pushHostState(true);
 
@@ -521,6 +522,7 @@ export async function joinJam(raw: string): Promise<string> {
       toggle: jamToggle,
     });
     useJam.setState({ code, role: "guest", hostId: jam.host_id, connecting: false });
+    void import("./stats").then((s) => s.track("jam_join"));
     syncPresenceMembers(jam.host_id);
 
     // 90 s host timeout watchdog: confirm with Postgres instead of kicking immediately after tab sleep.

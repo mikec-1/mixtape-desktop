@@ -14,6 +14,8 @@ import { inApp } from "./http";
 import { isSoundCloud, scAudio } from "./soundcloud";
 import { safeJson, safeLsDel, safeLsGet, safeLsSet } from "./storage";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
+import { endSkip, markFound, startSkip, startViewSwitch } from "./perf";
+import { setUsageEnabled, track, type UsageEvent } from "./stats";
 
 export type Root = "home" | "browse" | "search" | "library" | "settings";
 export const ROOTS: Root[] = ["home", "browse", "search", "library", "settings"];
@@ -129,12 +131,13 @@ export const useStore = create<State>()(
 const { setState: set, getState: get } = useStore;
 
 export const open = (view: View) => {
+  startViewSwitch();
   set((s) => ({ stack: [...s.stack, view], ahead: [], next: [], sheet: undefined }));
 };
 // The library key of a page's subject (libraryKey), if it can be in your library.
 // Back and Forward work as in a browser: through this tab's pages first, then to the tab you came from (as you left it) and on.
-export const back = () => set((s) => (s.stack.length > 1 ? { stack: s.stack.slice(0, -1), ahead: [s.stack.at(-1)!, ...s.ahead] } : s.trail?.length ? { ...to(s, s.trail.at(-1)!), trail: s.trail.slice(0, -1), next: [s.stack[0].name as Root, ...(s.next ?? [])] } : s));
-export const forward = () => set((s) => (s.ahead.length ? { stack: [...s.stack, s.ahead[0]], ahead: s.ahead.slice(1) } : s.next?.length ? { ...to(s, s.next[0]), trail: [...(s.trail ?? []), s.stack[0].name as Root], next: s.next.slice(1) } : s));
+export const back = () => (startViewSwitch(), set((s) => (s.stack.length > 1 ? { stack: s.stack.slice(0, -1), ahead: [s.stack.at(-1)!, ...s.ahead] } : s.trail?.length ? { ...to(s, s.trail.at(-1)!), trail: s.trail.slice(0, -1), next: [s.stack[0].name as Root, ...(s.next ?? [])] } : s)));
+export const forward = () => (startViewSwitch(), set((s) => (s.ahead.length ? { stack: [...s.stack, s.ahead[0]], ahead: s.ahead.slice(1) } : s.next?.length ? { ...to(s, s.next[0]), trail: [...(s.trail ?? []), s.stack[0].name as Root], next: s.next.slice(1) } : s)));
 export const canBack = (s: State) => s.stack.length > 1 || !!s.trail?.length;
 export const canForward = (s: State) => s.ahead.length > 0 || !!s.next?.length;
 // Switches to a tab as you left it, or at its start.
@@ -144,7 +147,7 @@ const to = (s: State, name: Root, top = false) => {
 };
 // A sidebar tab comes back as you left it (a search's artist page stays open); going to the tab you're on, or
 // top, takes it back to its start, keeping what you'd searched for.
-export const go = (name: Root, top = false) => set((s) => ({ ...to(s, name, top), ...(s.stack[0].name !== name && { trail: [...(s.trail ?? []), s.stack[0].name as Root], next: [] }) }));
+export const go = (name: Root, top = false) => (startViewSwitch(), set((s) => ({ ...to(s, name, top), ...(s.stack[0].name !== name && { trail: [...(s.trail ?? []), s.stack[0].name as Root], next: [] }) })));
 // The Library at its start, filtered and ordered (the sidebar's Albums, Artists and Recently Added, and Home's doors).
 export const showLibrary = (libraryFilter?: LibraryFilter, librarySort?: "added") => (useSettings.setState({ libraryFilter, ...(librarySort && { librarySort }) }), go("library", true));
 // Opens that sheet, or closes it if it's the one showing.
@@ -374,13 +377,23 @@ type Added = { playlists: string[]; liked: string[]; saved: string[]; followed: 
 export type Run = Added & { id: string; from: string; name: string; at: number; start?: number; songs: number };
 export const useImports = create<{ runs: Run[] }>()(persist(() => ({ runs: [] as Run[] }), { name: "imports", storage: createJSONStorage(() => idb) }));
 const ids = (l = useLibrary.getState()) => ({ playlists: new Set(l.playlists.map((x) => x.id)), liked: new Set(l.liked.map((x) => x.id)), saved: new Set(l.saved.map((x) => x.id)), followed: new Set(l.followed.map((x) => x.id)) });
+const importEvent = (from: string): UsageEvent =>
+  from.startsWith("Spotify") ? "import_spotify"
+    : from === "Apple Music" ? "import_apple"
+    : from === "YouTube Music" || from === "YouTube" ? "import_ytm"
+    : from === "Deezer" ? "import_deezer"
+    : from === "SoundCloud" ? "import_soundcloud"
+    : "import_file";
 export function begin(from: string) {
   const was = ids(), start = Date.now();
   const added = (): Added => { const now = ids(); return { playlists: [...now.playlists].filter((x) => !was.playlists.has(x)), liked: [...now.liked].filter((x) => !was.liked.has(x)), saved: [...now.saved].filter((x) => !was.saved.has(x)), followed: [...now.followed].filter((x) => !was.followed.has(x)) }; };
   return {
     done: (name: string) => {
       const a = added(), songs = a.liked.length + useLibrary.getState().playlists.filter((p) => a.playlists.includes(p.id)).reduce((n, p) => n + p.tracks.length, 0);
-      if (Object.values(a).some((x) => x.length)) useImports.setState((s) => ({ runs: [{ id: crypto.randomUUID(), from, name, at: Date.now(), start, songs, ...a }, ...s.runs].slice(0, 30) }));
+      if (Object.values(a).some((x) => x.length)) {
+        useImports.setState((s) => ({ runs: [{ id: crypto.randomUUID(), from, name, at: Date.now(), start, songs, ...a }, ...s.runs].slice(0, 30) }));
+        track(importEvent(from));
+      }
     },
     back: () => takeBack(added()),
   };
@@ -1049,6 +1062,7 @@ let ready: { id: string; el: HTMLAudioElement } | undefined; // the next track, 
 async function load(index: number, start = 0, fade = 0) {
   const track = get().queue[index];
   if ((guestControls() && !along) || !track || needAccount(track) || notHere(track)) return; // a queue left over from before you signed out resumes, skips and jumps here
+  startSkip();
   const me = ++latest;
   void original([track]);
   void checkNames(track.artists.map((a) => a.name));
@@ -1089,6 +1103,7 @@ async function load(index: number, start = 0, fade = 0) {
     else {
       const data = await fetchCached(track);
       if (me !== latest) return;
+      markFound();
       // Playing at all means it's there: a long mix still loading the rest loses its Unavailable at once.
       audio.addEventListener("playing", () => me === latest && missing(track, false), { once: true });
       loudness.set(audio, data.loudness), level(audio);
@@ -1184,7 +1199,7 @@ on("timeupdate", () => {
   if (left < fade + 20 && ready?.id !== t.id) void preload(t);
   if (fade && left <= fade) advance(fade); // load() swaps audio, so this fires once
 });
-on("playing", () => set({ loading: false, held: undefined }));
+on("playing", () => (endSkip(), set({ loading: false, held: undefined })));
 // A song that came without a length gets the one its stream says.
 on("durationchange", () => {
   const t = get().queue[get().index];
@@ -1480,6 +1495,7 @@ type Settings = {
   resumeQueue: boolean; pauseOnDevice: boolean; dropQueued: boolean; // Settings → Playback
   autoUpdate: boolean; // Settings → About: small updates install as you quit (update.ts)
   crashReports: boolean; // Settings → Privacy: off until you turn it on (crash.ts)
+  usageStats: boolean; // Settings → Privacy: anonymous feature counts (stats.ts)
   speed: number; // Settings → Playback, 0.5× to 2×
   vinyl: boolean; // the player bar's Speed panel: faster sounds higher, like a record
   explicit: "play" | "clean" | "skip"; // Settings → Playback: skip passes explicit songs over like hidden ones (skipped)
@@ -1507,11 +1523,11 @@ export const useSettings = create<Settings>()(
       autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
-      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, speed: 1, vinyl: false, explicit: "play", releaseAlerts: false, shareActivity: true, friends: false,
+      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, usageStats: inApp, speed: 1, vinyl: false, explicit: "play", releaseAlerts: false, shareActivity: true, friends: false,
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
-    // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off.
-    { name: "settings", version: 3, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), ...(v < 2 && { eq: EQ_BANDS.map(() => 0), eqOn: false }), reduceMotion: (s as { reduceMotion: unknown }).reduceMotion === true ? "on" : "system" }) },
+    // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off. 4: anonymous usage counts default on on desktop and off until accepted on web.
+    { name: "settings", version: 4, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), ...(v < 2 && { eq: EQ_BANDS.map(() => 0), eqOn: false }), ...(v < 4 && { usageStats: inApp }), ...(v < 3 && { reduceMotion: (s as { reduceMotion: unknown }).reduceMotion === true ? "on" : "system" }) }) },
   ),
 );
 // Both players keep your speed from song to song (a new song resets playbackRate to the default), pitch kept
@@ -1558,6 +1574,7 @@ const applySettings = (s: Settings, was?: Settings) => {
     // set any sooner or later, the sidebar drew one frame at the old sizes and jumped.
     zoomTo = s.zoom;
   }
+  if (s.usageStats !== was?.usageStats) setUsageEnabled(s.usageStats);
   if (s.artworkAccent !== was?.artworkAccent) setAccent(accentSrc);
   if (s.normalize !== was?.normalize) players.forEach(level);
   if (s.eq !== was?.eq || s.eqOn !== was?.eqOn) live ? equalize(s.eqOn ? s.eq : []) : was && (clearTimeout(retune), s.eqOn !== was.eqOn ? void reopen() : (retune = setTimeout(reopen, 150))); // the switch at once, the curve once you pause

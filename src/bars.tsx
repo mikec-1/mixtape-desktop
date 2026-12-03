@@ -102,17 +102,19 @@ export const stillOf = (src: string | undefined, name: string, colour: string, a
 const moving = new Map<HTMLCanvasElement, { p: Pic; col: string; a: number; live: boolean }>();
 let tick = 0, drawn = 0;
 const loop = (t: number) => {
+  if (document.hidden) { tick = 0; return; }
   if (t - drawn > 30) { const dt = Math.min(100, t - drawn); drawn = t; for (const [c, m] of moving) { if (!c.isConnected) { moving.delete(c); continue; } m.a = Math.min(1, Math.max(0, m.a + ((m.live ? 1 : -1) * dt) / 350)); draw(m.p, m.col, c, t, m.a); if (!m.live && !m.a) moving.delete(c); } }
   tick = moving.size ? requestAnimationFrame(loop) : 0;
 };
+document.addEventListener("visibilitychange", () => { if (!document.hidden && moving.size && !tick) tick = requestAnimationFrame(loop); });
 
 export function Bars({ src, name, colour, from, at = 0.5 }: { src?: string; name: string; colour: string; from?: string; at?: number }) {
-  const col = hexOf(colour), [url, setUrl] = useState<string>(), [p, setP] = useState<Pic>(), [hover, setHover] = useState(false), [seen, setSeen] = useState(false), [W, setW] = useState(BW), me = useRef<HTMLSpanElement>(null), cv = useRef<HTMLCanvasElement>(null);
+  const col = hexOf(colour), [url, setUrl] = useState<string>(), [p, setP] = useState<Pic>(), [hover, setHover] = useState(false), [seen, setSeen] = useState(false), [W, setW] = useState(360), me = useRef<HTMLSpanElement>(null), cv = useRef<HTMLCanvasElement>(null);
   const on = useStore((s) => !!from && s.source === from && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused), still_ = useSettings((s) => calm(s));
   const live = !still_ && seen && (hover || (on && !paused)); // only on screen: a page kept behind another, or scrolled away, stays still
   useEffect(() => { let gone = false; still(src, name, col, at).then((u) => !gone && setUrl(u)); return () => void (gone = true); }, [src, name, col, at]);
   useEffect(() => { const g = me.current?.closest(".group"); if (!g) return; const a = () => setHover(true), b = () => setHover(false); g.addEventListener("pointerenter", a); g.addEventListener("pointerleave", b); return () => (g.removeEventListener("pointerenter", a), g.removeEventListener("pointerleave", b)); }, []);
-  useEffect(() => { const el = me.current!, io = new IntersectionObserver(([e]) => (setSeen(e.isIntersecting), e.isIntersecting && setW(Math.min(BW, Math.max(BN, Math.round(el.clientWidth * devicePixelRatio)))))); io.observe(el); return () => io.disconnect(); }, []);
+  useEffect(() => { const el = me.current!, io = new IntersectionObserver(([e]) => (setSeen(e.isIntersecting), e.isIntersecting && setW(Math.min(360, Math.max(BN, Math.round(el.clientWidth * devicePixelRatio)))))); io.observe(el); return () => io.disconnect(); }, []);
   useEffect(() => setP(undefined), [src, name, at]); // a new picture (a weekly mix filling in) moves as itself
   useEffect(() => { if (!live || p) return; let gone = false; void pic(src, name, at).then((next) => !gone && setP(next)); return () => void (gone = true); }, [live, p, src, name, at]);
   useEffect(() => { const c = cv.current; return () => { if (c) moving.delete(c); }; }, [p]);

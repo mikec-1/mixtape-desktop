@@ -950,11 +950,12 @@ export async function playAudio(audio: HTMLAudioElement, { chunks, mime, duratio
   const msUrl = URL.createObjectURL(ms);
   audio.src = msUrl;
   const opened = await new Promise<boolean>((resolve) => {
-    const done = (ok: boolean) => { ms.removeEventListener("sourceopen", onOpen); audio.removeEventListener("emptied", onAbort); audio.removeEventListener("error", onAbort); resolve(ok); };
+    const done = (ok: boolean) => { ms.removeEventListener("sourceopen", onOpen); audio.removeEventListener("emptied", onEmptied); audio.removeEventListener("error", onAbort); resolve(ok); };
     const onOpen = () => done(!isStale());
-    const onAbort = () => done(false);
+    // Setting src on a player that had a song fires emptied for the old one: only another src means it was taken over.
+    const onAbort = () => done(false), onEmptied = () => audio.src !== msUrl && done(false);
     ms.addEventListener("sourceopen", onOpen, { once: true });
-    audio.addEventListener("emptied", onAbort, { once: true });
+    audio.addEventListener("emptied", onEmptied);
     audio.addEventListener("error", onAbort, { once: true });
   });
   if (!opened || isStale() || ms.readyState !== "open") return void URL.revokeObjectURL(msUrl);

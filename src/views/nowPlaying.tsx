@@ -1,10 +1,16 @@
 import { flushSync } from "react-dom";
-import { useSettings, useStore, useLibrary, subscribeAudio, audio, clearQueue, shufflePlay, libraryKey, go, canAlign, playhead, stopped, toggle } from "../store";
+import { useSettings, useStore, useLibrary, subscribeAudio, audio, clearQueue, shufflePlay, libraryKey, go, canAlign, playhead, stopped, toggle, open as openView, jump, toggleSheet, useHistory, plays } from "../store";
+import { songOf, sameSong } from "../import";
+import { useFriends, ago } from "../friends";
+import { useAccount, publicProfile, type Snap } from "../account";
+import { avatarSrc } from "../avatar";
 import { memo, type ReactNode, useState, useEffect, useSyncExternalStore, useRef, type CSSProperties, Fragment, useMemo, useLayoutEffect } from "react";
 import { useLyrics, useExtras, type Lyrics, useTiming, songKey, useGenius, BORROWED, nudgeLyrics, lyricsNow, useMine, asText, titleOf, lineNow, type Word, type Group, useLine, type Note, estimateWords, groups, wordProgressInto, lookAgain, isRtl, sampleSpring, springProgress } from "../lyrics";
 import { art, type Track } from "../yt";
-import { Ellipsis, ChevronDown, ChevronLeft, CaseSensitive, Languages, Quote, BookText, PencilLine, Share, Minimize2, Maximize2, BadgeCheck, X, ArrowUpRight } from "lucide-react";
-import { sourceName, hasAlbum, goToAlbum, Artists, trackMenu, LikeButton, QueueSongs, Dots } from "./core";
+import { Ellipsis, ChevronDown, ChevronLeft, CaseSensitive, Languages, Quote, BookText, PencilLine, Share, Minimize2, Maximize2, BadgeCheck, X, ArrowUpRight, Sparkles } from "lucide-react";
+import { sourceName, sourceView, hasAlbum, goToAlbum, Artists, trackMenu, LikeButton, QueueSongs, Dots, SongName, Badges, loadArtist, useAsync } from "./core";
+import { isDeezer } from "../deezer";
+import { artistByName } from "../yt";
 import { languageName, BarPanel, TimingPanel, SourcePanel, openLink } from "./settings";
 import { useJam } from "../jam";
 
@@ -179,7 +185,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       )}
       {/* The top row: the lyric tools beside the close button, and where the queue came from, like Spotify's "Playing from", centred across
           the window: over the row when the tools show, in it when they don't. */}
-      <div data-tauri-drag-region className="@container/lyr absolute inset-x-6 top-12 z-10 grid h-9 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-3 max-md:inset-x-4 max-md:top-[max(0.75rem,env(safe-area-inset-top))]">
+      <div data-tauri-drag-region className="@container/lyr absolute inset-x-6 top-12 z-10 grid h-9 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-3 max-md:inset-x-4 max-md:top-[max(0.75rem,var(--sat))]">
         {drawn && !big && playingFrom && <span data-tauri-drag-region className={`absolute left-1/2 max-w-[40vw] -translate-x-1/2 truncate text-center whitespace-nowrap ${side === "lyrics" ? "bottom-full mb-2.5" : "top-1/2 -translate-y-1/2"} ${!stage ? "max-md:hidden" : ""} ${topRest}`}>{playingFrom}</span>}
         {drawn && !big && !stage ? (
           <button onClick={() => setSide("none")} aria-label="Back to Player" data-awake-top className={`glass press hidden size-9 shrink-0 place-items-center rounded-full text-white max-md:grid ${topRest}`}>
@@ -307,6 +313,7 @@ function makeCard(t: Track) {
 }
 const SIZES = {
   big: { ol: "max-w-5xl text-[clamp(30px,3.6vw,58px)] leading-[1.06] font-extrabold tracking-[-0.03em]", note: "text-[clamp(28px,3.2vw,44px)] tracking-tight", bar: "h-10", pad: "px-[max(4rem,7vw)]", top: "pt-[14vh]", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_18%,black_68%,transparent)]" },
+  card: { ol: "text-[22px] leading-[1.18] font-extrabold tracking-[-0.02em]", note: "text-lg", bar: "h-5", pad: "px-4", top: "pt-4", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_14%,black_80%,transparent)]" },
   panel: { ol: "text-[clamp(24px,2.3vw,34px)] leading-[1.12] font-extrabold tracking-[-0.025em]", note: "text-2xl", bar: "h-7", pad: "", top: "pt-36", fade: "[mask-image:linear-gradient(to_bottom,transparent_var(--fade-a),black_var(--fade-b),black_78%,transparent)]" },
 };
 const LEAD = 0.35;
@@ -540,8 +547,8 @@ const LyricLines = memo(function LyricLines({ track, value, loading, timing, tra
   return (
     <div
       ref={box}
-      onWheel={hold}
-      onTouchMove={hold}
+      onWheel={size === "card" && synced ? undefined : hold}
+      onTouchMove={size === "card" && synced ? undefined : hold}
       onKeyDown={hold}
       onPointerDown={(e) => e.target === e.currentTarget && hold()}
       data-plain={!synced || undefined}
@@ -551,10 +558,10 @@ const LyricLines = memo(function LyricLines({ track, value, loading, timing, tra
       data-still={still || undefined}
       data-size={size}
       // Full screen, synced lines start where they're read (a little under a third of the way down), so the first line never has to move there.
-      className={`lyrics relative min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] ${sz.fade} ${sz.pad} ${size === "big" && synced ? "pt-[26vh]" : sz.top}`}
+      className={`lyrics relative min-h-0 flex-1 ${size === "card" && synced ? "overflow-hidden" : "overflow-y-auto overscroll-contain"} [scrollbar-width:none] ${sz.fade} ${sz.pad} ${size === "big" && synced ? "pt-[26vh]" : sz.top}`}
     >
-      {genius.about && <SongAbout key={track.id} text={genius.about} url={genius.url!} />}
-      <ol className={`${genius.about ? "pt-10" : size === "big" ? "" : "pt-[8vh]"} ${sz.ol}`}>
+      {size !== "card" && genius.about && <SongAbout key={track.id} text={genius.about} url={genius.url!} />}
+      <ol className={`${size !== "card" && genius.about ? "pt-10" : size === "big" ? "" : size === "card" ? "pt-3" : "pt-[8vh]"} ${sz.ol}`}>
         {lines.map((l, i) => {
           if (!l.text) {
             if (!synced) return <li key={i} aria-hidden className="h-[0.8em]" />;
@@ -832,4 +839,207 @@ function cascade(root: HTMLElement, el: HTMLElement | null, ref: number, m: Moti
     springs.set(item, s);
     anim.onfinish = () => springs.get(item) === s && (anim.cancel(), springs.delete(item));
   });
+}
+
+// Now Playing beside the page (Spotify's), in the Queue's place (core.tsx QueuePanel): the cover, the song with its like, the lyrics
+// moving with the song on its cover's colour, the artist, and what's next. Only the lyrics card follows the song's time (LyricLines);
+// the rest redraws when the song changes.
+// You and this song, from your plays: how often, since when, and its place among this month's songs.
+// ponytail: reads every play once per song; keep counts by song if a long history makes it slow.
+type PlayIndex = { totals: Map<string, { n: number; first: number; month: number }>; idKeys: Map<string, Set<string>> };
+let playCache: { recent: Track[]; day: number; p: Promise<PlayIndex> } | undefined;
+function getPlayIndex(recent: Track[]): Promise<PlayIndex> {
+  const day = Math.floor(Date.now() / 864e5);
+  if (playCache?.recent === recent && playCache.day === day) return playCache.p;
+  const month = Date.now() - 30 * 864e5;
+  const p = (async () => {
+    const totals = new Map<string, { n: number; first: number; month: number }>(), idKeys = new Map<string, Set<string>>();
+    await plays((row) => {
+      const k = songOf(row.t);
+      let entry = totals.get(k);
+      if (!entry) totals.set(k, (entry = { n: 0, first: row.at, month: 0 }));
+      entry.n++;
+      if (row.at < entry.first) entry.first = row.at;
+      if (row.at >= month) entry.month++;
+      let set = idKeys.get(row.t.id);
+      if (!set) idKeys.set(row.t.id, (set = new Set()));
+      set.add(k);
+      return true;
+    });
+    return { totals, idKeys };
+  })().catch((e) => {
+    if (playCache?.p === p) playCache = undefined;
+    throw e;
+  });
+  playCache = { recent, day, p };
+  return p;
+}
+function useYouAndIt(t?: Track) {
+  const on = useSettings((s) => s.history), recent = useHistory((s) => s.recent); // recent changes whenever plays change
+  return useAsync(async () => {
+    if (!t || !on) return;
+    const idx = await getPlayIndex(recent);
+    const keys = new Set([songOf(t), ...(idx.idKeys.get(t.id) ?? [])]);
+    let n = 0, first = 0, here = 0;
+    for (const k of keys) {
+      const e = idx.totals.get(k);
+      if (!e) continue;
+      n += e.n;
+      here += e.month;
+      if (!first || e.first < first) first = e.first;
+    }
+    let ahead = 0;
+    if (here) for (const [k, e] of idx.totals) if (!keys.has(k) && e.month > here) ahead++;
+    return { n, first, rank: here ? ahead + 1 : 0 };
+  }, [t?.id, on, recent]).data;
+}
+// Friends on this song: who's playing it now or played it last (their shared activity), and who has it on repeat
+// or among their last five (their profiles). Successes cache for 10 min per friend; errors retry after 30 s.
+let friendOwner = "";
+const friendCache = new Map<string, { at: number; ok: boolean; snap?: Snap }>();
+const friendPending = new Map<string, Promise<Snap | undefined>>();
+function readFriendSnap(id: string): Promise<Snap | undefined> {
+  const hit = friendCache.get(id);
+  if (hit && Date.now() - hit.at < (hit.ok ? 600e3 : 30e3)) return Promise.resolve(hit.snap);
+  let p = friendPending.get(id);
+  if (!p) {
+    p = publicProfile(id)
+      .then((r) => (friendCache.set(id, { at: Date.now(), ok: true, snap: r?.profile.snap }), r?.profile.snap), () => (friendCache.set(id, { at: Date.now(), ok: false }), undefined))
+      .finally(() => friendPending.delete(id));
+    friendPending.set(id, p);
+  }
+  return p;
+}
+const playedAgo = (iso?: string) => ((a) => (a === "Just now" ? "Played it just now" : `Played it ${a} ago`))(ago(iso));
+function useFriendsOn(t?: Track) {
+  const items = useFriends((s) => s.items), me = useAccount((s) => s.user?.id), idsKey = items.map((f) => f.id).join(",");
+  const { data: snaps } = useAsync(async () => {
+    if (!me || !items.length) return;
+    if (me !== friendOwner) (friendOwner = me), friendCache.clear(), friendPending.clear();
+    const list = await Promise.all(items.map((f) => readFriendSnap(f.id).then((snap) => [f.id, snap] as const)));
+    return new Map(list);
+  }, [me, idsKey]);
+  if (!t || !me) return [];
+  return items.flatMap((f) => {
+    const s = snaps?.get(f.id), heard = s?.recent?.find((r) => sameSong(r.t, t));
+    const what = f.track && sameSong(f.track, t) ? (f.playing && f.updated_at && Date.now() - Date.parse(f.updated_at) < 3 * 60e3 ? "Listening now" : playedAgo(f.updated_at)) : s?.repeat.some((x) => sameSong(x, t)) ? "Has it on repeat" : heard && playedAgo(new Date(heard.at).toISOString());
+    return what ? [{ f, what }] : [];
+  }).slice(0, 4);
+}
+export function NowPanel() {
+  const jam = useJam((s) => (s.role === "guest" ? s.state : undefined));
+  const mine = useStore((s) => s.held ?? s.queue[s.index]), mineNext = useStore((s) => s.queue[s.index + 1]), index = useStore((s) => s.index);
+  const track = jam ? jam.queue[jam.index] : mine, next = jam ? jam.queue[jam.index + 1] : mineNext;
+  const queue = useStore((s) => s.queue), source = useStore((s) => s.source), radio = useStore((s) => s.radio), sheet = useStore((s) => !!s.sheet), fromName = jam ? "the Jam" : sourceName(source, queue, useLibrary()), fromView = jam ? undefined : sourceView(source);
+  const lyrics = useLyrics(track), extras = useExtras(track, lyrics.value);
+  // The first artist's page (a file's, found by name), as the artist link warms it: the photo, monthly audience and about.
+  const a = track?.artists[0];
+  const { data: who } = useAsync(() => a && (a.id && !isDeezer(a.id) ? Promise.resolve(a.id) : artistByName(a.name)).then((id) => (id ? loadArtist(id, a.name).page.then((p) => ({ ...p, id })) : undefined)), [a?.id, a?.name]);
+  const you = useYouAndIt(track), pals = useFriendsOn(track), tinted = useSettings((s) => s.artworkAccent);
+  const label = "text-[13px] font-bold";
+  const heading = fromName ? (radio ? `${fromName} Radio` : fromName) : "Now Playing";
+  return (
+    <div className={`flex min-h-0 flex-1 flex-col rounded-[inherit] ${tinted ? "np-side" : ""}`}>
+      <div className="flex items-center gap-2 px-5 pt-4">
+        <h2 className="panel-title min-w-0 flex-1 truncate text-[16px] font-bold tracking-tight">
+          {fromView ? <button onClick={() => openView(fromView)} className="press max-w-full truncate text-left hover:underline">{heading}</button> : heading}
+        </h2>
+        <button onClick={() => useSettings.setState({ queue: false })} aria-label="Close Now Playing" className="press -mr-2 grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink">
+          <X size={18} />
+        </button>
+      </div>
+      {!track ? <div className="px-5 pt-5 text-sm text-muted">Nothing playing.</div> : (
+        <div className="np-panel flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto rounded-b-2xl px-4 pt-3 pb-4">
+          <button onClick={() => toggleSheet("playing")} onContextMenu={(e) => (e.preventDefault(), trackMenu(track))} aria-label="Full Screen" title="Full Screen" className="press shrink-0 overflow-hidden rounded-lg">
+            <img src={art(track.thumb, 640)} alt="" className="aspect-square w-full bg-disc object-cover" />
+          </button>
+          <div onContextMenu={(e) => (e.preventDefault(), trackMenu(track))} className="flex items-center gap-1.5">
+            <div className="min-w-0 flex-1">
+              <div className="np-title truncate text-2xl leading-tight font-extrabold tracking-[-0.02em]"><SongName t={track} /></div>
+              <div className="truncate text-[15px] text-muted"><Badges t={track} /><Artists list={track.artists} /></div>
+            </div>
+            <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className="press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink"><Ellipsis size={18} /></button>
+            <LikeButton track={track} />
+          </div>
+          {/* The lyrics on the cover's colour, white as on the sheet; Show Lyrics opens them full screen. */}
+          <div className="np-lyrics flex h-[22rem] shrink-0 flex-col overflow-hidden rounded-xl bg-accent-deep text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.68)]">
+            <div className="flex items-center justify-between px-4 pt-3.5">
+              <div className={label}>Lyrics</div>
+              <button onClick={() => toggleSheet("lyrics")} className="press text-[13px] font-semibold text-white/75 hover:text-white hover:underline">Show Lyrics</button>
+            </div>
+            <LyricLines track={track} value={lyrics.value} loading={lyrics.loading} timing={lyrics.timing} translation={extras.translation} romanised={extras.romanised} live={!sheet} size="card" />
+          </div>
+          {/* You and this song, your friends on it and what's next (last, so the stats read as this song's), in one card that holds whichever of them there are, a hairline between. */}
+          {(() => {
+            const parts = [
+              (you || track.via) && (
+                <div key="you">
+                  <div className={`mb-2.5 ${label}`}>You and This Song</div>
+                  {track.via && <div className="mb-3 text-sm text-pretty text-muted">A new find, from the radio of <span className="font-semibold text-ink">{track.via.title}</span>{track.via.by && ` by ${track.via.by}`}, one of your songs.</div>}
+                  {you && (you.n ? (
+                    <div className="flex gap-6">
+                      {[[String(you.n), you.n === 1 ? "play" : "plays"], ...(you.rank ? [[`#${you.rank}`, "this month"]] : []), [new Date(you.first).toLocaleDateString(undefined, { month: "short", year: "numeric" }), "first played"]].map(([big, small]) => (
+                        <div key={small} className="min-w-0">
+                          <div className="text-[22px] leading-tight font-extrabold tracking-[-0.02em] tabular-nums">{big}</div>
+                          <div className="text-[13px] text-muted">{small}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div>
+                      <div className="flex items-center gap-1.5 text-[22px] leading-tight font-extrabold tracking-[-0.02em]">New to You<Sparkles size={18} className="text-accent" /></div>
+                      <div className="text-[13px] text-pretty text-muted">{pals[0] ? `${pals[0].f.name.split(" ")[0]} got here first. ` : ""}Give it 30 seconds and it’s in your plays.</div>
+                    </div>
+                  ))}
+                </div>
+              ),
+              pals.length > 0 && (
+                <div key="pals">
+                  <div className={`mb-1.5 ${label}`}>Friends on This Song</div>
+                  {pals.map(({ f, what }) => (
+                    <button key={f.id} onClick={() => openView({ name: "profile", id: f.handle ? `@${f.handle}` : f.id })} className="press -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-ink/[0.05]">
+                      <img src={avatarSrc(f)} alt="" className="size-9 shrink-0 rounded-full bg-ink/[0.06] object-cover" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-semibold">{f.name}</div>
+                        <div className="truncate text-[13px] text-muted">{what}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ),
+              next && (
+                <div key="next">
+                  <div className="mb-2 flex items-center justify-between">
+                    <div className={label}>Next in Queue</div>
+                    <button onClick={() => useSettings.setState({ panel: undefined })} className="press text-[13px] font-semibold text-muted hover:text-ink hover:underline">Open Queue</button>
+                  </div>
+                  <div onContextMenu={(e) => (e.preventDefault(), trackMenu(next, jam ? undefined : { queue: index + 1 }))} className={`group relative -mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 ${jam ? "" : "hover:bg-ink/[0.05]"}`}>
+                    {!jam && <button onClick={() => jump(index + 1)} aria-label={`Play ${next.title}`} className="hit" />}
+                    <img src={art(next.thumb, 96)} alt="" className="pointer-events-none size-12 shrink-0 rounded-md bg-disc object-cover" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold"><SongName t={next} /></div>
+                      <div className="truncate text-sm text-muted"><Badges t={next} /><Artists list={next.artists} /></div>
+                    </div>
+                  </div>
+                </div>
+              ),
+            ].filter(Boolean);
+            return parts.length > 0 && <div className="np-card shrink-0 divide-y divide-ink/[0.08] rounded-xl bg-ink/[0.05] px-4 [&>*]:py-3.5">{parts}</div>;
+          })()}
+          {who && (
+            <div className="np-card group relative shrink-0 overflow-hidden rounded-xl bg-ink/[0.05]">
+              <button onClick={() => openView({ name: "artist", id: who.id, by: who.name })} aria-label={`Open ${who.name}`} className="hit" />
+              {who.banner && <div className="relative"><img src={who.banner} alt="" className="aspect-[16/10] w-full object-cover" /><div className={`absolute top-3 left-4 text-white drop-shadow ${label}`}>About the Artist</div></div>}
+              <div className="flex flex-col gap-1 p-4">
+                {!who.banner && <div className={label}>About the Artist</div>}
+                <div className="text-lg font-bold group-hover:underline">{who.name}</div>
+                {(who.listeners || who.subscribers) && <div className="text-sm text-muted">{who.listeners ? `${who.listeners} monthly audience` : `${who.subscribers} subscribers`}</div>}
+                {who.about && <div className="mt-1 line-clamp-3 text-sm text-muted">{who.about}</div>}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

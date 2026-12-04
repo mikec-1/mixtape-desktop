@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demo, isLink, parseAppleLibrary, parseCsv, parseM3u, parsePlaylistCsv, parsePls, parseXspf, sameSong } from "./import";
+import { demo, extractSpotifyTrackLinks, isLink, parseAppleLibrary, parseCsv, parseM3u, parsePlaylistCsv, parsePls, parseSpotifyUser, parseXspf, sameSong } from "./import";
 import { readSpotifyData } from "./spotify";
 import { readZipEntries } from "./zip";
 import { fromLink, mergeList, sessionId } from "./account";
@@ -9,7 +9,7 @@ import { clock, guessTags } from "./local";
 import { bucketsFor } from "./genres";
 import { edition, shuffled } from "./weekly";
 import { fromCode, toCode } from "./short";
-import { credits, newName, parseSecs, stripVersion } from "./yt";
+import { credits, newName, parseSecs, sanitizeTrendingTrack, stripVersion } from "./yt";
 import { isLanding } from "./landing";
 import { rude } from "./rude";
 import { safeImageUrl } from "./avatar";
@@ -135,8 +135,21 @@ describe("lyrics, crash scrubbing, local, genres, weekly, yt helpers", () => {
     expect(newName("Santan Dave", ["Dave", "Santan Dave"])).toBe("Dave");
     expect(newName("Lanco Da Cartel", ["Lanco"])).toBe("Lanco Da Cartel");
     expect(credits("Tyler, The Creator, Drake & 21 Savage")).toEqual(["Tyler, The Creator", "Drake", "21 Savage"]);
+    expect(credits("Justice, SZA & King Gizzard & the Lizard Wizard")).toEqual(["Justice", "SZA", "King Gizzard & the Lizard Wizard"]);
+    expect(credits("Daft Punk & The Weeknd")).toEqual(["Daft Punk", "The Weeknd"]);
     expect(parseSecs("1:02:15")).toBe(3735);
     expect(stripVersion("Song (Slowed & Reverb)")).toBe("Song");
+    expect(sanitizeTrendingTrack({ id: "dQw4w9WgXcQ", title: "Never Gonna Give You Up", artists: [{ name: "Rick Astley", id: "UC123" }], thumb: "https://lh3.googleusercontent.com/art=w120", duration: "3:33", explicit: true, auto: true, isrc: "GB123" })).toEqual({
+      id: "dQw4w9WgXcQ",
+      title: "Never Gonna Give You Up",
+      artists: [{ name: "Rick Astley", id: "UC123" }],
+      thumb: "https://lh3.googleusercontent.com/art=w120",
+      duration: "3:33",
+      explicit: true,
+    });
+    expect(sanitizeTrendingTrack({ id: "dQw4w9WgXcQ", title: "Song", artists: [{ name: "Artist" }], thumb: "https://evil.example/x.jpg" })?.thumb).toBeUndefined();
+    expect(sanitizeTrendingTrack({ id: "local-1", file: "/Users/mike/song.mp3", title: "Local", artists: [{ name: "Artist" }] })).toBeUndefined();
+    expect(sanitizeTrendingTrack({ id: "short", title: "Bad ID", artists: [{ name: "Artist" }] })).toBeUndefined();
   });
 
   it("shows landing page on campaign URLs and section hashes, and skips app/auth routes", () => {
@@ -157,6 +170,13 @@ describe("lyrics, crash scrubbing, local, genres, weekly, yt helpers", () => {
     localStorage.opened = "1";
     localStorage.onboarded = "1";
     expect(at("/")).toBe(true);
+    localStorage.account = JSON.stringify({ state: { user: { id: "u1" } } });
+    expect(at("/")).toBe(false);
+    expect(at("/?site")).toBe(true);
+    expect(at("/#download")).toBe(true);
+    localStorage.removeItem("account");
+    localStorage.setItem("sleeve-auth", JSON.stringify({ access_token: "tok" }));
+    expect(at("/")).toBe(false);
     sessionStorage.handoff = "1";
     expect(at("/")).toBe(false);
     sessionStorage.removeItem("handoff");
@@ -459,5 +479,30 @@ describe("audit regression tests", () => {
     const entries = await readZipEntries(zipBytes, /\.json$/i);
     expect(entries.map((e) => e.name)).toEqual(["Spotify Account Data/YourLibrary.json"]);
     expect(await entries[0].text()).toBe('{"tracks":[]}');
+  });
+
+  it("parses Spotify profile URLs, URIs, and usernames and extracts pasted track links", async () => {
+    expect(await parseSpotifyUser("https://open.spotify.com/user/31abcXYZ_1?si=foo")).toBe("31abcXYZ_1");
+    expect(await parseSpotifyUser("https://open.spotify.com/intl-de/user/mike.cole")).toBe("mike.cole");
+    expect(await parseSpotifyUser("spotify:user:wizzler")).toBe("wizzler");
+    expect(await parseSpotifyUser("wizzler")).toBe("wizzler");
+    expect(await parseSpotifyUser("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")).toBeUndefined();
+    expect(await parseSpotifyUser("")).toBeUndefined();
+
+    const pasted = [
+      "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT?si=abc",
+      "spotify:track:7MXVkk9YMctZqd1Srtv4MB",
+      "https://open.spotify.com/intl-fr/episode/1A2B3C4D5E6F7G8H9I0J1K",
+      "https://open.spotify.com/local/Artist/Album/Title/180",
+    ].join("\n");
+    expect(extractSpotifyTrackLinks(pasted)).toEqual([
+      { kind: "track", id: "4cOdK2wGLETKBW3PvgPWqT" },
+      { kind: "track", id: "7MXVkk9YMctZqd1Srtv4MB" },
+      { kind: "episode", id: "1A2B3C4D5E6F7G8H9I0J1K" },
+      { kind: "local", path: "Artist/Album/Title/180" },
+    ]);
+    expect(extractSpotifyTrackLinks("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")).toEqual([
+      { kind: "track", id: "4cOdK2wGLETKBW3PvgPWqT" },
+    ]);
   });
 });

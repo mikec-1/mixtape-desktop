@@ -50,6 +50,8 @@ fn main() {
             "remember_window",
             "square",
             "align_words",
+            "audio_outputs",
+            "set_audio_output",
         ]),
     );
     tauri_build::try_build(attributes).expect("error while running tauri build script");

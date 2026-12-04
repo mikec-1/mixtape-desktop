@@ -32,6 +32,8 @@
     "allow-can-align",
     "allow-can-liquid",
     "allow-remember-window",
+    "allow-audio-outputs",
+    "allow-set-audio-output",
     "allow-square",
     "allow-align-words",
     "core:default",

@@ -1,9 +1,11 @@
 import { canHaveFiles, useLocal, removeFolder, addFolder, rescanAll } from "../local";
 import { invoke } from "@tauri-apps/api/core";
-import { notify, type Playlist, restoreLibrary, type Library as LibraryData, useStore, useSettings, report, go, usePrivate, open, useOnline, useLibrary, setPublic, dropImports, canLiquid, useImports, plural, EQ_PRESETS, EQ_BANDS, spectrum, usePaused, type LyricsSource, audio, sleepIn, canAlign, undoRun, toggleHide, toggleBlock, useRecentSearches, idbBytes, idbDelete, resetPlayer, useRecents, clearHistory, clearLibrary, resetSettings, deleteAllPlaylists } from "../store";
+import { listen } from "@tauri-apps/api/event";
+import { notify, type Playlist, restoreLibrary, type Library as LibraryData, useStore, useSettings, report, go, usePrivate, open, useOnline, useLibrary, setPublic, dropImports, canLiquid, useImports, plural, EQ_PRESETS, EQ_BANDS, spectrum, usePaused, type LyricsSource, audio, audioElements, subscribeAudio, sleepIn, canAlign, undoRun, toggleHide, toggleBlock, useRecentSearches, idbBytes, idbDelete, resetPlayer, useRecents, clearHistory, clearLibrary, resetSettings, deleteAllPlaylists, streamOf } from "../store";
+import { isSoundCloud } from "../soundcloud";
 import { type Track, art, useYtMusic, type YtWho, ytWho, useYtPrefs } from "../yt";
 import { useMine, type Group, useTiming, songKey, nudgeLyrics, type Lyrics, useSource, peek, fromFile, pickSource, lineNow, translateTarget, removeMine, forgetLyrics } from "../lyrics";
-import { type LucideIcon, UserRound, Sun, Play, SlidersHorizontal, MicVocal, ListMusic, HardDrive, Shield, Link2, Power, Command, Info, TriangleAlert, Search as SearchIcon, X, ChevronRight, History as HistoryIcon, EyeOff, Settings as SettingsIcon, LifeBuoy, MessageSquare, CloudDownload, Users, UserPlus, Radio, UserCog, LogOut, LogIn, ImagePlus, ImageOff, Pencil, Link, Cloud, UserX, Mail, KeyRound, ShieldCheck, Globe, AtSign, Heart, Disc3, Clock, Import, Ear, WandSparkles, ZoomIn, ArrowUpRight, AudioLines, Split, RefreshCw, Check, SkipBack, Pause, SkipForward, Wifi, BatteryFull, AudioWaveform, Timer, Infinity as Endless, ListRestart, ListX, Headphones, Bell, Gauge, MousePointer2, SlidersVertical, Sparkles, PanelBottom, Sparkle, Wind, Quote, Languages, ArrowDownToLine, ListVideo, FileSpreadsheet, Download, Upload, Ban, Trash2, CircleArrowDown, Folder as FolderIcon, FolderOpen, CircleMinus, CirclePlus, Music, RotateCw, RotateCcw, Bug, BarChart3, PanelTopClose, Maximize2, AppWindow, CodeXml, FileText, Flag } from "lucide-react";
+import { Airplay, Laptop, Monitor, Speaker, type LucideIcon, UserRound, Sun, Play, SlidersHorizontal, MicVocal, ListMusic, HardDrive, Shield, Link2, Power, Command, Info, TriangleAlert, Search as SearchIcon, X, ChevronRight, History as HistoryIcon, EyeOff, Settings as SettingsIcon, LifeBuoy, MessageSquare, CloudDownload, Users, UserPlus, Radio, UserCog, LogOut, LogIn, ImagePlus, ImageOff, Pencil, Link, Cloud, UserX, Mail, KeyRound, ShieldCheck, Globe, AtSign, Heart, Disc3, Clock, Import, Ear, WandSparkles, ZoomIn, ArrowUpRight, AudioLines, Split, RefreshCw, Check, SkipBack, Pause, SkipForward, Wifi, BatteryFull, AudioWaveform, Timer, Infinity as Endless, ListRestart, ListX, Headphones, Bell, Gauge, MousePointer2, SlidersVertical, Sparkles, PanelBottom, Sparkle, Wind, Quote, Languages, ArrowDownToLine, ListVideo, FileSpreadsheet, Download, Upload, Ban, Trash2, CircleArrowDown, Folder as FolderIcon, FolderOpen, CircleMinus, CirclePlus, Music, RotateCw, RotateCcw, Bug, BarChart3, PanelTopClose, Maximize2, AppWindow, CodeXml, FileText, Flag } from "lucide-react";
 import { type ReactNode, createContext, useState, useRef, useEffect, useMemo, type CSSProperties, Children, useContext, useId, useLayoutEffect } from "react";
 import { signOut, unsynced, useAccount, canSignIn, setProfile, profileLink, syncNow, me, changeEmail, changePassword, playlistLink, claimHandle, cleanHandle, exportAll, legal, useOwner, linkProvider, unlinkProvider } from "../account";
 import { inApp } from "../http";
@@ -12,7 +14,7 @@ import { blockedUsers, unblockUser, type Person } from "../friends";
 import { PersonAvatar } from "../social";
 import { Wall } from "../wall";
 import { SignIn, say, useFree } from "../signin";
-import { useSpotify, connect, whoAmI, holds, HISTORY, syncPlays, disconnect, importSpotifyData, pickSpotifyData } from "../spotify";
+import { useSpotify, whoAmI, holds, HISTORY, syncPlays, disconnect, importSpotifyData, pickSpotifyData } from "../spotify";
 import { lastfmAuthFinish, lastfmSignOut, lastfmAuthStart, clearDiscordRpc, importLastfm, importListenBrainz } from "../scrobble";
 import { importYouTubeMusic, pickPlaylists, importPlaylistFile } from "../import";
 import { zoomStep, ZOOMS, setRecording, comboFrom, bind, showCombo, KEYS, comboOf, capsOf, resetKeys } from "../keys";
@@ -177,7 +179,7 @@ export function Settings() {
       <div>{nav}{body}</div>
     </div>
   ) : (
-    <div className="absolute inset-0 flex animate-enter max-md:flex-col">
+    <div className="absolute inset-0 flex animate-enter max-md:flex-col max-md:pt-(--sat)">
       {nav}
       <div ref={page} className="min-w-0 flex-1 overflow-y-auto">{body}</div>
     </div>
@@ -218,8 +220,8 @@ export function ProfileButton() {
     ...(canHaveFiles ? [{ text: "Check for Updates", icon: CloudDownload, action: () => void import("../update").then((u) => u.checkForUpdate()).then((text) => notify({ text }), () => notify({ text: "Couldn't check for updates. Try again later." })) }] : []),
   ];
   const menu = (e: React.MouseEvent<HTMLElement>) => pick(me ? [{ item: "Header", node: who, action: () => open({ name: "profile", id: me }) }, line, { text: "Friend Activity", icon: Users, checked: useSettings.getState().friends, action: () => useSettings.setState((s) => ({ friends: !s.friends, queue: false })) }, { text: "Find People…", icon: UserPlus, action: () => useStore.setState({ dialog: { kind: "people" } }) }, { text: useJam.getState().code ? "Open Jam" : "Start or Join a Jam…", icon: Radio, action: () => useStore.setState({ dialog: { kind: "jam" } }) }, line, { text: "Account", icon: UserCog, action: toAccount }, ...more(), line, { text: "Sign Out", icon: LogOut, action: leave }] : [{ text: "Sign In…", icon: LogIn, action: toAccount }, line, ...more()], e.currentTarget, true);
-  // The website without an account: a Sign In pill where your picture goes, as Spotify's.
-  if (!me && canSignIn && !inApp) return <button onClick={() => useAccount.setState({ out: true })} className={`press h-10 rounded-full bg-black/60 px-4 text-[14px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/75 ${ns ? "face" : ""}`}>Sign In</button>;
+  // Without an account: a Sign In pill where your picture goes, as Spotify's.
+  if (!me && canSignIn) return <button onClick={() => useAccount.setState({ out: true })} className={`press h-10 rounded-full bg-black/60 px-4 text-[14px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/75 ${ns ? "face" : ""}`}>Sign In</button>;
   return (
     <button onClick={menu} aria-label={profile?.name ? `${profile.name}: Profile and Account` : "Profile and Account"} title={profile?.name || "Account"} className={`press relative grid size-10 place-items-center rounded-full ${ns ? (me ? "" : "face") : "bg-black/60 backdrop-blur-md transition-colors hover:bg-black/75"}`}>
       {me ? <Avatar profile={profile} className={ns ? "size-10 text-[16px]" : "size-[34px] text-[14px]"} /> : <UserRound size={ns ? 19 : 20} className={ns ? "" : "text-white"} />}
@@ -541,9 +543,9 @@ function Hookup({ brand, tile, name, status, step, children, below }: { brand: s
 // Music and Deezer import from a link or a file, with no sign-in, so they stay in Settings → Library.
 function LinkedAccountsPane() {
   const { listenBrainzToken, lastfmSessionKey, lastfmUsername, discordRpc, history } = useSettings();
-  const sp = useSpotify(), [spBusy, setSpBusy] = useState(false), ytm = useYtMusic((s) => !!(s.cookie || s.auth));
+  const sp = useSpotify(), ytm = useYtMusic((s) => !!(s.cookie || s.auth));
+  const spOAuth = !!sp.refresh;
   const now = useStore((s) => s.queue[s.index]);
-  const spSignIn = () => (setSpBusy(true), connect().catch(report).finally(() => setSpBusy(false)));
   const set = useSettings.setState;
   const [token, setToken] = useState("");
   const [lastfm, setLastfm] = useState<{ token?: string; busy?: boolean; error?: string }>({});
@@ -560,22 +562,22 @@ function LinkedAccountsPane() {
   const linkBrainz = () => token && (set({ listenBrainzToken: token }), setToken(""), notify({ text: "Connected to ListenBrainz" }));
   // Who you're signed in as: Spotify's picture once for a sign-in from before it was kept, YouTube's each time.
   const [yt, setYt] = useState<YtWho>();
-  useEffect(() => void (sp.name && sp.photo === undefined && whoAmI().catch(() => {})), [sp.name, sp.photo]);
+  useEffect(() => void (spOAuth && sp.name && sp.photo === undefined && whoAmI().catch(() => {})), [spOAuth, sp.name, sp.photo]);
   useEffect(() => { setYt(undefined); if (ytm) void ytWho().then(setYt, (e) => console.warn("ytWho:", e)); }, [ytm]);
   return (
     <>
       <h3 className="mb-2 pl-1 text-[15px] font-semibold tracking-tight">Bring Your Library</h3>
-      <Service brand="#1ed760" name="Spotify" live={!!sp.name} status={sp.name ? `Signed in as ${sp.name}` : "Not connected"} who={sp.name ? { name: sp.name, sub: sp.id && sp.id.length < 20 && sp.id !== sp.name ? `@${sp.id}` : "Signed in to Spotify", photo: sp.photo || undefined } : undefined} brings={["Liked Songs", "Playlists", "Albums", "Artists", "Your Plays"]}
+      <Service brand="#1ed760" name="Spotify" live={!!sp.name} status={spOAuth ? `Signed in as ${sp.name}` : sp.name ? "Profile linked" : "Not connected"} who={sp.name ? { name: sp.name, sub: spOAuth ? (sp.id && sp.id.length < 20 && sp.id !== sp.name ? `@${sp.id}` : "Signed in to Spotify") : sp.id ? `@${sp.id} · Public playlists` : "Spotify profile", photo: sp.photo || undefined } : undefined} brings={spOAuth ? ["Liked Songs", "Playlists", "Albums", "Artists", "Your Plays"] : ["Playlists", "Liked Songs", "Albums", "Artists"]}
         tile={<BrandTile bg="#000" fg="#1ed760" size={56}><Glyph d={SPOTIFY} className="size-9" /></BrandTile>} mark={<Glyph d={SPOTIFY} />}
-        footer={sp.name ? "Signing out stops your plays coming in on every device. Nothing changes on Spotify." : "Sign in to import your library and bring your Spotify plays into History."}
-        more={sp.name && <Toggle icon={HistoryIcon} label="Bring Plays Into History" detail={history ? "What you play on Spotify shows up in History" : "History is off in Settings"} on={!sp.paused && holds(HISTORY, sp.scope)} onChange={(on) => void syncPlays(on).catch(report)} />}>
+        footer={spOAuth ? "Signing out stops your plays coming in on every device. Nothing changes on Spotify." : sp.name ? "Public playlists can stay in sync automatically. Use Copy & Paste or Data Export for Liked Songs and private playlists." : "Connect your Spotify profile, paste playlists, or import a Spotify data export."}
+        more={spOAuth && sp.name && <Toggle icon={HistoryIcon} label="Bring Plays Into History" detail={history ? "What you play on Spotify shows up in History" : "History is off in Settings"} on={!sp.paused && holds(HISTORY, sp.scope)} onChange={(on) => void syncPlays(on).catch(report)} />}>
         {sp.name ? (
           <>
             <button onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} className={`${big} bg-[#1ed760] text-black`}><Import size={16} aria-hidden />Import Library…</button>
-            <button onClick={disconnect} className={offKey}>Sign Out</button>
+            <button onClick={disconnect} className={offKey}>{spOAuth ? "Sign Out" : "Disconnect"}</button>
           </>
         ) : (
-          <button onClick={spSignIn} disabled={spBusy} className={`${big} bg-[#1ed760] text-black`}>{spBusy ? "Waiting for Spotify…" : "Connect Spotify"}</button>
+          <button onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} className={`${big} bg-[#1ed760] text-black`}>Connect Spotify</button>
         )}
       </Service>
       <Service brand="#ff0000" name="YouTube Music" live={ytm} status={ytm ? "Signed in with Google" : "Not connected"} who={yt && { name: yt.name, sub: yt.email ?? yt.handle, photo: yt.photo }} brings={["Liked Songs", "Playlists"]}
@@ -586,7 +588,7 @@ function LinkedAccountsPane() {
       </Service>
       <h3 className="mt-8 mb-2 pl-1 text-[15px] font-semibold tracking-tight">Scrobbling and Status</h3>
       <Hookup brand="#d51007" name="Last.fm" tile={<BrandTile bg="#d51007" size={40}><Glyph d={LASTFM} className="size-6" /></BrandTile>} step={lastfmSessionKey ? "in" : lastfm.token ? "allow" : "out"}
-        status={lastfmSessionKey ? `Scrobbling as ${lastfmUsername}` : lastfm.error ?? (lastfm.token ? "Waiting for you to allow Mixtape on Last.fm…" : "Scrobble everything you play to your Last.fm profile")}>
+        status={lastfmSessionKey ? `Scrobbling as ${lastfmUsername} · Connect Spotify in Last.fm settings to bring Spotify plays into History` : lastfm.error ?? (lastfm.token ? "Waiting for you to allow Mixtape on Last.fm…" : "Scrobble everything you play — or link Spotify in Last.fm to import your Spotify plays")}>
         {lastfmSessionKey ? (
           <>
             <button onClick={() => void importLastfm()} className={toPill(commit)}>Import Library…</button>
@@ -973,7 +975,7 @@ function Curve({ eq }: { eq: number[] }) {
 }
 // A small row of choices, one picked, like the system's segmented controls. The thumb slides to it. With tabs, in Nonchalant
 // it's Library's words with one line under the picked one (index.css .ns-tabs), sliding after the first paint.
-export function Segments<T extends string | number>({ label, value, options, onPick, square, tabs }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void; square?: boolean; tabs?: boolean }) {
+export function Segments<T extends string | number>({ label, value, options, onPick, square, tabs, wide }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void; square?: boolean; tabs?: boolean; wide?: boolean }) {
   const r = square ? "rounded-[7px]" : "rounded-full", ri = square ? "rounded-[5px]" : "rounded-full";
   const box = useRef<HTMLDivElement>(null), line = useSettings((s) => s.look) === "nonchalant" && tabs;
   const [thumb, setThumb] = useState<{ x: number; w: number }>();
@@ -989,10 +991,10 @@ export function Segments<T extends string | number>({ label, value, options, onP
       </div>
     );
   return (
-    <div ref={box} role="radiogroup" aria-label={label} className={`relative flex shrink-0 ${r} bg-ink/[0.07] p-0.5`}>
-      {thumb && <span aria-hidden className={`absolute inset-y-0.5 left-0 ${ri} bg-raised shadow-[0_1px_3px_rgb(0_0_0/0.15)] transition-[translate,width] duration-200 ease-out`} style={{ translate: `${thumb.x}px`, width: thumb.w }} />}
+    <div ref={box} role="radiogroup" aria-label={label} className={`relative ${wide ? "flex" : "inline-flex"} shrink-0 ${r} bg-ink/[0.07] p-0.5`}>
+      {thumb && <span aria-hidden className={`absolute inset-y-0.5 left-0 ${ri} bg-[light-dark(#fff,rgb(255_255_255/0.16))] shadow-[0_1px_2px_rgb(0_0_0/0.12)] transition-[translate,width] duration-200 ease-out`} style={{ translate: `${thumb.x}px`, width: thumb.w }} />}
       {options.map(([v, text]) => (
-        <button key={v} role="radio" aria-checked={value === v} onClick={() => onPick(v)} className={`relative h-6 ${ri} px-3 text-[13px] font-semibold transition-colors ${value === v ? "" : "text-muted hover:text-ink"}`}>
+        <button key={v} role="radio" aria-checked={value === v} onClick={() => onPick(v)} className={`relative h-6 ${wide ? "flex-1" : ""} ${ri} px-3 text-[13px] font-semibold transition-colors ${value === v ? "" : "text-muted hover:text-ink"}`}>
           {text}
         </button>
       ))}
@@ -1051,7 +1053,14 @@ const PanelSwitch = ({ label, detail, on, onChange }: { label: string; detail: s
 function Dial({ label, value, min, max, step, major, gap = 10, text, reset, lazy, onChange }: { label: string; value: number; min: number; max: number; step: number; major: number; gap?: number; text: (v: number) => string; reset?: number; lazy?: boolean; onChange: (v: number) => void }) {
   const box = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; at: number; moved: boolean }>(undefined), idle = useRef(0), pos = useRef(0);
   const [w, setW] = useState(308), [drag, setDrag] = useState<number>();
-  useLayoutEffect(() => { if (box.current) setW(box.current.clientWidth); }, []);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    setW(el.clientWidth);
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const n = Math.round((max - min) / step), at = drag ?? (value - min) / step, clamp = (s: number) => Math.min(n, Math.max(0, s));
   const put = (s: number) => { const v = +(min + Math.round(clamp(s)) * step).toFixed(4); if (v !== value) onChange(v); };
   const glide = (s: number) => ((pos.current = clamp(s)), setDrag(pos.current), lazy || put(s)); // lazy: only on letting go
@@ -1088,14 +1097,19 @@ function Dial({ label, value, min, max, step, major, gap = 10, text, reset, lazy
 // The equalizer as one curve you draw: drag across it and each band follows the pointer, filling in any it
 // skips. The song's live sound glows behind it. Each dot is a slider for the keyboard too.
 function DrawEq({ eq, on, onChange }: { eq: number[]; on: boolean; onChange: (eq: number[]) => void }) {
+  const paused = usePaused();
   const box = useRef<HTMLDivElement>(null), glow = useRef<(HTMLElement | null)[]>([]), last = useRef<number>(undefined), [held, setHeld] = useState<number>();
   const hz = (f: number) => (f < 1000 ? `${f}` : `${f / 1000}K`), db = (g: number) => (g > 0 ? `+${g}` : g < 0 ? `−${-g}` : "0"), y = (g: number) => 7 + ((12 - g) / 24) * 146;
   useEffect(() => {
+    if (paused) {
+      glow.current.forEach((b) => b && (b.style.transform = "scaleY(0.08)"));
+      return;
+    }
     let raf = 0;
     const tick = () => { const s = spectrum(); glow.current.forEach((b, i) => b && (b.style.transform = `scaleY(${0.08 + (s[i] ?? 0) * 0.92})`)); raf = requestAnimationFrame(tick); };
     tick();
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [paused]);
   const paint = (e: { clientX: number; clientY: number }) => {
     const r = box.current!.getBoundingClientRect(), i = Math.min(9, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * 10))), g = Math.min(12, Math.max(-12, Math.round(12 - ((e.clientY - r.top - 7) / 146) * 24)));
     const from = last.current ?? i, next = [...eq];
@@ -1264,7 +1278,13 @@ export function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics |
 // runs down as the time goes. Or stop at the end of the song.
 export function SleepPanel() {
   const sleep = useStore((s) => s.sleep), [now, setNow] = useState(Date.now()), [wind, setWind] = useState<number>(), ring = useRef<SVGSVGElement>(null);
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const counting = typeof sleep === "number";
+  useEffect(() => {
+    if (!counting) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [counting]);
   const left = typeof sleep === "number" ? Math.max(0, Math.ceil((sleep - now) / 1000)) : 0, m = wind ?? left / 60, R = 70, C = 2 * Math.PI * R, a = (m / 120) * 2 * Math.PI;
   const clock = `${Math.floor(left / 3600) ? `${Math.floor(left / 3600)}:` : ""}${String(Math.floor(left / 60) % 60).padStart(Math.floor(left / 3600) ? 2 : 1, "0")}:${String(left % 60).padStart(2, "0")}`;
   const at = (e: { clientX: number; clientY: number }) => {
@@ -1296,6 +1316,129 @@ export function SleepPanel() {
       </div>
       <button onClick={() => sleepIn(sleep === "track" ? undefined : "track", true)} aria-pressed={sleep === "track"} className={`press mt-3 h-8 w-full rounded-lg text-[13px] font-semibold transition-colors ${sleep === "track" ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>At the end of this song</button>
     </>
+  );
+}
+// The side panel the bar's Sound button opens, like Spotify's Connect panel but for how it sounds: what's
+// streaming and how well, then the bar's Sound, Speed and Sleep panels as cards, and Jam.
+// The Mac's speakers and headphones (Sound panel). WKWebView can't send one app's sound to its own speaker without a
+// microphone prompt, so a pick changes the whole Mac's output, as Control Centre does (output.rs).
+type Output = { id: number; name: string; kind: string; current: boolean };
+type AirPlayAudio = HTMLAudioElement & { webkitShowPlaybackTargetPicker?: () => void; webkitCurrentPlaybackTargetIsWireless?: boolean };
+const OUTPUT_ICONS: Record<string, LucideIcon> = { builtin: Laptop, bluetooth: Headphones, airplay: Airplay, display: Monitor };
+export function OutputPanel() {
+  const [list, setList] = useState<Output[]>([]);
+  // AirPlay is Mixtape's own: WebKit's picker sends just the playing song to a speaker, the rest of the Mac stays put. WebKit only opens it once the player has a song in it.
+  const [air, setAir] = useState(false), [wireless, setWireless] = useState(false), [loaded, setLoaded] = useState(!!audio.currentSrc);
+  useEffect(() => {
+    const avail = (e: Event) => {
+      if (e.target === audio) setAir((e as Event & { availability: string }).availability === "available");
+    };
+    const syncAir = () => {
+      setWireless(!!(audio as AirPlayAudio).webkitCurrentPlaybackTargetIsWireless);
+      setLoaded(!!audio.currentSrc);
+    };
+    const loadOutputs = () => void invoke<Output[]>("audio_outputs").then(setList, () => {});
+    for (const el of audioElements) {
+      el.addEventListener("webkitplaybacktargetavailabilitychanged", avail);
+      el.addEventListener("webkitcurrentplaybacktargetiswirelesschanged", syncAir);
+    }
+    loadOutputs();
+    syncAir();
+    const offAudio = subscribeAudio(syncAir);
+    let gone = false;
+    let offEvent: (() => void) | undefined;
+    if (inApp) {
+      void listen("audio-outputs-changed", loadOutputs).then((f) => (gone ? f() : (offEvent = f)), () => {});
+    }
+    return () => {
+      gone = true;
+      offEvent?.();
+      offAudio();
+      for (const el of audioElements) {
+        el.removeEventListener("webkitplaybacktargetavailabilitychanged", avail);
+        el.removeEventListener("webkitcurrentplaybacktargetiswirelesschanged", syncAir);
+      }
+    };
+  }, []);
+  const pick = (o: Output) => {
+    if (o.current) return;
+    setList((l) => l.map((x) => ({ ...x, current: x.id === o.id })));
+    invoke("set_audio_output", { id: o.id }).catch((e) => {
+      notify({ text: "Couldn’t Switch Output", detail: String(e) });
+      void invoke<Output[]>("audio_outputs").then(setList, () => {});
+    });
+  };
+  return (
+    <>
+      <PanelHead title="Output" detail="Changes the sound for your whole Mac" />
+      <div className="-mx-2 flex flex-col" role="radiogroup" aria-label="Output">
+        {list.map((o) => {
+          const Icon = OUTPUT_ICONS[o.kind] ?? Speaker;
+          return (
+            <button key={o.id} role="radio" aria-checked={o.current} onClick={() => pick(o)} className="press flex h-9 items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-ink/[0.06]">
+              <Icon size={16} className={`shrink-0 ${o.current ? "text-accent" : "text-muted"}`} />
+              <span className={`min-w-0 flex-1 truncate ${o.current ? "font-semibold" : ""}`}>{o.name}</span>
+              {o.current && <Check size={16} className="shrink-0 text-accent" />}
+            </button>
+          );
+        })}
+      </div>
+      {air && (
+        <button disabled={!loaded} onClick={() => (audio as AirPlayAudio).webkitShowPlaybackTargetPicker?.()} aria-haspopup="menu" className="press -mx-2 flex h-9 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 text-left text-sm enabled:hover:bg-ink/[0.06] disabled:text-muted">
+          <Airplay size={16} className={`shrink-0 ${wireless ? "text-accent" : "text-muted"}`} />
+          <span className={`min-w-0 flex-1 truncate ${wireless ? "font-semibold" : ""}`}>{wireless ? "Playing on AirPlay" : loaded ? "AirPlay (Mixtape only)…" : "AirPlay (press play first)"}</span>
+          {wireless && <Check size={16} className="shrink-0 text-accent" />}
+        </button>
+      )}
+    </>
+  );
+}
+export function StreamingPanel() {
+  const track = useStore((s) => s.held ?? s.queue[s.index]), loading = useStore((s) => s.loading), quality = useSettings((s) => s.quality);
+  const paused = usePaused(), { data: got } = useAsync(() => (track && !track.file ? (streamOf(track) ?? Promise.resolve(null)) : undefined), [track?.id, paused, quality, loading]); // null: not fetched yet; asked again on play
+  const codec = (m: string) => (/opus/.test(m) ? "Opus" : /flac/.test(m) ? "FLAC" : /mpeg|mp3/.test(m) ? "MP3" : /mp4|aac/.test(m) ? "AAC" : m.split(/[/;]/)[1]?.toUpperCase() ?? "");
+  const from = !track ? "Nothing playing" : track.file ? "A file on this computer" : got?.origin === "download" ? "Downloaded" : got?.origin === "soundcloud" || isSoundCloud(track.id) ? "SoundCloud" : got?.origin === "account" ? "YouTube Music · Your account" : "YouTube Music";
+  const kind = !track ? "" : track.file ? (track.file.split(".").pop() ?? "").toUpperCase() : got ? [codec(got.mime), got.kbps && `${got.kbps} kbps`].filter(Boolean).join(" · ") : got === null && paused && !loading ? "Loads when you press play" : "Loading…";
+  return (
+    <>
+      <PanelHead title="Now Streaming" detail={from} />
+      <div className="-mt-1 mb-3 flex items-center gap-2 text-sm"><AudioLines size={16} className="shrink-0 text-accent" /><span className="font-semibold tabular-nums">{kind}</span></div>
+      {got?.note && <p className="-mt-1.5 mb-2.5 text-xs text-muted">{got.note}</p>}
+      {!track?.file && <Segments label="Streaming Quality" value={quality} options={[["high", "High"], ["low", "Data Saver"]]} onPick={(quality) => useSettings.setState({ quality })} square wide />}
+    </>
+  );
+}
+export function OutputAndStreamPanel() {
+  return (
+    <>
+      {inApp && isMac && <><OutputPanel /><div className="my-4 border-t border-ink/10" /></>}
+      <StreamingPanel />
+    </>
+  );
+}
+export function SoundSide() {
+  const jam = useJam((s) => s.code);
+  const card = "np-card rounded-xl bg-ink/[0.04] p-4";
+  return (
+    <div className="sound-side flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center gap-2 px-5 pt-4">
+        <h2 className="panel-title min-w-0 flex-1 truncate text-[16px] font-bold tracking-tight">Sound</h2>
+        <button onClick={() => useSettings.setState({ queue: false })} aria-label="Close Sound" className="press -mr-2 grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink"><X size={18} /></button>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-b-2xl px-4 pt-3 pb-4">
+        {inApp && isMac && <section className={card}><OutputPanel /></section>}
+        {canSignIn && (
+          <section className={`${card} flex items-center gap-3`}>
+            <div className="min-w-0 flex-1"><h2 className="font-bold tracking-tight">Jam</h2><p className="text-sm text-muted">{jam ? `You're in Jam ${jam}` : "Listen along with friends"}</p></div>
+            <button data-jam-trigger="" aria-haspopup="dialog" onClick={() => useStore.setState((s) => ({ dialog: s.dialog?.kind === "jam" ? undefined : { kind: "jam" } }))} className="press h-8 shrink-0 rounded-full bg-ink/[0.06] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.1]">{jam ? "Open" : "Start a Jam"}</button>
+          </section>
+        )}
+        <section className={card}><StreamingPanel /></section>
+        <section className={card}><SoundPanel /></section>
+        <section className={card}><SpeedPanel /></section>
+        <section className={card}><SleepPanel /></section>
+      </div>
+    </div>
   );
 }
 // Languages lyrics translate into, named in your own. Chinese is the two scripts Google offers.
@@ -1362,13 +1505,14 @@ function PastImports() {
 function LibraryPane() {
   const { hidden, blocked } = useLibrary();
   const { lastfmSessionKey, listenBrainzToken } = useSettings();
+  const spOAuth = useSpotify((s) => !!s.refresh);
   const file = useRef<HTMLInputElement>(null);
   const csvFile = useRef<HTMLInputElement>(null);
   const spFile = useRef<HTMLInputElement>(null);
   return (
     <>
       <Group title="Import">
-        <Action icon={ArrowDownToLine} label="Import from Spotify…" detail="Your playlists, liked songs, albums and artists, all at once" onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} />
+        <Action icon={ArrowDownToLine} label="Import from Spotify…" detail="Your public profile, copied songs, or Spotify data export" onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} />
         <Action icon={ListVideo} label="Import from YouTube Music…" detail="Sign in with Google to bring over your liked songs and playlists" onClick={() => void importYouTubeMusic()} />
         <Action icon={FileSpreadsheet} label="Import a Playlist File…" detail="CSV, TSV, M3U, PLS, XSPF, or Apple Music’s Library.xml" onClick={() => (canHaveFiles ? void pickPlaylists() : csvFile.current?.click())} />
         <Action icon={FileSpreadsheet} label="Import Spotify Data…" detail="Your whole library and every play (.json or .zip), from Spotify’s Privacy settings → Download your data" onClick={() => (canHaveFiles ? void pickSpotifyData() : spFile.current?.click())} />
@@ -1378,9 +1522,11 @@ function LibraryPane() {
         <Action icon={ListVideo} label="Import a YouTube Playlist…" detail="A playlist from YouTube or YouTube Music, added to your Library" onClick={() => useStore.setState({ dialog: { kind: "link", youtube: true } })} />
       </Group>
       <PastImports />
-      <Group title="Send to Spotify" footer="Every song is looked up first, and you check the matches before anything is sent. Nothing on Spotify is changed or deleted. To send a playlist, choose Send to Spotify in its ⋯ menu.">
-        <Action icon={ArrowUpRight} label="Add Your Likes to Spotify…" detail="Only the songs your Spotify Liked Songs don’t have yet" onClick={() => useStore.setState({ dialog: { kind: "export" } })} />
-      </Group>
+      {spOAuth && (
+        <Group title="Send to Spotify" footer="Every song is looked up first, and you check the matches before anything is sent. Nothing on Spotify is changed or deleted. To send a playlist, choose Send to Spotify in its ⋯ menu.">
+          <Action icon={ArrowUpRight} label="Add Your Likes to Spotify…" detail="Only the songs your Spotify Liked Songs don’t have yet" onClick={() => useStore.setState({ dialog: { kind: "export" } })} />
+        </Group>
+      )}
       <Group title="Back Up" footer="Everything in Your Library as one file, to keep or to move to another computer.">
         <Action icon={Download} label="Back Up Library…" onClick={exportLibrary} />
         <Action icon={Upload} label="Restore from a File…" onClick={() => pickExport(file.current)} />

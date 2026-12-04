@@ -7,7 +7,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
-import { art, asSongs, shownAs, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, useYtMusic, useYtPrefs, ytLike, ytPlayed, type Album, type Artist, type Quality, type Track } from "./yt";
+import { art, asSongs, shownAs, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, useYtMusic, useYtPrefs, ytLike, ytPlayed, recordTrendingPlay, type Album, type Artist, type Quality, type Track } from "./yt";
 import { cleanCopy, findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
 import { inApp } from "./http";
@@ -590,7 +590,7 @@ usePrivate.subscribe((s) => {
 });
 function logPlay(t: Track) {
   if (usePrivate.getState().on || !useSettings.getState().history) return;
-  const { rec: _, at: __, ...track } = t;
+  const { rec: _, at: __, via: ___, ...track } = t;
   void kv("readwrite", (s) => s.add({ t: track, at: Date.now(), from: get().source } satisfies Play), "plays").catch(() => {});
   useHistory.setState((s) => ({ recent: remember(track, s.recent) }));
 }
@@ -626,8 +626,8 @@ export async function addPlays(add: Play[]) {
   useHistory.setState({ recent: seen });
 }
 export function clearHistory(quiet?: boolean) {
-  void kv("readwrite", (s) => s.clear(), "plays");
-  useHistory.setState({ recent: [] });
+  // Recently Played empties once the plays are gone, so Home (which reads them again then) can't read them mid-clear.
+  void kv("readwrite", (s) => s.clear(), "plays").finally(() => useHistory.setState({ recent: [] }));
   if (quiet) return; // signing out: the account's plays aren't yours to clear here
   notify({ text: "History Cleared" });
   // And the Spotify plays the server fetched for it (spotify_history), so they're gone there too.
@@ -640,9 +640,12 @@ export const useOnline = () => useSyncExternalStore(onlineChange, () => navigato
 // Two players, so the next track can buffer under this one (gapless) and fade in over it (crossfade).
 // audio is whichever is playing now; the other is idle, buffering, or fading out.
 const players = [new Audio(), new Audio()];
+export const audioElements: readonly HTMLAudioElement[] = players;
 // On the web the song streams from another site; without CORS mode the equalizer's Web Audio would get silence.
 if (!inApp) for (const p of players) p.crossOrigin = "anonymous";
 export let audio = players[0];
+// Dev only: a hot update would build a second store with its own players, and the old one plays on and still answers the menu bar's buttons. Reload instead.
+import.meta.hot?.accept(() => location.reload());
 const other = () => (audio === players[0] ? players[1] : players[0]);
 
 // After a relaunch nothing is loaded yet: Play picks up where you left off.
@@ -744,6 +747,15 @@ function fetchCached({ id, ...t }: Track) {
   p.catch(() => cache.delete(id));
   return p;
 }
+// A playing song's stream (the Sound panel's Now Streaming): its type, origin, and bitrate (from stream info immediately, or once chunks land). Never fetches.
+export const streamOf = (t: Track) =>
+  cache.get(t.id)?.then(async (d) => ({
+    mime: d.mime,
+    kbps: d.kbps || (d.duration ? Math.round(((await Promise.all(d.chunks)).reduce((n, c) => n + c.byteLength, 0) * 8) / d.duration / 1000) : 0),
+    origin: d.origin,
+    itag: d.itag,
+    note: d.note,
+  }));
 // A song's whole file, to work things out from its sound (lyrics.ts word timings). Usually here already.
 export const songBytes = (t: Track) =>
   t.file ? fetch(fileUrl(t.file)).then((r) => r.arrayBuffer()) : fetchCached(t).then((d) => Promise.all(d.chunks)).then((c) => new Blob(c).arrayBuffer());
@@ -1096,7 +1108,7 @@ async function load(index: number, start = 0, fade = 0) {
   setAccent(art(track.thumb, 64));
   listened(start);
   fill([track]), credit(track);
-  if (!guestControls() && nextIndex(index, false) === get().queue.length && get().repeat === "off" && (useSettings.getState().autoplay || stationOf(get().source))) extend(track); // autoplay; a station always goes on
+  if (!guestControls() && get().repeat === "off" && (useSettings.getState().autoplay || stationOf(get().source))) fillSoon(index); // autoplay; a station always goes on
   try {
     if (buffered) await audio.play();
     else if (track.file) loudness.set(audio, 0), level(audio), await playFile(audio, track.file, start, true, track.id);
@@ -1228,7 +1240,13 @@ const inQueue = (queue: Track[]) => new Set(queue.flatMap((t) => [t.id, known(t.
 export function fillUpNext() {
   if (guestControls()) return;
   const { queue, index, repeat } = get();
-  if (queue[index] && get().more !== "finding" && nextIndex(index, false) === queue.length && repeat === "off" && useSettings.getState().autoplay) void extend(queue[index]);
+  if (queue[index] && get().more !== "finding" && repeat === "off" && useSettings.getState().autoplay) fillSoon(index);
+}
+// Autoplay finds its songs ten before the end, so Up Next shows them under its heading (as Spotify's does), and
+// tries again on the last song if it found none.
+function fillSoon(index: number) {
+  const { queue, more } = get(), ahead = queue.slice(index + 1).filter(playable);
+  if (!ahead.length || (ahead.length <= 10 && !more && !ahead.some((t) => t.auto))) void extend(queue.at(-1)!);
 }
 
 export function jump(index: number) {
@@ -1280,7 +1298,10 @@ on("timeupdate", () => {
   if (!logged && heard >= Math.min(30, (audio.duration || 31) - 1)) {
     logged = true;
     logPlay(t);
-    if (!usePrivate.getState().on && !t.file) void ytPlayed(recording(t)).catch((e) => console.warn("Couldn't send the play to YouTube:", e));
+    if (!usePrivate.getState().on && !t.file) {
+      void ytPlayed(recording(t)).catch((e) => console.warn("Couldn't send the play to YouTube:", e));
+      void recordTrendingPlay(t);
+    }
   }
   const dur = audio.duration || 0;
   if (!scrobbled && dur > 30 && heard >= Math.min(dur / 2, 240)) {
@@ -1384,7 +1405,7 @@ export function enqueue(tracks: Track[], soon: boolean, quiet = false) {
   if (!queue[index]) return play(tracks, 0);
   const at = index + 1 + (soon ? 0 : added);
   set({ queue: [...queue.slice(0, at), ...tracks, ...queue.slice(at)], added: added + tracks.length });
-  if (!quiet) notify({ text: soon ? "Playing Next" : "Added to Queue", detail: tracks.length > 1 ? plural(tracks.length, "song") : tracks[0]?.title, thumb: tracks[0]?.thumb, action: useSettings.getState().queue ? undefined : { label: "View", run: () => (set({ toast: undefined }), useSettings.setState({ queue: true })) } });
+  if (!quiet) notify({ text: soon ? "Playing Next" : "Added to Queue", detail: tracks.length > 1 ? plural(tracks.length, "song") : tracks[0]?.title, thumb: tracks[0]?.thumb, action: ((s) => s.queue && !s.panel)(useSettings.getState()) ? undefined : { label: "View", run: () => (set({ toast: undefined }), useSettings.setState({ queue: true, panel: undefined })) } });
   prefetch();
 }
 // Indexes are into the whole queue; Up Next only offers ones after the current track. A song dropped in another
@@ -1471,7 +1492,7 @@ export const useRooms = create<Record<string, string>>(() => ({}));
 export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]; // old Mixtape's 10 bands
 
 // Small and read synchronously at startup, so the theme is right on the first frame: localStorage.
-// sidebarWidth is the expanded width; closed, the sidebar is the icon rail. queue is the Queue panel, queueWidth its width; coverWidth the cover on album and playlist pages (unset: it follows the window); nowWidth the song's side of Now Playing beside the lyrics or Up Next.
+// sidebarWidth is the expanded width; closed, the sidebar is the icon rail. queue is the panel beside the page and panel what it shows (unset: the Queue, recent: Recently Played, now: Now Playing), queueWidth its width; coverWidth the cover on album and playlist pages (unset: it follows the window); nowWidth the song's side of Now Playing beside the lyrics or Up Next.
 // crossfade is in seconds (0 is gapless); eq is dB per EQ_BANDS band. lyricsPeek is the line on the player bar;
 // lyricsWords lights lyrics word by word (timing the words of lyrics that only time lines from the song, lyrics.ts align, or by estimate), or else whole lines; translateTo is a language code, "" for
 // the system's (lyrics.ts translateTarget). lyricsStill keeps the lyrics from moving: they don't follow the
@@ -1483,7 +1504,7 @@ export type LibrarySort = "recents" | "added" | "name" | "creator";
 export const TRACK_COLS: [number, number, number] = [5, 3, 2];
 export type LibraryFilter = "playlists" | "albums" | "artists" | "genres" | "songs" | "downloaded" | "youtube";
 type Settings = {
-  theme: "system" | "light" | "dark"; look?: "classic" | "nonchalant"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib" | "blocks", string[]>>; queue: boolean; queueWidth: number; coverWidth?: number; nowWidth?: number; nowSide?: "lyrics" | "queue" | "none";
+  theme: "system" | "light" | "dark"; look?: "classic" | "nonchalant"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib" | "blocks", string[]>>; queue: boolean; panel?: "now" | "recent" | "sound"; queueWidth: number; coverWidth?: number; nowWidth?: number; nowSide?: "lyrics" | "queue" | "none";
   quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean; lyricsGenius: boolean;
   libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; homeDoors?: string[]; homeHidden?: string[]; homeCardsBelow?: boolean; homeFolded?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
@@ -1559,6 +1580,7 @@ export const calm = (s = useSettings.getState()) => s.reduceMotion === "on" || (
 sysCalm.addEventListener("change", () => applySettings(useSettings.getState()));
 const applySettings = (s: Settings, was?: Settings) => {
   document.documentElement.dataset.theme = s.theme; // index.css: color-scheme picks every token's light or dark value
+  localStorage.theme = s.theme; // index.html reads it before anything loads, for the iPhone's status bar
   document.documentElement.dataset.look = s.look ?? "classic"; // index.css and App.tsx: Nonchalant, the new look, while you try it
   // The Mac's glass window (and its menus) follow your theme too, not just the system's.
   if (s.theme !== was?.theme && document.documentElement.classList.contains("mac")) void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().setTheme(s.theme === "system" ? null : s.theme));
@@ -1577,6 +1599,20 @@ const applySettings = (s: Settings, was?: Settings) => {
   if (s.usageStats !== was?.usageStats) setUsageEnabled(s.usageStats);
   if (s.artworkAccent !== was?.artworkAccent) setAccent(accentSrc);
   if (s.normalize !== was?.normalize) players.forEach(level);
+  if (was && s.quality !== was.quality) {
+    cache.clear();
+    ready = undefined;
+    const cur = get().queue[get().index];
+    if (cur && !cur.file && !downloads.has?.(cur.id) && audio.src) {
+      const at = audio.currentTime;
+      if (!audio.paused) void load(get().index, at);
+      else {
+        resume.time = at;
+        URL.revokeObjectURL(audio.src), audio.removeAttribute("src"), audio.load();
+        emit();
+      }
+    }
+  }
   if (s.eq !== was?.eq || s.eqOn !== was?.eqOn) live ? equalize(s.eqOn ? s.eq : []) : was && (clearTimeout(retune), s.eqOn !== was.eqOn ? void reopen() : (retune = setTimeout(reopen, 150))); // the switch at once, the curve once you pause
 };
 
@@ -1708,9 +1744,10 @@ if ("mediaSession" in navigator) {
   ms.setActionHandler("seekto", (d) => seekTo(d.seekTime ?? 0));
 }
 
-// The restored queue's track shows (and colours the app) before anything plays.
-const restored = get().queue[get().index];
-if (restored) setMediaSession(restored), setAccent(art(restored.thumb, 64));
+// The restored queue's track shows (and colours the app) before anything plays. The queue loads from IndexedDB after startup, so wait for it.
+const restore = () => { const t = get().queue[get().index]; if (t && !accentSrc) setMediaSession(t), setAccent(art(t.thumb, 64)); };
+if (useStore.persist.hasHydrated()) restore();
+else useStore.persist.onFinishHydration(restore);
 
 // The mini player (mini.tsx) and the menu bar player (bar.tsx) are windows of their own with no audio:
 // this window sends them what's playing and runs the buttons they press (remote).

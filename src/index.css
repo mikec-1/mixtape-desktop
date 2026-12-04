@@ -26,11 +26,11 @@
   /* Every colour is light-dark(): the root's color-scheme (system, or Settings' choice) picks one. */
   /* The rail, the page and the player (paper) sit on a slightly darker base with gaps between them. */
   --color-brand: #ff6b00; /* Mixtape orange, from the iOS app's logo; never follows the artwork */
-  --color-base: light-dark(#e9e9ec, #000);
-  --color-paper: light-dark(#fbf9f5, #141416);
-  --color-ink: light-dark(#121212, #f5f5f7);
-  --color-muted: light-dark(#6e6e73, #98989d);
-  --color-raised: light-dark(#fff, #1e1e21); /* menus and cards that sit above the page */
+  --color-base: light-dark(#e6dfd3, #000);
+  --color-paper: light-dark(#f2ece1, #141416);
+  --color-ink: light-dark(#1c1917, #f5f5f7);
+  --color-muted: light-dark(#6b645c, #98989d);
+  --color-raised: light-dark(#f8f4ec, #1e1e21); /* menus and cards that sit above the page */
   --color-brand-ink: light-dark(#c24e00, #ff7a1a); /* orange dark enough to read as text */
   --color-tomato-ink: light-dark(#d12a1a, #ff6b5c);
   --color-lilac-ink: light-dark(#6d45d9, #c4a7ff); /* Nonstop's, as text */
@@ -100,19 +100,19 @@
 /* The mini player and the menu-bar player fade it here; the main window (it has data-look) eases it in script instead (store.ts easeAccent). */
 :root:not([data-look]) { transition: --accent-raw 0.5s ease; }
 :root {
-  --glass: light-dark(rgb(255 255 255 / 0.55), rgb(38 38 42 / 0.6));
-  --glass-edge: light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.1));
-  --set-muted: light-dark(#636368, #98989d);
-  --set-raised: light-dark(#fff, rgb(255 255 255 / 0.08));
-  --set-raised-hover: light-dark(#f5f5f5, rgb(255 255 255 / 0.13));
-  --set-field: light-dark(#fff, rgb(0 0 0 / 0.25));
-  --ns-preview-txt: light-dark(#161616, #f2f2f2);
-  --ns-preview-bg: light-dark(#f3f2ef, #08080a);
-  --mini-bg: light-dark(#e3e5e4, #060707);
-  --mini-bg-liquid: light-dark(#e8e8ec, #121214);
+  --glass: light-dark(rgb(248 244 236 / 0.65), rgb(38 38 42 / 0.6));
+  --glass-edge: light-dark(rgb(255 252 246 / 0.72), rgb(255 255 255 / 0.1));
+  --set-muted: light-dark(#635c54, #98989d);
+  --set-raised: light-dark(#f8f4ec, rgb(255 255 255 / 0.08));
+  --set-raised-hover: light-dark(#ebe4d8, rgb(255 255 255 / 0.13));
+  --set-field: light-dark(#f8f4ec, rgb(0 0 0 / 0.25));
+  --ns-preview-txt: light-dark(#1c1917, #f2f2f2);
+  --ns-preview-bg: light-dark(#eae3d7, #08080a);
+  --mini-bg: light-dark(#e4ddd1, #060707);
+  --mini-bg-liquid: light-dark(#e8e2d6, #121214);
   --mini-glass: light-dark(rgb(255 255 255 / 0.3), rgb(20 20 22 / 0.35));
   --mini-rail: light-dark(rgb(255 255 255 / 0.6), rgb(22 22 24 / 0.55));
-  --mini-page: light-dark(#fff, #131514);
+  --mini-page: light-dark(#f8f4ec, #131514);
   --mini-veil: light-dark(rgb(255 255 255 / 0.4), rgb(0 0 0 / 0.35));
   --mini-dim: light-dark(#dcdedd, #2a2c2b);
   --mini-dim2: light-dark(#d0d2d1, #262827);
@@ -169,7 +169,7 @@ html.mac.glass.liquid {
   &:is(.dragging, .resizing, .folding, .zooming) :is(.glass, [data-nav] > button) { -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; }
 }
 /* The window itself is clear, so the gaps get a solid backing in this colour, drawn natively around the panes (lib.rs) so it moves with them on the same frame. */
-#gaps { display: none; background: light-dark(rgb(232 232 236), rgb(18 18 20)); color: light-dark(rgb(255 255 255 / 0.4), rgb(0 0 0 / 0.35)); }
+#gaps { display: none; background: light-dark(#e6dfd3, rgb(18 18 20)); color: light-dark(rgb(255 255 255 / 0.4), rgb(0 0 0 / 0.35)); }
 @media (prefers-contrast: more) {
   html.mac.glass.liquid :is(.glass, [data-nav] > button) { box-shadow: inset 0 0 0 1px currentColor; }
 }
@@ -663,10 +663,22 @@ html.mac.glass.liquid {
   }
 }
 
+/* The notch and home bar, as variables so they can be faked when testing in a desktop browser. */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+}
+/* --app-h: the iPhone home-screen app's true height (main.tsx), since there 100% comes up a status bar short. */
 html,
 body,
 #root {
-  height: 100%;
+  height: var(--app-h, 100%);
+}
+/* The frame never scrolls or rubber-bands as a whole on a phone: only the page inside it does. */
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 html {
@@ -683,6 +695,7 @@ body {
   @apply bg-base text-[15px] text-ink antialiased select-none;
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none; /* no long-press preview of covers and links */
 }
 button,
 input {
@@ -795,12 +808,16 @@ input[type="range"].dial::-moz-range-thumb { width: 18px; height: 18px; border: 
 :root[data-motion="reduce"] :not(.lyrics *)::after {
   transition-property: opacity, color, background-color, --accent-raw !important;
 }
-:root[data-motion="reduce"] :is(.animate-enter, .animate-menu) {
+:root[data-motion="reduce"] :is(.animate-enter, .animate-menu, .animate-rise) {
   animation-name: fade;
 }
 /* A Linked Accounts card swapping what it shows (signed in or out) just changes. */
 :root[data-motion="reduce"] .swap {
   animation: none;
+}
+:root[data-motion="reduce"] .side-swap > svg {
+  filter: none !important;
+  transform: none !important;
 }
 @keyframes fade {
   from {
@@ -831,6 +848,9 @@ input[type="range"].dial::-moz-range-thumb { width: 18px; height: 18px; border: 
     transform: translateY(70%);
     filter: blur(10px);
   }
+}
+.animate-rise {
+  animation: rise 600ms var(--ease-out) both;
 }
 /* The sign-in's wall of covers (hello.tsx): each column is its covers twice, so half its height loops. */
 @keyframes wall {
@@ -908,7 +928,7 @@ img[src=""] {
 .rec-who button { font-weight: 800; }
 .rec-act { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: -4px; }
 .rec-play { box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--color-brand) 70%, transparent); transition: transform 0.16s var(--ease-out); }
-.rec-play:hover { transform: scale(1.04); }
+@media (hover: hover) { .rec-play:hover { transform: scale(1.04); } }
 .rec-play:active { transform: scale(0.94); transition-duration: 0.08s; }
 .rec-songs { position: relative; z-index: 1; align-self: start; min-width: 0; }
 /* The tools sit in the top row, starting from the song rows' left edge, so they stay clear of the corner buttons; on a narrow page they sit lower, by the list's edge. */
@@ -967,12 +987,12 @@ main:has(> [data-nav]) .rec-top { padding: 4px var(--corner, 64px) 0 108px; } /*
 .art-name { font-family: var(--font-display); font-size: 128px; font-weight: 800; font-stretch: 88%; letter-spacing: -0.03em; line-height: 0.92; min-width: 0; }
 .art-gl { position: relative; z-index: 1; width: 440px; flex-shrink: 0; padding: 12px; }
 /* Popular Songs sits on a clear tint with no edge (a backdrop blur drew late, darkening the page a second after it opened): it fades out over 180px (144px at the foot, eased the same way, so no band shows where it meets a see-through Liquid Glass page), so the photo shows through around it. The tint is strong enough that durations and + buttons stay readable on a light photo. The name and buttons sit above it (z-index 2), since it reaches up and left behind them. */
-.art-gl::before { content: ""; position: absolute; inset: -132px -32px -72px -200px; z-index: -1; background: color-mix(in oklab, var(--color-paper) 74%, transparent); --e: transparent, rgb(0 0 0 / 0.08) 32px, rgb(0 0 0 / 0.3) 72px, rgb(0 0 0 / 0.7) 116px, #000 180px; --f: transparent, rgb(0 0 0 / 0.06) 24px, rgb(0 0 0 / 0.25) 56px, rgb(0 0 0 / 0.6) 96px, #000 144px; mask: linear-gradient(to right, var(--e)), linear-gradient(to bottom, var(--e)), linear-gradient(to top, var(--f)); mask-composite: intersect; -webkit-mask: linear-gradient(to right, var(--e)), linear-gradient(to bottom, var(--e)), linear-gradient(to top, var(--f)); -webkit-mask-composite: source-in; pointer-events: none; }
+.art-gl::before { content: ""; position: absolute; inset: -132px -32px -72px -200px; z-index: -1; background: color-mix(in oklab, var(--color-paper) 74%, transparent); --e: transparent, rgb(0 0 0 / 0.08) 32px, rgb(0 0 0 / 0.3) 72px, rgb(0 0 0 / 0.7) 116px, #000 180px; --f: transparent, rgb(0 0 0 / 0.06) 24px, rgb(0 0 0 / 0.25) 56px, rgb(0 0 0 / 0.6) 96px, #000 144px; -webkit-mask: linear-gradient(to right, var(--e)), linear-gradient(to bottom, var(--e)), linear-gradient(to top, var(--f)); -webkit-mask-composite: source-in; mask: linear-gradient(to right, var(--e)), linear-gradient(to bottom, var(--e)), linear-gradient(to top, var(--f)); mask-composite: intersect; pointer-events: none; }
 /* A light or busy photo would swallow the name, so the banner's bottom third darkens (lightens in light mode) a little, and the text sits on a soft wash of the page colour
    with a tight halo, crisp over any photo in either theme (a wide glow blurred the small lines into a smudge). Both washes fade out at their foot, since the page under them is see-through in Liquid Glass. */
 .art:has(.art-banner)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 55%, color-mix(in oklab, var(--color-paper) 25%, transparent) 75%, color-mix(in oklab, var(--color-paper) 55%, transparent) 90%, transparent); pointer-events: none; }
 .art:has(.art-banner) .art-l { text-shadow: 0 0 1px color-mix(in oklab, var(--color-paper) 70%, transparent), 0 1px 2px color-mix(in oklab, var(--color-paper) 50%, transparent); }
-.art:has(.art-banner) .art-l::before { content: ""; position: absolute; inset: -96px -160px -32px -32px; z-index: -1; background: color-mix(in oklab, var(--color-paper) 62%, transparent); mask: linear-gradient(to right, #000 55%, transparent), linear-gradient(to bottom, transparent, #000 128px), linear-gradient(to top, transparent, #000 32px); mask-composite: intersect; -webkit-mask: linear-gradient(to right, #000 55%, transparent), linear-gradient(to bottom, transparent, #000 128px), linear-gradient(to top, transparent, #000 32px); -webkit-mask-composite: source-in; pointer-events: none; }
+.art:has(.art-banner) .art-l::before { content: ""; position: absolute; inset: -96px -160px -32px -32px; z-index: -1; background: color-mix(in oklab, var(--color-paper) 62%, transparent); -webkit-mask: linear-gradient(to right, #000 55%, transparent), linear-gradient(to bottom, transparent, #000 128px), linear-gradient(to top, transparent, #000 32px); -webkit-mask-composite: source-in; mask: linear-gradient(to right, #000 55%, transparent), linear-gradient(to bottom, transparent, #000 128px), linear-gradient(to top, transparent, #000 32px); mask-composite: intersect; pointer-events: none; }
 @container (max-width: 1000px) {
   .art { flex-direction: column; align-items: stretch; justify-content: flex-end; padding-top: 280px; }
   /* Below the name, Popular Songs lines up with it and the shelves under it, like Spotify's: the title on their edge, the rows reaching past it only by their hover. */
@@ -980,7 +1000,7 @@ main:has(> [data-nav]) .rec-top { padding: 4px var(--corner, 64px) 0 108px; } /*
   /* Show More makes the header taller here, which zoomed the photo in to cover it: it keeps about the window's height instead, fading out above the songs. */
   .art-banner { bottom: auto; height: max(560px, calc(100dvh - 140px)); }
   /* Stacked, the tint runs edge to edge and fades in as the name's wash fades out above the title, so neither a lighter nor a darker strip shows between them in Liquid Glass. */
-  .art-gl::before { inset: -64px -32px -72px; mask: linear-gradient(to bottom, transparent, #000 64px), linear-gradient(to top, var(--f)); mask-composite: intersect; -webkit-mask: linear-gradient(to bottom, transparent, #000 64px), linear-gradient(to top, var(--f)); -webkit-mask-composite: source-in; }
+  .art-gl::before { inset: -64px -32px -72px; -webkit-mask: linear-gradient(to bottom, transparent, #000 64px), linear-gradient(to top, var(--f)); -webkit-mask-composite: source-in; mask: linear-gradient(to bottom, transparent, #000 64px), linear-gradient(to top, var(--f)); mask-composite: intersect; }
   .art-name { font-family: var(--font-display); font-size: clamp(64px, 11cqi, 112px); }
 }
 /* Show More: the panel eases open over 0.36s, and songs 6 to 10 fade and rise in one after another as it does; closing, they fade first and the panel folds after. Same with Reduce Motion on. */
@@ -1084,6 +1104,7 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
    spins like a record, the mic sings, the drive hops into its slot and its lights come on, the books fall like dominoes, the
    playlist writes its lines while the note dances, the gear turns, and Liked Songs' heart beats.
    Nothing moves with Mixtape's Reduce Motion on. Origins are in the icons' own 24-unit grid. */
+@media (hover: hover) { /* a tap would leave them hovered, and the album spinning for good */
   :root:not([data-motion="reduce"]) {
     :is(.side, .door):hover [data-move="home"] > :nth-child(2) { transform-origin: 12px 21px; animation: side-house 0.7s var(--ease-out); } /* the house hops up, tipping back, and lands with a squash */
     :is(.side, .door):hover [data-move="home"] > :nth-child(1) { transform-origin: 12px 21px; animation: side-rise 0.7s var(--ease-out); } /* while the door springs up out of the floor */
@@ -1110,6 +1131,7 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
     :is(.side, .door):hover [data-move="liked"] { animation: side-beat 0.8s var(--ease-out); }
     :is(.side, .door):hover [data-move="search"] { transform-origin: 10px 10px; animation: side-scan 0.8s var(--ease-out); } /* the lens sweeps left and right, looking */
   }
+}
 @keyframes side-squash { 15% { scale: 1.08 0.9; } 40% { scale: 0.96 1.05; } }
 @keyframes side-house { 30% { translate: 0 -2.5px; rotate: -6deg; } 55% { translate: 0 0; rotate: 0deg; scale: 1.06 0.94; } 75% { scale: 1; } }
 @keyframes side-rise { 0%, 25% { scale: 1 0; } 60% { scale: 1 1.25; } 80% { scale: 1 0.92; } }
@@ -1156,7 +1178,7 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
   --ns-ring: color-mix(in oklab, var(--color-ink) 6%, transparent);
   --ns-txt: color-mix(in oklab, var(--color-accent) 7%, var(--color-ink));
   --ns-b: oklch(from var(--color-accent) calc(l + 0.08) c calc(h + 40)); /* the accent's second colour, a neighbour on the wheel */
-  --ns-win: light-dark(#f3f2ef, oklch(from var(--accent-raw) 0.13 0.012 h)); /* a near-black tinted toward the song, as the sketch */
+  --ns-win: light-dark(#eae3d7, oklch(from var(--accent-raw) 0.13 0.012 h)); /* a near-black tinted toward the song, as the sketch */
 }
 /* Open, one faint sheet: the sidebar and player sit straight on the window, the page is a faint sheet over it,
    and the song's colour pools from the bottom left. Over Liquid Glass too: the window turns solid, so it looks the same everywhere. */
@@ -1185,12 +1207,12 @@ html[data-theme="light"] .ns-room i { --fit: var(--lift, 1); }
 :root[data-motion="reduce"] .ns-room i { animation: none; }
 .ns-room[data-paused] i,
 html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: paused; }
-html[data-hidden] :is(.ns-room i, .room, .record > i, .drift, .lp .glow, .lp .blob, .lp .spin, .lp .unspin) { animation-play-state: paused !important; }
+html[data-hidden] :is(.ns-room i, .room, .record > i, .drift, .lp .glow, .lp .blob, .lp .spin, .lp .unspin, .welcome-orbit .spin, .welcome-orbit .unspin, .welcome-orbit .halo) { animation-play-state: paused !important; }
 [data-look="nonchalant"] .home-glow { display: none; } /* the room is Home's wash */
 html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"] main { background: color-mix(in oklab, var(--color-ink) 2.8%, transparent); box-shadow: none; } /* no rim: the sheet is only a shade lighter, as the sketch has it */
 /* The sheet takes the page's colour, faint, all over (a mix, album or artist page's own, else the playing song's): the sketch's oklch(.16 .02 h). */
-[data-look="nonchalant"] [data-pages] > div { isolation: isolate; background: light-dark(oklch(from var(--accent-raw) 0.975 0.012 h), oklch(from var(--accent-raw) 0.16 0.02 h)); }
-[data-look="nonchalant"] [data-pages] > div:has(> .ns-room:not(.off)) { background: light-dark(oklch(from var(--accent-raw) 0.96 0.03 h), oklch(from var(--accent-raw) 0.19 0.05 h)); }
+[data-look="nonchalant"] [data-pages] > div { isolation: isolate; background: light-dark(oklch(from var(--accent-raw) 0.945 0.014 h), oklch(from var(--accent-raw) 0.16 0.02 h)); }
+[data-look="nonchalant"] [data-pages] > div:has(> .ns-room:not(.off)) { background: light-dark(oklch(from var(--accent-raw) 0.93 0.028 h), oklch(from var(--accent-raw) 0.19 0.05 h)); }
 .ns-side { position: relative; display: flex; flex-shrink: 0; flex-direction: column; min-height: 0; padding: calc(12px / var(--z)) 10px 0 12px; border-radius: var(--frame); background: var(--rail); color: var(--color-ink); font-family: var(--font-display); font-stretch: 125%; transition: width 0.3s var(--ease-drawer); }
 .ns-side button { border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 /* The window's buttons (App.tsx Lights): grey dots at rest, fainter when the window isn't in front; reached for, each takes its colour (red, amber,
@@ -1205,6 +1227,10 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-swap > svg:first-child { width: 22px; height: 22px; fill: var(--ns-a); }
 .ns-swap > svg:last-child, .ns-swap:is(:hover, :focus-visible) > svg:first-child { opacity: 0; filter: blur(3px); transform: scale(0.9); }
 .ns-swap:is(:hover, :focus-visible) > svg:last-child { opacity: 1; filter: none; transform: none; }
+/* Classic sidebar's logo mark swaps smoothly into the collapse/expand icon on hover, like Modern's .ns-swap. */
+.side-swap > svg { grid-area: 1 / 1; transition: opacity 0.18s, filter 0.18s, transform 0.18s; }
+.side-swap > svg:last-child, .side-swap:is(:hover, :focus-visible) > svg:first-child { opacity: 0; filter: blur(3px); transform: scale(0.9); }
+.side-swap:is(:hover, :focus-visible) > svg:last-child { opacity: 1; filter: none; transform: none; }
 .ns-find { height: 40px; margin-bottom: 8px; display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 0 10px 0 15px; border-radius: 8px; background: var(--ns-raise) !important; box-shadow: inset 0 0 0 1px var(--ns-ring); color: var(--ns-dim) !important; font-size: 14px !important; font-weight: 600 !important; cursor: text; transition: color 0.15s, box-shadow 0.2s; }
 .ns-find:hover, .ns-find.on { color: var(--color-ink) !important; }
 .ns-find.on { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ns-a) 55%, transparent); }
@@ -1259,21 +1285,31 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-queue { max-width: clamp(280px, 26vw, 380px); font-family: var(--font-display); font-stretch: 125%; animation: ns-queue 0.24s var(--ease-out); }
 @keyframes ns-queue { from { opacity: 0; translate: 16px 0; } }
 :root[data-motion="reduce"] .ns-queue { animation: none; }
-.ns-queue h2 { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
-.ns-queue h2 > span { position: relative; top: -1px; margin-left: 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 70%, transparent); }
-.ns-queue h2 ~ button { color: var(--ns-dim); background: none !important; transition: color 0.15s; }
-.ns-queue h2 ~ button:hover { color: var(--color-ink); }
+.ns-queue :is(h2, [role="tab"]) { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+.ns-queue :is(h2, [role="tab"]) > span { position: relative; top: -1px; margin-left: 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 70%, transparent); }
+.ns-queue :is(h2, [role="tablist"]) ~ button { color: var(--ns-dim); background: none !important; transition: color 0.15s; }
+.ns-queue :is(h2, [role="tablist"]) ~ button:hover { color: var(--color-ink); }
 .ns-queue h3 { padding: 22px 10px 8px; font: 700 17px/1.15 var(--font-display); font-stretch: 125%; letter-spacing: -0.02em; color: var(--ns-txt); }
 .ns-queue h3 > span { font: inherit; font-weight: 500; color: var(--ns-dim); }
-.ns-queue p { padding-inline: 10px; font-size: 12.5px; color: var(--ns-dim); }
-.ns-queue li { gap: 12px; padding: 6px 4px 6px 6px; border-radius: 8px; transition: background 0.15s; }
-.ns-queue li:hover { background: var(--ns-raise); }
+.ns-queue p:not(.lyrics *):not(.sound-side *):not(.np-side *) { padding-inline: 10px; font-size: 12.5px; color: var(--ns-dim); }
+.ns-queue li:not(.lyrics *) { gap: 12px; padding: 6px 4px 6px 6px; border-radius: 8px; transition: background 0.15s; }
+.ns-queue li:not(.lyrics *):hover { background: var(--ns-raise); }
 .ns-queue li[aria-current] { background: color-mix(in oklab, var(--ns-a) 10%, transparent); }
 .ns-queue li img { width: 40px; height: 40px; border-radius: 5px; }
 .ns-queue li img.jam-by { width: 22px; height: 22px; border-radius: 50%; }
 .ns-queue li .font-semibold { font-size: 14px; }
 .ns-queue li .text-sm { font-size: 12.5px; color: var(--ns-dim); }
 .ns-queue li .text-accent { color: var(--ns-a); }
+.ns-queue [role="tab"] { font-size: 15px; }
+.ns-queue [role="tab"][aria-selected="false"] { color: var(--ns-dim); }
+.ns-queue [role="tab"][aria-selected="false"]:hover { color: var(--color-ink); }
+/* Now Playing beside the page: the song in the Modern look's display type, its cards raised like the friend cards. */
+.ns-queue .np-title { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
+.ns-queue .np-card { border-radius: 10px; background: var(--ns-raise); }
+.ns-queue .np-card:hover { box-shadow: inset 0 0 0 1px var(--ns-ring); }
+.ns-queue .np-lyrics { border-radius: 10px; }
+/* Now Playing beside the page: a wash of the cover's colour from the top (Settings' artwork colour on). */
+.np-side { background: linear-gradient(to bottom, light-dark(oklch(from var(--accent-raw) 0.9 min(c, 0.07) h / 0.8), oklch(from var(--accent-raw) 0.34 min(c, 0.12) h / 0.8)), transparent 28rem); }
 /* Saved In (views.tsx SavedIn) in the queue's language: an 8px card a shade over the window, the display title with its last word
    in the colour, the sidebar's find box, mono section labels, the library's rows (the ticked ones tinted), and Done as the colour's pill. */
 .ns-saved { border-radius: 8px; background: color-mix(in oklab, var(--color-ink) 4%, var(--ns-win)); box-shadow: 0 0 0 1px var(--ns-ring), 0 30px 60px -20px rgb(0 0 0 / 0.6); }
@@ -1303,8 +1339,8 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 :is(.ns-sets, .ns-home, .ns-page) { --color-ink: var(--ns-txt); --color-muted: var(--ns-dim); color: var(--color-ink); font-family: var(--font-display); font-stretch: 125%; }
 :is(.ns-sets, .ns-home, .ns-page) .sys { font-family: inherit; }
 /* The Queue, the bar's panels (Sound, Speed, Sleep) and every sheet (Modal) speak the pages' wide type, the panels and sheets on the menus' surface. */
-[data-look="nonchalant"] :is(aside[aria-label="Queue"], [data-panel]) { --color-ink: var(--ns-txt); --color-muted: var(--ns-dim); font-family: var(--font-display); font-stretch: 125%; }
-[data-look="nonchalant"] aside[aria-label="Queue"] h2 { font-size: 22px; letter-spacing: -0.03em; }
+[data-look="nonchalant"] :is(.ns-queue, [data-panel]) { --color-ink: var(--ns-txt); --color-muted: var(--ns-dim); font-family: var(--font-display); font-stretch: 125%; }
+[data-look="nonchalant"] .ns-queue h2.panel-title { font-size: 22px; letter-spacing: -0.03em; }
 [data-look="nonchalant"] [data-panel] { background: color-mix(in oklab, var(--color-paper) 92%, var(--color-ink)); box-shadow: 0 0 0 1px var(--ns-ring), 0 18px 48px -12px rgb(0 0 0 / 0.5), 0 4px 12px rgb(0 0 0 / 0.18); }
 /* Dialogs: the main action is the accent pill, the others plain words (one filled shape a row); a red Delete stays red but round. */
 [data-look="nonchalant"] [data-panel] button:is([class~="bg-ink"][class~="text-paper"], [class~="bg-white"][class~="text-black"]) { background: var(--ns-a); color: var(--ns-on-a); }
@@ -1312,10 +1348,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] [data-panel] button:is(.rounded-full, .rounded-lg)[class~="bg-ink/[0.07]"]:hover { color: var(--ns-txt); }
 [data-look="nonchalant"] [data-panel] button.rounded-lg.h-9 { border-radius: 99px; }
 [data-look="nonchalant"] .ns-em { font-style: normal; color: var(--ns-a); }
-/* Type: the accent word leans. Big page titles keep their width and weight ("Good morning"); section heads and the names on
-   mix covers also go narrow and black ("Made for You"). Lines Mixtape says to you lean in grey, the names in them stand up. */
-[data-look="nonchalant"] :is(h1 em, h1 .ns-em) { font-style: italic; letter-spacing: -0.045em; padding-right: 0.06em; }
-[data-look="nonchalant"] :is(h2, button) > .ns-em { font-size: 1.15em; line-height: 0; font-style: italic; font-stretch: 78%; font-weight: 900; letter-spacing: -0.03em; word-spacing: 0.12em; padding-right: 0.05em; }
+/* Type: the accent word is only coloured, same font as the rest of its title. Lines Mixtape says to you lean in grey, the names in them stand up. */
 [data-look="nonchalant"] .ns-hero > p { font-size: 18px; font-style: normal; font-stretch: 112%; font-weight: 500; letter-spacing: -0.01em; color: color-mix(in oklab, var(--ns-txt) 74%, transparent); }
 [data-look="nonchalant"] .ns-hero > p button { font-style: normal; font-stretch: 120%; font-weight: 700; }
 /* Underline means only "you are here" (the picked tab) or "go": a link's line draws in from the left on hover and out to the right. */
@@ -1327,9 +1360,10 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-sets > h1 { font-size: clamp(48px, 6.4cqw, 88px); line-height: 0.86; letter-spacing: -0.04em; font-stretch: 125%; }
 .ns-sets > h1 em { display: block; font-style: normal; color: var(--ns-a); }
 .ns-sets > div { display: grid; grid-template-columns: 200px minmax(0, 640px); gap: 48px; align-items: start; margin-top: 56px; }
-.ns-setnav { position: sticky; top: 24px; display: grid; gap: 2px; }
+.ns-setnav { position: sticky; top: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; } /* minmax: long search results truncate instead of running into the pane */
 .ns-setnav > button { height: 34px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 8px; text-align: left; font-size: 14px; font-weight: 600; color: var(--ns-dim); transition: color 0.15s, background 0.15s, transform 0.16s ease-out; }
 .ns-setnav > button:active { transform: scale(0.97); }
+.ns-setnav > button:has(> span) { height: auto; min-height: 34px; padding-block: 7px; } /* search results have two lines; a fixed height piled them on each other */
 /* Each section's number, as a mix's on its shelf; the open one's lights up with its name, and sits beside the pane's title. */
 .ns-setnav > button > i { font: 500 10.5px/1 var(--font-mono); font-style: normal; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; opacity: 0.55; transition: opacity 0.15s; }
 .ns-setnav > button:is(:hover, .on) > i { opacity: 1; }
@@ -1347,7 +1381,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-pane .ns-grp > div > * { border-color: color-mix(in oklab, var(--color-ink) 6%, transparent); }
 .ns-pane .ns-set { min-height: 60px; padding: 12px 0; column-gap: 20px; }
 .ns-pane .ns-ic { display: none; }
-.ns-pane .ns-t > :first-child { font-weight: 600; white-space: normal; } /* the wide type would cut long names short, so they wrap */
+.ns-pane .ns-t > :first-child { font-weight: 600; white-space: normal; } /* long names wrap rather than cut short */
 .ns-pane .ns-t > :nth-child(2) { margin-top: 3px; font-size: 12.5px; color: var(--ns-dim); }
 .ns-val { padding: 0; background: none; font-size: 13px; color: var(--ns-dim); transition: color 0.15s; }
 .ns-val:hover { color: var(--color-ink); }
@@ -1371,11 +1405,12 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 /* As in the classic look, the song's colour fills the bar as it plays, here on the open window: no card, and the fill fades out upwards so it has no edge. */
 .ns-bar > div:is(:first-child, :nth-child(2)) { display: none; }
 .ns-bar { overflow: visible; }
-.ns-bar > div:nth-child(3) { inset: calc(-8px / var(--z)); border-radius: 0; mask-image: linear-gradient(to top, rgb(0 0 0 / 0.55) 30%, transparent); } /* the song's fill, at half strength over the pool */
+.ns-bar > [data-fill] { inset: calc(-8px / var(--z)); border-radius: 0; mask-image: linear-gradient(to top, rgb(0 0 0 / 0.55) 30%, transparent); } /* the song's fill, at half strength over the pool; by name, since with nothing playing a by-position rule faded the controls instead */
 /* The played wave runs from the accent to its second colour across the whole line, and glows. */
 [data-look="nonchalant"] :is(.ns-bar, [data-sheet]) span:has(> input[aria-label="Seek"]) > i.bg-accent { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) calc(var(--i) / 71 * 100%) 0 / 7200% 100%; box-shadow: 0 0 8px -1px color-mix(in oklab, var(--ns-a) 70%, transparent); } /* the artwork's wash and fill: the waveform shows the time */
 .ns-bar [aria-label="Now Playing"] { width: 56px; height: 56px; border-radius: 6px; box-shadow: 0 8px 20px -8px #000; }
-.ns-bar [aria-label="Now Playing"] + div .truncate.font-semibold { font-size: 15px; }
+.ns-bar [aria-label="Now Playing"] + div { font-stretch: 100%; }
+.ns-bar [aria-label="Now Playing"] + div .font-semibold { font-size: 15px; }
 .ns-bar [aria-live] { font-size: 13.5px; font-weight: 500; color: var(--ns-a); transition: color 0.8s; }
 .ns-bar div:has(> [aria-label="Previous"]) { gap: 14px; }
 .ns-bar :is([aria-label="Play"], [aria-label="Pause"]) { width: 38px; height: 38px; background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: var(--ns-on-a); }
@@ -1545,6 +1580,9 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 /* Narrow, the title stays clear of the back and forward buttons, the search spans the row and each section fits on one line. */
 @container (max-width: 640px) { .ns-sets { padding: 64px 16px 40px; } .ns-sets > div { grid-template-columns: minmax(0, 1fr); gap: 24px; } .ns-setnav { position: static; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); } .ns-setfind { grid-column: 1 / -1; } }
 @media (max-width: 767px) {
+  /* Pages start under the status bar (their banners run up behind it), and a fade of the page keeps the clock clear of what scrolls under it. */
+  [data-pages] > div { padding-top: var(--sat); }
+  [data-pages]::after { content: ""; position: absolute; inset: 0 0 auto; z-index: 25; height: var(--sat); background: linear-gradient(var(--color-paper), transparent); pointer-events: none; }
   .ns-side { display: none; }
   .ns-queue { max-width: none; }
   .ns-bar [aria-label="Now Playing"] { width: 44px; height: 44px; }
@@ -1596,8 +1634,8 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-libpage > ul.grid > li { gap: 10px; }
 .ns-libpage > ul.grid > li > div:first-of-type > div:first-child { border-radius: 10px; transition: translate 0.3s var(--ease-out), box-shadow 0.3s; }
 .ns-libpage > ul.grid > li > div:first-of-type > .rounded-full { border-radius: 50%; }
-.ns-libpage > ul.grid > li:hover > div:first-of-type > div:first-child { translate: 0 -4px; box-shadow: 0 18px 36px -16px rgb(0 0 0 / 0.8); }
-.ns-libpage > ul.grid > li:hover > div:first-of-type > button { translate: 0 -4px; }
+@media (hover: hover) { .ns-libpage > ul.grid > li:hover > div:first-of-type > div:first-child { translate: 0 -4px; box-shadow: 0 18px 36px -16px rgb(0 0 0 / 0.8); } }
+@media (hover: hover) { .ns-libpage > ul.grid > li:hover > div:first-of-type > button { translate: 0 -4px; } }
 .ns-libpage > ul > li > div:first-of-type > button { right: 10px; bottom: 10px; width: 44px; height: 44px; background: var(--ns-a); color: var(--ns-on-a); }
 .ns-libpage > ul > li .sys { font-family: var(--font-display); gap: 2px; }
 .ns-libpage > ul > li .sys > span { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
@@ -1623,6 +1661,9 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] .art-songs.open li[data-i]:nth-child(n + 6) { height: 56px; }
 /* Record pages (album, playlist, mix, Liked Songs): the sketch's .rc, a wide title ending in the accent, the owner in the accent, the facts in mono */
 [data-look="nonchalant"] :is(.rec, .art) :where(:not(.cover-name)) { font-stretch: 125%; }
+/* Wide is for headings, heroes, the frame and song lists. Menus and settings rows sit at Archivo's normal width, so long
+   names fit; it comes after the blanket wide rules above to win. */
+[data-look="nonchalant"] :is([role="menu"], .ns-pane .ns-set, .ns-pane > p), [data-look="nonchalant"] :is([role="menu"], .ns-pane .ns-set, .ns-pane > p) * { font-stretch: 100%; }
 [data-look="nonchalant"] .rec-cover { border-radius: 10px; box-shadow: 0 2px 4px rgb(0 0 0 / 0.2), 0 24px 56px -20px rgb(0 0 0 / 0.8); }
 [data-look="nonchalant"] .rec-title { font-size: clamp(32px, 4.6cqi, 46px); letter-spacing: -0.035em; line-height: 0.92; }
 [data-look="nonchalant"] .rec-side .sys { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; } /* the Mac's own type reads better small than the wide display face */
@@ -1674,7 +1715,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .jam-wave { display: flex; align-items: center; gap: 3px; height: 16px; margin-top: 8px; color: var(--color-accent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 82%, transparent); }
 .jam-wave i { height: 100%; transform: scaleY(.12); flex: 1; border-radius: 8px; background: currentColor; opacity: .55; }
 :root:not([data-motion="reduce"]) .jam-wave i { transition: transform 90ms ease-out; }
-@media (prefers-reduced-motion: reduce) { .jam-popover[data-panel], .jam-popover .animate-enter { animation: none; } }
+:root[data-motion="reduce"] :is(.jam-popover[data-panel], .jam-popover .animate-enter) { animation: none; }
 @media (max-height: 440px) { .jam-popover[data-panel] { display: block; overflow-y: auto; } .jam-popover > .flex-1 { overflow: visible; max-height: none; } }
 @media (hover: none) { .jam-popover .group button { opacity: 1; } }
 .jam-pick { animation: jam-pick-in .2s ease-out both; }
@@ -1734,11 +1775,9 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .friends-sharing button { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:30px; padding:3px 6px; border-radius:6px; font-size:12px; text-align:left; }
 .friends-sharing small { color:var(--color-muted); font-size:11px; }
 .friends-sharing button:is(:hover,:focus-visible) { background:var(--ns-raise, color-mix(in oklab,var(--color-ink) 5%,transparent)); }
-@media (prefers-reduced-motion: no-preference) {
-  .friends-pair > span, .friends-find-link svg, .friends-action > svg:last-child { transition: transform .18s ease-out; }
-  .friends-find:is(:hover,:focus-visible) .friends-pair > span { transform: translateX(4px) rotate(5deg); }
-  .friends-find:is(:hover,:focus-visible) .friends-find-link svg { transform: translateX(3px); }
-}
+:root:not([data-motion="reduce"]) :is(.friends-pair > span, .friends-find-link svg, .friends-action > svg:last-child) { transition: transform .18s ease-out; }
+:root:not([data-motion="reduce"]) .friends-find:is(:hover,:focus-visible) .friends-pair > span { transform: translateX(4px) rotate(5deg); }
+:root:not([data-motion="reduce"]) .friends-find:is(:hover,:focus-visible) .friends-find-link svg { transform: translateX(3px); }
 
 /* Profiles, Discord-style: your banner (a picture, or your theme's two colours) runs edge to edge and fades into a page washed in them. */
 .profile-page { --profile-gutter: clamp(16px, 4cqw, 48px); background: radial-gradient(ellipse 90% 520px at 15% 0%, color-mix(in oklab, var(--profile-tone) 14%, transparent), transparent), radial-gradient(ellipse 70% 420px at 95% 10%, color-mix(in oklab, var(--profile-tone2) 12%, transparent), transparent); }
@@ -1804,7 +1843,7 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 /* Pinned: up to three covers side by side, the name and size on a shade at the bottom, a pin in the corner. */
 .profile-pinned ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
 .profile-pinned button { position: relative; display: block; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 12px; text-align: left; background: color-mix(in oklab, var(--color-ink) 6%, transparent); box-shadow: 0 14px 30px -16px color-mix(in oklab, var(--profile-tone) 70%, transparent), 0 0 0 1px color-mix(in oklab, var(--profile-tone) 22%, transparent); transition: translate .2s cubic-bezier(.2, .8, .2, 1); }
-.profile-pinned button:hover { translate: 0 -3px; }
+@media (hover: hover) { .profile-pinned button:hover { translate: 0 -3px; } }
 .profile-pinned button > :first-child { position: absolute; inset: 0; }
 .profile-pin { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: #fff; background: rgb(0 0 0 / .4); backdrop-filter: blur(8px); }
 .profile-pin-name { position: absolute; inset: auto 0 0; display: grid; padding: 28px 12px 10px; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / .72)); }
@@ -1818,7 +1857,7 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 .profile-tune b + span { display: block; margin-top: 2px; font-size: clamp(13px, 1.3cqw, 15px); color: var(--color-muted); }
 /* The profile song as a record tinted by its cover: grooves, a still sheen, the cover as a big label round a spindle hole. */
 .profile-disc { position: relative; flex: none; height: 100%; aspect-ratio: 1; border-radius: 50%; background: oklch(from var(--song-tone) .17 min(c, .05) h); box-shadow: 0 8px 20px -10px rgb(0 0 0 / .7), inset 0 0 0 1px rgb(255 255 255 / .06); transition: scale .2s var(--ease-out); }
-.profile-tune:hover .profile-disc { scale: 1.06; }
+@media (hover: hover) { .profile-tune:hover .profile-disc { scale: 1.06; } }
 .profile-disc > i { position: absolute; inset: 0; border-radius: 50%; background: repeating-radial-gradient(circle, rgb(255 255 255 / .07) 0 1px, transparent 1px 3px); animation: turn 5s linear infinite; }
 .profile-tune[data-on] .profile-disc > i { animation-duration: 1.8s; }
 .profile-disc img { position: absolute; inset: 24%; width: 52%; height: 52%; border-radius: 50%; object-fit: cover; }
@@ -1861,7 +1900,7 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 :root[data-motion="reduce"] .profile-status { animation: none; }
 .profile-page.ns-page { padding-top: 0; }
 .profile-swatch { width: 30px; height: 30px; border-radius: 50%; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .4); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); transition: transform .12s; cursor: pointer; }
-.profile-swatch:hover { transform: scale(1.08); }
+@media (hover: hover) { .profile-swatch:hover { transform: scale(1.08); } }
 .profile-swatch[aria-pressed=true] { box-shadow: 0 0 0 2px var(--color-paper), 0 0 0 4px var(--color-accent); }
 /* Name styles: the display face stretched, squeezed, set in a serif or mono, or filled with your theme. */
 :is(.profile-page .profile-identity h1, .pe-name)[data-font=wide] { font-stretch: 125%; text-transform: uppercase; letter-spacing: -.02em; }
@@ -1903,7 +1942,7 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 .profile-top li:first-child button { position: relative; flex-direction: column; gap: 8px; padding: 0; text-align: center; font-size: 15px; }
 .profile-top li:first-child button:hover { background: none; }
 .profile-top li:first-child :is(img, .profile-top-none) { width: 112px; padding: 3px; background: linear-gradient(135deg, var(--profile-tone), var(--profile-tone2)); transition: scale .2s cubic-bezier(.2, .8, .2, 1); }
-.profile-top li:first-child button:hover img { scale: 1.04; }
+@media (hover: hover) { .profile-top li:first-child button:hover img { scale: 1.04; } }
 .profile-top li:first-child > button > span:last-child { width: 100%; }
 .profile-top li:first-child b { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--profile-tone), var(--profile-tone2)); box-shadow: 0 0 0 3px var(--color-paper); text-shadow: 0 1px 1px rgb(0 0 0 / .35); }
 /* On Repeat: the top song big, the rest numbered under it; a cover shows Play when you point at it. */
@@ -1975,22 +2014,23 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 
 /* Pinned playlists: bigger covers lifted on a tinted shadow, the theme colour showing through. */
 
-/* Cover grids (views.tsx FOUR/SIX): as before up to a 1500px page, then .c4 adds a column every 300px and .c6 two, so covers keep their size on a wide screen instead of growing. .one keeps a shelf to one row. */
+/* Cover grids (views.tsx FOUR/SIX): step smoothly by 1 column every ~220px so covers stay ~150-190px whether Queue is open or closed. .one keeps a shelf to one row. */
 .covers { --n: 4; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
 .covers.c6 { --n: 6; }
 /* Nothing grows past five covers: .wide (a banner that is its own row of cover columns) and .lead (Browse's banner, with Charts and New Releases after it) stop there and leave the rest of the row empty. */
 .covers { --wide: var(--n); }
-@container (width >= 1500px) { .covers.c4 { --wide: 5; } }
+@container (width >= 1420px) { .covers.c4 { --wide: 5; } }
 .covers.wide { grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); width: calc((100% + 1.25rem) * var(--wide) / var(--n) - 1.25rem); }
 .covers > .lead { grid-column: span calc(var(--wide) - 2); }
-@container (width < 760px) { .covers { --n: 3; } .covers.c6 { --n: 4; } .one.c4 > :nth-child(n+4), .one.c6 > :nth-child(n+5) { display: none; } }
-@container (760px <= width < 1200px) { .one.c4 > :nth-child(n+5), .one.c6 > :nth-child(n+7) { display: none; } }
-@container (1200px <= width < 1500px) { .covers { --n: 5; } .covers.c6 { --n: 8; } .one.c4 > :nth-child(n+6), .one.c6 > :nth-child(n+9) { display: none; } }
-@container (1500px <= width < 1800px) { .covers { --n: 6; } .covers.c6 { --n: 10; } .one.c4 > :nth-child(n+7), .one.c6 > :nth-child(n+11) { display: none; } }
-@container (1800px <= width < 2100px) { .covers { --n: 7; } .covers.c6 { --n: 12; } .one.c4 > :nth-child(n+8), .one.c6 > :nth-child(n+13) { display: none; } }
-@container (2100px <= width < 2400px) { .covers { --n: 8; } .covers.c6 { --n: 14; } .one.c4 > :nth-child(n+9), .one.c6 > :nth-child(n+15) { display: none; } }
-@container (2400px <= width < 2700px) { .covers { --n: 9; } .covers.c6 { --n: 16; } .one.c4 > :nth-child(n+10), .one.c6 > :nth-child(n+17) { display: none; } }
-@container (2700px <= width) { .covers { --n: 10; } .covers.c6 { --n: 18; } .one.c4 > :nth-child(n+11), .one.c6 > :nth-child(n+19) { display: none; } }
+@container (width < 560px) { .covers { --n: 2; } .covers.c6 { --n: 3; } .one.c4 > :nth-child(n+3), .one.c6 > :nth-child(n+4) { display: none; } }
+@container (560px <= width < 760px) { .covers { --n: 3; } .covers.c6 { --n: 4; } .one.c4 > :nth-child(n+4), .one.c6 > :nth-child(n+5) { display: none; } }
+@container (760px <= width < 980px) { .covers { --n: 4; } .covers.c6 { --n: 5; } .one.c4 > :nth-child(n+5), .one.c6 > :nth-child(n+6) { display: none; } }
+@container (980px <= width < 1200px) { .covers { --n: 4; } .covers.c6 { --n: 6; } .one.c4 > :nth-child(n+5), .one.c6 > :nth-child(n+7) { display: none; } }
+@container (1200px <= width < 1420px) { .covers { --n: 5; } .covers.c6 { --n: 7; } .one.c4 > :nth-child(n+6), .one.c6 > :nth-child(n+8) { display: none; } }
+@container (1420px <= width < 1640px) { .covers { --n: 6; } .covers.c6 { --n: 8; } .one.c4 > :nth-child(n+7), .one.c6 > :nth-child(n+9) { display: none; } }
+@container (1640px <= width < 1860px) { .covers { --n: 7; } .covers.c6 { --n: 9; } .one.c4 > :nth-child(n+8), .one.c6 > :nth-child(n+10) { display: none; } }
+@container (1860px <= width < 2080px) { .covers { --n: 8; } .covers.c6 { --n: 10; } .one.c4 > :nth-child(n+9), .one.c6 > :nth-child(n+11) { display: none; } }
+@container (2080px <= width) { .covers { --n: 9; } .covers.c6 { --n: 11; } .one.c4 > :nth-child(n+10), .one.c6 > :nth-child(n+12) { display: none; } }
 
 /* The crop editor's window onto the image: the picture's circle (or the banner's edges) drawn over a dimmed surround. */
 .crop-frame { position: relative; max-width: 100%; overflow: hidden; border-radius: 12px; cursor: grab; touch-action: none; user-select: none; background: var(--color-disc); }
@@ -2002,9 +2042,9 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 /* Settings → Shortcuts: roomier rows, and each key its own cap with a lip under it. Nonchalant's are flat, ringed and mono. */
 .keys .ns-set { min-height: 52px; }
 .keys .ns-t > div:first-child { font-size: 15px; }
-.keycap { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 9px; border-radius: 8px; font: 600 14px/1 var(--font-sans); color: var(--color-ink); background: light-dark(#fff, rgb(255 255 255 / 0.08)); box-shadow: 0 0 0 0.5px rgb(128 128 128 / 0.4), inset 0 -2px 0 rgb(128 128 128 / 0.18); transition: background-color 0.15s, color 0.15s; }
+.keycap { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 9px; border-radius: 8px; font: 600 14px/1 var(--font-sans); color: var(--color-ink); background: light-dark(#f8f4ec, rgb(255 255 255 / 0.08)); box-shadow: 0 0 0 0.5px rgb(128 128 128 / 0.4), inset 0 -2px 0 rgb(128 128 128 / 0.18); transition: background-color 0.15s, color 0.15s; }
 .keycap.none { color: var(--color-muted); font-weight: 500; }
-.keys button:hover .keycap { background: light-dark(#f3f3f3, rgb(255 255 255 / 0.13)); }
+.keys button:hover .keycap { background: light-dark(#ebe4d8, rgb(255 255 255 / 0.13)); }
 .keys button[aria-pressed=true] .keycap { background: var(--color-accent); color: #fff; box-shadow: none; }
 .ns-pane .keycap { border-radius: 6px; font: 500 12.5px/1 var(--font-mono); color: var(--ns-txt); background: var(--ns-win); box-shadow: inset 0 0 0 1px var(--ns-ring); }
 .ns-pane .keycap.none { color: var(--ns-dim); }
@@ -2015,29 +2055,29 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 /* Fallbacks for WebKit before Safari 17.5 / macOS 10.15+ (no light-dark(), oklch relative color, or color-mix). */
 @supports not (color: light-dark(#000, #fff)) {
   :root, .scheme-light {
-    --color-base: #e9e9ec;
-    --color-paper: #fbf9f5;
-    --color-ink: #121212;
-    --color-muted: #6e6e73;
-    --color-raised: #fff;
+    --color-base: #e6dfd3;
+    --color-paper: #f2ece1;
+    --color-ink: #1c1917;
+    --color-muted: #6b645c;
+    --color-raised: #f8f4ec;
     --color-brand-ink: #c24e00;
     --color-tomato-ink: #d12a1a;
     --color-lilac-ink: #6d45d9;
     --color-lime-ink: #4d6b00;
     --color-accent: oklch(from var(--accent-raw) clamp(0.22, l, 0.55) min(c, 0.22) h);
-    --glass: rgb(255 255 255 / 0.55);
-    --glass-edge: rgb(255 255 255 / 0.7);
-    --set-muted: #636368;
-    --set-raised: #fff;
-    --set-raised-hover: #f5f5f5;
-    --set-field: #fff;
-    --ns-preview-txt: #161616;
-    --ns-preview-bg: #f3f2ef;
-    --mini-bg: #e3e5e4;
-    --mini-bg-liquid: #e8e8ec;
+    --glass: rgb(248 244 236 / 0.65);
+    --glass-edge: rgb(255 252 246 / 0.72);
+    --set-muted: #635c54;
+    --set-raised: #f8f4ec;
+    --set-raised-hover: #ebe4d8;
+    --set-field: #f8f4ec;
+    --ns-preview-txt: #1c1917;
+    --ns-preview-bg: #eae3d7;
+    --mini-bg: #e4ddd1;
+    --mini-bg-liquid: #e8e2d6;
     --mini-glass: rgb(255 255 255 / 0.3);
     --mini-rail: rgb(255 255 255 / 0.6);
-    --mini-page: #fff;
+    --mini-page: #f8f4ec;
     --mini-veil: rgb(255 255 255 / 0.4);
     --mini-dim: #dcdedd;
     --mini-dim2: #d0d2d1;
@@ -2050,15 +2090,15 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
     --glass-edge: rgb(255 255 255 / 0.6);
   }
   html.mac.glass.liquid main > [data-tauri-drag-region]:not(.rec-top) { background: linear-gradient(rgb(255 255 255 / 0.4) 40%, transparent); }
-  #gaps { background: rgb(232 232 236); color: rgb(255 255 255 / 0.4); }
+  #gaps { background: #e6dfd3; color: rgb(255 255 255 / 0.4); }
   [data-look="nonchalant"], [data-look="nonchalant"] [data-pages] > div {
-    --ns-win: #f3f2ef;
+    --ns-win: #eae3d7;
     --ns-on-a: #fff;
   }
   [data-look="nonchalant"] [data-pages] > div { background: var(--color-paper); }
   .ns-now { color: var(--ns-a); }
-  .keycap { background: #fff; }
-  .keys button:hover .keycap { background: #f3f3f3; }
+  .keycap { background: #f8f4ec; }
+  .keys button:hover .keycap { background: #ebe4d8; }
 
   html[data-theme="dark"], .scheme-dark, [data-look="nonchalant"] [data-sheet], [data-look="nonchalant"] :is([data-silver], [role="menu"]) {
     --color-base: #000;
@@ -2091,20 +2131,20 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
     --mini-sub: #8a8c8b;
   }
   html[data-theme="dark"] .scheme-light {
-    --color-base: #e9e9ec;
-    --color-paper: #fbf9f5;
-    --color-ink: #121212;
-    --color-muted: #6e6e73;
-    --color-raised: #fff;
-    --set-muted: #636368;
-    --set-raised: #fff;
-    --set-raised-hover: #f5f5f5;
-    --set-field: #fff;
-    --mini-bg: #e3e5e4;
-    --mini-bg-liquid: #e8e8ec;
+    --color-base: #e6dfd3;
+    --color-paper: #f2ece1;
+    --color-ink: #1c1917;
+    --color-muted: #6b645c;
+    --color-raised: #f8f4ec;
+    --set-muted: #635c54;
+    --set-raised: #f8f4ec;
+    --set-raised-hover: #ebe4d8;
+    --set-field: #f8f4ec;
+    --mini-bg: #e4ddd1;
+    --mini-bg-liquid: #e8e2d6;
     --mini-glass: rgb(255 255 255 / 0.3);
     --mini-rail: rgb(255 255 255 / 0.6);
-    --mini-page: #fff;
+    --mini-page: #f8f4ec;
     --mini-veil: rgb(255 255 255 / 0.4);
     --mini-dim: #dcdedd;
     --mini-dim2: #d0d2d1;
@@ -2206,3 +2246,21 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
   input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--color-accent) var(--p, 0%), rgb(128 128 128 / 0.24) var(--p, 0%)); }
   input[type="range"]::-moz-range-track { background: linear-gradient(to right, var(--color-accent) var(--p, 0%), rgb(128 128 128 / 0.24) var(--p, 0%)); }
 }
+
+/* Welcome Orbit (welcome.tsx): the landing page's source orbit inside onboarding, paused on hover/focus so clicking is effortless. */
+.welcome-orbit { container-type: inline-size; }
+.welcome-orbit .track { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 12%, transparent); }
+.welcome-orbit .spin { position: absolute; inset: 0; animation: wo-turn 48s linear infinite; }
+.welcome-orbit .unspin { animation: wo-turn 48s linear infinite reverse; }
+.welcome-orbit:is(:hover, :focus-within) :is(.spin, .unspin) { animation-play-state: paused; }
+@keyframes wo-turn { to { rotate: 360deg; } }
+.welcome-orbit .src { position: absolute; display: grid; width: 16%; height: 16%; place-items: center; border-radius: 26%; translate: -50% -50%; background: var(--bg); color: var(--k); box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.45); transition: scale 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out); }
+.welcome-orbit .src:hover, .welcome-orbit .src:focus-visible { scale: 1.1; box-shadow: 0 0 0 3px var(--color-paper), 0 0 0 5px var(--c), 0 16px 36px -10px var(--c); outline: none; }
+.welcome-orbit .halo { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%; pointer-events: none; box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--c) 34%, transparent); transition: box-shadow 0.45s var(--ease-out); animation: wo-breath 3.6s ease-in-out infinite alternate; }
+.welcome-orbit[data-active] .halo { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--c) 56%, transparent); }
+@keyframes wo-breath { from { scale: 0.92; opacity: 0.35; } to { scale: 1.07; opacity: 0.95; } }
+:root[data-motion="reduce"] .welcome-orbit .spin,
+:root[data-motion="reduce"] .welcome-orbit .unspin,
+:root[data-motion="reduce"] .welcome-orbit .halo { animation: none; }
+:root[data-motion="reduce"] .welcome-orbit .halo { scale: 1; opacity: 0.75; }
+:root[data-motion="reduce"] .wall-col { animation-play-state: paused; }

@@ -6,6 +6,8 @@ mod align;
 mod discord;
 mod local;
 mod offline;
+#[cfg(target_os = "macos")]
+mod output;
 mod subject;
 
 /// Lets the mini player and the menu bar player float over other apps' full-screen spaces (a Chrome
@@ -420,7 +422,7 @@ pub fn run() {
                 if msg_send![prefs, respondsToSelector: set] { let _: () = msg_send![prefs, _setPreferPageRenderingUpdatesNear60FPSEnabled: false]; }
             });
         })
-        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::read_zip_bytes, local::pick_text_files, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, account::oauth_cancel, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, remember_window, square, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::cancel_align])
+        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::read_zip_bytes, local::pick_text_files, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, account::oauth_cancel, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, remember_window, square, #[cfg(target_os = "macos")] output::audio_outputs, #[cfg(target_os = "macos")] output::set_audio_output, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::cancel_align])
         .setup(|app| {
             // Built here rather than from config alone so downloads (Settings → Export) save to Downloads;
             // WKWebView cancels them without a handler.
@@ -440,6 +442,8 @@ pub fn run() {
             #[cfg(windows)]
             let main = main.disable_drag_drop_handler().decorations(false);
             let main = main.build()?;
+            #[cfg(target_os = "macos")]
+            output::watch(app.handle().clone());
             // WebKit holds a page to 60 frames a second even on a 120 Hz ProMotion screen. Its own switch for that
             // (Safari's "Prefer Page Rendering Updates near 60fps") goes off, so motion runs at the screen's rate.
             #[cfg(target_os = "macos")]

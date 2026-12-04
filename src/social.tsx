@@ -114,7 +114,7 @@ export function FriendsPanel() {
   };
 
   return (
-    <aside aria-label="Friend Activity" data-liquid="1" style={{ width }} className={`friends-rail relative flex shrink-0 flex-col rounded-(--frame) bg-(--rail) max-md:fixed max-md:inset-0 max-md:z-45 max-md:!w-full max-md:!max-w-none max-md:rounded-none max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] ${ns ? "ns-queue" : ""}`}>
+    <aside aria-label="Friend Activity" data-liquid="1" style={{ width }} className={`friends-rail relative flex shrink-0 flex-col rounded-(--frame) bg-(--rail) max-md:fixed max-md:inset-0 max-md:z-45 max-md:!w-full max-md:!max-w-none max-md:rounded-none max-md:pt-[var(--sat)] max-md:pb-[var(--sab)] ${ns ? "ns-queue" : ""}`}>
       <div
         role="separator"
         aria-orientation="vertical"

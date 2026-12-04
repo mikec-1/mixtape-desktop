@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { GoTrueClient, User } from "@supabase/auth-js";
-import { addPlays, artistKey, followSaved, unshared, canAlign, clearHistory, deliberate, gate, idbDelete, idbGet, idbPut, notify, open, plays, resetPlayer, restoreLibrary, seeIt, useImports, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
+import { addPlays, artistKey, followSaved, unshared, canAlign, clearHistory, deliberate, gate, idbDelete, idbGet, idbPut, notify, open, pause, plays, resetPlayer, restoreLibrary, seeIt, useImports, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
 import type { Track } from "./yt";
 import { useMine, useTiming, type Mine } from "./lyrics";
 import { useLocal } from "./local";
@@ -25,9 +25,20 @@ const BASE = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const canSignIn = !!(BASE && KEY);
 export const inApp = "__TAURI_INTERNALS__" in window;
-// The app won't open past sign-in without an account (when there are accounts to have). The website opens
-// for anyone to look around, like Spotify's: playing or changing anything asks you to sign up (gate in store.ts).
-export const mustSignIn = canSignIn && inApp;
+// The app opens on sign-in (when there are accounts to have) until you choose Not now, which it remembers; signing out
+// brings it back. Without an account the app plays and imports as usual: only sync, friends and Jam ask for one.
+// The website opens for anyone to look around, like Spotify's: playing or changing anything asks you to sign up (gate in store.ts).
+let skipped = false;
+try { skipped = !!localStorage.skippedSignIn; } catch {}
+export const skipSignIn = () => { try { localStorage.skippedSignIn = 1; } catch {} useAccount.setState({ out: false }); };
+let stayOut: true | "up" | undefined;
+if (canSignIn && !inApp) {
+  try {
+    const saved = sessionStorage.signIn;
+    if (saved === "in") stayOut = true;
+    else if (saved === "up") stayOut = "up";
+  } catch {}
+}
 gate.guest = () => canSignIn && !inApp && !useAccount.getState().user;
 
 // welcomed: this account has been through the welcome (Bring your music, Pick a few artists), on any computer.
@@ -39,11 +50,23 @@ export type Snap = { top: { name: string; id?: string; thumb?: string }[]; repea
 // named: whether this account has picked an @ yet (undefined: still asking). The app and the website ask for
 // one before anything else.
 // checkup: why this sign-in has to show it's you with an emailed code first (checkup() in supabase/migrations).
-type Account = { user?: { id: string; email?: string }; owner?: boolean; checked?: boolean; checkup?: string; checkupError?: string; profile?: Profile; named?: boolean; out?: boolean | "up"; state: "idle" | "syncing" | "error"; synced?: number; error?: string };
-export const useAccount = create<Account>()(persist((): Account => ({ state: "idle" }), { name: "account", partialize: ({ user, profile, synced }) => ({ user, profile, synced }) }));
+type Account = { user?: { id: string; email?: string }; owner?: boolean; checked?: boolean; checkup?: string; checkupError?: string; profile?: Profile; named?: boolean; out?: boolean | "up"; handoff?: boolean; state: "idle" | "syncing" | "error"; synced?: number; error?: string; swapped?: number };
+export const useAccount = create<Account>()(persist((): Account => ({ state: "idle", out: (canSignIn && (inApp ? !skipped : stayOut)) || undefined }), { name: "account", partialize: ({ user, profile, synced }) => ({ user, profile, synced }) }));
 // The owner's account gets the developer tools: replaying the welcome (Settings → About, ⌘⇧O). The database
 // decides (supabase owners table), asked on each sign-in; anything that reaches the server checks there again.
 export const useOwner = () => useAccount((s) => !!s.owner);
+// The sign-in opening (any Sign In button, or signing out) pauses what's playing, rather than playing on under it.
+// On the web, remember whether the sign-in sheet was open in this tab so a page reload stays on it.
+useAccount.subscribe((s, was) => {
+  if (s.out && !was.out) pause();
+  if (!inApp && s.out !== was.out) {
+    try {
+      if (s.out === "up") sessionStorage.signIn = "up";
+      else if (s.out) sessionStorage.signIn = "in";
+      else delete sessionStorage.signIn;
+    } catch {}
+  }
+});
 // Every profile change comes through here, so slurs and swearing are stopped once for all of them.
 export const setProfile = (p: Partial<Profile>) => [p.name, p.handle, p.bio, p.status, p.pronouns, p.place].some(rude) ? notify({ text: "Not saved", detail: RUDE, warn: true }) : useAccount.setState((s) => ({ profile: { name: "", ...s.profile, ...p } }));
 
@@ -146,7 +169,7 @@ export async function changePassword(password: string, nonce?: string) {
 const providerName = (p: string) => (p === "discord" ? "Discord" : p === "google" ? "Google" : p === "apple" ? "Apple" : p[0].toUpperCase() + p.slice(1));
 const linkError = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e);
-  return /manual linking/i.test(m) ? new Error("Account linking needs Manual Linking enabled in Supabase Auth settings.") : e instanceof Error ? e : new Error(m);
+  return /manual linking/i.test(m) ? new Error("Account linking needs Manual Linking enabled in Supabase Auth settings.") : /already linked|already exists/i.test(m) ? new Error("That account already has its own Mixtape account. Delete that one first, then connect it here.") : e instanceof Error ? e : new Error(m);
 };
 // Google, Discord (or Apple), in your browser. In the app it comes back to src-tauri/src/account.rs, listening on
 // this computer, with a code to swap for a session; the web build just goes there and back.
@@ -297,12 +320,13 @@ export const handingOff = (): { port: string; state: string; challenge: string }
     }
   } catch {}
 };
+if (handingOff()) useAccount.setState({ handoff: true });
 export function cancelHandoff() {
   try {
     delete sessionStorage.handoff;
     delete sessionStorage.justIn;
   } catch {}
-  useAccount.setState({ out: false });
+  useAccount.setState({ out: false, handoff: false });
 }
 export async function handBack() {
   const h = handingOff();
@@ -430,10 +454,12 @@ function start(user: User, was: Account["user"]) {
     // A copy of the library as it was before libraries were kept per account, in case.
     if (!localStorage.backedUp) await idbPut("backup", JSON.stringify(useLibrary.getState())), (localStorage.backedUp = 1);
     const owner = localStorage.libraryOwner;
-    if (owner !== user.id) {
+    // A library made signed out: a new account keeps it (the first sync sends it up); an existing one asks once
+    // whether to add it, and Keep Separate leaves it put away for when you sign out.
+    const guest = !owner && (await keptGuest()), fresh = guest && made(user);
+    if (owner !== user.id && !fresh) {
       switching = true;
       try {
-        // The signed-out library (guest) is put away too, never taken over: a new account starts empty.
         await park(owner ?? "guest"), await unpark(user.id);
       } finally {
         switching = false;
@@ -441,6 +467,8 @@ function start(user: User, was: Account["user"]) {
     }
     if (useAccount.getState().user?.id !== user.id) return; // signed out (or in as someone else) meanwhile
     localStorage.libraryOwner = user.id;
+    if (fresh) void idbDelete("library:guest");
+    else if (guest) offerGuest(guest, user.id);
     watch();
     consumePendingJam();
     void syncNow().then(checkHandle, () => {});
@@ -535,6 +563,37 @@ async function unpark(owner: string) {
   if (p.plays?.length) await addPlays(p.plays);
   meta = undefined;
   await idbPut("sync", p.sync);
+  // Only now are the plays this library's: anything worked out from them on the way (Home's week, the mixes) is redone.
+  useAccount.setState({ swapped: Date.now() });
+}
+// What you added signed out (songs, albums, artists, playlists, local files; not caches like lyrics timing), or nothing.
+type Guest = { items: Map<string, unknown>; local: ReturnType<typeof useLocal.getState>; plays: Play[]; songs: number; lists: number };
+async function keptGuest(): Promise<Guest | undefined> {
+  const l = useLibrary.getState(), local = useLocal.getState(), songs = l.liked.length + Object.keys(local.files).length, lists = l.playlists.length + l.saved.length + l.followed.length;
+  if (!songs && !lists) return;
+  const all: Play[] = [];
+  await plays((p) => (all.push(p), true));
+  return { items: items(), local, plays: all.reverse(), songs, lists };
+}
+function offerGuest(g: Guest, id: string) {
+  const what = [g.songs && `${g.songs} song${g.songs === 1 ? "" : "s"}`, g.lists && `${g.lists} playlist${g.lists === 1 ? "" : "s"}, album${g.lists === 1 ? "" : "s"} or artist${g.lists === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+  void import("./views/core").then(({ warn }) => warn("Add Your Library to This Account?", "Add", () => void addGuest(g, id), `You added ${what} on this computer before signing in. Keep Separate puts them away until you sign out.`, undefined, { label: "Keep Separate", then: () => {} }));
+}
+// Into the account's library: what it hasn't got is added, playlists in both get each other's songs, the rest stays the account's.
+async function addGuest(g: Guest, id: string) {
+  if (useAccount.getState().user?.id !== id) return;
+  const local = items(), puts = new Map<string, unknown>();
+  for (const [key, v] of g.items) {
+    const mine = local.get(key);
+    if (key.startsWith("profile:")) continue;
+    if (mine === undefined) puts.set(key, v);
+    else if (key.startsWith("playlist:")) puts.set(key, mergePlaylist(null, mine as Playlist, v as Playlist, true));
+    else if (key.startsWith("pins:")) puts.set(key, mergeList([], mine as string[], v as string[], true, (k) => k));
+  }
+  apply(puts);
+  useLocal.setState((s) => ({ folders: [...new Set([...s.folders, ...g.local.folders])], files: { ...g.local.files, ...s.files }, edits: { ...g.local.edits, ...s.edits } }));
+  if (g.plays.length) await addPlays(g.plays);
+  await idbDelete("library:guest");
 }
 // However it happens (Sign Out, expired, signed out everywhere from another device), the account's library is
 // put away and the signed-out one comes back: nothing of it stays on screen for whoever's next.
@@ -552,7 +611,8 @@ async function leave() {
   void import("./jam").then((j) => (j.useJam.getState().code ? j.leaveJam() : undefined)).catch(() => {});
   let owner: string | undefined;
   try { owner = localStorage.libraryOwner; localStorage.removeItem("libraryOwner"); } catch {}
-  useAccount.setState({ user: undefined });
+  try { delete sessionStorage.justIn; } catch {}
+  useAccount.setState({ user: undefined, ...(inApp && { out: true }) });
   if (owner) {
     switching = true;
     try { await park(owner), await unpark("guest"); } finally { switching = false; }

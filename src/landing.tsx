@@ -9,13 +9,20 @@ import { Wall } from "./wall";
 
 // The website's front page on /: what Mixtape is, why switch, and the download for your computer.
 // Ad/campaign URLs (?utm_*, ?fbclid, #lyrics...) still land here; /app (plus OAuth callbacks and shared links) opens the web app.
+// Already signed in on the web: / opens the app directly unless ?site or a section #hash asks for the site.
 // Drawn without the app, so it paints at once.
 export const isLanding = () => {
   try {
     if (location.pathname !== "/" || sessionStorage.handoff) return false;
     const q = new URLSearchParams(location.search);
     if (q.has("code") || q.has("error") || q.has("token_hash") || (q.has("app") && q.has("state"))) return false;
-    return !/^#(?:\/|@|p\/|jam\/|access_token=|error=)/i.test(location.hash);
+    if (/^#(?:\/|@|p\/|jam\/|access_token=|error=)/i.test(location.hash)) return false;
+    if (q.has("site") || location.hash.length > 1) return true;
+    const auth = localStorage.getItem("sleeve-auth");
+    if (auth && auth !== "null") return false;
+    const acc = localStorage.getItem("account");
+    if (acc && JSON.parse(acc)?.state?.user?.id) return false;
+    return true;
   } catch {
     return false; // storage blocked: just the app
   }
@@ -48,8 +55,8 @@ const Quote = () => <svg viewBox="0 0 24 24" className="size-3.5" fill="currentC
 // The page's own look: Nonchalant's squarer 8px controls, concentric 14px/6px/8px menus, and clean neutral canvas matching hello.tsx.
 const CSS = `
 .lp { overflow-x: clip; scroll-behavior: smooth; --a: light-dark(#c24e00, #ff7a1a); --fill: #ff6b00; --b: oklch(from #ff6b00 calc(l + 0.08) c calc(h + 40));
-  --dim: light-dark(#5c5852, #a39d96); --win: light-dark(#f5f4f0, #0b0b0c); --surface: light-dark(#ffffff, #141416);
-  --raise: light-dark(rgb(18 16 14 / 0.045), rgb(255 250 245 / 0.055)); --ring: light-dark(rgb(18 16 14 / 0.1), rgb(255 250 245 / 0.1)); --menu: light-dark(rgb(255 255 255 / 0.92), rgb(24 23 21 / 0.88));
+  --dim: light-dark(#5c564e, #a39d96); --win: light-dark(#efe9de, #0b0b0c); --surface: light-dark(#f7f3ea, #141416);
+  --raise: light-dark(rgb(28 25 23 / 0.045), rgb(255 250 245 / 0.055)); --ring: light-dark(rgb(28 25 23 / 0.1), rgb(255 250 245 / 0.1)); --menu: light-dark(rgb(247 243 234 / 0.94), rgb(24 23 21 / 0.88));
   font-family: var(--font-display); font-stretch: 125%; color: var(--color-ink);
   background: radial-gradient(80% 65% at 0% 100%, color-mix(in oklab, var(--fill) 4%, transparent), transparent 70%) fixed, radial-gradient(45% 45% at 100% 0%, color-mix(in oklab, var(--b) 3%, transparent), transparent 70%) fixed, var(--win); }
 .lp ::selection { background: color-mix(in oklab, var(--fill) 32%, transparent); }
@@ -72,7 +79,7 @@ const CSS = `
 .lp .dl > :last-child svg { transition: transform .2s var(--ease-out); }
 .lp .dl > :last-child[aria-expanded="true"] svg { transform: rotate(180deg); }
 .lp-pop { position: fixed; z-index: 9999; width: min(300px, calc(100vw - 32px)); padding: 6px; border-radius: 14px;
-  --a: light-dark(#c24e00, #ff7a1a); --dim: light-dark(#5c5852, #a39d96); --raise: light-dark(rgb(18 16 14 / 0.045), rgb(255 250 245 / 0.055)); --ring: light-dark(rgb(18 16 14 / 0.1), rgb(255 250 245 / 0.1)); --menu: light-dark(rgb(255 255 255 / 0.94), rgb(24 23 21 / 0.92));
+  --a: light-dark(#c24e00, #ff7a1a); --dim: light-dark(#5c564e, #a39d96); --raise: light-dark(rgb(28 25 23 / 0.045), rgb(255 250 245 / 0.055)); --ring: light-dark(rgb(28 25 23 / 0.1), rgb(255 250 245 / 0.1)); --menu: light-dark(rgb(247 243 234 / 0.94), rgb(24 23 21 / 0.92));
   font-family: var(--font-display); font-stretch: 125%; color: var(--color-ink);
   background: var(--menu); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
   box-shadow: inset 0 0 0 1px var(--ring), inset 0 1px 0 light-dark(rgb(255 255 255 / .7), rgb(255 255 255 / .08)), 0 20px 48px -16px rgb(0 0 0 / .45);
@@ -80,10 +87,11 @@ const CSS = `
 .lp-pop .dim { color: var(--dim); }
 .lp-pop .mono { font: 600 12px/1.4 var(--font-mono); font-variant-numeric: tabular-nums; font-stretch: 100%; color: var(--dim); }
 .lp .shot { position: relative; } .lp .shot > img { position: relative; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--ring), 0 40px 80px -32px rgb(0 0 0 / .55); }
-.lp .glow { position: absolute; inset: 8% 6% -4%; background: var(--img) center / cover; filter: blur(90px) saturate(1.9); opacity: .55; pointer-events: none; transition: background-image .5s ease; animation: lp-breathe 9s ease-in-out infinite alternate; }
-@keyframes lp-breathe { to { transform: scale(1.06) translateY(-2%); opacity: .7; } }
+.lp .glow { position: absolute; inset: 8% 6% -4%; background: var(--img) center / cover; filter: blur(90px) saturate(1.9); opacity: .55; pointer-events: none; transition: background-image .5s ease; }
 html[data-theme="light"] .lp .glow { opacity: .28; filter: blur(90px) saturate(1.5) brightness(1.3); }
 @media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .lp .glow { opacity: .28; filter: blur(90px) saturate(1.5) brightness(1.3); } }
+/* Off screen (Landing's observer), the endless loops stop; one-off entrances still play, so nothing waits to appear. */
+.lp .off :is(.blob, .spin, .unspin, .fly, .ping, .slide, .bob, .animate-\\[wall_linear_infinite\\]) { animation-play-state: paused !important; }
 .lp .blob { position: absolute; border-radius: 50%; filter: blur(80px); pointer-events: none; will-change: transform; }
 @keyframes lp-drift1 { to { transform: translate(18vw, -8vh) scale(1.15); } } @keyframes lp-drift2 { to { transform: translate(-14vw, 10vh) scale(.9); } }
 .lp nav .sec a { display: flex; height: 32px; align-items: center; padding: 0 11px; border-radius: 6px; font-size: 13.5px; font-weight: 600; white-space: nowrap; color: var(--dim); transition: color .15s, background .15s; } .lp nav .sec a:hover { color: var(--color-ink); } .lp nav .sec a.on { color: var(--color-ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--ring); }
@@ -109,8 +117,11 @@ html[data-theme="light"] .lp .glow { opacity: .28; filter: blur(90px) saturate(1
 .lp details summary { list-style: none; cursor: pointer; display: flex; min-height: 56px; align-items: center; justify-content: space-between; gap: 16px; padding: 0 14px; border-radius: 8px; font-family: var(--font-display); font-stretch: 125%; font-size: 16px; font-weight: 700; transition: background .15s; }
 .lp details summary::-webkit-details-marker { display: none; } .lp details summary:hover { background: var(--raise); }
 .lp details summary i { font-style: normal; color: var(--dim); transition: transform .2s var(--ease-out); } .lp details[open] summary i { transform: rotate(45deg); color: var(--a); }
+:root[data-motion="reduce"] .lp :is(.spin, .unspin, .fly, .ping, .bob, .slide, .blob, .glow, .bar-fill) { animation: none !important; }
+:root[data-motion="reduce"] .lp .rise { opacity: 1; transform: none; transition: none; }
+:root[data-motion="reduce"] .lp .word { animation: none; opacity: 1; transform: none; }
 @supports not (color: light-dark(#000, #fff)) {
-  .lp, .lp-pop { --a: #c24e00; --dim: #5c5852; --win: #f5f4f0; --surface: #ffffff; --raise: rgb(18 16 14 / 0.045); --ring: rgb(18 16 14 / 0.1); --menu: rgb(255 255 255 / 0.94); }
+  .lp, .lp-pop { --a: #c24e00; --dim: #5c564e; --win: #efe9de; --surface: #f7f3ea; --raise: rgb(28 25 23 / 0.045); --ring: rgb(28 25 23 / 0.1); --menu: rgb(247 243 234 / 0.94); }
   html[data-theme="dark"] .lp, html[data-theme="dark"] .lp-pop { --a: #ff7a1a; --dim: #a39d96; --win: #0b0b0c; --surface: #141416; --raise: rgb(255 250 245 / 0.055); --ring: rgb(255 250 245 / 0.1); --menu: rgb(24 23 21 / 0.92); }
   @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]) .lp, html:not([data-theme="light"]) .lp-pop { --a: #ff7a1a; --dim: #a39d96; --win: #0b0b0c; --surface: #141416; --raise: rgb(255 250 245 / 0.055); --ring: rgb(255 250 245 / 0.1); --menu: rgb(24 23 21 / 0.92); }
@@ -304,7 +315,8 @@ function LiveLyricsWindow() {
     if (!seen || !play || !lines) return;
     const a = lines[0].s - 1.5, b = lines.at(-1)!.w.at(-1)!.e + 2;
     let f = 0, last = performance.now();
-    const step = (now: number) => { clock.current += (now - last) / 1000; if (clock.current > b || clock.current < a) clock.current = a; last = now; setT(clock.current); f = requestAnimationFrame(step); };
+    const step = (now: number) => { f = requestAnimationFrame(step); if (now - last < 15) return; // 60 a second is smooth enough for the fill, and halves the work on 120 Hz screens
+      clock.current += (now - last) / 1000; if (clock.current > b || clock.current < a) clock.current = a; last = now; setT(clock.current); };
     f = requestAnimationFrame(step);
     return () => cancelAnimationFrame(f);
   }, [seen, play, lines]);
@@ -687,7 +699,7 @@ function Features() {
   const [span, setSpan] = useState<keyof typeof WRAPPED>("7d");
   useEffect(() => {
     if (!jamPlay) return;
-    const id = setInterval(() => setJamBar((b) => (b + 1) % 48), 300);
+    const id = setInterval(() => !document.getElementById("features")?.classList.contains("off") && setJamBar((b) => (b + 1) % 48), 300);
     return () => clearInterval(id);
   }, [jamPlay]);
   const w = WRAPPED[span];
@@ -745,7 +757,7 @@ function Features() {
             ))}
           </div>
         </Card>
-        <Card title="A diary of every play" says="Every song you play, with Spotify history synced in." className="md:col-span-2 lg:col-span-1">
+        <Card title="A diary of every play" says="Every song you play, with Spotify and Last.fm history imported." className="md:col-span-2 lg:col-span-1">
           <div className="grid gap-3">
             {([["Today", [["21:14", SONG.better], ["20:31", SONG.thiago]]], ["Yesterday", [["23:02", SONG.she], ["22:48", SONG.swim]]]] as const).map(([day, rows]) => (
               <div key={day}>
@@ -934,13 +946,42 @@ function Theme() {
 }
 try { if (localStorage.siteTheme) document.documentElement.dataset.theme = localStorage.siteTheme; } catch {}
 
+// Animations on or reduced for the site: overrides macOS's Reduce Motion when you want the page alive.
+const siteCalm = () => {
+  try {
+    if (localStorage.siteMotion === "reduce") return true;
+    if (localStorage.siteMotion === "full") return false;
+  } catch {}
+  return matchMedia("(prefers-reduced-motion: reduce)").matches;
+};
+function Motion() {
+  const [reduced, setReduced] = useState(() => {
+    const r = siteCalm();
+    document.documentElement.dataset.motion = r ? "reduce" : "";
+    return r;
+  });
+  const toggle = () => {
+    const next = !reduced;
+    document.documentElement.dataset.motion = next ? "reduce" : "";
+    try { localStorage.siteMotion = next ? "reduce" : "full"; } catch {}
+    setReduced(next);
+  };
+  return (
+    <div role="group" aria-label="Animations" className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)]">
+      <button aria-label={reduced ? "Enable animations" : "Reduce animations"} aria-pressed={!reduced} title={reduced ? "Animations off — click to turn on" : "Animations on — click to reduce"} onClick={toggle}><Sparkles size={15} strokeWidth={1.9} /></button>
+    </div>
+  );
+}
+
 export default function Landing() {
   document.title = "Mixtape · All your music. Free.";
   const words = ["All", "your", "music."], main = useRef<HTMLElement>(null), [here, setHere] = useState(""), [down, setDown] = useState(false), [stickyCta, setStickyCta] = useState(false);
   useEffect(() => { // the nav lights the section you're in
     const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setHere(e.target.id)), { root: main.current, rootMargin: "-45% 0px -50% 0px" });
     SECTIONS.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el); });
-    return () => io.disconnect();
+    const off = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("off", !e.isIntersecting)), { root: main.current, rootMargin: "100px 0px" });
+    main.current!.querySelectorAll(".lp-top, section").forEach((el) => off.observe(el));
+    return () => (io.disconnect(), off.disconnect());
   }, []);
   return (
     <main ref={main} onScroll={(e) => { const t = e.currentTarget.scrollTop; setDown(t > 8); setStickyCta(t > 420); if (t < 200) setHere(""); }} className="lp h-dvh overflow-x-clip overflow-y-auto select-text">
@@ -952,6 +993,7 @@ export default function Landing() {
             {SECTIONS.map(([id, t]) => <a key={id} href={`#${id}`} className={here === id ? "on" : ""}>{t}</a>)}
           </div>
           <div className="flex items-center gap-2 max-lg:ml-auto">
+            <Motion />
             <Theme />
             <button onClick={open} className="ghost inline-flex !h-9 !px-3.5 !text-[13.5px] max-sm:hidden">Open in browser</button>
             <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper sm:hidden">Open app</button>
@@ -962,7 +1004,7 @@ export default function Landing() {
         </div>
       </nav>
 
-      <div className="relative z-20 -mt-16 pt-16">
+      <div className="lp-top relative z-20 -mt-16 pt-16">
         <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-90 max-lg:opacity-30">
           <Wall />
           <div aria-hidden className="absolute inset-0 bg-linear-to-r from-(--win) from-28% via-(--win)/82 via-50% to-(--win)/10" />

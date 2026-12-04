@@ -1,5 +1,6 @@
+import { Logo } from "./done";
 import { eqBars } from "./mark";
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowLeftRight, Eye, EyeOff, Globe } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cancelCheckup, cancelHandoff, sendCheckCode, claimHandle, cleanHandle, handleFree, cancelBrowserSignIn, enterCode, handBack, handingOff, resendSignUp, sendCode, signInInBrowser, signInWith, signInWithPassword, signOut, signUp, takeAuthError, useAccount, viaBrowser, inApp, legal } from "./account";
 import { rude, RUDE } from "./rude";
@@ -10,7 +11,7 @@ import { rude, RUDE } from "./rude";
 // sends you back once you've signed in, or when you press Continue if you already were (handingOff).
 // poster: the welcome's look (hello.tsx), with its own heading; otherwise Settings → Account's.
 type Mode = "in" | "up" | "code";
-const HEADINGS: Record<Mode, string> = { in: "Sign in", up: "Create an account", code: "Check your email" };
+const HEADINGS: Record<Mode, string> = { in: "Sign in to Mixtape", up: "Join Mixtape", code: "Sign in with a code" };
 // GoTrue's wording, in ours.
 export const say = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e);
@@ -29,7 +30,7 @@ export const say = (e: unknown) => {
 // A link that opens in your browser from the app, and in a new tab on the web.
 const out = (url: string) => ({ href: url, target: "_blank", rel: "noopener", onClick: (e: { preventDefault(): void }) => void (inApp && (e.preventDefault(), import("@tauri-apps/plugin-opener").then((o) => o.openUrl(url)))) });
 
-export function SignIn({ poster = false }: { poster?: boolean }) {
+export function SignIn({ poster = false, shared }: { poster?: boolean; shared?: string }) {
   const [mode, setMode] = useState<Mode>(() => (useAccount.getState().out === "up" ? "up" : "in"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,31 +45,55 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState(() => takeAuthError() ?? "");
   const [note, setNote] = useState("");
-  const { user } = useAccount();
+  const { user, profile } = useAccount();
+  const handoff = useAccount((s) => !!s.handoff);
   const named = useAccount((s) => (s.profile?.handle ? true : s.named)); // picked an @ yet (undefined: still asking)
   const check = useAccount((s) => s.checkup);
   const checkedOk = useAccount((s) => s.checked);
   const checkupError = useAccount((s) => s.checkupError);
   const busyRef = useRef(false);
+  const oauthPending = useRef(false);
+  const oauthTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const clearOAuthBusy = () => {
+    clearTimeout(oauthTimer.current);
+    oauthTimer.current = undefined;
+    oauthPending.current = false;
+    busyRef.current = false;
+    setBusy(undefined);
+    try { delete sessionStorage.oauthPending; } catch {}
+  };
+  useEffect(() => {
+    if (inApp) return;
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted && oauthPending.current) clearOAuthBusy(); };
+    const onVis = () => { if (!document.hidden && oauthPending.current) clearOAuthBusy(); };
+    addEventListener("pageshow", onShow);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearTimeout(oauthTimer.current);
+      removeEventListener("pageshow", onShow);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
   const run = (what: string, fn: () => Promise<unknown>) => {
     if (busyRef.current) return;
     busyRef.current = true;
+    const isWebOAuth = !inApp && (what === "google" || what === "discord");
+    if (isWebOAuth) oauthPending.current = true;
     let keepBusy = false;
     if (handingOff() && ["password", "code", "email", "google", "discord"].includes(what)) sessionStorage.justIn = 1; // kept through OAuth's round trip
     setBusy(what), setError(""), setNote("");
     fn()
       .then(() => {
-        if (!inApp && (what === "google" || what === "discord")) {
+        if (isWebOAuth) {
           keepBusy = true;
-          setTimeout(() => {
-            busyRef.current = false;
-            setBusy(undefined);
-          }, 10_000);
+          clearTimeout(oauthTimer.current);
+          oauthTimer.current = setTimeout(clearOAuthBusy, 5_000);
         }
       })
       .catch((e) => (/email not confirmed/i.test(e?.message) ? (setSent(email.trim()), setByCode(false), setMode("code"), resendSignUp(email.trim()).then(() => setWait(60), (e) => setError(say(e))), setNote("Confirm your email first: we sent you a new code.")) : setError(say(e))))
       .finally(() => {
         if (!keepBusy) {
+          oauthPending.current = false;
           busyRef.current = false;
           setBusy(undefined);
         }
@@ -80,7 +105,7 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
     delete sessionStorage.justIn;
     run("back", handBack);
   }, [user?.id, named, checkedOk, check]);
-  const to = (m: Mode) => (setMode(m), setError(""), setNote(""));
+  const to = (m: Mode) => (setMode(m), setError(""), setNote(""), poster && !inApp && useAccount.getState().out && useAccount.setState({ out: m === "up" ? "up" : true }));
   // Once per code: pasting or autofill can also submit the form, and a second check of a used code fails after the first signed you in.
   const checked = useRef("");
   const verify = (c: string) => sent && checked.current !== c && ((checked.current = c), run("code", () => enterCode(sent, c).catch((e) => (setCode(""), (checked.current = ""), Promise.reject(e)))));
@@ -91,35 +116,51 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
 
   const s = poster
     ? {
-        label: "block text-[13px] font-semibold text-white/70",
-        field: "mt-1.5 h-12 w-full rounded-full bg-white/[0.08] px-5 text-[16px] outline-none ring-1 ring-white/10 transition-shadow placeholder:text-white/30 focus:ring-2 focus:ring-white disabled:opacity-50",
-        primary: "press h-12 w-full rounded-full bg-white text-[15px] font-semibold text-black transition-colors hover:bg-white/90 disabled:opacity-50",
-        secondary: "press flex h-12 w-full items-center justify-center gap-2.5 rounded-full text-[15px] font-semibold ring-1 ring-white/25 transition-colors hover:bg-white/[0.08] disabled:opacity-50",
-        link: "font-semibold text-white underline decoration-white/30 underline-offset-4 hover:decoration-white",
+        label: "block text-[12.5px] font-medium text-white/70",
+        field: "mt-1.5 h-10 w-full rounded-[10px] border border-white/[0.1] bg-[#1b1b1e] px-3.5 text-[14px] text-white outline-none transition-colors placeholder:text-white/30 hover:border-white/20 focus:border-white/65 focus:bg-[#202024] disabled:opacity-50",
+        primary: "press h-10 w-full rounded-[10px] bg-[#ff6b00] text-[14px] font-semibold text-white transition-colors hover:bg-[#eb6300] active:bg-[#d95b00] disabled:opacity-50",
+        secondary: "press flex h-10 w-full items-center justify-center gap-2 rounded-[10px] border border-white/[0.1] bg-[#1b1b1e] px-3 text-[13.5px] font-semibold text-white transition-colors hover:border-white/18 hover:bg-[#242428] disabled:opacity-50",
+        action: "press inline-flex items-center justify-center gap-2 rounded-[10px] border border-white/[0.1] bg-[#1b1b1e] px-3 py-2 text-[13px] font-semibold text-white/85 transition-colors hover:border-white/18 hover:bg-[#242428] hover:text-white disabled:opacity-50",
+        link: "font-semibold text-white underline decoration-white/30 underline-offset-4 transition-colors hover:decoration-white",
         quiet: "text-white/55",
+        ink: "text-white",
+        line: "bg-white/[0.09]",
+        card: "bg-[#1b1b1e] ring-white/[0.09] text-white",
         error: "text-[#ff6b6b]",
       }
     : {
         label: "block text-sm font-semibold",
-        field: "mt-1.5 h-11 w-full rounded-full bg-ink/[0.07] px-5 outline-none placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50",
-        primary: "press h-11 w-full rounded-full bg-ink font-semibold text-paper disabled:opacity-50",
-        secondary: "press flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-ink/[0.07] font-semibold hover:bg-ink/[0.12] disabled:opacity-50",
+        field: "mt-1.5 h-11 w-full rounded-xl bg-ink/[0.07] px-4 outline-none placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50",
+        primary: "press h-11 w-full rounded-xl bg-ink font-semibold text-paper disabled:opacity-50",
+        secondary: "press flex h-11 w-full items-center justify-center gap-2.5 rounded-xl bg-ink/[0.07] font-semibold hover:bg-ink/[0.12] disabled:opacity-50",
+        action: "press inline-flex items-center justify-center gap-2 rounded-xl bg-ink/[0.06] px-3 py-2.5 text-[13px] font-semibold text-ink/85 ring-1 ring-ink/10 transition-colors hover:bg-ink/[0.1] hover:text-ink disabled:opacity-50",
         link: "font-semibold text-ink underline decoration-ink/30 underline-offset-4 hover:decoration-ink",
         quiet: "text-muted",
+        ink: "text-ink",
+        line: "bg-ink/10",
+        card: "bg-ink/[0.04] ring-ink/10 text-ink",
         error: "text-[#ff375f]",
       };
 
-  const heading = (text: string) => poster && <h1 className="mb-5 text-[clamp(48px,6vw,84px)] leading-[0.9] text-display tracking-[-0.035em] text-balance">{text}</h1>;
+  const wrap = poster ? "w-full max-w-[360px]" : "w-full max-w-sm";
+  const sub = poster ? `mt-2 mb-6 text-[14px] leading-snug ${s.quiet}` : `mb-8 text-[17px] ${s.quiet}`;
+  const heading = (text: string) =>
+    poster && (
+      <div>
+        <Logo className="mb-4 size-9" />
+        <h1 className="text-[clamp(28px,3vw,36px)] leading-[1.04] text-display tracking-[-0.035em] text-balance">{text}</h1>
+      </div>
+    );
   const bad = error ? { "aria-invalid": true, "aria-describedby": "said" } : {};
-  const said = (error || note) && <p id="said" role={error ? "alert" : "status"} className={`mt-4 text-sm font-medium ${error ? s.error : s.quiet}`}>{error || note}</p>;
-  if (user && check) return <Checkup s={s} heading={heading} why={check} email={user.email ?? ""} initialError={checkupError} />;
-  if (user && (named === undefined || checkedOk === false)) return <span role="status" aria-label="Loading" style={{ width: 24, height: 24 }} className={`eq loader mx-auto ${s.quiet}`}>{eqBars(24)}</span>;
-  if (user && !named) return <NameYourself s={s} heading={heading} />;
+  const said = (error || note) && <p id="said" role={error ? "alert" : "status"} className={`mt-3.5 text-sm font-medium ${error ? s.error : s.quiet}`}>{error || note}</p>;
+  if (user && check) return <Checkup s={s} wrap={wrap} sub={sub} heading={heading} why={check} email={user.email ?? ""} initialError={checkupError} />;
+  if (user && (named === undefined || checkedOk === false)) return <span role="status" aria-label="Loading" style={{ width: 24, height: 24 }} className={`eq loader ${poster ? "" : "mx-auto "} ${s.quiet}`}>{eqBars(24)}</span>;
+  if (user && !named) return <NameYourself s={s} wrap={wrap} sub={sub} heading={heading} />;
   if (viaBrowser)
     return (
-      <div className="w-full max-w-sm">
+      <div className={wrap}>
         {heading(busy ? "Over to your browser." : "All your music, free.")}
-        <p className={`mb-8 text-[17px] text-balance ${s.quiet}`}>{busy ? "Sign in there and you’ll land right back here." : <>No ads. No subscription. Just music.<br />Bring your library from anywhere.</>}</p>
+        <p className={`${sub} text-balance`}>{busy ? "Sign in there and you’ll land right back here." : <>No ads. No subscription. Just music.<br />Bring your library from anywhere.</>}</p>
         {busy ? (
           <button onClick={cancelBrowserSignIn} className={s.secondary}>Cancel</button>
         ) : (
@@ -128,54 +169,124 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
         {said}
       </div>
     );
-  if (handingOff() && user)
+  if (handoff && user) {
+    const initial = (profile?.name?.trim() || user.email || "?")[0].toUpperCase();
     return (
-      <div className="w-full max-w-sm">
+      <div className={wrap}>
         {heading("Back to the app")}
-        <p className={`mb-7 ${s.quiet}`}>Signed in as <span className={`font-semibold ${poster ? "text-white" : "text-ink"}`}>{user.email}</span>. Continue to sign in to Mixtape on this computer.</p>
-        <button onClick={() => run("back", handBack)} disabled={!!busy || checkedOk === false} className={s.primary}>{busy ? "Opening the app…" : checkedOk === false ? "Checking…" : "Continue to the app"}</button>
-        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-          <button onClick={() => run("out", signOut)} disabled={!!busy} className={`${s.quiet} hover:underline`}>Use a different account</button>
-          <button onClick={cancelHandoff} disabled={!!busy} className={`${s.quiet} hover:underline`}>Stay on web</button>
+        <p className={`${sub} leading-relaxed`}>Continue to sign in to Mixtape on this computer.</p>
+        <div className={`mb-5 flex items-center gap-3.5 rounded-2xl p-3.5 ring-1 ${s.card}`}>
+          {profile?.avatar ? (
+            <img src={profile.avatar} alt="" className="size-11 shrink-0 rounded-full object-cover" />
+          ) : (
+            <span className={`grid size-11 shrink-0 place-items-center rounded-full text-[16px] font-bold ${poster ? "bg-white/12" : "bg-ink/10"}`}>{initial}</span>
+          )}
+          <div className="min-w-0 flex-1">
+            {profile?.name && <p className="truncate text-[15px] font-semibold">{profile.name}</p>}
+            <p className={`truncate text-[13px] ${profile?.name ? s.quiet : "font-semibold"}`}>{user.email}</p>
+          </div>
+        </div>
+        <button onClick={() => run("back", handBack)} disabled={!!busy || checkedOk === false} className={s.primary}>
+          {busy === "back" ? "Opening the app…" : checkedOk === false ? "Checking…" : "Continue to the app"}
+        </button>
+        <div className="mt-3 flex flex-wrap gap-2.5">
+          <button onClick={() => run("out", signOut)} disabled={!!busy} className={`${s.action} flex-1 whitespace-nowrap`}>
+            <ArrowLeftRight size={14} aria-hidden />
+            <span>{busy === "out" ? "Signing out…" : "Use a different account"}</span>
+          </button>
+          <button onClick={cancelHandoff} disabled={!!busy} className={`${s.action} flex-1 whitespace-nowrap`}>
+            <Globe size={14} aria-hidden />
+            <span>Stay on web</span>
+          </button>
         </div>
         {said}
       </div>
     );
+  }
 
   return (
-    <div className="w-full max-w-sm">
-      {heading(HEADINGS[mode])}
-      {handingOff() && (
-        <p className={`mb-5 text-sm font-medium ${s.quiet}`}>
-          Signing in here will open Mixtape on this computer.{" "}
-          <button type="button" onClick={cancelHandoff} className={s.link}>Stay on web</button>
-        </p>
+    <div className={wrap}>
+      {poster && (
+        <div className="mb-6">
+          {heading(mode === "code" && sent ? "Check your email" : HEADINGS[mode])}
+          <p className={`mt-1.5 text-[14px] leading-snug ${s.quiet}`}>
+            {shared ? (
+              <><b className="font-semibold text-white">Someone shared a {shared} with you.</b> Sign in to open it.</>
+            ) : mode === "code" ? (
+              sent ? "Enter the 6-digit code we sent you." : "We’ll email you a one-time code."
+            ) : mode === "up" ? (
+              "Free forever. No ads, no card."
+            ) : (
+              "All your music, synced everywhere."
+            )}
+          </p>
+        </div>
+      )}
+      {handoff && (
+        <div className={`mb-4 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-[13px] ring-1 ${s.card}`}>
+          <span className={s.quiet}>Signing in opens the desktop app.</span>
+          <button type="button" onClick={cancelHandoff} className={`press shrink-0 rounded-lg px-2.5 py-1 text-[12.5px] font-semibold transition-colors ${poster ? "bg-white/[0.1] text-white hover:bg-white/[0.18]" : "bg-ink/[0.08] text-ink hover:bg-ink/[0.14]"}`}>
+            Stay on web
+          </button>
+        </div>
+      )}
+      {!(mode === "code" && sent) && (
+        <>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button type="button" onClick={() => run("google", () => signInWith("google"))} disabled={!!busy} className={s.secondary}>
+              <svg viewBox="0 0 48 48" aria-hidden className="size-[17px] shrink-0">
+                <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z" />
+                <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+                <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2A11.9 11.9 0 0 1 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+                <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z" />
+              </svg>
+              <span className="truncate">{busy === "google" ? (inApp ? "In browser…" : "Google…") : "Google"}</span>
+            </button>
+            <button type="button" onClick={() => run("discord", () => signInWith("discord"))} disabled={!!busy} className={s.secondary}>
+              <svg viewBox="0 0 24 24" aria-hidden className="size-[17px] shrink-0" fill="#5865F2">
+                <path d="M20.32 4.37a19.8 19.8 0 0 0-4.9-1.52.07.07 0 0 0-.08.04c-.21.38-.45.87-.61 1.26a18.3 18.3 0 0 0-5.46 0 12.6 12.6 0 0 0-.62-1.26.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.89 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.05 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.1 13.1 13.1 0 0 1-1.87-.9.08.08 0 0 1-.01-.12c.13-.1.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1 0 .13c-.6.35-1.22.65-1.87.9a.08.08 0 0 0-.04.1c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z" />
+              </svg>
+              <span className="truncate">{busy === "discord" ? (inApp ? "In browser…" : "Discord…") : "Discord"}</span>
+            </button>
+          </div>
+          {inApp && (busy === "google" || busy === "discord") && (
+            <button type="button" onClick={cancelBrowserSignIn} className={`${s.quiet} mt-2.5 block text-xs hover:underline`}>Cancel</button>
+          )}
+          <div className={`my-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider ${s.quiet}`}>
+            <span className={`h-px flex-1 ${s.line}`} />
+            <span>or</span>
+            <span className={`h-px flex-1 ${s.line}`} />
+          </div>
+        </>
       )}
       {mode !== "code" ? (
-        <form onSubmit={(e) => (e.preventDefault(), submit())} className="flex flex-col gap-5">
+        <form onSubmit={(e) => (e.preventDefault(), submit())} className="flex flex-col gap-3.5">
           <label className={s.label}>
             Email
-            <input ref={field} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} name="email" autoComplete="email" spellCheck={false} {...bad} className={s.field} />
+            <input ref={field} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} name="email" autoComplete="email" spellCheck={false} placeholder="you@example.com" {...bad} className={s.field} />
           </label>
           <div>
-            <label htmlFor="password" className={s.label}>Password</label>
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor="password" className={s.label}>Password</label>
+              <button type="button" onClick={() => to("code")} className={`text-[12px] ${s.link}`}>Email me a code</button>
+            </div>
             <span className="relative block">
-              <input id="password" {...bad} type={show ? "text" : "password"} required minLength={mode === "up" ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} name="password" autoComplete={mode === "up" ? "new-password" : "current-password"} placeholder={mode === "up" ? "At least 8 characters" : undefined} className={`${s.field} pr-12`} />
-              <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide password" : "Show password"} aria-pressed={show} className={`absolute top-1.5 right-1.5 bottom-0 flex items-center px-2.5 ${s.quiet} transition-colors hover:text-current`}>
-                {show ? <EyeOff size={18} /> : <Eye size={18} />}
+              <input id="password" {...bad} type={show ? "text" : "password"} required minLength={mode === "up" ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} name="password" autoComplete={mode === "up" ? "new-password" : "current-password"} placeholder={mode === "up" ? "At least 8 characters" : "••••••••"} className={`${s.field} pr-11`} />
+              <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide password" : "Show password"} aria-pressed={show} className={`absolute top-1.5 right-1 bottom-0 flex items-center px-2.5 ${s.quiet} transition-colors hover:text-current`}>
+                {show ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </span>
             {mode === "up" && password && <Strength password={password} quiet={s.quiet} />}
           </div>
-          <button disabled={!!busy} className={`${s.primary} mt-2`}>{busy === "password" ? "One moment…" : mode === "in" ? "Sign in" : "Create account"}</button>
+          <button disabled={!!busy} className={`${s.primary} mt-0.5`}>{busy === "password" ? "One moment…" : mode === "in" ? "Sign in" : "Create account"}</button>
         </form>
       ) : !sent ? (
-        <form onSubmit={(e) => (e.preventDefault(), run("email", () => sendCode(email.trim()).then(() => (setSent(email.trim()), setByCode(true), setWait(60)))))} className="flex flex-col gap-5">
+        <form onSubmit={(e) => (e.preventDefault(), run("email", () => sendCode(email.trim()).then(() => (setSent(email.trim()), setByCode(true), setWait(60)))))} className="flex flex-col gap-3.5">
           <label className={s.label}>
             Email
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} name="email" autoComplete="email" spellCheck={false} className={s.field} />
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} name="email" autoComplete="email" spellCheck={false} placeholder="you@example.com" className={s.field} />
           </label>
-          <button disabled={!!busy} className={`${s.primary} mt-2`}>{busy === "email" ? "Sending…" : "Email me a code"}</button>
+          <button disabled={!!busy} className={`${s.primary} mt-0.5`}>{busy === "email" ? "Sending…" : "Email me a code"}</button>
         </form>
       ) : (
         <form onSubmit={(e) => (e.preventDefault(), verify(code))} className="flex flex-col gap-2">
@@ -204,46 +315,28 @@ export function SignIn({ poster = false }: { poster?: boolean }) {
 
       {said}
 
-      <div className={`mt-6 flex flex-col gap-2 text-sm ${s.quiet}`}>
-        {mode === "code" && sent && (
-          <p>No email? Check your spam, or {wait ? <span>send a new code in {wait}s</span> : <button onClick={() => run("resend", () => (byCode ? sendCode(sent) : resendSignUp(sent)).then(() => (setWait(60), setNote("Sent a new code."))))} className={s.link}>send a new code</button>}</p>
-        )}
-        {mode === "in" && <p>New here? <button onClick={() => to("up")} className={s.link}>Create an account</button></p>}
-        {mode === "up" && <p>Have an account? <button onClick={() => to("in")} className={s.link}>Sign in</button></p>}
-        {mode === "code" ? (
-          <p>Or <button onClick={() => (to("in"), setSent(undefined))} className={s.link}>use a password</button></p>
-        ) : (
-          <p>Or <button onClick={() => to("code")} className={s.link}>email me a code instead</button></p>
-        )}
-      </div>
-
-      <button onClick={() => run("google", () => signInWith("google"))} disabled={!!busy} className={`${s.secondary} mt-7`}>
-        <svg viewBox="0 0 48 48" aria-hidden className="size-[18px]">
-          <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z" />
-          <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
-          <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2A11.9 11.9 0 0 1 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
-          <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z" />
-        </svg>
-        {busy === "google" ? (inApp ? "Finish in your browser…" : "Continuing to Google…") : "Continue with Google"}
-      </button>
-      <button onClick={() => run("discord", () => signInWith("discord"))} disabled={!!busy} className={`${s.secondary} mt-2.5`}>
-        <svg viewBox="0 0 24 24" aria-hidden className="size-[18px]" fill="#5865F2">
-          <path d="M20.32 4.37a19.8 19.8 0 0 0-4.9-1.52.07.07 0 0 0-.08.04c-.21.38-.45.87-.61 1.26a18.3 18.3 0 0 0-5.46 0 12.6 12.6 0 0 0-.62-1.26.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.89 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.05 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.1 13.1 13.1 0 0 1-1.87-.9.08.08 0 0 1-.01-.12c.13-.1.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1 0 .13c-.6.35-1.22.65-1.87.9a.08.08 0 0 0-.04.1c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z" />
-        </svg>
-        {busy === "discord" ? (inApp ? "Finish in your browser…" : "Continuing to Discord…") : "Continue with Discord"}
-      </button>
-      {inApp && (busy === "google" || busy === "discord") && (
-        <button type="button" onClick={cancelBrowserSignIn} className={`${s.quiet} mt-3 block text-sm hover:underline`}>Cancel</button>
+      {mode === "code" && (
+        <div className={`mt-3.5 flex flex-col gap-1.5 text-sm ${s.quiet}`}>
+          {sent && (
+            <p>No email? Check your spam, or {wait ? <span>send a new code in {wait}s</span> : <button onClick={() => run("resend", () => (byCode ? sendCode(sent) : resendSignUp(sent)).then(() => (setWait(60), setNote("Sent a new code."))))} className={s.link}>send a new code</button>}</p>
+          )}
+          <p>Or <button type="button" onClick={() => (to("in"), setSent(undefined))} className={s.link}>use a password</button></p>
+        </div>
       )}
-      <p className={`mt-5 text-xs leading-relaxed ${s.quiet}`}>By continuing, you agree to the <a {...out(legal("terms"))} className={s.link}>Terms of Use</a> and acknowledge the <a {...out(legal("privacy"))} className={s.link}>Privacy Policy</a>.</p>
+
+      <div className={`${poster ? "mt-4 border-t border-white/[0.08] pt-4 text-[13px]" : "mt-5 text-sm"} ${s.quiet}`}>
+        {mode === "in" && <p>New here? <button type="button" onClick={() => to("up")} className={s.link}>Create an account</button></p>}
+        {mode === "up" && <p>Have an account? <button type="button" onClick={() => to("in")} className={s.link}>Sign in</button></p>}
+        <p className="mt-2 text-[11.5px] leading-relaxed">By continuing, you agree to the <a {...out(legal("terms"))} className={s.link}>Terms of Use</a> and acknowledge the <a {...out(legal("privacy"))} className={s.link}>Privacy Policy</a>.</p>
+      </div>
     </div>
   );
 }
 
 // A new account (or one from before @handles), on the app or the website: what to call you, and your @, like
 // Spotify's last sign-up step. The name's yours to change any time; the @ is unique.
-type Styles = Record<"label" | "field" | "primary" | "quiet" | "error", string>;
-function NameYourself({ s, heading }: { s: Styles; heading: (t: string) => React.ReactNode }) {
+type Styles = Record<"label" | "field" | "primary" | "action" | "quiet" | "ink" | "error", string>;
+function NameYourself({ s, wrap, sub, heading }: { s: Styles; wrap: string; sub: string; heading: (t: string) => React.ReactNode }) {
   const { profile, user } = useAccount();
   const given = profile?.name && !user?.email?.toLowerCase().startsWith(profile.name.toLowerCase()) ? profile.name : ""; // a real name from Google, not the start of your email
   const [name, setName] = useState(given);
@@ -260,15 +353,18 @@ function NameYourself({ s, heading }: { s: Styles; heading: (t: string) => React
     void claimHandle(handle, name.trim()).catch((e) => setError(say(e))).finally(() => setBusy(false));
   };
   return (
-    <form onSubmit={(e) => (e.preventDefault(), ok && save())} className="w-full max-w-sm">
+    <form onSubmit={(e) => (e.preventDefault(), ok && save())} className={wrap}>
       {heading("What should we call you?")}
-      <p className={`mb-8 text-[17px] ${s.quiet}`}>This is how you show up to friends and on playlists you share.</p>
-      <div className="flex flex-col gap-5">
+      <p className={sub}>This is how you show up to friends and on playlists you share.</p>
+      <div className="flex flex-col gap-4">
         <NameFields s={s} name={name} setName={setName} handle={handle} setHandle={setHandle} free={free} autoFocus />
-        <button disabled={!ok || busy} className={`${s.primary} mt-2`}>{busy ? "One moment…" : "Continue"}</button>
+        <button disabled={!ok || busy} className={`${s.primary} mt-1`}>{busy ? "One moment…" : "Continue"}</button>
         {error && <p role="alert" className={`text-sm font-medium ${s.error}`}>{error}</p>}
       </div>
-      <button type="button" onClick={() => void signOut()} disabled={busy} className={`${s.quiet} mt-5 text-sm hover:underline`}>Use a different account</button>
+      <button type="button" onClick={() => void signOut()} disabled={busy} className={`${s.action} mt-4`}>
+        <ArrowLeftRight size={14} aria-hidden />
+        <span>Use a different account</span>
+      </button>
     </form>
   );
 }
@@ -282,7 +378,7 @@ const WHY: Record<string, string> = {
   gap: "It’s been a while since you last signed in.",
   random: "Every now and then, we check it’s really you.",
 };
-function Checkup({ s, heading, why, email, initialError }: { s: Styles & { link: string }; heading: (t: string) => React.ReactNode; why: string; email: string; initialError?: string }) {
+function Checkup({ s, wrap, sub, heading, why, email, initialError }: { s: Styles & { link: string }; wrap: string; sub: string; heading: (t: string) => React.ReactNode; why: string; email: string; initialError?: string }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(() => initialError ?? "");
@@ -298,9 +394,9 @@ function Checkup({ s, heading, why, email, initialError }: { s: Styles & { link:
   };
   const resend = () => (setError(""), setNote(""), sendCheckCode().then(() => (setWait(60), setNote("Sent a new code.")), (e) => setError(say(e))));
   return (
-    <form onSubmit={(e) => (e.preventDefault(), code.length === 6 && verify(code))} className="w-full max-w-sm">
+    <form onSubmit={(e) => (e.preventDefault(), code.length === 6 && verify(code))} className={wrap}>
       {heading("Confirm it’s you")}
-      <p className={`mb-8 text-[17px] text-balance ${s.quiet}`}>{WHY[why] ?? "We just need to check it’s you."} To keep your account safe, enter the code we emailed to <span className="font-semibold text-current">{email}</span>.</p>
+      <p className={`${sub} text-balance`}>{WHY[why] ?? "We just need to check it’s you."} To keep your account safe, enter the code we emailed to <span className={`font-semibold ${s.ink}`}>{email}</span>.</p>
       <label className={s.label}>
         6-digit code
         <input value={code} onChange={(e) => { const c = e.target.value.replace(/\D/g, "").slice(0, 6); setCode(c); if (c.length === 6) verify(c); }} readOnly={busy} autoFocus inputMode="numeric" autoComplete="one-time-code" placeholder="000000" name="code" {...(error && { "aria-invalid": true, "aria-describedby": "said" })} className={`${s.field} text-[22px] font-semibold tracking-[0.35em] tabular-nums`} />

@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronLeft, Disc3, FileJson, FileSpreadsheet, FolderPlus, Link2, ListVideo, Upload, type LucideIcon } from "lucide-react";
-import { follow, useLibrary, useStore } from "./store";
-import { importLink, importPlaylistFile, isLink, pickPlaylists } from "./import";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Check, ChevronLeft, ClipboardPaste, Disc3, FileJson, FileSpreadsheet, FolderPlus, Heart, Link2, ListVideo, Moon, Sparkles, Sun, Upload, UserRound, type LucideIcon } from "lucide-react";
+import { calm, follow, onSysCalm, plural, useLibrary, useSettings, useStore } from "./store";
+import { extractSpotifyTrackLinks, importLink, importPlaylistFile, importSpotifyClipboard, importYouTubeMusic, isLink, pickPlaylists, type PublicSpotifyPlaylist } from "./import";
 import { canSignIn, setProfile, useAccount } from "./account";
 import { addFolder, canHaveFiles, useLocal } from "./local";
-import { Dots, pickExport, restore, solid } from "./views";
-import { useSpotify } from "./spotify";
+import { Dots, openLink, pickExport, PlaylistCover, quiet, restore, solid } from "./views";
+import { Logo } from "./done";
+import { connectProfile, disconnect, importPublicPlaylists, importSpotifyData, pickSpotifyData, profilePlaylists, useSpotify } from "./spotify";
 import { useYtMusic } from "./yt";
 import { Hello } from "./hello";
 import { art, artist, findArtist, type SearchArtist } from "./yt";
@@ -15,7 +16,9 @@ import { art, artist, findArtist, type SearchArtist } from "./yt";
 // preview: shown again from Settings → About, so it starts at sign-in even when you're signed in.
 export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boolean }) {
   const signedIn = useAccount((s) => !!s.user);
-  const [step, setStep] = useState(preview || (canSignIn && !signedIn) ? 0 : 1);
+  // Sign-in is step 0 only in the preview: the app's own wall comes first, and Not now there lands on Bring your music.
+  const first = preview ? 0 : 1;
+  const [step, setStep] = useState(first);
   const was = useRef(signedIn);
   useEffect(() => void (signedIn && !was.current && setStep((s) => Math.max(s, 1)), (was.current = signedIn)), [signedIn]);
   // The end says welcome, holds a moment, then fades into the app.
@@ -28,8 +31,6 @@ export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boo
     setBye("hi");
     timers.current.push(setTimeout(() => setBye("out"), 1300), setTimeout(onDone, 1750));
   };
-  // Back goes as far as sign-in only while it's still yours to do.
-  const first = preview || (canSignIn && !signedIn) ? 0 : 1;
   if (step === 0) return <Hello onSkip={() => setStep(1)} />;
   if (bye)
     return (
@@ -40,6 +41,7 @@ export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boo
   return (
     <div role="dialog" aria-modal aria-label="Welcome" data-tauri-drag-region className="fixed inset-0 z-50 flex flex-col items-center overflow-x-hidden overflow-y-auto bg-paper px-8 pt-16 pb-10">
       {step > first && <button onClick={() => setStep(step - 1)} aria-label="Back" className="press absolute top-12 left-6 grid size-9 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><ChevronLeft size={22} /></button>}
+      <OnboardingControls />
       <div key={step} className={`my-auto flex w-full max-w-3xl animate-enter flex-col items-center text-center`}>
         {step === 1 ? (
           <BringMusic onNext={() => setStep(2)} />
@@ -50,6 +52,45 @@ export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boo
       <div aria-hidden className="mt-auto flex gap-2 pt-10">
         {[0, 1, 2].slice(canSignIn ? 0 : 1).map((i) => <span key={i} className={`size-2 rounded-full transition-colors ${i === step ? "bg-ink" : "bg-ink/15"}`} />)}
       </div>
+    </div>
+  );
+}
+
+function OnboardingControls() {
+  const theme = useSettings((s) => s.theme);
+  const reduceMotion = useSettings((s) => s.reduceMotion);
+  const [sysDark, setSysDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
+  const [reduced, setReduced] = useState(() => calm());
+  useEffect(() => {
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const onTheme = () => setSysDark(mq.matches);
+    mq.addEventListener("change", onTheme);
+    const offCalm = onSysCalm(() => setReduced(calm()));
+    return () => { mq.removeEventListener("change", onTheme); offCalm(); };
+  }, []);
+  useEffect(() => { setReduced(calm()); }, [reduceMotion]);
+  const dark = theme === "dark" || (theme === "system" && sysDark);
+  return (
+    <div className="absolute top-12 right-6 z-10 flex items-center gap-1 rounded-full bg-ink/[0.06] p-1 ring-1 ring-ink/[0.08]">
+      <button
+        type="button"
+        aria-label={reduced ? "Turn animations on" : "Reduce animations"}
+        aria-pressed={!reduced}
+        title={reduced ? "Motion off — click to turn animations on" : "Motion on — click to reduce motion"}
+        onClick={() => useSettings.setState({ reduceMotion: reduced ? "off" : "on" })}
+        className={`press grid size-7 place-items-center rounded-full transition-colors ${!reduced ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}
+      >
+        <Sparkles size={14} strokeWidth={2} />
+      </button>
+      <button
+        type="button"
+        aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+        title={dark ? "Switch to light theme" : "Switch to dark theme"}
+        onClick={() => useSettings.setState({ theme: dark ? "light" : "dark" })}
+        className="press grid size-7 place-items-center rounded-full text-muted transition-colors hover:bg-ink/[0.07] hover:text-ink"
+      >
+        {dark ? <Sun size={14} strokeWidth={2} /> : <Moon size={14} strokeWidth={2} />}
+      </button>
     </div>
   );
 }
@@ -273,24 +314,112 @@ function PickArtists({ onNext }: { onNext: () => void }) {
   );
 }
 
+const mark = (d: string, s = "58%") => (
+  <svg viewBox="0 0 24 24" style={{ width: s, height: s }} aria-hidden>
+    <path d={d} fill="currentColor" fillRule="evenodd" />
+  </svg>
+);
+const SPOTIFY_D = "M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z";
+const APPLE_D = "M17.571 10.114v5.712c0 .417-.058.827-.244 1.206-.29.59-.76.962-1.388 1.14-.35.1-.706.157-1.07.173-.95.045-1.773-.6-1.943-1.536a1.88 1.88 0 011.038-2.022c.323-.16.67-.25 1.018-.324.378-.082.758-.153 1.134-.24.274-.063.457-.23.51-.516a.904.904 0 00.02-.193c0-1.815 0-3.63-.002-5.443a.725.725 0 00-.026-.185c-.04-.15-.15-.243-.304-.234-.16.01-.318.035-.475.066-.76.15-1.52.303-2.28.456l-2.325.47-1.374.278c-.016.003-.032.01-.048.013-.277.077-.377.203-.39.49-.002.042 0 .086 0 .13-.002 2.602 0 5.204-.003 7.805 0 .42-.047.836-.215 1.227-.278.64-.77 1.04-1.434 1.233-.35.1-.71.16-1.075.172-.96.036-1.755-.6-1.920-1.544-.14-.812.23-1.685 1.154-2.075.357-.15.73-.232 1.108-.31.287-.06.575-.116.86-.177.383-.083.583-.323.6-.714v-.15c0-2.96 0-5.922.002-8.882 0-.123.013-.25.042-.37.07-.285.273-.448.546-.518.255-.066.515-.112.774-.165.733-.15 1.466-.296 2.2-.444l2.27-.46c.67-.134 1.34-.27 2.01-.403.22-.043.442-.088.663-.106.31-.025.523.17.554.482.008.073.012.148.012.223.002 1.91.002 3.822 0 5.732z";
+const YTM_D = "M12 5.4a6.6 6.6 0 1 1 0 13.2 6.6 6.6 0 0 1 0-13.2Zm0 1.2a5.4 5.4 0 1 0 0 10.8 5.4 5.4 0 0 0 0-10.8ZM10.1 8.9v6.2l5.3-3.1Z";
+const DEEZER_D = "M18.81 4.16v3.03H24V4.16h-5.19zM6.27 8.38v3.027h5.189V8.38h-5.19zm12.54 0v3.027H24V8.38h-5.19zM6.27 12.594v3.027h5.189v-3.027h-5.19zm6.271 0v3.027h5.19v-3.027h-5.19zm6.27 0v3.027H24v-3.027h-5.19zM0 16.81v3.029h5.19v-3.03H0zm6.27 0v3.029h5.189v-3.03h-5.19zm6.271 0v3.029h5.19v-3.03h-5.19zm6.27 0v3.029H24v-3.03h-5.19Z";
+const CLOUD_D = "M23.999 14.165c-.052 1.796-1.612 3.169-3.4 3.169h-8.18a.68.68 0 0 1-.675-.683V7.862a.747.747 0 0 1 .452-.724s.75-.513 2.333-.513a5.364 5.364 0 0 1 2.763.755 5.433 5.433 0 0 1 2.57 3.54c.282-.08.574-.121.868-.12.884 0 1.73.358 2.347.992s.948 1.49.922 2.373ZM10.721 8.421c.247 2.98.427 5.697 0 8.672a.264.264 0 0 1-.53 0c-.395-2.946-.22-5.718 0-8.672a.264.264 0 0 1 .53 0ZM9.072 9.448c.285 2.659.37 4.986-.006 7.655a.277.277 0 0 1-.55 0c-.331-2.63-.256-5.02 0-7.655a.277.277 0 0 1 .556 0Zm-1.663-.257c.27 2.726.39 5.171 0 7.904a.266.266 0 0 1-.532 0c-.38-2.690-.257-5.210 0-7.904a.266.266 0 0 1 .532 0Zm-1.647.77a26.108 26.108 0 0 1-.008 7.147.272.272 0 0 1-.542 0 27.955 27.955 0 0 1 0-7.147.275.275 0 0 1 .55 0Zm-1.67 1.769c.421 1.865.228 3.5-.029 5.388a.257.257 0 0 1-.514 0c-.21-1.858-.398-3.549 0-5.389a.272.272 0 0 1 .543 0Zm-1.655-.273c.388 1.897.26 3.508-.01 5.412-.026.28-.514.283-.54 0-.244-1.878-.347-3.540-.01-5.412a.283.283 0 0 1 .56 0Zm-1.668.911c.4 1.268.257 2.292-.026 3.572a.257.257 0 0 1-.514 0c-.241-1.262-.354-2.312-.023-3.572a.283.283 0 0 1 .563 0Z";
+const SOURCES = [
+  { id: "spotify", name: "Spotify", c: "#1ed760", bg: "#121212", k: "#1ed760", how: "Profile, links, copy-paste or .zip", placeholder: "Paste a Spotify playlist, album, or profile link…", glyph: mark(SPOTIFY_D, "62%") },
+  { id: "apple", name: "Apple Music", c: "#fa2d48", bg: "linear-gradient(#fb5c74, #fa233b)", k: "#fff", how: "Links or Music app Library.xml", placeholder: "Paste an Apple Music playlist or album link…", glyph: mark(APPLE_D, "92%") },
+  { id: "youtube", name: "YouTube Music", c: "#ff0000", bg: "#ff0000", k: "#fff", how: "Google connect or playlist link", placeholder: "Paste a YouTube or YouTube Music playlist link…", glyph: mark(YTM_D, "100%") },
+  { id: "deezer", name: "Deezer", c: "#a238ff", bg: "#a238ff", k: "#fff", how: "Playlist, profile link or CSV", placeholder: "Paste a Deezer playlist, album, or profile link…", glyph: mark(DEEZER_D, "56%") },
+  { id: "soundcloud", name: "SoundCloud", c: "#ff5500", bg: "linear-gradient(#ff8800, #ff3300)", k: "#fff", how: "Profile or playlist link", placeholder: "Paste a SoundCloud profile or playlist link…", glyph: mark(CLOUD_D, "64%") },
+  { id: "files", name: "Your Files", c: "var(--color-ink)", bg: "var(--color-ink)", k: "var(--color-paper)", how: "Music folder, CSVs or backup", placeholder: "", glyph: <FolderPlus size={22} /> },
+] as const;
+type SourceId = (typeof SOURCES)[number]["id"];
+
 function BringMusic({ onNext }: { onNext: () => void }) {
   const file = useRef<HTMLInputElement>(null);
   const csvFile = useRef<HTMLInputElement>(null);
   const spFile = useRef<HTMLInputElement>(null);
+  const mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
   const songs = useLocal((s) => Object.keys(s.files).length);
   const [before] = useState(songs);
   const playlists = useLibrary((s) => s.playlists);
-  const spConnected = useSpotify((s) => !!s.name);
+  const likedCount = useLibrary((s) => s.liked.length);
+  const savedCount = useLibrary((s) => s.saved.length);
+  const followed = useLibrary((s) => s.followed);
+  const sp = useSpotify();
   const ytmConnected = useYtMusic((s) => !!(s.auth || s.cookie));
-  // Each ticks from what its own import says came in, and adds up over several goes.
-  const [csv, setCsv] = useState<string[]>([]), [link, setLink] = useState(""), [linkErr, setLinkErr] = useState(""), [linked, setLinked] = useState(0), [data, setData] = useState(false), [restored, setRestored] = useState(false), [folder, setFolder] = useState(false), [busy, setBusy] = useState<string>();
-  const run = <T,>(key: string, job: () => Promise<T>, then: (r: T) => void) => () => busy !== key && (setBusy(key), void job().then(then).finally(() => setBusy((b) => (b === key ? undefined : b))));
-  const submitLink = () => {
-    const trimmed = link.trim();
-    if (!trimmed) return;
-    if (!isLink(trimmed)) return setLinkErr("Paste a valid Spotify, Apple Music, Deezer, YouTube or SoundCloud link");
+
+  const [at, setAt] = useState<SourceId>();
+  const [hovered, setHovered] = useState<SourceId>();
+  const [done, setDone] = useState<Set<SourceId>>(() => new Set());
+  const [link, setLink] = useState("");
+  const [linkErr, setLinkErr] = useState("");
+  const [busy, setBusy] = useState<string>();
+  const [spLists, setSpLists] = useState<PublicSpotifyPlaylist[]>();
+  const [spOff, setSpOff] = useState<Set<string>>(() => new Set());
+  const [spSwitching, setSpSwitching] = useState(false);
+  const [spPasteOpen, setSpPasteOpen] = useState(false);
+  const [spPasteInfo, setSpPasteInfo] = useState("");
+  const [spPasteText, setSpPasteText] = useState("");
+
+  const markDone = (id: SourceId) => setDone((d) => (d.has(id) ? d : new Set([...d, id])));
+  const run = <T,>(key: string, job: () => Promise<T>, then: (r: T) => void) => () =>
+    busy !== key && (setBusy(key), void job().then(then, (e) => setLinkErr(String(e instanceof Error ? e.message : e))).finally(() => setBusy((b) => (b === key ? undefined : b))));
+
+  useEffect(() => {
+    if (at !== "spotify" || sp.mode !== "profile" || !sp.id || spSwitching) return;
+    let live = true;
+    profilePlaylists().then((l) => live && setSpLists(l), (e) => live && setLinkErr(String(e instanceof Error ? e.message : e)));
+    return () => { live = false; };
+  }, [at, sp.mode, sp.id, spSwitching]);
+
+  const spConnected = sp.mode === "profile" && !!sp.id;
+  const spOAuth = !!sp.refresh;
+  const addedLocal = songs - before;
+  const hasAny = playlists.length > 0 || likedCount > 0 || savedCount > 0 || followed.length > 0 || addedLocal > 0 || done.size > 0;
+  const srcDone = (id: SourceId) =>
+    done.has(id) ||
+    (id === "spotify" && ((spConnected || spOAuth) && playlists.some((p) => !!p.spotify))) ||
+    (id === "youtube" && ytmConnected && playlists.some((p) => p.from === "YouTube Music")) ||
+    (id === "files" && addedLocal > 0);
+
+  const openSource = (id: SourceId) => {
+    setAt(id);
+    setLink("");
     setLinkErr("");
-    run(
+    setSpPasteInfo("");
+  };
+
+  const submitLink = () => {
+    const trimmed = link.trim(), source = at;
+    if (!trimmed || !source || source === "files") return;
+    setLinkErr("");
+    // On Spotify, accept pasted song links (⌘A, ⌘C), profile URLs, or standard playlist/album links.
+    if (at === "spotify") {
+      const pasted = extractSpotifyTrackLinks(trimmed);
+      if (pasted.length > 1) {
+        void run("link", () => importSpotifyClipboard(trimmed), (res) => {
+          if (res) (markDone("spotify"), setLink(""));
+          else setLinkErr("Couldn’t read those Spotify songs.");
+        })();
+        return;
+      }
+      if (/open\.spotify\.com\/(?:intl-[\w-]+\/)?user\/[^/?#\s]+/i.test(trimmed) || /^spotify:user:/i.test(trimmed)) {
+        void run("link", () => connectProfile(trimmed), (p) => {
+          setSpLists(p.playlists), setSpOff(new Set()), setSpSwitching(false), setLink(""), markDone("spotify");
+        })();
+        return;
+      }
+    }
+    if (!isLink(trimmed)) {
+      if (source === "spotify" && /^[A-Za-z0-9._-]{2,64}$/.test(trimmed)) {
+        void run("link", () => connectProfile(trimmed), (p) => {
+          setSpLists(p.playlists), setSpOff(new Set()), setSpSwitching(false), setLink(""), markDone("spotify");
+        })();
+        return;
+      }
+      return setLinkErr(`Paste a valid ${SOURCES.find((s) => s.id === source)?.name} link`);
+    }
+    void run(
       "link",
       () => {
         const { playlists: wasL, liked: wasK } = useLibrary.getState();
@@ -298,46 +427,342 @@ function BringMusic({ onNext }: { onNext: () => void }) {
         return importLink(trimmed).then((id) => {
           const { playlists: nowL, liked: nowK } = useLibrary.getState();
           const nowTotal = nowL.reduce((n, p) => n + p.tracks.length, 0) + nowK.length;
-          return !!(id || nowL.length > wasL.length || nowTotal > prevTotal);
+          return !!(id || nowL.length > wasL.length || nowTotal > prevTotal || useSpotify.getState().mode === "profile");
         });
       },
       (ok) => {
-        if (ok) setLinked((n) => n + 1), setLink("");
+        if (ok) markDone(source), setLink("");
         else setLinkErr("Couldn’t import that link — check it or try another");
       },
     )();
   };
-  // Undo takes a playlist away, and with it its tick.
-  const lists = playlists.filter((p) => csv.includes(p.id)).map((p) => p.name);
-  const spDone = spConnected && playlists.some((p) => !!p.spotify);
-  const ytmDone = ytmConnected && playlists.some((p) => p.from === "YouTube Music");
-  const added = songs - before, any = added > 0 || linked > 0 || data || folder || lists.length > 0 || restored || spDone || ytmDone;
-  const many = (n: number, one: string) => `${n} ${one}${n > 1 ? "s" : ""}`;
+
+  const pasteSpotify = async (liked: boolean, raw?: string) => {
+    setLinkErr(""), setSpPasteInfo("");
+    let text = raw?.trim() ?? "";
+    if (!text) {
+      try { text = (await navigator.clipboard.readText()).trim(); } catch {
+        setSpPasteOpen(true);
+        setLinkErr(`Clipboard access was blocked — paste in the box below with ${mac ? "⌘V" : "Ctrl+V"}.`);
+        return;
+      }
+    }
+    if (!extractSpotifyTrackLinks(text).length) {
+      setLinkErr(`No Spotify songs in clipboard. Open Spotify, select all (${mac ? "⌘A, ⌘C" : "Ctrl+A, Ctrl+C"}), then try again.`);
+      return;
+    }
+    void run("paste", () => importSpotifyClipboard(text, { liked }), (res) => {
+      if (res) (markDone("spotify"), setSpPasteText(""), setSpPasteOpen(false), setSpPasteInfo(`Added ${plural(res.count, "song")} to ${res.name}.`));
+      else setLinkErr("Couldn’t read any Spotify songs from that paste.");
+    })();
+  };
+
+  const spPicked = spLists?.filter((p) => !spOff.has(p.id)) ?? [];
+  const activeSrc = SOURCES.find((s) => s.id === at);
+  const hoverSrc = SOURCES.find((s) => s.id === hovered);
+  const deg = (i: number) => (i / SOURCES.length) * 360 - 90;
+
+  const importedSection = (compact = false) => {
+    const anyLib = playlists.length > 0 || likedCount > 0 || savedCount > 0 || followed.length > 0 || songs > 0;
+    const counts = [
+      playlists.length > 0 && plural(playlists.length, "playlist"),
+      likedCount > 0 && `${likedCount} liked`,
+      savedCount > 0 && plural(savedCount, "album"),
+      followed.length > 0 && plural(followed.length, "artist"),
+      songs > 0 && `${songs} local`,
+    ].filter(Boolean) as string[];
+    return (
+      <section aria-label="Imported music" className={`w-full border-t border-ink/10 text-left ${compact ? "mt-6 pt-5" : "mt-6 pt-5"}`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-xs font-bold tracking-wider text-muted uppercase">Imported</span>
+          {counts.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {counts.map((c) => <span key={c} className="rounded-full bg-ink/[0.06] px-2.5 py-0.5 text-[11.5px] font-semibold text-ink/80">{c}</span>)}
+            </div>
+          )}
+        </div>
+        {anyLib ? (
+          <div className="mt-3 grid max-h-44 grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
+            {likedCount > 0 && (
+              <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[#ff5e84] to-[#c4245e] text-white"><Heart size={16} className="fill-current" /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-semibold">Liked Songs</div>
+                  <div className="text-[11.5px] text-muted">{plural(likedCount, "song")}</div>
+                </div>
+                <Check size={14} className="mr-1 shrink-0 text-accent" />
+              </div>
+            )}
+            {playlists.map((p) => (
+              <div key={p.id} className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
+                <span className="size-10 shrink-0 overflow-hidden rounded-lg ring-1 ring-ink/10"><PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-semibold">{p.name}</div>
+                  <div className="truncate text-[11.5px] text-muted">{plural(p.tracks.length, "song")}</div>
+                </div>
+                <Check size={14} className="mr-1 shrink-0 text-accent" />
+              </div>
+            ))}
+            {followed.length > 0 && (
+              <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-ink"><UserRound size={16} /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-semibold">Followed Artists</div>
+                  <div className="truncate text-[11.5px] text-muted">{followed.slice(0, 3).map((a) => a.name).join(", ")}{followed.length > 3 ? ` +${followed.length - 3}` : ""}</div>
+                </div>
+                <Check size={14} className="mr-1 shrink-0 text-accent" />
+              </div>
+            )}
+            {savedCount > 0 && (
+              <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-ink"><Disc3 size={16} /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-semibold">Saved Albums</div>
+                  <div className="text-[11.5px] text-muted">{plural(savedCount, "album")}</div>
+                </div>
+                <Check size={14} className="mr-1 shrink-0 text-accent" />
+              </div>
+            )}
+            {songs > 0 && (
+              <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-ink"><FolderPlus size={16} /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-semibold">Local Files</div>
+                  <div className="text-[11.5px] text-muted">{plural(songs, "song")}</div>
+                </div>
+                <Check size={14} className="mr-1 shrink-0 text-accent" />
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="mt-2.5 text-[13px] text-muted">Playlists, liked songs and artists you add will show up here.</p>
+        )}
+      </section>
+    );
+  };
+
+  const hiddenInputs = (
+    <>
+      <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => (e.target.files?.[0] && void restore(e.target.files[0]).then((ok) => ok && markDone("files")), (e.target.value = ""))} />
+      <input ref={csvFile} type="file" accept=".csv,.tsv,.xml,.m3u,.m3u8,.pls,.xspf,text/csv,text/xml" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void run("csv", async () => { const ids: string[] = []; for (const f of fs) { const id = await importPlaylistFile(f); if (id) ids.push(id); } return ids; }, (ids) => ids.length && at && markDone(at))(); e.target.value = ""; }} />
+      <input ref={spFile} type="file" accept=".json,.zip,application/json,application/zip" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void run("data", () => importSpotifyData(fs), (ok) => ok && markDone("spotify"))(); e.target.value = ""; }} />
+    </>
+  );
+
+  if (!activeSrc) {
+    return (
+      <Step title="Bring your music" about="Pick a service to bring your playlists over, or add files from this computer. You can add more any time.">
+        <div data-active={hoverSrc ? "" : undefined} className="welcome-orbit relative mx-auto aspect-square w-[min(340px,76vw)]" style={{ "--c": hoverSrc?.c ?? "var(--color-accent)" } as CSSProperties}>
+          <div className="pointer-events-none absolute inset-[24%] rounded-full opacity-20 blur-[54px] transition-[background] duration-500" style={{ background: hoverSrc?.c ?? "var(--color-accent)" }} />
+          <span className="track size-[80%]" />
+          <span aria-hidden className="halo size-[52%]" />
+          <div className="spin">
+            {SOURCES.map((x, i) => {
+              const a = (deg(i) * Math.PI) / 180, ok = srcDone(x.id);
+              return (
+                <button
+                  key={x.id}
+                  type="button"
+                  onClick={() => openSource(x.id)}
+                  onMouseEnter={() => setHovered(x.id)}
+                  onMouseLeave={() => setHovered((h) => (h === x.id ? undefined : h))}
+                  onFocus={() => setHovered(x.id)}
+                  onBlur={() => setHovered((h) => (h === x.id ? undefined : h))}
+                  aria-label={x.name}
+                  title={x.name}
+                  className="src unspin press"
+                  style={{ left: `${50 + 40 * Math.cos(a)}%`, top: `${50 + 40 * Math.sin(a)}%`, "--c": x.c, "--bg": x.bg, "--k": x.k } as CSSProperties}
+                >
+                  {x.glyph}
+                  {ok && <span className="absolute -top-1 -right-1 grid size-5 animate-done place-items-center rounded-full bg-accent text-paper ring-2 ring-paper"><Check size={11} strokeWidth={3} /></span>}
+                </button>
+              );
+            })}
+          </div>
+          <div className="pointer-events-none absolute top-1/2 left-1/2 flex size-[20%] -translate-1/2 items-center justify-center">
+            <Logo className="size-full" />
+          </div>
+        </div>
+
+        <p className="mt-3 min-h-[22px] text-sm font-semibold text-ink/85 transition-opacity">
+          {hoverSrc ? <>{hoverSrc.name} <span className="font-normal text-muted">· {hoverSrc.how}</span></> : <span className="font-normal text-muted">Click a service to import</span>}
+        </p>
+
+        {hasAny && <div className="w-full max-w-xl">{importedSection(true)}</div>}
+
+        <div className="mt-7 flex flex-col items-center gap-2.5">
+          <button onClick={onNext} className={solid}>{hasAny ? "Continue" : "Skip for Now"}</button>
+          <button type="button" onClick={() => void pickExport(file.current).then((ok) => ok && markDone("files"))} className="text-xs font-semibold text-muted hover:text-ink">Restore a Mixtape backup…</button>
+        </div>
+        {hiddenInputs}
+      </Step>
+    );
+  }
+
   return (
-    <Step title="Bring your music" about="Connect your library, paste a playlist link, or bring files from this computer. You can add more any time.">
-      <div className="grid w-full max-w-lg gap-3 text-left">
-        {/* A link comes in on Enter or Import; what it made ticks it. */}
-        <label className={`flex items-center gap-4 rounded-2xl p-4 transition-colors focus-within:ring-2 focus-within:ring-accent ${linked ? "bg-accent/[0.09]" : "bg-ink/[0.05]"}`}>
-          <Chip icon={Link2} done={linked > 0} busy={busy === "link"} />
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold">Paste a Link</span>
-            <input value={link} onChange={(e) => { setLink(e.target.value); if (linkErr) setLinkErr(""); }} onKeyDown={(e) => e.key === "Enter" && submitLink()} placeholder={linked ? `${many(linked, "link")} brought in. Paste another` : "Spotify, Apple Music, Deezer, YouTube or SoundCloud link"} aria-label="Playlist or album link" autoComplete="off" spellCheck={false} className="block w-full truncate bg-transparent text-sm outline-none placeholder:text-muted" />
-            {linkErr && <span className="mt-0.5 block text-xs text-red-500">{linkErr}</span>}
-          </span>
-          {link.trim() && <button type="button" onClick={submitLink} disabled={busy === "link"} className="press shrink-0 rounded-full bg-ink px-3.5 py-1.5 text-xs font-semibold text-paper disabled:opacity-50">Import</button>}
-        </label>
-        <Choice icon={Disc3} title="Import from Spotify" done={spDone} detail={spConnected ? "Choose playlists, liked songs, albums and artists" : "Connect Spotify to bring your library over"} onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} />
-        <Choice icon={ListVideo} title="Import from YouTube Music" done={ytmDone} detail={ytmConnected ? "Choose liked songs and playlists" : "Sign in with Google to bring your library over"} onClick={() => useStore.setState({ dialog: { kind: "youtube" } })} />
-        <Choice icon={FileJson} title="Import Spotify Data" busy={busy === "data"} detail={busy === "data" ? "Coming over now…" : data ? "Your Spotify library is here" : "Spotify’s .zip or JSON files from Download your data"} done={data} onClick={canHaveFiles ? run("data", () => import("./spotify").then((m) => m.pickSpotifyData()), (n) => n && setData(true)) : () => spFile.current?.click()} />
-        <Choice icon={FileSpreadsheet} title="Import Playlist Files" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : lists.length ? `${lists.length > 2 ? many(lists.length, "playlist") : lists.join(", ")} added. Click to add more` : "CSV, M3U, PLS, XSPF or Apple Music’s Library.xml"} done={lists.length > 0} onClick={canHaveFiles ? run("csv", pickPlaylists, (n) => setCsv((c) => [...c, ...n])) : () => csvFile.current?.click()} />
-        {canHaveFiles && <Choice icon={FolderPlus} title="Add Your Music Folder" busy={busy === "folder"} detail={busy === "folder" ? "Looking for songs…" : added > 0 ? `${many(added, "song")} added to Local Files` : folder ? "In your Local Files" : "Its songs land in Local Files"} done={added > 0 || folder} onClick={run("folder", addFolder, (ok) => ok && setFolder(true))} />}
-        <Choice icon={Upload} title="Restore an Export" busy={busy === "restore"} detail={busy === "restore" ? "Restoring…" : restored ? "Your library is back" : "Liked songs, playlists and more, from a file"} done={restored} onClick={run("restore", () => pickExport(file.current), (ok) => ok && setRestored(true))} />
+    <div key={activeSrc.id} className="relative flex w-full max-w-2xl animate-enter flex-col items-stretch text-left" style={{ "--c": activeSrc.c } as CSSProperties}>
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" onClick={() => setAt(undefined)} className="press inline-flex items-center gap-1 rounded-full bg-ink/[0.06] px-3 py-1.5 text-xs font-semibold text-ink/85 hover:bg-ink/[0.11]">
+          <ChevronLeft size={14} />All sources
+        </button>
       </div>
-      <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => (e.target.files?.[0] && void restore(e.target.files[0]).then((ok) => ok && setRestored(true)), (e.target.value = ""))} />
-      <input ref={csvFile} type="file" accept=".csv,.tsv,.xml,.m3u,.m3u8,.pls,.xspf,text/csv,text/xml" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void run("csv", async () => { const ids: string[] = []; for (const f of fs) { const id = await importPlaylistFile(f); if (id) ids.push(id); } return ids; }, (ids) => setCsv((c) => [...c, ...ids]))(); e.target.value = ""; }} />
-      <input ref={spFile} type="file" accept=".json,.zip,application/json,application/zip" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void run("data", () => import("./spotify").then((m) => m.importSpotifyData(fs)), (ok) => ok && setData(true))(); e.target.value = ""; }} />
-      <button onClick={onNext} className={`${solid} mt-10`}>{any ? "Continue" : "Skip for Now"}</button>
-    </Step>
+
+      {/* Platform header */}
+      <div className="mt-5 flex items-center gap-4">
+        <span className="grid size-13 shrink-0 place-items-center rounded-[14px] shadow-[0_12px_28px_-12px_rgb(0_0_0/0.45)]" style={{ background: activeSrc.bg, color: activeSrc.k }}>{activeSrc.glyph}</span>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[clamp(30px,4.5vw,44px)] leading-none text-display tracking-[-0.03em]">{activeSrc.name}</h1>
+          <p className="mt-1 text-sm text-muted">{activeSrc.how}</p>
+        </div>
+      </div>
+
+      {/* Top link paste bar (for all streaming services) */}
+      {activeSrc.id !== "files" && (
+        <div className="mt-5">
+          <label className="flex items-center gap-3 rounded-2xl bg-ink/[0.06] p-2.5 pl-4 ring-1 ring-ink/[0.08] transition-shadow focus-within:ring-2 focus-within:ring-accent">
+            <Link2 size={17} className="shrink-0 text-muted" />
+            <input
+              autoFocus
+              value={link}
+              onChange={(e) => { setLink(e.target.value); if (linkErr) setLinkErr(""); }}
+              onKeyDown={(e) => e.key === "Enter" && submitLink()}
+              placeholder={activeSrc.placeholder}
+              aria-label={`${activeSrc.name} link`}
+              autoComplete="off"
+              spellCheck={false}
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+            />
+            <button type="button" disabled={!link.trim() || busy === "link"} onClick={submitLink} className="press shrink-0 rounded-xl bg-ink px-4 py-2 text-xs font-semibold text-paper disabled:opacity-40">
+              {busy === "link" ? "Importing…" : "Import"}
+            </button>
+          </label>
+          {linkErr && <p className="mt-1.5 px-1 text-xs font-medium text-[#ff375f]">{linkErr}</p>}
+        </div>
+      )}
+
+      {/* Platform-specific actions */}
+      <div className="mt-4 grid gap-3">
+        {activeSrc.id === "spotify" && (
+          <>
+            {spConnected && !spSwitching ? (
+              <div className="rounded-2xl bg-ink/[0.04] p-3.5 ring-1 ring-ink/[0.08]">
+                <div className="flex items-center gap-3">
+                  {sp.photo ? <img src={sp.photo} alt="" referrerPolicy="no-referrer" className="size-9 shrink-0 rounded-full object-cover" /> : <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#1ed760]/20 text-sm font-bold text-[#1ed760]">{[...(sp.name ?? "S")][0]?.toUpperCase()}</span>}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold">{sp.name}</div>
+                    <div className="truncate text-xs text-muted">@{sp.id} · Public playlists</div>
+                  </div>
+                  <button type="button" onClick={() => setSpSwitching(true)} className={quiet}>Switch</button>
+                  <button type="button" onClick={() => (disconnect(), setSpLists(undefined))} className={quiet}>Disconnect</button>
+                </div>
+                {spLists ? (
+                  spLists.length > 0 ? (
+                    <>
+                      <div className="mt-3 flex items-center justify-between px-1 text-xs">
+                        <span className="font-semibold text-muted">{plural(spLists.length, "public playlist")}</span>
+                        <button type="button" onClick={() => setSpOff(spLists.every((p) => !spOff.has(p.id)) ? new Set(spLists.map((p) => p.id)) : new Set())} className="font-semibold text-accent">
+                          {spLists.every((p) => !spOff.has(p.id)) ? "Select None" : "Select All"}
+                        </button>
+                      </div>
+                      <ul className="mt-1.5 grid max-h-40 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
+                        {spLists.map((p) => (
+                          <li key={p.id}>
+                            <label className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 hover:bg-ink/[0.05]">
+                              {p.images?.[0]?.url ? <img src={p.images[0].url} alt="" loading="lazy" className="size-8 shrink-0 rounded-md object-cover" /> : <span className="size-8 shrink-0 rounded-md ring-1 ring-ink/10" />}
+                              <span className="min-w-0 flex-1 truncate text-xs font-semibold">{p.name}</span>
+                              <input type="checkbox" checked={!spOff.has(p.id)} onChange={() => setSpOff((o) => (o.has(p.id) ? new Set([...o].filter((x) => x !== p.id)) : new Set([...o, p.id])))} className="size-3.5 shrink-0 accent-accent" />
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="mt-3 flex justify-end">
+                        <button type="button" disabled={!spPicked.length || busy === "sp-pub"} onClick={() => void (setBusy("sp-pub"), importPublicPlaylists(spPicked).then((r) => r === "done" && markDone("spotify")).finally(() => setBusy(undefined)))} className="press rounded-full bg-[#1ed760] px-4 py-1.5 text-xs font-semibold text-black disabled:opacity-40">
+                          {busy === "sp-pub" ? "Importing…" : `Import ${plural(spPicked.length, "Playlist")}`}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="mt-2.5 text-xs text-muted">No public playlists on this profile. Use Copy & Paste or Data Export below for private playlists and Liked Songs.</p>
+                  )
+                ) : (
+                  <p className="mt-2.5 text-xs text-muted">Loading public playlists…</p>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-ink/[0.04] px-4 py-3 text-xs text-muted ring-1 ring-ink/[0.07]">
+                <strong className="font-semibold text-ink/85">Want to browse your public playlists?</strong> Paste your profile link above (Spotify → Profile → ⋯ → Share → Copy link to profile).
+                {spSwitching && <button type="button" onClick={() => setSpSwitching(false)} className="ml-2 font-semibold text-accent hover:underline">Cancel</button>}
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col justify-between rounded-2xl bg-ink/[0.05] p-4">
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-semibold"><ClipboardPaste size={16} className="text-[#1ed760]" />Liked Songs & Private Lists</div>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">Select songs in Spotify (<strong className="font-semibold text-ink/80">{mac ? "⌘A, ⌘C" : "Ctrl+A, Ctrl+C"}</strong>) and bring them straight in.</p>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <button type="button" disabled={busy === "paste"} onClick={() => void pasteSpotify(true)} className="press rounded-full bg-[#1ed760] px-3 py-1.5 text-xs font-semibold text-black disabled:opacity-50">Paste to Liked Songs</button>
+                  <button type="button" disabled={busy === "paste"} onClick={() => void pasteSpotify(false)} className="press rounded-full bg-ink/[0.08] px-3 py-1.5 text-xs font-semibold hover:bg-ink/[0.14] disabled:opacity-50">As Playlist</button>
+                </div>
+                {spPasteOpen && (
+                  <textarea value={spPasteText} onChange={(e) => setSpPasteText(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) (e.preventDefault(), setSpPasteText(t), void pasteSpotify(true, t)); }} placeholder={`Click here and press ${mac ? "⌘V" : "Ctrl+V"}…`} rows={2} className="mt-2.5 w-full resize-none rounded-xl bg-ink/[0.06] p-2.5 text-xs outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
+                )}
+                {spPasteInfo && <p className="mt-2 text-xs font-semibold text-[#1ed760]">{spPasteInfo}</p>}
+              </div>
+
+              <div className="flex flex-col justify-between rounded-2xl bg-ink/[0.05] p-4">
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-semibold"><FileJson size={16} className="text-[#1ed760]" />Spotify Data (.zip / JSON)</div>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">Everything at once from Spotify’s privacy download, including play history.</p>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button type="button" disabled={busy === "data"} onClick={canHaveFiles ? run("data", pickSpotifyData, (n) => n && markDone("spotify")) : () => spFile.current?.click()} className="press rounded-full bg-ink/[0.08] px-3.5 py-1.5 text-xs font-semibold hover:bg-ink/[0.14] disabled:opacity-50">{busy === "data" ? "Importing…" : "Choose Files…"}</button>
+                  <button type="button" onClick={() => openLink("https://www.spotify.com/account/privacy/")} className="text-xs font-semibold text-muted hover:text-ink">Request data ↗</button>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {activeSrc.id === "apple" && (
+          <Choice icon={FileSpreadsheet} title="Import Library.xml or Playlist File" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : "Export from Apple Music (File → Library → Export Library…)"} done={false} onClick={canHaveFiles ? run("csv", pickPlaylists, (n) => n.length > 0 && markDone("apple")) : () => csvFile.current?.click()} />
+        )}
+
+        {activeSrc.id === "youtube" && (
+          <Choice icon={ListVideo} title={ytmConnected ? "Choose YouTube Music Playlists" : "Connect with Google"} busy={busy === "ytm"} detail={ytmConnected ? "Signed in — pick playlists and liked songs to bring over" : "Sign in to bring your YouTube Music playlists and liked songs"} done={ytmConnected} onClick={ytmConnected ? run("ytm", importYouTubeMusic, () => markDone("youtube")) : () => useStore.setState({ dialog: { kind: "youtube" } })} />
+        )}
+
+        {activeSrc.id === "deezer" && (
+          <>
+            <Choice icon={FileSpreadsheet} title="Import Deezer CSV or Playlist File" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : "Bring in exported CSV, M3U, PLS, or XSPF playlists"} done={false} onClick={canHaveFiles ? run("csv", pickPlaylists, (n) => n.length > 0 && markDone("deezer")) : () => csvFile.current?.click()} />
+            <p className="px-1 text-xs text-muted">Tip: pasting a public profile link like <code className="font-mono text-ink/80">deezer.com/profile/…</code> above imports your whole library at once.</p>
+          </>
+        )}
+
+        {activeSrc.id === "soundcloud" && (
+          <div className="rounded-2xl bg-ink/[0.04] px-4 py-3 text-xs text-muted ring-1 ring-ink/[0.07]">
+            Paste a playlist link, or your profile link (<code className="font-mono text-ink/80">soundcloud.com/your-name</code>) above to import all your likes and playlists at once.
+          </div>
+        )}
+
+        {activeSrc.id === "files" && (
+          <>
+            {canHaveFiles && <Choice icon={FolderPlus} title="Add Your Music Folder" busy={busy === "folder"} detail={busy === "folder" ? "Looking for songs…" : addedLocal > 0 ? `${plural(addedLocal, "song")} added to Local Files` : "Bring MP3, FLAC, M4A, WAV and more from disk"} done={addedLocal > 0} onClick={run("folder", addFolder, (ok) => ok && markDone("files"))} />}
+            <Choice icon={FileSpreadsheet} title="Import Playlist Files" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : "CSV, TSV, M3U, PLS, XSPF, or Apple Music’s Library.xml"} done={false} onClick={canHaveFiles ? run("csv", pickPlaylists, (n) => n.length > 0 && markDone("files")) : () => csvFile.current?.click()} />
+            <Choice icon={Upload} title="Restore a Mixtape Backup" busy={busy === "restore"} detail={busy === "restore" ? "Restoring…" : "Bring back liked songs, playlists and settings from a .json export"} done={false} onClick={run("restore", () => pickExport(file.current), (ok) => ok && markDone("files"))} />
+          </>
+        )}
+      </div>
+
+      {importedSection()}
+
+      <div className="mt-6 flex items-center justify-between gap-3">
+        <button type="button" onClick={() => setAt(undefined)} className={quiet}>Other services</button>
+        <button type="button" onClick={onNext} className={solid}>{hasAny ? "Continue" : "Skip for Now"}</button>
+      </div>
+      {hiddenInputs}
+    </div>
   );
 }
 

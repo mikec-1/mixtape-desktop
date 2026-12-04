@@ -321,7 +321,7 @@ function ProfileCards({ list, order, onOrder }: { list: (false | null | undefine
   });
   const grab = (k: string) => (e: React.PointerEvent<HTMLElement>) => {
     moved.current = false;
-    if (e.button || (e.target as Element).closest("input, textarea, [contenteditable]")) return;
+    if (e.button || e.pointerType === "touch" || (e.target as Element).closest("input, textarea, [contenteditable]")) return; // a finger scrolls
     const r = e.currentTarget.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, dx = x0 - r.left, dy = y0 - r.top;
     let keys = sorted.map((c) => c[0]), last: string | null | undefined;
     // Placed against the cards' box, which holds absolutely placed things (its container query contains it).

@@ -29,7 +29,7 @@ export const SHIPPED = Array.from({ length: 19 }, (_, i) => `${import.meta.env.B
 const COLS = 5;
 
 // mine: your own covers instead (Settings → Account), when there are enough to fill it.
-export function Wall({ mine }: { mine?: string[] }) {
+export function Wall({ mine, full }: { mine?: string[]; full?: boolean }) {
   const [chartCovers, setCovers] = useState(() => kept()?.covers ?? []);
   const own = (mine?.length ?? 0) >= 10;
   const covers = own ? mine! : chartCovers;
@@ -53,10 +53,10 @@ export function Wall({ mine }: { mine?: string[] }) {
   const all = Array.from({ length: Math.max(60, covers.length) }, (_, i) => covers[i % covers.length] ?? ""); // a short chart repeats, so no column runs out
   const cols = Array.from({ length: COLS }, (_, i) => all.filter((_, j) => j % COLS === i));
   return (
-    <div aria-hidden className="pointer-events-none absolute -inset-y-1/4 right-0 flex w-[min(78%,1100px)] -rotate-6 scale-125 gap-4 opacity-90">
+    <div aria-hidden className={`pointer-events-none absolute -inset-y-1/4 flex -rotate-6 scale-125 gap-4 opacity-90 ${full ? "inset-x-0 w-full" : "right-0 w-[min(78%,1100px)]"}`}>
       {cols.map((col, i) => (
         // Each column twice over, so sliding it by half loops without a seam; neighbours go opposite ways.
-        <div key={i} className="flex h-max flex-1 flex-col self-start animate-[wall_linear_infinite]" style={{ animationDuration: `${(32 + i * 6) * (calmNow() ? 1.6 : 1)}s`, animationDirection: i % 2 ? "reverse" : "normal" }}>
+        <div key={i} className="wall-col flex h-max flex-1 flex-col self-start animate-[wall_linear_infinite]" style={{ animationDuration: `${(32 + i * 6) * (calmNow() ? 1.6 : 1)}s`, animationDirection: i % 2 ? "reverse" : "normal" }}>
           {[...col, ...col].map((src, j) => (
             <span key={j} className="mb-4 aspect-square w-full shrink-0 overflow-hidden rounded-xl outline-1 -outline-offset-1 outline-white/10">
               {src && <img src={src} alt="" loading="lazy" decoding="async" onLoad={(e) => ((seen.current = true), (e.currentTarget.style.opacity = "1"))} onError={(e) => !SHIPPED.includes(src) && (e.currentTarget.src = SHIPPED[(i * 7 + j) % SHIPPED.length])} className="size-full object-cover opacity-0 transition-opacity duration-700" />}

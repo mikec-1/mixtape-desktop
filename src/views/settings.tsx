@@ -9,6 +9,7 @@ import { Airplay, Laptop, Monitor, Speaker, type LucideIcon, UserRound, Sun, Pla
 import { type ReactNode, createContext, useState, useRef, useEffect, useMemo, type CSSProperties, Children, useContext, useId, useLayoutEffect } from "react";
 import { signOut, unsynced, useAccount, canSignIn, setProfile, profileLink, syncNow, me, changeEmail, changePassword, playlistLink, claimHandle, cleanHandle, exportAll, legal, useOwner, linkProvider, unlinkProvider } from "../account";
 import { inApp } from "../http";
+import { useNativeAudio } from "../nativeAudio";
 import { useJam } from "../jam";
 import { blockedUsers, unblockUser, type Person } from "../friends";
 import { PersonAvatar } from "../social";
@@ -1080,7 +1081,12 @@ function Dial({ label, value, min, max, step, major, gap = 10, text, reset, lazy
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); grab.current = { x: e.clientX, at, moved: false }; }}
       onPointerMove={(e) => { const g = grab.current; if (!g) return; if (Math.abs(e.clientX - g.x) > 3) g.moved = true; if (g.moved) glide(g.at - (e.clientX - g.x) / gap); }}
       onPointerUp={(e) => { const g = grab.current; grab.current = undefined; if (g && !g.moved && box.current) put(at + (e.clientX - box.current.getBoundingClientRect().left - w / 2) / gap); else if (lazy && g) put(pos.current); setDrag(undefined); }}
-      onWheel={(e) => { glide(at + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / gap); clearTimeout(idle.current); idle.current = setTimeout(() => (lazy && put(pos.current), setDrag(undefined)), 160); }}
+      onWheel={(e) => {
+        if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || !e.deltaX) return;
+        glide(at + e.deltaX / gap);
+        clearTimeout(idle.current);
+        idle.current = setTimeout(() => (lazy && put(pos.current), setDrag(undefined)), 160);
+      }}
       onDoubleClick={() => reset !== undefined && onChange(reset)}
       onKeyDown={(e) => {
         const s = (value - min) / step, to = { ArrowLeft: s - 1, ArrowDown: s - 1, ArrowRight: s + 1, ArrowUp: s + 1, PageDown: s - major, PageUp: s + major, Home: 0, End: n }[e.key];
@@ -1322,7 +1328,7 @@ export function SleepPanel() {
 // streaming and how well, then the bar's Sound, Speed and Sleep panels as cards, and Jam.
 // The Mac's speakers and headphones (Sound panel). WKWebView can't send one app's sound to its own speaker without a
 // microphone prompt, so a pick changes the whole Mac's output, as Control Centre does (output.rs).
-type Output = { id: number; name: string; kind: string; current: boolean };
+type Output = { id: number; uid: string; name: string; kind: string; current: boolean };
 type AirPlayAudio = HTMLAudioElement & { webkitShowPlaybackTargetPicker?: () => void; webkitCurrentPlaybackTargetIsWireless?: boolean };
 const OUTPUT_ICONS: Record<string, LucideIcon> = { builtin: Laptop, bluetooth: Headphones, airplay: Airplay, display: Monitor };
 export function OutputPanel() {
@@ -1330,6 +1336,19 @@ export function OutputPanel() {
   // AirPlay is Mixtape's own: WebKit's picker sends just the playing song to a speaker, the rest of the Mac stays put. WebKit only opens it once the player has a song in it.
   const [air, setAir] = useState(false), [wireless, setWireless] = useState(false), [loaded, setLoaded] = useState(!!audio.currentSrc);
   useEffect(() => {
+    const loadOutputs = () => void invoke<Output[]>("audio_outputs").then(setList, () => {});
+    loadOutputs();
+    let gone = false;
+    let offEvent: (() => void) | undefined;
+    if (inApp) {
+      void listen("audio-outputs-changed", loadOutputs).then((f) => (gone ? f() : (offEvent = f)), () => {});
+    }
+    if (useNativeAudio) {
+      return () => {
+        gone = true;
+        offEvent?.();
+      };
+    }
     const avail = (e: Event) => {
       if (e.target === audio) setAir((e as Event & { availability: string }).availability === "available");
     };
@@ -1337,19 +1356,12 @@ export function OutputPanel() {
       setWireless(!!(audio as AirPlayAudio).webkitCurrentPlaybackTargetIsWireless);
       setLoaded(!!audio.currentSrc);
     };
-    const loadOutputs = () => void invoke<Output[]>("audio_outputs").then(setList, () => {});
     for (const el of audioElements) {
       el.addEventListener("webkitplaybacktargetavailabilitychanged", avail);
       el.addEventListener("webkitcurrentplaybacktargetiswirelesschanged", syncAir);
     }
-    loadOutputs();
     syncAir();
     const offAudio = subscribeAudio(syncAir);
-    let gone = false;
-    let offEvent: (() => void) | undefined;
-    if (inApp) {
-      void listen("audio-outputs-changed", loadOutputs).then((f) => (gone ? f() : (offEvent = f)), () => {});
-    }
     return () => {
       gone = true;
       offEvent?.();
@@ -1362,15 +1374,18 @@ export function OutputPanel() {
   }, []);
   const pick = (o: Output) => {
     if (o.current) return;
+    const prevUid = useSettings.getState().outputUid;
+    useSettings.setState({ outputUid: o.id === 0 ? undefined : o.uid });
     setList((l) => l.map((x) => ({ ...x, current: x.id === o.id })));
     invoke("set_audio_output", { id: o.id }).catch((e) => {
+      useSettings.setState({ outputUid: prevUid });
       notify({ text: "Couldn’t Switch Output", detail: String(e) });
       void invoke<Output[]>("audio_outputs").then(setList, () => {});
     });
   };
   return (
     <>
-      <PanelHead title="Output" detail="Changes the sound for your whole Mac" />
+      <PanelHead title="Output" detail={useNativeAudio ? "Mixtape only · Other apps stay on your Mac’s output" : "Changes the sound for your whole Mac"} />
       <div className="-mx-2 flex flex-col" role="radiogroup" aria-label="Output">
         {list.map((o) => {
           const Icon = OUTPUT_ICONS[o.kind] ?? Speaker;
@@ -1383,7 +1398,7 @@ export function OutputPanel() {
           );
         })}
       </div>
-      {air && (
+      {!useNativeAudio && air && (
         <button disabled={!loaded} onClick={() => (audio as AirPlayAudio).webkitShowPlaybackTargetPicker?.()} aria-haspopup="menu" className="press -mx-2 flex h-9 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 text-left text-sm enabled:hover:bg-ink/[0.06] disabled:text-muted">
           <Airplay size={16} className={`shrink-0 ${wireless ? "text-accent" : "text-muted"}`} />
           <span className={`min-w-0 flex-1 truncate ${wireless ? "font-semibold" : ""}`}>{wireless ? "Playing on AirPlay" : loaded ? "AirPlay (Mixtape only)…" : "AirPlay (press play first)"}</span>

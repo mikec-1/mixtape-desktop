@@ -764,9 +764,14 @@ const tally = (ok: boolean) => {
   if (!told && lately.length >= 6 && bad * 2 >= lately.length) told = true, void import("./crash").then((c) => c.spike(bad, lately.length));
 };
 
-// high: the best stream this WebView can play (Opus ~160 kbps where WebM works, else AAC 128); low: AAC ~48 kbps.
+// high: the best stream this player can handle (Opus ~160 kbps on native macOS / WebM MSE, else AAC 128); low: AAC ~48 kbps.
 export type Quality = "high" | "low";
 export type StreamOrigin = "account" | "anonymous" | "download" | "soundcloud" | "web";
+const nativeMac = inApp && typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
+export const canPlayFormat = (mime: string) =>
+  nativeMac
+    ? /^audio\/(mp4|webm|ogg|mpeg|flac|wav|aac)/i.test(mime)
+    : typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(mime);
 const REFUSE_MS = 5 * 60_000;
 let refusedUntil = 0, nonPremium = false, musicHostRejected = false;
 async function stream(id: string, quality: Quality) {
@@ -793,7 +798,7 @@ async function stream(id: string, quality: Quality) {
     throw new Error(info.playability_status.reason || `YouTube says ${info.playability_status.status}`);
   }
   const best = quality === "high" ? info.chooseFormat({ type: "audio", quality: "best", format: "any" }) : undefined;
-  const format = best && MediaSource.isTypeSupported(best.mime_type) ? best : info.chooseFormat({ type: "audio", quality: quality === "high" ? "best" : "bestefficiency", format: "mp4" });
+  const format = best && canPlayFormat(best.mime_type) ? best : info.chooseFormat({ type: "audio", quality: quality === "high" ? "best" : "bestefficiency", format: "mp4" });
   if (!format.content_length) throw new Error("Unknown stream size");
   const url = new URL(await format.decipher(y.session.player));
   url.searchParams.set("pot", pot);
@@ -801,7 +806,7 @@ async function stream(id: string, quality: Quality) {
   const loudness = format.loudness_db ?? info.player_config?.audio_config.loudness_db ?? 0;
   const duration = info.basic_info.duration;
   const kbps = Math.round((format.bitrate || (format.content_length && duration ? (format.content_length * 8) / duration : 0)) / 1000) || undefined;
-  const note = fallbackNote ?? (quality === "high" && best && !MediaSource.isTypeSupported(best.mime_type) && (kbps ?? 0) < 180 ? "WebKit doesn't support Opus MSE" : undefined);
+  const note = fallbackNote ?? (quality === "high" && best && !canPlayFormat(best.mime_type) && (kbps ?? 0) < 180 ? "WebKit doesn't support Opus MSE" : undefined);
   return { url: url.toString(), mime: format.mime_type, size: format.content_length, duration, loudness, kbps, itag: format.itag, origin: "anonymous" as StreamOrigin, ...(note && { note }) };
 }
 
@@ -933,7 +938,7 @@ export const albumBySong = (title: string, artist: string, secs?: number) => sea
 // The menu-bar bars (startup.ts): how loud the bass, low mids, high mids and treble are, 30 times a second through
 // a song, worked out once it's all here. WebKit hands streamed songs to Web Audio as silence, so it can't listen live.
 // Also where the sound starts and stops (seconds), so silence at either end can be skipped, as Mixtape trims it.
-export const beats = new WeakMap<HTMLAudioElement, { src: string; bands: Float32Array[]; from: number; to: number }>();
+export const beats = new WeakMap<object, { src: string; bands: Float32Array[]; from: number; to: number }>();
 // Where each recording's sound starts and stops, kept so it plays trimmed from the first second next time.
 export const edges: Record<string, { from: number; to: number }> = safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("edges") : null, {});
 // Where a song's sound starts, from the 1 MB after any ID3 tag (which holds the cover, so can be big): a tenth
@@ -977,7 +982,7 @@ function analyzeBeatsAsync(samples: Float32Array<ArrayBuffer>, rate: number): Pr
   });
 }
 
-export async function hear(audio: HTMLAudioElement, data: ArrayBuffer | AudioBuffer, key?: string) {
+export async function hear(audio: { src: string }, data: ArrayBuffer | AudioBuffer, key?: string) {
   const src = audio.src, buf = data instanceof AudioBuffer ? data : await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data);
   const { bands, from, to } = await analyzeBeatsAsync(buf.getChannelData(0), buf.sampleRate);
   const sound = { from, to };
@@ -1028,7 +1033,7 @@ async function webAudio(id: string, quality: Quality) {
 
 // A stream decoded whole as 16-bit WAV, for the equalizer (store.ts whole): WebKit plays it like a file,
 // and its sound reaches Web Audio. ponytail: ~40 MB a song in memory; fine for two players.
-export const decoded = new WeakMap<HTMLAudioElement, string>();
+export const decoded = new WeakMap<object, string>();
 // The last two songs decoded are kept (the one playing and the one buffered next), each with its last two
 // renders, so the EQ switch flips between ready files at once and an EQ change only re-renders.
 // ponytail: about 200 MB a song at most; drop the renders first if memory matters.
@@ -1054,7 +1059,7 @@ async function render(from: Promise<AudioBuffer>, eq: number[]) {
   const pieces = k === 1 ? [{ b: buf, from: 0 }] : await Promise.all(Array.from({ length: k }, async (_, j) => {
     const from = Math.max(0, j * len - rate), ctx = new OfflineAudioContext(ch, Math.min(n, (j + 1) * len) - from, rate), src = ctx.createBufferSource();
     src.buffer = buf;
-    eq.reduce<AudioNode>((a, g, i) => { const b = ctx.createBiquadFilter(); b.type = "peaking", b.frequency.value = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000][i], b.Q.value = 1.41, b.gain.value = g; return a.connect(b); }, src).connect(ctx.destination);
+    eq.reduce<AudioNode>((a, g, i) => { const b = ctx.createBiquadFilter(); b.type = i === 0 ? "lowshelf" : i === 9 ? "highshelf" : "peaking", b.frequency.value = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000][i]; if (b.type === "peaking") b.Q.value = 1.41; b.gain.value = g; return a.connect(b); }, src).connect(ctx.destination);
     src.start(0, from / rate);
     return { b: await ctx.startRendering(), from };
   }));
@@ -1282,9 +1287,9 @@ function pickSignedInFormat(adaptive: Misc.Format[], quality: Quality) {
   const playable = adaptive.filter((f) => f.has_audio && !f.has_video && f.content_length && (f.url || f.signature_cipher || f.cipher) && !f.is_drc && (!f.audio_track || f.audio_track.audio_is_default));
   const stereo = playable.filter((f) => (f.audio_channels ?? 2) <= 2);
   const pool = stereo.length ? stereo : playable;
-  const ok = pool.filter((f) => (quality === "high" ? MediaSource.isTypeSupported(f.mime_type) : f.mime_type.startsWith("audio/mp4")));
+  const ok = pool.filter((f) => (quality === "high" ? canPlayFormat(f.mime_type) : f.mime_type.startsWith("audio/mp4")));
   const format = ok.sort((a, b) => (quality === "high" ? b.bitrate - a.bitrate : a.bitrate - b.bitrate))[0];
-  const unsupportedHigh = quality === "high" && pool.some((f) => f.bitrate > 180_000 && !MediaSource.isTypeSupported(f.mime_type));
+  const unsupportedHigh = quality === "high" && pool.some((f) => f.bitrate > 180_000 && !canPlayFormat(f.mime_type));
   return { format, unsupportedHigh };
 }
 async function myStream(id: string, quality: Quality, waitAds: boolean) {
@@ -1324,7 +1329,7 @@ async function myStream(id: string, quality: Quality, waitAds: boolean) {
   const wait = adWait(j);
   const { format, unsupportedHigh } = picked;
   if (import.meta.env.DEV) {
-    const allAudio = (r.streaming_data?.adaptive_formats ?? []).filter((f) => f.has_audio && !f.has_video).map((f) => ({ itag: f.itag, mime: f.mime_type, kbps: Math.round(f.bitrate / 1000), ch: f.audio_channels ?? 2, ok: MediaSource.isTypeSupported(f.mime_type) }));
+    const allAudio = (r.streaming_data?.adaptive_formats ?? []).filter((f) => f.has_audio && !f.has_video).map((f) => ({ itag: f.itag, mime: f.mime_type, kbps: Math.round(f.bitrate / 1000), ch: f.audio_channels ?? 2, ok: canPlayFormat(f.mime_type) }));
     console.warn(`Signed-in player ${id} (${hostUsed}): adWait=${wait}s`, allAudio);
   }
   if (!format) throw new Error("No stream this player can play");

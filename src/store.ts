@@ -16,6 +16,7 @@ import { safeJson, safeLsDel, safeLsGet, safeLsSet } from "./storage";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
 import { endSkip, markFound, startSkip, startViewSwitch } from "./perf";
 import { setUsageEnabled, track, type UsageEvent } from "./stats";
+import { NativePlayer, nativeSpectrum, playNativeFile, playNativeStream, syncNativeEq, syncNativeNowPlaying, useNativeAudio } from "./nativeAudio";
 
 export type Root = "home" | "browse" | "search" | "library" | "settings";
 export const ROOTS: Root[] = ["home", "browse", "search", "library", "settings"];
@@ -639,11 +640,12 @@ export const useOnline = () => useSyncExternalStore(onlineChange, () => navigato
 
 // Two players, so the next track can buffer under this one (gapless) and fade in over it (crossfade).
 // audio is whichever is playing now; the other is idle, buffering, or fading out.
-const players = [new Audio(), new Audio()];
-export const audioElements: readonly HTMLAudioElement[] = players;
+type AudioPlayer = HTMLAudioElement | NativePlayer;
+const players: AudioPlayer[] = useNativeAudio ? [new NativePlayer(0), new NativePlayer(1)] : [new Audio(), new Audio()];
+export const audioElements: readonly AudioPlayer[] = players;
 // On the web the song streams from another site; without CORS mode the equalizer's Web Audio would get silence.
-if (!inApp) for (const p of players) p.crossOrigin = "anonymous";
-export let audio = players[0];
+if (!inApp) for (const p of players) if (p instanceof HTMLAudioElement) p.crossOrigin = "anonymous";
+export let audio: AudioPlayer = players[0];
 // Dev only: a hot update would build a second store with its own players, and the old one plays on and still answers the menu bar's buttons. Reload instead.
 import.meta.hot?.accept(() => location.reload());
 const other = () => (audio === players[0] ? players[1] : players[0]);
@@ -653,10 +655,10 @@ const resume: { time?: number; volume?: number; muted?: boolean } = safeJson(typ
 // Your volume is vol; each player plays at vol × its track's normalisation × its crossfade.
 let vol = resume.volume ?? 1;
 let muted = !!resume.muted;
-const loudness = new Map<HTMLAudioElement, number>(); // dB over YouTube's reference level
-const fades = new Map<HTMLAudioElement, number>();
-const gains = new Map<HTMLAudioElement, GainNode>(); // once the EQ routes the players through Web Audio
-function level(p: HTMLAudioElement) {
+const loudness = new Map<AudioPlayer, number>(); // dB over YouTube's reference level
+const fades = new Map<AudioPlayer, number>();
+const gains = new Map<AudioPlayer, GainNode>(); // once the EQ routes the players through Web Audio
+function level(p: AudioPlayer) {
   // YouTube's own rule: loud tracks come down to the reference, quiet ones aren't boosted (no clipping).
   const db = useSettings.getState().normalize ? Math.max(0, loudness.get(p) ?? 0) : 0;
   const v = muted ? 0 : Math.min(1, vol * 10 ** (-db / 20) * (fades.get(p) ?? 1));
@@ -791,6 +793,10 @@ const prefetch = () => {
 // How loud six parts of the sound are right now, bass to treble, 0 to 1 (the menu-bar bars, startup.ts);
 // empty until the song's been heard.
 export function spectrum() {
+  if (useNativeAudio) {
+    const live = nativeSpectrum();
+    if (live.length) return live;
+  }
   const l = beats.get(audio), f = Math.floor(audio.currentTime * 30);
   return l?.src === audio.src ? l.bands.map((b) => b[f] ?? 0) : [];
 }
@@ -815,7 +821,8 @@ export function follower() {
 // A song file on this computer plays from disk through the asset protocol: no stream to fetch, and it
 // seeks like any file. A webview that won't stream that into a player (WebKitGTK, on Linux) gets the file
 // read whole and played from memory instead. start resumes partway in; autoplay false only loads it.
-async function playFile(el: HTMLAudioElement, path: string, start = 0, autoplay = true, key?: string) {
+async function playFile(el: AudioPlayer, path: string, start = 0, autoplay = true, key?: string) {
+  if (el instanceof NativePlayer) return playNativeFile(el, path, start, autoplay, key);
   URL.revokeObjectURL(el.src);
   const url = fileUrl(path);
   el.src = url;
@@ -1070,7 +1077,7 @@ function nextIndex(from: number, wrap = get().repeat === "all") {
 
 let latest = 0;
 let ramp = 0; // the crossfade's timer
-let ready: { id: string; el: HTMLAudioElement } | undefined; // the next track, buffered in the idle player
+let ready: { id: string; el: AudioPlayer } | undefined; // the next track, buffered in the idle player
 async function load(index: number, start = 0, fade = 0) {
   const track = get().queue[index];
   if ((guestControls() && !along) || !track || needAccount(track) || notHere(track)) return; // a queue left over from before you signed out resumes, skips and jumps here
@@ -1119,7 +1126,9 @@ async function load(index: number, start = 0, fade = 0) {
       // Playing at all means it's there: a long mix still loading the rest loses its Unavailable at once.
       audio.addEventListener("playing", () => me === latest && missing(track, false), { once: true });
       loudness.set(audio, data.loudness), level(audio);
-      await playAudio(audio, data, start, true, recording(track), undefined, () => me !== latest);
+      await (audio instanceof NativePlayer
+        ? playNativeStream(audio, data, start, true, recording(track), () => me !== latest)
+        : playAudio(audio, data, start, true, recording(track), undefined, () => me !== latest));
     }
     if (me !== latest) return;
     if (whole() && !buffered) void reopen(); // starts at once, and the EQ takes over once it's rendered (a second)
@@ -1172,7 +1181,7 @@ function pass(tracks: Track[]) {
   notify({ warn: true, text: `Skipped ${passed.length} ${passed.length === 1 ? "song" : "songs"} that ${passed.length === 1 ? "isn’t" : "aren’t"} available`, ms: 8000, action: { label: "View", run: () => (set({ toast: undefined }), set({ dialog: { kind: "passed" } })) } });
 }
 // Equal-power curves, so the overlap doesn't dip in the middle.
-function crossfade(from: HTMLAudioElement, to: HTMLAudioElement, seconds: number) {
+function crossfade(from: AudioPlayer, to: AudioPlayer, seconds: number) {
   const t0 = performance.now();
   ramp = setInterval(() => {
     const x = Math.min(1, (performance.now() - t0) / (seconds * 1000));
@@ -1188,6 +1197,13 @@ async function preload(t: Track) {
   ready = { id: t.id, el };
   try {
     if (t.file) return loudness.set(el, 0), await playFile(el, t.file, lead(t), false, t.id);
+    if (el instanceof NativePlayer) {
+      const data = await fetchCached(t);
+      if (ready?.el !== el || ready.id !== t.id) return;
+      loudness.set(el, data.loudness);
+      await playNativeStream(el, data, lead(t), false, recording(t), () => ready?.el !== el || ready.id !== t.id);
+      return;
+    }
     const data = await fetchCached(t), w = await decode(data);
     if (ready?.el !== el || ready.id !== t.id) return w && URL.revokeObjectURL(w.url);
     loudness.set(el, data.loudness);
@@ -1318,7 +1334,7 @@ on("pause", () => clearDiscordRpc());
 usePrivate.subscribe((s) => s.on && clearDiscordRpc());
 
 // Play and pause fade over 0.3 s, as Mixtape's do, so neither clicks; the button shows paused at once. Mixtape §8.
-function glide(el: HTMLAudioElement, to: number, done?: () => void) {
+function glide(el: AudioPlayer, to: number, done?: () => void) {
   clearInterval(dip);
   const from = fades.get(el) ?? 1, t0 = performance.now();
   let last = t0;
@@ -1337,6 +1353,7 @@ export function pause() {
   players.forEach((p) => p !== el && p.pause());
   if (el.paused) return;
   (pausing = true), emit();
+  if (useNativeAudio) pushNowPlaying();
   glide(el, 0, () => ((pausing = false), el.pause(), fades.set(el, 1), level(el)));
 }
 function unpause() {
@@ -1523,6 +1540,7 @@ type Settings = {
   releaseAlerts: boolean; releasesSeen?: { at: number; ids?: string[] }; // Settings → Playback: new-release alerts (views.tsx watchReleases)
   shareActivity: boolean; // Settings → Privacy: share what you're playing in Friend Activity (friends.ts)
   friends: boolean; // Friend Activity right panel open
+  outputUid?: string; // saved macOS output device UID for per-app routing
 };
 export type LyricsSource = "apple" | "lrclib" | "netease";
 const defaultCountry = () => {
@@ -1541,20 +1559,23 @@ export const useSettings = create<Settings>()(
       quality: "high", ahead: 1, browse: true, normalize: true, crossfade: 0, eq: EQ_BANDS.map(() => 0), eqOn: false,
       lyricsPeek: true, lyricsWords: true, lyricsTranslate: false, lyricsRomanise: false, translateTo: "", lyricsStill: false, lyricsDrift: true, lyricsGenius: true,
       libraryView: "grid", librarySort: "recents", likedSort: "custom", localSort: "custom", trackCols: TRACK_COLS,
-      autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
+      autoplay: true, reduceMotion: "off", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
       resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, usageStats: inApp, speed: 1, vinyl: false, explicit: "play", releaseAlerts: false, shareActivity: true, friends: false,
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
-    // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off. 4: anonymous usage counts default on on desktop and off until accepted on web.
-    { name: "settings", version: 4, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), ...(v < 2 && { eq: EQ_BANDS.map(() => 0), eqOn: false }), ...(v < 4 && { usageStats: inApp }), ...(v < 3 && { reduceMotion: (s as { reduceMotion: unknown }).reduceMotion === true ? "on" : "system" }) }) },
+    // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off. 4: anonymous usage counts default on on desktop and off until accepted on web. 5: Reduce Motion defaults off so animations show unless turned on.
+    { name: "settings", version: 5, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), ...(v < 2 && { eq: EQ_BANDS.map(() => 0), eqOn: false }), ...(v < 4 && { usageStats: inApp }), ...(v < 3 && { reduceMotion: (s as { reduceMotion: unknown }).reduceMotion === true ? "on" : "off" }), ...(v < 5 && (s as Settings).reduceMotion === "system" && { reduceMotion: "off" }) }) },
   ),
 );
 // Both players keep your speed from song to song (a new song resets playbackRate to the default), pitch kept
 // unless Vinyl links them. Only touched when they change: each write restarts WebKit's time-stretcher, which
 // stutters and doubles the sound (and every other setting change ran this too).
-const speed = () => ((s) => players.forEach((p) => { if (!guestControls() && p.playbackRate !== s.speed) p.defaultPlaybackRate = p.playbackRate = s.speed; if (p.preservesPitch === s.vinyl) p.preservesPitch = !s.vinyl; }))(useSettings.getState());
+const speed = (s = useSettings.getState(), was?: Settings) => {
+  players.forEach((p) => { if (!guestControls() && p.playbackRate !== s.speed) p.defaultPlaybackRate = p.playbackRate = s.speed; if (p.preservesPitch === s.vinyl) p.preservesPitch = !s.vinyl; });
+  if (useNativeAudio && was && (s.speed !== was.speed || s.vinyl !== was.vinyl)) pushNowPlaying();
+};
 speed(), useSettings.subscribe(speed);
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 // Intel Macs can't time words from the song (lib.rs can_align), so they highlight whole lines like Spotify:
@@ -1613,7 +1634,9 @@ const applySettings = (s: Settings, was?: Settings) => {
       }
     }
   }
-  if (s.eq !== was?.eq || s.eqOn !== was?.eqOn) live ? equalize(s.eqOn ? s.eq : []) : was && (clearTimeout(retune), s.eqOn !== was.eqOn ? void reopen() : (retune = setTimeout(reopen, 150))); // the switch at once, the curve once you pause
+  if (useNativeAudio) {
+    if (!was || s.eq !== was.eq || s.eqOn !== was.eqOn) syncNativeEq(s.eqOn ? s.eq : []);
+  } else if (s.eq !== was?.eq || s.eqOn !== was?.eqOn) live ? equalize(s.eqOn ? s.eq : []) : was && (clearTimeout(retune), s.eqOn !== was.eqOn ? void reopen() : (retune = setTimeout(reopen, 150))); // the switch at once, the curve once you pause
 };
 
 // The equalizer is the only Web Audio in the app, built the first time a band moves off 0: routing
@@ -1621,7 +1644,7 @@ const applySettings = (s: Settings, was?: Settings) => {
 export const EQ_PRESETS: Record<string, number[]> = {
   Flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   Acoustic: [4, 4, 3, 1, 2, 2, 3, 3, 2, 1],
-  "Bass Boost": [6, 5, 4, 2, 0, 0, 0, 0, 0, 0],
+  "Bass Boost": [6, 8, 5, 2, 0, -1, -1, 0, 0, 0],
   "Bass Reducer": [-6, -5, -4, -2, 0, 0, 0, 0, 0, 0],
   Classical: [4, 3, 2, 1, -1, -1, 0, 2, 3, 4],
   Dance: [5, 6, 4, 0, 2, 3, 4, 3, 2, 0],
@@ -1649,7 +1672,7 @@ export const EQ_PRESETS: Record<string, number[]> = {
 // (reopen), and an EQ change re-renders the song (retune); songs buffered ahead come EQ'd.
 const live = /Chrom|Edg/.test(navigator.userAgent);
 const eqNow = () => ((s) => (s.eqOn ? s.eq : []))(useSettings.getState());
-const whole = () => !live && eqNow().some((g) => g);
+const whole = () => !useNativeAudio && !live && eqNow().some((g) => g);
 const decode = (data: Awaited<ReturnType<typeof fetchCached>>) => (whole() && data.chunks.length ? wav(data.chunks, eqNow()) : undefined);
 // The EQ changed: the song is rendered again and the new sound takes over from the old in the idle player,
 // in a quick crossfade from the same moment, so the song never stops. The song buffered next is let go so it
@@ -1660,6 +1683,7 @@ addEventListener("resize", () => (document.documentElement.style.setProperty("--
 async function reopen() {
   ready = undefined;
   const t = get().queue[get().index], from = audio, to = other(), me = ++tuning;
+  if (useNativeAudio || !(from instanceof HTMLAudioElement) || !(to instanceof HTMLAudioElement)) return;
   if (!t || !from.src || (!whole() && decoded.get(from) !== from.src)) return;
   if (!to.paused) return void (retune = setTimeout(reopen, 1000)); // still fading out the last song
   const w = t.file ? await wav([fetch(fileUrl(t.file)).then((r) => r.arrayBuffer())], eqNow(), t.file) : await wav((await fetchCached(t)).chunks, eqNow());
@@ -1699,15 +1723,16 @@ function equalize(eq: number[]) {
   if (!live || (!bands && eq.every((g) => !g))) return;
   if (!bands) {
     const ctx = new AudioContext();
-    bands = EQ_BANDS.map((f) => {
+    bands = EQ_BANDS.map((f, i) => {
       const b = ctx.createBiquadFilter();
-      b.type = "peaking"; // as old Mixtape: an octave wide round each band
+      b.type = i === 0 ? "lowshelf" : i === EQ_BANDS.length - 1 ? "highshelf" : "peaking"; // lowshelf at 32 Hz, highshelf at 16 kHz, octave peaking bells in between
       b.frequency.value = f;
-      b.Q.value = 1.41;
+      if (b.type === "peaking") b.Q.value = 1.41;
       return b;
     });
     bands.reduce((a, b) => (a.connect(b), b)).connect(ctx.destination);
     for (const p of players) {
+      if (!(p instanceof HTMLAudioElement)) continue;
       const g = ctx.createGain();
       ctx.createMediaElementSource(p).connect(g).connect(bands[0]);
       gains.set(p, g), level(p);
@@ -1724,8 +1749,23 @@ if (!useSettings.getState().resumeQueue) useStore.setState({ queue: [], index: -
 navigator.mediaDevices?.addEventListener("devicechange", () => !guestControls() && useSettings.getState().pauseOnDevice && !audio.paused && pause());
 useSettings.subscribe(applySettings);
 
+function pushNowPlaying(t = get().queue[get().index]) {
+  if (!useNativeAudio || !t) return;
+  syncNativeNowPlaying({
+    title: t.title,
+    artist: t.artists.map((a) => a.name).join(", "),
+    album: t.album,
+    artwork: art(t.thumb, 512),
+    duration: Number.isFinite(audio.duration) ? audio.duration : (parseSecs(t.duration) ?? 0),
+    elapsed: Math.max(0, audio.src ? audio.currentTime : (resume.time ?? 0)),
+    rate: useSettings.getState().speed,
+    playing: !audio.paused && !pausing,
+  });
+}
+
 // Media keys, Control Center / taskbar controls.
 function setMediaSession(t: Track) {
+  if (useNativeAudio) pushNowPlaying(t);
   if (!("mediaSession" in navigator)) return;
   const src = art(t.thumb, 512);
   navigator.mediaSession.metadata = new MediaMetadata({
@@ -1734,6 +1774,34 @@ function setMediaSession(t: Track) {
     album: t.album,
     artwork: src ? [{ src, sizes: "512x512" }] : [],
   });
+}
+if (useNativeAudio) {
+  for (const e of ["play", "pause", "seeked", "durationchange"]) on(e, () => pushNowPlaying());
+  void listen<"play" | "pause" | "toggle" | "next" | "prev">("native-media-key", ({ payload }) => {
+    if (payload === "play") {
+      if (audio.paused || pausing) void toggle();
+    } else if (payload === "pause") {
+      if (!audio.paused && !pausing) pause();
+    } else if (payload === "toggle") void toggle();
+    else if (payload === "next") void next();
+    else if (payload === "prev") void prev();
+  });
+  void listen<number>("native-media-seek", ({ payload }) => seekTo(payload));
+  void listen("audio-device-lost", () => {
+    if (!guestControls() && useSettings.getState().pauseOnDevice && !audio.paused) pause();
+  });
+  const restoreOutput = () => {
+    const uid = useSettings.getState().outputUid;
+    if (!uid) return;
+    void invoke<{ id: number; uid: string }[]>("audio_outputs")
+      .then((list) => {
+        const found = list.find((o) => o.uid === uid);
+        if (found) return invoke("set_audio_output", { id: found.id });
+      })
+      .catch(() => {});
+  };
+  if (useSettings.persist.hasHydrated()) restoreOutput();
+  else useSettings.persist.onFinishHydration(restoreOutput);
 }
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession;

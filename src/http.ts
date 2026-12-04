@@ -17,17 +17,53 @@ export function onBroadcast(topic: string, then: () => void) {
   return () => (clearInterval(beat), ws.close());
 }
 
+// Sites that let browsers ask them directly, so the call costs no function run. Many also limit each address,
+// and through the function every listener shares one (LRCLIB turned them away as busy). A call with its own
+// sign-in still goes through the function, since the browser would have to ask first.
+const DIRECT = /^https:\/\/(lrclib\.net|itunes\.apple\.com|(api\.)?listenbrainz\.org|musicbrainz\.org|ws\.audioscrobbler\.com|translate\.googleapis\.com|lyrics-api\.binimum\.org|api\.genius\.com|i\.ytimg\.com|cdn-images\.dzcdn\.net)\//;
+
+// The rest go through the function, which is paid per run, and most are asked again soon (the same search,
+// album, chart or lyrics), so an answer is kept for an hour and the same call in flight is made once. Nothing
+// signed in is kept, nor YouTube's player (its links expire).
+// ponytail: one hour for everything; per-host ages if something shows stale.
+const KEEP = 3600_000;
+const kept = "caches" in window ? caches.open("web-1").catch(() => undefined) : Promise.resolve(undefined);
+const flying = new Map<string, Promise<Response>>();
+const hex = async (b: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest("SHA-1", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
+const waitFor = (p: Promise<Response>, signal: AbortSignal) => (signal.throwIfAborted(), new Promise<Response>((ok, no) => { signal.addEventListener("abort", () => no(signal.reason), { once: true }); p.then((r) => ok(r.clone()), no); }));
+
 export const fetch: typeof globalThis.fetch = inApp ? tauriFetch : async (input, init) => {
   const req = new Request(input, init);
-  // LRCLIB lets browsers ask it directly, and limits each address: through the function every listener
-  // shares one address, and it turns them away as busy.
-  if (req.url.startsWith("https://lrclib.net/")) return globalThis.fetch(req);
+  const own = req.headers.get("authorization");
+  if (DIRECT.test(req.url) && !own) {
+    const headers = new Headers(req.headers);
+    headers.delete("user-agent"); // the browser sends its own; setting one makes it ask the site first
+    return globalThis.fetch(req.url, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer(), signal: req.signal });
+  }
   const headers = new Headers(req.headers);
   // A call's own sign-in (YouTube Music's Google token) rides as x-authorization, since the function's takes authorization.
-  const own = headers.get("authorization");
   if (own) headers.set("x-authorization", own);
   for (const [k, v] of Object.entries(webHeaders())) headers.set(k, v);
-  return globalThis.fetch(`${web}?u=${encodeURIComponent(req.url)}`, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer(), signal: req.signal });
+  const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
+  const send = (signal?: AbortSignal) => globalThis.fetch(`${web}?u=${encodeURIComponent(req.url)}`, { method: req.method, headers, body, signal });
+  if (own || req.method === "HEAD" || /youtube\.com\/(youtubei\/v1\/player|tv)/.test(req.url)) return send(req.signal);
+  const key = `https://kept.invalid/${req.method}?${encodeURIComponent(req.url)}&${body ? await hex(body) : ""}`;
+  const box = await kept;
+  const hit = await box?.match(key).catch(() => undefined);
+  if (hit && Date.now() - Number(hit.headers.get("x-kept")) < KEEP) return hit;
+  let p = flying.get(key);
+  if (!p) {
+    p = send().then(async (r) => {
+      if (r.ok && box) {
+        const h = new Headers(r.headers);
+        h.set("x-kept", String(Date.now()));
+        await box.put(key, new Response(await r.clone().arrayBuffer(), { status: r.status, headers: h })).catch(() => {});
+      }
+      return r;
+    }).finally(() => flying.delete(key));
+    flying.set(key, p);
+  }
+  return waitFor(p, req.signal);
 };
 
 // Apple Music's search, one call every 3 s at most (it allows ~20 a minute), in the GB store unless asked. A call

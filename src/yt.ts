@@ -34,9 +34,11 @@ const fetchAs = (origin: string): typeof globalThis.fetch => (input, init) => {
 const ytFetch = fetchAs("");
 
 // Made on first use, so the mini and menu bar players, which only borrow helpers from here and can't fetch,
-// never try to reach YouTube. A failed start is forgotten, so one dropped request doesn't stop playback until a restart.
+// never try to reach YouTube. Browse/search/home skip the ~2 MB player JS; only playback deciphering loads it.
 let made: ReturnType<typeof Innertube.create> | undefined;
-const yt = { then: (ok, no) => (made ??= Innertube.create({ fetch: ytFetch, retrieve_player: true }).catch((e) => { made = undefined; throw e; })).then(ok, no) } as PromiseLike<Innertube>;
+let madePlayer: ReturnType<typeof Innertube.create> | undefined;
+const yt = { then: (ok, no) => (made ??= Innertube.create({ fetch: ytFetch, retrieve_player: false }).catch((e) => { made = undefined; throw e; })).then(ok, no) } as PromiseLike<Innertube>;
+const ytPlayer = { then: (ok, no) => (madePlayer ??= Innertube.create({ fetch: ytFetch, retrieve_player: true }).catch((e) => { madePlayer = undefined; throw e; })).then(ok, no) } as PromiseLike<Innertube>;
 
 export type Artist = { id?: string; name: string };
 
@@ -69,7 +71,7 @@ const within = (p: Promise<unknown>, ms = 1500) => Promise.race([p, new Promise(
 // rec: added by Smart Shuffle. at: when it was added to the list it's in (a playlist, Liked Songs).
 // file: a song on this computer (local.ts), by its path; it plays from disk and isn't on YouTube.
 // albumId opens its album; album "" means it was looked for and there's none (store.ts fill).
-export type Track = { id: string; title: string; artists: Artist[]; album?: string; albumId?: string; thumb?: string; duration?: string; explicit?: true; rec?: true; auto?: true; at?: number; file?: string; isrc?: string; local?: true }; // rec: a Smart Shuffle pick; auto: added by Autoplay; isrc: a Spotify song's (or a file Shazam heard), to find it on YouTube by
+export type Track = { id: string; title: string; artists: Artist[]; album?: string; albumId?: string; thumb?: string; duration?: string; explicit?: true; rec?: true; auto?: true; at?: number; file?: string; isrc?: string; local?: true; stranger?: true; mixtape?: true; via?: { title: string; by: string } }; // via: a mix's new find, and the song of yours whose radio found it (Now Playing's "You and This Song"); rec: a Smart Shuffle pick; auto: added by Autoplay; stranger: a YouTube upload by a channel YouTube hasn't verified, whatever it's named; isrc: a Spotify song's (or a file Shazam heard), to find it on YouTube by; mixtape: boosted by Mixtape community plays
 export type Album = { id: string; title: string; year?: string; by?: string; thumb?: string; kind?: string; at?: number }; // at: when you saved it
 
 // YT Music image URLs end in a size spec (=w60-h60-l90-rj, =s120…); ask for the size we draw at. A
@@ -87,7 +89,7 @@ export const art = (url: string | undefined, w: number, h = w) => url && (covers
 // opened (artistByName). A linked name is never split ("Mumford & Sons").
 export const SEP = /\s*(?:,|&|\+|\s+x\s+|\bfeat\.?(?=\s)|\bft\.?(?=\s)|\bfeaturing\b|\bwith\b|\bvs\.?(?=\s))\s*/i;
 // Bands with a , & + or "and" in their name, kept whole wherever a credit is split.
-const BANDS = "earth, wind & fire|tyler, the creator|crosby, stills(?:, nash)? & (?:nash|young)|emerson, lake & palmer|blood, sweat & tears|peter, paul and mary|florence \\+ the machine|simon & garfunkel|hall & oates|kool & the gang|sam & dave|mumford & sons|echo & the bunnymen|chase & status|above & beyond|years & years";
+const BANDS = "earth, wind & fire|tyler, the creator|crosby, stills(?:, nash)? & (?:nash|young)|emerson, lake & palmer|blood, sweat & tears|peter, paul and mary|florence \\+ the machine|simon & garfunkel|hall & oates|kool & the gang|sam & dave|mumford & sons|echo & the bunnymen|chase & status|above & beyond|years & years|king gizzard (?:&|and) the lizard wizard|tom petty (?:&|and) the heartbreakers|bob marley (?:&|and) the wailers|marina (?:&|and) the diamonds|hootie (?:&|and) the blowfish|huey lewis (?:&|and) the news|joan jett (?:&|and) the blackhearts|nick cave (?:&|and) the bad seeds|edward sharpe (?:&|and) the magnetic zeros|siouxsie (?:&|and) the banshees|sly (?:&|and) the family stone|the mamas (?:&|and) the papas|kc (?:&|and) the sunshine band|florence (?:&|and) the machine";
 // Plus the ones found since (local.ts wholeActs), kept.
 const learnt: string[] = safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("acts") : null, []);
 const actsRe = () => new RegExp(`(?<![\\p{L}\\p{N}])(?:${[BANDS, ...learnt.map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))].join("|")})(?![\\p{L}\\p{N}])`, "giu");
@@ -262,7 +264,8 @@ export async function searchKind<K extends keyof Kinds>(query: string, type: K):
   return [...found, ...fans.filter((f) => !found.some((a) => a.id === f.id))] as Kinds[K];
 }
 
-// Plain YouTube, for uploads that aren't on YouTube Music (remixes, sped-up versions, live sets).
+// Plain YouTube, for uploads that aren't on YouTube Music (remixes, sped-up versions, live sets). Anyone can name a
+// channel "Drake" or "Drake - Topic" (AI songs and instrumentals under his name), so only a badge says it's theirs.
 export async function searchYouTube(query: string): Promise<Track[]> {
   const { results } = await (await yt).search(query, { type: "video" });
   return results.filterType(YTNodes.Video).map((v) => ({
@@ -271,6 +274,7 @@ export async function searchYouTube(query: string): Promise<Track[]> {
     artists: [{ name: v.author.name, id: v.author.id }],
     duration: v.duration.text,
     thumb: v.thumbnails[0]?.url,
+    ...(!v.author.is_verified && !v.author.is_verified_artist && { stranger: true as const }),
   }));
 }
 
@@ -307,13 +311,13 @@ export let lastHome: Shelf[] | undefined = safeJson(typeof localStorage !== "und
 async function loadHome(): Promise<Shelf[]> {
   const music = (await yt).music;
   const [feed, explore, mine] = await Promise.all([
-    music.getHomeFeed().then(async (f) => [f, f.has_continuation ? await f.getContinuation().catch(() => undefined) : undefined]),
+    music.getHomeFeed(),
     music.getExplore(),
     ytOn("personal") ? myHome().catch((e) => (console.warn("Your own Home didn't load:", String(e)), [])) : [],
   ]);
   // Connected: your own Home's shelves come first, then Explore's (everyone's home shelves only if yours had none).
-  const sections = [...(mine.length ? [] : feed.flatMap((f) => f?.sections ?? [])), ...(explore.sections ?? [])];
-  return [...mine, ...sections.flatMap((s) => {
+  const raw = [...(mine.length ? [] : feed.sections ?? []), ...(explore.sections ?? [])];
+  const parse = (s: (typeof raw)[number]): Shelf[] => {
     if (!s.is(YTNodes.MusicCarouselShelf)) return [];
     const shelf = {
       title: s.header?.title?.text ?? "",
@@ -322,7 +326,12 @@ async function loadHome(): Promise<Shelf[]> {
       albums: toAlbums(s.contents.filterType(YTNodes.MusicTwoRowItem).filter((i) => i.item_type === "album" || i.item_type === "playlist")),
     };
     return shelf.tracks.length || shelf.albums.length ? [shelf] : [];
-  })];
+  };
+  const first = raw.flatMap(parse);
+  // Skip the extra sequential continuation round-trip when Home already has enough playlist shelves.
+  const ready = first.filter((s) => s.albums.filter((a) => !a.id.startsWith("MPRE")).length >= 4).length >= 3;
+  const extra = !mine.length && !ready && feed.has_continuation ? await feed.getContinuation().then((c) => (c?.sections ?? []).flatMap(parse), () => []) : [];
+  return [...mine, ...first, ...extra];
 }
 // Your own Home, as the TV app's Music page shows it ("Recommended", "Artist mixes for you"): shelves of tiles, songs and
 // playlists. The TV app has no FEmusic_home.
@@ -392,28 +401,161 @@ export async function asSongs(ts: Track[], stopped = () => false) {
 // Apple Music's 50 most-played songs in a country. The feed often answers 502/504 or hangs for half a minute,
 // so each ask gets 4 s, a second ask, then the last chart it gave.
 type AppleRow = { id: string; name: string; artistName: string };
-const appleFeed = (cc: string, tries = 2): Promise<AppleRow[]> => fetch(`https://rss.marketingtools.apple.com/api/v2/${cc}/music/most-played/50/songs.json`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).then((d) => (safeLsSet(`apple-top-${cc}`, JSON.stringify(d.feed.results)), d.feed.results), () => (tries > 1 ? appleFeed(cc, tries - 1) : safeJson(localStorage.getItem(`apple-top-${cc}`), [])));
+const appleFeed = (cc: string, tries = 2, ms = 4000): Promise<AppleRow[]> => fetch(`https://rss.marketingtools.apple.com/api/v2/${cc}/music/most-played/50/songs.json`, { signal: AbortSignal.timeout(ms) }).then((r) => r.json()).then((d) => (safeLsSet(`apple-top-${cc}`, JSON.stringify(d.feed.results)), d.feed.results), () => (tries > 1 ? appleFeed(cc, tries - 1, ms) : safeJson(typeof localStorage !== "undefined" ? localStorage.getItem(`apple-top-${cc}`) : null, [])));
 // Apple has no global chart, so global is the biggest markets' charts summed: 50 points for a number one, 1 for a fiftieth.
 const MARKETS = ["us", "gb", "de", "fr", "br", "mx", "jp", "in", "au", "ca"];
-const appleGlobal = async () => {
+let globalFeed: Promise<AppleRow[]> | undefined;
+const appleGlobal = () => (globalFeed ??= (async () => {
   const score = new Map<string, [AppleRow, number]>();
-  for (const rows of await Promise.all(MARKETS.map((cc) => appleFeed(cc)))) rows.forEach((r, i) => score.set(r.id, [r, (score.get(r.id)?.[1] ?? 0) + 50 - i]));
-  return [...score.values()].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([r]) => r);
-};
+  for (const rows of await Promise.all(MARKETS.map((cc) => appleFeed(cc, 1, 2200)))) rows.forEach((r, i) => score.set(r.id, [r, (score.get(r.id)?.[1] ?? 0) + 50 - i]));
+  const out = [...score.values()].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([r]) => r);
+  if (!out.length) globalFeed = undefined;
+  return out;
+})());
 // An Apple Music song found on YouTube Music as released: the same name by the same lead artist, else that
-// artist's album song whose name starts the same.
-const onYT = async (name: string, artistName: string) => { const by = bare(artistName.split(SEP)[0]), hits = (await searchKind(`${artistName.split(SEP)[0]} ${bare(name)}`, "song").catch(() => [])).filter((y) => y.albumId && y.artists.some((a) => bare(a.name) === by));
-  return hits.find((y) => bare(y.title) === bare(name)) ?? hits.find((y) => bare(y.title).startsWith(bare(name))); };
+// artist's album song whose name starts the same. Cached per visit so Home and Charts share results.
+const ytSongCache = new Map<string, Promise<Track | undefined>>();
+const onYT = (name: string, artistName: string) => {
+  const key = `${bare(artistName.split(SEP)[0])}\0${bare(name)}`;
+  const hit = ytSongCache.get(key);
+  if (hit) return hit;
+  const p = (async () => {
+    const by = bare(artistName.split(SEP)[0]), hits = (await searchKind(`${artistName.split(SEP)[0]} ${bare(name)}`, "song").catch(() => [])).filter((y) => y.albumId && y.artists.some((a) => bare(a.name) === by));
+    return hits.find((y) => bare(y.title) === bare(name)) ?? hits.find((y) => bare(y.title).startsWith(bare(name)));
+  })().then((r) => {
+    if (!r) ytSongCache.delete(key);
+    return r;
+  });
+  ytSongCache.set(key, p);
+  return p;
+};
 // That chart, each song found on YouTube Music as released: the same name by the same lead artist, else that
 // artist's album song whose name starts the same. Empty when the feed fails.
-const appleTop = async (country: string) => {
-  const rows = await (country === "ZZ" ? appleGlobal() : appleFeed(country.toLowerCase()));
+const appleTop = async (country: string, limit = 50) => {
+  const rows = (await (country === "ZZ" ? appleGlobal() : appleFeed(country.toLowerCase()))).slice(0, limit);
   const ys = await Promise.all(rows.map(({ name, artistName }) => onYT(name, artistName)));
   return [...new Map(ys.flatMap((y) => (y ? [[y.id, y] as const] : []))).values()];
 };
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const TRENDING_THUMB = /^https:\/\/(lh3\.googleusercontent\.com|yt3\.googleusercontent\.com|i\.ytimg\.com|cdn-images\.dzcdn\.net)\//;
+export function sanitizeTrendingTrack(t: Track): Track | undefined {
+  if (t.file || !/^[A-Za-z0-9_-]{11}$/.test(t.id)) return undefined;
+  const title = t.title.trim().slice(0, 200);
+  const artists = t.artists
+    .slice(0, 15)
+    .map((a) => ({ name: a.name.trim().slice(0, 120), ...(a.id && a.id.trim().length <= 64 ? { id: a.id.trim() } : {}) }))
+    .filter((a) => a.name.length > 0);
+  if (!title || !artists.length) return undefined;
+  const thumb = t.thumb && t.thumb.length <= 500 && TRENDING_THUMB.test(t.thumb) ? t.thumb : undefined;
+  const album = t.album?.trim().slice(0, 200) || undefined;
+  const albumId = t.albumId?.trim() && t.albumId.trim().length <= 64 ? t.albumId.trim() : undefined;
+  const duration = t.duration && /^\d{1,2}:\d{2}(:\d{2})?$/.test(t.duration.trim()) ? t.duration.trim() : undefined;
+  return {
+    id: t.id,
+    title,
+    artists,
+    ...(album ? { album } : {}),
+    ...(albumId ? { albumId } : {}),
+    ...(thumb ? { thumb } : {}),
+    ...(duration ? { duration } : {}),
+    ...(t.explicit ? { explicit: true as const } : {}),
+  };
+}
+export async function recordTrendingPlay(t: Track) {
+  if (!SUPABASE_URL || !navigator.onLine) return;
+  const clean = sanitizeTrendingTrack(t);
+  if (!clean) return;
+  try {
+    const { useAccount, token } = await import("./account");
+    if (!useAccount.getState().user) return;
+    const bearer = await token().catch(() => undefined);
+    if (!bearer) return;
+    await globalThis.fetch(`${SUPABASE_URL}/rest/v1/rpc/record_trending_play`, {
+      method: "POST",
+      headers: { ...webHeaders(bearer), "content-type": "application/json" },
+      body: JSON.stringify({ p_track: clean }),
+      keepalive: true,
+    });
+  } catch {}
+}
+const fetchServerTrending = async (country = "ZZ"): Promise<{ tracks: Track[]; stale: boolean } | undefined> => {
+  if (!SUPABASE_URL) return undefined;
+  try {
+    const r = await globalThis.fetch(`${SUPABASE_URL}/rest/v1/rpc/get_trending`, {
+      method: "POST",
+      headers: { ...webHeaders(), "content-type": "application/json" },
+      body: JSON.stringify({ p_country: country }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!r.ok) return undefined;
+    const d = (await r.json()) as { tracks?: Track[]; stale?: boolean };
+    return Array.isArray(d?.tracks) ? { tracks: d.tracks, stale: !!d.stale } : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const pushServerTrending = async (country: string, tracks: Track[]) => {
+  if (!SUPABASE_URL || !tracks.length) return;
+  const clean = tracks.slice(0, 20).map(sanitizeTrendingTrack).filter((x): x is Track => !!x);
+  if (clean.length < 5) return;
+  try {
+    const { useAccount, token } = await import("./account");
+    if (!useAccount.getState().user) return;
+    const bearer = await token().catch(() => undefined);
+    if (!bearer) return;
+    await globalThis.fetch(`${SUPABASE_URL}/rest/v1/rpc/set_trending_global`, {
+      method: "POST",
+      headers: { ...webHeaders(bearer), "content-type": "application/json" },
+      body: JSON.stringify({ p_country: country, p_tracks: clean }),
+    });
+  } catch {}
+};
+const refreshGlobalTrending = () =>
+  appleTop("ZZ", 14)
+    .then((ts) => (ts.length ? ts : exploreTrending()))
+    .then((ts) => {
+      if (ts.length) pushServerTrending("ZZ", ts);
+      return ts;
+    });
+// Home's Trending Now: uses the server-cached + Mixtape-blended chart first, falling back to resolving the top 14 songs directly.
+export let lastTrending: Track[] | undefined = safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("trending-zz") : null, undefined);
+let quickTrending: Promise<Track[]> | undefined;
+export const trendingQuick = () =>
+  (quickTrending ??= (async () => {
+    const server = await fetchServerTrending("ZZ");
+    if (server && server.tracks.length >= 6) {
+      safeLsSet("trending-zz", JSON.stringify((lastTrending = server.tracks)));
+      if (server.stale) void refreshGlobalTrending().catch(() => {});
+      return server.tracks;
+    }
+    const ts = await refreshGlobalTrending();
+    if (ts.length) safeLsSet("trending-zz", JSON.stringify((lastTrending = ts)));
+    else quickTrending = undefined;
+    return ts;
+  })().catch((e) => {
+    quickTrending = undefined;
+    throw e;
+  }));
+const chartPages = new Map<string, ReturnType<typeof browse>>();
+const chartPage = (country: string) =>
+  (chartPages.get(country) ?? (() => {
+    const p = browse({ browseId: "FEmusic_charts", formData: { selectedValues: [country] } }).catch((e) => (chartPages.delete(country), Promise.reject(e)));
+    chartPages.set(country, p);
+    return p;
+  })());
+export let lastTopArtists: SearchArtist[] | undefined = safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("top-artists") : null, undefined);
+export async function topArtists(country = "US"): Promise<SearchArtist[]> {
+  const page = await chartPage(country);
+  const shelves = [...(page.contents_memo?.getType(YTNodes.MusicCarouselShelf) ?? []), ...(page.contents_memo?.getType(YTNodes.MusicShelf) ?? [])];
+  const artists = shelves.find((s) => /artist/i.test(titleOf(s)))?.contents;
+  const out = toArtists([...(artists?.filterType(YTNodes.MusicResponsiveListItem) ?? []), ...(artists?.filterType(YTNodes.MusicTwoRowItem) ?? [])]);
+  if (out.length) safeLsSet("top-artists", JSON.stringify((lastTopArtists = out)));
+  return out;
+}
 // A country's charts ("ZZ" is global): its trending and top-video playlists opened up, top artists, then the other chart playlists.
 export async function charts(country = "US"): Promise<Shelf[]> {
-  const page = await browse({ browseId: "FEmusic_charts", formData: { selectedValues: [country] } });
+  const apple = appleTop(country);
+  const page = await chartPage(country);
   const shelves = [...(page.contents_memo?.getType(YTNodes.MusicCarouselShelf) ?? []), ...(page.contents_memo?.getType(YTNodes.MusicShelf) ?? [])];
   const find = (title: RegExp) => shelves.find((s) => title.test(titleOf(s)))?.contents;
   const lists = find(/video chart/i)?.filterType(YTNodes.MusicTwoRowItem) ?? [];
@@ -423,10 +565,14 @@ export async function charts(country = "US"): Promise<Shelf[]> {
   const open = (i?: YTNodes.MusicTwoRowItem) => (i?.id ? music.getPlaylist(i.id).then((p) => toTracks(p.items.filterType(YTNodes.MusicResponsiveListItem)), () => []) : Promise.resolve([]));
   const artists = find(/artist/i);
   const shelf = (title: string, tracks: Track[], albums: Album[] = [], artistList?: SearchArtist[]) => ({ title, tracks, albums, artists: artistList });
+  const [trendTracks, topVideos] = await Promise.all([
+    apple.then(async (ts) => (ts.length ? ts : released(trending ? await open(trending) : await exploreTrending()))),
+    open(top),
+  ]);
   return [
-    shelf("Trending", await appleTop(country).then(async (ts) => ts.length ? ts : released(trending ? await open(trending) : await exploreTrending()))),
+    shelf("Trending", trendTracks),
     shelf("Top Artists", [], [], toArtists([...(artists?.filterType(YTNodes.MusicResponsiveListItem) ?? []), ...(artists?.filterType(YTNodes.MusicTwoRowItem) ?? [])])),
-    shelf("Top Music Videos", official(await open(top)).slice(0, 50)),
+    shelf("Top Music Videos", official(topVideos).slice(0, 50)),
     shelf("Video Charts", [], toAlbums(lists.filter((i) => i !== trending && i !== top))),
     shelf("Genres", [], toAlbums(find(/genre/i)?.filterType(YTNodes.MusicTwoRowItem))),
   ].filter((s) => s.tracks.length || s.albums.length || s.artists?.length);
@@ -604,7 +750,7 @@ const R = { ...BUILT };
 const take = (j: unknown) => j && typeof j === "object" && Object.assign(R, Object.fromEntries(Object.entries(j).filter(([k, v]) => typeof v === typeof BUILT[k as keyof typeof BUILT])));
 try { take(JSON.parse(localStorage.resolver ?? "{}")); } catch {}
 export const knob = <K extends keyof typeof BUILT>(k: K) => R[k];
-export const tune = () => globalThis.fetch("https://mixtaped.tech/resolver.json", { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : undefined)).then((j) => j && (localStorage.resolver = JSON.stringify(j), Object.assign(R, BUILT), take(j), R.notice && R.notice !== localStorage.noticeSeen && (localStorage.noticeSeen = R.notice, void import("./store").then((s) => s.useStore.setState({ dialog: { kind: "notice", title: R.noticeTitle || "A note from Mixtape", text: R.notice } }))))).catch(() => {});
+export const tune = () => globalThis.fetch("https://www.mixtaped.tech/resolver.json", { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : undefined)).then((j) => j && (localStorage.resolver = JSON.stringify(j), Object.assign(R, BUILT), take(j), R.notice && R.notice !== localStorage.noticeSeen && (localStorage.noticeSeen = R.notice, void import("./store").then((s) => s.useStore.setState({ dialog: { kind: "notice", title: R.noticeTitle || "A note from Mixtape", text: R.notice } }))))).catch(() => {});
 
 // How many of the last 20 songs failed to resolve (no ids or names kept). Half of them failing, with you online,
 // tells Sentry once a launch (only with crash reports on), so a YouTube change shows before anyone writes in.
@@ -620,20 +766,26 @@ const tally = (ok: boolean) => {
 
 // high: the best stream this WebView can play (Opus ~160 kbps where WebM works, else AAC 128); low: AAC ~48 kbps.
 export type Quality = "high" | "low";
+export type StreamOrigin = "account" | "anonymous" | "download" | "soundcloud" | "web";
 const REFUSE_MS = 5 * 60_000;
-let refusedUntil = 0, nonPremium = false;
+let refusedUntil = 0, nonPremium = false, musicHostRejected = false;
 async function stream(id: string, quality: Quality) {
+  let fallbackNote: string | undefined;
   // Without Premium, YouTube gates TV streams behind a pre-roll ad timer; skip straight to anonymous after one, except on account-only tracks.
-  if (ytOn("play") && R.signedIn && Date.now() >= refusedUntil && !nonPremium) try {
-    const s = await myStream(id, quality, false);
-    refusedUntil = 0;
-    return s;
-  } catch (e) {
-    if (e instanceof Error && e.message === "ad-gated") nonPremium = true;
-    else refusedUntil = Date.now() + REFUSE_MS;
-    if (import.meta.env.DEV) console.warn(`Signed-in stream skipped (${e instanceof Error ? e.message : e}), using anonymous`);
+  if (ytOn("play") && R.signedIn) {
+    if (nonPremium) fallbackNote = "YouTube Premium needed for 256 kbps";
+    else if (Date.now() < refusedUntil) fallbackNote = "Signed-in stream temporarily unavailable; using anonymous";
+    else try {
+      const s = await myStream(id, quality, false);
+      refusedUntil = 0;
+      return s;
+    } catch (e) {
+      if (e instanceof Error && e.message === "ad-gated") (nonPremium = true), (fallbackNote = "YouTube Premium needed for 256 kbps");
+      else (refusedUntil = Date.now() + REFUSE_MS), (fallbackNote = `Signed-in stream unavailable (${e instanceof Error ? e.message : e}); using anonymous`);
+      if (import.meta.env.DEV) console.warn(`Signed-in stream skipped (${e instanceof Error ? e.message : e}), using anonymous`);
+    }
   }
-  const y = await yt;
+  const y = await ytPlayer;
   const [info, pot] = await Promise.all([y.getBasicInfo(id, { client: "YTMUSIC" }), poToken(id)]);
   // YouTube's own reason ("Sign in to confirm your age"), which store.ts load turns into a sign-in ask.
   if (info.playability_status?.status && info.playability_status.status !== "OK") {
@@ -647,7 +799,10 @@ async function stream(id: string, quality: Quality) {
   url.searchParams.set("pot", pot);
   // How much louder than YouTube's reference level this track is, in dB, for normalisation.
   const loudness = format.loudness_db ?? info.player_config?.audio_config.loudness_db ?? 0;
-  return { url: url.toString(), mime: format.mime_type, size: format.content_length, duration: info.basic_info.duration, loudness };
+  const duration = info.basic_info.duration;
+  const kbps = Math.round((format.bitrate || (format.content_length && duration ? (format.content_length * 8) / duration : 0)) / 1000) || undefined;
+  const note = fallbackNote ?? (quality === "high" && best && !MediaSource.isTypeSupported(best.mime_type) && (kbps ?? 0) < 180 ? "WebKit doesn't support Opus MSE" : undefined);
+  return { url: url.toString(), mime: format.mime_type, size: format.content_length, duration, loudness, kbps, itag: format.itag, origin: "anonymous" as StreamOrigin, ...(note && { note }) };
 }
 
 // Fire all 1 MB range requests in parallel; playback starts as soon as the first one lands.
@@ -667,12 +822,12 @@ const rangeChunks = (get: (range: string) => Promise<Response>, from: number, si
   }
   return chunks;
 };
-export async function fetchAudio(id: string, quality: Quality = "high") {
+export async function fetchAudio(id: string, quality: Quality = "high"): Promise<{ chunks: Promise<ArrayBuffer>[]; mime: string; duration?: number; loudness: number; kbps?: number; itag?: number; origin?: StreamOrigin; note?: string }> {
   if (!inApp) return webAudio(id, quality);
   const s = await stream(id, quality).then((x) => (tally(true), x), (e) => (tally(false), Promise.reject(e)));
   if ("chunks" in s) return s;
-  const { url, mime, size, duration, loudness } = s;
-  return { chunks: rangeChunks((range) => ytFetch(url, { headers: { range } }), 0, size), mime, duration, loudness };
+  const { url, mime, size, duration, loudness, kbps, itag, origin, note } = s;
+  return { chunks: rangeChunks((range) => ytFetch(url, { headers: { range } }), 0, size), mime, duration, loudness, kbps, itag, origin, ...(note && { note }) };
 }
 
 // "slowed", "sped up", "remix" and the like, as in a title (local.ts uses it to find the song an edit is of).
@@ -855,7 +1010,7 @@ async function webAudio(id: string, quality: Quality) {
   const fmt = !canMse ? "mp4" : quality === "low" ? "low" : MediaSource.isTypeSupported('audio/webm; codecs="opus"') ? "any" : "mp4";
   const urlOf = (p: WebPass) => `${p.base}/web/${id}?${new URLSearchParams({ fmt, uid: p.uid, exp: String(p.exp), sig: p.sig })}`;
   let url = urlOf(await getWebPass());
-  if (!canMse) return { chunks: [] as Promise<ArrayBuffer>[], mime: "audio/mp4", duration: 0, loudness: 0, url };
+  if (!canMse) return { chunks: [] as Promise<ArrayBuffer>[], mime: "audio/mp4", duration: 0, loudness: 0, url, origin: "web" as StreamOrigin };
   const FIRST = 1 << 18;
   let r0 = await globalThis.fetch(url, { headers: { range: `bytes=0-${FIRST - 1}` } });
   if (r0.status === 403) (url = urlOf(await getWebPass(true))), (r0 = await globalThis.fetch(url, { headers: { range: `bytes=0-${FIRST - 1}` } }));
@@ -863,11 +1018,12 @@ async function webAudio(id: string, quality: Quality) {
   const cr = r0.headers.get("content-range"), size = Number(cr?.split("/")[1] || r0.headers.get("x-audio-size") || r0.headers.get("content-length") || 0);
   const mime = r0.headers.get("content-type") || (fmt === "any" ? 'audio/webm; codecs="opus"' : 'audio/mp4; codecs="mp4a.40.2"');
   const duration = Number(r0.headers.get("x-duration") || 0), loudness = Number(r0.headers.get("x-loudness") || 0);
-  if (!MediaSource.isTypeSupported(mime)) { void r0.body?.cancel(); return { chunks: [] as Promise<ArrayBuffer>[], mime, duration, loudness, url }; }
+  const kbps = size && duration ? Math.round((size * 8) / duration / 1000) : undefined;
+  if (!MediaSource.isTypeSupported(mime)) { void r0.body?.cancel(); return { chunks: [] as Promise<ArrayBuffer>[], mime, duration, loudness, url, kbps, origin: "web" as StreamOrigin }; }
   const first = r0.arrayBuffer();
   first.catch(() => {});
   const chunks = [first, ...(r0.status === 206 && size > FIRST ? rangeChunks((range) => globalThis.fetch(url, { headers: { range } }), FIRST, size) : [])];
-  return { chunks, mime, duration, loudness };
+  return { chunks, mime, duration, loudness, kbps, origin: "web" as StreamOrigin };
 }
 
 // A stream decoded whole as 16-bit WAV, for the equalizer (store.ts whole): WebKit plays it like a file,
@@ -1006,7 +1162,7 @@ export const useYtMusic = create<{ cookie?: string; auth?: Auth }>(() => ({
 }));
 let mine: Promise<Innertube> | undefined;
 useYtMusic.subscribe((s, was) => {
-  if (s.cookie !== was.cookie || s.auth?.refresh !== was.auth?.refresh) (mine = undefined), (refusedUntil = 0), (nonPremium = false); // a fresh token is the same account
+  if (s.cookie !== was.cookie || s.auth?.refresh !== was.auth?.refresh) (mine = undefined), (refusedUntil = 0), (nonPremium = false), (musicHostRejected = false); // a fresh token is the same account
   // Another YouTube account (or none): its Home, made for it, isn't shown to the next.
   if (s.cookie !== was.cookie || !s.auth !== !was.auth) {
     (homeFeed = lastHome = undefined);
@@ -1091,7 +1247,7 @@ export async function ytWho(): Promise<YtWho | undefined> {
 export type YtPrefs = { play: boolean; ask: boolean; sync: boolean; plays: boolean; likes: boolean; personal: boolean; separate: boolean };
 export const ytPrefsAtFirst: YtPrefs = { play: true, ask: true, sync: true, plays: true, likes: true, personal: true, separate: false };
 export const useYtPrefs = create<YtPrefs>(() => ({ ...ytPrefsAtFirst, ...safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("ytPrefs") : null, {}) }));
-useYtPrefs.subscribe((s, was) => { safeLsSet("ytPrefs", JSON.stringify(s)); if (s.personal !== was.personal) homeFeed = undefined; if (s.play !== was.play) (refusedUntil = 0), (nonPremium = false); }); // Home asks again next time
+useYtPrefs.subscribe((s, was) => { safeLsSet("ytPrefs", JSON.stringify(s)); if (s.personal !== was.personal) homeFeed = undefined; if (s.play !== was.play) (refusedUntil = 0), (nonPremium = false), (musicHostRejected = false); }); // Home asks again next time
 export const ytOn = (k: Exclude<keyof YtPrefs, "ask">) => !!useYtMusic.getState().auth && useYtPrefs.getState()[k];
 // A song played through your own account: YouTube's TV app, the only one that takes its sign-in, plays what it holds
 // back from strangers (age-restricted songs, some countries) and, with Premium, its 256 kbps audio, the best bitrate
@@ -1122,36 +1278,80 @@ const adWait = (j: any) => {
     return sum + (Number.isFinite(len) && len > 0 ? len : 0);
   }, 0);
 };
+function pickSignedInFormat(adaptive: Misc.Format[], quality: Quality) {
+  const playable = adaptive.filter((f) => f.has_audio && !f.has_video && f.content_length && (f.url || f.signature_cipher || f.cipher) && !f.is_drc && (!f.audio_track || f.audio_track.audio_is_default));
+  const stereo = playable.filter((f) => (f.audio_channels ?? 2) <= 2);
+  const pool = stereo.length ? stereo : playable;
+  const ok = pool.filter((f) => (quality === "high" ? MediaSource.isTypeSupported(f.mime_type) : f.mime_type.startsWith("audio/mp4")));
+  const format = ok.sort((a, b) => (quality === "high" ? b.bitrate - a.bitrate : a.bitrate - b.bitrate))[0];
+  const unsupportedHigh = quality === "high" && pool.some((f) => f.bitrate > 180_000 && !MediaSource.isTypeSupported(f.mime_type));
+  return { format, unsupportedHigh };
+}
 async function myStream(id: string, quality: Quality, waitAds: boolean) {
-  const y = await yt, sts = y.session.player?.signature_timestamp;
+  const y = await ytPlayer, sts = y.session.player?.signature_timestamp;
   if (!sts) throw new Error("No player timestamp");
   const cpn = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[b & 63]).join("");
-  const res = await asWww("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}`, "user-agent": TV_SAMSUNG_UA, "x-youtube-client-name": "7", "x-youtube-client-version": R.tvPlay }, body: JSON.stringify({ videoId: id, cpn, racyCheckOk: true, contentCheckOk: true, context: { client: { clientName: "TVHTML5", clientVersion: R.tvPlay, hl: "en", gl: "US", deviceMake: "Samsung", deviceModel: "UKS9800", osName: "Tizen", osVersion: "2.4.0", userAgent: TV_SAMSUNG_UA }, user: { lockedSafetyMode: false } }, playbackContext: { contentPlaybackContext: { html5Preference: "HTML5_PREF_WANTS", signatureTimestamp: sts } } }) });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error?.message ?? `YouTube answered ${res.status}`);
-  const r = Parser.parseResponse(j);
-  if (r.playability_status?.status !== "OK") throw new Error(r.playability_status?.reason || `YouTube says ${r.playability_status?.status}`);
+  const authHeader = `Bearer ${await bearer(useYtMusic.getState().auth!)}`;
+  const body = JSON.stringify({ videoId: id, cpn, racyCheckOk: true, contentCheckOk: true, context: { client: { clientName: "TVHTML5", clientVersion: R.tvPlay, hl: "en", deviceMake: "Samsung", deviceModel: "UKS9800", osName: "Tizen", osVersion: "2.4.0", userAgent: TV_SAMSUNG_UA }, user: { lockedSafetyMode: false } }, playbackContext: { contentPlaybackContext: { html5Preference: "HTML5_PREF_WANTS", signatureTimestamp: sts } } });
+  const request = async (host: "music" | "www") => {
+    const base = host === "music" ? "https://music.youtube.com" : "https://www.youtube.com";
+    const send = host === "music" ? asMe : asWww;
+    const res = await send(`${base}/youtubei/v1/player?prettyPrint=false`, { method: "POST", headers: { "content-type": "application/json", authorization: authHeader, "user-agent": TV_SAMSUNG_UA, "x-youtube-client-name": "7", "x-youtube-client-version": R.tvPlay }, body });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error?.message ?? `YouTube answered ${res.status}`);
+    const r = Parser.parseResponse(j);
+    if (r.playability_status?.status !== "OK") throw new Error(r.playability_status?.reason || `YouTube says ${r.playability_status?.status}`);
+    return { j, r };
+  };
+  let j: any, r: ReturnType<typeof Parser.parseResponse>, picked: ReturnType<typeof pickSignedInFormat>, hostUsed: "music" | "www" = "www";
+  if (!musicHostRejected) {
+    try {
+      ({ j, r } = await request("music"));
+      picked = pickSignedInFormat(r.streaming_data?.adaptive_formats ?? [], quality);
+      if (!picked.format) throw new Error("No direct audio format on music host");
+      hostUsed = "music";
+    } catch (e) {
+      if (import.meta.env.DEV) console.warn(`Signed-in music host fallback for ${id}:`, e instanceof Error ? e.message : e);
+      musicHostRejected = true;
+      ({ j, r } = await request("www"));
+      picked = pickSignedInFormat(r.streaming_data?.adaptive_formats ?? [], quality);
+    }
+  } else {
+    ({ j, r } = await request("www"));
+    picked = pickSignedInFormat(r.streaming_data?.adaptive_formats ?? [], quality);
+  }
   if (j.playbackTracking) tracking.set(id, j.playbackTracking);
   const wait = adWait(j);
-  if (wait > 0 && !waitAds) throw new Error("ad-gated");
-  if (wait > 15) throw new Error(`Ad wait too long (${wait}s)`);
-  if (wait > 0) await new Promise((ok) => setTimeout(ok, (wait + 0.5) * 1000));
-  const ok = (r.streaming_data?.adaptive_formats ?? []).filter((f) => f.has_audio && !f.has_video && f.content_length && (f.url || f.signature_cipher || f.cipher) && !f.is_drc && (!f.audio_track || f.audio_track.audio_is_default) && (quality === "high" ? MediaSource.isTypeSupported(f.mime_type) : f.mime_type.startsWith("audio/mp4")));
-  const format = ok.sort((a, b) => (quality === "high" ? b.bitrate - a.bitrate : a.bitrate - b.bitrate))[0];
+  const { format, unsupportedHigh } = picked;
+  if (import.meta.env.DEV) {
+    const allAudio = (r.streaming_data?.adaptive_formats ?? []).filter((f) => f.has_audio && !f.has_video).map((f) => ({ itag: f.itag, mime: f.mime_type, kbps: Math.round(f.bitrate / 1000), ch: f.audio_channels ?? 2, ok: MediaSource.isTypeSupported(f.mime_type) }));
+    console.warn(`Signed-in player ${id} (${hostUsed}): adWait=${wait}s`, allAudio);
+  }
   if (!format) throw new Error("No stream this player can play");
   const u = new URL(await format.decipher(y.session.player));
   u.searchParams.set("cver", R.tvPlay);
   const url = u.toString(), size = format.content_length!, firstEnd = Math.min(R.chunk, size) - 1;
-  // Probe chunk 0 before returning so a 403 falls back cleanly to anonymous playback.
+  // Probe chunk 0 before treating adWait as ad-gated: if googlevideo serves 206, play straight away.
   const grab0 = () => ytFetch(url, { headers: { range: `bytes=0-${firstEnd}` } });
   let r0 = await grab0();
-  if (r0.status === 403 && waitAds) (await new Promise((ok) => setTimeout(ok, 1500))), (r0 = await grab0());
-  if (!r0.ok) throw new Error(`Signed-in stream refused: ${r0.status}`);
+  if (r0.status === 403 && wait > 0) {
+    if (!waitAds) throw new Error("ad-gated");
+    if (wait > 15) throw new Error(`Ad wait too long (${wait}s)`);
+    await new Promise((ok) => setTimeout(ok, (wait + 0.5) * 1000));
+    r0 = await grab0();
+  } else if (r0.status === 403 && waitAds) {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    r0 = await grab0();
+  }
+  if (!r0.ok) throw new Error(`Signed-in stream refused: ${r0.status} (${hostUsed})`);
   const first = r0.arrayBuffer();
   first.catch(() => {});
   const chunks = [first, ...(size > R.chunk ? rangeChunks((range) => ytFetch(url, { headers: { range } }), R.chunk, size) : [])];
-  if (import.meta.env.DEV) console.warn(`Signed-in stream ${id}: itag ${format.itag}, ${Math.round(format.bitrate / 1000)} kbps`);
-  return { chunks, mime: format.mime_type, duration: r.video_details?.duration ?? 0, loudness: format.loudness_db ?? r.player_config?.audio_config.loudness_db ?? 0 };
+  const duration = r.video_details?.duration ?? 0;
+  const kbps = Math.round((format.bitrate || (size && duration ? (size * 8) / duration : 0)) / 1000) || undefined;
+  const note = unsupportedHigh && (kbps ?? 0) < 180 ? "WebKit doesn't support Opus MSE" : undefined;
+  if (import.meta.env.DEV) console.warn(`Signed-in stream ${id} (${hostUsed}): itag ${format.itag}, ${kbps ?? "?"} kbps`);
+  return { chunks, mime: format.mime_type, duration, loudness: format.loudness_db ?? r.player_config?.audio_config.loudness_db ?? 0, kbps, itag: format.itag, origin: "account" as StreamOrigin, ...(note && { note }) };
 }
 // A play of 30 seconds or more lands in your YouTube history, as the TV app reports one.
 export async function ytPlayed(id: string) {

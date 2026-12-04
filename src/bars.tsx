@@ -4,7 +4,7 @@
 // only moves (a wave of light rolls through a photo's bars, a cloud floats and breathes) while it’s on screen and hovered or
 // playing, and never under Reduce Motion.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { audio, calm, subscribeAudio, useSettings, useStore } from "./store";
+import { audio, calm, idbDelete, idbGet, idbKeys, idbPut, subscribeAudio, useSettings, useStore } from "./store";
 
 const BN = 56, BW = 720;
 type Pic = { base: Map<string, HTMLCanvasElement>; g: number[]; img: CanvasImageSource & { blob?: boolean } };
@@ -88,9 +88,13 @@ const hexOf = (colour: string) => { const v = getComputedStyle(document.document
 const stills = new Map<string, Promise<string>>(), queue: (() => void)[] = [];
 const idle = (f: () => void) => ("requestIdleCallback" in window ? requestIdleCallback(f, { timeout: 400 }) : setTimeout(f, 16));
 const pump = () => idle(() => { queue.shift()?.(); if (queue.length) pump(); });
+// Each is kept in IndexedDB once drawn, so next launch it shows at once instead of waiting its turn again.
+// ponytail: past 300 kept (old weekly mixes pile up) they all go and get redrawn; per-cover ages if that's ever noticed.
+void idbKeys("cover:").then((k) => k.length > 300 && idbDelete("cover:")).catch(() => {});
+const drawStill = (src: string | undefined, name: string, col: string, at: number, key: string) => pic(src, name, at).then((p) => new Promise<string>((ok) => { queue.push(() => { const c = canvas(BW); draw(p, col, c); c.toBlob((b) => (b && void idbPut(key, b).catch(() => {}), ok(b ? URL.createObjectURL(b) : c.toDataURL())), "image/webp", 0.85); }); if (queue.length === 1) pump(); }));
 const still = (src: string | undefined, name: string, col: string, at = 0.5) => {
   const key = `${src ? `${src}@${at}` : `cloud:${name}`}|${col}`;
-  if (!stills.has(key)) stills.set(key, pic(src, name, at).then((p) => new Promise<string>((ok) => { queue.push(() => { const c = canvas(BW); draw(p, col, c); c.toBlob((b) => ok(b ? URL.createObjectURL(b) : c.toDataURL()), "image/webp", 0.85); }); if (queue.length === 1) pump(); })));
+  if (!stills.has(key)) stills.set(key, idbGet<Blob>(`cover:${key}`).catch(() => undefined).then((b) => (b ? URL.createObjectURL(b) : drawStill(src, name, col, at, `cover:${key}`))));
   return stills.get(key)!;
 };
 

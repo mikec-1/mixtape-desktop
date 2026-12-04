@@ -112,7 +112,7 @@ export async function scAudio(t: Track) {
   if (!pick) throw new Error("SoundCloud has no stream for this song that plays here");
   const { url } = await get(pick.url, s.track_authorization ? { track_authorization: s.track_authorization } : {});
   const bytes = (u: string) => fetch(u, { headers: UA }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`SoundCloud’s stream answered ${r.status}`))));
-  const shape = (chunks: Promise<ArrayBuffer>[]) => ({ chunks, mime: pick.format.mime_type, duration: (s.full_duration ?? s.duration) / 1000, loudness: 0 });
+  const shape = (chunks: Promise<ArrayBuffer>[]) => ({ chunks, mime: pick.format.mime_type, duration: (s.full_duration ?? s.duration) / 1000, loudness: 0, origin: "soundcloud" as const });
   if (pick.format.protocol === "progressive") return shape([bytes(url)]);
   let at = url, list = await (await fetch(at, { headers: UA })).text();
   const variant = list.match(/#EXT-X-STREAM-INF[^\n]*\n\s*([^#\s]\S*)/)?.[1]; // a list of lists: its first one

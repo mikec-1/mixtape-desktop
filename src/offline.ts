@@ -211,7 +211,7 @@ async function read(id: string, saved: Saved) {
   if (!isValidAudio(plain)) throw new Corrupt();
   const chunks: Promise<ArrayBuffer>[] = [];
   for (let at = 0; at < plain.byteLength; at += CHUNK) chunks.push(Promise.resolve(plain.slice(at, at + CHUNK)));
-  return { chunks, mime: saved.mime, duration: saved.duration, loudness: saved.loudness };
+  return { chunks, mime: saved.mime, duration: saved.duration, loudness: saved.loudness, kbps: saved.duration ? Math.round((plain.byteLength * 8) / saved.duration / 1000) : undefined, origin: "download" as const };
 }
 downloads.has = (id) => !!get().songs[id];
 downloads.read = (id) => {

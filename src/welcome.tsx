@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Check, ChevronLeft, ClipboardPaste, Disc3, FileJson, FileSpreadsheet, FolderPlus, Heart, Link2, ListVideo, Moon, Sparkles, Sun, Upload, UserRound, type LucideIcon } from "lucide-react";
-import { calm, follow, onSysCalm, plural, useLibrary, useSettings, useStore } from "./store";
+import { calm, follow, onSysCalm, plural, useLibrary, useSettings, useStore, type Followed, type Playlist } from "./store";
 import { extractSpotifyTrackLinks, importLink, importPlaylistFile, importSpotifyClipboard, importYouTubeMusic, isLink, pickPlaylists, type PublicSpotifyPlaylist } from "./import";
 import { canSignIn, setProfile, useAccount } from "./account";
 import { addFolder, canHaveFiles, useLocal } from "./local";
@@ -9,16 +9,17 @@ import { Logo } from "./done";
 import { connectProfile, disconnect, importPublicPlaylists, importSpotifyData, pickSpotifyData, profilePlaylists, useSpotify } from "./spotify";
 import { useYtMusic } from "./yt";
 import { Hello } from "./hello";
-import { art, artist, findArtist, type SearchArtist } from "./yt";
+import { art, artist, findArtist, type SearchArtist, type Track } from "./yt";
 
 // The first time it opens: sign in or carry on without, bring your music, pick a few artists. Each
 // can be skipped; none comes back (Settings has all of it).
 // preview: shown again from Settings → About, so it starts at sign-in even when you're signed in.
-export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boolean }) {
+export function Welcome({ onDone, preview, devMode }: { onDone: () => void; preview?: boolean; devMode?: boolean }) {
   const signedIn = useAccount((s) => !!s.user);
   // Sign-in is step 0 only in the preview: the app's own wall comes first, and Not now there lands on Bring your music.
   const first = preview ? 0 : 1;
   const [step, setStep] = useState(first);
+  const [demo, setDemo] = useState(() => import.meta.env.DEV && new URLSearchParams(location.search).get("welcome") === "demo");
   const was = useRef(signedIn);
   useEffect(() => void (signedIn && !was.current && setStep((s) => Math.max(s, 1)), (was.current = signedIn)), [signedIn]);
   // The end says welcome, holds a moment, then fades into the app.
@@ -26,8 +27,10 @@ export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boo
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const finish = () => {
-    try { localStorage.onboarded = 1; } catch {}
-    if (signedIn) setProfile({ welcomed: true });
+    if (!preview && !devMode) {
+      try { localStorage.onboarded = 1; } catch {}
+      if (signedIn) setProfile({ welcomed: true });
+    }
     setBye("hi");
     timers.current.push(setTimeout(() => setBye("out"), 1300), setTimeout(onDone, 1750));
   };
@@ -41,10 +44,10 @@ export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boo
   return (
     <div role="dialog" aria-modal aria-label="Welcome" data-tauri-drag-region className="fixed inset-0 z-50 flex flex-col items-center overflow-x-hidden overflow-y-auto bg-paper px-8 pt-16 pb-10">
       {step > first && <button onClick={() => setStep(step - 1)} aria-label="Back" className="press absolute top-12 left-6 grid size-9 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><ChevronLeft size={22} /></button>}
-      <OnboardingControls />
+      <OnboardingControls demo={import.meta.env.DEV && step === 1 ? demo : undefined} onToggleDemo={import.meta.env.DEV && step === 1 ? () => setDemo((d) => !d) : undefined} />
       <div key={step} className={`my-auto flex w-full max-w-3xl animate-enter flex-col items-center text-center`}>
         {step === 1 ? (
-          <BringMusic onNext={() => setStep(2)} />
+          <BringMusic onNext={() => setStep(2)} demo={import.meta.env.DEV && demo} />
         ) : (
           <PickArtists onNext={finish} />
         )}
@@ -56,7 +59,7 @@ export function Welcome({ onDone, preview }: { onDone: () => void; preview?: boo
   );
 }
 
-function OnboardingControls() {
+function OnboardingControls({ demo, onToggleDemo }: { demo?: boolean; onToggleDemo?: () => void }) {
   const theme = useSettings((s) => s.theme);
   const reduceMotion = useSettings((s) => s.reduceMotion);
   const [sysDark, setSysDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
@@ -72,6 +75,17 @@ function OnboardingControls() {
   const dark = theme === "dark" || (theme === "system" && sysDark);
   return (
     <div className="absolute top-12 right-6 z-10 flex items-center gap-1 rounded-full bg-ink/[0.06] p-1 ring-1 ring-ink/[0.08]">
+      {onToggleDemo && (
+        <button
+          type="button"
+          aria-pressed={!!demo}
+          title={demo ? "Hide sample imported items" : "Preview with sample imported music"}
+          onClick={onToggleDemo}
+          className={`press h-7 rounded-full px-2.5 text-[11.5px] font-semibold transition-colors ${demo ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}
+        >
+          Examples
+        </button>
+      )}
       <button
         type="button"
         aria-label={reduced ? "Turn animations on" : "Reduce animations"}
@@ -133,6 +147,10 @@ function PickArtists({ onNext }: { onNext: () => void }) {
   const [shown, setShown] = useState<(Pick | string)[]>(GENRES["For You"]); // names until YouTube Music answers
   const [picked, setPicked] = useState<Pick[]>([]);
   const [z, setZ] = useState(zoom);
+  const reduceMotion = useSettings((s) => s.reduceMotion);
+  const [calmNow, setCalmNow] = useState(() => calm());
+  useEffect(() => onSysCalm(() => setCalmNow(calm())), []);
+  useEffect(() => { setCalmNow(calm()); }, [reduceMotion]);
   useEffect(() => {
     const fit = () => setZ(zoom());
     addEventListener("resize", fit);
@@ -156,15 +174,15 @@ function PickArtists({ onNext }: { onNext: () => void }) {
     ends[lane] += r * 2 / z + 34;
     return { key, r, h, x, y: (LANES[lane] - 10 + ((h >> 4) % 20)) * z };
   });
-  const live = useRef({ homes, picked, z, shown });
-  live.current = { homes, picked, z, shown };
+  const live = useRef({ homes, picked, z, shown, calmNow });
+  live.current = { homes, picked, z, shown, calmNow };
   useEffect(() => {
     let raf = 0, last = performance.now();
     const tick = (now: number) => {
       const g = go.current, dt = Math.min(now - last, 50), el = track.current, box = view.current;
       last = now;
       if (el && box) {
-        const { homes, picked, z } = live.current, end = Math.max(0, ...homes.slice(-3).map((b) => b.x)) + 200, max = Math.max(0, end - box.clientWidth);
+        const { homes, picked, z, calmNow: isCalm } = live.current, end = Math.max(0, ...homes.slice(-3).map((b) => b.x)) + 200, max = Math.max(0, end - box.clientWidth);
         const want = g.to === undefined || !homes[g.to] ? undefined : Math.min(Math.max(homes[g.to].x - homes[g.to].r - 100 * z, 0), max);
         if (want !== undefined) {
           g.at += (want - g.at) * (1 - Math.pow(0.995, dt)); // fast, then easing in
@@ -172,7 +190,7 @@ function PickArtists({ onNext }: { onNext: () => void }) {
         } else if (g.down === undefined) {
           g.at += g.speed * dt;
           g.speed *= Math.pow(0.995, dt); // a flick slows to a stop
-          if (now > g.held && Math.abs(g.speed) < 0.03) g.at += 0.028 * dt * g.dir;
+          if (!isCalm && now > g.held && Math.abs(g.speed) < 0.03) g.at += 0.028 * dt * g.dir;
         }
         g.at = Math.min(Math.max(g.at, 0), max);
         g.dir = g.at >= max ? -1 : g.at <= 0 || max - g.at > 1400 ? 1 : g.dir;
@@ -187,7 +205,7 @@ function PickArtists({ onNext }: { onNext: () => void }) {
           const p = bodies.current.get(b.key) ?? { x: b.x, y: b.y, s: 0.3 }; // new ones grow in where they belong
           const on = picked.some((a) => a.id === b.key);
           p.x += (b.x - p.x) * k * 0.6;
-          p.y += (b.y + Math.sin(now / 1400 + b.h) * 5 * z - p.y) * k * 0.6;
+          p.y += (b.y + (isCalm ? 0 : Math.sin(now / 1400 + b.h) * 5 * z) - p.y) * k * 0.6;
           p.s += ((on ? 1.22 : 1) - p.s) * k;
           bodies.current.set(b.key, p);
         }
@@ -330,11 +348,37 @@ const SOURCES = [
   { id: "youtube", name: "YouTube Music", c: "#ff0000", bg: "#ff0000", k: "#fff", how: "Google connect or playlist link", placeholder: "Paste a YouTube or YouTube Music playlist link…", glyph: mark(YTM_D, "100%") },
   { id: "deezer", name: "Deezer", c: "#a238ff", bg: "#a238ff", k: "#fff", how: "Playlist, profile link or CSV", placeholder: "Paste a Deezer playlist, album, or profile link…", glyph: mark(DEEZER_D, "56%") },
   { id: "soundcloud", name: "SoundCloud", c: "#ff5500", bg: "linear-gradient(#ff8800, #ff3300)", k: "#fff", how: "Profile or playlist link", placeholder: "Paste a SoundCloud profile or playlist link…", glyph: mark(CLOUD_D, "64%") },
-  { id: "files", name: "Your Files", c: "var(--color-ink)", bg: "var(--color-ink)", k: "var(--color-paper)", how: "Music folder, CSVs or backup", placeholder: "", glyph: <FolderPlus size={22} /> },
+  { id: "files", name: "Your Files", c: "var(--color-ink)", bg: "var(--color-ink)", k: "var(--color-paper)", how: "Music folder, CSVs or backup", placeholder: "", glyph: <FolderPlus className="size-[48%]" strokeWidth={2} /> },
 ] as const;
 type SourceId = (typeof SOURCES)[number]["id"];
 
-function BringMusic({ onNext }: { onNext: () => void }) {
+const demoTrack = (id: string, title: string, by: string, thumb: string): Track => ({ id: `demo:${id}`, title, artists: [{ name: by }], thumb });
+const demoList = (id: string, name: string, count: number, thumbs: string[], spotifyId?: string): Playlist => ({
+  id: `demo-${id}`,
+  name,
+  tracks: Array.from({ length: count }, (_, i) => demoTrack(`${id}-${i}`, `${name} ${i + 1}`, "Mixtape", thumbs[i % thumbs.length])),
+  ...(spotifyId ? { spotify: { id: spotifyId, pull: true, base: [] } } : {}),
+});
+const DEMO = import.meta.env.DEV
+  ? {
+      playlists: [
+        demoList("night", "Late Night Drive", 42, ["/wall/1.jpg", "/wall/2.jpg", "/wall/3.jpg", "/wall/4.jpg"], "demo-sp-1"),
+        demoList("coffee", "Morning Coffee", 27, ["/wall/5.jpg", "/wall/6.jpg", "/wall/7.jpg", "/wall/8.jpg"], "demo-sp-2"),
+        demoList("gym", "Gym Rotation", 35, ["/wall/9.jpg", "/wall/10.jpg", "/wall/11.jpg", "/wall/12.jpg"], "demo-sp-3"),
+        demoList("90s", "90s Essentials", 51, ["/wall/13.jpg", "/wall/14.jpg", "/wall/15.jpg", "/wall/16.jpg"]),
+      ],
+      followed: ["Frank Ocean", "Daft Punk", "Tame Impala", "Sade", "Radiohead"].map((name, i): Followed => ({ id: `demo-a-${i}`, name })),
+      spLists: [
+        { id: "demo-sp-1", name: "Late Night Drive", images: [{ url: "/wall/1.jpg" }], tracks: { total: 42 } },
+        { id: "demo-sp-2", name: "Morning Coffee", images: [{ url: "/wall/5.jpg" }], tracks: { total: 27 } },
+        { id: "demo-sp-3", name: "Gym Rotation", images: [{ url: "/wall/9.jpg" }], tracks: { total: 35 } },
+        { id: "demo-sp-4", name: "Sunday Crate", images: [{ url: "/wall/17.jpg" }], tracks: { total: 19 } },
+      ] satisfies PublicSpotifyPlaylist[],
+      spProfile: { name: "Alex Rivera", id: "alexrivera", photo: "/wall/18.jpg" },
+    }
+  : undefined;
+
+function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
   const csvFile = useRef<HTMLInputElement>(null);
   const spFile = useRef<HTMLInputElement>(null);
@@ -357,6 +401,7 @@ function BringMusic({ onNext }: { onNext: () => void }) {
   const [spLists, setSpLists] = useState<PublicSpotifyPlaylist[]>();
   const [spOff, setSpOff] = useState<Set<string>>(() => new Set());
   const [spSwitching, setSpSwitching] = useState(false);
+  const [spDemoOff, setSpDemoOff] = useState(false);
   const [spPasteOpen, setSpPasteOpen] = useState(false);
   const [spPasteInfo, setSpPasteInfo] = useState("");
   const [spPasteText, setSpPasteText] = useState("");
@@ -373,11 +418,21 @@ function BringMusic({ onNext }: { onNext: () => void }) {
   }, [at, sp.mode, sp.id, spSwitching]);
 
   const spConnected = sp.mode === "profile" && !!sp.id;
+  const spDemo = !!demo && !!DEMO && !spConnected && !spDemoOff;
+  const shownSpConnected = spConnected || spDemo;
+  const shownSpProfile = spConnected ? sp : spDemo ? DEMO.spProfile : undefined;
+  const shownSpLists = spConnected ? spLists : spDemo ? DEMO.spLists : undefined;
   const spOAuth = !!sp.refresh;
+  const viewPlaylists = demo && DEMO ? [...DEMO.playlists, ...playlists] : playlists;
+  const viewLiked = demo && DEMO ? likedCount + 148 : likedCount;
+  const viewSaved = demo && DEMO ? savedCount + 12 : savedCount;
+  const viewFollowed = demo && DEMO ? [...DEMO.followed, ...followed] : followed;
+  const viewSongs = demo && DEMO ? songs + 64 : songs;
   const addedLocal = songs - before;
-  const hasAny = playlists.length > 0 || likedCount > 0 || savedCount > 0 || followed.length > 0 || addedLocal > 0 || done.size > 0;
+  const hasAny = viewPlaylists.length > 0 || viewLiked > 0 || viewSaved > 0 || viewFollowed.length > 0 || addedLocal > 0 || viewSongs > 0 || done.size > 0;
   const srcDone = (id: SourceId) =>
     done.has(id) ||
+    (!!demo && (id === "spotify" || id === "apple" || id === "files")) ||
     (id === "spotify" && ((spConnected || spOAuth) && playlists.some((p) => !!p.spotify))) ||
     (id === "youtube" && ytmConnected && playlists.some((p) => p.from === "YouTube Music")) ||
     (id === "files" && addedLocal > 0);
@@ -457,19 +512,19 @@ function BringMusic({ onNext }: { onNext: () => void }) {
     })();
   };
 
-  const spPicked = spLists?.filter((p) => !spOff.has(p.id)) ?? [];
+  const spPicked = shownSpLists?.filter((p) => !spOff.has(p.id)) ?? [];
   const activeSrc = SOURCES.find((s) => s.id === at);
   const hoverSrc = SOURCES.find((s) => s.id === hovered);
   const deg = (i: number) => (i / SOURCES.length) * 360 - 90;
 
   const importedSection = (compact = false) => {
-    const anyLib = playlists.length > 0 || likedCount > 0 || savedCount > 0 || followed.length > 0 || songs > 0;
+    const anyLib = viewPlaylists.length > 0 || viewLiked > 0 || viewSaved > 0 || viewFollowed.length > 0 || viewSongs > 0;
     const counts = [
-      playlists.length > 0 && plural(playlists.length, "playlist"),
-      likedCount > 0 && `${likedCount} liked`,
-      savedCount > 0 && plural(savedCount, "album"),
-      followed.length > 0 && plural(followed.length, "artist"),
-      songs > 0 && `${songs} local`,
+      viewPlaylists.length > 0 && plural(viewPlaylists.length, "playlist"),
+      viewLiked > 0 && `${viewLiked} liked`,
+      viewSaved > 0 && plural(viewSaved, "album"),
+      viewFollowed.length > 0 && plural(viewFollowed.length, "artist"),
+      viewSongs > 0 && `${viewSongs} local`,
     ].filter(Boolean) as string[];
     return (
       <section aria-label="Imported music" className={`w-full border-t border-ink/10 text-left ${compact ? "mt-6 pt-5" : "mt-6 pt-5"}`}>
@@ -483,17 +538,17 @@ function BringMusic({ onNext }: { onNext: () => void }) {
         </div>
         {anyLib ? (
           <div className="mt-3 grid max-h-44 grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
-            {likedCount > 0 && (
+            {viewLiked > 0 && (
               <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[#ff5e84] to-[#c4245e] text-white"><Heart size={16} className="fill-current" /></span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-semibold">Liked Songs</div>
-                  <div className="text-[11.5px] text-muted">{plural(likedCount, "song")}</div>
+                  <div className="text-[11.5px] text-muted">{plural(viewLiked, "song")}</div>
                 </div>
                 <Check size={14} className="mr-1 shrink-0 text-accent" />
               </div>
             )}
-            {playlists.map((p) => (
+            {viewPlaylists.map((p) => (
               <div key={p.id} className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
                 <span className="size-10 shrink-0 overflow-hidden rounded-lg ring-1 ring-ink/10"><PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} /></span>
                 <div className="min-w-0 flex-1">
@@ -503,32 +558,32 @@ function BringMusic({ onNext }: { onNext: () => void }) {
                 <Check size={14} className="mr-1 shrink-0 text-accent" />
               </div>
             ))}
-            {followed.length > 0 && (
+            {viewFollowed.length > 0 && (
               <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-ink"><UserRound size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-semibold">Followed Artists</div>
-                  <div className="truncate text-[11.5px] text-muted">{followed.slice(0, 3).map((a) => a.name).join(", ")}{followed.length > 3 ? ` +${followed.length - 3}` : ""}</div>
+                  <div className="truncate text-[11.5px] text-muted">{viewFollowed.slice(0, 3).map((a) => a.name).join(", ")}{viewFollowed.length > 3 ? ` +${viewFollowed.length - 3}` : ""}</div>
                 </div>
                 <Check size={14} className="mr-1 shrink-0 text-accent" />
               </div>
             )}
-            {savedCount > 0 && (
+            {viewSaved > 0 && (
               <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-ink"><Disc3 size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-semibold">Saved Albums</div>
-                  <div className="text-[11.5px] text-muted">{plural(savedCount, "album")}</div>
+                  <div className="text-[11.5px] text-muted">{plural(viewSaved, "album")}</div>
                 </div>
                 <Check size={14} className="mr-1 shrink-0 text-accent" />
               </div>
             )}
-            {songs > 0 && (
+            {viewSongs > 0 && (
               <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-ink"><FolderPlus size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-semibold">Local Files</div>
-                  <div className="text-[11.5px] text-muted">{plural(songs, "song")}</div>
+                  <div className="text-[11.5px] text-muted">{plural(viewSongs, "song")}</div>
                 </div>
                 <Check size={14} className="mr-1 shrink-0 text-accent" />
               </div>
@@ -552,7 +607,7 @@ function BringMusic({ onNext }: { onNext: () => void }) {
   if (!activeSrc) {
     return (
       <Step title="Bring your music" about="Pick a service to bring your playlists over, or add files from this computer. You can add more any time.">
-        <div data-active={hoverSrc ? "" : undefined} className="welcome-orbit relative mx-auto aspect-square w-[min(340px,76vw)]" style={{ "--c": hoverSrc?.c ?? "var(--color-accent)" } as CSSProperties}>
+        <div data-active={hoverSrc ? "" : undefined} className="welcome-orbit relative mx-auto aspect-square w-[min(420px,82vw)]" style={{ "--c": hoverSrc?.c ?? "var(--color-accent)" } as CSSProperties}>
           <div className="pointer-events-none absolute inset-[24%] rounded-full opacity-20 blur-[54px] transition-[background] duration-500" style={{ background: hoverSrc?.c ?? "var(--color-accent)" }} />
           <span className="track size-[80%]" />
           <span aria-hidden className="halo size-[52%]" />
@@ -574,12 +629,12 @@ function BringMusic({ onNext }: { onNext: () => void }) {
                   style={{ left: `${50 + 40 * Math.cos(a)}%`, top: `${50 + 40 * Math.sin(a)}%`, "--c": x.c, "--bg": x.bg, "--k": x.k } as CSSProperties}
                 >
                   {x.glyph}
-                  {ok && <span className="absolute -top-1 -right-1 grid size-5 animate-done place-items-center rounded-full bg-accent text-paper ring-2 ring-paper"><Check size={11} strokeWidth={3} /></span>}
+                  {ok && <span className="absolute -top-1 -right-1 grid size-6 animate-done place-items-center rounded-full bg-accent text-paper ring-2 ring-paper"><Check size={13} strokeWidth={3} /></span>}
                 </button>
               );
             })}
           </div>
-          <div className="pointer-events-none absolute top-1/2 left-1/2 flex size-[20%] -translate-1/2 items-center justify-center">
+          <div className="pointer-events-none absolute top-1/2 left-1/2 flex size-[22%] -translate-1/2 items-center justify-center">
             <Logo className="size-full" />
           </div>
         </div>
@@ -644,28 +699,28 @@ function BringMusic({ onNext }: { onNext: () => void }) {
       <div className="mt-4 grid gap-3">
         {activeSrc.id === "spotify" && (
           <>
-            {spConnected && !spSwitching ? (
+            {shownSpConnected && !spSwitching ? (
               <div className="rounded-2xl bg-ink/[0.04] p-3.5 ring-1 ring-ink/[0.08]">
                 <div className="flex items-center gap-3">
-                  {sp.photo ? <img src={sp.photo} alt="" referrerPolicy="no-referrer" className="size-9 shrink-0 rounded-full object-cover" /> : <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#1ed760]/20 text-sm font-bold text-[#1ed760]">{[...(sp.name ?? "S")][0]?.toUpperCase()}</span>}
+                  {shownSpProfile?.photo ? <img src={shownSpProfile.photo} alt="" referrerPolicy="no-referrer" className="size-9 shrink-0 rounded-full object-cover" /> : <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#1ed760]/20 text-sm font-bold text-[#1ed760]">{[...(shownSpProfile?.name ?? "S")][0]?.toUpperCase()}</span>}
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold">{sp.name}</div>
-                    <div className="truncate text-xs text-muted">@{sp.id} · Public playlists</div>
+                    <div className="truncate text-sm font-semibold">{shownSpProfile?.name}</div>
+                    <div className="truncate text-xs text-muted">@{shownSpProfile?.id} · Public playlists</div>
                   </div>
                   <button type="button" onClick={() => setSpSwitching(true)} className={quiet}>Switch</button>
-                  <button type="button" onClick={() => (disconnect(), setSpLists(undefined))} className={quiet}>Disconnect</button>
+                  <button type="button" onClick={() => (spConnected ? (disconnect(), setSpLists(undefined)) : setSpDemoOff(true))} className={quiet}>Disconnect</button>
                 </div>
-                {spLists ? (
-                  spLists.length > 0 ? (
+                {shownSpLists ? (
+                  shownSpLists.length > 0 ? (
                     <>
                       <div className="mt-3 flex items-center justify-between px-1 text-xs">
-                        <span className="font-semibold text-muted">{plural(spLists.length, "public playlist")}</span>
-                        <button type="button" onClick={() => setSpOff(spLists.every((p) => !spOff.has(p.id)) ? new Set(spLists.map((p) => p.id)) : new Set())} className="font-semibold text-accent">
-                          {spLists.every((p) => !spOff.has(p.id)) ? "Select None" : "Select All"}
+                        <span className="font-semibold text-muted">{plural(shownSpLists.length, "public playlist")}</span>
+                        <button type="button" onClick={() => setSpOff(shownSpLists.every((p) => !spOff.has(p.id)) ? new Set(shownSpLists.map((p) => p.id)) : new Set())} className="font-semibold text-accent">
+                          {shownSpLists.every((p) => !spOff.has(p.id)) ? "Select None" : "Select All"}
                         </button>
                       </div>
                       <ul className="mt-1.5 grid max-h-40 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
-                        {spLists.map((p) => (
+                        {shownSpLists.map((p) => (
                           <li key={p.id}>
                             <label className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 hover:bg-ink/[0.05]">
                               {p.images?.[0]?.url ? <img src={p.images[0].url} alt="" loading="lazy" className="size-8 shrink-0 rounded-md object-cover" /> : <span className="size-8 shrink-0 rounded-md ring-1 ring-ink/10" />}
@@ -676,7 +731,7 @@ function BringMusic({ onNext }: { onNext: () => void }) {
                         ))}
                       </ul>
                       <div className="mt-3 flex justify-end">
-                        <button type="button" disabled={!spPicked.length || busy === "sp-pub"} onClick={() => void (setBusy("sp-pub"), importPublicPlaylists(spPicked).then((r) => r === "done" && markDone("spotify")).finally(() => setBusy(undefined)))} className="press rounded-full bg-[#1ed760] px-4 py-1.5 text-xs font-semibold text-black disabled:opacity-40">
+                        <button type="button" disabled={!spPicked.length || busy === "sp-pub"} onClick={() => (spConnected ? void (setBusy("sp-pub"), importPublicPlaylists(spPicked).then((r) => r === "done" && markDone("spotify")).finally(() => setBusy(undefined))) : markDone("spotify"))} className="press rounded-full bg-[#1ed760] px-4 py-1.5 text-xs font-semibold text-black disabled:opacity-40">
                           {busy === "sp-pub" ? "Importing…" : `Import ${plural(spPicked.length, "Playlist")}`}
                         </button>
                       </div>

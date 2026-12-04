@@ -117,7 +117,8 @@ html[data-theme="light"] .lp .glow { opacity: .28; filter: blur(90px) saturate(1
 .lp details summary { list-style: none; cursor: pointer; display: flex; min-height: 56px; align-items: center; justify-content: space-between; gap: 16px; padding: 0 14px; border-radius: 8px; font-family: var(--font-display); font-stretch: 125%; font-size: 16px; font-weight: 700; transition: background .15s; }
 .lp details summary::-webkit-details-marker { display: none; } .lp details summary:hover { background: var(--raise); }
 .lp details summary i { font-style: normal; color: var(--dim); transition: transform .2s var(--ease-out); } .lp details[open] summary i { transform: rotate(45deg); color: var(--a); }
-:root[data-motion="reduce"] .lp :is(.spin, .unspin, .fly, .ping, .bob, .slide, .blob, .glow, .bar-fill) { animation: none !important; }
+:root[data-motion="reduce"] .lp :is(.spin, .unspin, .fly, .ping, .bob, .slide, .blob, .glow, .bar-fill, .row, .fade, .animate-pulse) { animation: none !important; }
+:root[data-motion="reduce"] .lp :is(.fly, .ping) { display: none; }
 :root[data-motion="reduce"] .lp .rise { opacity: 1; transform: none; transition: none; }
 :root[data-motion="reduce"] .lp .word { animation: none; opacity: 1; transform: none; }
 @supports not (color: light-dark(#000, #fff)) {
@@ -295,9 +296,10 @@ function WaveBar({ frac, onSeek }: { frac: number; onSeek?: (q: number) => void 
   );
 }
 
-function LiveLyricsWindow() {
+function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
   const box = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), clock = useRef(0);
-  const [seen, setSeen] = useState(true), [play, setPlay] = useState(true), [t, setT] = useState(0);
+  const [seen, setSeen] = useState(true), [play, setPlay] = useState(() => !reduced), [t, setT] = useState(0);
+  useEffect(() => { setPlay(!reduced); }, [reduced]);
   const [lines, setLines] = useState<L[]>(), [failed, setFailed] = useState(false), [story, setStory] = useState(false);
   const [mode, setMode] = useState<"word" | "line">("word");
   const load = (retry?: boolean) => {
@@ -435,7 +437,7 @@ function LiveLyricsWindow() {
   );
 }
 
-function Showcase() {
+function Showcase({ reduced }: { reduced: boolean }) {
   const [at, setAt] = useState(0);
   const [name, label, cap] = VIEWS[at];
   const src = name === "lyrics" ? dz(SONG.self[2], "cover", 500) : `${import.meta.env.BASE_URL}site/${name}.webp`;
@@ -459,7 +461,7 @@ function Showcase() {
           <div className="glow" style={{ "--img": `url(${src})` } as React.CSSProperties} />
           <div className={`relative w-full overflow-hidden rounded-[10px] ${name === "lyrics" ? "max-md:h-[480px] md:aspect-[2400/1507]" : "aspect-[2400/1507] bg-[#141210] shadow-[inset_0_0_0_1px_var(--ring),0_40px_80px_-32px_rgb(0_0_0/.55)]"}`}>
             {name === "lyrics"
-              ? <LiveLyricsWindow />
+              ? <LiveLyricsWindow reduced={reduced} />
               : <img key={name} src={src} alt={`Mixtape ${label} view: ${cap}`} width={2400} height={1507} loading="eager" fetchPriority="high" decoding="async" className="fade size-full object-cover object-top" />}
           </div>
         </div>
@@ -597,14 +599,14 @@ const MIXED_QUEUE = [
   [SONG.self, "Local FLAC"],
 ] as const;
 
-function Import() {
+function Import({ reduced }: { reduced: boolean }) {
   const [at, setAt] = useState(0), [held, setHeld] = useState(false), [hover, setHover] = useState(false), s = SOURCES[at], deg = (i: number) => (i / SOURCES.length) * 360 - 90;
   const pick = (i: number) => (setAt(i), setHeld(true));
   useEffect(() => {
-    if (held || hover) return;
+    if (held || hover || reduced) return;
     const t = setTimeout(() => setAt((at + 1) % SOURCES.length), 5500);
     return () => clearTimeout(t);
-  }, [at, held, hover]);
+  }, [at, held, hover, reduced]);
   return (
     <section id="import" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} className="grid scroll-mt-24 items-center gap-[clamp(32px,5vw,72px)] lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]" style={{ "--c": s.c, "--k": s.k } as React.CSSProperties}>
       <div>
@@ -631,7 +633,7 @@ function Import() {
               <span className="font-semibold text-ink">{s.name}</span>
               <span className="dim">{s.how}</span>
             </div>
-            {!held && !hover && <span key={at} className="bar-fill absolute inset-x-0 bottom-0 h-[2px] bg-(--fill)" />}
+            {!held && !hover && !reduced && <span key={at} className="bar-fill absolute inset-x-0 bottom-0 h-[2px] bg-(--fill)" />}
           </div>
         </Rise>
       </div>
@@ -694,14 +696,14 @@ const BUILTIN = [
   ["Multi-select", "⌘-click, shift-click, and drag to sweep."],
 ] as const;
 
-function Features() {
+function Features({ reduced }: { reduced: boolean }) {
   const [jamPlay, setJamPlay] = useState(true), [jamBar, setJamBar] = useState(11);
   const [span, setSpan] = useState<keyof typeof WRAPPED>("7d");
   useEffect(() => {
-    if (!jamPlay) return;
+    if (!jamPlay || reduced) return;
     const id = setInterval(() => !document.getElementById("features")?.classList.contains("off") && setJamBar((b) => (b + 1) % 48), 300);
     return () => clearInterval(id);
-  }, [jamPlay]);
+  }, [jamPlay, reduced]);
   const w = WRAPPED[span];
   return (
     <section id="features" className="min-w-0 scroll-mt-24">
@@ -923,7 +925,7 @@ function Profiles() {
 const FAQ = [
   ["Is it really free?", "Yes. No ads, no trial, no card."],
   ["Where does the music come from?", "YouTube Music’s 100M+ catalogue, SoundCloud links, and your own files."],
-  ["Do I need an account?", "No. Open it and press play. A free account adds sync, profiles, and Jams."],
+  ["Do I need an account?", "Not on desktop — download it and press play. The web player asks for a free account to stream, which also adds sync, profiles, and Jams."],
   ["Will my playlists come across?", "Yes—from Spotify, Apple Music, YouTube Music, Deezer, SoundCloud, or CSV."],
   ["Where do the lyrics come from?", "Apple Music, LRCLIB, NetEase, and your files, plus Genius notes."],
   ["Is my data private?", "Yes. No analytics, tracking, or cookies. Export or delete anytime."],
@@ -946,29 +948,19 @@ function Theme() {
 }
 try { if (localStorage.siteTheme) document.documentElement.dataset.theme = localStorage.siteTheme; } catch {}
 
-// Animations on or reduced for the site: overrides macOS's Reduce Motion when you want the page alive.
+// Animations on by default; clicking the toggle reduces motion.
 const siteCalm = () => {
   try {
-    if (localStorage.siteMotion === "reduce") return true;
-    if (localStorage.siteMotion === "full") return false;
-  } catch {}
-  return matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return localStorage.siteMotion === "reduce";
+  } catch {
+    return false;
+  }
 };
-function Motion() {
-  const [reduced, setReduced] = useState(() => {
-    const r = siteCalm();
-    document.documentElement.dataset.motion = r ? "reduce" : "";
-    return r;
-  });
-  const toggle = () => {
-    const next = !reduced;
-    document.documentElement.dataset.motion = next ? "reduce" : "";
-    try { localStorage.siteMotion = next ? "reduce" : "full"; } catch {}
-    setReduced(next);
-  };
+try { document.documentElement.dataset.motion = siteCalm() ? "reduce" : ""; } catch {}
+function Motion({ reduced, onToggle }: { reduced: boolean; onToggle: () => void }) {
   return (
     <div role="group" aria-label="Animations" className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)]">
-      <button aria-label={reduced ? "Enable animations" : "Reduce animations"} aria-pressed={!reduced} title={reduced ? "Animations off — click to turn on" : "Animations on — click to reduce"} onClick={toggle}><Sparkles size={15} strokeWidth={1.9} /></button>
+      <button aria-label={reduced ? "Enable animations" : "Reduce animations"} aria-pressed={!reduced} title={reduced ? "Animations off — click to turn on" : "Animations on — click to reduce"} onClick={onToggle}><Sparkles size={15} strokeWidth={1.9} /></button>
     </div>
   );
 }
@@ -976,6 +968,17 @@ function Motion() {
 export default function Landing() {
   document.title = "Mixtape · All your music. Free.";
   const words = ["All", "your", "music."], main = useRef<HTMLElement>(null), [here, setHere] = useState(""), [down, setDown] = useState(false), [stickyCta, setStickyCta] = useState(false);
+  const [reduced, setReduced] = useState(() => {
+    const r = siteCalm();
+    document.documentElement.dataset.motion = r ? "reduce" : "";
+    return r;
+  });
+  const toggleMotion = () => {
+    const next = !reduced;
+    document.documentElement.dataset.motion = next ? "reduce" : "";
+    try { localStorage.siteMotion = next ? "reduce" : "full"; } catch {}
+    setReduced(next);
+  };
   useEffect(() => { // the nav lights the section you're in
     const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setHere(e.target.id)), { root: main.current, rootMargin: "-45% 0px -50% 0px" });
     SECTIONS.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el); });
@@ -993,7 +996,7 @@ export default function Landing() {
             {SECTIONS.map(([id, t]) => <a key={id} href={`#${id}`} className={here === id ? "on" : ""}>{t}</a>)}
           </div>
           <div className="flex items-center gap-2 max-lg:ml-auto">
-            <Motion />
+            <Motion reduced={reduced} onToggle={toggleMotion} />
             <Theme />
             <button onClick={open} className="ghost inline-flex !h-9 !px-3.5 !text-[13.5px] max-sm:hidden">Open in browser</button>
             <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper sm:hidden">Open app</button>
@@ -1023,12 +1026,12 @@ export default function Landing() {
       </div>
 
       <div className="mx-auto max-w-[1200px] overflow-x-clip px-[clamp(16px,4vw,32px)]">
-        <Showcase />
+        <Showcase reduced={reduced} />
 
         <div className="mt-[clamp(88px,12vw,160px)] grid gap-[clamp(88px,12vw,160px)]">
-          <Import />
+          <Import reduced={reduced} />
           <WhySwitch />
-          <Features />
+          <Features reduced={reduced} />
           <Profiles />
 
           <section id="faq" className="grid scroll-mt-24 gap-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">

@@ -2254,13 +2254,11 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 .welcome-orbit .unspin { animation: wo-turn 48s linear infinite reverse; }
 .welcome-orbit:is(:hover, :focus-within) :is(.spin, .unspin) { animation-play-state: paused; }
 @keyframes wo-turn { to { rotate: 360deg; } }
-.welcome-orbit .src { position: absolute; display: grid; width: 16%; height: 16%; place-items: center; border-radius: 26%; translate: -50% -50%; background: var(--bg); color: var(--k); box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.45); transition: scale 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out); }
+.welcome-orbit .src { position: absolute; display: grid; width: 18%; height: 18%; place-items: center; border-radius: 26%; translate: -50% -50%; background: var(--bg); color: var(--k); box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.45); transition: scale 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out); }
 .welcome-orbit .src:hover, .welcome-orbit .src:focus-visible { scale: 1.1; box-shadow: 0 0 0 3px var(--color-paper), 0 0 0 5px var(--c), 0 16px 36px -10px var(--c); outline: none; }
 .welcome-orbit .halo { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%; pointer-events: none; box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--c) 34%, transparent); transition: box-shadow 0.45s var(--ease-out); animation: wo-breath 3.6s ease-in-out infinite alternate; }
 .welcome-orbit[data-active] .halo { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--c) 56%, transparent); }
 @keyframes wo-breath { from { scale: 0.92; opacity: 0.35; } to { scale: 1.07; opacity: 0.95; } }
-:root[data-motion="reduce"] .welcome-orbit .spin,
-:root[data-motion="reduce"] .welcome-orbit .unspin,
-:root[data-motion="reduce"] .welcome-orbit .halo { animation: none; }
+:root[data-motion="reduce"] .welcome-orbit :is(.spin, .unspin, .halo) { animation: none; }
 :root[data-motion="reduce"] .welcome-orbit .halo { scale: 1; opacity: 0.75; }
 :root[data-motion="reduce"] .wall-col { animation-play-state: paused; }

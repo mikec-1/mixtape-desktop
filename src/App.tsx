@@ -77,12 +77,16 @@ function firstLaunch() {
 }
 
 export default function App() {
+  // Dev only: ?welcome (Orbit), ?welcome=demo (Orbit + sample imports), or ?welcome=full (starts at Sign-in) opens onboarding without touching your library.
+  const devWelcomeParam = import.meta.env.DEV ? new URLSearchParams(location.search).get("welcome") : null;
+  const devWelcome = import.meta.env.DEV && new URLSearchParams(location.search).has("welcome");
   // Settings → About can show it again ("preview"), after a reload.
   const [welcome, setWelcome] = useState<boolean | "preview">(() => {
+    if (devWelcome) return devWelcomeParam === "full" ? "preview" : true;
     try { if (sessionStorage.welcome) return delete sessionStorage.welcome, "preview"; } catch {}
     return firstLaunch();
   });
-  // The owner only: ⌘⇧O replays the welcome from sign-in, without wiping anything.
+  // The owner (or dev mode): ⌘⇧O replays the welcome from sign-in, without wiping anything.
   const owner = useOwner();
   // New-release alerts: a check soon after opening (once the library's loaded), then hourly; each waits 20 hours since the last.
   useEffect(() => {
@@ -98,7 +102,7 @@ export default function App() {
     return () => (clearTimeout(first), clearInterval(hourly));
   }, []);
   useEffect(() => {
-    if (!owner) return;
+    if (!owner && !import.meta.env.DEV) return;
     const key = (e: KeyboardEvent) => e.metaKey && e.shiftKey && e.code === "KeyO" && (e.preventDefault(), setWelcome("preview"));
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
@@ -110,9 +114,10 @@ export default function App() {
   const named = useAccount((s) => (s.profile?.handle ? true : s.named)), checkup = useAccount((s) => s.checkup);
   const oauthCode = !inApp && /[?&]code=/.test(location.search);
   const locked = useAccount((s) => (s.out && !s.user) || !!s.handoff || (!!s.user && ((!s.profile?.handle && !s.named) || s.checked === false || !!s.checkup))) || (oauthCode && !signedIn);
+  const showWelcome = !!welcome && (!locked || (import.meta.env.DEV && (devWelcome || welcome === "preview")));
   useEffect(() => {
-    if (!signedIn) setWelcome(false);
-  }, [signedIn]);
+    if (!signedIn && !devWelcome) setWelcome(false);
+  }, [signedIn, devWelcome]);
   // An account that's never had the welcome gets it, even after a reload mid sign-in. One from before the
   // welcome (it already has a library) is marked done instead. Not by this browser's onboarded flag: that
   // belongs to whoever used it before. Waits for the profile so it never syncs a blank name.
@@ -313,7 +318,7 @@ export default function App() {
     // The toast sits at the bottom of the page card. The welcome goes over all of it.
     <>
     <div id="gaps" />
-    <div data-tauri-drag-region inert={!!welcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] max-md:gap-0 max-md:p-0 ${onWindows ? "pt-8" : ""}`}>
+    <div data-tauri-drag-region inert={showWelcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] max-md:gap-0 max-md:p-0 ${onWindows ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))] max-md:gap-0">
         {look === "nonchalant" ? <NSidebar root={root} /> : <Sidebar root={root} />}
         {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
@@ -383,16 +388,16 @@ export default function App() {
       <Notices />
     </div>
     {/* The welcome sits under the hi as it fades, so the app never shows in between. */}
-    {!locked && welcome && <Suspense fallback={null}><Welcome preview={welcome === "preview"} onDone={() => setWelcome(false)} /></Suspense>}
+    {showWelcome && <Suspense fallback={null}><Welcome preview={welcome === "preview"} devMode={devWelcome} onDone={() => setWelcome(false)} /></Suspense>}
     <ViewGuard label="Dialog" overlay onReset={() => useStore.setState({ dialog: undefined })}><Dialogs /></ViewGuard>
     {/* Outside the frame, which goes inert under the welcome, so its buttons still answer there. */}
     <Toast />
-    {!locked && !welcome && <ConsentBar />}
+    {!locked && !showWelcome && <ConsentBar />}
     <FollowCard />
     <Tip />
     <ZoomLevel />
     <WebMenu />
-    {(locked || leaving) && <Hello leaving={leaving} greetingName={hiName} onSkip={handoff || signedIn ? undefined : () => { skipSignIn(); try { if (inApp && !localStorage.onboarded) setWelcome(true); } catch {} }} />}
+    {!showWelcome && (locked || leaving) && <Hello leaving={leaving} greetingName={hiName} onSkip={handoff || signedIn ? undefined : () => { skipSignIn(); try { if (inApp && !localStorage.onboarded) setWelcome(true); } catch {} }} />}
     {/* Windows' own buttons in every look; Linux keeps its window manager's title bar. A custom set comes later. */}
     {onWindows && <WindowButtons />}
     </>

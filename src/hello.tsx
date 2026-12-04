@@ -1,17 +1,24 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, Sparkles } from "lucide-react";
+import { ArrowRight, ChevronLeft, Download, Play, Sparkles } from "lucide-react";
+import { version } from "../package.json";
 import { canSignIn, inApp, useAccount } from "./account";
 import { Logo } from "./done";
 import { eqBars } from "./mark";
 import { SignIn } from "./signin";
-import { calm, onSysCalm, useSettings, useStore } from "./store";
+import { calm, notify, onSysCalm, useSettings, useStore } from "./store";
 import { Wall } from "./wall";
 
-// The first thing a new library shows: sign in, or carry on without (on the web; the app needs an account,
-// so it has no skip and shows again whenever you're signed out). Behind it, a full-bleed wall of what the world is
-// playing right now (Apple's top albums), drifting behind a compact matte card. leaving: you just signed in, so it
-// says hi and fades into the app (App.tsx).
+// The first thing a new library shows: sign in, or skip on desktop (where it plays locally without an account; on the web,
+// playing tracks requires an account so it offers the desktop download or a link to look around first). Behind it, a full-bleed
+// wall of what the world is playing right now (Apple's top albums), drifting behind a compact matte card. leaving: you just signed
+// in, so it says hi and fades into the app (App.tsx).
 const macApp = inApp && typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
+const desktopDownload = () => {
+  const base = `https://github.com/mikec-1/mixtape-desktop/releases/download/v${version}`;
+  if (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2) return { url: `${base}/Mixtape_${version}_universal.dmg`, label: "macOS" as const };
+  if (/Windows/.test(navigator.userAgent)) return { url: `${base}/Mixtape_${version}_x64-setup.exe`, label: "Windows" as const };
+  return undefined;
+};
 
 export function Hello({ onSkip, leaving, greetingName }: { onSkip?: () => void; leaving?: false | "wait" | "hi" | "out"; greetingName?: string }) {
   const handoff = useAccount((s) => !!s.handoff);
@@ -22,6 +29,7 @@ export function Hello({ onSkip, leaving, greetingName }: { onSkip?: () => void; 
   useEffect(() => { setReduced(calm()); }, [reduceMotion]);
   // Opened from a shared link: what waits behind the sign-in, so the link doesn't seem to have gone nowhere.
   const shared = useStore((s) => ({ shared: "playlist", profile: "profile" })[s.stack.at(-1)?.name as string]);
+  const dl = inApp ? undefined : desktopDownload();
   return (
     <div data-tauri-drag-region className={`dark fixed inset-0 z-[100] overflow-hidden bg-[#0b0b0c] text-white [color-scheme:dark] [--color-ink:#fff] [--color-muted:rgb(255_255_255/0.55)] [--color-paper:#0b0b0c] ${leaving ? "pointer-events-none" : ""} ${leaving === "out" ? "animate-[fade_450ms_var(--ease-out)_reverse_both]" : ""}`}>
       <Wall full />
@@ -48,11 +56,6 @@ export function Hello({ onSkip, leaving, greetingName }: { onSkip?: () => void; 
               >
                 <Sparkles size={14} strokeWidth={2} />
               </button>
-              {onSkip && (
-                <button onClick={onSkip} className="press shrink-0 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[12.5px] font-medium text-white/80 transition-colors hover:border-white/18 hover:bg-white/[0.1] hover:text-white">
-                  {canSignIn ? "Not now" : "Continue"}
-                </button>
-              )}
             </div>
           </header>
         )}
@@ -72,6 +75,48 @@ export function Hello({ onSkip, leaving, greetingName }: { onSkip?: () => void; 
             </div>
           )}
         </div>
+        {!leaving && onSkip && (
+          <div className="w-full max-w-[360px] shrink-0 pt-2 pb-7">
+            {inApp ? (
+              <button
+                type="button"
+                onClick={onSkip}
+                className="group press relative flex w-full items-center gap-3.5 overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.045] p-3.5 pr-4 text-left transition-colors hover:border-[#ff6b00]/45 hover:bg-white/[0.075]"
+              >
+                <span aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_140%_at_0%_50%,rgb(255_107_0/0.16),transparent_60%)]" />
+                <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-white text-[#0b0b0c] transition-colors group-hover:bg-[#ff6b00] group-hover:text-white">
+                  <Play size={18} className="translate-x-[1px] fill-current" />
+                </span>
+                <span className="relative min-w-0 flex-1">
+                  <span className="block font-display text-[16px] leading-tight font-extrabold tracking-[-0.015em] text-white">Just press play</span>
+                  <span className="mt-0.5 block text-[12.5px] leading-snug text-white/60">No account needed · stays on this computer</span>
+                </span>
+                <ArrowRight size={17} className="relative shrink-0 text-white/45 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-white" />
+              </button>
+            ) : (
+              <>
+                <a
+                  href={dl ? dl.url : "/?site#download"}
+                  onClick={dl ? () => notify({ text: `Downloading Mixtape for ${dl.label}`, detail: dl.label === "macOS" ? "Open the .dmg and drag Mixtape to Applications." : "Run the installer once it finishes downloading.", ms: 6000 }) : undefined}
+                  className="group press relative flex w-full items-center gap-3.5 overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.045] p-3.5 pr-4 text-left transition-colors hover:border-[#ff6b00]/45 hover:bg-white/[0.075]"
+                >
+                  <span aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_140%_at_0%_50%,rgb(255_107_0/0.16),transparent_60%)]" />
+                  <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-white text-[#0b0b0c] transition-colors group-hover:bg-[#ff6b00] group-hover:text-white">
+                    <Download size={18} />
+                  </span>
+                  <span className="relative min-w-0 flex-1">
+                    <span className="block font-display text-[16px] leading-tight font-extrabold tracking-[-0.015em] text-white">Play without an account</span>
+                    <span className="mt-0.5 block text-[12.5px] leading-snug text-white/60">{dl ? `Download for ${dl.label} — no sign-up needed` : "Download the desktop app — no sign-up needed"}</span>
+                  </span>
+                  <ArrowRight size={17} className="relative shrink-0 text-white/45 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-white" />
+                </a>
+                <button type="button" onClick={onSkip} className="mt-3 block w-full text-center text-[12.5px] font-medium text-white/55 transition-colors hover:text-white">
+                  Or look around the web app first →
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -168,7 +168,7 @@ Deno.serve(async (req) => {
     }
     const own = req.headers.get("x-authorization");
     if (own && /(^|\.)youtube\.com$|^api-partner\.spotify\.com$|^api\.listenbrainz\.org$/.test(to.hostname)) headers.set("authorization", own);
-    headers.set("user-agent", to.hostname === "www.youtube.com" && to.pathname === "/tv" ? "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version" : UA);
+    headers.set("user-agent", to.hostname === "www.youtube.com" && to.pathname === "/tv" ? "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version" : to.hostname === "open.spotify.com" && /^\/(?:intl-[\w-]+\/)?user\//.test(to.pathname) ? "Mixtape/1.0" : UA);
     const { res, url: finalUrl } = await safeFetch(to, { method: req.method, headers, body: bodyBuf }).catch((e) => ({ res: new Response(String(e), { status: 502 }), url: to.href }));
     const out = new Headers({ ...cors, "x-content-type-options": "nosniff", "x-final-url": finalUrl });
     for (const h of ["content-type", "cache-control"]) res.headers.get(h) && out.set(h, res.headers.get(h)!);

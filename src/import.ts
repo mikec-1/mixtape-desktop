@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { fetch, finalUrl, itunes } from "./http";
+import { fetch, finalUrl, inApp, itunes } from "./http";
 import { asSongs, aboutVideo, names, nameVideo, visible, collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytOn, details, searchKind, searchYouTube, parseSecs, knob, type MyList, type Track } from "./yt";
 import { addPlays, addToPlaylist, begin, likeAll, patchAll, setTwin, useImports, likedAs, needAccount, newPlaylist, notify, open, play, plural, seeIt, useHistory, useLibrary, useStore, type View } from "./store";
 import { covers, length, playlist as dzPlaylist, profile as dzProfile, trackById as dzTrack } from "./deezer";
@@ -151,7 +151,7 @@ function score(row: CsvTrack, c: Track, rank: number) {
   const title = c.title.toLowerCase(), wanted = row.title.toLowerCase();
   const off = row.secs && Math.abs((parseSecs(c.duration) ?? row.secs) - row.secs);
   let s = rank * 2 + (off ? off + (off > 20 ? 160 : 0) : 0);
-  if (c.artists.some((a) => a.name.endsWith("- Topic"))) s -= 120;
+  if (!c.stranger && c.artists.some((a) => a.name.endsWith("- Topic"))) s -= 120;
   // Someone else's upload ("Drake Media", "FUEGO 95.9") goes after the artist's own, even their music video.
   if (!own(row, c)) s += 150;
   if (/official audio|[([]audio[)\]]/.test(title)) s -= 40;
@@ -160,8 +160,9 @@ function score(row: CsvTrack, c: Track, rank: number) {
   return s;
 }
 
-// Uploaded by one of the artists: their channel, Topic or VEVO.
+// Uploaded by one of the artists: their channel, Topic or VEVO (verified, when it's from all of YouTube).
 const own = (row: CsvTrack, c: Track) => {
+  if (c.stranger) return false;
   const mine = new Set(rowArtists(row.artist).map((a) => squash(norm(a))));
   return c.artists.some((a) => mine.has(squash(norm(a.name).replace(/\s*-\s*topic$|vevo$/, ""))));
 };
@@ -444,9 +445,14 @@ async function embed(path: string) {
 // A query to the Spotify web player's API, as a guest: whole playlists of any size, and songs 100 at a time.
 // ponytail: its query ids (knob) change when Spotify ships; set the new ones in resolver.json, and the old
 // 100-song embed answers until then.
+async function spGuestToken(fresh = false): Promise<string> {
+  if (fresh || !pass || pass.until < Date.now()) await embed("track/4cOdK2wGLETKBW3PvgPWqT");
+  if (!pass?.token) throw new Error("Couldn’t reach Spotify right now");
+  return pass.token;
+}
 async function spQuery(op: string, hash: string, variables: object, tries = 0): Promise<any> {
-  if (!pass || pass.until < Date.now()) await embed("track/4cOdK2wGLETKBW3PvgPWqT");
-  const r = await fetch("https://api-partner.spotify.com/pathfinder/v2/query", { method: "POST", headers: { ...UA, authorization: `Bearer ${pass?.token}`, "content-type": "application/json", "app-platform": "WebPlayer" }, body: JSON.stringify({ operationName: op, variables, extensions: { persistedQuery: { version: 1, sha256Hash: hash } } }) });
+  const token = await spGuestToken(tries > 0);
+  const r = await fetch("https://api-partner.spotify.com/pathfinder/v2/query", { method: "POST", headers: { ...UA, authorization: `Bearer ${token}`, "content-type": "application/json", "app-platform": "WebPlayer" }, body: JSON.stringify({ operationName: op, variables, extensions: { persistedQuery: { version: 1, sha256Hash: hash } } }) });
   if (r.status === 401 && tries === 0) {
     pass = undefined;
     return spQuery(op, hash, variables, 1);
@@ -505,22 +511,106 @@ const spLocal = (path: string): CsvTrack | undefined => {
   const [, by, named] = artist ? [, artist, title] : (title?.match(/^(.+?) - (.+)$/) ?? [, "", title]);
   return named ? { title: named, artist: by!, ...(album && { album }), secs: Number(secs) || undefined, id: `sp:spotify:local:${parts.join(":")}`, local: true } : undefined;
 };
+// Songs copied in Spotify (a playlist's ⌘A, ⌘C) or pasted as URIs: links and track/episode/local items in order.
+export type SpotifyPastedItem = { kind: "track" | "episode"; id: string } | { kind: "local"; path: string };
+export function extractSpotifyTrackLinks(text: string): SpotifyPastedItem[] {
+  const out: SpotifyPastedItem[] = [];
+  const re = /open\.spotify\.com\/(?:intl-[\w-]+\/)?(?:(track|episode)\/([A-Za-z0-9]{22})|local\/((?:(?!https?:)\S)+))|spotify:(track|episode):([A-Za-z0-9]{22})/g;
+  for (const m of text.matchAll(re)) {
+    if (m[3]) out.push({ kind: "local", path: m[3] });
+    else out.push({ kind: (m[1] || m[4]) as "track" | "episode", id: m[2] || m[5] });
+  }
+  return out;
+}
+async function resolveSpotifyItems(items: SpotifyPastedItem[]) {
+  const only = (k: "track" | "episode") => [...new Set(items.flatMap((x) => (x.kind === k ? [x.id] : [])))];
+  const ids = only("track"), eps = only("episode");
+  const got = new Map([...(ids.length ? await spSongs(ids) : []), ...found(await pool(eps, (id) => spEpisode(id).catch(() => undefined), () => {}))].map((r) => [r.id, r]));
+  return found(items.map((x) => (x.kind === "local" ? spLocal(x.path) : got.get(`sp:${x.id}`))));
+}
+const nextPastedName = () => {
+  const names = new Set(useLibrary.getState().playlists.map((p) => p.name));
+  let name = "Pasted from Spotify";
+  for (let i = 2; names.has(name); i++) name = `Pasted from Spotify ${i}`;
+  return name;
+};
+export async function importSpotifyClipboard(text: string, opts?: { liked?: boolean; name?: string }) {
+  const items = extractSpotifyTrackLinks(text);
+  if (!items.length) return undefined;
+  const rows = await resolveSpotifyItems(items);
+  if (!rows.length) return undefined;
+  const run = begin("Spotify");
+  if (opts?.liked) {
+    importRows("Liked Songs", rows, undefined, true);
+    run.done("Liked Songs");
+    return { count: rows.length, name: "Liked Songs" };
+  }
+  const name = opts?.name?.trim() || nextPastedName();
+  const id = importRows(name, rows);
+  run.done(name);
+  return { count: rows.length, name, id };
+}
+
+export type PublicSpotifyPlaylist = { id: string; name: string; images?: { url: string }[] | null; items?: { total: number }; tracks?: { total: number }; owner?: { id: string; display_name?: string } };
+const unescHtml = (s: string) => s.replace(/&(amp|quot|#39|#x27|lt|gt);/g, (m, k: string) => ({ amp: "&", quot: '"', "#39": "'", "#x27": "'", lt: "<", gt: ">" } as Record<string, string>)[k] ?? m);
+export async function parseSpotifyUser(raw: string): Promise<string | undefined> {
+  let s = raw.trim();
+  if (!s) return undefined;
+  const uri = s.match(/^spotify:user:([A-Za-z0-9._-]+)$/i);
+  if (uri) return uri[1];
+  if (/^https:\/\/spotify\.link\//i.test(s)) {
+    const r = await fetch(s, { headers: UA });
+    const landed = finalUrl(r);
+    s = /spotify\.com\/(?!s\/)/.test(landed) ? landed : ((await r.text()).match(/https:\/\/open\.spotify\.com\/[^"'\s<>]+/)?.[0] ?? landed);
+  }
+  const url = s.match(/open\.spotify\.com\/(?:intl-[\w-]+\/)?user\/([^/?#\s]+)/i);
+  if (url) return decodeURIComponent(url[1]);
+  if (!s.includes("://") && !s.includes("/") && /^[A-Za-z0-9._-]{1,64}$/.test(s)) return s;
+  return undefined;
+}
+export async function readSpotifyProfile(input: string): Promise<{ id: string; name: string; photo?: string; playlists: PublicSpotifyPlaylist[] }> {
+  const id = await parseSpotifyUser(input);
+  if (!id) throw new Error("Paste a Spotify profile link like open.spotify.com/user/…");
+  const spApi = inApp ? fetch : globalThis.fetch;
+  const getPlaylists = async () => {
+    let tok = await spGuestToken(), next: string | null = `https://api.spotify.com/v1/users/${encodeURIComponent(id)}/playlists?limit=50`, pages = 0;
+    const list: PublicSpotifyPlaylist[] = [];
+    while (next && pages < 4) {
+      let r = await spApi(next, { headers: { ...(inApp ? UA : {}), authorization: `Bearer ${tok}` } });
+      if (r.status === 401) {
+        tok = await spGuestToken(true);
+        r = await spApi(next, { headers: { ...(inApp ? UA : {}), authorization: `Bearer ${tok}` } });
+      }
+      if (!r.ok) throw new Error(`Spotify answered ${r.status}`);
+      const d = await r.json();
+      if (Array.isArray(d.items)) list.push(...d.items);
+      next = typeof d.next === "string" ? d.next : null;
+      pages++;
+    }
+    return list.filter((p) => p?.id && p?.name);
+  };
+  const getMeta = async () => {
+    const html = await fetch(`https://open.spotify.com/user/${encodeURIComponent(id)}`, { headers: { "User-Agent": "Mixtape/1.0" } }).then((r) => (r.ok ? r.text() : ""));
+    const title = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ?? html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i)?.[1];
+    const img = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1] ?? html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i)?.[1];
+    return { title: title ? unescHtml(title).trim() : undefined, photo: img ? unescHtml(img).trim() : undefined };
+  };
+  const [plRes, metaRes] = await Promise.allSettled([getPlaylists(), getMeta()]);
+  const playlists = plRes.status === "fulfilled" ? plRes.value : [];
+  const meta = metaRes.status === "fulfilled" ? metaRes.value : undefined;
+  if (plRes.status === "rejected" && !meta?.title) throw new Error("Couldn’t find that Spotify profile. Check the link and try again.");
+  const name = meta?.title || playlists.find((p) => p.owner?.id === id)?.owner?.display_name || id;
+  return { id, name, photo: meta?.photo, playlists };
+}
+
 // What a link holds: a page to open, songs to match, or (from Deezer) songs as they are.
 export type Linked = { song: Track } | { view: View } | { name: string; cover?: string; rows: CsvTrack[]; cut?: boolean } | { name: string; cover?: string; tracks: Track[] };
 export async function readLink(text: string): Promise<Linked | undefined> {
   // Songs copied in Spotify (a playlist's ⌘A, ⌘C) come as a link each, every one with no cap of 100: songs and episodes by their
   // 22-character id, your own files with their names in the link, which ends where the next starts (a search field runs them together).
   // Songs are read 100 at a time into a new playlist, in the copied order, repeats included.
-  const links = [...text.matchAll(/open\.spotify\.com\/(?:intl-[\w-]+\/)?(?:(track|episode)\/([A-Za-z0-9]{22})|local\/((?:(?!https?:)\S)+))/g)];
-  if (links.length > 1) {
-    const only = (kind: string) => [...new Set(links.flatMap((m) => (m[1] === kind ? [m[2]] : [])))], ids = only("track"), eps = only("episode");
-    const got = new Map([...(ids.length ? await spSongs(ids) : []), ...found(await pool(eps, (id) => spEpisode(id).catch(() => undefined), () => {}))].map((r) => [r.id, r]));
-    const rows = found(links.map((m) => (m[3] ? spLocal(m[3]) : got.get(`sp:${m[2]}`))));
-    const names = new Set(useLibrary.getState().playlists.map((p) => p.name));
-    let name = "Pasted from Spotify";
-    for (let i = 2; names.has(name); i++) name = `Pasted from Spotify ${i}`; // a new playlist each time, never added to the last
-    return { name, rows };
-  }
+  const links = extractSpotifyTrackLinks(text);
+  if (links.length > 1) return { name: nextPastedName(), rows: await resolveSpotifyItems(links) };
   // A SoundCloud song or playlist comes over as it is, and plays from there (soundcloud.ts); a profile is importLink's.
   if (/^https:\/\/((m|on)\.)?soundcloud\.com\//.test(text.trim())) {
     const r = await scResolve(text);
@@ -821,9 +911,15 @@ export async function importLink(text: string, read?: Linked | Error) {
   notify({ text: "Reading Link…", sticky: true });
   try {
     let target = text.trim();
-    if (/^https:\/\/(link\.deezer\.com|deezer\.page\.link)\//.test(target)) {
+    if (/^https:\/\/(spotify\.link|link\.deezer\.com|deezer\.page\.link)\//.test(target)) {
       const r = await fetch(target, { headers: UA });
       target = finalUrl(r);
+    }
+    if (/open\.spotify\.com\/(?:intl-[\w-]+\/)?user\/[^/?#]+/i.test(target) || /^spotify:user:/i.test(target)) {
+      const p = await (await import("./spotify")).connectProfile(target);
+      useStore.setState({ toast: undefined, dialog: { kind: "spotify" } });
+      notify({ text: `Connected ${p.name}`, detail: plural(p.playlists.length, "public playlist") });
+      return;
     }
     const me = target.match(/deezer\.com\/(?:[\w-]+\/)?profile\/(\d+)/)?.[1];
     if (me) return await deezerProfile(me);
@@ -862,6 +958,7 @@ const asIs = (r: CsvTrack): Track => ({
   ...(r.isrc && { isrc: r.isrc }),
   ...(r.local && { local: true as const }),
 });
+export const rowsToTracks = (rows: CsvTrack[]): Track[] => rows.map(asIs);
 // Rows into a new playlist, or with liked into Liked Songs (cover is then only the toast's). Covers for songs
 // without one come in after.
 // Songs already there (same playlist name, or liked) are skipped, so the same file twice adds nothing.

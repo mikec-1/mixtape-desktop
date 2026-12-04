@@ -193,6 +193,13 @@ const renamed = new Set<string>(safeJson<string[] | null>(typeof localStorage !=
 safeLsSet("renamed", JSON.stringify([...renamed]));
 // Once: copies turned down while searches drifted to other songs are forgotten, so the song's own come back.
 if (typeof localStorage !== "undefined" && localStorage.getItem("unrejected") !== "1") safeLsSet("unrejected", "1"), useVersions.setState((s) => ({ songs: Object.fromEntries(Object.entries(s.songs).map(([k, v]) => [k, { id: v.id }])) }));
+// Once: copies found before unverified channels stopped counting as the artist's own (a fake "Drake - Topic") are
+// looked for again; the versions you picked stay.
+if (typeof localStorage !== "undefined" && localStorage.getItem("strangers") !== "1") {
+  for (const k of Object.keys(found)) delete found[k];
+  for (const [k, v] of Object.entries(useVersions.getState().songs)) found[k] = v.id;
+  safeLsSet("youtubeIds", JSON.stringify(found)), safeLsSet("strangers", "1");
+}
 async function own(t: Track) {
   const d = renamed.has(t.id) ? await details(t.id).catch(() => undefined) : undefined;
   if (!d?.title) return t;

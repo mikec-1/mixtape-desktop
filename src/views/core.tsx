@@ -4340,11 +4340,19 @@ function keepAlbum(t: Track, albumId: string) {
 }
 // Mixtape's rule: inside your library (Liked Songs, your playlists, your files) a row has a heart; anywhere
 // else a plus, which turns to a filled check once the song is in your library in any way.
-const inPlaylists = new WeakMap<LibraryData["playlists"], Set<string>>();
+const inPlaylists = new WeakMap<LibraryData["playlists"], { ids: Set<string>; bySong: Map<string, Track[]> }>();
 function held(t: Track, s: LibraryData) {
-  let keys = inPlaylists.get(s.playlists);
-  if (!keys) inPlaylists.set(s.playlists, (keys = new Set(s.playlists.flatMap((p) => p.tracks.flatMap((x) => [x.id, songOf(x)])))));
-  return !!t.file || keys.has(t.id) || keys.has(songOf(t));
+  let idx = inPlaylists.get(s.playlists);
+  if (!idx) {
+    const ids = new Set<string>(), bySong = new Map<string, Track[]>();
+    for (const p of s.playlists) for (const x of p.tracks) {
+      ids.add(x.id);
+      const k = songOf(x), list = bySong.get(k);
+      list ? list.push(x) : bySong.set(k, [x]);
+    }
+    inPlaylists.set(s.playlists, (idx = { ids, bySong }));
+  }
+  return !!t.file || idx.ids.has(t.id) || !!idx.bySong.get(songOf(t))?.some((x) => sameSong(x, t));
 }
 export function LikeButton({ track, mine, tab }: { track: Track; mine?: boolean; tab?: number }) {
   const liked = useLibrary((s) => !!likedAs(track, s.liked));
@@ -4381,7 +4389,7 @@ export function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved
   const [first, setFirst] = useState(() => new Set([...(liked ? ["liked"] : []), ...playlists.filter(holds).map((p) => p.id)]));
   const [picked, setPicked] = useState(first);
   const pick = (id: string) => setPicked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const done = () => { if (picked.has("liked") !== liked) toggleLike(t); playlists.forEach((p) => picked.has(p.id) !== holds(p) && flip(p)); closeDialog(); };
+  const done = () => { if (picked.has("liked") !== liked) toggleLike(t); playlists.forEach((p) => !p.made && !p.saved && picked.has(p.id) !== holds(p) && flip(p)); closeDialog(); };
   const [q, setQ] = useState("");
   const [name, setName] = useState<string>(); // set while naming a new playlist
   const create = () => { const id = newPlaylist([t], undefined, name!.trim()); if (!id) return; setFirst((f) => new Set([...f, id])); setPicked((f) => new Set([...f, id])); setName(undefined); };
@@ -4411,6 +4419,8 @@ export function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved
   const list = (ps: typeof playlists) => ps.map((p) => row(p.id, <PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />, p.name, plural(p.tracks.length, "song"), picked.has(p.id), () => pick(p.id)));
   const head = (text: string) => <li className="hd px-2 pt-3 pb-1 text-xs font-semibold text-muted">{text}</li>;
   const mine = shown.filter((p) => first.has(p.id)), rest = shown.filter((p) => !first.has(p.id));
+  const readonly = playlists.filter((p) => (p.made || p.saved) && first.has(p.id) && found(p.name)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const readonlyRows = readonly.map((p) => row(p.id, <PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />, p.name, `${p.made ? "Saved mix" : "Saved playlist"} · ${plural(p.tracks.length, "song")}`, true));
   const bar = document.querySelector("[data-player]")?.getBoundingClientRect() ?? { left: 8, top: innerHeight - 84 };
   const place: CSSProperties = { left: bar.left, bottom: innerHeight - bar.top + 8, height: Math.min(520, bar.top - 16) };
   return createPortal(
@@ -4440,10 +4450,11 @@ export function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved
               </form>
             )}
           </li>
-          {(t.file || (first.has("liked") && likedRow) || mine.length > 0) && head("Saved in")}
+          {(t.file || (first.has("liked") && likedRow) || mine.length > 0 || readonly.length > 0) && head("Saved in")}
           {t.file && row("local", <span className="grid size-full place-items-center bg-ink/[0.06]"><HardDrive size={18} /></span>, "Local Files", "On this computer", true)}
           {first.has("liked") && likedRow}
           {list(mine)}
+          {readonlyRows}
           {((!first.has("liked") && likedRow) || rest.length > 0) && head("Recently updated")}
           {!first.has("liked") && likedRow}
           {list(rest)}

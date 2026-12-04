@@ -193,7 +193,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
           </button>
         ) : <span />}
         <span />
-        <div className="flex justify-end gap-2">
+        <div className="col-start-3 flex justify-end gap-2">
           {drawn && (big || side === "lyrics") && (
             <div data-awake-top className={`flex ${topRest}`}>
               <LyricBar track={track} lyrics={lyrics.value} extras={extras} full={() => useStore.setState({ sheet: big ? "playing" : "lyrics" })} small={big} />

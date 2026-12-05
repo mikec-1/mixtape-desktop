@@ -54,7 +54,7 @@ export function Modal({ label, onClose, className, children }: { label: string; 
           e.stopPropagation();
           if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); }
         }}
-        className={`flex max-h-full animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10 ${className}`}
+        className={`flex max-h-full max-w-[calc(100vw-48px)] animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10 ${className}`}
       >
         {children}
       </div>

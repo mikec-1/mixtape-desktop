@@ -418,8 +418,16 @@ const glow = (u: string) => {
   glows.set(u, new Promise((done) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
+    // Only revoke a temporary blob URL we created ourselves for CORS fallback; never revoke a caller-owned blob URL (e.g. stillOf covers).
+    let owned: string | undefined;
+    const drop = () => {
+      if (owned) {
+        URL.revokeObjectURL(owned);
+        owned = undefined;
+      }
+    };
     // A host that won't let the page read its pixels (SoundCloud's) is fetched by the app itself and read from a local copy.
-    img.onerror = () => (img.src.startsWith("blob:") ? (URL.revokeObjectURL(img.src), done(undefined)) : void http(u).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => (img.src = URL.createObjectURL(b)), () => done(undefined)));
+    img.onerror = () => (owned || u.startsWith("blob:") ? (drop(), done(undefined)) : void http(u).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => (img.src = owned = URL.createObjectURL(b)), () => done(undefined)));
     img.onload = () => {
       try {
         // The copy is 1.8× the cover (index.css .ns-room i), and the blur reaches about an eighth of the cover's width.
@@ -440,10 +448,10 @@ const glow = (u: string) => {
         const url = c.toDataURL();
         lights.set(url, w ? v / w / 255 : 0.5);
         if (lights.size > 32) lights.delete(lights.keys().next().value!);
-        if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+        drop();
         done(url);
       } catch {
-        if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+        drop();
         done(undefined);
       }
     };

@@ -91,10 +91,10 @@ const pump = () => idle(() => { queue.shift()?.(); if (queue.length) pump(); });
 // Each is kept in IndexedDB once drawn, so next launch it shows at once instead of waiting its turn again.
 // ponytail: past 300 kept (old weekly mixes pile up) they all go and get redrawn; per-cover ages if that's ever noticed.
 void idbKeys("cover:").then((k) => k.length > 300 && idbDelete("cover:")).catch(() => {});
-const drawStill = (src: string | undefined, name: string, col: string, at: number, key: string) => pic(src, name, at).then((p) => new Promise<string>((ok) => { queue.push(() => { const c = canvas(BW); draw(p, col, c); c.toBlob((b) => (b && void idbPut(key, b).catch(() => {}), ok(b ? URL.createObjectURL(b) : c.toDataURL())), "image/webp", 0.85); }); if (queue.length === 1) pump(); }));
+const drawStill = (src: string | undefined, name: string, col: string, at: number, key: string) => pic(src, name, at).then((p) => new Promise<string>((ok) => { queue.push(() => { const c = canvas(BW); draw(p, col, c); c.toBlob((b) => { const okBlob = b && b.size > 0 ? b : undefined; if (okBlob) void idbPut(key, okBlob).catch(() => {}); ok(okBlob ? URL.createObjectURL(okBlob) : c.toDataURL()); }, "image/webp", 0.85); }); if (queue.length === 1) pump(); }));
 const still = (src: string | undefined, name: string, col: string, at = 0.5) => {
   const key = `${src ? `${src}@${at}` : `cloud:${name}`}|${col}`;
-  if (!stills.has(key)) stills.set(key, idbGet<Blob>(`cover:${key}`).catch(() => undefined).then((b) => (b ? URL.createObjectURL(b) : drawStill(src, name, col, at, `cover:${key}`))));
+  if (!stills.has(key)) stills.set(key, idbGet<Blob>(`cover:${key}`).catch(() => undefined).then((b) => (b && b.size > 0 ? URL.createObjectURL(b) : drawStill(src, name, col, at, `cover:${key}`))));
   return stills.get(key)!;
 };
 

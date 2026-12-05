@@ -36,3 +36,6 @@ supabase/.temp/
 
 # Keys; CI takes them from repository secrets
 .env
+
+# TikTok motion-design studio
+promo/

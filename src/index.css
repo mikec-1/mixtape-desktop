@@ -956,6 +956,19 @@ main:has(.overflow-y-auto:not([hidden]) .rec-tools) > [data-tauri-drag-region] {
   .rec-tools label { flex: 0 1 14rem; width: auto; min-width: 0; }
   .rec-tools input { min-width: 0; }
 }
+/* A phone gets the record Spotify and Mixtape give one: the cover big and centred, the name and the rest down the left under it,
+   then the controls, yours on the left and Shuffle and Play on the right (Play is the first child). */
+@media (max-width: 767px) {
+  .rec-grid { gap: 12px; padding: 56px 16px 0; }
+  .rec-side { grid-template-columns: minmax(0, 1fr); row-gap: 18px; }
+  .rec-cover { width: min(64vw, 280px); justify-self: center; }
+  .rec-title { font-size: clamp(26px, 8.4vw, 34px); }
+  .rec-act { margin: -6px -8px 0; }
+  .rec-act > :first-child { order: 2; margin: 0; }
+  .rec-act > [aria-label*="Shuffle"] { order: 1; margin-left: auto; }
+  .rec-songs { margin-inline: -8px; }
+  .rec-tools { margin: 0; height: 40px; }
+}
 /* The glow blooms in from the cover on opening; scrolling, it trails up slowly, swells and turns, so the cover's colours shift under the songs. */
 /* It starts 240px above the page and fades in over them, so as it trails down there is never a hard top edge. */
 .rec-glow { position: absolute; inset: -240px 0 auto; height: 960px; overflow: clip; pointer-events: none; mask: linear-gradient(to bottom, transparent, #000 240px, #000 45%, transparent); }
@@ -2022,8 +2035,18 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 @container (width >= 1420px) { .covers.c4 { --wide: 5; } }
 .covers.wide { grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); width: calc((100% + 1.25rem) * var(--wide) / var(--n) - 1.25rem); }
 .covers > .lead { grid-column: span calc(var(--wide) - 2); }
-@container (width < 560px) { .covers { --n: 2; } .covers.c6 { --n: 3; } .one.c4 > :nth-child(n+3), .one.c6 > :nth-child(n+4) { display: none; } }
-@container (560px <= width < 760px) { .covers { --n: 3; } .covers.c6 { --n: 4; } .one.c4 > :nth-child(n+4), .one.c6 > :nth-child(n+5) { display: none; } }
+@container (width < 560px) { .covers { --n: 2; } .covers.c6 { --n: 3; } }
+@container (560px <= width < 760px) { .covers { --n: 3; } .covers.c6 { --n: 4; } }
+@media (min-width: 768px) {
+  @container (width < 560px) { .one.c4 > :nth-child(n+3), .one.c6 > :nth-child(n+4) { display: none; } }
+  @container (560px <= width < 760px) { .one.c4 > :nth-child(n+4), .one.c6 > :nth-child(n+5) { display: none; } }
+}
+/* A phone's shelf is one row that swipes, as in Spotify: two and a bit covers across (artists three and a bit), the next peeking in, to the screen's edges. */
+@media (max-width: 767px) {
+  .covers.one { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 42%; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; margin: -4px -16px -12px; padding: 4px 16px 12px; scrollbar-width: none; }
+  .covers.one.c6 { grid-auto-columns: 36%; }
+  .covers.one > * { scroll-snap-align: start; }
+}
 @container (760px <= width < 980px) { .covers { --n: 4; } .covers.c6 { --n: 5; } .one.c4 > :nth-child(n+5), .one.c6 > :nth-child(n+6) { display: none; } }
 @container (980px <= width < 1200px) { .covers { --n: 4; } .covers.c6 { --n: 6; } .one.c4 > :nth-child(n+5), .one.c6 > :nth-child(n+7) { display: none; } }
 @container (1200px <= width < 1420px) { .covers { --n: 5; } .covers.c6 { --n: 7; } .one.c4 > :nth-child(n+6), .one.c6 > :nth-child(n+8) { display: none; } }
@@ -2262,3 +2285,15 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 :root[data-motion="reduce"] .welcome-orbit :is(.spin, .unspin, .halo) { animation: none; }
 :root[data-motion="reduce"] .welcome-orbit .halo { scale: 1; opacity: 0.75; }
 :root[data-motion="reduce"] .wall-col { animation-play-state: paused; }
+/* A phone's menus are sheets along the bottom, as in Spotify and iOS, with rows big enough for a thumb; a submenu (Add to Playlist) opens in place under its row. */
+@media (max-width: 767px) {
+  div:has(> [data-menu]) { background: rgb(0 0 0 / 0.4); animation: fade-in 0.2s ease-out; }
+  [data-menu][role="menu"] { left: 8px !important; right: 8px; top: auto !important; bottom: calc(var(--sab) + 8px); max-height: 75dvh; overflow-y: auto; overscroll-behavior: contain; padding: 8px; border-radius: 20px; animation: sheet-up 0.28s var(--ease-out) backwards; }
+  [data-menu][role="menu"] > div > button[role="menuitem"] { height: 48px; gap: 14px; padding-inline: 12px; border-radius: 12px; font-size: 16px; }
+  [data-menu][role="menu"] [role="menu"] { position: static !important; margin: 0 0 4px 30px; padding: 0; min-width: 0; box-shadow: none; background: none; }
+  [data-menu][role="menu"] [role="menu"]::before { display: none; }
+  [data-menu][role="menu"] [role="menu"] [role="menuitem"] { height: 44px; font-size: 15px; }
+}
+@keyframes sheet-up { from { translate: 0 40px; opacity: 0; } }
+@keyframes fade-in { from { opacity: 0; } }
+:root[data-motion="reduce"] :is(div:has(> [data-menu]), [data-menu]) { animation: none; }

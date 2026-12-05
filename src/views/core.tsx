@@ -1961,6 +1961,8 @@ function useCharts(only?: string) {
   return useAsync(() => (online ? chartsFor(country) : undefined), [country, online]).data;
 }
 // What's trending around the world, numbered, four rows across: on Browse and Home.
+// On a phone it's Spotify's swipeable pages of four, each most of the screen wide, so the next one peeks in and no title is cut to a word.
+const CHART = "grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-6 gap-x-4 @3xl:grid-rows-4 max-md:-mx-4 max-md:auto-cols-[84%] max-md:grid-rows-4! max-md:gap-x-2 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:scroll-px-4 max-md:px-4 max-md:snap-x max-md:snap-mandatory max-md:[scrollbar-width:none] max-md:[&>li]:snap-start";
 function Trending({ title }: { title: string }) {
   const online = useOnline(), current = useStore((s) => s.queue[s.index]);
   const trending = (useAsync(() => (online ? trendingQuick() : undefined), [online]).data ?? lastTrending)?.slice(0, 12);
@@ -1969,7 +1971,7 @@ function Trending({ title }: { title: string }) {
     return (
       <section className="grid gap-4">
         <ShelfTitle title={title} run={() => open({ name: "charts" })} />
-        <ol className="grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-6 gap-x-4 @3xl:grid-rows-4">
+        <ol className={CHART}>
           {Array.from({ length: 12 }, (_, i) => (
             <li key={i} className="flex h-[68px] min-w-0 items-center gap-3 px-2">
               <span className="w-6 shrink-0 text-center text-xl font-extrabold text-muted/40 tabular-nums">{i + 1}</span>
@@ -1988,7 +1990,7 @@ function Trending({ title }: { title: string }) {
     <section className="grid gap-4">
       <ShelfTitle title={title} run={() => open({ name: "charts" })} />
       {/* Three columns of four, or two of six when the page is narrow (a small window, the queue open), so titles aren't cut to a word. */}
-      <ol className="grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-6 gap-x-4 @3xl:grid-rows-4">
+      <ol className={CHART}>
         {trending.map((t, i) => (
           <li key={t.id + i} {...warmSong(t)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className="group relative flex h-[68px] min-w-0 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-ink/[0.04]">
             <button onClick={() => play(trending, i)} aria-label={`Play ${t.title}`} className="hit" />
@@ -2037,7 +2039,7 @@ export function Browse() {
   const hero = mine ?? releases?.[0];
   const albums = shelves?.find((s) => s.albums.length)?.albums.slice(0, 8);
   return (
-    <div className={`animate-enter grid gap-8 px-8 pt-14 pb-8 ${ns ? "ns-page" : ""}`}>
+    <div className={`animate-enter grid gap-8 px-8 pt-14 pb-8 max-md:px-4 ${ns ? "ns-page" : ""}`}>
       {ns ? <div className="ns-hero grid"><h1 className="text-display">Browse <em>All</em></h1></div> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Browse</h1>}
       {/* Nonchalant: the new release is a banner on its own cover's blur, with the cover a mix's size in its first column, and Charts and New Releases are made covers beside it. */}
       {ns ? (
@@ -4140,6 +4142,13 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
     setSweeping(true);
     setSel(new Set([i]));
   };
+  // A finger held on a row opens its menu, as in Spotify and Mixtape on a phone (iOS sends no contextmenu); the tap it ends in is swallowed.
+  const hold = useRef<{ t: number; x: number; y: number; fired?: boolean }>(undefined);
+  const holdStart = (e: React.PointerEvent, i: number) => {
+    clearTimeout(hold.current?.t);
+    const x = e.clientX, y = e.clientY;
+    hold.current = e.pointerType === "touch" ? { x, y, t: window.setTimeout(() => { hold.current!.fired = true; navigator.vibrate?.(8); pointer = [x, y]; menu(i); }, 450) } : undefined;
+  };
   const menu = (i: number) => {
     if (sel.has(i) && sel.size > 1) {
       const at = [...sel].sort((a, b) => a - b);
@@ -4175,7 +4184,11 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
               key={t.id + i}
               // Not mid-sweep: the row a press just picked would start a move in place of the sweep.
               draggable={!!onMove && sel.has(i) && !sweeping}
-              onPointerDown={(e) => pick(e, i)}
+              onPointerDown={(e) => (holdStart(e, i), pick(e, i))}
+              onPointerMove={(e) => hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 8 && clearTimeout(hold.current.t)}
+              onPointerUp={() => clearTimeout(hold.current?.t)}
+              onPointerCancel={() => clearTimeout(hold.current?.t)}
+              onClickCapture={(e) => hold.current?.fired && (e.stopPropagation(), e.preventDefault(), (hold.current = undefined))}
               {...warmSong(t)}
               onClick={(e) => e.detail === 1 && held.current === i && setSel(new Set([i]))}
               data-i={i}
@@ -4184,20 +4197,21 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
               // Cleared here too: the move re-keys the rows, so dragend never reaches the moved one.
               onDrop={() => (drag !== undefined && !sel.has(i) && onMove?.(sel.has(drag) ? [...sel].sort((a, b) => a - b) : [drag], i), setDrag(undefined), setOver(undefined))}
               onDragEnd={() => (setDrag(undefined), setOver(undefined))}
-              onContextMenu={(e) => (e.preventDefault(), menu(i))}
+              onContextMenu={(e) => { e.preventDefault(); if (hold.current?.fired) return; clearTimeout(hold.current?.t); if (hold.current) hold.current.fired = true; menu(i); }}
               role="option"
               aria-selected={sel.has(i)}
               style={grid}
-              className={`group relative grid min-h-12 items-center gap-4 rounded-lg px-3 py-1 transition-colors ${sel.has(i) ? "bg-ink/[0.12]" : "hover:bg-ink/[0.06]"} ${drag === i ? "opacity-40" : ""} ${
+              // A phone gets Spotify's row: the cover, the name the whole width, and ⋯ (index.css hides the columns).
+              className={`group relative grid min-h-12 items-center gap-4 rounded-lg px-3 py-1 transition-colors [-webkit-touch-callout:none] max-md:min-h-14 max-md:grid-cols-[minmax(0,1fr)_36px]! max-md:gap-2 max-md:pr-0 max-md:pl-2 ${sel.has(i) ? "bg-ink/[0.12]" : "hover:bg-ink/[0.06]"} ${drag === i ? "opacity-40" : ""} ${
                 over === i && drag !== undefined && drag !== i ? (drag > i ? "shadow-[inset_0_2px_var(--color-accent)]" : "shadow-[inset_0_-2px_var(--color-accent)]") : ""
               }`}
             >
               <button onClick={(e) => (e.detail === 0 || matchMedia("(hover: none)").matches) && onPlay(i)} onDoubleClick={() => onPlay(i)} aria-label={`Play ${t.title}`} tabIndex={i === tab ? 0 : -1} className="hit" />
-              {num && <span className="track-num">{on(t) ? <RowEq /> : i + 1}</span>}
+              {num && <span className="track-num max-md:hidden!">{on(t) ? <RowEq /> : i + 1}</span>}
               <div className="@container flex min-w-0 items-center gap-3">
                 {!plain && (
                   <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onPlay(i)} tabIndex={-1} aria-label={`Play ${t.title}`} className="relative shrink-0 rounded">
-                    <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className={`size-10 rounded bg-disc object-cover ${dim ? "opacity-40" : ""}`} />
+                    <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className={`size-10 rounded bg-disc object-cover max-md:size-12 ${dim ? "opacity-40" : ""}`} />
                     <CoverPlay />
                   </button>
                 )}
@@ -4215,13 +4229,14 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
                 {gone(t) && <Unavailable />}
               </div>
               {album && (
-                <div className={`min-w-0 truncate text-[13px] text-muted ${dim ? "opacity-45" : ""}`}>
+                <div className={`min-w-0 truncate text-[13px] text-muted max-md:hidden ${dim ? "opacity-45" : ""}`}>
                   {t.album && <button onClick={() => goToAlbum(t)} tabIndex={-1} title={t.album} className="relative max-w-full truncate text-left hover:text-ink hover:underline">{t.album}</button>}
                 </div>
               )}
-              {added && <div className="min-w-0 truncate text-[13px] text-muted">{t.at && t.at > 1e11 ? ago(t.at) : ""}</div>}
-              <LikeButton track={t} mine={!!playlist || from === "liked" || from === "local"} tab={-1} />
-              <div className="flex justify-end text-[13px] text-muted tabular-nums">{on(t) && !num ? <RowEq /> : times ? new Date(times[i]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.duration}</div>
+              {added && <div className="min-w-0 truncate text-[13px] text-muted max-md:hidden">{t.at && t.at > 1e11 ? ago(t.at) : ""}</div>}
+              <span className="contents max-md:hidden"><LikeButton track={t} mine={!!playlist || from === "liked" || from === "local"} tab={-1} /></span>
+              <div className="flex justify-end text-[13px] text-muted tabular-nums max-md:hidden">{on(t) && !num ? <RowEq /> : times ? new Date(times[i]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.duration}</div>
+              <button onPointerDown={(e) => e.stopPropagation()} onClick={() => menu(i)} tabIndex={-1} aria-label={`More for ${t.title}`} aria-haspopup="menu" className="press relative grid size-9 place-items-center rounded-full text-muted md:hidden"><Ellipsis size={20} /></button>
             </li>
           );
         })}
@@ -4295,7 +4310,7 @@ function TrackHeader({ grid, num, flex, played, order = "custom", onOrder }: { g
     );
   };
   return (
-    <div ref={row} style={grid} className="mb-2 grid h-9 items-center gap-4 px-3 text-xs font-semibold text-muted select-none">
+    <div ref={row} style={grid} className="mb-2 grid h-9 items-center gap-4 px-3 text-xs font-semibold text-muted select-none max-md:hidden">
       {num && head("custom", "#", "justify-end")}
       {flex.map((c, k) => (
         <div key={c} className="relative min-w-0">

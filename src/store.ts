@@ -1817,6 +1817,19 @@ if ("mediaSession" in navigator) {
   ms.setActionHandler("nexttrack", next);
   ms.setActionHandler("previoustrack", prev);
   ms.setActionHandler("seekto", (d) => seekTo(d.seekTime ?? 0));
+  // iOS puts ±10 s buttons in place of next/previous while these have WebKit's own handlers.
+  for (const a of ["seekbackward", "seekforward"] as const) ms.setActionHandler(a, null);
+  // The lock screen's time and length are Mixtape's (silence and a music video's extra left out, read), not the stream's own.
+  let shown = NaN;
+  const place = (always: boolean) => {
+    const s = read();
+    if (!(s.duration > 0) || !Number.isFinite(s.duration) || (!always && s.duration === shown)) return;
+    shown = s.duration;
+    ms.playbackState = s.paused ? "paused" : "playing";
+    try { ms.setPositionState({ duration: s.duration, position: Math.min(s.time, s.duration), playbackRate: audio.playbackRate || 1 }); } catch {}
+  };
+  for (const e of ["play", "pause", "seeked", "durationchange", "ratechange"]) on(e, () => place(true));
+  on("timeupdate", () => place(false)); // the length settles once the sound's edges are heard
 }
 
 // The restored queue's track shows (and colours the app) before anything plays. The queue loads from IndexedDB after startup, so wait for it.

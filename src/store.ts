@@ -747,6 +747,7 @@ function fetchCached({ id, ...t }: Track) {
   cache.set(id, p);
   if (cache.size > useSettings.getState().ahead + 4) cache.delete(cache.keys().next().value!);
   p.catch(() => cache.delete(id));
+  p.then((d) => { for (const c of d.chunks) c.catch(() => { if (cache.get(id) === p) cache.delete(id); }); }, () => {});
   return p;
 }
 // A playing song's stream (the Sound panel's Now Streaming): its type, origin, and bitrate (from stream info immediately, or once chunks land). Never fetches.
@@ -1163,6 +1164,12 @@ async function load(index: number, start = 0, fade = 0) {
       set({ error: detail });
       notify({ warn: true, text: `Couldn’t play “${track.title}” on the host`, detail, action: { label: "Try Again", run: () => { if (get().queue[get().index]?.id === track.id) void load(get().index); } } });
       return;
+    }
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/stream request failed: (403|429|5\d\d)|couldn’t play this song \((429|5\d\d)\)|sourcebuffer/i.test(msg)) {
+      audio.pause();
+      set({ error: "" });
+      return notify({ warn: true, text: `Couldn’t stream “${track.title}”`, detail: "Playback was interrupted — try again in a moment", action: { label: "Try Again", run: () => { if (get().queue[get().index]?.id === track.id) (set({ toast: undefined }), void load(get().index, start)); } } });
     }
     if (navigator.onLine) missing(track, true);
     if (after < get().queue.length && navigator.onLine) return pass([track, ...get().queue.slice(index + 1, after).filter(gone)]), void load(after);

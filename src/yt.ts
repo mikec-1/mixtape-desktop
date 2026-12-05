@@ -1021,13 +1021,23 @@ async function webAudio(id: string, quality: Quality) {
   if (r0.status === 403) (url = urlOf(await getWebPass(true))), (r0 = await globalThis.fetch(url, { headers: { range: `bytes=0-${FIRST - 1}` } }));
   if (!r0.ok) throw new Error(r0.status === 401 || r0.status === 403 ? "Sign in to play songs on the web" : `Couldn’t play this song (${r0.status})`);
   const cr = r0.headers.get("content-range"), size = Number(cr?.split("/")[1] || r0.headers.get("x-audio-size") || r0.headers.get("content-length") || 0);
+  const crEnd = /^bytes \d+-(\d+)\//.exec(cr ?? "")?.[1];
+  const nextFrom = crEnd ? Number(crEnd) + 1 : FIRST;
   const mime = r0.headers.get("content-type") || (fmt === "any" ? 'audio/webm; codecs="opus"' : 'audio/mp4; codecs="mp4a.40.2"');
   const duration = Number(r0.headers.get("x-duration") || 0), loudness = Number(r0.headers.get("x-loudness") || 0);
   const kbps = size && duration ? Math.round((size * 8) / duration / 1000) : undefined;
   if (!MediaSource.isTypeSupported(mime)) { void r0.body?.cancel(); return { chunks: [] as Promise<ArrayBuffer>[], mime, duration, loudness, url, kbps, origin: "web" as StreamOrigin }; }
   const first = r0.arrayBuffer();
   first.catch(() => {});
-  const chunks = [first, ...(r0.status === 206 && size > FIRST ? rangeChunks((range) => globalThis.fetch(url, { headers: { range } }), FIRST, size) : [])];
+  let refreshing: Promise<string> | undefined;
+  const getChunk = async (range: string) => {
+    const r = await globalThis.fetch(url, { headers: { range } });
+    if (r.status !== 403) return r;
+    void r.body?.cancel();
+    url = await (refreshing ??= getWebPass(true).then(urlOf));
+    return globalThis.fetch(url, { headers: { range } });
+  };
+  const chunks = [first, ...(r0.status === 206 && size > nextFrom ? rangeChunks(getChunk, nextFrom, size) : [])];
   return { chunks, mime, duration, loudness, kbps, origin: "web" as StreamOrigin };
 }
 

@@ -28,9 +28,34 @@ export const inApp = "__TAURI_INTERNALS__" in window;
 // The app opens on sign-in (when there are accounts to have) until you choose Not now, which it remembers; signing out
 // brings it back. Without an account the app plays and imports as usual: only sync, friends and Jam ask for one.
 // The website opens for anyone to look around, like Spotify's: playing or changing anything asks you to sign up (gate in store.ts).
+const safeLs = (k: string) => { try { return localStorage.getItem(k) ?? undefined; } catch { return undefined; } };
 let skipped = false;
 try { skipped = !!localStorage.skippedSignIn; } catch {}
-export const skipSignIn = () => { try { localStorage.skippedSignIn = 1; } catch {} useAccount.setState({ out: false }); };
+let enteringGuest: Promise<void> | undefined;
+export const skipSignIn = () => {
+  try { localStorage.skippedSignIn = 1; } catch {}
+  useAccount.setState({ out: false });
+  if (!inApp) return;
+  const prev = enteringGuest;
+  const run = (async () => {
+    if (prev) await prev;
+    if (leaving) await leaving;
+    if (useAccount.getState().user) return;
+    const owner = safeLs("libraryOwner");
+    if (owner === "guest") return;
+    switching = true;
+    try {
+      if (owner) await park(owner);
+      await unpark("guest");
+      if (!useAccount.getState().user) try { localStorage.libraryOwner = "guest"; } catch {}
+    } finally {
+      switching = false;
+    }
+  })().finally(() => {
+    if (enteringGuest === run) enteringGuest = undefined;
+  });
+  enteringGuest = run;
+};
 let stayOut: true | "up" | undefined;
 if (canSignIn && !inApp) {
   try {
@@ -72,7 +97,7 @@ export const setProfile = (p: Partial<Profile>) => [p.name, p.handle, p.bio, p.s
 
 const STORAGE = "sleeve-auth";
 let client: Promise<GoTrueClient> | undefined;
-let who: User | undefined; // for a first profile: the name and picture Google or Apple gave
+let who: User | undefined; // signed-in auth user (for account creation date)
 let clearedSid: string | undefined;
 let checking: { sid?: string; run: Promise<string | null> } | undefined;
 let sentCheckForSid: string | undefined;
@@ -383,11 +408,12 @@ export async function unsynced() {
 }
 // everywhere: every device and browser signed in to this account is signed out too, at its next refresh.
 export async function signOut(everywhere = false) {
-  const id = useAccount.getState().user?.id;
+  const { user, profile } = useAccount.getState();
+  const id = user?.id;
   let owner: string | undefined;
   try { owner = localStorage.libraryOwner; } catch {}
   if (id) await import("./friends").then((f) => f.clearPresenceNow()).catch(() => {});
-  if (id && owner === id) await park(id); // before the server's sign-out, in case it fails halfway
+  if (id && owner === id) await park(id, profile); // before the server's sign-out, in case it fails halfway
   await (await auth()).signOut({ scope: everywhere ? "global" : "local" });
   await signedOut();
   notify({ text: everywhere ? "Signed Out Everywhere" : "Signed Out", detail: `Your library is safe in your account and on ${here}` });
@@ -418,7 +444,7 @@ function signedIn(user: User, sid?: string) {
       }
     }
   } catch {}
-  const was = useAccount.getState().user;
+  const { user: was, profile: wasProfile } = useAccount.getState();
   // Another account than the last one here: nothing of the last one's (its name, @handle, owner) carries over,
   // or it would sync up as this one's.
   if (was?.id !== user.id) useAccount.setState({ user: { id: user.id, email: user.email }, out: false, checked: false, checkup: undefined, checkupError: undefined, profile: undefined, owner: undefined, named: undefined, synced: undefined });
@@ -439,39 +465,55 @@ function signedIn(user: User, sid?: string) {
   // Only a new account here waits for it on the sign-in page (checked: false above); yours opens straight in while it's checked, and sync waits for it either way.
   if (!inApp) void import("./yt").then((y) => y.warmWebPass());
   // A security checkup first, once per sign-in: until it's passed nothing loads or syncs (and the server won't either).
-  void checkup().then((pass) => pass && useAccount.getState().user?.id === user.id && start(user, was));
+  void checkup().then((pass) => pass && useAccount.getState().user?.id === user.id && start(user, was, wasProfile));
 }
-function start(user: User, was: Account["user"]) {
+function start(user: User, was: Account["user"], wasProfile?: Profile) {
   // Signing in to the app opens on Home, wherever you were before. Not coming back signed in at launch, nor when
   // a shared link is waiting behind the sign-in: that's what you came for. The website keeps the page you were on.
   const link = /^(shared|profile)$/.test(useStore.getState().stack.at(-1)?.name ?? "");
   if (was?.id !== user.id && inApp && !link) useStore.setState({ stack: [{ name: "home" }], ahead: [], tabs: {}, trail: [], next: [], sheet: undefined, pane: undefined });
   // What's here belongs to whoever last signed in on this computer (libraryOwner). Another account puts it away
   // (park) and gets its own copy back, or starts empty and gets only its own from the server.
-  // Waits for everything to load from disk first, or loading would bring the old one back.
+  // Waits for any in-flight sign-out/guest transition and disk hydration first, or loading would bring the old one back.
   const loaded = (st: { persist: { hasHydrated: () => boolean; onFinishHydration: (f: () => void) => void } }) => new Promise<void>((r) => (st.persist.hasHydrated() ? r() : st.persist.onFinishHydration(() => r())));
-  const ready = Promise.all([useLibrary, useMine, useTiming, useVersions, useRecents, useRecentSearches, useLocal, useOffline, useImports].map(loaded)).then(async () => {
+  const ready = Promise.all([leaving, enteringGuest, ...[useLibrary, useMine, useTiming, useVersions, useRecents, useRecentSearches, useLocal, useOffline, useImports].map(loaded)]).then(async () => {
+    if (useAccount.getState().user?.id !== user.id) return;
     // A copy of the library as it was before libraries were kept per account, in case.
-    if (!localStorage.backedUp) await idbPut("backup", JSON.stringify(useLibrary.getState())), (localStorage.backedUp = 1);
-    const owner = localStorage.libraryOwner;
-    // A library made signed out: a new account keeps it (the first sync sends it up); an existing one asks once
-    // whether to add it, and Keep Separate leaves it put away for when you sign out.
-    const guest = !owner && (await keptGuest()), fresh = guest && made(user);
+    if (!safeLs("backedUp")) await idbPut("backup", JSON.stringify(useLibrary.getState())), (localStorage.backedUp = 1);
+    const owner = safeLs("libraryOwner");
+    const skippedBefore = !!safeLs("skippedSignIn");
+    // Only offer to import an offline library if the user actually came from guest mode, never when switching accounts.
+    const fromGuest = owner === "guest" || (!owner && inApp && skippedBefore && !was);
+    const guest = fromGuest ? await keptGuest() : undefined;
+    const hadOwn = guest ? !!(await idbGet<string>(`library:${user.id}`)) : false;
+    const fresh = !!guest && !!made(user) && !hadOwn;
+    let restoredProfile: Profile | undefined;
     if (owner !== user.id && !fresh) {
       switching = true;
       try {
-        await park(owner ?? "guest"), await unpark(user.id);
+        if (fromGuest) await park("guest");
+        else if (owner) await park(owner, was?.id === owner ? wasProfile : undefined);
+        restoredProfile = await unpark(user.id);
       } finally {
         switching = false;
       }
     }
     if (useAccount.getState().user?.id !== user.id) return; // signed out (or in as someone else) meanwhile
-    localStorage.libraryOwner = user.id;
-    if (fresh) void idbDelete("library:guest");
-    else if (guest) offerGuest(guest, user.id);
+    try {
+      localStorage.libraryOwner = user.id;
+      localStorage.removeItem("skippedSignIn");
+    } catch {}
+    if (restoredProfile && !useAccount.getState().profile) useAccount.setState({ profile: restoredProfile });
+    if (fresh) {
+      void idbDelete("library:guest");
+      clearGuestDismissed();
+    }
     watch();
     consumePendingJam();
-    void syncNow().then(checkHandle, () => {});
+    const synced = syncNow().then(checkHandle, () => {});
+    if (guest && !fresh) {
+      void synced.then(() => useAccount.getState().user?.id === user.id && offerGuestIfNeeded(guest, user.id));
+    }
   });
   startReady = ready.finally(() => {
     if (startReady === ready) startReady = undefined;
@@ -529,35 +571,42 @@ export const cancelCheckup = async () => void (await (await auth()).signOut({ sc
 const dropSpotify = () => void import("./spotify").then((s) => s.useSpotify.setState({}, true));
 // Everything one account leaves here, back to a new install's: library, lyrics, player and queue, history,
 // recents, Spotify, scrobbling, settings, local files and downloads. Nothing carries over to the next account.
-function wipe() {
+function wipe(keepOnboarded = false) {
+  let onboarded: string | undefined;
+  if (keepOnboarded) try { onboarded = localStorage.onboarded; } catch {}
   useLibrary.setState(useLibrary.getInitialState()), useMine.setState({ songs: {} }), useTiming.setState({ songs: {} }), useVersions.setState({ songs: {} }), useWeekly.setState({ mixes: {} }), useGenres.setState({ artists: {} });
   dropSpotify(), useRecents.setState({}, true), useRecentSearches.setState({ items: [] }), clearHistory(true);
   resetPlayer(), useSettings.setState({ ...useSettings.getInitialState(), lyricsWords: canAlign });
   useLocal.setState({ folders: [], files: {}, edits: {}, skip: [] }), removeAllDownloads();
   useYtMusic.setState({ cookie: undefined, auth: undefined }), useYtPrefs.setState(ytPrefsAtFirst), useSource.setState({ songs: {} }); // YouTube Music is the account's, like Spotify
   for (const k of ["libraryOwner", "onboarded", "upNext", "ytSeen"]) try { localStorage.removeItem(k); } catch {}
+  if (onboarded) try { localStorage.onboarded = onboarded; } catch {}
 }
 // One saved library per account. What's on screen is the signed-in account's; every other one waits in
-// IndexedDB (library:<id>, or library:guest signed out) with its plays, settings, Spotify and place in the
+// IndexedDB (library:<id>, or library:guest signed out) with its plays, settings, Spotify, profile and place in the
 // sync, so switching back is instant, works offline and nothing comes down again. Downloads stay with
 // whoever is signed in: switching removes them, as before.
 // ponytail: each switch writes the whole library and history once; fine for tens of thousands of songs.
 const KEPT = { library: useLibrary, imports: useImports, mine: useMine, timing: useTiming, versions: useVersions, recents: useRecents, searches: useRecentSearches, local: useLocal, settings: useSettings, weekly: useWeekly, genres: useGenres, ytMusic: useYtMusic, ytPrefs: useYtPrefs, lyricSources: useSource } as unknown as Record<string, { getState: () => object; setState: (s: object) => void }>;
 let switching = false; // no syncing while one library is swapped for another
-async function park(owner: string) {
+async function park(owner: string, profileOverride?: Profile) {
   const all: Play[] = [], sync = meta?.user === owner ? meta : await idbGet<Meta>("sync");
   await plays((p) => (all.push(p), true));
   const spotify = (await import("./spotify")).useSpotify.getState();
-  await idbPut(`library:${owner}`, JSON.stringify({ ...Object.fromEntries(Object.entries(KEPT).map(([k, st]) => [k, st.getState()])), plays: all.reverse(), spotify, sync: sync?.user === owner ? sync : undefined }));
+  let profile: Profile | undefined;
+  if (owner !== "guest") {
+    profile = profileOverride ?? (useAccount.getState().user?.id === owner ? useAccount.getState().profile : undefined);
+    if (!profile && sync?.user === owner && typeof sync.base?.["profile:me"] === "string") {
+      try { profile = JSON.parse(sync.base["profile:me"]) as Profile; } catch {}
+    }
+  }
+  await idbPut(`library:${owner}`, JSON.stringify({ ...Object.fromEntries(Object.entries(KEPT).map(([k, st]) => [k, st.getState()])), plays: all.reverse(), spotify, ...(profile && { profile }), sync: sync?.user === owner ? sync : undefined }));
 }
-async function unpark(owner: string) {
+async function unpark(owner: string): Promise<Profile | undefined> {
   const saved = await idbGet<string>(`library:${owner}`);
   let p: Record<string, any> = {};
   try { p = saved ? JSON.parse(saved) : {}; } catch {}
-  let onboarded: string | undefined;
-  try { onboarded = localStorage.onboarded; } catch {}
-  wipe();
-  if (onboarded) try { localStorage.onboarded = onboarded; } catch {} // the welcome is once per computer, not per account
+  wipe(true); // the welcome is once per computer, not per account
   for (const [k, st] of Object.entries(KEPT)) if (p[k]) st.setState(p[k]);
   if (p.spotify) void import("./spotify").then((m) => m.useSpotify.setState(p.spotify, true)); // after wipe's dropSpotify, which went first
   if (p.plays?.length) await addPlays(p.plays);
@@ -565,8 +614,14 @@ async function unpark(owner: string) {
   await idbPut("sync", p.sync);
   // Only now are the plays this library's: anything worked out from them on the way (Home's week, the mixes) is redone.
   useAccount.setState({ swapped: Date.now() });
+  if (owner === "guest") return undefined;
+  if (p.profile && typeof p.profile === "object") return p.profile as Profile;
+  const raw = p.sync?.user === owner ? p.sync.base?.["profile:me"] : undefined;
+  if (typeof raw === "string") try { return JSON.parse(raw) as Profile; } catch {}
+  return undefined;
 }
 // What you added signed out (songs, albums, artists, playlists, local files; not caches like lyrics timing), or nothing.
+export type GuestSnapshot = { items: Map<string, unknown>; local: { files: Record<string, { title?: string }> } };
 type Guest = { items: Map<string, unknown>; local: ReturnType<typeof useLocal.getState>; plays: Play[]; songs: number; lists: number };
 async function keptGuest(): Promise<Guest | undefined> {
   const l = useLibrary.getState(), local = useLocal.getState(), songs = l.liked.length + Object.keys(local.files).length, lists = l.playlists.length + l.saved.length + l.followed.length;
@@ -575,9 +630,87 @@ async function keptGuest(): Promise<Guest | undefined> {
   await plays((p) => (all.push(p), true));
   return { items: items(), local, plays: all.reverse(), songs, lists };
 }
-function offerGuest(g: Guest, id: string) {
-  const what = [g.songs && `${g.songs} song${g.songs === 1 ? "" : "s"}`, g.lists && `${g.lists} playlist${g.lists === 1 ? "" : "s"}, album${g.lists === 1 ? "" : "s"} or artist${g.lists === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
-  void import("./views/core").then(({ warn }) => warn("Add Your Library to This Account?", "Add", () => void addGuest(g, id), `You added ${what} on this computer before signing in. Keep Separate puts them away until you sign out.`, undefined, { label: "Keep Separate", then: () => {} }));
+export function diffGuest(guest: GuestSnapshot, currentItems: Map<string, unknown>, currentLocalFiles: Record<string, unknown>) {
+  let songs = 0, lists = 0, onlySongTitle: string | undefined;
+  for (const [key, v] of guest.items) {
+    if (key.startsWith("liked:")) {
+      if (!currentItems.has(key)) {
+        songs++;
+        if (songs === 1 && !onlySongTitle) onlySongTitle = (v as { title?: string } | undefined)?.title || undefined;
+      }
+    } else if (key.startsWith("playlist:")) {
+      const mine = currentItems.get(key) as Playlist | undefined;
+      if (!mine) lists++;
+      else {
+        const have = new Set(mine.tracks.map((t) => t.id));
+        if (((v as Playlist).tracks ?? []).some((t) => !have.has(t.id))) lists++;
+      }
+    } else if ((key.startsWith("saved:") || key.startsWith("followed:")) && !currentItems.has(key)) {
+      lists++;
+    }
+  }
+  for (const [path, file] of Object.entries(guest.local.files)) {
+    if (!(path in currentLocalFiles)) {
+      songs++;
+      if (songs === 1 && !onlySongTitle) onlySongTitle = (file as { title?: string } | undefined)?.title || undefined;
+    }
+  }
+  return { songs, lists, onlySongTitle: songs === 1 && lists === 0 ? onlySongTitle : undefined };
+}
+export function guestSig(guest: GuestSnapshot): string {
+  const parts: string[] = [];
+  for (const [key, v] of guest.items) {
+    if (key.startsWith("liked:") || key.startsWith("saved:") || key.startsWith("followed:")) parts.push(key);
+    else if (key.startsWith("playlist:")) parts.push(`${key}:${((v as Playlist).tracks ?? []).map((t) => t.id).join(",")}`);
+  }
+  for (const path of Object.keys(guest.local.files)) parts.push(`file:${path}`);
+  parts.sort();
+  let h = 2166136261;
+  const s = parts.join("\n");
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+const DISMISSED_KEY = "guestDismissed";
+function readDismissed(): Record<string, string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+const isGuestDismissed = (userId: string, sig: string) => readDismissed()[userId] === sig;
+function dismissGuest(userId: string, sig: string) {
+  try {
+    const map = readDismissed();
+    map[userId] = sig;
+    localStorage.setItem(DISMISSED_KEY, JSON.stringify(map));
+  } catch {}
+}
+function clearGuestDismissed() {
+  try { localStorage.removeItem(DISMISSED_KEY); } catch {}
+}
+function offerGuestIfNeeded(g: Guest, id: string) {
+  const diff = diffGuest(g, items(), useLocal.getState().files);
+  if (!diff.songs && !diff.lists) return;
+  const sig = guestSig(g);
+  if (isGuestDismissed(id, sig)) return;
+  const summary = diff.onlySongTitle
+    ? `“${diff.onlySongTitle}”`
+    : [diff.songs && `${diff.songs} song${diff.songs === 1 ? "" : "s"}`, diff.lists && `${diff.lists} playlist${diff.lists === 1 ? "" : "s"}, album${diff.lists === 1 ? "" : "s"} or artist${diff.lists === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+  useStore.setState({
+    dialog: {
+      kind: "guest",
+      summary,
+      onAdd: () => void addGuest(g, id),
+      onKeep: () => dismissGuest(id, sig),
+      onDiscard: () => {
+        void idbDelete("library:guest");
+        clearGuestDismissed();
+        notify({ text: "Offline Library Cleared" });
+      },
+    },
+  });
 }
 // Into the account's library: what it hasn't got is added, playlists in both get each other's songs, the rest stays the account's.
 async function addGuest(g: Guest, id: string) {
@@ -594,9 +727,11 @@ async function addGuest(g: Guest, id: string) {
   useLocal.setState((s) => ({ folders: [...new Set([...s.folders, ...g.local.folders])], files: { ...g.local.files, ...s.files }, edits: { ...g.local.edits, ...s.edits } }));
   if (g.plays.length) await addPlays(g.plays);
   await idbDelete("library:guest");
+  clearGuestDismissed();
+  notify({ text: "Added to Your Library" });
 }
 // However it happens (Sign Out, expired, signed out everywhere from another device), the account's library is
-// put away and the signed-out one comes back: nothing of it stays on screen for whoever's next.
+// put away and the signed-out screen returns cleanly: nothing of it stays on screen for whoever's next.
 // Sign Out and its SIGNED_OUT event both land here: the second waits for the first.
 let leaving: Promise<void> | undefined;
 const signedOut = () => (leaving ??= leave().finally(() => (leaving = undefined)));
@@ -609,13 +744,21 @@ async function leave() {
   caughtUp = undefined;
   if (!inApp) void import("./yt").then((y) => y.clearWebPass());
   void import("./jam").then((j) => (j.useJam.getState().code ? j.leaveJam() : undefined)).catch(() => {});
+  const { user: prevUser, profile: prevProfile } = useAccount.getState();
   let owner: string | undefined;
-  try { owner = localStorage.libraryOwner; localStorage.removeItem("libraryOwner"); } catch {}
+  try {
+    owner = localStorage.libraryOwner;
+    localStorage.removeItem("libraryOwner");
+    if (inApp) localStorage.removeItem("skippedSignIn");
+  } catch {}
   try { delete sessionStorage.justIn; } catch {}
   useAccount.setState({ user: undefined, ...(inApp && { out: true }) });
-  if (owner) {
+  if (owner && owner !== "guest") {
     switching = true;
-    try { await park(owner), await unpark("guest"); } finally { switching = false; }
+    try { await park(owner, prevUser?.id === owner ? prevProfile : undefined); wipe(true); } finally { switching = false; }
+  } else if (!owner && prevUser) {
+    switching = true;
+    try { wipe(true); } finally { switching = false; }
   }
   dropSpotify(); // Spotify belongs to the account, not this computer
   meta = undefined;
@@ -729,7 +872,7 @@ function changes(m: Meta, now = Date.now()) {
   };
   const local = items();
   for (const [key, v] of local) check(key, v, canon(v));
-  for (const key of Object.keys(m.base)) if (!local.has(key)) check(key, null, "null");
+  for (const key of Object.keys(m.base)) if (!local.has(key) && key !== "profile:me") check(key, null, "null");
   return out;
 }
 
@@ -884,17 +1027,14 @@ export function syncNow(): Promise<void> {
       const bearer = await token();
       for (let i = 0; i < 20 && m === meta && (await round(m, bearer)); i++);
       if (m === meta) useAccount.setState({ state: "idle", synced: Date.now(), error: undefined });
-      // A new account's profile: the name and picture the sign-in gave (Google's), if any. Never your email:
-      // you pick a name and an @ first (NameYourself).
-      const d = who?.user_metadata ?? {}, avatar = d.avatar_url ?? d.picture, p0 = useAccount.getState().profile;
+      // A new account starts with an empty profile (no OAuth full name or avatar):
+      // NameYourself asks for a display name and @handle, and avatars default to the @handle blob until you upload one.
+      const p0 = useAccount.getState().profile;
       if (m === meta && !p0 && who) {
-        setProfile({ name: d.full_name ?? d.name ?? "", ...(avatar && { avatar }) });
-      } else if (m === meta && p0 && !p0.avatar && avatar) {
-        setProfile({ avatar });
+        setProfile({ name: "", since: Date.parse(who.created_at ?? "") || Date.now() });
+      } else if (m === meta && p0 && !p0.since) {
+        setProfile({ since: Date.parse(who?.created_at ?? "") || Date.now() });
       }
-      // Member Since: when the account was made, on every profile (friends see it too).
-      const p = useAccount.getState().profile;
-      if (m === meta && p && !p.since) setProfile({ since: Date.parse(who?.created_at ?? "") || Date.now() });
     } catch (e) {
       // Deleted from another device: signed out here too, and cleared.
       if ((e as { code?: string }).code === "SV001") localStorage.removeItem("libraryOwner"), void (await auth()).signOut({ scope: "local" }), await signedOut(), wipe(), void idbDelete(`library:${user.id}`), notify({ text: "Your Account Was Deleted" });

@@ -180,10 +180,6 @@ export default function App() {
         if (cancelled || settled || useAccount.getState().user?.id !== me) return;
         const first = firstName(p?.profile?.name);
         if (first) greet(first);
-        else {
-          clearTimeout(t);
-          t = setTimeout(() => greet(firstName(useAccount.getState().profile?.name)), 400);
-        }
       }, () => {});
     }
     return () => {

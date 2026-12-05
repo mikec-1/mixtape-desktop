@@ -78,6 +78,7 @@ export type Dialog =
   | { kind: "delete" }
   | { kind: "jam"; code?: string }
   | { kind: "people" }
+  | { kind: "guest"; summary: string; onAdd: () => void; onKeep: () => void; onDiscard: () => void }
   | { kind: "join"; track?: Track }; // track: the song you tried to play, shown on the prompt
 // Feedback for a library change: what happened, to what, and a way back.
 // ms: how long it stays (a card with choices to make stays longer); actions: more than one button, drawn as

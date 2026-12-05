@@ -337,12 +337,9 @@ export function SignIn({ poster = false, shared }: { poster?: boolean; shared?: 
 // Spotify's last sign-up step. The name's yours to change any time; the @ is unique.
 type Styles = Record<"label" | "field" | "primary" | "action" | "quiet" | "ink" | "error", string>;
 function NameYourself({ s, wrap, sub, heading }: { s: Styles; wrap: string; sub: string; heading: (t: string) => React.ReactNode }) {
-  const { profile, user } = useAccount();
-  const given = profile?.name && !user?.email?.toLowerCase().startsWith(profile.name.toLowerCase()) ? profile.name : ""; // a real name from Google, not the start of your email
-  const [name, setName] = useState(given);
-  const [handle, setHandle] = useState(() => cleanHandle(given.replace(/\s+/g, "")));
-  // The name from Google can land after this shows (the first sync makes the profile): filled in then, if still empty.
-  useEffect(() => void (given && !name && !handle && (setName(given), setHandle(cleanHandle(given.replace(/\s+/g, ""))))), [given]);
+  const { profile } = useAccount();
+  const [name, setName] = useState(() => profile?.name?.trim() || "");
+  const [handle, setHandle] = useState("");
   const free = useFree(handle);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

@@ -17,7 +17,7 @@ import { useSpotify, importSpotify, contents, holds, FOLLOW, HISTORY, connect, d
 import { findAgain } from "../deezer";
 import { lookAgain, useMine, useLyrics, asText, lyricsNow, saveMine, lrcTime, removeMine } from "../lyrics";
 import { isSoundCloud, scFresh } from "../soundcloud";
-import { SavedIn, YTMusicLogo, Loader, LIKED, useAsync, TrackList, BARS, pickImage, coverFrom, MixCover, tint, pick, SOURCE_COLOUR, mod } from "./core";
+import { SavedIn, YTMusicLogo, Loader, LIKED, useAsync, TrackList, BARS, pickImage, coverFrom, PlaylistCover, WaveformCover, tint, pick, SOURCE_COLOUR, mod } from "./core";
 import { card, openLink, btn, solid, inline, field, quiet } from "./settings";
 
 const modalStack: symbol[] = [];
@@ -67,7 +67,7 @@ const SignIns = lazy(() => import("../signins")), Reports = lazy(() => import(".
 export function Dialogs() {
   const dialog = useStore((s) => s.dialog), guest = useAccount((s) => canSignIn && !inApp && !s.user);
   // Importing needs an account, so on the website without one these ask you to sign up instead.
-  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|youtube|export|jam|people)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} jamCode={dialog?.kind === "jam" ? dialog.code : undefined} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "info" ? <SongInfo t={dialog.track} /> : dialog?.kind === "notice" ? <Notice d={dialog} /> : dialog?.kind === "signins" ? <Suspense><SignIns /></Suspense> : dialog?.kind === "reports" ? <Suspense><Reports /></Suspense> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : dialog?.kind === "jam" ? <JamDialog initialCode={dialog.code} /> : dialog?.kind === "people" ? <FindPeopleDialog /> : null;
+  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|youtube|export|jam|people)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} jamCode={dialog?.kind === "jam" ? dialog.code : undefined} /> : dialog?.kind === "guest" ? <GuestLibrary d={dialog} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "info" ? <SongInfo t={dialog.track} /> : dialog?.kind === "notice" ? <Notice d={dialog} /> : dialog?.kind === "signins" ? <Suspense><SignIns /></Suspense> : dialog?.kind === "reports" ? <Suspense><Reports /></Suspense> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : dialog?.kind === "jam" ? <JamDialog initialCode={dialog.code} /> : dialog?.kind === "people" ? <FindPeopleDialog /> : null;
 }
 export const closeDialog = () => useStore.setState({ dialog: undefined });
 // A shortcut follows the word, the pair centred by the key's even padding.
@@ -80,6 +80,24 @@ function Notice({ d }: { d: Extract<Dialog, { kind: "notice" }> }) {
       <p className="mt-4 text-[19px] leading-snug font-bold tracking-[-0.015em]">{d.title}</p>
       <p className="mt-1.5 text-[14px] leading-relaxed text-pretty whitespace-pre-line text-muted">{d.text}</p>
       <button autoFocus onClick={closeDialog} className="press mt-6 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-accent text-[14px] font-semibold text-paper transition-[filter] hover:brightness-110">Got it<kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
+    </Modal>
+  );
+}
+function GuestLibrary({ d }: { d: Extract<Dialog, { kind: "guest" }> }) {
+  const keep = () => (closeDialog(), d.onKeep());
+  return (
+    <Modal label="Add Your Offline Library?" onClose={keep} className="w-full max-w-[440px] p-5">
+      <p className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">Add Your Offline Library?</p>
+      <p className="mt-1.5 text-[13px] leading-normal text-muted">
+        You saved {d.summary} while signed out. Keep Separate tucks it away for when you’re signed out and won’t ask again for this account.
+      </p>
+      <div className="mt-5 flex items-center justify-between gap-2">
+        <button type="button" onClick={() => (closeDialog(), d.onDiscard())} className="press h-9 rounded-lg px-2.5 text-[13px] font-semibold text-muted transition-colors hover:bg-ink/[0.06] hover:text-tomato-ink">Discard</button>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={keep} className="press flex h-9 items-center gap-2 rounded-lg bg-ink/[0.07] px-4 text-[13px] font-semibold transition-colors hover:bg-ink/[0.12]">Keep Separate</button>
+          <button type="button" autoFocus onClick={() => (closeDialog(), d.onAdd())} className="press flex h-9 items-center gap-2 rounded-lg bg-accent px-4 text-[13px] font-semibold text-paper transition-[filter] hover:brightness-110">Add<kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
+        </div>
+      </div>
     </Modal>
   );
 }
@@ -421,8 +439,8 @@ const SWATCHES = ["tomato", "bubblegum", "lilac", "sky", "cobalt", "butter", "li
 type Got = { name: string; cover?: string; tracks?: Track[]; rows?: Parameters<typeof importRows>[1]; view?: View; cut?: boolean };
 // One side's playlist: its name, description and cover (an image, or a made one in tint). typed: you named it.
 function useDraft(tint: string) {
-  const [name, setName] = useState(""), [about, setAbout] = useState(""), [image, setImage] = useState<string>(), [colour, setColour] = useState(tint);
-  return { name, setName, about, setAbout, image, setImage, colour, setColour, typed: useRef(false) };
+  const [name, setName] = useState(""), [about, setAbout] = useState(""), [image, setImage] = useState<string>(), [colour, setColour] = useState(tint), [picked, setPicked] = useState(false);
+  return { name, setName, about, setAbout, image, setImage, colour, setColour, picked, setPicked, typed: useRef(false) };
 }
 function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
   const count = useLibrary((l) => l.playlists.length);
@@ -496,14 +514,20 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
         {/* The cover: your image, the link's, or a made one in the colour you pick, with the name on it. */}
         <div className="flex shrink-0 flex-col gap-3">
           <button onClick={choose} aria-label="Choose Cover Image" title="Choose Cover Image" className="press group relative size-44 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg ring-1 shadow-black/25 ring-ink/10">
-            {cur.image ? <img src={cur.image} alt="" className="size-full object-cover" /> : <MixCover m={{ id: "new", name: cur.name.trim() || fallback, colour: cur.colour, about: "", tracks: [] }} tracks={tab === "link" ? (got?.tracks ?? []) : []} />}
+            {cur.image ? (
+              <img src={cur.image} alt="" className="size-full object-cover" />
+            ) : tab === "link" && !cur.picked && (got?.tracks?.length ?? 0) >= 4 ? (
+              <PlaylistCover id="new" tracks={got?.tracks ?? []} name={cur.name.trim() || fallback} />
+            ) : (
+              <WaveformCover colour={cur.colour} name={cur.name.trim() || fallback} />
+            )}
             <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100"><ImagePlus size={28} strokeWidth={1.75} /></span>
           </button>
           <input ref={file} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0]).then(cur.setImage, report), (e.target.value = ""))} />
           {/* The link's own cover first, then the made cover's colours; a picked image rings none. */}
           <div className="flex h-7 items-center justify-between px-1">
-            {tab === "link" && got?.cover && <button onClick={() => linked.setImage(got.cover)} aria-label="Playlist’s Cover" title="Playlist’s Cover" aria-pressed={cur.image === got.cover} className={`press size-4 shrink-0 overflow-hidden rounded-full ring-ink ring-offset-2 ring-offset-paper ${cur.image === got.cover ? "ring-2" : ""}`}><img src={got.cover} alt="" className="size-full object-cover" /></button>}
-            {SWATCHES.map((c) => <button key={c} onClick={() => (cur.setColour(c), cur.setImage(undefined))} aria-label={c} aria-pressed={!cur.image && cur.colour === c} style={{ background: `var(--color-${c})` }} className={`press size-4 shrink-0 rounded-full ring-ink ring-offset-2 ring-offset-paper ${!cur.image && cur.colour === c ? "ring-2" : ""}`} />)}
+            {tab === "link" && got?.cover && <button onClick={() => (linked.setImage(got.cover), linked.setPicked(false))} aria-label="Playlist’s Cover" title="Playlist’s Cover" aria-pressed={cur.image === got.cover} className={`press size-4 shrink-0 overflow-hidden rounded-full ring-ink ring-offset-2 ring-offset-paper ${cur.image === got.cover ? "ring-2" : ""}`}><img src={got.cover} alt="" className="size-full object-cover" /></button>}
+            {SWATCHES.map((c) => <button key={c} onClick={() => (cur.setColour(c), cur.setImage(undefined), cur.setPicked(true))} aria-label={c} aria-pressed={!cur.image && cur.colour === c} style={{ background: `var(--color-${c})` }} className={`press size-4 shrink-0 rounded-full ring-ink ring-offset-2 ring-offset-paper ${!cur.image && cur.colour === c ? "ring-2" : ""}`} />)}
           </div>
         </div>
         <div className="flex min-w-0 flex-1 flex-col">

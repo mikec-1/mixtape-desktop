@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { demo, extractSpotifyTrackLinks, isLink, parseAppleLibrary, parseCsv, parseM3u, parsePlaylistCsv, parsePls, parseSpotifyUser, parseXspf, sameSong } from "./import";
 import { readSpotifyData } from "./spotify";
 import { readZipEntries } from "./zip";
-import { fromLink, mergeList, sessionId } from "./account";
+import { diffGuest, fromLink, guestSig, mergeList, sessionId } from "./account";
 import { parseLrc, parseTtml, parseYrc, splitSyllables } from "./lyrics";
 import { scrub } from "./crash";
 import { clock, guessTags } from "./local";
@@ -15,6 +15,7 @@ import { rude } from "./rude";
 import { safeImageUrl } from "./avatar";
 import { safeJson, safeLsDel, safeLsGet, safeLsSet } from "./storage";
 import { restore } from "./views";
+import { hexToHsv, hsvToHex, sceneForTheme } from "./views/profile";
 import { clearLibrary, files, gate, gone, moveInQueue, unavailable, useLibrary, useStore } from "./store";
 
 describe("import matching and parsers", () => {
@@ -504,5 +505,79 @@ describe("audit regression tests", () => {
     expect(extractSpotifyTrackLinks("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")).toEqual([
       { kind: "track", id: "4cOdK2wGLETKBW3PvgPWqT" },
     ]);
+  });
+
+  it("diffs guest libraries against an account and builds order-independent signatures", () => {
+    const guest = {
+      items: new Map<string, unknown>([
+        ["liked:yt1", { id: "yt1", title: "Midnight City" }],
+        ["playlist:p1", { id: "p1", name: "Roadtrip", tracks: [{ id: "t1" }, { id: "t2" }] }],
+        ["saved:alb1", { id: "alb1", title: "Hurry Up, We're Dreaming" }],
+        ["followed:art1", { id: "art1", name: "M83" }],
+      ]),
+      local: { folders: [], files: { "/Music/demo.mp3": { title: "Demo Track" } }, edits: {} },
+    };
+
+    const fullAccount = new Map<string, unknown>([
+      ["liked:yt1", { id: "yt1", title: "Midnight City" }],
+      ["playlist:p1", { id: "p1", name: "Roadtrip", tracks: [{ id: "t1" }, { id: "t2" }, { id: "t3" }] }],
+      ["saved:alb1", { id: "alb1", title: "Hurry Up, We're Dreaming" }],
+      ["followed:art1", { id: "art1", name: "M83" }],
+    ]);
+    expect(diffGuest(guest, fullAccount, { "/Music/demo.mp3": { title: "Demo Track" } })).toEqual({
+      songs: 0,
+      lists: 0,
+      onlySongTitle: undefined,
+    });
+
+    // Existing playlist gains a track present only in the guest playlist
+    const partialPlaylistAccount = new Map(fullAccount);
+    partialPlaylistAccount.set("playlist:p1", { id: "p1", name: "Roadtrip", tracks: [{ id: "t1" }] });
+    expect(diffGuest(guest, partialPlaylistAccount, { "/Music/demo.mp3": { title: "Demo Track" } })).toEqual({
+      songs: 0,
+      lists: 1,
+      onlySongTitle: undefined,
+    });
+
+    // Single new song extracts its title cleanly
+    const singleSongGuest = {
+      items: new Map<string, unknown>([["liked:yt1", { id: "yt1", title: "Midnight City" }]]),
+      local: { folders: [], files: {}, edits: {} },
+    };
+    expect(diffGuest(singleSongGuest, new Map(), {})).toEqual({
+      songs: 1,
+      lists: 0,
+      onlySongTitle: "Midnight City",
+    });
+
+    // Signature is deterministic across item insertion order and sensitive to changes
+    const reordered = {
+      items: new Map<string, unknown>([...guest.items].reverse()),
+      local: guest.local,
+    };
+    expect(guestSig(guest)).toBe(guestSig(reordered));
+    const modified = {
+      items: new Map<string, unknown>([...guest.items, ["liked:yt2", { id: "yt2", title: "Outro" }]]),
+      local: guest.local,
+    };
+    expect(guestSig(modified)).not.toBe(guestSig(guest));
+  });
+
+  it("maps preset, legacy, and custom profile theme colours to animated scenes", () => {
+    expect(sceneForTheme(["#e8480c", "#f5a623"])).toBe("solar");
+    expect(sceneForTheme(["#ff5e1a", "#ffc13b"])).toBe("solar");
+    expect(sceneForTheme(["#141622", "#47506b"])).toBe("starlight");
+    expect(sceneForTheme(["#2fb5ff", "#20e3b2"])).toBe("aurora"); // legacy preset
+    expect(sceneForTheme(["#f2efe9", "#c9b8a6"])).toBe("daybreak"); // legacy preset
+    expect(sceneForTheme(["#121216", "#2c2f40"])).toBe("starlight"); // custom dark
+    expect(sceneForTheme(["#f6f0e4", "#d8c8b0"])).toBe("daybreak"); // custom light
+    expect(sceneForTheme(["#ff9922", "#ffd066"])).toBe("solar"); // custom warm orange
+    expect(sceneForTheme(["#1cc99a", "#2b88ff"])).toBe("aurora"); // custom cyan/teal
+    expect(sceneForTheme(["#24b450", "#b8e642"])).toBe("canopy"); // custom green
+    expect(sceneForTheme(undefined, "#4e3eff")).toBe("cosmos"); // auto hue fallback
+
+    expect(hsvToHex(...hexToHsv("#e8480c"))).toBe("#e8480c");
+    expect(hsvToHex(...hexToHsv("#6b47ff"))).toBe("#6b47ff");
+    expect(hsvToHex(...hexToHsv("#10c48a"))).toBe("#10c48a");
   });
 });

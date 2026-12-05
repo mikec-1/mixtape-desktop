@@ -1298,7 +1298,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-queue { max-width: clamp(280px, 26vw, 380px); font-family: var(--font-display); font-stretch: 125%; animation: ns-queue 0.24s var(--ease-out); }
 @keyframes ns-queue { from { opacity: 0; translate: 16px 0; } }
 :root[data-motion="reduce"] .ns-queue { animation: none; }
-.ns-queue :is(h2, [role="tab"]) { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+.ns-queue :is(h2, [role="tab"], .queue-tab-probe) { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
 .ns-queue :is(h2, [role="tab"]) > span { position: relative; top: -1px; margin-left: 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: color-mix(in oklab, var(--ns-a) 70%, transparent); }
 .ns-queue :is(h2, [role="tablist"]) ~ button { color: var(--ns-dim); background: none !important; transition: color 0.15s; }
 .ns-queue :is(h2, [role="tablist"]) ~ button:hover { color: var(--color-ink); }
@@ -1313,7 +1313,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-queue li .font-semibold { font-size: 14px; }
 .ns-queue li .text-sm { font-size: 12.5px; color: var(--ns-dim); }
 .ns-queue li .text-accent { color: var(--ns-a); }
-.ns-queue [role="tab"] { font-size: 15px; }
+.ns-queue :is([role="tab"], .queue-tab-probe) { font-size: 15px; }
 .ns-queue [role="tab"][aria-selected="false"] { color: var(--ns-dim); }
 .ns-queue [role="tab"][aria-selected="false"]:hover { color: var(--color-ink); }
 /* Now Playing beside the page: the song in the Modern look's display type, its cards raised like the friend cards. */
@@ -1706,6 +1706,15 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] .ns-cover .ns-num { color: #fff; z-index: 1; }
 @container (max-width: 80px) { .ns-cover .cover-name, .ns-cover .ns-num { display: none !important; } }
 .ns-glow { background: radial-gradient(70% 70% at 50% 38%, color-mix(in oklab, var(--c) 33%, transparent), transparent) #0b0b0c; color: var(--c); }
+/* Mixtape Design Language default playlist cover: glowing waveform over deep graphite, smart title underneath. */
+.mix-wave-cover {
+  background: radial-gradient(72% 72% at 50% 42%, color-mix(in oklab, var(--c) 36%, transparent), transparent 76%) #0b0b0c;
+  color: var(--c);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 14%, rgb(255 255 255 / .05));
+}
+.mix-wave-svg { filter: drop-shadow(0 0 12cqw color-mix(in oklab, var(--c) 38%, transparent)); }
+.mix-wave-kicker { font-size: 5.5cqw; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in oklab, var(--c) 55%, rgb(255 255 255 / .75)); line-height: 1.1; margin-bottom: 1.5cqw; }
+.mix-wave-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-display); font-size: 10.5cqw; font-weight: 800; letter-spacing: -0.025em; line-height: 1.05; color: rgb(255 255 255 / .92); text-shadow: 0 1px 10px rgb(0 0 0 / .65); }
 
 /* A player-bar surface. Artwork diffuses inside the mast; the page stays interactive around it. */
 .jam-popover[data-panel] {

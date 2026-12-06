@@ -1,4 +1,5 @@
 import { version } from "../package.json";
+import { t } from "./i18n";
 import { notify, useLibrary, useSettings, useStore } from "./store";
 
 // Crash reports (Settings → Privacy): off until you turn them on, and Mixtape asks once, after its first crash.
@@ -55,7 +56,7 @@ export const firstCrash = () => {
   try { if (localStorage.crashAsked) return false; localStorage.crashAsked = 1; } catch {}
   return true;
 };
-export const crashed = (e: unknown) => (on() ? send(e) : firstCrash() && notify({ warn: true, text: "Mixtape ran into a problem", detail: "Send crash reports to help fix it?", ms: 10000, action: { label: "Turn On", run: () => (turnOn(e), useStore.setState({ toast: undefined })) } }));
+export const crashed = (e: unknown) => (on() ? send(e) : firstCrash() && notify({ warn: true, text: t("crash.problemTitle"), detail: t("crash.problemDetail"), ms: 10000, action: { label: t("crash.turnOn"), run: () => (turnOn(e), useStore.setState({ toast: undefined })) } }));
 
 // Send Feedback (Settings → About): Sentry's form with reports on, your mail app otherwise.
 export const feedback = () => (on() && dsn ? void start().then(async (S) => { const form = await S.getFeedback()?.createForm(); form?.appendToDom(); form?.open(); })

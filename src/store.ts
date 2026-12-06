@@ -1,5 +1,6 @@
 import type { Profile } from "./account";
-import { rude, RUDE } from "./rude";
+import { rude } from "./rude";
+import { t as tr, tc } from "./i18n";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -205,7 +206,7 @@ export const notify = (t: Omit<Toast, "id">) => {
 export function seeIt(v: View) {
   const here = get().stack.at(-1) as { name: string; id?: string } | undefined;
   if (here?.name === v.name && here.id === ("id" in v ? v.id : undefined)) return;
-  return { label: "View", run: () => (set({ toast: undefined }), (ROOTS as string[]).includes(v.name) ? go(v.name as Root, true) : open(v)) };
+  return { label: tr("common.view"), run: () => (set({ toast: undefined }), (ROOTS as string[]).includes(v.name) ? go(v.name as Root, true) : open(v)) };
 }
 
 // Every library change goes through here: apply it, say so, offer Undo. Undo puts back only the
@@ -254,13 +255,13 @@ export const toggleLike = (t: Track) => {
   if (!mine && on && !knownSong(t)) useNonstop.setState((n) => ({ found: [{ t: entry(t), on: on.id, at: Date.now() }, ...n.found.filter((f) => !sameSong(f.t, t))] })); // a new song liked on a station: Found on Nonstop
   void ytLike(recording(t), !mine).catch((e) => console.warn("Couldn't like it on YouTube Music:", e)); // with Likes Both Ways on
   touch(libraryKey("liked"));
-  change(mine ? "Removed from Liked Songs" : "Added to Liked Songs", t, (s) => ({ liked: mine ? s.liked.filter((x) => x !== mine) : [entry(t), ...s.liked] }), true, mine ? undefined : { name: "playlist", id: "liked" });
+  change(mine ? tr("store.removedFromLiked") : tr("store.addedToLiked"), t, (s) => ({ liked: mine ? s.liked.filter((x) => x !== mine) : [entry(t), ...s.liked] }), true, mine ? undefined : { name: "playlist", id: "liked" });
 };
 // Several picked in a list: all in, or all out, with one Undo.
 export const likeAll = (ts: Track[], on: boolean) => (
   on && void original(ts),
   touch(libraryKey("liked")),
-  change(on ? "Added to Liked Songs" : "Removed from Liked Songs", { title: plural(ts.length, "song"), thumb: ts[0]?.thumb }, (s) => {
+  change(on ? tr("store.addedToLiked") : tr("store.removedFromLiked"), { title: tc("song", ts.length), thumb: ts[0]?.thumb }, (s) => {
     const mine = new Set(ts.map((t) => likedAs(t, s.liked)));
     return { liked: on ? [...ts.filter((t) => !likedAs(t, s.liked)).map(entry), ...s.liked] : s.liked.filter((x) => !mine.has(x)) };
   }, true, on ? { name: "playlist", id: "liked" } : undefined));
@@ -301,21 +302,21 @@ useStore.persist.onFinishHydration(settle);
 settle();
 useLibrary.subscribe((l) => void (useLibrary.persist.hasHydrated() && prune(l)));
 export const toggleSave = (a: Album, on = !has(useLibrary.getState().saved, a.id)) =>
-  change(on ? "Saved to Library" : "Removed from Library", a, (s) => ({ saved: toggleIn(s.saved, a) }), true, on ? { name: "collection", id: a.id } : undefined);
+  change(on ? tr("store.savedToLibrary") : tr("store.removedFromLibrary"), a, (s) => ({ saved: toggleIn(s.saved, a) }), true, on ? { name: "collection", id: a.id } : undefined);
 // Several at once, quietly (the artists picked when you first open Mixtape).
 export const follow = (artists: Followed[]) =>
   needAccount() ||
   lib((s) => ({ followed: [...artists.filter((a) => !has(s.followed, a.id)).map((a) => ({ ...a, at: Date.now() })), ...s.followed] }));
 export const toggleFollow = (a: Followed, on = !has(useLibrary.getState().followed, a.id)) =>
-  change(on ? "Following" : "Unfollowed", { title: a.name, thumb: a.thumb }, (s) => ({ followed: toggleIn(s.followed, a) }), true, on ? { name: "artist", id: a.id } : undefined);
+  change(on ? tr("store.following") : tr("store.unfollowed"), { title: a.name, thumb: a.thumb }, (s) => ({ followed: toggleIn(s.followed, a) }), true, on ? { name: "artist", id: a.id } : undefined);
 // A genre kept in your library opens its live page, rather than freezing it into a playlist.
 export const toggleGenre = (id: string, on = !has(useLibrary.getState().genres, id)) =>
-  change(on ? "Saved to Library" : "Removed from Library", { title: id }, (s) => ({ genres: toggleIn(s.genres, { id }) }), true, on ? { name: "genre", id } : undefined);
+  change(on ? tr("store.savedToLibrary") : tr("store.removedFromLibrary"), { title: id }, (s) => ({ genres: toggleIn(s.genres, { id }) }), true, on ? { name: "genre", id } : undefined);
 export const addToPlaylist = (id: string, tracks: Track[]) => (
   void original(tracks),
-  change(`Added to ${playlist(id)?.name}`, tracks[0], mine(id, (p) => ({ tracks: [...p.tracks, ...tracks.map(entry)] })), true, { name: "playlist", id }));
+  change(tr("store.addedToName", { name: playlist(id)?.name ?? "" }), tracks[0], mine(id, (p) => ({ tracks: [...p.tracks, ...tracks.map(entry)] })), true, { name: "playlist", id }));
 export const removeFromPlaylist = (id: string, at: number[]) =>
-  change(`Removed from ${playlist(id)?.name}`, at.length > 1 ? { title: plural(at.length, "song"), thumb: playlist(id)?.tracks[at[0]]?.thumb } : playlist(id)?.tracks[at[0]], mine(id, (p) => ({ tracks: p.tracks.filter((_, i) => !at.includes(i)) })));
+  change(tr("store.removedFromName", { name: playlist(id)?.name ?? "" }), at.length > 1 ? { title: tc("song", at.length), thumb: playlist(id)?.tracks[at[0]]?.thumb } : playlist(id)?.tracks[at[0]], mine(id, (p) => ({ tracks: p.tracks.filter((_, i) => !at.includes(i)) })));
 // Rows picked together move together, in their order, to either side of the one they're dropped on.
 export const movePlaylistTrack = (id: string, from: number[], to: number) =>
   lib(mine(id, (p) => {
@@ -325,7 +326,7 @@ export const movePlaylistTrack = (id: string, from: number[], to: number) =>
     return { tracks: [...rest.slice(0, at), ...from.map((i) => p.tracks[i]), ...rest.slice(at)] };
   }));
 // A public playlist's name and description are seen by others, so they keep clear of slurs and swearing (rude.ts).
-const seen = (id: string, text: string) => !!playlist(id)?.public && rude(text) && (notify({ text: "Not saved", detail: RUDE, warn: true }), true);
+const seen = (id: string, text: string) => !!playlist(id)?.public && rude(text) && (notify({ text: tr("common.notSaved"), detail: tr("common.rudeBlocked"), warn: true }), true);
 export const renamePlaylist = (id: string, name: string) => seen(id, name) || lib(mine(id, () => ({ name })));
 export const describePlaylist = (id: string, about: string) => seen(id, about) || lib(mine(id, () => ({ about })));
 // A saved mix follows the live one: its songs become the mix's songs now (only when they changed, so nothing syncs for nothing).
@@ -336,24 +337,24 @@ export const followSaved = (id: string, { name, about, cover, tracks }: Playlist
 // A saved playlist its owner stopped sharing (made private or deleted) leaves your Library. Not undoable: it can't come back.
 export function unshared(id: string) {
   const p = playlist(id);
-  if (p) change("No Longer Shared", { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: s.playlists.filter((x) => x.id !== id), pinned: s.pinned.filter((k) => k !== libraryKey("playlist", id)) }), false);
+  if (p) change(tr("store.noLongerShared"), { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: s.playlists.filter((x) => x.id !== id), pinned: s.pinned.filter((k) => k !== libraryKey("playlist", id)) }), false);
 }
 export const keepUp = (id: string, tracks: Track[]) => playlist(id)?.tracks.map((t) => t.id).join() === tracks.map((t) => t.id).join() || lib(edit(id, () => ({ tracks })));
 export const sortPlaylist = (id: string, sort: TrackSort) => lib(edit(id, () => ({ sort })));
-export const setCover = (id: string, cover?: string) => change(cover ? "Cover Changed" : "Cover Removed", { title: playlist(id)?.name, thumb: cover }, mine(id, () => ({ cover })));
+export const setCover = (id: string, cover?: string) => change(cover ? tr("store.coverChanged") : tr("store.coverRemoved"), { title: playlist(id)?.name, thumb: cover }, mine(id, () => ({ cover })));
 // Settings → Danger Zone. Both come back with Undo on the toast.
-export const deleteAllPlaylists = () => change("Playlists Deleted", undefined, (s) => ({ playlists: [], folders: [], pinned: s.pinned.filter((k) => !/^(playlist|folder):/.test(k)) }));
-export const clearLibrary = () => change("Library Cleared", undefined, () => ({ ...empty() }));
+export const deleteAllPlaylists = () => change(tr("store.playlistsDeleted"), undefined, (s) => ({ playlists: [], folders: [], pinned: s.pinned.filter((k) => !/^(playlist|folder):/.test(k)) }));
+export const clearLibrary = () => change(tr("store.libraryCleared"), undefined, () => ({ ...empty() }));
 export function deletePlaylist(id: string) {
   const p = playlist(id);
-  if (p) change("Playlist Deleted", { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: s.playlists.filter((x) => x.id !== id), pinned: s.pinned.filter((k) => k !== libraryKey("playlist", id)) }));
+  if (p) change(tr("store.playlistDeleted"), { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: s.playlists.filter((x) => x.id !== id), pinned: s.pinned.filter((k) => k !== libraryKey("playlist", id)) }));
 }
 // Its copy goes straight after it, in the same folder.
 export function duplicatePlaylist(id: string) {
   const p = playlist(id);
   if (!p) return;
-  const { saved: _, ...own } = p, copy = { ...own, id: crypto.randomUUID(), name: `${p.name} Copy`, at: Date.now() }; // a duplicate is yours to change
-  change("Playlist Duplicated", { title: copy.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => {
+  const { saved: _, ...own } = p, copy = { ...own, id: crypto.randomUUID(), name: tr("store.playlistCopyName", { name: p.name }), at: Date.now() }; // a duplicate is yours to change
+  change(tr("store.playlistDuplicated"), { title: copy.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => {
     const at = s.playlists.findIndex((x) => x.id === id);
     return { playlists: [...s.playlists.slice(0, at + 1), copy, ...s.playlists.slice(at + 1)] };
   }, true, { name: "playlist", id: copy.id });
@@ -366,8 +367,8 @@ export type SpotifyLink = { id: string; pull?: true; push?: true; base: string[]
 export const setTwin = (id: string, p: Partial<Pick<Playlist, "spotify" | "tracks" | "ytId" | "from">>) => lib(mine(id, () => p));
 export function newPlaylist(tracks: Track[] = [], folder?: string, name?: string, cover?: string, made?: string, look?: Playlist["look"]) {
   if (needAccount()) return "";
-  const p: Playlist = { id: crypto.randomUUID(), name: name || `Playlist ${useLibrary.getState().playlists.length + 1}`, tracks: tracks.map(entry), at: Date.now(), ...(folder && { folder }), ...(cover && { cover }), ...(made && { made }), ...(look && { look }) };
-  if (tracks.length) change(`Added to ${p.name}`, tracks[0], (s) => ({ playlists: [...s.playlists, p] }), false, { name: "playlist", id: p.id });
+  const p: Playlist = { id: crypto.randomUUID(), name: name || tr("store.defaultPlaylistName", { n: useLibrary.getState().playlists.length + 1 }), tracks: tracks.map(entry), at: Date.now(), ...(folder && { folder }), ...(cover && { cover }), ...(made && { made }), ...(look && { look }) };
+  if (tracks.length) change(tr("store.addedToName", { name: p.name }), tracks[0], (s) => ({ playlists: [...s.playlists, p] }), false, { name: "playlist", id: p.id });
   else lib((s) => ({ playlists: [...s.playlists, p] }));
   return p.id;
 }
@@ -410,37 +411,38 @@ export function dropImports(from: string) {
   rs.forEach(takeBack), lib((s) => ({ playlists: s.playlists.filter((p) => p.from !== from), liked: s.liked.filter((t) => !during(t)) }));
   useImports.setState((s) => ({ runs: s.runs.filter((r) => r.from !== from) }));
   const now = useLibrary.getState(), gone = (a: { id: string }[], b: { id: string }[]) => a.filter((x) => !b.some((y) => y.id === x.id)).length;
-  const what = [plural(gone(was.liked, now.liked), "liked song"), plural(gone(was.playlists, now.playlists), "playlist"), plural(gone(was.saved, now.saved), "album"), plural(gone(was.followed, now.followed), "artist")].filter((x) => !x.startsWith("0 "));
-  notify({ text: `Removed ${from}`, detail: what.join(", ") || `Nothing from ${from} was left` });
+  const gl = gone(was.liked, now.liked), gp = gone(was.playlists, now.playlists), gs = gone(was.saved, now.saved), gf = gone(was.followed, now.followed);
+  const what = [gl && tc("likedSong", gl), gp && tc("playlist", gp), gs && tc("album", gs), gf && tc("artist", gf)].filter(Boolean);
+  notify({ text: tr("store.removedFromService", { from }), detail: what.join(", ") || tr("store.nothingLeftFromService", { from }) });
 }
-export const undoRun = (r: Run) => (takeBack(r), useImports.setState((s) => ({ runs: s.runs.filter((x) => x.id !== r.id) })), notify({ text: "Import Undone", detail: r.name }));
+export const undoRun = (r: Run) => (takeBack(r), useImports.setState((s) => ({ runs: s.runs.filter((x) => x.id !== r.id) })), notify({ text: tr("store.importUndone"), detail: r.name }));
 
 // Public: anyone with its link can see it and play it (account.ts playlistLink).
-export const setPublic = (id: string, on: boolean) => on && [playlist(id)?.name, playlist(id)?.about].some(rude) ? notify({ text: "Can’t make it public", detail: RUDE, warn: true }) :
-  change(on ? "Playlist Is Public" : "Playlist Is Private", { title: on ? "Anyone with its link can see it" : playlist(id)?.name }, mine(id, () => ({ public: on || undefined })));
+export const setPublic = (id: string, on: boolean) => on && [playlist(id)?.name, playlist(id)?.about].some(rude) ? notify({ text: tr("store.cantMakePublic"), detail: tr("common.rudeBlocked"), warn: true }) :
+  change(on ? tr("store.playlistPublic") : tr("store.playlistPrivate"), { title: on ? tr("store.playlistPublicDetail") : playlist(id)?.name }, mine(id, () => ({ public: on || undefined })));
 // Someone's shared playlist in your Library, as Spotify saves one: it follows theirs (follow) and can't be changed, only
 // duplicated. saved: its "<owner>/<playlist>" and owner, so it's saved once, counts as a save and shows whose it is.
 export function copyPlaylist({ public: _, folder: __, ...p }: Playlist, saved?: Playlist["saved"]) {
   const copy = { ...p, id: crypto.randomUUID(), at: Date.now(), ...(saved && { saved }) };
-  change("Saved to Your Library", { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: [...s.playlists, copy] }), true, { name: "playlist", id: copy.id });
+  change(tr("store.savedToYourLibrary"), { title: p.name, thumb: p.cover ?? p.tracks[0]?.thumb }, (s) => ({ playlists: [...s.playlists, copy] }), true, { name: "playlist", id: copy.id });
   return copy.id;
 }
 
 // Folders hold playlists (one level, as in Spotify's sidebar). Deleting one keeps its playlists.
 export function newFolder(playlists: string[] = []) {
   if (needAccount()) return "";
-  const f = { id: crypto.randomUUID(), name: `Folder ${useLibrary.getState().folders.length + 1}`, at: Date.now() };
+  const f = { id: crypto.randomUUID(), name: tr("store.defaultFolderName", { n: useLibrary.getState().folders.length + 1 }), at: Date.now() };
   lib((s) => ({ folders: [...s.folders, f], playlists: s.playlists.map((p) => (playlists.includes(p.id) ? { ...p, folder: f.id } : p)) }));
   return f.id;
 }
 export const renameFolder = (id: string, name: string) => lib((s) => ({ folders: s.folders.map((f) => (f.id === id ? { ...f, name } : f)) }));
 export function deleteFolder(id: string) {
   const f = useLibrary.getState().folders.find((x) => x.id === id);
-  if (f) change("Folder Deleted", { title: f.name }, (s) => ({ folders: s.folders.filter((x) => x.id !== id), playlists: s.playlists.map((p) => (p.folder === id ? { ...p, folder: undefined } : p)), pinned: s.pinned.filter((k) => k !== libraryKey("folder", id)) }));
+  if (f) change(tr("store.folderDeleted"), { title: f.name }, (s) => ({ folders: s.folders.filter((x) => x.id !== id), playlists: s.playlists.map((p) => (p.folder === id ? { ...p, folder: undefined } : p)), pinned: s.pinned.filter((k) => k !== libraryKey("folder", id)) }));
 }
 export function moveToFolder(id: string, folder?: string) {
   const name = folder ? useLibrary.getState().folders.find((f) => f.id === folder)?.name : undefined;
-  change(name ? `Moved to ${name}` : "Moved out of Folder", { title: playlist(id)?.name, thumb: playlist(id)?.cover ?? playlist(id)?.tracks[0]?.thumb }, edit(id, () => ({ folder })));
+  change(name ? tr("store.movedToFolder", { name }) : tr("store.movedOutOfFolder"), { title: playlist(id)?.name, thumb: playlist(id)?.cover ?? playlist(id)?.tracks[0]?.thumb }, edit(id, () => ({ folder })));
 }
 
 // What the Library page lists, by kind and id: "liked" and "local" are one of a kind.
@@ -451,11 +453,11 @@ export const togglePin = (key: string) => needAccount() || lib((s) => ({ pinned:
 // Hiding a song, or every song by an artist. They stay where they are, dimmed, and play when you pick
 // them yourself; a queue moving on by itself passes over them.
 export const toggleHide = (t: Track) =>
-  change(has(useLibrary.getState().hidden, t.id) ? "Song Unhidden" : "Song Hidden", t, (s) => ({ hidden: toggleIn(s.hidden, entry(t)) }));
+  change(has(useLibrary.getState().hidden, t.id) ? tr("store.songUnhidden") : tr("store.songHidden"), t, (s) => ({ hidden: toggleIn(s.hidden, entry(t)) }));
 export const artistKey = (a: Artist) => a.id ?? a.name.toLowerCase();
 export function toggleBlock(a: Artist) {
   const on = useLibrary.getState().blocked.some((b) => artistKey(b) === artistKey(a));
-  change(on ? `You’ll hear ${a.name} again` : `You won’t hear ${a.name}`, { title: on ? undefined : "Their songs are skipped and left out of radio" }, (s) => ({
+  change(on ? tr("store.hearAgain", { name: a.name }) : tr("store.wontHear", { name: a.name }), { title: on ? undefined : tr("store.wontHearDetail") }, (s) => ({
     blocked: on ? s.blocked.filter((b) => artistKey(b) !== artistKey(a)) : [{ id: a.id, name: a.name, at: Date.now() }, ...s.blocked],
   }));
 }
@@ -469,8 +471,7 @@ export function skipped(t: Track) {
 
 // Replaces the whole library from an export file; Undo brings the old one back.
 export const restoreLibrary = (l: Partial<Library> & Pick<Library, "liked" | "saved" | "playlists">) =>
-  change("Library Restored", { title: `${plural(l.liked.length, "liked song")}, ${plural(l.playlists.length, "playlist")}, ${plural(l.saved.length, "album")}` }, () => ({ ...empty(), ...l }), true, { name: "library" });
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  change(tr("store.libraryRestored"), { title: `${tc("likedSong", l.liked.length)}, ${tc("playlist", l.playlists.length)}, ${tc("album", l.saved.length)}` }, () => ({ ...empty(), ...l }), true, { name: "library" });
 
 // Songs from some lists come without an album or a length (a music video has neither), and ones kept
 // before artists were read properly can have two in one ("Jazeek & Luciano"). Each is looked up once a
@@ -631,7 +632,7 @@ export function clearHistory(quiet?: boolean) {
   // Recently Played empties once the plays are gone, so Home (which reads them again then) can't read them mid-clear.
   void kv("readwrite", (s) => s.clear(), "plays").finally(() => useHistory.setState({ recent: [] }));
   if (quiet) return; // signing out: the account's plays aren't yours to clear here
-  notify({ text: "History Cleared" });
+  notify({ text: tr("store.historyCleared") });
   // And the Spotify plays the server fetched for it (spotify_history), so they're gone there too.
   void import("./account").then(({ table, useAccount }) => { const id = useAccount.getState().user?.id; if (id) return table(`spotify_plays?user_id=eq.${id}`, { method: "DELETE" }); }).catch(() => {});
 }
@@ -728,7 +729,7 @@ export const gone = (t: Track) => (t.file ? (!/^https?:\/\//.test(t.file) && fil
 // A song that was your own file on Spotify and isn't found here (local.ts linkFiles) doesn't play some other
 // recording in its place: picking it says so, with Locate File… (local.ts sets it).
 export const locate: { file?: (t: Track) => void } = {};
-const notHere = (t: Track) => !!t.local && !t.file && (notify({ warn: true, text: `“${t.title}” is a file on your computer`, detail: "Mixtape couldn’t find it here", ...(locate.file && { action: { label: "Locate File…", run: () => (set({ toast: undefined }), locate.file!(t)) } }) }), true);
+const notHere = (t: Track) => !!t.local && !t.file && (notify({ warn: true, text: tr("store.localFileTitle", { title: t.title }), detail: tr("store.localFileDetail"), ...(locate.file && { action: { label: tr("store.locateFile"), run: () => (set({ toast: undefined }), locate.file!(t)) } }) }), true);
 export const unavailable = (t: Track) => gone(t) || ((!t.file || /^https?:\/\//.test(t.file)) && !navigator.onLine && !downloads.has?.(t.id));
 const playable = (t: Track) => !skipped(t) && !unavailable(t);
 
@@ -987,7 +988,7 @@ async function mix(seeds: Track[], skip = new Set<string>()) {
 export const radioList = (tracks: Track[]) => mix(shuffled(tracks.filter((t) => !skipped(t))).slice(0, 3));
 export async function radioFrom(tracks: Track[], from?: string) {
   const list = await radioList(tracks);
-  if (!list.length) return notify({ warn: true, text: "No radio for this one" });
+  if (!list.length) return notify({ warn: true, text: tr("store.noRadio") });
   play(list, 0, from, false);
   set({ radio: true });
 }
@@ -1029,7 +1030,7 @@ export async function makeStation(name: string, colour: string, about: string, s
   let st = useNonstop.getState().stations.find((s) => s.name === name);
   if (!st) {
     const songs = typeof seeds === "string" ? (await searchKind(seeds, "song").catch(() => [] as Track[])).slice(0, 8) : seeds;
-    if (!songs.length) return void notify({ warn: true, text: "Couldn’t start that one" });
+    if (!songs.length) return void notify({ warn: true, text: tr("store.couldntStartStation") });
     st = { id: Math.random().toString(36).slice(2, 10), name, colour, about, seeds: songs, dial: useNonstop.getState().dial, at: Date.now(), notes: [] };
     useNonstop.setState((n) => ({ stations: [st!, ...n.stations] }));
   }
@@ -1041,7 +1042,7 @@ export async function playStation(id: string) {
   if (!st) return;
   editStation(id, () => ({ at: Date.now() }));
   const list = await stationSongs(st);
-  if (!list.length) return notify({ warn: true, text: "Nothing to play on this one" });
+  if (!list.length) return notify({ warn: true, text: tr("store.nothingToPlayStation") });
   play(list, 0, `nonstop:${id}`, false);
 }
 // A new dial or seed takes effect from the next song: Up Next is picked again (songs you queued yourself stay).
@@ -1054,12 +1055,12 @@ export async function restation(id: string) {
 export function setDial(id: string, dial: number) {
   const was = stationOf(`nonstop:${id}`)?.dial ?? dial;
   if (Math.abs(was - dial) < 0.01) return;
-  editStation(id, (s) => ({ dial, notes: [...s.notes, { at: Date.now(), text: dial > was ? "Dial to more new" : "Dial to more yours" }] }));
+  editStation(id, (s) => ({ dial, notes: [...s.notes, { at: Date.now(), text: dial > was ? tr("store.dialMoreNew") : tr("store.dialMoreYours") }] }));
   useNonstop.setState({ dial });
 }
 // More Like This: the song becomes one of the station's seeds.
 export function moreLike(id: string, t: Track) {
-  editStation(id, (s) => ({ seeds: [t, ...s.seeds.filter((x) => x.id !== t.id)].slice(0, 8), notes: [...s.notes, { at: Date.now(), text: `More like ${t.title}` }] }));
+  editStation(id, (s) => ({ seeds: [t, ...s.seeds.filter((x) => x.id !== t.id)].slice(0, 8), notes: [...s.notes, { at: Date.now(), text: tr("store.moreLikeTitle", { title: t.title }) }] }));
   void restation(id);
 }
 // The station playing, if one is.
@@ -1150,31 +1151,31 @@ async function load(index: number, start = 0, fade = 0) {
     const after = nextIndex(index, false), by = track.artists.map((a) => a.name).join(", ");
     // YouTube wants you signed in for it (age-restricted, or it thinks you're a bot): with Ask to Sign In on, it stops
     // here and asks, rather than counting the song as missing and moving on.
-    if (navigator.onLine && !useYtMusic.getState().auth && useYtPrefs.getState().ask && /sign in/i.test(String(e instanceof Error ? e.message : e)))
-      return notify({ warn: true, sticky: true, text: `“${track.title}” needs YouTube Music`, detail: "Connect your account to play it", action: { label: "Connect…", run: () => set({ toast: undefined, dialog: { kind: "youtube" } }) } });
+    if (navigator.onLine && !useYtMusic.getState().auth && useYtPrefs.getState().ask && ((e as { needsSignIn?: boolean })?.needsSignIn || /sign in/i.test(String(e instanceof Error ? e.message : e))))
+      return notify({ warn: true, sticky: true, text: tr("store.needsYtm", { title: track.title }), detail: tr("store.needsYtmDetail"), action: { label: tr("store.connectEllipsis"), run: () => set({ toast: undefined, dialog: { kind: "youtube" } }) } });
     // No connection isn't a missing song: nothing is marked Unavailable or skipped, and it plays once you're back online.
     // WebKit's onLine lags behind a dropped connection, so a request that never got out counts too.
     if (!navigator.onLine || /error sending request|failed to fetch|load failed|network ?error|connection/i.test(String(e instanceof Error ? e.message : e))) {
       set({ error: "" });
       const again = () => get().queue[get().index]?.id === track.id && (set({ toast: undefined }), void load(get().index, start));
       addEventListener("online", again, { once: true });
-      return notify({ warn: true, sticky: true, text: `“${track.title}” will play when you’re back online`, action: { label: "Try Again", run: again } });
+      return notify({ warn: true, sticky: true, text: tr("store.willPlayOnline", { title: track.title }), action: { label: tr("common.tryAgain"), run: again } });
     }
     if (jamPlayback === "host") {
       const detail = e instanceof Error ? e.message : String(e);
       set({ error: detail });
-      notify({ warn: true, text: `Couldn’t play “${track.title}” on the host`, detail, action: { label: "Try Again", run: () => { if (get().queue[get().index]?.id === track.id) void load(get().index); } } });
+      notify({ warn: true, text: tr("store.couldntPlayHost", { title: track.title }), detail, action: { label: tr("common.tryAgain"), run: () => { if (get().queue[get().index]?.id === track.id) void load(get().index); } } });
       return;
     }
     const msg = e instanceof Error ? e.message : String(e);
-    if (/stream request failed: (403|429|5\d\d)|couldn’t play this song \((429|5\d\d)\)|sourcebuffer/i.test(msg)) {
+    if ((e as { retryable?: boolean })?.retryable || /stream request failed: (403|429|5\d\d)|couldn’t play this song \((429|5\d\d)\)|sourcebuffer/i.test(msg)) {
       audio.pause();
       set({ error: "" });
-      return notify({ warn: true, text: `Couldn’t stream “${track.title}”`, detail: "Playback was interrupted — try again in a moment", action: { label: "Try Again", run: () => { if (get().queue[get().index]?.id === track.id) (set({ toast: undefined }), void load(get().index, start)); } } });
+      return notify({ warn: true, text: tr("store.couldntStream", { title: track.title }), detail: tr("store.streamInterrupted"), action: { label: tr("common.tryAgain"), run: () => { if (get().queue[get().index]?.id === track.id) (set({ toast: undefined }), void load(get().index, start)); } } });
     }
     if (navigator.onLine) missing(track, true);
     if (after < get().queue.length && navigator.onLine) return pass([track, ...get().queue.slice(index + 1, after).filter(gone)]), void load(after);
-    notify({ warn: true, text: navigator.onLine ? `Couldn’t find “${track.title}”` : "You’re offline", detail: after < get().queue.length ? `Skipped · ${by}` : by, action: { label: "Try Again", run: () => (set({ toast: undefined }), void load(index)) } });
+    notify({ warn: true, text: navigator.onLine ? tr("store.couldntFindSong", { title: track.title }) : tr("store.offline"), detail: after < get().queue.length ? tr("store.skippedBy", { artist: by }) : by, action: { label: tr("common.tryAgain"), run: () => (set({ toast: undefined }), void load(index)) } });
     if (after < get().queue.length) return void load(after);
   } finally {
     if (me === latest) set({ loading: false, held: undefined });
@@ -1186,7 +1187,7 @@ function pass(tracks: Track[]) {
   if (!add.length) return;
   const passed = [...was, ...add];
   set({ passed });
-  notify({ warn: true, text: `Skipped ${passed.length} ${passed.length === 1 ? "song" : "songs"} that ${passed.length === 1 ? "isn’t" : "aren’t"} available`, ms: 8000, action: { label: "View", run: () => (set({ toast: undefined }), set({ dialog: { kind: "passed" } })) } });
+  notify({ warn: true, text: tc("skippedSong", passed.length), ms: 8000, action: { label: tr("common.view"), run: () => (set({ toast: undefined }), set({ dialog: { kind: "passed" } })) } });
 }
 // Equal-power curves, so the overlap doesn't dip in the middle.
 function crossfade(from: AudioPlayer, to: AudioPlayer, seconds: number) {
@@ -1384,7 +1385,7 @@ async function recommend() {
   const { queue, index } = get();
   const seed = queue[index];
   const recs = seed ? await mix([seed, ...shuffled(queue.slice(index + 1).filter((t) => !skipped(t))).slice(0, 2)], inQueue(queue)) : [];
-  if (!recs.length) return notify({ text: "No recommendations for this queue" });
+  if (!recs.length) return notify({ text: tr("store.noRecommendations") });
   const now = get();
   if (now.shuffle !== "smart" || now.queue[now.index]?.id !== seed?.id) return; // you moved on meanwhile
   const at = now.index + 1 + now.added;
@@ -1430,7 +1431,7 @@ export function enqueue(tracks: Track[], soon: boolean, quiet = false) {
   if (!queue[index]) return play(tracks, 0);
   const at = index + 1 + (soon ? 0 : added);
   set({ queue: [...queue.slice(0, at), ...tracks, ...queue.slice(at)], added: added + tracks.length });
-  if (!quiet) notify({ text: soon ? "Playing Next" : "Added to Queue", detail: tracks.length > 1 ? plural(tracks.length, "song") : tracks[0]?.title, thumb: tracks[0]?.thumb, action: ((s) => s.queue && !s.panel)(useSettings.getState()) ? undefined : { label: "View", run: () => (set({ toast: undefined }), useSettings.setState({ queue: true, panel: undefined })) } });
+  if (!quiet) notify({ text: soon ? tr("store.playingNext") : tr("store.addedToQueue"), detail: tracks.length > 1 ? tc("song", tracks.length) : tracks[0]?.title, thumb: tracks[0]?.thumb, action: ((s) => s.queue && !s.panel)(useSettings.getState()) ? undefined : { label: tr("common.view"), run: () => (set({ toast: undefined }), useSettings.setState({ queue: true, panel: undefined })) } });
   prefetch();
 }
 // Indexes are into the whole queue; Up Next only offers ones after the current track. A song dropped in another
@@ -1450,7 +1451,7 @@ export const removeFromQueue = (i: number) => set((s) => ({ queue: s.queue.filte
 export function clearQueue() {
   const { queue, added, original } = get();
   set((s) => ({ queue: s.queue.slice(0, s.index + 1), added: 0, original: undefined }));
-  notify({ text: "Queue Cleared", undo: () => set({ queue, added, original, toast: undefined }) });
+  notify({ text: tr("store.queueCleared"), undo: () => set({ queue, added, original, toast: undefined }) });
 }
 
 let sleepTimer = 0;
@@ -1458,8 +1459,8 @@ export function sleepIn(minutes?: number | "track", quiet?: boolean) {
   clearTimeout(sleepTimer);
   if (typeof minutes === "number") sleepTimer = setTimeout(() => { if (!guestControls()) pause(); set({ sleep: undefined }); }, minutes * 60_000);
   set({ sleep: typeof minutes === "number" ? Date.now() + minutes * 60_000 : minutes });
-  if (minutes && !quiet) notify({ text: "Sleep Timer Set", detail: minutes === "track" ? "Stops at the end of this track" : `Stops in ${minutes} minutes` });
-  else if (get().toast?.text === "Sleep Timer Set") set({ toast: undefined });
+  if (minutes && !quiet) notify({ text: tr("store.sleepTimerSet"), detail: minutes === "track" ? tr("store.sleepEndOfTrack") : tr("store.sleepInMinutes", { duration: tc("minute", minutes) }) });
+  else if (get().toast?.text === tr("store.sleepTimerSet")) set({ toast: undefined });
 }
 
 // An image's most prominent vivid hue, by chroma-weighted 30° hue buckets.
@@ -1590,14 +1591,15 @@ export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 // lyricsWords stays off there and Settings → Lyrics hides its switch.
 export let canAlign = true;
 // Liquid Glass needs macOS 26 (lib.rs can_liquid): before that Settings hides it, and a Mac that had it falls back to Glass.
-export let canLiquid = false;
-if ("__TAURI_INTERNALS__" in window) void invoke<boolean>("can_liquid").then((ok) => { canLiquid = ok; if (!ok && useSettings.getState().glass === "liquid") useSettings.setState({ glass: true }); }, () => {});
+const useLiquidCap = create<{ ok: boolean }>(() => ({ ok: false }));
+export const useCanLiquid = () => useLiquidCap((s) => s.ok);
+if ("__TAURI_INTERNALS__" in window) void invoke<boolean>("can_liquid").then((ok) => { useLiquidCap.setState({ ok }); if (!ok && useSettings.getState().glass === "liquid") useSettings.setState({ glass: true }); }, () => {});
 if ("__TAURI_INTERNALS__" in window) void invoke<boolean>("can_align").then((ok) => { canAlign = ok; if (!ok) useSettings.setState({ lyricsWords: false }); }, () => {});
 // Every preference back to how it started; Last.fm and ListenBrainz stay signed in.
 export function resetSettings() {
   const { listenBrainzToken, lastfmSessionKey, lastfmUsername } = useSettings.getState();
   useSettings.setState({ ...useSettings.getInitialState(), listenBrainzToken, lastfmSessionKey, lastfmUsername, lyricsWords: canAlign });
-  notify({ text: "Settings Reset" });
+  notify({ text: tr("store.settingsReset") });
 }
 useSettings.subscribe((s, was) => {
   if (was?.discordRpc && !s.discordRpc) clearDiscordRpc();

@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { type LyricsSource, playhead, stopped, idb, idbDel, idbDelete, idbGet, idbKeys, idbPut, notify, setLyricLine, songBytes, subscribeAudio, useOnline, useSettings, useStore } from "./store";
 import { latin } from "./import";
+import { t as tr } from "./i18n";
 import { recording as heard } from "./deezer";
 import { collection, edges, searchKind, stripVersion, type Track } from "./yt";
 import { clock as mmss, useLocal } from "./local";
@@ -591,7 +592,7 @@ async function ask(t: Track, pin?: LyricsSource): Promise<Lyrics | null> {
   if (l?.synced || l?.instrumental) return l;
   const found = (await use(SOURCES.netease, (t) => netease(t, l?.lines.map((x) => x.text).join("\n")))) ?? l;
   if (found) return found;
-  if (down) throw new Error("A lyrics source didn't answer");
+  if (down) throw new Error(tr("lyrics.sourceNoAnswer"));
   return null;
 }
 
@@ -601,9 +602,9 @@ async function ask(t: Track, pin?: LyricsSource): Promise<Lyrics | null> {
 export async function fromFile(path: string): Promise<Lyrics | undefined> {
   const { embedded, lrc } = await invoke<{ embedded?: string; lrc?: string }>("local_lyrics", { path }).catch(() => ({ embedded: undefined, lrc: undefined }));
   const synced = (text?: string) => !!text && text.split(/\r?\n/).some((r) => STAMP.test(r));
-  if (synced(embedded)) return { lines: tidy(parseLrc(embedded!)), synced: true, source: "the song’s file" };
-  if (synced(lrc)) return { lines: tidy(parseLrc(lrc!)), synced: true, source: "its .lrc file" };
-  if (embedded?.trim()) return { lines: plain(embedded), synced: false, source: "the song’s file" };
+  if (synced(embedded)) return { lines: tidy(parseLrc(embedded!)), synced: true, source: tr("lyrics.sourceSongFile") };
+  if (synced(lrc)) return { lines: tidy(parseLrc(lrc!)), synced: true, source: tr("lyrics.sourceLrcFile") };
+  if (embedded?.trim()) return { lines: plain(embedded), synced: false, source: tr("lyrics.sourceSongFile") };
 }
 
 // A downloaded song's lyrics, fetched now (if they aren't kept already) so they're there offline.
@@ -671,13 +672,13 @@ export function fromMine(mine: Mine): Lyrics {
 export function saveMine(key: string, { title, artist, track }: { title: string; artist: string; track?: Track }, text: string) {
   if (!text.trim()) return removeMine(key);
   useMine.setState((s) => ({ songs: { ...s.songs, [key]: { title, artist, text, at: Date.now() } } }));
-  notify({ text: "Lyrics Saved", detail: artist ? `${title} · ${artist}` : title, thumb: track?.thumb });
+  notify({ text: tr("lyrics.saved"), detail: artist ? `${title} · ${artist}` : title, thumb: track?.thumb });
 }
 export function removeMine(key: string) {
   const was = useMine.getState().songs[key];
   if (!was) return;
   useMine.setState((s) => ({ songs: Object.fromEntries(Object.entries(s.songs).filter(([k]) => k !== key)) }));
-  notify({ text: "Your Lyrics Removed", detail: was.title, undo: () => (useMine.setState((s) => ({ songs: { ...s.songs, [key]: was } })), useStore.setState({ toast: undefined })) });
+  notify({ text: tr("lyrics.removed"), detail: was.title, undo: () => (useMine.setState((s) => ({ songs: { ...s.songs, [key]: was } })), useStore.setState({ toast: undefined })) });
 }
 
 // Any lyrics as text to edit: LRC when synced, so the times survive.

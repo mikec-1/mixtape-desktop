@@ -1,12 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { token, useAccount } from "./account";
+import { t } from "./i18n";
 
 export type JamBackend = { client: SupabaseClient; userId: string; accountId: string };
 let cached: { accountId: string; ready: Promise<JamBackend> } | undefined;
 
 export async function jamBackend(): Promise<JamBackend> {
   const accountId = useAccount.getState().user?.id;
-  if (!accountId) throw new Error("Sign in to Mixtape to use Jam");
+  if (!accountId) throw new Error(t("jam.signInToUse"));
   if (cached?.accountId === accountId) return cached.ready;
   const ready = (async () => {
     const { createClient } = await import("@supabase/supabase-js");

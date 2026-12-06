@@ -3,6 +3,7 @@ import { ThumbsDown, ThumbsUp, Undo2 } from "lucide-react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { findSong, latin, rowOf, versions, wanted } from "./import";
+import { t as tr } from "./i18n";
 import { heard } from "./recognize";
 import { safeJson, safeLsSet } from "./storage";
 import { notify, patch, patchAll, replay } from "./store";
@@ -34,7 +35,7 @@ async function get(path: string, tries = 0, lang?: string, soon = false): Promis
   // Deezer answers errors with a 200: code 4 is the quota, 700 is busy. Anything else fails the same again.
   const { code, message = "" } = data.error;
   if ((code === 4 || code === 700 || /quota/i.test(message)) && tries < 3) return sleep(2 ** tries * 700 + Math.random() * 300).then(() => get(path, tries + 1, lang, soon));
-  throw new Error(message || "Deezer couldn’t answer");
+  throw new Error(message || tr("deezer.noAnswer"));
 }
 
 type DzArtist = { id: number; name: string };
@@ -170,7 +171,7 @@ export function youtubeId(t: Track): Promise<string> {
       // A file is heard, then looked for as what it is: first if it has no artist (its name could be any
       // song), else only when its tags don't find it.
       (t.file && !t.artists.length ? hear(t).then((hit) => hit ?? findSong(rowOf(t))) : findSong(rowOf(t)).then((hit) => hit ?? (t.file ? hear(t) : undefined)))
-        .then((hit) => (hit ? (keep(t.id, hit.id), !t.thumb && !t.file && hit.thumb && patch(t.id, { thumb: hit.thumb }), hit.id) : Promise.reject(new Error(`Couldn’t find “${t.title}” on YouTube`))))
+        .then((hit) => (hit ? (keep(t.id, hit.id), !t.thumb && !t.file && hit.thumb && patch(t.id, { thumb: hit.thumb }), hit.id) : Promise.reject(new Error(tr("deezer.couldntFindYoutube", { title: t.title })))))
         .finally(() => finding.delete(t.id)),
     );
   return finding.get(t.id)!;
@@ -214,27 +215,27 @@ export function pin(t: Track, v: Track) {
   const was = found[t.id] ?? t.id, no = useVersions.getState().songs[t.id]?.no ?? [];
   if (v.id === was) return;
   use(t, v.id, ruledOut([...no, was]).filter((x) => x !== v.id));
-  notify({ text: "Right version?", detail: `${v.title} · ${v.artists.map((a) => a.name).join(", ")}`, thumb: v.thumb, sticky: true, actions: [...(foundWhenPlayed(was) ? [] : [{ label: "Go back to the earlier version", icon: Undo2, run: () => back(t, was) }]), { label: "Try another version", icon: ThumbsDown, run: () => void tryAnother(t) }, { label: "Keep this version", icon: ThumbsUp, run: () => notify({ text: `Keeping this version of “${t.title}”` }) }] });
+  notify({ text: tr("deezer.rightVersion"), detail: `${v.title} · ${v.artists.map((a) => a.name).join(", ")}`, thumb: v.thumb, sticky: true, actions: [...(foundWhenPlayed(was) ? [] : [{ label: tr("deezer.goBackEarlier"), icon: Undo2, run: () => back(t, was) }]), { label: tr("deezer.tryAnother"), icon: ThumbsDown, run: () => void tryAnother(t) }, { label: tr("deezer.keepVersion"), icon: ThumbsUp, run: () => notify({ text: tr("deezer.keepingVersion", { title: t.title }) }) }] });
 }
 // The earlier copy was better after all: the new one is ruled out and the old one plays again.
 function back(t: Track, was: string) {
   const s = useVersions.getState().songs[t.id];
   use(t, was, ruledOut([...(s?.no ?? []), ...(s ? [s.id] : [])]).filter((x) => x !== was));
-  notify({ text: `Back to the earlier version of “${t.title}”` });
+  notify({ text: tr("deezer.backToEarlier", { title: t.title }) });
 }
 // Wrong Version: the next likeliest copy you haven't turned down plays, with a card to go back or try
 // another, as in Mixtape. Once every one has been tried, back to the first.
 export async function tryAnother(t: Track) {
   const no = useVersions.getState().songs[t.id]?.no ?? [];
-  notify({ text: no.length ? `Looking for another version of “${t.title}” (${no.length} ruled out)…` : `Finding a different source for “${t.title}”…`, thumb: t.thumb, sticky: true });
+  notify({ text: no.length ? tr("deezer.lookingAnotherRuledOut", { title: t.title, count: no.length }) : tr("deezer.findingDifferentSource", { title: t.title }), thumb: t.thumb, sticky: true });
   t = await own(t);
   const list = await versions(wanted(t)).catch(() => []), now = found[t.id] ?? t.id;
   const next = list.find((c) => c.id !== now && !no.includes(c.id));
   if (next) return pin(t, next);
-  if (!list.length) return notify({ warn: true, text: "No other versions found" });
-  if (!list.some((c) => c.id !== now)) return notify({ text: `That's the only version we could find for “${t.title}”` });
+  if (!list.length) return notify({ warn: true, text: tr("deezer.noOtherVersions") });
+  if (!list.some((c) => c.id !== now)) return notify({ text: tr("deezer.onlyVersion", { title: t.title }) });
   use(t, list[0].id);
-  notify({ text: `That's every version we could find for “${t.title}”`, detail: "Back to the first one" });
+  notify({ text: tr("deezer.everyVersion", { title: t.title }), detail: tr("deezer.backToFirst") });
 }
 // A YouTube song whose sound runs well over or under its listed length is another cut of it: YouTube Music's
 // albums sometimes point a song at its music video ("Isterichka": listed 3:42, heard 4:09). Its released

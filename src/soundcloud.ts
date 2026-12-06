@@ -1,4 +1,5 @@
 import { fetch, finalUrl } from "./http";
+import { t as tr } from "./i18n";
 import { credits, type Track } from "./yt";
 import { length } from "./deezer";
 
@@ -15,7 +16,7 @@ async function clientId() {
     const id = (await (await fetch(src, { headers: UA })).text()).match(/client_id[:=]\s*"?([A-Za-z0-9]{32})/)?.[1];
     if (id) return id;
   }
-  throw new Error("SoundCloud didn’t answer");
+  throw new Error(tr("soundcloud.noAnswer"));
 }
 async function get(path: string, q: Record<string, string> = {}, again = true, retries = 0): Promise<any> {
   const url = new URL(path.startsWith("https://") ? path : API + path);
@@ -29,8 +30,8 @@ async function get(path: string, q: Record<string, string> = {}, again = true, r
     await new Promise((ok) => setTimeout(ok, waitMs));
     return get(path, q, again, retries + 1);
   }
-  if (r.status === 404) throw new Error("That isn’t on SoundCloud, or it’s private");
-  if (!r.ok) throw new Error(`SoundCloud answered ${r.status}`);
+  if (r.status === 404) throw new Error(tr("soundcloud.notFoundOrPrivate"));
+  if (!r.ok) throw new Error(tr("soundcloud.answeredStatus", { status: r.status }));
   return r.json();
 }
 // Every page of a list (next_href until there's none or cap reached).
@@ -104,20 +105,20 @@ export async function profile(user: number, stopped = () => false) {
 const rank = (x: { format: { protocol: string; mime_type: string } }) => (x.format.protocol === "progressive" ? 0 : 2) + (x.format.mime_type.startsWith("audio/mpeg") ? 0 : 1);
 export async function scAudio(t: Track) {
   const s = await get(`/tracks/${t.id.slice(3)}`);
-  if (s.policy === "SNIP" || s.policy === "BLOCK" || (s.full_duration && s.duration < s.full_duration - 5000)) throw new Error("Only a preview on SoundCloud");
+  if (s.policy === "SNIP" || s.policy === "BLOCK" || (s.full_duration && s.duration < s.full_duration - 5000)) throw new Error(tr("soundcloud.previewOnly"));
   type Tc = { url: string; snipped?: boolean; format: { protocol: string; mime_type: string } };
   const can = new Audio();
   const ok: Tc[] = (s.media?.transcodings ?? []).filter((x: Tc) => !x.snipped && /^(hls|progressive)$/.test(x.format.protocol) && !/mpegurl/.test(x.format.mime_type) && can.canPlayType(x.format.mime_type)).sort((a: Tc, b: Tc) => rank(a) - rank(b));
   const pick = ok[0];
-  if (!pick) throw new Error("SoundCloud has no stream for this song that plays here");
+  if (!pick) throw new Error(tr("soundcloud.noPlayableStream"));
   const { url } = await get(pick.url, s.track_authorization ? { track_authorization: s.track_authorization } : {});
-  const bytes = (u: string) => fetch(u, { headers: UA }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`SoundCloud’s stream answered ${r.status}`))));
+  const bytes = (u: string) => fetch(u, { headers: UA }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(tr("soundcloud.streamAnsweredStatus", { status: r.status })))));
   const shape = (chunks: Promise<ArrayBuffer>[]) => ({ chunks, mime: pick.format.mime_type, duration: (s.full_duration ?? s.duration) / 1000, loudness: 0, origin: "soundcloud" as const });
   if (pick.format.protocol === "progressive") return shape([bytes(url)]);
   let at = url, list = await (await fetch(at, { headers: UA })).text();
   const variant = list.match(/#EXT-X-STREAM-INF[^\n]*\n\s*([^#\s]\S*)/)?.[1]; // a list of lists: its first one
   if (variant) (at = new URL(variant, at).href), (list = await (await fetch(at, { headers: UA })).text());
-  if (/#EXT-X-KEY:METHOD=(?!NONE)/.test(list)) throw new Error("SoundCloud only has a locked stream for this song");
+  if (/#EXT-X-KEY:METHOD=(?!NONE)/.test(list)) throw new Error(tr("soundcloud.lockedStream"));
   const abs = (u: string) => new URL(u, at).href, init = list.match(/#EXT-X-MAP:URI="([^"]+)"/)?.[1];
   // Four parts in flight at once, in order: each starts when the one four back has landed (all ~20 at once froze the app).
   const chunks: Promise<ArrayBuffer>[] = [];

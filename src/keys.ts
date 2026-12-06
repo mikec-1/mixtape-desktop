@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { inApp } from "./http";
+import { t, type PlainKey } from "./i18n";
 import { back, seekBy, cycleRepeat, forward, go, next, nudgeVolume, prev, toggle, toggleLike, toggleShuffle, useSettings, useStore } from "./store";
 
 // Every shortcut, in one table: App.tsx runs them, Settings → Shortcuts lists them and remaps them
@@ -52,22 +53,41 @@ export const KEYS: { id: string; group: string; label: string; combo: string; ru
   { id: "close", group: "Window", label: "Close full screen", combo: "escape", run: () => useStore.setState({ sheet: undefined }) },
 ];
 
+const KEY_LABEL_KEYS: Record<string, PlainKey> = {
+  play: "keys.play", back5: "keys.back5", ahead5: "keys.ahead5", prev: "keys.prev", next: "keys.next",
+  quieter: "keys.quieter", louder: "keys.louder", shuffle: "keys.shuffle", repeat: "keys.repeat",
+  like: "keys.like", search: "keys.search", find: "keys.find", goBack: "keys.goBack", goForward: "keys.goForward",
+  home: "keys.home", searchTab: "keys.searchTab", library: "keys.library", new: "keys.new", settings: "keys.settings",
+  sidebar: "keys.sidebar", zoomIn: "keys.zoomIn", zoomOut: "keys.zoomOut", zoomReset: "keys.zoomReset", close: "keys.close",
+};
+const GROUP_LABEL_KEYS: Record<string, PlainKey> = {
+  Playback: "keys.group.playback",
+  Library: "keys.group.library",
+  Navigation: "keys.group.navigation",
+  Window: "keys.group.window",
+};
+export const keyLabel = (id: string) => (KEY_LABEL_KEYS[id] ? t(KEY_LABEL_KEYS[id]) : KEYS.find((k) => k.id === id)?.label ?? id);
+export const keyGroupLabel = (group: string) => (GROUP_LABEL_KEYS[group] ? t(GROUP_LABEL_KEYS[group]) : group);
+
 export const comboOf = (id: string) => useSettings.getState().keymap[id] ?? KEYS.find((k) => k.id === id)!.combo;
 export const actionFor = (combo: string) => KEYS.find((k) => comboOf(k.id) === combo);
 // The combo a key press makes, or undefined with Shift or Option (left to the system and fields).
 export const comboFrom = (e: KeyboardEvent) => (e.shiftKey || e.altKey ? undefined : (e.metaKey || e.ctrlKey ? "mod+" : "") + e.key.toLowerCase());
 
 const mac = /Mac/.test(navigator.userAgent);
-const names: Record<string, string> = { " ": "Space", arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓", escape: "Esc", enter: "Return", backspace: "⌫", tab: "Tab" };
 // A combo as its keys, one per keycap: ["⌘", "S"], ["Ctrl", "S"].
-export const capsOf = (combo: string) => { const key = combo.replace(/^mod\+/, ""); return [...(combo.startsWith("mod+") ? [mac ? "⌘" : "Ctrl"] : []), names[key] ?? key.toUpperCase()]; };
+export const capsOf = (combo: string) => {
+  const key = combo.replace(/^mod\+/, "");
+  const names: Record<string, string> = { " ": t("keys.space"), arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓", escape: "Esc", enter: t("keys.return"), backspace: "⌫", tab: t("keys.tab") };
+  return [...(combo.startsWith("mod+") ? [mac ? "⌘" : t("keys.ctrl")] : []), names[key] ?? key.toUpperCase()];
+};
 export const showCombo = (combo: string) => capsOf(combo).join(mac ? "" : "+");
 
 // Sets id's shortcut, taking it from whichever action had it. Returns that action's label.
 export function bind(id: string, combo: string) {
   const taken = KEYS.find((k) => k.id !== id && comboOf(k.id) === combo);
   useSettings.setState((s) => ({ keymap: { ...s.keymap, [id]: combo, ...(taken && { [taken.id]: "" }) } }));
-  return taken?.label;
+  return taken ? keyLabel(taken.id) : undefined;
 }
 export const resetKeys = () => useSettings.setState({ keymap: {} });
 // The menu bar player (bar.tsx) sends its arrows and Space here, so they do what they do in this window.

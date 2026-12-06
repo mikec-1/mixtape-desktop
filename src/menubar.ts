@@ -1,6 +1,7 @@
 import { Menu, MenuItem, PredefinedMenuItem, Submenu } from "@tauri-apps/api/menu";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { subscribeLang, t } from "./i18n";
 import { comboOf, KEYS } from "./keys";
 import { toggleMini, useSettings, useStore } from "./store";
 import { pickPlaylists } from "./import";
@@ -26,13 +27,13 @@ async function build() {
   const seq = ++buildSeq;
   const menu = await Menu.new({
     items: await Promise.all([
-      sub("Mixtape", [PredefinedMenuItem.new({ item: { About: null } }), line(), item("settings", "Settings…"), line(), PredefinedMenuItem.new({ item: "Services" }), line(), PredefinedMenuItem.new({ item: "Hide" }), PredefinedMenuItem.new({ item: "HideOthers" }), PredefinedMenuItem.new({ item: "ShowAll" }), line(), PredefinedMenuItem.new({ item: "Quit" })]),
-      sub("File", [item("new", "New Playlist"), line(), run("Import from Spotify…", () => useStore.setState({ dialog: { kind: "spotify" } })), run("Import Playlist Files…", pickPlaylists), run("Add Music Folder…", addFolder), line(), PredefinedMenuItem.new({ item: "CloseWindow" })]),
-      sub("Edit", [PredefinedMenuItem.new({ item: "Undo" }), PredefinedMenuItem.new({ item: "Redo" }), line(), PredefinedMenuItem.new({ item: "Cut" }), PredefinedMenuItem.new({ item: "Copy" }), PredefinedMenuItem.new({ item: "Paste" }), PredefinedMenuItem.new({ item: "SelectAll" }), line(), item("find", "Find…")]),
-      sub("View", [item("home", "Home"), item("searchTab", "Search"), item("library", "Library"), line(), item("goBack", "Back"), item("goForward", "Forward"), line(), item("sidebar", "Show or Hide Sidebar"), line(), item("zoomReset", "Actual Size"), item("zoomIn", "Zoom In"), item("zoomOut", "Zoom Out"), line(), PredefinedMenuItem.new({ item: "Fullscreen" })]),
-      sub("Controls", [item("play", "Play or Pause"), item("next", "Next"), item("prev", "Previous"), line(), item("ahead5", "Forward 5 Seconds"), item("back5", "Back 5 Seconds"), line(), item("shuffle", "Shuffle"), item("repeat", "Repeat"), line(), item("louder", "Volume Up"), item("quieter", "Volume Down"), line(), item("like", "Like Song"), item("search", "Search…")]),
-      sub("Window", [PredefinedMenuItem.new({ item: "Minimize" }), PredefinedMenuItem.new({ item: "Maximize" }), line(), run("Mini Player", toggleMini, "Alt+CmdOrCtrl+M"), line(), run("Bring All to Front", () => getCurrentWindow().setFocus())]),
-      sub("Help", [run("Mixtape on GitHub", () => openUrl("https://github.com/mikec-1/mixtape-desktop")), run("Report a Problem", () => openUrl("https://github.com/mikec-1/mixtape-desktop/issues/new"))]),
+      sub("Mixtape", [PredefinedMenuItem.new({ item: { About: null } }), line(), item("settings", t("menubar.settings")), line(), PredefinedMenuItem.new({ item: "Services" }), line(), PredefinedMenuItem.new({ item: "Hide" }), PredefinedMenuItem.new({ item: "HideOthers" }), PredefinedMenuItem.new({ item: "ShowAll" }), line(), PredefinedMenuItem.new({ item: "Quit" })]),
+      sub(t("menubar.file"), [item("new", t("menubar.newPlaylist")), line(), run(t("menubar.importSpotify"), () => useStore.setState({ dialog: { kind: "spotify" } })), run(t("menubar.importPlaylistFiles"), pickPlaylists), run(t("menubar.addMusicFolder"), addFolder), line(), PredefinedMenuItem.new({ item: "CloseWindow" })]),
+      sub(t("menubar.edit"), [PredefinedMenuItem.new({ item: "Undo" }), PredefinedMenuItem.new({ item: "Redo" }), line(), PredefinedMenuItem.new({ item: "Cut" }), PredefinedMenuItem.new({ item: "Copy" }), PredefinedMenuItem.new({ item: "Paste" }), PredefinedMenuItem.new({ item: "SelectAll" }), line(), item("find", t("menubar.find"))]),
+      sub(t("menubar.view"), [item("home", t("menubar.home")), item("searchTab", t("menubar.search")), item("library", t("menubar.library")), line(), item("goBack", t("menubar.back")), item("goForward", t("menubar.forward")), line(), item("sidebar", t("menubar.toggleSidebar")), line(), item("zoomReset", t("menubar.actualSize")), item("zoomIn", t("menubar.zoomIn")), item("zoomOut", t("menubar.zoomOut")), line(), PredefinedMenuItem.new({ item: "Fullscreen" })]),
+      sub(t("menubar.controls"), [item("play", t("menubar.playPause")), item("next", t("common.next")), item("prev", t("common.previous")), line(), item("ahead5", t("menubar.ahead5")), item("back5", t("menubar.back5")), line(), item("shuffle", t("common.shuffle")), item("repeat", t("common.repeat")), line(), item("louder", t("menubar.volumeUp")), item("quieter", t("menubar.volumeDown")), line(), item("like", t("menubar.likeSong")), item("search", t("menubar.searchEllipsis"))]),
+      sub(t("menubar.window"), [PredefinedMenuItem.new({ item: "Minimize" }), PredefinedMenuItem.new({ item: "Maximize" }), line(), run(t("common.miniPlayer"), toggleMini, "Alt+CmdOrCtrl+M"), line(), run(t("menubar.bringAllToFront"), () => getCurrentWindow().setFocus())]),
+      sub(t("menubar.help"), [run(t("menubar.github"), () => openUrl("https://github.com/mikec-1/mixtape-desktop")), run(t("menubar.reportProblem"), () => openUrl("https://github.com/mikec-1/mixtape-desktop/issues/new"))]),
     ]),
   });
   if (seq !== buildSeq) return void menu.close();
@@ -41,3 +42,4 @@ async function build() {
 
 void build().catch(() => {});
 useSettings.subscribe((s, was) => s.keymap !== was.keymap && void build().catch(() => {}));
+subscribeLang(() => void build().catch(() => {}));

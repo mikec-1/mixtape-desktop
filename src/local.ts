@@ -6,7 +6,8 @@ import { fetch } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { heard } from "./recognize";
-import { files, forget, idb, locate, notify, patch, patchAll, plural, seeIt, useHistory, useLibrary, useStore } from "./store";
+import { files, forget, idb, locate, notify, patch, patchAll, seeIt, useHistory, useLibrary, useStore } from "./store";
+import { t as tr, tc } from "./i18n";
 import { albumOf, credits, learnAct, searchKind, stripVersion, type Track } from "./yt";
 
 // Your own music: folders on this computer, read by src-tauri/src/local.rs. What a scan found is kept,
@@ -75,10 +76,10 @@ export const localTracks = () => Object.values(useLocal.getState().files).sort(b
 files.has = (path) => !!useLocal.getState().files[path];
 
 export async function addFolder() {
-  const picked = await open({ directory: true, multiple: true, title: "Add Music Folder" }).catch(() => null);
+  const picked = await open({ directory: true, multiple: true, title: tr("local.addFolderTitle") }).catch(() => null);
   const chosen = [picked ?? []].flat(), add = chosen.filter((f) => !useLocal.getState().folders.includes(f));
   if (!chosen.length) return false;
-  if (!add.length) return notify({ text: "Already in Local Files", detail: `${plural(localTracks().length, "song")} there`, action: seeIt({ name: "local" }) }), true;
+  if (!add.length) return notify({ text: tr("local.alreadyInLocal"), detail: tr("local.songsThere", { songs: tc("song", localTracks().length) }), action: seeIt({ name: "local" }) }), true;
   // Adding a folder again brings back songs taken out of it before.
   useLocal.setState((s) => ({ folders: tidy([...s.folders, ...add]), skip: s.skip.filter((p) => !add.some((f) => inside(p, f))) }));
   await scanned(add);
@@ -91,7 +92,7 @@ async function scanned(folders: string[]) {
   const { files, edits } = useLocal.getState(), dirs = folders.filter((d) => !files[d]); // dropped songs aren't folders
   if (!dirs.length) return;
   const weak = Object.values(files).filter((f) => !before.has(f.path) && !edits[f.path] && dirs.some((d) => inside(f.path, d)) && (!f.artist || !f.cover)).map((f) => f.path);
-  notify({ text: "Folder Added", detail: `${plural(localTracks().length, "song")} in your Local Files`, action: weak.length ? { label: `Review ${plural(weak.length, "Song")}`, run: () => useStore.setState({ dialog: { kind: "songs", paths: weak } }) } : seeIt({ name: "local" }) });
+  notify({ text: tr("local.folderAdded"), detail: tr("local.songsInLocal", { songs: tc("song", localTracks().length) }), action: weak.length ? { label: tr("local.reviewSongs", { songs: tc("song", weak.length) }), run: () => useStore.setState({ dialog: { kind: "songs", paths: weak } }) } : seeIt({ name: "local" }) });
 }
 // Songs dropped on the window: kept in Local Files like a folder of one.
 export async function addFiles(paths: string[]) {
@@ -136,7 +137,7 @@ function apple(e: SongEdit, results: Apple[], secs?: number): Found | undefined 
     // A title alone ("lmao") matches too many songs to be sure of.
     sure: best.score >= 0.6 && a.size > 0 && !off,
     // Says what it did with the length: an edit named in the title takes the original's info; otherwise it may be another version.
-    ...(off && { note: `${Math.round(Math.abs(off))} s ${off < 0 ? "shorter" : "longer"} than ${speed ? "the original" : "Apple Music's"} (${clock(orig)})` }),
+    ...(off && { note: tr(off < 0 ? (speed ? "local.noteShorterOriginal" : "local.noteShorterApple") : (speed ? "local.noteLongerOriginal" : "local.noteLongerApple"), { secs: Math.round(Math.abs(off)), duration: clock(orig) }) }),
   };
 }
 // The first of YouTube Music's top songs with all the title's words and the artist (a lot of edits, and
@@ -240,14 +241,14 @@ export async function identify(path: string, e: SongEdit) {
   return wholeActs(h ?? f);
 }
 export const addedFiles = (paths: string[]) => {
-  const t = fileTrack(useLocal.getState().files[paths[0]]);
-  notify({ text: paths.length > 1 ? `Added ${paths.length} Songs` : `Added ${t.title}`, detail: "In your Local Files", thumb: t.thumb, action: seeIt({ name: "local" }) });
+  const trk = fileTrack(useLocal.getState().files[paths[0]]);
+  notify({ text: paths.length > 1 ? tr("local.addedCount", { songs: tc("song", paths.length) }) : tr("local.addedTitle", { title: trk.title }), detail: tr("local.inYourLocalFiles"), thumb: trk.thumb, action: seeIt({ name: "local" }) });
 };
 // Takes songs out of Mixtape, not off the disk: songs dropped on their own go, ones in a folder are passed
 // over by later scans. Gone from your playlists and the queue too.
 export function removeFiles(paths: string[]) {
   const out = new Set(paths);
-  const t = paths.length === 1 && useLocal.getState().files[paths[0]] && fileTrack(useLocal.getState().files[paths[0]]);
+  const trk = paths.length === 1 && useLocal.getState().files[paths[0]] && fileTrack(useLocal.getState().files[paths[0]]);
   useLocal.setState((s) => {
     const drop = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([p]) => !out.has(p)));
     const files = drop(s.files);
@@ -256,7 +257,7 @@ export function removeFiles(paths: string[]) {
     return { folders, files, edits: drop(s.edits), skip: [...s.skip, ...paths.filter((p) => folders.some((f) => inside(p, f)))].filter((p) => folders.some((f) => inside(p, f))) };
   });
   forget(paths.map((p) => `file:${p}`));
-  notify({ text: "Removed from Local Files", detail: t ? t.title : plural(paths.length, "song"), thumb: t ? t.thumb : undefined });
+  notify({ text: tr("local.removedFromLocal"), detail: trk ? trk.title : tc("song", paths.length), thumb: trk ? trk.thumb : undefined });
 }
 // No entry twice, and none inside another (a song dropped in from a folder you have, or a folder inside one).
 const tidy = (folders: string[]) => [...new Set(folders)].filter((f, _, all) => !all.some((g) => g !== f && inside(f, g)));
@@ -295,7 +296,7 @@ async function scan() {
     const dir = await appCacheDir().catch(() => "");
     const known = Object.fromEntries(Object.values(files).filter((f) => !f.cover || f.cover.startsWith(dir)).map((f) => [f.path, f.mtime]));
     const r = await invoke<{ files: LocalFile[]; unchanged: string[]; unreadable: string[] }>("scan_music", { folders, known });
-    if (r.unreadable.length) notify({ text: `Couldn’t Open ${r.unreadable.map((f) => f.split(/[\\/]/).filter(Boolean).at(-1)).join(", ")}`, detail: "It may have moved, or Mixtape needs access in System Settings → Privacy & Security → Files and Folders" });
+    if (r.unreadable.length) notify({ text: tr("local.couldntOpen", { names: r.unreadable.map((f) => f.split(/[\\/]/).filter(Boolean).at(-1)).join(", ") }), detail: tr("local.unreadableDetail") });
     const next: Record<string, LocalFile> = {};
     for (const p of r.unchanged) if (files[p]) next[p] = files[p];
     for (const f of r.files) next[f.path] = f;
@@ -303,7 +304,7 @@ async function scan() {
     const skip = new Set(now.skip);
     useLocal.setState({ files: Object.fromEntries(Object.entries(next).filter(([p]) => !skip.has(p) && now.folders.some((f) => inside(p, f)))) });
   } catch (e) {
-    notify({ text: "Couldn’t Read Your Music", detail: String(e) });
+    notify({ text: tr("local.couldntReadMusic"), detail: String(e) });
   } finally {
     useLocal.setState({ scanning: false });
   }
@@ -350,13 +351,13 @@ export async function linkFiles(again = false) {
 useLibrary.subscribe(() => void linkFiles());
 useHistory.subscribe(() => void linkFiles()); // Recently Played comes in after launch
 // Locate File…: the file picked joins Local Files as a song on its own and plays wherever the song was kept.
-if (canHaveFiles) locate.file = async (t) => {
-  const path = await open({ title: `Locate “${t.title}”`, filters: [{ name: "Songs", extensions: ["mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "ogg", "oga", "opus"] }] }).catch(() => null);
+if (canHaveFiles) locate.file = async (trk) => {
+  const path = await open({ title: tr("local.locateTitle", { title: trk.title }), filters: [{ name: tr("common.songs"), extensions: ["mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "ogg", "oga", "opus"] }] }).catch(() => null);
   if (!path) return;
   useLocal.setState((s) => ({ folders: tidy([...s.folders, path]), skip: s.skip.filter((p) => p !== path) }));
   await rescan();
   const f = useLocal.getState().files[path];
-  if (f) patch(t.id, { ...fileTrack(f), local: undefined }), notify({ text: `Found ${fileTrack(f).title}`, detail: "Plays from your file", thumb: fileTrack(f).thumb });
+  if (f) patch(trk.id, { ...fileTrack(f), local: undefined }), notify({ text: tr("local.foundTitle", { title: fileTrack(f).title }), detail: tr("local.playsFromFile"), thumb: fileTrack(f).thumb });
 };
 
 // At launch: let the webview play from the folders (permission doesn't outlive the app), then look again.

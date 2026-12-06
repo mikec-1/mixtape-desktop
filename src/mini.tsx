@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, LogicalSize, PhysicalSize } from "@tauri-apps/api/window";
 import { Maximize2, Minimize2, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
+import { useT } from "./i18n";
 import type { MiniState, Remote } from "./store";
 import { art } from "./yt";
 
@@ -28,6 +29,7 @@ const fill = (v: number, max: number) => ({ "--p": `${(v / max) * 100 || 0}%` })
 const fmt = (s = NaN) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "–:––");
 
 export default function Mini() {
+  const tr = useT();
   const [s, setS] = useState<MiniState>();
   const timeRef = useRef({ time: 0, duration: 0 });
   timeRef.current = { time: s?.time ?? 0, duration: s?.duration ?? 0 };
@@ -85,7 +87,7 @@ export default function Mini() {
     return () => removeEventListener("keydown", key);
   }, []);
   const scrub = (className: string) => (
-    <input type="range" aria-label="Seek" min={0} max={s?.duration || 0} step={0.1} value={time} disabled={!s?.duration} onChange={(e) => (setSeeking(+e.target.value), send("seek", +e.target.value))} onPointerUp={() => setSeeking(undefined)} onPointerCancel={() => setSeeking(undefined)} onBlur={() => setSeeking(undefined)} onKeyUp={() => setSeeking(undefined)} style={fill(time, s?.duration ?? 0)} className={className} />
+    <input data-seek type="range" aria-label={tr("common.seek")} min={0} max={s?.duration || 0} step={0.1} value={time} disabled={!s?.duration} onChange={(e) => (setSeeking(+e.target.value), send("seek", +e.target.value))} onPointerUp={() => setSeeking(undefined)} onPointerCancel={() => setSeeking(undefined)} onBlur={() => setSeeking(undefined)} onKeyUp={() => setSeeking(undefined)} style={fill(time, s?.duration ?? 0)} className={className} />
   );
   const t = s?.track;
   const playing = s?.paused === false;
@@ -93,18 +95,18 @@ export default function Mini() {
   const side = "press grid size-9 place-items-center rounded-full text-ink/75 hover:text-ink";
   const hover = "press grid size-6 place-items-center rounded-full bg-ink/10 text-ink/70 hover:bg-ink/20 hover:text-ink";
   const play = (
-    <button onClick={() => send("toggle")} aria-label={s?.loading ? "Loading…" : playing ? "Pause" : "Play"} className="press grid size-10 shrink-0 place-items-center rounded-full bg-accent text-paper">
-      {s?.loading ? <span aria-label="Loading" className="dots"><i /><i /><i /></span> : playing ? <Pause size={17} className="fill-current" /> : <Play size={17} className="ml-0.5 fill-current" />}
+    <button data-play onClick={() => send("toggle")} aria-label={s?.loading ? tr("common.loadingEllipsis") : playing ? tr("common.pause") : tr("common.play")} className="press grid size-10 shrink-0 place-items-center rounded-full bg-accent text-paper">
+      {s?.loading ? <span aria-label={tr("common.loading")} className="dots"><i /><i /><i /></span> : playing ? <Pause size={17} className="fill-current" /> : <Play size={17} className="ml-0.5 fill-current" />}
     </button>
   );
   const words = (
     <div ref={box} data-tauri-drag-region className="min-w-0">
-      <div data-tauri-drag-region className="truncate text-[15px] leading-tight font-bold">{t?.title ?? "Nothing playing"}</div>
+      <div data-tauri-drag-region className="truncate text-[15px] leading-tight font-bold">{t?.title ?? tr("mini.nothingPlaying")}</div>
       {/* The line being sung, in place of the artist, when the song has synced lyrics. */}
       {s?.line ? (
         <div key={s.part} data-tauri-drag-region className="animate-enter truncate text-[13px] font-semibold text-accent">{s.part || s.line}</div>
       ) : (
-        <div data-tauri-drag-region className="truncate text-[13px] text-muted">{t ? t.artists.map((a) => a.name).join(", ") : "Pick something in Mixtape"}</div>
+        <div data-tauri-drag-region className="truncate text-[13px] text-muted">{t ? t.artists.map((a) => a.name).join(", ") : tr("mini.pickSomething")}</div>
       )}
     </div>
   );
@@ -122,7 +124,7 @@ export default function Mini() {
         <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1 pr-3 pl-3">
           <div data-tauri-drag-region className="min-w-0 flex-1">{words}</div>
           {play}
-          <button onClick={() => send("next")} aria-label="Next" className={side}><SkipForward size={18} className="fill-current" /></button>
+          <button onClick={() => send("next")} aria-label={tr("common.next")} className={side}><SkipForward size={18} className="fill-current" /></button>
           {scrub("absolute inset-x-0 -bottom-[6.5px] w-full")}
         </div>
       ) : (
@@ -132,9 +134,9 @@ export default function Mini() {
           {words}
         </div>
         <div className="flex items-center justify-center gap-3">
-          <button onClick={() => send("prev")} aria-label="Previous" className={side}><SkipBack size={18} className="fill-current" /></button>
+          <button data-prev onClick={() => send("prev")} aria-label={tr("common.previous")} className={side}><SkipBack size={18} className="fill-current" /></button>
           {play}
-          <button onClick={() => send("next")} aria-label="Next" className={side}><SkipForward size={18} className="fill-current" /></button>
+          <button onClick={() => send("next")} aria-label={tr("common.next")} className={side}><SkipForward size={18} className="fill-current" /></button>
         </div>
         <div className="flex items-center gap-2 text-[11px] text-muted tabular-nums">
           <span className="w-7 text-right">{fmt(time)}</span>
@@ -145,10 +147,10 @@ export default function Mini() {
       )}
       {/* Over the cover in Minimal, where the right side is all buttons. */}
       <div className={`absolute flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 has-focus-visible:opacity-100 ${look === "minimal" ? "top-1.5 left-1.5" : "top-2 right-2"}`}>
-        <button onClick={flip} aria-label={look === "more" ? "Minimal" : "More"} title={look === "more" ? "Minimal" : "More"} className={hover}>
+        <button data-mini-ctrl onClick={flip} aria-label={look === "more" ? tr("mini.minimal") : tr("mini.more")} title={look === "more" ? tr("mini.minimal") : tr("mini.more")} className={hover}>
           {look === "more" ? <Minimize2 size={12} strokeWidth={2.5} /> : <Maximize2 size={12} strokeWidth={2.5} />}
         </button>
-        <button onClick={() => void win.close()} aria-label="Close Mini Player" className={hover}>
+        <button data-mini-ctrl onClick={() => void win.close()} aria-label={tr("mini.close")} className={hover}>
           <X size={13} strokeWidth={2.5} />
         </button>
       </div>

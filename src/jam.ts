@@ -1,6 +1,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
 import { canSignIn, jamLink, useAccount } from "./account";
+import { t as tr } from "./i18n";
 import { withdrawJamInvites } from "./friends";
 import { jamBackend, type JamBackend } from "./jamBackend";
 import { audioSnapshot, shapes, enqueue, playAlong, showAlong, jump, moveInQueue, next, notify, pause, play, prev, removeFromQueue, setJamPlayback, songBytes, follower, subscribeAudio, toggle, toggleLike, useSettings, useStore } from "./store";
@@ -209,9 +210,9 @@ async function connectRoom(channel: RealtimeChannel, person: JamMember) {
   await new Promise<void>((resolve, reject) => {
     channel.subscribe((status, error) => {
       if (status === "SUBSCRIBED") {
-        void channel.track(person).then(result => result === "ok" ? resolve() : reject(new Error("Couldn’t join Jam presence")), reject);
+        void channel.track(person).then(result => result === "ok" ? resolve() : reject(new Error(tr("jam.errPresence"))), reject);
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-        reject(error ?? new Error("Couldn’t connect to the live Jam channel"));
+        reject(error ?? new Error(tr("jam.errChannel")));
       }
     });
   });
@@ -267,9 +268,9 @@ async function applyGuestCmd(cmd: JamCmd, fromChannel = false) {
     const t = cmd.track;
     if (!validTrack(t)) return;
     if (st.queue.length >= 120) {
-      const msg = "The shared queue already has 120 songs.";
-      if (!fromChannel) notify({ text: "Jam queue is full", detail: msg, warn: true });
-      else void ch?.send({ type: "broadcast", event: "notice", payload: { title: "Jam queue is full", detail: msg } });
+      const title = tr("jam.queueFull"), msg = tr("jam.queueFullDetail");
+      if (!fromChannel) notify({ text: title, detail: msg, warn: true });
+      else void ch?.send({ type: "broadcast", event: "notice", payload: { title, detail: msg } });
       return;
     }
     const track = slimTrack(t);
@@ -278,7 +279,7 @@ async function applyGuestCmd(cmd: JamCmd, fromChannel = false) {
       enqueue([track], cmd.playNow === true || !!cmd.soon, true);
       if (cmd.playNow === true && useStore.getState().queue[st.index + 1] === track) jump(st.index + 1);
     }
-    notify({ text: `${cmd.from} ${cmd.playNow ? "played now" : "added to Jam"}`, detail: cmd.track.title });
+    notify({ text: cmd.playNow ? tr("jam.memberPlayedNow", { name: cmd.from }) : tr("jam.memberAdded", { name: cmd.from }), detail: cmd.track.title });
   } else if (cmd.type === "remove") {
     if (Number.isInteger(cmd.index) && cmd.index >= 0 && cmd.index < st.queue.length && cmd.index !== st.index && (!cmd.trackId || st.queue[cmd.index]?.id === cmd.trackId)) {
       removeFromQueue(cmd.index);
@@ -302,11 +303,11 @@ async function applyGuestCmd(cmd: JamCmd, fromChannel = false) {
 
 // Host: start a new Jam session.
 export async function startJam(): Promise<string> {
-  if (!canSignIn) throw new Error("Accounts aren’t set up");
+  if (!canSignIn) throw new Error(tr("jam.errNoAccounts"));
   const me = useAccount.getState().user;
-  if (!me) throw new Error("Sign in to start a Jam");
+  if (!me) throw new Error(tr("jam.errSignInStart"));
   if (useJam.getState().code) return useJam.getState().code!;
-  if (useJam.getState().connecting) throw new Error("A Jam is already connecting");
+  if (useJam.getState().connecting) throw new Error(tr("jam.errAlreadyConnecting"));
 
   useJam.setState({ connecting: true, error: undefined });
   const code = makeCode();
@@ -314,7 +315,7 @@ export async function startJam(): Promise<string> {
   try {
     const snap = hostSnapshot();
     const backend = await jamBackend();
-    if (useAccount.getState().user?.id !== backend.accountId) throw new Error("Account changed");
+    if (useAccount.getState().user?.id !== backend.accountId) throw new Error(tr("jam.errAccountChanged"));
     roomBackend = backend;
     const hostId = backend.userId;
     const prof = { ...currentProfile(), host: true };
@@ -329,7 +330,7 @@ export async function startJam(): Promise<string> {
       .on("presence", { event: "join" }, ({ newPresences }) => {
         syncPresenceMembers(hostId);
         for (const p of newPresences as unknown as JamMember[]) {
-          if (p?.user_id && p.user_id !== hostId) notify({ text: `${p.name} joined the Jam` });
+          if (p?.user_id && p.user_id !== hostId) notify({ text: tr("jam.memberJoined", { name: p.name }) });
         }
         pushHostState(true);
       })
@@ -341,8 +342,8 @@ export async function startJam(): Promise<string> {
           if (p?.user_id && p.user_id !== hostId && !present[p.user_id]?.length && !kicked.delete(p.user_id)) {
             const wasPaused = audioSnapshot().paused;
             if (!wasPaused) pause();
-            const msg = wasPaused ? `${p.name} left the Jam` : `${p.name} left the Jam — playback paused`;
-            const title = wasPaused ? "Left Jam" : "Jam Paused";
+            const msg = wasPaused ? tr("jam.memberLeft", { name: p.name }) : tr("jam.memberLeftPaused", { name: p.name });
+            const title = wasPaused ? tr("jam.leftTitle") : tr("jam.pausedTitle");
             notify({ text: title, detail: msg });
             void channel.send({ type: "broadcast", event: "notice", payload: { title, detail: msg } });
             pushHostState(true);
@@ -351,7 +352,7 @@ export async function startJam(): Promise<string> {
       })
       .on("broadcast", { event: "cmd" }, ({ payload }) => void applyGuestCmd(payload as JamCmd, true));
     await connectRoom(channel, prof);
-    if (useAccount.getState().user?.id !== backend.accountId) throw new Error("Account changed");
+    if (useAccount.getState().user?.id !== backend.accountId) throw new Error(tr("jam.errAccountChanged"));
     setJamPlayback("host");
     useJam.setState({ code, role: "host", hostId, state: snap, connecting: false });
     void import("./stats").then((s) => s.track("jam_host"));
@@ -401,7 +402,7 @@ export async function startJam(): Promise<string> {
     addEventListener("online", hostBeat);
     unsubWake = () => { removeEventListener("visibilitychange", hostBeat); removeEventListener("online", hostBeat); };
 
-    notify({ text: "Jam Started", detail: `Share code ${code} with friends` });
+    notify({ text: tr("jam.startedTitle"), detail: tr("jam.startedDetail", { code }) });
     return code;
   } catch (e) {
     if (created) await roomBackend?.client.from("jams").update({ ended_at: new Date().toISOString() }).eq("code", code).then(() => {}, () => {});
@@ -414,12 +415,12 @@ export async function startJam(): Promise<string> {
 
 // Guest: join an existing Jam by 6-character code or link.
 export async function joinJam(raw: string): Promise<string> {
-  if (!canSignIn) throw new Error("Accounts aren’t set up");
+  if (!canSignIn) throw new Error(tr("jam.errNoAccounts"));
   const me = useAccount.getState().user;
-  if (!me) throw new Error("Sign in to join a Jam");
+  if (!me) throw new Error(tr("jam.errSignInJoin"));
   const code = parseJamCode(raw);
-  if (!code) throw new Error("Enter a 6-character Jam code");
-  if (useJam.getState().connecting) throw new Error("A Jam is already connecting");
+  if (!code) throw new Error(tr("jam.errEnterCode"));
+  if (useJam.getState().connecting) throw new Error(tr("jam.errAlreadyConnecting"));
   if (useJam.getState().code === code) return code;
   useJam.setState({ connecting: true, error: undefined });
   if (useJam.getState().code) await leaveJam();
@@ -427,7 +428,7 @@ export async function joinJam(raw: string): Promise<string> {
   let joined = false;
   try {
     const backend = await jamBackend();
-    if (useAccount.getState().user?.id !== backend.accountId) throw new Error("Account changed");
+    if (useAccount.getState().user?.id !== backend.accountId) throw new Error(tr("jam.errAccountChanged"));
     roomBackend = backend;
     const prof = currentProfile();
     const result = await backend.client.rpc("join_jam", { room: code, display_name: prof.name }).single();
@@ -466,7 +467,7 @@ export async function joinJam(raw: string): Promise<string> {
         syncPresenceMembers(jam.host_id);
         for (const p of leftPresences as unknown as JamMember[]) {
           if (p?.user_id === jam.host_id) {
-            void confirmEnded("Jam Ended", "The host left the Jam");
+            void confirmEnded(tr("jam.endedTitle"), tr("jam.hostLeft"));
             return;
           }
         }
@@ -491,21 +492,21 @@ export async function joinJam(raw: string): Promise<string> {
         void backend.client.from("jam_members").select("user_id").eq("code", code).eq("user_id", backend.userId).maybeSingle().then(({ data, error }) => {
           if (ch !== channel || error || data) return;
           cleanup();
-          notify({ text: "Removed from the Jam", detail: "The host removed you" });
+          notify({ text: tr("jam.removedTitle"), detail: tr("jam.hostRemovedYou") });
         });
       })
       .on("broadcast", { event: "ended" }, ({ payload }) => {
         if (ch !== channel) return;
         const rawReason = (payload as { reason?: unknown })?.reason;
-        const reason = typeof rawReason === "string" && rawReason.length <= 160 ? rawReason : "The host ended the Jam";
-        void confirmEnded("Jam Ended", reason);
+        const reason = typeof rawReason === "string" && rawReason.length <= 160 ? rawReason : tr("jam.hostEnded");
+        void confirmEnded(tr("jam.endedTitle"), reason);
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "jams", filter: `code=eq.${code}` }, (payload) => {
         if (ch !== channel) return;
         const row = payload.new as { ended_at?: string | null; heartbeat_at?: string; state?: JamState };
         if (row.ended_at) {
           cleanup();
-          notify({ text: "Jam Ended", detail: "The host ended the Jam" });
+          notify({ text: tr("jam.endedTitle"), detail: tr("jam.hostEnded") });
           return;
         }
         lastHostBeat = Date.now();
@@ -513,8 +514,8 @@ export async function joinJam(raw: string): Promise<string> {
       });
     acceptState(jam.state);
     await connectRoom(channel, prof);
-    if (useAccount.getState().user?.id !== backend.accountId) throw new Error("Account changed");
-    if (ch !== channel) throw new Error("The Jam ended while joining");
+    if (useAccount.getState().user?.id !== backend.accountId) throw new Error(tr("jam.errAccountChanged"));
+    if (ch !== channel) throw new Error(tr("jam.errEndedWhileJoining"));
     setJamPlayback({
       select: track => void jamAdd(track, false, true),
       enqueue: (tracks, soon) => { for (const t of tracks) void jamAdd(t, soon, false); },
@@ -527,7 +528,7 @@ export async function joinJam(raw: string): Promise<string> {
 
     // 90 s host timeout watchdog: confirm with Postgres instead of kicking immediately after tab sleep.
     watchdogTimer = window.setInterval(() => {
-      if (Date.now() - lastHostBeat > 90_000) void confirmEnded("Jam Ended", "Lost connection to the host");
+      if (Date.now() - lastHostBeat > 90_000) void confirmEnded(tr("jam.endedTitle"), tr("jam.lostHost"));
     }, 15_000);
     // Keep guest playback tightly aligned across stalls & wakeups.
     driftTimer = window.setInterval(() => {
@@ -535,13 +536,13 @@ export async function joinJam(raw: string): Promise<string> {
       if (s.role === "guest" && s.here === true && s.state?.playing) follow();
     }, 2500);
     const guestSync = () => {
-      if (document.visibilityState !== "hidden" && ch === channel) void confirmEnded("Jam Ended", "The host ended the Jam");
+      if (document.visibilityState !== "hidden" && ch === channel) void confirmEnded(tr("jam.endedTitle"), tr("jam.hostEnded"));
     };
     addEventListener("visibilitychange", guestSync);
     addEventListener("online", guestSync);
     unsubWake = () => { removeEventListener("visibilitychange", guestSync); removeEventListener("online", guestSync); };
 
-    notify({ text: "Joined Jam", detail: `Listening with code ${code}` });
+    notify({ text: tr("jam.joinedTitle"), detail: tr("jam.joinedDetail", { code }) });
     return code;
   } catch (e) {
     if (joined && roomBackend) await roomBackend.client.from("jam_members").delete().eq("code", code).eq("user_id", roomBackend.userId).then(() => {}, () => {});
@@ -564,11 +565,11 @@ export async function leaveJam() {
         await backend.client.from("jams").update({ ended_at: new Date().toISOString() }).eq("code", code).then(() => {}, () => {});
         void withdrawJamInvites(code);
       }
-      await ch?.send({ type: "broadcast", event: "ended", payload: { reason: "The host ended the Jam" } }).catch(() => {});
-      notify({ text: "Jam Ended" });
+      await ch?.send({ type: "broadcast", event: "ended", payload: { reason: tr("jam.hostEnded") } }).catch(() => {});
+      notify({ text: tr("jam.endedTitle") });
     } else {
       await backend.client.from("jam_members").delete().eq("code", code).eq("user_id", backend.userId).then(() => {}, () => {});
-      notify({ text: "Left Jam" });
+      notify({ text: tr("jam.leftTitle") });
     }
   } finally {
     cleanup();
@@ -585,7 +586,7 @@ export async function jamKick(userId: string) {
   const { error } = await roomBackend.client.rpc("kick_jam_member", { room: code, member: userId });
   if (error) {
     kicked.delete(userId);
-    return notify({ text: "Couldn’t remove them", detail: error.message, warn: true });
+    return notify({ text: tr("jam.couldntRemove"), detail: error.message, warn: true });
   }
   void ch?.send({ type: "broadcast", event: "kick", payload: { user_id: userId } });
 }
@@ -613,11 +614,11 @@ export async function jamAdd(track: Track, soon = false, playNow = false) {
   if (track.file && !/^https?:\/\//.test(track.file)) {
     try {
       const contentType = audioMime(track.file);
-      if (!contentType) throw new Error("Only MP3, M4A, AAC, FLAC, WAV, OGG, and WebM files can be shared in a Jam");
+      if (!contentType) throw new Error(tr("jam.errUnsupportedFile"));
       const backend = roomBackend;
-      if (!backend) throw new Error("The Jam has ended");
+      if (!backend) throw new Error(tr("jam.errHasEnded"));
       const bytes = await songBytes(track);
-      if (bytes.byteLength > 52_428_800) throw new Error("Audio file is larger than 50 MB");
+      if (bytes.byteLength > 52_428_800) throw new Error(tr("jam.errFileTooLarge"));
       const path = `${backend.userId}/${crypto.randomUUID()}`;
       const bucket = backend.client.storage.from("jam-audio");
       const upload = await bucket.upload(path, bytes, { contentType });
@@ -632,7 +633,7 @@ export async function jamAdd(track: Track, soon = false, playNow = false) {
       if (roomBackend !== backend || useJam.getState().code !== code) return;
       shared = { ...shared, file: signed.data.signedUrl };
     } catch (e) {
-      notify({ text: "Couldn’t share this file", detail: e instanceof Error ? e.message : undefined, warn: true });
+      notify({ text: tr("jam.couldntShareFile"), detail: e instanceof Error ? e.message : undefined, warn: true });
       return;
     }
   }
@@ -640,8 +641,8 @@ export async function jamAdd(track: Track, soon = false, playNow = false) {
     void applyGuestCmd({ type: "add", track: shared, soon, playNow, from: me.name, fromId: me.user_id });
   } else {
     const sent = await ch?.send({ type: "broadcast", event: "cmd", payload: { type: "add", track: shared, soon, playNow, from: me.name, fromId: me.user_id } satisfies JamCmd }).catch(() => "error");
-    if (sent !== "ok") return notify({ text: "Couldn’t send the song to the host", warn: true });
-    notify({ text: playNow ? "Requested playback" : "Added to Jam", detail: track.title });
+    if (sent !== "ok") return notify({ text: tr("jam.couldntSendSong"), warn: true });
+    notify({ text: playNow ? tr("jam.requestedPlayback") : tr("jam.addedToJam"), detail: track.title });
   }
 }
 
@@ -651,8 +652,8 @@ function sendCmd(cmd: JamCmd) {
   const full = { ...cmd, fromId: currentProfile().user_id } satisfies JamCmd;
   if (role === "host") void applyGuestCmd(full);
   else void ch?.send({ type: "broadcast", event: "cmd", payload: full }).then((r) => {
-    if (r !== "ok") notify({ text: "Couldn’t reach the Jam host", warn: true });
-  }, () => notify({ text: "Couldn’t reach the Jam host", warn: true }));
+    if (r !== "ok") notify({ text: tr("jam.couldntReachHost"), warn: true });
+  }, () => notify({ text: tr("jam.couldntReachHost"), warn: true }));
 }
 export const jamRemove = (index: number, trackId?: string) => sendCmd({ type: "remove", index, trackId, from: currentProfile().name });
 export const jamMove = (fromIndex: number, toIndex: number, trackId?: string) => sendCmd({ type: "move", fromIndex, toIndex, trackId, from: currentProfile().name });

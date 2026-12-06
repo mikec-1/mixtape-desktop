@@ -3,7 +3,8 @@ import { fetch as appFetch, inApp } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { land, mergeList, table, useAccount } from "./account";
-import { addPlays, addToPlaylist, begin, follow, idb, likedAs, newPlaylist, notify, plural, seeIt, setTwin, useLibrary, useSettings, type Play } from "./store";
+import { addPlays, addToPlaylist, begin, follow, idb, likedAs, newPlaylist, notify, seeIt, setTwin, useLibrary, useSettings, type Play } from "./store";
+import { getLang, t as tr, tc } from "./i18n";
 import { bareTitle, importRows, latin, matches, pool, readLink, readSpotifyProfile, rowOf, rowsToTracks, songOf } from "./import";
 import { length } from "./deezer";
 import { readZipEntries } from "./zip";
@@ -50,7 +51,7 @@ async function grant(body: Record<string, string>) {
     if (await link().then(() => useSpotify.getState().refresh !== body.refresh_token, () => false)) return grant({ ...body, refresh_token: useSpotify.getState().refresh! });
     disconnect();
   }
-  if (!r.ok) throw new Error(d.error_description ?? `Spotify answered ${r.status}`);
+  if (!r.ok) throw new Error(d.error_description ?? tr("spotify.answeredStatus", { status: r.status }));
   const fresh = d.refresh_token && d.refresh_token !== useSpotify.getState().refresh;
   useSpotify.setState((s) => ({ access: d.access_token, expires: Date.now() + d.expires_in * 1000 - 60_000, refresh: d.refresh_token ?? s.refresh, scope: d.scope ?? s.scope, ...(fresh && { at: Date.now() }) }));
   if (fresh) void link().catch(() => {});
@@ -78,7 +79,7 @@ export async function connect(extra: string[] = []) {
   }
   await land("spotify/connected", async () => {
     const code = back.get("code");
-    if (!code || back.get("state") !== state) throw new Error(back.get("error") === "access_denied" ? "You didn’t allow it on Spotify" : "Signing in didn’t finish");
+    if (!code || back.get("state") !== state) throw new Error(back.get("error") === "access_denied" ? tr("spotify.denied") : tr("account.signInIncomplete"));
     await grant({ grant_type: "authorization_code", code, redirect_uri: REDIRECT, code_verifier: verifier });
   });
   // Plays from before signing in come over with the import, if you pick them.
@@ -87,9 +88,9 @@ export async function connect(extra: string[] = []) {
   const me = await api("/me").catch((e: Error) => {
     if (/not be registered|not registered/i.test(e.message)) {
       disconnect();
-      throw new Error("This Spotify account isn’t on Mixtape’s tester list yet. Import a playlist by its link, or your Spotify data download, instead.");
+      throw new Error(tr("spotify.notOnTesterList"));
     }
-    if (/Spotify answered 40[13]|invalid/i.test(e.message)) disconnect();
+    if ((e as { status?: number }).status === 401 || (e as { status?: number }).status === 403 || /invalid/i.test(e.message)) disconnect();
     throw e;
   });
   useSpotify.setState({ mode: "oauth", ...who(me), lastPlay: Date.now(), at: Date.now() });
@@ -103,7 +104,7 @@ export async function connectProfile(input: string) {
 }
 export async function profilePlaylists() {
   const id = useSpotify.getState().id;
-  if (!id) throw new Error("Connect your Spotify profile first");
+  if (!id) throw new Error(tr("spotify.connectProfileFirst"));
   const p = await readSpotifyProfile(id);
   useSpotify.setState({ name: p.name, photo: p.photo ?? "" });
   return p.playlists;
@@ -112,7 +113,7 @@ export async function profilePlaylists() {
 // page, its address carries the answer.
 export const openPopup = () => {
   const w = window.open("", "spotify", "popup,width=480,height=720");
-  if (!w) throw new Error("Allow pop-ups for Mixtape, then try again");
+  if (!w) throw new Error(tr("spotify.allowPopups"));
   return w;
 };
 const cameBack = (w: Window, url: string) => new Promise<URLSearchParams>((done, fail) => {
@@ -124,7 +125,7 @@ const cameBack = (w: Window, url: string) => new Promise<URLSearchParams>((done,
     if (at || w.closed || Date.now() >= deadline) {
       clearInterval(look);
       try { if (!w.closed) w.close(); } catch {}
-      at ? done(new URLSearchParams(at)) : fail(new Error("Signing in didn’t finish"));
+      at ? done(new URLSearchParams(at)) : fail(new Error(tr("account.signInIncomplete")));
     }
   }, 300);
 });
@@ -162,23 +163,29 @@ let refreshing: Promise<void> | undefined;
 // Spotify said slow down: every Spotify call (import, history sync) waits until then together, and it's
 // said once. A wait over 10 minutes fails instead, so an import doesn't hang for hours.
 let until = 0;
-const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const clock = (t: number) => new Date(t).toLocaleTimeString(getLang(), { hour: "2-digit", minute: "2-digit" });
 async function api(path: string, send?: { method: string; body?: unknown }, tries = 0): Promise<any> {
   const { refresh, expires = 0 } = useSpotify.getState();
-  if (!refresh) throw new Error("Sign in to Spotify first");
+  if (!refresh) throw new Error(tr("spotify.signInFirst"));
   if (until > Date.now()) {
-    if (until - Date.now() > 600_000) throw new Error(`Spotify asked us to wait, try again at ${clock(until)}`);
+    if (until - Date.now() > 600_000) {
+      const at = clock(until);
+      throw Object.assign(new Error(tr("spotify.waitUntil", { time: at })), { retryAt: at });
+    }
     await new Promise((ok) => setTimeout(ok, until - Date.now()));
   }
   if (Date.now() > expires) await (refreshing ??= grant({ grant_type: "refresh_token", refresh_token: refresh }).finally(() => (refreshing = undefined)));
   const r = await fetch(path.startsWith("https:") ? path : `https://api.spotify.com/v1${path}`, { method: send?.method, body: send?.body === undefined ? undefined : JSON.stringify(send.body), headers: { Authorization: `Bearer ${useSpotify.getState().access}`, ...(send?.body !== undefined && { "Content-Type": "application/json" }) } });
   if (r.status === 429) {
-    if (tries >= 4) throw new Error("Spotify rate limit exceeded, try again shortly");
+    if (tries >= 4) throw new Error(tr("spotify.rateLimitExceeded"));
     const raw = Number(r.headers.get("Retry-After")), waitMs = (Number.isFinite(raw) && raw > 0 ? raw : 2) * 1000;
     const was = until > Date.now();
     until = Math.max(until, Date.now() + waitMs);
-    if (until - Date.now() > 600_000) throw new Error(`Spotify asked us to wait, try again at ${clock(until)}`);
-    if (!was) notify({ text: "Spotify asked us to wait", detail: `Trying again at ${clock(until)}` });
+    if (until - Date.now() > 600_000) {
+      const at = clock(until);
+      throw Object.assign(new Error(tr("spotify.waitUntil", { time: at })), { retryAt: at });
+    }
+    if (!was) notify({ text: tr("spotify.askedToWait"), detail: tr("spotify.tryingAgainAt", { time: clock(until) }) });
     return api(path, send, tries + 1);
   }
   if (r.status === 401 && tries === 0) {
@@ -186,7 +193,7 @@ async function api(path: string, send?: { method: string; body?: unknown }, trie
     return api(path, send, 1);
   }
   const d = await r.json().catch(() => undefined);
-  if (!r.ok) throw new Error(d?.error?.message ?? `Spotify answered ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(d?.error?.message ?? tr("spotify.answeredStatus", { status: r.status })), { status: r.status });
   return d;
 }
 // Every page of a list, six at a time; key: where the list sits in the answer (followed artists come under
@@ -346,12 +353,12 @@ export async function importSpotifyData(paths: (string | File)[]) {
     }
   }
   const { plays, lists, liked, albums, artists } = readSpotifyData(files);
-  if (!plays.length && !lists.length && !liked.length && !albums.length && !artists.length) return void notify({ text: "Nothing to Import", detail: "Pick Playlist1.json, YourLibrary.json, StreamingHistory JSONs, or a Spotify .zip download" });
+  if (!plays.length && !lists.length && !liked.length && !albums.length && !artists.length) return void notify({ text: tr("import.nothingToImport"), detail: tr("spotify.dataNothingDetail") });
   const brought: string[] = [], run = begin("Spotify Data");
-  if (plays.length && useSettings.getState().history) await addPlays(plays), brought.push(plural(plays.length, "play"));
-  if (liked.length) importRows("Liked Songs", liked, undefined, true), brought.push(plural(liked.length, "liked song"));
+  if (plays.length && useSettings.getState().history) await addPlays(plays), brought.push(tc("play", plays.length));
+  if (liked.length) importRows("Liked Songs", liked, undefined, true), brought.push(tc("likedSong", liked.length));
   for (const l of lists) importRows(l.name, l.rows);
-  if (lists.length) brought.push(plural(lists.length, "playlist"));
+  if (lists.length) brought.push(tc("playlist", lists.length));
   await bringOver("Spotify", albums.map((a) => ({ name: a.album, by: a.artist })), artists, brought, run);
   return true;
 }
@@ -359,30 +366,30 @@ export async function importSpotifyData(paths: (string | File)[]) {
 // Cancel takes back the whole run, songs and playlists too.
 export async function bringOver(from: string, albums: { name: string; by: string }[], artists: string[], brought: string[], run: ReturnType<typeof begin>) {
   let stopped = false;
-  const step = (text: string, of: number) => (done: number) => notify({ text, detail: `${done} of ${of}`, sticky: true, action: { label: "Cancel", run: () => (stopped = true) } });
+  const step = (text: string, of: number) => (done: number) => notify({ text, detail: tr("common.ofCount", { done, total: of }), sticky: true, action: { label: tr("common.cancel"), run: () => (stopped = true) } });
   if (artists.length) {
-    const got = await findArtists(artists, step("Importing Artists…", artists.length), () => stopped);
-    follow(got), brought.push(plural(got.length, "artist"));
+    const got = await findArtists(artists, step(tr("spotify.importingArtists"), artists.length), () => stopped);
+    follow(got), brought.push(tc("artist", got.length));
   }
   if (albums.length && !stopped) {
-    const got = await findAlbums(albums, step("Importing Albums…", albums.length), () => stopped);
-    save(got), brought.push(plural(got.length, "album"));
+    const got = await findAlbums(albums, step(tr("spotify.importingAlbums"), albums.length), () => stopped);
+    save(got), brought.push(tc("album", got.length));
   }
-  if (stopped) return run.back(), notify({ text: "Import Cancelled", detail: "Nothing was added" });
-  run.done(`${from} Library`), notify({ text: `Imported from ${from}`, detail: brought.join(", "), action: seeIt({ name: "library" }) });
+  if (stopped) return run.back(), notify({ text: tr("import.cancelled"), detail: tr("import.nothingAdded") });
+  run.done(`${from} Library`), notify({ text: tr("spotify.importedFrom", { from }), detail: brought.join(", "), action: seeIt({ name: "library" }) });
 }
 
-export const pickSpotifyData = () => invoke<string[]>("pick_text_files", { title: "Import Spotify Data", filterName: "Spotify Data", extensions: ["json", "zip"], multiple: true }).then((ps) => !!ps?.length && importSpotifyData(ps).then((ok) => !!ok), () => false); // true once something came in
+export const pickSpotifyData = () => invoke<string[]>("pick_text_files", { title: tr("spotify.pickDataTitle"), filterName: tr("spotify.pickDataFilter"), extensions: ["json", "zip"], multiple: true }).then((ps) => !!ps?.length && importSpotifyData(ps).then((ok) => !!ok), () => false); // true once something came in
 
 export async function importPublicPlaylists(playlists: SpPlaylist[]): Promise<"done" | "cancelled" | "failed"> {
   let stopped = false, first: string | undefined;
-  const say = (text: string, thumb?: string) => ((first ??= thumb), !stopped && notify({ text, sticky: true, thumb, action: { label: "Cancel", run: () => (stopped = true) } }));
+  const say = (text: string, thumb?: string) => ((first ??= thumb), !stopped && notify({ text, sticky: true, thumb, action: { label: tr("common.cancel"), run: () => (stopped = true) } }));
   const run = begin("Spotify");
   let count = 0;
   try {
     for (const p of playlists) {
       if (stopped) break;
-      say(`Importing ${p.name}…`, pic(p));
+      say(tr("spotify.importingName", { name: p.name }), pic(p));
       const l = await readLink(`https://open.spotify.com/playlist/${p.id}`).catch(() => undefined);
       const songs = l && "tracks" in l ? l.tracks : l && "rows" in l ? rowsToTracks(l.rows) : [];
       if (!songs.length) continue;
@@ -394,13 +401,13 @@ export async function importPublicPlaylists(playlists: SpPlaylist[]): Promise<"d
         if (!had.spotify) setTwin(had.id, { spotify: { id: p.id, pull: true, base: songs.map(songOf) } });
       } else setTwin(newPlaylist(songs, undefined, p.name, pic(p)), { spotify: { id: p.id, pull: true, base: songs.map(songOf) } });
     }
-    if (stopped) return run.back(), notify({ text: "Import Cancelled", detail: "Nothing was added" }), "cancelled";
+    if (stopped) return run.back(), notify({ text: tr("import.cancelled"), detail: tr("import.nothingAdded") }), "cancelled";
     run.done(playlists.length === 1 ? playlists[0].name : "Spotify Playlists");
-    notify({ text: "Imported from Spotify", detail: count ? plural(count, "playlist") : "No playable songs found", thumb: first, action: count ? seeIt({ name: "library" }) : undefined });
+    notify({ text: tr("spotify.imported"), detail: count ? tc("playlist", count) : tr("spotify.noPlayableSongs"), thumb: first, action: count ? seeIt({ name: "library" }) : undefined });
     return "done";
   } catch (e) {
     run.done("Spotify Playlists");
-    notify({ text: "Couldn’t Import from Spotify", detail: String(e instanceof Error ? e.message : e) });
+    notify({ text: tr("spotify.couldntImport"), detail: String(e instanceof Error ? e.message : e) });
     return "failed";
   }
 }
@@ -409,27 +416,27 @@ export type Pick = { playlists: SpPlaylist[]; liked: boolean; albums: boolean; a
 export async function importSpotify(pick: Pick): Promise<"done" | "cancelled" | "failed"> {
   // Each step shows the cover of the first thing in it, and the last toast the first one shown.
   let stopped = false, shown = 0, first: string | undefined;
-  const say = (text: string, thumb?: string) => ((first ??= thumb), !stopped && notify({ text, sticky: true, thumb, action: { label: "Cancel", run: () => (stopped = true) } }));
+  const say = (text: string, thumb?: string) => ((first ??= thumb), !stopped && notify({ text, sticky: true, thumb, action: { label: tr("common.cancel"), run: () => (stopped = true) } }));
   const step = (text: string, of: number, thumb?: string) => (first ??= thumb, (done: number) =>
-    Date.now() - shown > 250 && !stopped && ((shown = Date.now()), notify({ text, detail: `${done} of ${of}`, sticky: true, thumb, action: { label: "Cancel", run: () => (stopped = true) } })));
+    Date.now() - shown > 250 && !stopped && ((shown = Date.now()), notify({ text, detail: tr("common.ofCount", { done, total: of }), sticky: true, thumb, action: { label: tr("common.cancel"), run: () => (stopped = true) } })));
   const brought: string[] = [], run = begin("Spotify");
   try {
     // Songs first, since they come over as they are; then artists and albums, which are looked up.
     if (pick.recent && !stopped) {
-      say("Importing Recent Plays…");
+      say(tr("import.importingRecent"));
       const plays = await recent();
-      (first ??= plays[0]?.t.thumb), brought.push(plural(plays.length, "play"));
+      (first ??= plays[0]?.t.thumb), brought.push(tc("play", plays.length));
     }
     if (pick.liked && !stopped) {
-      say("Importing Liked Songs…");
+      say(tr("import.importingLiked"));
       const liked = (await all<{ added_at: string; track: SpTrack }>("/me/tracks?limit=50")).filter((s) => real(s.track)).map((s) => ({ ...track(s.track), at: Date.parse(s.added_at) }));
       useLibrary.setState((s) => ({ liked: [...liked.filter((t) => !likedAs(t, s.liked)), ...s.liked] }));
-      (first ??= liked[0]?.thumb), brought.push(plural(liked.length, "liked song"));
+      (first ??= liked[0]?.thumb), brought.push(tc("likedSong", liked.length));
     }
     // A playlist neither address will read comes from its page (the first 100 songs), matched like a CSV.
     for (const p of pick.playlists) {
       if (stopped) break;
-      say(`Importing ${p.name}…`, pic(p));
+      say(tr("spotify.importingName", { name: p.name }), pic(p));
       const songs = await songsOf(p.id).catch(() => undefined);
       const had = useLibrary.getState().playlists.find((x) => !x.saved && (x.spotify?.id === p.id || x.name === p.name));
       // Yours or one you collaborate on: it stays linked, so what's added there later comes here too.
@@ -449,28 +456,28 @@ export async function importSpotify(pick: Pick): Promise<"done" | "cancelled" | 
         } else if (l && "rows" in l && l.rows.length) importRows(p.name, l.rows, pic(p));
       }
     }
-    if (pick.playlists.length && !stopped) brought.push(plural(pick.playlists.length, "playlist"));
+    if (pick.playlists.length && !stopped) brought.push(tc("playlist", pick.playlists.length));
     if (pick.artists && !stopped) {
       const artists = await all<{ name: string } & Pics>("/me/following?type=artist&limit=50", "artists");
-      const each = step("Importing Artists…", artists.length, pic(artists[0]));
+      const each = step(tr("spotify.importingArtists"), artists.length, pic(artists[0]));
       each(0);
       const got = await findArtists(artists.map((a) => a.name), each, () => stopped);
-      follow(got), brought.push(plural(got.length, "artist"));
+      follow(got), brought.push(tc("artist", got.length));
     }
     if (pick.albums && !stopped) {
       const albums = (await all<{ added_at: string; album: { name: string; artists: { name: string }[] } & Pics }>("/me/albums?limit=50")).map((s) => ({ ...s.album, at: Date.parse(s.added_at) }));
-      const each = step("Importing Albums…", albums.length, pic(albums[0]));
+      const each = step(tr("spotify.importingAlbums"), albums.length, pic(albums[0]));
       each(0);
       const got = await findAlbums(albums.map((a) => ({ name: a.name, by: a.artists[0]?.name ?? "", at: a.at })), each, () => stopped);
-      save(got), brought.push(plural(got.length, "album"));
+      save(got), brought.push(tc("album", got.length));
     }
-    if (stopped) return run.back(), notify({ text: "Import Cancelled", detail: "Nothing was added" }), "cancelled";
+    if (stopped) return run.back(), notify({ text: tr("import.cancelled"), detail: tr("import.nothingAdded") }), "cancelled";
     run.done(pick.playlists.length === 1 && !pick.liked && !pick.albums && !pick.artists ? pick.playlists[0].name : "Spotify Library");
-    notify({ text: "Imported from Spotify", detail: brought.join(", ") || undefined, thumb: first, action: brought.length ? seeIt({ name: "library" }) : undefined });
+    notify({ text: tr("spotify.imported"), detail: brought.join(", ") || undefined, thumb: first, action: brought.length ? seeIt({ name: "library" }) : undefined });
     return "done";
   } catch (e) {
     run.done("Spotify Library"); // what came before it failed stays, and can be undone
-    notify({ text: "Couldn’t Import from Spotify", detail: String(e instanceof Error ? e.message : e) });
+    notify({ text: tr("spotify.couldntImport"), detail: String(e instanceof Error ? e.message : e) });
     return "failed";
   }
 }

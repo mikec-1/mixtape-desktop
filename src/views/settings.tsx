@@ -1,7 +1,7 @@
 import { canHaveFiles, useLocal, removeFolder, addFolder, rescanAll } from "../local";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { notify, type Playlist, restoreLibrary, type Library as LibraryData, useStore, useSettings, report, go, usePrivate, open, useOnline, useLibrary, setPublic, dropImports, canLiquid, useImports, plural, EQ_PRESETS, EQ_BANDS, spectrum, usePaused, type LyricsSource, audio, audioElements, subscribeAudio, sleepIn, canAlign, undoRun, toggleHide, toggleBlock, useRecentSearches, idbBytes, idbDelete, resetPlayer, useRecents, clearHistory, clearLibrary, resetSettings, deleteAllPlaylists, streamOf } from "../store";
+import { notify, type Playlist, restoreLibrary, type Library as LibraryData, useStore, useSettings, report, go, usePrivate, open, useOnline, useLibrary, setPublic, dropImports, useCanLiquid, useImports, EQ_PRESETS, EQ_BANDS, spectrum, usePaused, type LyricsSource, audio, audioElements, subscribeAudio, sleepIn, canAlign, undoRun, toggleHide, toggleBlock, useRecentSearches, idbBytes, idbDelete, resetPlayer, useRecents, clearHistory, clearLibrary, resetSettings, deleteAllPlaylists, streamOf } from "../store";
 import { isSoundCloud } from "../soundcloud";
 import { type Track, art, useYtMusic, type YtWho, ytWho, useYtPrefs } from "../yt";
 import { useMine, type Group, useTiming, songKey, nudgeLyrics, type Lyrics, useSource, peek, fromFile, pickSource, lineNow, translateTarget, removeMine, forgetLyrics } from "../lyrics";
@@ -9,6 +9,8 @@ import { Airplay, Laptop, Monitor, Speaker, type LucideIcon, UserRound, Sun, Pla
 import { type ReactNode, createContext, useState, useRef, useEffect, useMemo, type CSSProperties, Children, useContext, useId, useLayoutEffect } from "react";
 import { signOut, unsynced, useAccount, canSignIn, setProfile, profileLink, syncNow, me, changeEmail, changePassword, playlistLink, claimHandle, cleanHandle, exportAll, legal, useOwner, linkProvider, unlinkProvider } from "../account";
 import { inApp } from "../http";
+import { LangFlag } from "../flag";
+import { detectLang, fmtDate, fmtNumber, getLang, LANG_NAMES, LANGS, setLang, t as tr, tc, tcWord, useLang, useLangPref, useT, type Lang, type PlainKey } from "../i18n";
 import { useNativeAudio } from "../nativeAudio";
 import { useJam } from "../jam";
 import { blockedUsers, unblockUser, type Person } from "../friends";
@@ -18,12 +20,12 @@ import { SignIn, say, useFree } from "../signin";
 import { useSpotify, whoAmI, holds, HISTORY, syncPlays, disconnect, importSpotifyData, pickSpotifyData } from "../spotify";
 import { lastfmAuthFinish, lastfmSignOut, lastfmAuthStart, clearDiscordRpc, importLastfm, importListenBrainz } from "../scrobble";
 import { importYouTubeMusic, pickPlaylists, importPlaylistFile } from "../import";
-import { zoomStep, ZOOMS, setRecording, comboFrom, bind, showCombo, KEYS, comboOf, capsOf, resetKeys } from "../keys";
+import { zoomStep, ZOOMS, setRecording, comboFrom, bind, showCombo, KEYS, comboOf, capsOf, resetKeys, keyLabel, keyGroupLabel } from "../keys";
 import { Mark } from "../mark";
 import { createPortal } from "react-dom";
 import { useOffline, downloadedSize, forgetArt, removeAllDownloads, canDownload, listTracks } from "../offline";
 import { version } from "../../package.json";
-import { warn, pick, type Crop, pickImage, ago, popup, Cropper, copyLink, useAsync, PlaylistCover, Picker, allowAlerts, watchReleases, count, unsave, isMac } from "./core";
+import { warn, pick, type Crop, pickImage, ago, popup, Cropper, copyLink, useAsync, PlaylistCover, Picker, allowAlerts, watchReleases, unsave, isMac } from "./core";
 import { BUDGET, usePerf, useFrames } from "../perf";
 import { Avatar } from "./profile";
 import { newSheet, Band } from "./dialogs";
@@ -32,7 +34,7 @@ import { newSheet, Band } from "./dialogs";
 // follows, folders, pins and hiding have none of them.
 // The app's own picker shows only .json files; the web's file input lets anything through.
 export const pickExport = (input: HTMLInputElement | null) =>
-  canHaveFiles ? invoke<string[]>("pick_text_files", { title: "Restore an Export", filterName: "Mixtape Export", extensions: ["json"], multiple: false }).then(([p]) => (p ? invoke<string>("read_text", { path: p }).then((t) => restore(new File([t], p.split(/[\\/]/).pop()!))) : false)).catch(() => (notify({ text: "Couldn’t Restore", detail: "That isn’t a Mixtape library export" }), false)) : (input?.click(), Promise.resolve(false));
+  canHaveFiles ? invoke<string[]>("pick_text_files", { title: tr("settings.restoreTitle"), filterName: tr("settings.mixtapeExport"), extensions: ["json"], multiple: false }).then(([p]) => (p ? invoke<string>("read_text", { path: p }).then((t) => restore(new File([t], p.split(/[\\/]/).pop()!))) : false)).catch(() => (notify({ text: tr("settings.couldntRestore"), detail: tr("settings.notExportGeneric") }), false)) : (input?.click(), Promise.resolve(false));
 export async function restore(file: File) {
   const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
   const str = (x: unknown): x is string => typeof x === "string";
@@ -72,27 +74,27 @@ export async function restore(file: File) {
     }
     return true;
   } catch {
-    notify({ text: "Couldn’t Restore", detail: `${file.name} isn’t a Mixtape library export` });
+    notify({ text: tr("settings.couldntRestore"), detail: tr("settings.notExportDetail", { name: file.name }) });
     return false;
   }
 }
 // In the Design Language's order. tint is the palette colour of the icon's chip (About's is grey); find: extra words the search matches.
-const PANES: { id: string; tint: string; label: string; icon: LucideIcon; about: string; find: string; view: () => ReactNode }[] = [
-  { id: "account", tint: "lilac", label: "Account", icon: UserRound, about: "Your profile, sync and public playlists.", find: "sign in sync profile public delete export", view: AccountPane },
-  { id: "appearance", tint: "butter", label: "Appearance", icon: Sun, about: "Theme, colour, size and the menu bar player.", find: "theme dark light colour color accent artwork motion zoom size reset menu bar player lyrics icon", view: Appearance },
-  { id: "playback", tint: "lime", label: "Playback", icon: Play, about: "What plays next, and when.", find: "autoplay queue resume startup crossfade headphones device speed", view: Playback },
-  { id: "audio", tint: "bubblegum", label: "Audio", icon: SlidersHorizontal, about: "Streaming quality, volume and the equalizer.", find: "quality data saver fetch ahead prefetch preload browsing hover normalise normalize loudness eq equalizer bass treble", view: AudioPane },
-  { id: "lyrics", tint: "lilac", label: "Lyrics", icon: MicVocal, about: "Where lyrics come from and how they move.", find: "translate romanise word by word sources player bar", view: LyricsPane },
-  { id: "library", tint: "sky", label: "Library", icon: ListMusic, about: "Importing, exporting and what you’ve hidden.", find: "import export restore spotify csv local files folders hidden blocked artists", view: LibraryPane },
-  { id: "storage", tint: "cobalt", label: "Storage", icon: HardDrive, about: "What’s kept on this computer, and the room it takes.", find: "cache downloads offline space clear lyrics size disk", view: Storage },
-  { id: "privacy", tint: "bubblegum", label: "Privacy", icon: Shield, about: "Your listening history, and what’s kept.", find: "private session history wrapped clear crash reports", view: Privacy },
-  { id: "linked", tint: "lime", label: "Linked Accounts", icon: Link2, about: "Spotify, YouTube Music, scrobbling and your Discord status.", find: "spotify youtube music google sync plays history last.fm lastfm listenbrainz discord scrobble", view: LinkedAccountsPane },
-  ...(canHaveFiles ? [{ id: "startup", tint: "butter", label: "Startup", icon: Power, about: "Opening at login, and the menu bar or tray.", find: "login tray menu bar background close window size position remember reopen", view: Startup }] : []),
-  { id: "shortcuts", tint: "tomato", label: "Shortcuts", icon: Command, about: "Keyboard shortcuts, and changing them.", find: "keys keyboard hotkeys", view: Shortcuts },
-  { id: "about", tint: "", label: "About", icon: Info, about: "The version, and what it’s built on.", find: "version licences licenses welcome github updates", view: About },
-  { id: "danger", tint: "tomato", label: "Danger Zone", icon: TriangleAlert, about: "Starting over, in part or in full. Everything asks first.", find: "reset defaults delete playlists clear library history wipe", view: DangerZone },
+const PANES: { id: string; tint: string; labelKey: PlainKey; icon: LucideIcon; aboutKey: PlainKey; findKey: PlainKey; findEn: string; view: () => ReactNode }[] = [
+  { id: "account", tint: "lilac", labelKey: "settings.pane.account", icon: UserRound, aboutKey: "settings.pane.accountAbout", findKey: "settings.pane.accountFind", findEn: "account sign in sync profile public delete export", view: AccountPane },
+  { id: "appearance", tint: "butter", labelKey: "settings.pane.appearance", icon: Sun, aboutKey: "settings.pane.appearanceAbout", findKey: "settings.pane.appearanceFind", findEn: "appearance theme dark light colour color accent artwork motion zoom size reset menu bar player lyrics icon language sprache язык", view: Appearance },
+  { id: "playback", tint: "lime", labelKey: "settings.pane.playback", icon: Play, aboutKey: "settings.pane.playbackAbout", findKey: "settings.pane.playbackFind", findEn: "playback autoplay queue resume startup crossfade headphones device speed", view: Playback },
+  { id: "audio", tint: "bubblegum", labelKey: "settings.pane.audio", icon: SlidersHorizontal, aboutKey: "settings.pane.audioAbout", findKey: "settings.pane.audioFind", findEn: "audio quality data saver fetch ahead prefetch preload browsing hover normalise normalize loudness eq equalizer bass treble", view: AudioPane },
+  { id: "lyrics", tint: "lilac", labelKey: "settings.pane.lyrics", icon: MicVocal, aboutKey: "settings.pane.lyricsAbout", findKey: "settings.pane.lyricsFind", findEn: "lyrics translate romanise word by word sources player bar", view: LyricsPane },
+  { id: "library", tint: "sky", labelKey: "settings.pane.library", icon: ListMusic, aboutKey: "settings.pane.libraryAbout", findKey: "settings.pane.libraryFind", findEn: "library import export restore spotify csv local files folders hidden blocked artists", view: LibraryPane },
+  { id: "storage", tint: "cobalt", labelKey: "settings.pane.storage", icon: HardDrive, aboutKey: "settings.pane.storageAbout", findKey: "settings.pane.storageFind", findEn: "storage cache downloads offline space clear lyrics size disk", view: Storage },
+  { id: "privacy", tint: "bubblegum", labelKey: "settings.pane.privacy", icon: Shield, aboutKey: "settings.pane.privacyAbout", findKey: "settings.pane.privacyFind", findEn: "privacy private session history wrapped clear crash reports", view: Privacy },
+  { id: "linked", tint: "lime", labelKey: "settings.pane.linked", icon: Link2, aboutKey: "settings.pane.linkedAbout", findKey: "settings.pane.linkedFind", findEn: "linked accounts spotify youtube music google sync plays history last.fm lastfm listenbrainz discord scrobble", view: LinkedAccountsPane },
+  ...(canHaveFiles ? [{ id: "startup", tint: "butter", labelKey: "settings.pane.startup" as PlainKey, icon: Power, aboutKey: "settings.pane.startupAbout" as PlainKey, findKey: "settings.pane.startupFind" as PlainKey, findEn: "startup login tray menu bar background close window size position remember reopen", view: Startup }] : []),
+  { id: "shortcuts", tint: "tomato", labelKey: "settings.pane.shortcuts", icon: Command, aboutKey: "settings.pane.shortcutsAbout", findKey: "settings.pane.shortcutsFind", findEn: "shortcuts keys keyboard hotkeys", view: Shortcuts },
+  { id: "about", tint: "", labelKey: "settings.pane.about", icon: Info, aboutKey: "settings.pane.aboutAbout", findKey: "settings.pane.aboutFind", findEn: "about version licences licenses welcome github updates", view: About },
+  { id: "danger", tint: "tomato", labelKey: "settings.pane.danger", icon: TriangleAlert, aboutKey: "settings.pane.dangerAbout", findKey: "settings.pane.dangerFind", findEn: "danger zone reset defaults delete playlists clear library history wipe", view: DangerZone },
 ];
-const matching = (q: string) => PANES.filter((p) => !q || `${p.label} ${p.about} ${p.find}`.toLowerCase().includes(q));
+const matching = (q: string, t: ReturnType<typeof useT>) => PANES.filter((p) => !q || `${t(p.labelKey)} ${t(p.aboutKey)} ${t(p.findKey)} ${p.findEn}`.toLowerCase().includes(q));
 export const btn = "press flex h-9 items-center gap-2 rounded-full px-4 text-sm font-semibold disabled:opacity-50";
 export const solid = `${btn} bg-ink text-paper`;
 export const quiet = `${btn} bg-ink/[0.07] hover:bg-ink/[0.12]`;
@@ -102,6 +104,7 @@ const Looking = createContext("");
 // beside them. Searching swaps the categories for the panes that match; picking one opens it with the
 // matching rows lit for a few seconds. Opened at a pane (Edit Profile opens Account), it starts there.
 export function Settings() {
+  const t = useT();
   const pane = useStore((s) => s.pane);
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: one page under "Your Settings", the sections as words beside it (index.css .ns-sets)
   const [now, setNow] = useState(pane ?? "appearance");
@@ -110,7 +113,7 @@ export function Settings() {
   const page = useRef<HTMLDivElement>(null);
   const fade = useRef(0);
   const find = q.trim().toLowerCase();
-  const shown = matching(find);
+  const shown = matching(find, t);
   const go = (id: string, light = "") => {
     setNow(id);
     setLit(light);
@@ -120,17 +123,18 @@ export function Settings() {
   };
   const pick = (id: string) => (go(id, find), setQ(""));
   useEffect(() => void (pane && (go(pane), useStore.setState({ pane: undefined }))), [pane]);
-  const { id, label, about, view: View } = PANES.find((p) => p.id === now) ?? PANES[0];
+  const active = PANES.find((p) => p.id === now) ?? PANES[0];
+  const { id, view: View } = active, label = t(active.labelKey), about = t(active.aboutKey);
   // Solid palette colour with a black glyph; About's is grey with an ink one.
   const chip = (p: (typeof PANES)[number]) => (
     <span aria-hidden className={`grid size-[22px] shrink-0 place-items-center rounded-[6px] ${p.tint ? "text-on-colour" : "bg-ink/[0.12] text-ink"}`} style={p.tint ? { background: `var(--color-${p.tint})` } : undefined}><p.icon size={13} strokeWidth={2.25} /></span>
   );
   const items = !find ? (
     PANES.map((p, i) => ns ? (
-      <button key={p.id} onClick={() => go(p.id)} aria-current={now === p.id ? "page" : undefined} className={now === p.id ? "on" : p.id === "danger" ? "dz" : ""}><i aria-hidden>{String(i + 1).padStart(2, "0")}</i>{p.label}</button>
+      <button key={p.id} onClick={() => go(p.id)} aria-current={now === p.id ? "page" : undefined} className={now === p.id ? "on" : p.id === "danger" ? "dz" : ""}><i aria-hidden>{String(i + 1).padStart(2, "0")}</i>{t(p.labelKey)}</button>
     ) : (
       <button key={p.id} onClick={() => go(p.id)} aria-current={now === p.id ? "page" : undefined} className={`flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left text-[14px] transition-colors duration-100 max-md:w-auto max-md:px-2.5 ${now === p.id ? "bg-ink/[0.07] font-semibold" : "hover:bg-ink/[0.04]"}`}>
-        {chip(p)} <span className="truncate">{p.label}</span>
+        {chip(p)} <span className="truncate">{t(p.labelKey)}</span>
       </button>
     ))
   ) : shown.length ? (
@@ -138,17 +142,17 @@ export function Settings() {
       <button key={p.id} onClick={() => pick(p.id)} className="flex w-full shrink-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-100 max-md:w-auto max-md:px-2.5 hover:bg-ink/[0.04]">
         {!ns && chip(p)}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px]">{p.label}</span>
-          <span className="block truncate text-[11px] text-muted max-md:hidden">{p.about}</span>
+          <span className="block truncate text-[14px]">{t(p.labelKey)}</span>
+          <span className="block truncate text-[11px] text-muted max-md:hidden">{t(p.aboutKey)}</span>
         </span>
         <ChevronRight size={14} aria-hidden className="shrink-0 text-muted max-md:hidden" />
       </button>
     ))
   ) : (
-    <p className="px-2 pt-2 text-[13px] text-muted">Nothing found for “{q.trim()}”.</p>
+    <p className="px-2 pt-2 text-[13px] text-muted">{t("bar.nothingFound", { query: q.trim() })}</p>
   );
   const nav = (
-      <nav aria-label="Settings" className={ns ? "ns-setnav" : "flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-ink/[0.08] p-3 pt-16 md:@max-2xl:w-48 max-md:w-full max-md:border-r-0 max-md:border-b max-md:px-4 max-md:pt-14 max-md:pb-2.5"}>
+      <nav aria-label={t("app.settings")} className={ns ? "ns-setnav" : "flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-ink/[0.08] p-3 pt-16 md:@max-2xl:w-48 max-md:w-full max-md:border-r-0 max-md:border-b max-md:px-4 max-md:pt-14 max-md:pb-2.5"}>
         <label className={ns ? "ns-setfind" : "mb-2 flex h-8 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] px-2.5 text-muted transition-colors hover:bg-ink/[0.1] focus-within:bg-ink/[0.1]"}>
           <SearchIcon size={14} aria-hidden />
           <input
@@ -156,11 +160,11 @@ export function Settings() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => (e.key === "Escape" && q ? (e.stopPropagation(), setQ("")) : e.key === "Enter" && shown[0] && find && pick(shown[0].id))}
-            placeholder="Search Settings" autoComplete="off"
-            aria-label="Search Settings"
+            placeholder={t("settings.searchPlaceholder")} autoComplete="off"
+            aria-label={t("settings.searchPlaceholder")}
             className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-muted"
           />
-          {q && <button onClick={() => setQ("")} aria-label="Clear Search" className="press -mr-1 grid size-5 place-items-center rounded-full hover:bg-ink/[0.1] hover:text-ink"><X size={12} /></button>}
+          {q && <button onClick={() => setQ("")} aria-label={t("settings.clearSearch")} className="press -mr-1 grid size-5 place-items-center rounded-full hover:bg-ink/[0.1] hover:text-ink"><X size={12} /></button>}
         </label>
         {ns ? items : <div className="flex flex-col gap-0.5 max-md:-mx-4 max-md:flex-row max-md:gap-1 max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none]">{items}</div>}
       </nav>
@@ -176,7 +180,7 @@ export function Settings() {
   );
   return ns ? (
     <div ref={page} className="ns-sets absolute inset-0 overflow-y-auto animate-enter">
-      <h1 className="text-display">Your <em>Settings</em></h1>
+      <h1 className="text-display">{t("settings.yourSettingsBefore")}<em>{t("settings.yourSettingsEm")}</em></h1>
       <div>{nav}{body}</div>
     </div>
   ) : (
@@ -192,12 +196,13 @@ const cardFade = <div aria-hidden className="pointer-events-none absolute inset-
 // Your account: who you are, sync, what's public. Without one, signing in.
 // Signing out always asks first, and says so when changes haven't synced yet, since signing out clears them.
 const leave = (everywhere = false) => {
-  const label = everywhere ? "Sign Out Everywhere" : "Sign Out", go = () => void signOut(everywhere).catch(report), all = everywhere ? " Every other computer, phone and browser signed in to it is signed out too." : "";
-  void unsynced().then((left) => (left ? warn("Sign out before your changes sync?", label, go, `Your latest changes haven’t reached your account${navigator.onLine ? "" : " because you’re offline"}. They’re kept here and sync when you sign in again.${all}`) : warn(everywhere ? "Sign out everywhere?" : "Sign out of Mixtape?", label, go, `Your library stays in your account and on ${inApp ? "this computer" : "this browser"}, and comes back when you sign in again.${all}`))).catch(report);
+  const label = everywhere ? tr("settings.signOutEverywhere") : tr("dialogs.spSignOut"), go = () => void signOut(everywhere).catch(report), all = everywhere ? tr("settings.signOutEverywhereExtra") : "";
+  void unsynced().then((left) => (left ? warn(tr("settings.signOutUnsyncedAsk"), label, go, tr("settings.signOutUnsyncedDetail", { offline: navigator.onLine ? "" : tr("settings.offlineReason"), all })) : warn(everywhere ? tr("settings.signOutEverywhereAsk") : tr("settings.signOutMixtapeAsk"), label, go, tr("settings.signOutDetail", { where: inApp ? tr("settings.thisComputer") : tr("settings.thisBrowser"), all })))).catch(report);
 };
 const toAccount = () => (go("settings", true), useStore.setState({ pane: "account" }));
 // Your picture at the top right of every page, as Spotify's: your profile, account, Settings and signing out.
 export function ProfileButton() {
+  const t = useT();
   const profile = useAccount((s) => s.profile), me = useAccount((s) => s.user?.id);
   const email = useAccount((s) => s.user?.email), priv = usePrivate((s) => s.on);
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a flat disc tinted by the song, not a black blob (index.css .face)
@@ -206,7 +211,7 @@ export function ProfileButton() {
     <div className="flex max-w-56 items-center gap-3">
       <Avatar profile={profile} className="size-10 text-[15px]" />
       <div className="min-w-0">
-        <div className="truncate font-semibold">{profile?.name || "Your Account"}</div>
+        <div className="truncate font-semibold">{profile?.name || t("settings.yourAccount")}</div>
         {(profile?.handle || email) && <div className="truncate text-[13px] text-muted">{profile?.handle ? `@${profile.handle}` : email}</div>}
       </div>
     </div>
@@ -214,17 +219,17 @@ export function ProfileButton() {
   const line = { item: "Separator" as const };
   // As Spotify's: your History, a Private Session (ticked while on), help, and updates in the app, between Account and Settings.
   const more = () => [
-    { text: "History", icon: HistoryIcon, action: () => open({ name: "history" }) },
-    { text: "Private Session", icon: EyeOff, checked: usePrivate.getState().on, action: () => (usePrivate.setState((s) => ({ on: !s.on })), notify(usePrivate.getState().on ? { text: "Private Session On", detail: "Nothing you play is kept, for 6 hours or until Mixtape quits" } : { text: "Private Session Off" })) },
-    { text: "Settings", icon: SettingsIcon, action: () => go("settings") },
-    { text: "Support", icon: LifeBuoy, items: [{ text: "Report a Problem", icon: LifeBuoy, action: () => openLink("https://github.com/mikec-1/mixtape-desktop/issues") }, { text: "Send Feedback…", icon: MessageSquare, action: () => void import("../crash").then((c) => c.feedback()) }] },
-    ...(canHaveFiles ? [{ text: "Check for Updates", icon: CloudDownload, action: () => void import("../update").then((u) => u.checkForUpdate()).then((text) => notify({ text }), () => notify({ text: "Couldn't check for updates. Try again later." })) }] : []),
+    { text: t("app.history"), icon: HistoryIcon, action: () => open({ name: "history" }) },
+    { text: t("social.privateSession"), icon: EyeOff, checked: usePrivate.getState().on, action: () => (usePrivate.setState((s) => ({ on: !s.on })), notify(usePrivate.getState().on ? { text: tr("settings.privateSessionOn"), detail: tr("settings.privateSessionDetail") } : { text: tr("settings.privateSessionOff") })) },
+    { text: t("app.settings"), icon: SettingsIcon, action: () => go("settings") },
+    { text: t("settings.support"), icon: LifeBuoy, items: [{ text: t("menubar.reportProblem"), icon: LifeBuoy, action: () => openLink("https://github.com/mikec-1/mixtape-desktop/issues") }, { text: t("settings.sendFeedbackEllipsis"), icon: MessageSquare, action: () => void import("../crash").then((c) => c.feedback()) }] },
+    ...(canHaveFiles ? [{ text: t("settings.checkUpdates"), icon: CloudDownload, action: () => void import("../update").then((u) => u.checkForUpdate()).then((text) => notify({ text }), () => notify({ text: tr("settings.couldntCheckUpdates") })) }] : []),
   ];
-  const menu = (e: React.MouseEvent<HTMLElement>) => pick(me ? [{ item: "Header", node: who, action: () => open({ name: "profile", id: me }) }, line, { text: "Friend Activity", icon: Users, checked: useSettings.getState().friends, action: () => useSettings.setState((s) => ({ friends: !s.friends, queue: false })) }, { text: "Find People…", icon: UserPlus, action: () => useStore.setState({ dialog: { kind: "people" } }) }, { text: useJam.getState().code ? "Open Jam" : "Start or Join a Jam…", icon: Radio, action: () => useStore.setState({ dialog: { kind: "jam" } }) }, line, { text: "Account", icon: UserCog, action: toAccount }, ...more(), line, { text: "Sign Out", icon: LogOut, action: leave }] : [{ text: "Sign In…", icon: LogIn, action: toAccount }, line, ...more()], e.currentTarget, true);
+  const menu = (e: React.MouseEvent<HTMLElement>) => pick(me ? [{ item: "Header", node: who, action: () => open({ name: "profile", id: me }) }, line, { text: t("app.friendActivity"), icon: Users, checked: useSettings.getState().friends, action: () => useSettings.setState((s) => ({ friends: !s.friends, queue: false })) }, { text: t("settings.findPeopleEllipsis"), icon: UserPlus, action: () => useStore.setState({ dialog: { kind: "people" } }) }, { text: useJam.getState().code ? t("settings.openJam") : t("settings.startOrJoinJamEllipsis"), icon: Radio, action: () => useStore.setState({ dialog: { kind: "jam" } }) }, line, { text: t("settings.account"), icon: UserCog, action: toAccount }, ...more(), line, { text: t("dialogs.spSignOut"), icon: LogOut, action: leave }] : [{ text: t("settings.signInEllipsis"), icon: LogIn, action: toAccount }, line, ...more()], e.currentTarget, true);
   // Without an account: a Sign In pill where your picture goes, as Spotify's.
-  if (!me && canSignIn) return <button onClick={() => useAccount.setState({ out: true })} className={`press h-10 rounded-full bg-black/60 px-4 text-[14px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/75 ${ns ? "face" : ""}`}>Sign In</button>;
+  if (!me && canSignIn) return <button onClick={() => useAccount.setState({ out: true })} className={`press h-10 rounded-full bg-black/60 px-4 text-[14px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/75 ${ns ? "face" : ""}`}>{t("signin.signIn")}</button>;
   return (
-    <button onClick={menu} aria-label={profile?.name ? `${profile.name}: Profile and Account` : "Profile and Account"} title={profile?.name || "Account"} className={`press relative grid size-10 place-items-center rounded-full ${ns ? (me ? "" : "face") : "bg-black/60 backdrop-blur-md transition-colors hover:bg-black/75"}`}>
+    <button onClick={menu} aria-label={profile?.name ? t("settings.profileAccountNamed", { name: profile.name }) : t("settings.profileAccount")} title={profile?.name || t("settings.account")} className={`press relative grid size-10 place-items-center rounded-full ${ns ? (me ? "" : "face") : "bg-black/60 backdrop-blur-md transition-colors hover:bg-black/75"}`}>
       {me ? <Avatar profile={profile} className={ns ? "size-10 text-[16px]" : "size-[34px] text-[14px]"} /> : <UserRound size={ns ? 19 : 20} className={ns ? "" : "text-white"} />}
       {/* While a Private Session is on, as Spotify's: a badge on your picture, there on every page. */}
       {priv && <span className="absolute -right-0.5 -bottom-0.5 grid size-[18px] place-items-center rounded-full bg-[#0b0b0c] text-white ring-2 ring-paper"><EyeOff size={11} strokeWidth={2.5} /></span>}
@@ -232,25 +237,26 @@ export function ProfileButton() {
   );
 }
 function AccountPane() {
+  const t = useT();
   const { user, profile, state: now, synced, error } = useAccount();
   // A quick sync on its own (most are, and coming back to the app starts one) shows nothing: "Syncing…" only once one runs past 400ms.
   // Sync Now shows it at once. Either way it stays 800ms after, so it never flashes up for a split second.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
-    if (now === "syncing" && !slow) { const t = setTimeout(() => setSlow(true), 400); return () => clearTimeout(t); }
-    if (now !== "syncing" && slow) { const t = setTimeout(() => setSlow(false), 800); return () => clearTimeout(t); }
+    if (now === "syncing" && !slow) { const id = setTimeout(() => setSlow(true), 400); return () => clearTimeout(id); }
+    if (now !== "syncing" && slow) { const id = setTimeout(() => setSlow(false), 800); return () => clearTimeout(id); }
   }, [now, slow]);
   const state = slow ? "syncing" : now === "syncing" ? "idle" : now;
   const online = useOnline();
   const playlists = useLibrary((s) => s.playlists), liked = useLibrary((s) => s.liked);
-  const mine = useMemo(() => [...new Set([...playlists.flatMap((p) => p.tracks), ...liked].map((t) => t.thumb).filter(Boolean))].slice(0, 60).map((u) => art(u, 200)!), [playlists, liked]);
+  const mine = useMemo(() => [...new Set([...playlists.flatMap((p) => p.tracks), ...liked].map((trk) => trk.thumb).filter(Boolean))].slice(0, 60).map((u) => art(u, 200)!), [playlists, liked]);
   const picture = useRef<HTMLInputElement>(null);
   const [crop, setCrop] = useState<Crop>(), cropPicture = (image: Blob) => setCrop({ image, wide: 1, size: 256, use: (avatar) => setProfile({ avatar }) });
   const choosePicture = () => pickImage(picture.current, cropPicture);
   const [naming, setNaming] = useState<string>(); // the name while you change it: Enter or clicking away saves it, Esc puts it back
   const keepName = useRef(false); // Esc: the blur that follows doesn't save
   const saveName = () => (!keepName.current && naming?.trim() && naming.trim() !== profile?.name && setProfile({ name: naming.trim() }), (keepName.current = false), setNaming(undefined));
-  if (!canSignIn) return <Group footer="Accounts aren’t set up in this copy of Mixtape, so your library stays on this computer. Everything works without one. Download Your Data is in Privacy." />;
+  if (!canSignIn) return <Group footer={t("settings.accountsNotSetUpFooter")} />;
   if (!user)
     return (
       <>
@@ -258,14 +264,14 @@ function AccountPane() {
           <Wall mine={mine} />
           {cardFade}
           <div className="relative flex h-full max-w-[340px] flex-col justify-end p-7">
-            <h2 className="font-sans text-[40px] leading-[0.9] font-black tracking-[-0.05em]">Your music, everywhere.</h2>
-            <p className="mt-3 text-[13px] text-white/60">Your library, playlists and lyrics, the same on every computer. Everything works without an account too.</p>
+            <h2 className="font-sans text-[40px] leading-[0.9] font-black tracking-[-0.05em]">{t("settings.yourMusicEverywhere")}</h2>
+            <p className="mt-3 text-[13px] text-white/60">{t("settings.yourMusicEverywhereSub")}</p>
           </div>
         </div>
         <SignIn />
       </>
     );
-  const status = !online ? "You’re offline. Changes sync when you’re back." : state === "syncing" ? "Syncing…" : state === "error" ? `Couldn’t sync: ${error}` : synced ? `Up to date. Last synced ${ago(synced).toLowerCase()}` : "Not synced yet";
+  const status = !online ? t("settings.syncOffline") : state === "syncing" ? t("settings.syncing") : state === "error" ? t("settings.couldntSync", { error: error ?? "" }) : synced ? t("settings.upToDateAgo", { ago: ago(synced) }) : t("settings.notSyncedYet");
   const dot = !online ? "bg-muted" : state === "syncing" ? "animate-pulse bg-accent" : state === "error" ? "bg-tomato-ink" : "bg-[#30d158]";
   const shared = playlists.filter((p) => p.public).length;
   return (
@@ -273,13 +279,13 @@ function AccountPane() {
       <div className={card}>
         <Wall mine={mine} />
         {cardFade}
-        <button onClick={() => leave()} className="press absolute top-4 right-4 z-10 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white/70 backdrop-blur-md transition-colors hover:bg-white/10 hover:text-white"><LogOut size={13} />Sign Out</button>
+        <button onClick={() => leave()} className="press absolute top-4 right-4 z-10 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white/70 backdrop-blur-md transition-colors hover:bg-white/10 hover:text-white"><LogOut size={13} />{t("dialogs.spSignOut")}</button>
         <div className="relative max-w-[400px] p-7">
           <div className="flex items-center gap-5">
             <button
-              onClick={() => (profile?.avatar ? popup([{ text: "Choose Picture…", icon: ImagePlus, action: choosePicture }, { text: "Remove Picture", icon: ImageOff, action: () => warn("Remove your picture?", "Remove", () => setProfile({ avatar: undefined })) }]) : choosePicture())}
-              aria-label="Change Picture"
-              title="Change Picture"
+              onClick={() => (profile?.avatar ? popup([{ text: t("profile.choosePicture"), icon: ImagePlus, action: choosePicture }, { text: t("profile.removePicture"), icon: ImageOff, action: () => warn(t("profile.removePictureAsk"), t("nonstop.remove"), () => setProfile({ avatar: undefined })) }]) : choosePicture())}
+              aria-label={t("profile.changePicture")}
+              title={t("profile.changePicture")}
               className="press group/avatar relative shrink-0 rounded-full shadow-[0_10px_30px_-8px_rgb(0_0_0/0.8)]"
             >
               <Avatar profile={profile} className="size-[84px] text-4xl" />
@@ -290,38 +296,38 @@ function AccountPane() {
             <div className="min-w-0 flex-1">
               {/* Your name, with a pencil beside it that says it can change. Clicking either makes it a field. */}
               {naming === undefined ? (
-                <button onClick={() => setNaming(profile?.name ?? "")} title="Change Name" className="group/name -ml-1.5 flex max-w-full items-center gap-2 rounded-lg px-1.5 text-left">
-                  <span className={`truncate font-sans text-[34px] leading-[1.1] font-black tracking-[-0.05em] ${profile?.name ? "" : "text-white/40"}`}>{profile?.name || "Add Your Name"}</span>
+                <button onClick={() => setNaming(profile?.name ?? "")} title={t("settings.changeName")} className="group/name -ml-1.5 flex max-w-full items-center gap-2 rounded-lg px-1.5 text-left">
+                  <span className={`truncate font-sans text-[34px] leading-[1.1] font-black tracking-[-0.05em] ${profile?.name ? "" : "text-white/40"}`}>{profile?.name || t("settings.addYourName")}</span>
                   <span className="grid size-7 shrink-0 place-items-center rounded-full bg-white/10 text-white/70 transition-colors group-hover/name:bg-white/20 group-hover/name:text-white"><Pencil size={13} strokeWidth={2.25} /></span>
                 </button>
               ) : (
-                <input autoFocus onFocus={(e) => e.target.select()} value={naming} onChange={(e) => setNaming(e.target.value)} onBlur={saveName} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" && (e.stopPropagation(), (keepName.current = true), e.currentTarget.blur()))} maxLength={40} placeholder="Your name" aria-label="Your name" name="profile-name" autoComplete="off" className="-ml-1.5 w-full rounded-lg bg-white/[0.08] px-1.5 font-sans text-[34px] leading-[1.1] font-black tracking-[-0.05em] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)] outline-none placeholder:text-white/40" />
+                <input autoFocus onFocus={(e) => e.target.select()} value={naming} onChange={(e) => setNaming(e.target.value)} onBlur={saveName} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" && (e.stopPropagation(), (keepName.current = true), e.currentTarget.blur()))} maxLength={40} placeholder={t("profile.yourNamePlaceholder")} aria-label={t("profile.yourNamePlaceholder")} name="profile-name" autoComplete="off" className="-ml-1.5 w-full rounded-lg bg-white/[0.08] px-1.5 font-sans text-[34px] leading-[1.1] font-black tracking-[-0.05em] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)] outline-none placeholder:text-white/40" />
               )}
               {/* A long email goes onto its own line rather than being cut off, and the dot between them, hanging off its left edge, is clipped away there. */}
               <p className="flex flex-wrap overflow-hidden text-[13px] text-white/60">{profile?.handle && <span className="mr-4">@{profile.handle}</span>}<span className={`min-w-0 [overflow-wrap:anywhere] ${profile?.handle ? "relative -ml-4 pl-4 before:absolute before:left-0 before:w-4 before:text-center before:content-['·']" : ""}`}>{user.email}</span></p>
             </div>
           </div>
           <p className="mt-5 flex gap-4 text-[13px] text-white/60 tabular-nums">
-            <span><b className="font-bold text-white">{liked.length.toLocaleString()}</b> liked</span>
-            <span><b className="font-bold text-white">{playlists.length}</b> {playlists.length === 1 ? "playlist" : "playlists"}</span>
-            <span><b className="font-bold text-white">{shared}</b> public</span>
+            <span><b className="font-bold text-white">{fmtNumber(liked.length)}</b> {t("settings.statLiked")}</span>
+            <span><b className="font-bold text-white">{fmtNumber(playlists.length)}</b> {tcWord("playlist", playlists.length)}</span>
+            <span><b className="font-bold text-white">{fmtNumber(shared)}</b> {t("settings.statPublic")}</span>
           </p>
           <div className="mt-4 flex items-center gap-4">
-            <button onClick={() => open({ name: "profile", id: user.id })} className="press h-9 rounded-full bg-white px-5 text-[13px] font-bold text-black">View Profile</button>
-            <button onClick={() => copyLink(profileLink())} className="press flex items-center gap-1.5 text-[13px] font-semibold text-white/70 hover:text-white"><Link size={14} />Copy Link</button>
+            <button onClick={() => open({ name: "profile", id: user.id })} className="press h-9 rounded-full bg-white px-5 text-[13px] font-bold text-black">{t("settings.viewProfile")}</button>
+            <button onClick={() => copyLink(profileLink())} className="press flex items-center gap-1.5 text-[13px] font-semibold text-white/70 hover:text-white"><Link size={14} />{t("profile.copyLink")}</button>
           </div>
         </div>
       </div>
       <Group>
         <HandleRow />
-        <Row icon={Cloud} label="Library Sync" detail={<span className="flex items-center gap-1.5"><span className={`size-1.5 shrink-0 rounded-full ${dot}`} />{status}</span>}><button onClick={() => (setSlow(true), void syncNow())} disabled={slow || !online} className={inline}>Sync Now</button></Row>
+        <Row icon={Cloud} label={t("settings.librarySync")} detail={<span className="flex items-center gap-1.5"><span className={`size-1.5 shrink-0 rounded-full ${dot}`} />{status}</span>}><button onClick={() => (setSlow(true), void syncNow())} disabled={slow || !online} className={inline}>{t("settings.syncNow")}</button></Row>
       </Group>
       <SignInGroup />
       <PublicPlaylists />
-      <Group footer="Each account keeps its own library on this computer, so switching between them is instant. Download Your Data is in Privacy.">
-        <Action kind="plain" icon={LogOut} label="Sign Out" detail={`Signed in as ${profile?.handle ? `@${profile.handle}` : user.email}`} onClick={() => leave()} />
-        <Action kind="plain" icon={LogOut} label="Sign Out Everywhere" detail="Every computer, phone and browser signed in to this account" onClick={() => leave(true)} />
-        <Action kind="danger" icon={UserX} label="Delete Account…" onClick={askDeleteAccount} />
+      <Group footer={t("settings.accountPrivacyFooter")}>
+        <Action kind="plain" icon={LogOut} label={t("dialogs.spSignOut")} detail={t("settings.signedInAsHandle", { who: profile?.handle ? `@${profile.handle}` : (user.email ?? "") })} onClick={() => leave()} />
+        <Action kind="plain" icon={LogOut} label={t("settings.signOutEverywhere")} detail={t("settings.signOutEverywhereDetail")} onClick={() => leave(true)} />
+        <Action kind="danger" icon={UserX} label={t("settings.deleteAccountEllipsis")} onClick={askDeleteAccount} />
       </Group>
     </>
   );
@@ -329,6 +335,7 @@ function AccountPane() {
 // How you sign in: your email and password, changed here, and the services you sign in with. A new email
 // takes once you open the link sent to it; a new password may need a code from your inbox first.
 function SignInGroup() {
+  const t = useT(), lang = useLang();
   const email = useAccount((s) => s.user?.email);
   const [edit, setEdit] = useState<"email" | "password">();
   const [value, setValue] = useState(""), [code, setCode] = useState<string>(), [busy, setBusy] = useState(false), [linking, setLinking] = useState<"google" | "discord">(), [error, setError] = useState("");
@@ -352,44 +359,44 @@ function SignInGroup() {
     setLinking(p);
     void linkProvider(p)
       .then(() => setAsked((a) => a + 1))
-      .catch((e) => notify({ warn: true, text: `Couldn’t connect ${p === "discord" ? "Discord" : "Google"}`, detail: say(e) }))
+      .catch((e) => notify({ warn: true, text: tr("settings.couldntConnectProvider", { provider: p === "discord" ? "Discord" : "Google" }), detail: say(e) }))
       .finally(() => setLinking(undefined));
   };
   const disconnectProvider = (p: "google" | "discord", label: string) => {
-    warn(`Disconnect ${label}?`, "Disconnect", () => {
+    warn(t("settings.disconnectProviderAsk", { provider: label }), t("common.disconnect"), () => {
       setLinking(p);
       void unlinkProvider(p)
         .then(() => setAsked((a) => a + 1))
-        .catch((e) => notify({ warn: true, text: `Couldn’t disconnect ${label}`, detail: say(e) }))
+        .catch((e) => notify({ warn: true, text: tr("settings.couldntDisconnectProvider", { provider: label }), detail: say(e) }))
         .finally(() => setLinking(undefined));
-    }, "You’ll still be able to sign in with your other connected methods.");
+    }, t("settings.disconnectProviderDetail"));
   };
   const save = () =>
     edit === "email"
-      ? run(() => changeEmail(value.trim()).then(() => (start(undefined), setAsked((a) => a + 1), notify({ text: "Check Your Email", detail: `Open the link sent to ${value.trim()} to finish` }))))
-      : run(() => changePassword(value, code).then((r) => (r === "code" ? setCode("") : (start(undefined), notify({ text: password ? "Password Changed" : "Password Added", detail: "Use it next time you sign in" })))));
+      ? run(() => changeEmail(value.trim()).then(() => (start(undefined), setAsked((a) => a + 1), notify({ text: tr("settings.checkYourEmail"), detail: tr("settings.checkEmailOpenLink", { email: value.trim() }) }))))
+      : run(() => changePassword(value, code).then((r) => (r === "code" ? setCode("") : (start(undefined), notify({ text: password ? tr("settings.passwordChanged") : tr("settings.passwordAdded"), detail: tr("settings.useNextSignIn") })))));
   const ok = !busy && (edit === "email" ? /\S+@\S+\.\S+/.test(value) && value.trim() !== email : value.length >= 8 && (code === undefined || code.length >= 6));
   const editor = edit && (
     <form key="edit" onSubmit={(e) => (e.preventDefault(), ok && save())} className="animate-enter py-3">
       <div className="flex items-center gap-2">
         {code === undefined ? (
           edit === "email"
-            ? <input autoFocus type="email" value={value} onChange={(e) => setValue(e.target.value)} placeholder="New email" aria-label="New email" name="new-email" autoComplete="email" className={`${field} min-w-0 flex-1`} />
-            : <input autoFocus type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder="New password, 8 characters or more" aria-label="New password" name="new-password" autoComplete="new-password" className={`${field} min-w-0 flex-1`} />
+            ? <input autoFocus type="email" value={value} onChange={(e) => setValue(e.target.value)} placeholder={t("settings.newEmailPlaceholder")} aria-label={t("settings.newEmailPlaceholder")} name="new-email" autoComplete="email" className={`${field} min-w-0 flex-1`} />
+            : <input autoFocus type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder={t("settings.newPasswordPlaceholder")} aria-label={t("settings.newPasswordAria")} name="new-password" autoComplete="new-password" className={`${field} min-w-0 flex-1`} />
         ) : (
-          <input autoFocus inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="Code from your email" aria-label="Code from your email" name="one-time-code" autoComplete="one-time-code" className={`${field} min-w-0 flex-1 tracking-[0.2em]`} />
+          <input autoFocus inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder={t("dialogs.codeFromEmail")} aria-label={t("dialogs.codeFromEmail")} name="one-time-code" autoComplete="one-time-code" className={`${field} min-w-0 flex-1 tracking-[0.2em]`} />
         )}
-        <button type="button" onClick={() => start(undefined)} className={inline}>Cancel</button>
-        <button disabled={!ok} className={commit}>{busy ? "Saving…" : edit === "email" ? "Send Link" : code === undefined ? "Save" : "Confirm"}</button>
+        <button type="button" onClick={() => start(undefined)} className={inline}>{t("common.cancel")}</button>
+        <button disabled={!ok} className={commit}>{busy ? t("profile.savingEllipsis") : edit === "email" ? t("settings.sendLink") : code === undefined ? t("profile.save") : t("settings.confirm")}</button>
       </div>
-      <p className={`mt-1.5 pl-0.5 text-xs ${error ? "text-tomato-ink" : "text-muted"}`}>{error || (code !== undefined ? `For your security, enter the code we just sent to ${email}.` : edit === "email" ? "We’ll send a link to the new address. Your email changes once you open it." : "You’ll stay signed in here.")}</p>
+      <p className={`mt-1.5 pl-0.5 text-xs ${error ? "text-tomato-ink" : "text-muted"}`}>{error || (code !== undefined ? t("settings.codeSentSecurity", { email: email ?? "" }) : edit === "email" ? t("settings.emailChangeExplain") : t("settings.staySignedIn"))}</p>
     </form>
   );
   return (
-    <Group title="Sign-in & Security">
-      <Row icon={Mail} label="Email" detail={user?.new_email ? `Waiting for you to confirm ${user.new_email}` : email}>{edit !== "email" && <button onClick={() => start("email")} className={inline}>Change</button>}</Row>
+    <Group title={t("settings.signInSecurity")}>
+      <Row icon={Mail} label={t("signin.email")} detail={user?.new_email ? t("settings.waitingConfirmEmail", { email: user.new_email }) : email}>{edit !== "email" && <button onClick={() => start("email")} className={inline}>{t("settings.change")}</button>}</Row>
       {edit === "email" && editor}
-      <Row icon={KeyRound} label="Password" detail={password ? "For signing in with your email" : `You sign in with ${others.join(" or ") || "a link"}. Add one to sign in with your email too`}>{edit !== "password" && <button onClick={() => start("password")} className={inline}>{password ? "Change" : "Add"}</button>}</Row>
+      <Row icon={KeyRound} label={t("signin.password")} detail={password ? t("settings.passwordForEmail") : t("settings.passwordOrProvider", { providers: others.length ? new Intl.ListFormat(lang, { type: "disjunction" }).format(others) : t("settings.aLink") })}>{edit !== "password" && <button onClick={() => start("password")} className={inline}>{password ? t("settings.change") : t("dialogs.add")}</button>}</Row>
       {edit === "password" && editor}
       {([
         ["google", "Google", <svg viewBox="0 0 48 48" aria-hidden className="size-4"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z" /><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" /><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2A11.9 11.9 0 0 1 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" /><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z" /></svg>],
@@ -402,12 +409,12 @@ function SignInGroup() {
             key={p}
             lead={icon}
             label={label}
-            detail={info ? <span className="flex items-center gap-1.5"><span className="size-1.5 shrink-0 rounded-full bg-[#30d158]" />{typeof info === "string" ? `Connected as ${info}` : "Connected"}</span> : `Sign in to Mixtape with your ${label} account`}
+            detail={info ? <span className="flex items-center gap-1.5"><span className="size-1.5 shrink-0 rounded-full bg-[#30d158]" />{typeof info === "string" ? t("settings.connectedAs", { info }) : t("settings.connected")}</span> : t("settings.signInWithProvider", { provider: label })}
           >
             {info ? (
-              canDisconnect && <button disabled={busy || !!linking} onClick={() => disconnectProvider(p, label)} className={inline}>{linking === p ? "Disconnecting…" : "Disconnect"}</button>
+              canDisconnect && <button disabled={busy || !!linking} onClick={() => disconnectProvider(p, label)} className={inline}>{linking === p ? t("settings.disconnecting") : t("common.disconnect")}</button>
             ) : (
-              <button disabled={busy || !!linking} onClick={() => connectProvider(p)} className={inline}>{linking === p ? (inApp ? "Finish in browser…" : "Connecting…") : "Connect"}</button>
+              <button disabled={busy || !!linking} onClick={() => connectProvider(p)} className={inline}>{linking === p ? (inApp ? t("settings.finishInBrowser") : t("settings.connecting")) : t("social.connect")}</button>
             )}
           </Row>
         );
@@ -418,33 +425,34 @@ function SignInGroup() {
 const askDeleteAccount = () => useStore.setState({ dialog: { kind: "delete" } });
 // Which playlists are public, as covers: click one to share it or make it private again. Right-click a public one for its link.
 function PublicPlaylists() {
+  const t = useT();
   const playlists = useLibrary((s) => s.playlists);
-  const [open, setOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const shared = playlists.filter((p) => p.public);
-  if (!playlists.length) return <Group title="Public Playlists" footer="Playlists you make show here, to share when you like." />;
+  if (!playlists.length) return <Group title={t("profile.publicPlaylists")} footer={t("settings.publicPlaylistsEmptyFooter")} />;
   return (
-    <Group title="Public Playlists" footer="Anyone with a public playlist’s link can play it, and it shows on your profile. A playlist’s ••• menu does this too.">
+    <Group title={t("profile.publicPlaylists")} footer={t("settings.publicPlaylistsFooter")}>
       <Row
         lead={
           <span className="flex shrink-0 -space-x-4">
             {shared.length ? shared.slice(0, 3).map((p) => <span key={p.id} className="block size-8 overflow-hidden rounded-md shadow-[0_0_0_2px_var(--color-paper)]"><PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} small /></span>) : <span className="grid size-8 place-items-center rounded-md bg-ink/[0.07] text-muted"><Globe size={15} /></span>}
           </span>
         }
-        label={shared.length ? `${shared.length} of ${playlists.length} public` : "All private"}
-        detail={shared.length ? shared.map((p) => p.name).join(", ") : "Only you can see your playlists"}
+        label={shared.length ? t("settings.nOfTotalPublic", { shared: fmtNumber(shared.length), total: fmtNumber(playlists.length) }) : t("settings.allPrivate")}
+        detail={shared.length ? shared.map((p) => p.name).join(", ") : t("settings.onlyYouCanSee")}
       >
-        <button onClick={() => setOpen(!open)} aria-expanded={open} className={inline}>{open ? "Done" : "Choose"}</button>
+        <button onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className={inline}>{isOpen ? t("common.done") : t("settings.choose")}</button>
       </Row>
-      {open && (
+      {isOpen && (
         <div className="grid animate-enter grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-x-3 gap-y-4 py-4">
           {playlists.map((p) => (
-            <button key={p.id} onClick={() => setPublic(p.id, !p.public)} onContextMenu={(e) => p.public && (e.preventDefault(), popup([{ text: "Copy Link", icon: Link, action: () => copyLink(playlistLink(p.id)) }]))} aria-pressed={!!p.public} title={p.public ? "Public. Click to make private" : "Private. Click to make public"} className="press group/pl min-w-0 text-left">
+            <button key={p.id} onClick={() => setPublic(p.id, !p.public)} onContextMenu={(e) => p.public && (e.preventDefault(), popup([{ text: t("profile.copyLink"), icon: Link, action: () => copyLink(playlistLink(p.id)) }]))} aria-pressed={!!p.public} title={p.public ? t("settings.publicTitle") : t("settings.privateTitle")} className="press group/pl min-w-0 text-left">
               <span className={`relative block aspect-square overflow-hidden rounded-lg transition-[opacity,box-shadow] duration-200 ${p.public ? "shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--color-accent)]" : "opacity-55 group-hover/pl:opacity-90"}`}>
                 <PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} small />
                 {p.public && <span className="absolute right-1.5 bottom-1.5 grid size-5 animate-enter place-items-center rounded-full bg-accent text-paper"><Globe size={12} strokeWidth={2.5} /></span>}
               </span>
               <span className="mt-1.5 block truncate text-xs font-medium">{p.name}</span>
-              <span className="block text-[11px] text-muted">{p.public ? "Public" : "Private"}</span>
+              <span className="block text-[11px] text-muted">{p.public ? t("settings.publicBadge") : t("settings.privateBadge")}</span>
             </button>
           ))}
         </div>
@@ -455,6 +463,7 @@ function PublicPlaylists() {
 // Your @, changed here once you have an account (the website asks for it when you make one). Saved with
 // the button, not as you type: each one you try is checked, and the last one you saved stays yours till then.
 function HandleRow() {
+  const t = useT();
   const mine = useAccount((s) => s.profile?.handle ?? "");
   const [handle, setHandle] = useState(mine);
   useEffect(() => setHandle(mine), [mine]);
@@ -462,15 +471,15 @@ function HandleRow() {
   const free = useFree(changed ? handle : "");
   const [busy, setBusy] = useState(false);
   const ok = changed && handle.length >= 3 && free !== false && !busy;
-  const save = () => (setBusy(true), claimHandle(handle).then(() => notify({ text: "Username Saved", detail: `You’re @${handle}` }), report).finally(() => setBusy(false)));
-  const detail = !changed ? (mine ? "Shows on your profile, next to your name" : "Pick one to show on your profile") : handle.length < 3 ? "At least 3 letters or numbers" : free === false ? <span className="text-tomato-ink">Someone already has that one</span> : free === true ? "It’s yours" : free === "error" ? "Couldn’t check right now" : "Checking…";
+  const save = () => (setBusy(true), claimHandle(handle).then(() => notify({ text: tr("settings.usernameSaved"), detail: tr("settings.youreHandle", { handle }) }), report).finally(() => setBusy(false)));
+  const detail = !changed ? (mine ? t("settings.handleOnProfile") : t("settings.handlePickProfile")) : handle.length < 3 ? t("settings.handleLettersNumbers") : free === false ? <span className="text-tomato-ink">{t("signin.handleTaken")}</span> : free === true ? t("signin.handleFree") : free === "error" ? t("signin.handleCheckError") : t("signin.checking");
   return (
-    <Row icon={AtSign} label="Username" detail={detail}>
+    <Row icon={AtSign} label={t("signin.username")} detail={detail}>
       <span className="relative">
         <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[13px] text-muted">@</span>
-        <input value={handle} onChange={(e) => setHandle(cleanHandle(e.target.value))} onKeyDown={(e) => e.key === "Enter" && ok && save()} placeholder="username" aria-label="Username" name="username" autoComplete="off" spellCheck={false} className={`${field} w-40 pl-6`} />
+        <input value={handle} onChange={(e) => setHandle(cleanHandle(e.target.value))} onKeyDown={(e) => e.key === "Enter" && ok && save()} placeholder={t("profile.usernamePlaceholder")} aria-label={t("signin.username")} name="username" autoComplete="off" spellCheck={false} className={`${field} w-40 pl-6`} />
       </span>
-      {changed && <button onClick={save} disabled={!ok} className={commit}>{busy ? "Saving…" : "Save"}</button>}
+      {changed && <button onClick={save} disabled={!ok} className={commit}>{busy ? t("profile.savingEllipsis") : t("profile.save")}</button>}
     </Row>
   );
 }
@@ -490,12 +499,14 @@ const fadeIn = "swap animate-[fade_200ms_var(--ease-out)_both]";
 // The scrobbling cards' controls, as round as the big buttons above them.
 const toPill = (s: string) => s.replace("rounded-[7px]", "rounded-full");
 // What comes over, each with the icon it has in the sidebar, so you can see where it lands.
-const LANDS: Record<string, LucideIcon> = { "Liked Songs": Heart, Playlists: ListMusic, Albums: Disc3, Artists: MicVocal, "Your Plays": Clock, "Recent Plays": Clock };
+type LandKind = "liked" | "playlists" | "albums" | "artists" | "plays" | "recent";
+const LANDS: Record<LandKind, [LucideIcon, PlainKey]> = { liked: [Heart, "welcome.likedSongs"], playlists: [ListMusic, "app.playlists"], albums: [Disc3, "app.albums"], artists: [MicVocal, "app.artists"], plays: [Clock, "settings.land.plays"], recent: [Clock, "dialogs.spRecentPlays"] };
 // A service that brings your library in gets a whole card: tinted in its colour with its mark cropped large in the
 // corner, its name in display type, whether you're in, what comes over, and one big button in its colour.
 // who: the account you're signed in as, its picture (or initial) with the green connected dot, name and handle, in place of the status line.
 type Who = { name: string; sub?: string; photo?: string };
-function Service({ brand, tile, mark, name, live, status, who, brings, footer, children, more }: { brand: string; tile: ReactNode; mark: ReactNode; name: string; live: boolean; status: ReactNode; who?: Who; brings: string[]; footer: ReactNode; children: ReactNode; more?: ReactNode }) {
+function Service({ brand, tile, mark, name, live, status, who, brings, footer, children, more }: { brand: string; tile: ReactNode; mark: ReactNode; name: string; live: boolean; status: ReactNode; who?: Who; brings: LandKind[]; footer: ReactNode; children: ReactNode; more?: ReactNode }) {
+  const t = useT();
   return (
     <section style={{ "--b": brand } as CSSProperties} className="relative mb-3 overflow-hidden rounded-[18px] bg-[color-mix(in_oklab,var(--b)_10%,var(--color-paper))] [--color-muted:var(--set-muted)] px-6 pt-6 pb-5 shadow-[inset_0_0_0_0.5px_rgb(128_128_128/0.3)]">
       <span aria-hidden className="pointer-events-none absolute -top-14 -right-14 size-64 text-(--b) opacity-[0.13] [&>svg]:size-full">{mark}</span>
@@ -506,7 +517,7 @@ function Service({ brand, tile, mark, name, live, status, who, brings, footer, c
           <div key="who" className={`mt-4 flex items-center gap-3 ${fadeIn}`}>
             <span className="relative shrink-0">
               {who.photo ? <img src={who.photo} alt="" referrerPolicy="no-referrer" className="size-11 rounded-full object-cover shadow-[inset_0_0_0_0.5px_rgb(128_128_128/0.3)]" /> : <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--b)/20 text-[17px] font-semibold">{[...who.name][0]?.toUpperCase()}</span>}
-              <span title="Connected" className="absolute right-0 bottom-0 size-3 rounded-full bg-[#30d158] ring-2 ring-[color-mix(in_oklab,var(--b)_10%,var(--color-paper))]" />
+              <span title={t("settings.connected")} className="absolute right-0 bottom-0 size-3 rounded-full bg-[#30d158] ring-2 ring-[color-mix(in_oklab,var(--b)_10%,var(--color-paper))]" />
             </span>
             <div className="min-w-0">
               <div className="truncate text-[15px] font-semibold tracking-tight">{who.name}</div>
@@ -514,7 +525,7 @@ function Service({ brand, tile, mark, name, live, status, who, brings, footer, c
             </div>
           </div>
         ) : <p key={`s${live}`} className={`mt-2.5 flex items-center gap-1.5 text-[13px] text-muted ${fadeIn}`}>{live && <span className="size-1.5 rounded-full bg-[#30d158]" />}{status}</p>}
-        <ul aria-label="What comes over" className="mt-4 flex flex-wrap gap-x-4 gap-y-2">{brings.map((b) => { const I = LANDS[b]; return <li key={b} className="flex items-center gap-1.5 text-[13px] font-semibold text-ink/80"><I size={15} aria-hidden className="text-(--b)" />{b}</li>; })}</ul>
+        <ul aria-label={t("settings.whatComesOver")} className="mt-4 flex flex-wrap gap-x-4 gap-y-2">{brings.map((b) => { const [I, key] = LANDS[b]; return <li key={b} className="flex items-center gap-1.5 text-[13px] font-semibold text-ink/80"><I size={15} aria-hidden className="text-(--b)" />{t(key)}</li>; })}</ul>
         <div key={`c${live}`} className={`mt-5 flex flex-wrap items-center gap-1 ${fadeIn}`}>{children}</div>
         <p key={`f${live}`} className={`mt-2.5 max-w-md text-xs leading-relaxed text-pretty text-muted ${fadeIn}`}>{footer}</p>
       </div>
@@ -543,6 +554,7 @@ function Hookup({ brand, tile, name, status, step, children, below }: { brand: s
 // scrobbling to Last.fm (sign in on its site, then come back) or ListenBrainz (paste a token), and Discord. Apple
 // Music and Deezer import from a link or a file, with no sign-in, so they stay in Settings → Library.
 function LinkedAccountsPane() {
+  const t = useT();
   const { listenBrainzToken, lastfmSessionKey, lastfmUsername, discordRpc, history } = useSettings();
   const sp = useSpotify(), ytm = useYtMusic((s) => !!(s.cookie || s.auth));
   const spOAuth = !!sp.refresh;
@@ -552,126 +564,188 @@ function LinkedAccountsPane() {
   const [lastfm, setLastfm] = useState<{ token?: string; busy?: boolean; error?: string }>({});
   const step = (run: () => Promise<string | undefined>) => {
     setLastfm((s) => ({ ...s, busy: true, error: undefined }));
-    run().then((t) => setLastfm({ token: t }), (e) => setLastfm((s) => ({ token: s.token, error: e instanceof Error ? e.message : "Couldn’t reach Last.fm" })));
+    run().then((tok) => setLastfm({ token: tok }), (e) => setLastfm((s) => ({ token: s.token, error: e instanceof Error ? e.message : tr("settings.couldntReachLastfm") })));
   };
   // While you're on Last.fm's page, ask every 3 s whether you've allowed Mixtape; it connects the moment you do.
   useEffect(() => {
     if (!lastfm.token || lastfmSessionKey) return;
-    const t = lastfm.token, id = setInterval(() => lastfmAuthFinish(t).then((ok) => ok && setLastfm({}), (e) => (clearInterval(id), setLastfm({ error: e instanceof Error ? e.message : "Couldn’t reach Last.fm" }))), 3000);
+    const tok = lastfm.token, id = setInterval(() => lastfmAuthFinish(tok).then((ok) => ok && setLastfm({}), (e) => (clearInterval(id), setLastfm({ error: e instanceof Error ? e.message : tr("settings.couldntReachLastfm") }))), 3000);
     return () => clearInterval(id);
   }, [lastfm.token, lastfmSessionKey]);
-  const linkBrainz = () => token && (set({ listenBrainzToken: token }), setToken(""), notify({ text: "Connected to ListenBrainz" }));
+  const linkBrainz = () => token && (set({ listenBrainzToken: token }), setToken(""), notify({ text: tr("settings.connectedListenBrainz") }));
   // Who you're signed in as: Spotify's picture once for a sign-in from before it was kept, YouTube's each time.
   const [yt, setYt] = useState<YtWho>();
   useEffect(() => void (spOAuth && sp.name && sp.photo === undefined && whoAmI().catch(() => {})), [spOAuth, sp.name, sp.photo]);
   useEffect(() => { setYt(undefined); if (ytm) void ytWho().then(setYt, (e) => console.warn("ytWho:", e)); }, [ytm]);
   return (
     <>
-      <h3 className="mb-2 pl-1 text-[15px] font-semibold tracking-tight">Bring Your Library</h3>
-      <Service brand="#1ed760" name="Spotify" live={!!sp.name} status={spOAuth ? `Signed in as ${sp.name}` : sp.name ? "Profile linked" : "Not connected"} who={sp.name ? { name: sp.name, sub: spOAuth ? (sp.id && sp.id.length < 20 && sp.id !== sp.name ? `@${sp.id}` : "Signed in to Spotify") : sp.id ? `@${sp.id} · Public playlists` : "Spotify profile", photo: sp.photo || undefined } : undefined} brings={spOAuth ? ["Liked Songs", "Playlists", "Albums", "Artists", "Your Plays"] : ["Playlists", "Liked Songs", "Albums", "Artists"]}
+      <h3 className="mb-2 pl-1 text-[15px] font-semibold tracking-tight">{t("settings.bringYourLibrary")}</h3>
+      <Service brand="#1ed760" name="Spotify" live={!!sp.name} status={spOAuth ? t("settings.signedInAsName", { name: sp.name ?? "" }) : sp.name ? t("settings.profileLinked") : t("settings.notConnected")} who={sp.name ? { name: sp.name, sub: spOAuth ? (sp.id && sp.id.length < 20 && sp.id !== sp.name ? `@${sp.id}` : t("settings.signedInToSpotify")) : sp.id ? t("dialogs.spHandlePublic", { id: sp.id }) : t("settings.spotifyProfile"), photo: sp.photo || undefined } : undefined} brings={spOAuth ? ["liked", "playlists", "albums", "artists", "plays"] : ["playlists", "liked", "albums", "artists"]}
         tile={<BrandTile bg="#000" fg="#1ed760" size={56}><Glyph d={SPOTIFY} className="size-9" /></BrandTile>} mark={<Glyph d={SPOTIFY} />}
-        footer={spOAuth ? "Signing out stops your plays coming in on every device. Nothing changes on Spotify." : sp.name ? "Public playlists can stay in sync automatically. Use Copy & Paste or Data Export for Liked Songs and private playlists." : "Connect your Spotify profile, paste playlists, or import a Spotify data export."}
-        more={spOAuth && sp.name && <Toggle icon={HistoryIcon} label="Bring Plays Into History" detail={history ? "What you play on Spotify shows up in History" : "History is off in Settings"} on={!sp.paused && holds(HISTORY, sp.scope)} onChange={(on) => void syncPlays(on).catch(report)} />}>
+        footer={spOAuth ? t("settings.spOAuthFooter") : sp.name ? t("settings.spProfileFooter") : t("settings.spEmptyFooter")}
+        more={spOAuth && sp.name && <Toggle icon={HistoryIcon} label={t("settings.bringPlaysHistory")} detail={history ? t("settings.bringPlaysHistoryOn") : t("dialogs.spHistoryOffSettings")} on={!sp.paused && holds(HISTORY, sp.scope)} onChange={(on) => void syncPlays(on).catch(report)} />}>
         {sp.name ? (
           <>
-            <button onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} className={`${big} bg-[#1ed760] text-black`}><Import size={16} aria-hidden />Import Library…</button>
-            <button onClick={disconnect} className={offKey}>{spOAuth ? "Sign Out" : "Disconnect"}</button>
+            <button onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} className={`${big} bg-[#1ed760] text-black`}><Import size={16} aria-hidden />{t("settings.importLibraryEllipsis")}</button>
+            <button onClick={disconnect} className={offKey}>{spOAuth ? t("dialogs.spSignOut") : t("common.disconnect")}</button>
           </>
         ) : (
-          <button onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} className={`${big} bg-[#1ed760] text-black`}>Connect Spotify</button>
+          <button onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} className={`${big} bg-[#1ed760] text-black`}>{t("settings.connectSpotify")}</button>
         )}
       </Service>
-      <Service brand="#ff0000" name="YouTube Music" live={ytm} status={ytm ? "Signed in with Google" : "Not connected"} who={yt && { name: yt.name, sub: yt.email ?? yt.handle, photo: yt.photo }} brings={["Liked Songs", "Playlists"]}
+      <Service brand="#ff0000" name="YouTube Music" live={ytm} status={ytm ? t("settings.signedInGoogle") : t("settings.notConnected")} who={yt && { name: yt.name, sub: yt.email ?? yt.handle, photo: yt.photo }} brings={["liked", "playlists"]}
         tile={<BrandTile bg="#f00" size={56}><Glyph d={YTM} className="size-14" /></BrandTile>} mark={<Glyph d={YTM} className="scale-[1.7]" />} more={<YtSwitches on={ytm} />}
-        footer={ytm ? `Your sign-in stays ${inApp ? "on this computer" : "in this browser, and only passes through Mixtape on its way to YouTube"}. Disconnecting changes nothing on YouTube Music.` : "Sign in with Google to import and sync your liked songs and playlists."}>
-        {ytm ? <button onClick={() => void importYouTubeMusic()} className={`${big} bg-[#f00] text-white`}><Import size={16} aria-hidden />Import Library…</button> : <button onClick={() => useStore.setState({ dialog: { kind: "youtube" } })} className={`${big} bg-[#f00] text-white`}>Connect YouTube Music</button>}
-        {ytm && <button onClick={() => { const out = () => useYtMusic.setState({ cookie: undefined, auth: undefined }); warn("Disconnect YouTube Music?", "Remove Music", () => (out(), dropImports("YouTube Music")), "Mixtape forgets your sign-in on this computer. Keep what you imported, or remove the playlists and liked songs it brought.", undefined, { label: "Keep Music", then: out }); }} className={offKey}>Disconnect</button>}
+        footer={ytm ? t("settings.ytConnectedFooter", { where: inApp ? t("settings.ytWhereDesktop") : t("settings.ytWhereWeb") }) : t("settings.ytEmptyFooter")}>
+        {ytm ? <button onClick={() => void importYouTubeMusic()} className={`${big} bg-[#f00] text-white`}><Import size={16} aria-hidden />{t("settings.importLibraryEllipsis")}</button> : <button onClick={() => useStore.setState({ dialog: { kind: "youtube" } })} className={`${big} bg-[#f00] text-white`}>{t("settings.connectYtm")}</button>}
+        {ytm && <button onClick={() => { const out = () => useYtMusic.setState({ cookie: undefined, auth: undefined }); warn(t("settings.disconnectYtmAsk"), t("settings.removeMusic"), () => (out(), dropImports("YouTube Music")), t("settings.disconnectYtmDetail"), undefined, { label: t("settings.keepMusic"), then: out }); }} className={offKey}>{t("common.disconnect")}</button>}
       </Service>
-      <h3 className="mt-8 mb-2 pl-1 text-[15px] font-semibold tracking-tight">Scrobbling and Status</h3>
+      <h3 className="mt-8 mb-2 pl-1 text-[15px] font-semibold tracking-tight">{t("settings.scrobblingAndStatus")}</h3>
       <Hookup brand="#d51007" name="Last.fm" tile={<BrandTile bg="#d51007" size={40}><Glyph d={LASTFM} className="size-6" /></BrandTile>} step={lastfmSessionKey ? "in" : lastfm.token ? "allow" : "out"}
-        status={lastfmSessionKey ? `Scrobbling as ${lastfmUsername} · Connect Spotify in Last.fm settings to bring Spotify plays into History` : lastfm.error ?? (lastfm.token ? "Waiting for you to allow Mixtape on Last.fm…" : "Scrobble everything you play — or link Spotify in Last.fm to import your Spotify plays")}>
+        status={lastfmSessionKey ? t("settings.lastfmScrobbling", { user: lastfmUsername ?? "" }) : lastfm.error ?? (lastfm.token ? t("settings.lastfmWaiting") : t("settings.lastfmIdle"))}>
         {lastfmSessionKey ? (
           <>
-            <button onClick={() => void importLastfm()} className={toPill(commit)}>Import Library…</button>
-            <button onClick={lastfmSignOut} className={toPill(inline)}>Disconnect</button>
+            <button onClick={() => void importLastfm()} className={toPill(commit)}>{t("settings.importLibraryEllipsis")}</button>
+            <button onClick={lastfmSignOut} className={toPill(inline)}>{t("common.disconnect")}</button>
           </>
         ) : lastfm.token ? (
-          <button onClick={() => setLastfm({})} className="press h-7 px-2 text-[13px] font-semibold text-muted transition-colors hover:text-ink">Cancel</button>
+          <button onClick={() => setLastfm({})} className="press h-7 px-2 text-[13px] font-semibold text-muted transition-colors hover:text-ink">{t("common.cancel")}</button>
         ) : (
-          <button onClick={() => step(lastfmAuthStart)} disabled={lastfm.busy} className={toPill(inline)}>Connect…</button>
+          <button onClick={() => step(lastfmAuthStart)} disabled={lastfm.busy} className={toPill(inline)}>{t("settings.connectEllipsis")}</button>
         )}
       </Hookup>
       <Hookup brand="#353070" name="ListenBrainz" tile={<BrandTile bg="#353070" size={40}><Ear size={21} /></BrandTile>} step={listenBrainzToken ? "in" : "out"}
-        status={listenBrainzToken ? "Scrobbling to ListenBrainz" : <>Paste your user token from <a href="https://listenbrainz.org/settings/" onClick={(e) => (e.preventDefault(), openLink("https://listenbrainz.org/settings/"))} className="font-semibold text-ink underline decoration-ink/30 underline-offset-2 transition-colors hover:decoration-ink">listenbrainz.org/settings</a></>}>
+        status={listenBrainzToken ? t("settings.lbScrobbling") : <>{t("settings.lbPasteBefore")}<a href="https://listenbrainz.org/settings/" onClick={(e) => (e.preventDefault(), openLink("https://listenbrainz.org/settings/"))} className="font-semibold text-ink underline decoration-ink/30 underline-offset-2 transition-colors hover:decoration-ink">listenbrainz.org/settings</a></>}>
         {listenBrainzToken ? (
           <>
-            <button onClick={() => void importListenBrainz()} className={toPill(commit)}>Import Library…</button>
-            <button onClick={() => warn("Disconnect ListenBrainz?", "Disconnect", () => set({ listenBrainzToken: "" }), "Mixtape stops scrobbling there. To come back, paste your token again.")} className={toPill(inline)}>Disconnect</button>
+            <button onClick={() => void importListenBrainz()} className={toPill(commit)}>{t("settings.importLibraryEllipsis")}</button>
+            <button onClick={() => warn(t("settings.lbDisconnectAsk"), t("common.disconnect"), () => set({ listenBrainzToken: "" }), t("settings.lbDisconnectDetail"))} className={toPill(inline)}>{t("common.disconnect")}</button>
           </>
         ) : (
           <>
-            <input type="text" autoComplete="off" data-1p-ignore data-lpignore="true" value={token} onChange={(e) => setToken(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && linkBrainz()} placeholder="User token" aria-label="ListenBrainz user token" className={`${toPill(field)} w-40 [-webkit-text-security:disc]`} />
-            <button onClick={linkBrainz} disabled={!token} className={toPill(commit)}>Connect</button>
+            <input type="text" autoComplete="off" data-1p-ignore data-lpignore="true" value={token} onChange={(e) => setToken(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && linkBrainz()} placeholder={t("settings.lbTokenPlaceholder")} aria-label={t("settings.lbTokenAria")} className={`${toPill(field)} w-40 [-webkit-text-security:disc]`} />
+            <button onClick={linkBrainz} disabled={!token} className={toPill(commit)}>{t("social.connect")}</button>
           </>
         )}
       </Hookup>
       {canHaveFiles && (
         <Hookup brand="#5865f2" name="Discord" tile={<BrandTile bg="#5865f2" size={40}><Glyph d={DISCORD} className="size-[22px]" /></BrandTile>}
-          status={discordRpc ? "The song you’re playing shows as your status" : "Show what you’re listening to as your Discord status"}
+          status={discordRpc ? t("settings.discordOnDetail") : t("settings.discordOffDetail")}
           below={discordRpc && now && (
             // What your friends see, as Discord shows it on your profile.
             <div className={`mt-3.5 flex items-center gap-3 rounded-[8px] bg-[#5865f2]/[0.08] p-2.5 ${fadeIn}`}>
               {now.thumb ? <img src={art(now.thumb, 96)} alt="" className="size-12 shrink-0 rounded-[5px] object-cover" /> : <span className="size-12 shrink-0 rounded-[5px] shadow-[inset_0_0_0_1px_rgb(128_128_128/0.3)]" />}
               <div className="min-w-0">
-                <div className="text-[11px] font-semibold text-muted">Listening to Mixtape</div>
+                <div className="text-[11px] font-semibold text-muted">{t("settings.listeningToMixtape")}</div>
                 <div className="truncate text-[13px] font-semibold">{now.title}</div>
                 <div className="truncate text-xs text-muted">{now.artists.map((a) => a.name).join(", ")}</div>
               </div>
             </div>
           )}>
-          <Switch label="Show What I’m Listening To" on={discordRpc} onChange={(on) => (set({ discordRpc: on }), on || clearDiscordRpc())} />
+          <Switch label={t("settings.showWhatListening")} on={discordRpc} onChange={(on) => (set({ discordRpc: on }), on || clearDiscordRpc())} />
         </Hookup>
       )}
     </>
   );
 }
 function Appearance() {
+  const t = useT();
   const { theme, artworkAccent, reduceMotion, glass, zoom, look = "classic" } = useSettings();
+  const canLiquid = useCanLiquid();
   const set = useSettings.setState;
   return (
     <>
-      <Group title="Look" footer="Modern is Mixtape’s new look, still being built. Switch back any time.">
-        <Looks label="Look" cols="grid-cols-2">
-          <Look label="Classic" on={look !== "nonchalant"} onPick={() => set({ look: "classic" })} shape="aspect-[2/1]"><Specimen /></Look>
-          <Look label="Modern" on={look === "nonchalant"} onPick={() => set({ look: "nonchalant" })} shape="aspect-[2/1]"><Specimen ns /></Look>
+      <Group title={t("settings.look")} footer={t("settings.lookFooter")}>
+        <Looks label={t("settings.look")} cols="grid-cols-2">
+          <Look label={t("settings.lookClassic")} on={look !== "nonchalant"} onPick={() => set({ look: "classic" })} shape="aspect-[2/1]"><Specimen /></Look>
+          <Look label={t("settings.lookModern")} on={look === "nonchalant"} onPick={() => set({ look: "nonchalant" })} shape="aspect-[2/1]"><Specimen ns /></Look>
         </Looks>
       </Group>
-      <Group title="Theme">
-        <Looks label="Theme" cols="grid-cols-3">
-          <Look label="System" on={theme === "system"} onPick={() => set({ theme: "system" })}><Mini scheme="light" /><div className="absolute inset-0 [clip-path:polygon(58%_0,100%_0,100%_100%,42%_100%)]"><Mini scheme="dark" /></div></Look>
-          <Look label="Light" on={theme === "light"} onPick={() => set({ theme: "light" })}><Mini scheme="light" /></Look>
-          <Look label="Dark" on={theme === "dark"} onPick={() => set({ theme: "dark" })}><Mini scheme="dark" /></Look>
+      <Group title={t("profile.theme")}>
+        <Looks label={t("profile.theme")} cols="grid-cols-3">
+          <Look label={t("settings.themeSystem")} on={theme === "system"} onPick={() => set({ theme: "system" })}><Mini scheme="light" /><div className="absolute inset-0 [clip-path:polygon(58%_0,100%_0,100%_100%,42%_100%)]"><Mini scheme="dark" /></div></Look>
+          <Look label={t("settings.themeLight")} on={theme === "light"} onPick={() => set({ theme: "light" })}><Mini scheme="light" /></Look>
+          <Look label={t("settings.themeDark")} on={theme === "dark"} onPick={() => set({ theme: "dark" })}><Mini scheme="dark" /></Look>
         </Looks>
       </Group>
-      <Group title="Accent Colour" footer="The accent colours Play, the playing song, and Shuffle and Repeat when they’re on. The logo stays orange either way.">
-        <Looks label="Accent Colour" cols="grid-cols-2">
-          <Look label="Mixtape Orange" on={!artworkAccent} onPick={() => set({ artworkAccent: false })}><Mini /></Look>
-          <Look label="From Artwork" on={artworkAccent} onPick={() => set({ artworkAccent: true })}><Mini tint="var(--color-cobalt)" cover="linear-gradient(135deg, var(--color-sky), var(--color-cobalt))" /></Look>
+      <Group title={t("settings.accentColour")} footer={t("settings.accentFooter")}>
+        <Looks label={t("settings.accentColour")} cols="grid-cols-2">
+          <Look label={t("settings.accentOrange")} on={!artworkAccent} onPick={() => set({ artworkAccent: false })}><Mini /></Look>
+          <Look label={t("settings.accentArtwork")} on={artworkAccent} onPick={() => set({ artworkAccent: true })}><Mini tint="var(--color-cobalt)" cover="linear-gradient(135deg, var(--color-sky), var(--color-cobalt))" /></Look>
         </Looks>
       </Group>
-      {document.documentElement.classList.contains("mac") && look !== "nonchalant" && <Group title="Window" footer={`Solid keeps the whole window opaque. Glass lets your desktop show through the sidebar, queue and player bar, frosted.${canLiquid ? " Liquid Glass turns them into floating panes of macOS’s own glass." : ""}`}>
-        <Looks label="Window" cols={canLiquid ? "grid-cols-3" : "grid-cols-2"}>
-          <Look label="Solid" on={glass === false} onPick={() => set({ glass: false })}><Mini /></Look>
-          <Look label="Glass" on={glass === true || glass === undefined} onPick={() => set({ glass: true })}><Mini glass /></Look>
-          {canLiquid && <Look label="Liquid Glass" on={glass === "liquid"} onPick={() => set({ glass: "liquid" })}><Mini glass="liquid" /></Look>}
+      {document.documentElement.classList.contains("mac") && look !== "nonchalant" && <Group title={t("menubar.window")} footer={`${t("settings.windowFooterBase")}${canLiquid ? t("settings.windowFooterLiquid") : ""}`}>
+        <Looks label={t("menubar.window")} cols={canLiquid ? "grid-cols-3" : "grid-cols-2"}>
+          <Look label={t("settings.windowSolid")} on={glass === false} onPick={() => set({ glass: false })}><Mini /></Look>
+          <Look label={t("settings.windowGlass")} on={glass === true || glass === undefined} onPick={() => set({ glass: true })}><Mini glass /></Look>
+          {canLiquid && <Look label={t("settings.windowLiquid")} on={glass === "liquid"} onPick={() => set({ glass: "liquid" })}><Mini glass="liquid" /></Look>}
         </Looks>
       </Group>}
-      <Group title="Interface">
-        <Pick icon={WandSparkles} label="Reduce Motion" detail="Things fade instead of sliding. System follows your computer" value={reduceMotion} options={[["system", "System"], ["on", "On"], ["off", "Off"]]} onPick={(reduceMotion) => set({ reduceMotion })} />
-        {canHaveFiles && <Choose icon={ZoomIn} label="Size" detail="Makes everything in the window bigger or smaller" value={String(zoomStep(zoom))} options={ZOOMS.map((z) => [String(z), `${Math.round(z * 100)}%`] as const)} onPick={(z) => set({ zoom: Number(z) })} />}
+      <Group title={t("settings.language")} footer={t("settings.languageDetail")}>
+        <LanguageCards />
+      </Group>
+      <Group title={t("settings.interface")}>
+        <Pick icon={WandSparkles} label={t("settings.reduceMotion")} detail={t("settings.reduceMotionDetail")} value={reduceMotion} options={[["system", t("settings.themeSystem")], ["on", t("social.on")], ["off", t("common.off")]]} onPick={(reduceMotion) => set({ reduceMotion })} />
+        {canHaveFiles && <Choose icon={ZoomIn} label={t("settings.size")} detail={t("settings.sizeDetail")} value={String(zoomStep(zoom))} options={ZOOMS.map((z) => [String(z), `${Math.round(z * 100)}%`] as const)} onPick={(z) => set({ zoom: Number(z) })} />}
       </Group>
       {canHaveFiles && /Mac/.test(navigator.userAgent) && <MenuBarPlayer />}
     </>
+  );
+}
+function LanguageCards() {
+  const t = useT();
+  const pref = useLangPref();
+  const active = useLang();
+  const detected = detectLang();
+  const ns = useSettings((s) => s.look) === "nonchalant";
+  const display = useMemo(() => new Intl.DisplayNames([active], { type: "language" }), [active]);
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const sub = (code: Lang) => (code === active ? code.toUpperCase() : cap(display.of(code) ?? code.toUpperCase()));
+  const items: { id: "system" | Lang; flag: Lang; title: string; subtitle: string; sys?: boolean }[] = [
+    { id: "system", flag: detected, title: t("settings.themeSystem"), subtitle: LANG_NAMES[detected], sys: true },
+    ...LANGS.map((code) => ({ id: code, flag: code, title: LANG_NAMES[code], subtitle: sub(code) })),
+  ];
+  return (
+    <div role="radiogroup" aria-label={t("settings.language")} className="grid grid-cols-2 gap-2.5 py-3.5 sm:grid-cols-4">
+      {items.map((item) => {
+        const on = pref === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => setLang(item.id)}
+            className={`press group relative flex flex-col items-start rounded-[10px] p-3 text-left transition-all duration-150 ${
+              ns
+                ? on
+                  ? "bg-(--ns-a)/[0.08] shadow-[0_0_0_2px_var(--ns-a),0_8px_24px_-10px_var(--ns-a)]"
+                  : "bg-ink/[0.03] shadow-[0_0_0_1px_var(--ns-ring)] hover:bg-ink/[0.06]"
+                : on
+                  ? "bg-(--set-raised) shadow-[0_0_0_2px_var(--color-ink)]"
+                  : "bg-(--set-raised) shadow-[0_0_0_1px_rgb(128_128_128/0.25)] hover:shadow-[0_0_0_1px_rgb(128_128_128/0.55)]"
+            }`}
+          >
+            <div className="relative">
+              <LangFlag lang={item.flag} className="h-[22px] w-[33px] rounded-[4px] shadow-[0_2px_8px_-2px_rgb(0_0_0/0.28)]" />
+              {item.sys && (
+                <span aria-hidden className="absolute -right-1.5 -bottom-1 grid size-[15px] place-items-center rounded-full bg-paper/95 text-ink shadow-xs ring-1 ring-ink/15">
+                  <Globe size={9.5} strokeWidth={2.4} />
+                </span>
+              )}
+            </div>
+            <div className={`mt-2.5 w-full truncate text-[13.5px] font-semibold ${on && ns ? "text-(--ns-a)" : ""}`}>{item.title}</div>
+            <div className="w-full truncate text-[11.5px] text-muted">{item.subtitle}</div>
+            <span
+              className={`absolute top-2 right-2 grid size-[18px] place-items-center rounded-full shadow-xs transition-[opacity,scale] duration-150 ease-out ${
+                ns ? "bg-(--ns-a) text-(--ns-on-a)" : "bg-ink text-paper"
+              } ${on ? "" : "scale-50 opacity-0"}`}
+            >
+              <Check size={11} strokeWidth={3.5} />
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 const fill = (v: number, min: number, max: number) => ({ "--p": `${((v - min) / (max - min)) * 100}%` }) as CSSProperties;
@@ -727,22 +801,25 @@ function Action({ kind = "action", go, onClick, disabled, children, ...row }: Ro
 // The YouTube Music card's switches: what your account does in Mixtape once connected, and before that, whether a
 // song YouTube won't play without it asks you to connect.
 function YtSwitches({ on }: { on: boolean }) {
+  const t = useT(), lang = useLang();
   const p = useYtPrefs(), flip = (k: keyof typeof p) => (v: boolean) => useYtPrefs.setState({ [k]: v });
   // Going separate offers to take back what earlier imports brought; nothing goes without asking.
   const apart = (v: boolean) => {
     flip("separate")(v);
     const runs = useImports.getState().runs.filter((r) => r.from === "YouTube Music"), lists = useLibrary.getState().playlists.filter((x) => x.from === "YouTube Music").length, liked = new Set(runs.flatMap((r) => r.liked)).size;
-    if (v && (lists || liked))
-      warn("Keep Copies in Your Library Too?", "Remove Copies", () => dropImports("YouTube Music"), `Your YouTube Music library now shows on its own, under YouTube Music in Library. Earlier imports also copied ${[lists && plural(lists, "playlist"), liked && plural(liked, "liked song")].filter(Boolean).join(" and ")} into your Mixtape library. Keep them in both places, or remove the copies so they’re only under YouTube Music.`, undefined, { label: "Keep in Both", then: () => {} });
+    if (v && (lists || liked)) {
+      const items = new Intl.ListFormat(lang).format([lists ? tc("playlist", lists) : "", liked ? tc("likedSong", liked) : ""].filter(Boolean));
+      warn(t("settings.keepCopiesAsk"), t("settings.removeCopies"), () => dropImports("YouTube Music"), t("settings.keepCopiesDetail", { items }), undefined, { label: t("settings.keepInBoth"), then: () => {} });
+    }
   };
-  if (!on) return <Toggle icon={LogIn} label="Ask to Sign In" detail="A song YouTube won’t play without an account asks you to connect, instead of being skipped" on={p.ask} onChange={flip("ask")} />;
+  if (!on) return <Toggle icon={LogIn} label={t("settings.ytAskSignIn")} detail={t("settings.ytAskSignInDetail")} on={p.ask} onChange={flip("ask")} />;
   return <>
-    <Toggle icon={AudioLines} label="Play Through Your Account" detail="Age-restricted songs play, and Premium plays at 256 kbps" on={p.play} onChange={flip("play")} />
-    <Toggle icon={Split} label="Keep Library Separate" detail="Your YouTube Music playlists show live under YouTube Music in Library, and nothing is copied into Mixtape’s" on={p.separate} onChange={apart} />
-    {!p.separate && <Toggle icon={RefreshCw} label="Sync Library" detail="New songs in your YouTube Music playlists come over every half hour" on={p.sync} onChange={flip("sync")} />}
-    <Toggle icon={Heart} label="Likes Both Ways" detail="Liking a song here likes it on YouTube Music, and the other way round" on={p.likes} onChange={flip("likes")} />
-    <Toggle icon={HistoryIcon} label="Send Plays to YouTube" detail="What you play here shows up in your YouTube Music history" on={p.plays} onChange={flip("plays")} />
-    <Toggle icon={Radio} label="Personal Radio and Home" detail="Radio and Home come from your account, not everyone’s" on={p.personal} onChange={flip("personal")} />
+    <Toggle icon={AudioLines} label={t("settings.ytPlayThrough")} detail={t("settings.ytPlayThroughDetail")} on={p.play} onChange={flip("play")} />
+    <Toggle icon={Split} label={t("settings.ytKeepSeparate")} detail={t("settings.ytKeepSeparateDetail")} on={p.separate} onChange={apart} />
+    {!p.separate && <Toggle icon={RefreshCw} label={t("settings.ytSyncLibrary")} detail={t("settings.ytSyncLibraryDetail")} on={p.sync} onChange={flip("sync")} />}
+    <Toggle icon={Heart} label={t("settings.ytLikesBothWays")} detail={t("settings.ytLikesBothWaysDetail")} on={p.likes} onChange={flip("likes")} />
+    <Toggle icon={HistoryIcon} label={t("settings.ytSendPlays")} detail={t("settings.ytSendPlaysDetail")} on={p.plays} onChange={flip("plays")} />
+    <Toggle icon={Radio} label={t("settings.ytPersonalRadio")} detail={t("settings.ytPersonalRadioDetail")} on={p.personal} onChange={flip("personal")} />
   </>;
 }
 function Toggle({ on, onChange, ...row }: RowProps & { on: boolean; onChange: (on: boolean) => void }) {
@@ -833,9 +910,9 @@ const Desktop = ({ className = "" }: { className?: string }) => (
 );
 // A Mac's menu bar over a wallpaper, with Mixtape's item drawn the way each choice draws it, and the
 // player hanging open under it. Off leaves the bar without it.
-const MENU_BAR = { off: "", icon: "", song: "Neon Rain · Kaia Bloom", lyrics: "We kept on dancing in the rain" };
-function MenuBarMock({ mode }: { mode: keyof typeof MENU_BAR }) {
-  const text = MENU_BAR[mode];
+function MenuBarMock({ mode }: { mode: "off" | "icon" | "song" | "lyrics" }) {
+  const t = useT();
+  const text = mode === "song" ? "Neon Rain · Kaia Bloom" : mode === "lyrics" ? t("settings.menuBarMockLine") : "";
   return (
     <div className="absolute inset-0 overflow-hidden bg-[radial-gradient(110%_90%_at_15%_115%,#ff8a3d_0%,transparent_55%),radial-gradient(90%_80%_at_95%_0%,#7b61ff_0%,transparent_60%),linear-gradient(160deg,#16245e,#3b1d5a)] text-left text-white">
       <div className="flex h-6 items-center gap-4 bg-black/20 px-3 text-[12px] font-medium whitespace-nowrap backdrop-blur-md">
@@ -853,7 +930,7 @@ function MenuBarMock({ mode }: { mode: keyof typeof MENU_BAR }) {
                 </span>
                 <span className="flex items-center gap-2 text-[10px] tabular-nums opacity-75">1:12<i className="h-[3px] flex-1 rounded-full bg-white/25 [background-image:linear-gradient(90deg,#fff_35%,transparent_35%)]" />3:24</span>
                 <span className="flex items-center justify-center gap-6"><SkipBack size={14} fill="currentColor" /><Pause size={20} fill="currentColor" /><SkipForward size={14} fill="currentColor" /></span>
-                <span className="flex h-7 items-center gap-1.5 rounded-full bg-white/15 px-2.5 text-[11px] opacity-80"><SearchIcon size={12} />Play anything</span>
+                <span className="flex h-7 items-center gap-1.5 rounded-full bg-white/15 px-2.5 text-[11px] opacity-80"><SearchIcon size={12} />{t("bar.playAnything")}</span>
               </span>
             </span>
           )}
@@ -880,53 +957,63 @@ function Slide({ icon: Icon, label, value, min, max, show, onChange }: { icon: L
 }
 const SPEEDS = ["0.5", "0.75", "1", "1.25", "1.5", "1.75", "2"];
 function Playback() {
+  const t = useT();
   const { crossfade, autoplay, resumeQueue, pauseOnDevice, dropQueued, speed, explicit, releaseAlerts } = useSettings();
   const set = useSettings.setState;
   return (
     <>
-      <Group title="Transitions">
-        <Toggle icon={AudioWaveform} label="Crossfade" detail="Each song fades into the next" on={!!crossfade} onChange={(on) => set({ crossfade: on ? 6 : 0 })} />
-        {crossfade > 0 && <Slide icon={Timer} label="Crossfade Length" value={crossfade} min={1} max={12} show={`${crossfade} s`} onChange={(crossfade) => set({ crossfade })} />}
+      <Group title={t("settings.transitions")}>
+        <Toggle icon={AudioWaveform} label={t("settings.crossfade")} detail={t("settings.crossfadeDetail")} on={!!crossfade} onChange={(on) => set({ crossfade: on ? 6 : 0 })} />
+        {crossfade > 0 && <Slide icon={Timer} label={t("settings.crossfadeLength")} value={crossfade} min={1} max={12} show={t("settings.secondsUnit", { n: fmtNumber(crossfade) })} onChange={(crossfade) => set({ crossfade })} />}
       </Group>
-      <Group title="Queue">
-        <Toggle icon={Endless} label="Autoplay" detail="When the queue runs out, keep going with songs like the ones you were playing" on={autoplay} onChange={(autoplay) => set({ autoplay })} />
-        <Toggle icon={ListRestart} label="Resume Your Queue" detail="Mixtape opens with your last queue, paused where you left it" on={resumeQueue} onChange={(resumeQueue) => set({ resumeQueue })} />
-        <Toggle icon={ListX} label="Remove Queued Songs Once Played" detail="Songs you queue leave the queue after they play, so Back skips them" on={dropQueued} onChange={(dropQueued) => set({ dropQueued })} />
+      <Group title={t("app.queue")}>
+        <Toggle icon={Endless} label={t("settings.autoplay")} detail={t("settings.autoplayDetail")} on={autoplay} onChange={(autoplay) => set({ autoplay })} />
+        <Toggle icon={ListRestart} label={t("settings.resumeQueue")} detail={t("settings.resumeQueueDetail")} on={resumeQueue} onChange={(resumeQueue) => set({ resumeQueue })} />
+        <Toggle icon={ListX} label={t("settings.dropQueued")} detail={t("settings.dropQueuedDetail")} on={dropQueued} onChange={(dropQueued) => set({ dropQueued })} />
       </Group>
-      <Group title="Explicit Songs" footer="Prefer Clean plays the clean version where YouTube Music has one. Skip passes explicit songs over when a list plays on, but one you pick still plays.">
-        <Choose icon={ShieldCheck} label="Explicit Songs" value={explicit} options={[["play", "Play"], ["clean", "Prefer Clean"], ["skip", "Skip"]] as const} onPick={(explicit) => set({ explicit })} />
+      <Group title={t("settings.explicitSongs")} footer={t("settings.explicitFooter")}>
+        <Choose icon={ShieldCheck} label={t("settings.explicitSongs")} value={explicit} options={[["play", t("common.play")], ["clean", t("settings.explicitClean")], ["skip", t("dialogs.skip")]] as const} onPick={(explicit) => set({ explicit })} />
       </Group>
-      <Group title="Devices">
-        <Toggle icon={Headphones} label="Pause When Headphones Disconnect" detail="Pauses when an audio device is plugged in or out" on={pauseOnDevice} onChange={(pauseOnDevice) => set({ pauseOnDevice })} />
+      <Group title={t("settings.devices")}>
+        <Toggle icon={Headphones} label={t("settings.pauseHeadphones")} detail={t("settings.pauseHeadphonesDetail")} on={pauseOnDevice} onChange={(pauseOnDevice) => set({ pauseOnDevice })} />
       </Group>
-      <Group title="New Releases" footer="Checked about once a day, with three alerts at most. The first check only notes what’s already out.">
-        <Toggle icon={Bell} label="New Release Alerts" detail="A notification when an artist you follow puts out something new" on={releaseAlerts} onChange={(on) => void (on ? allowAlerts() : Promise.resolve(true)).then((ok) => (ok ? (set({ releaseAlerts: on }), on && void watchReleases()) : notify({ text: `Notifications are off for Mixtape. Turn them on in your ${canHaveFiles ? "system" : "browser’s"} settings.` })))} />
+      <Group title={t("settings.newReleases")} footer={t("settings.newReleasesFooter")}>
+        <Toggle icon={Bell} label={t("settings.releaseAlerts")} detail={t("settings.releaseAlertsDetail")} on={releaseAlerts} onChange={(on) => void (on ? allowAlerts() : Promise.resolve(true)).then((ok) => (ok ? (set({ releaseAlerts: on }), on && void watchReleases()) : notify({ text: tr("settings.notificationsOff", { where: canHaveFiles ? tr("settings.systemAdj") : tr("settings.browsersPoss") }) })))} />
       </Group>
-      <Group title="Speed" footer="Faster or slower, at the same pitch. The player bar shows the speed beside the time.">
-        <Choose icon={Gauge} label="Playback Speed" value={String(speed)} options={SPEEDS.map((s) => [s, s === "1" ? "Normal" : `${s}×`] as const)} onPick={(s) => set({ speed: +s })} />
+      <Group title={t("app.panelSpeed")} footer={t("settings.speedFooter")}>
+        <Choose icon={Gauge} label={t("app.playbackSpeed")} value={String(speed)} options={SPEEDS.map((s) => [s, s === "1" ? t("settings.normal") : `${s}×`] as const)} onPick={(s) => set({ speed: +s })} />
       </Group>
     </>
   );
 }
+const EQ_PRESET_KEYS: Record<string, PlainKey> = {
+  Flat: "settings.eq.Flat", Acoustic: "settings.eq.Acoustic", "Bass Boost": "settings.eq.BassBoost", "Bass Reducer": "settings.eq.BassReducer",
+  Classical: "settings.eq.Classical", Dance: "settings.eq.Dance", Deep: "settings.eq.Deep", Electronic: "settings.eq.Electronic",
+  "Hip-Hop": "settings.eq.HipHop", Jazz: "settings.eq.Jazz", "Late Night": "settings.eq.LateNight", Latin: "settings.eq.Latin",
+  Loudness: "settings.eq.Loudness", Lounge: "settings.eq.Lounge", Piano: "settings.eq.Piano", Pop: "settings.eq.Pop",
+  "R&B": "settings.eq.RnB", Rock: "settings.eq.Rock", "Small Speakers": "settings.eq.SmallSpeakers", "Spoken Word": "settings.eq.SpokenWord",
+  "Treble Boost": "settings.eq.TrebleBoost", "Treble Reducer": "settings.eq.TrebleReducer", Vocal: "settings.eq.Vocal",
+};
 function AudioPane() {
+  const t = useT();
   const { quality, ahead, browse, normalize, eq, eqOn } = useSettings();
   const set = useSettings.setState;
   const preset = Object.entries(EQ_PRESETS).find(([, g]) => g.every((v, i) => v === eq[i]))?.[0] ?? "";
   return (
     <>
-      <Group title="Streaming">
-        <Pick icon={Radio} label="Streaming Quality" detail="Data Saver plays smaller streams, for slow or metered connections" value={quality} options={[["high", "High"], ["low", "Data Saver"]]} onPick={(quality) => set({ quality })} />
+      <Group title={t("settings.streaming")}>
+        <Pick icon={Radio} label={t("settings.streamingQuality")} detail={t("settings.streamingQualityDetail")} value={quality} options={[["high", t("settings.qualityHigh")], ["low", t("settings.qualityLow")]]} onPick={(quality) => set({ quality })} />
       </Group>
-      <Group title="Smooth Playback" footer="Songs are fetched before you reach them, so the queue plays without a pause between tracks.">
-        <Pick icon={CloudDownload} label="Fetch Ahead" detail="How many upcoming songs load while this one plays" value={ahead} options={[[0, "Off"], [1, "1"], [3, "3"], [5, "5"], [25, "All"]]} onPick={(ahead) => set({ ahead })} />
-        <Toggle icon={MousePointer2} label="Fetch While Browsing" detail="Start fetching a song when you point at it or open the page it’s on, so playing it is instant. Off saves data" on={browse} onChange={(browse) => set({ browse })} />
+      <Group title={t("settings.smoothPlayback")} footer={t("settings.smoothPlaybackFooter")}>
+        <Pick icon={CloudDownload} label={t("settings.fetchAhead")} detail={t("settings.fetchAheadDetail")} value={ahead} options={[[0, t("common.off")], [1, fmtNumber(1)], [3, fmtNumber(3)], [5, fmtNumber(5)], [25, t("common.repeatModeAll")]]} onPick={(ahead) => set({ ahead })} />
+        <Toggle icon={MousePointer2} label={t("settings.fetchWhileBrowsing")} detail={t("settings.fetchWhileBrowsingDetail")} on={browse} onChange={(browse) => set({ browse })} />
       </Group>
-      <Group title="Sound">
-        <Toggle icon={AudioLines} label="Normalise Volume" detail="Even out the level between songs, so one loud rip doesn’t jump out of the queue" on={normalize} onChange={(normalize) => set({ normalize })} />
+      <Group title={t("app.panelSound")}>
+        <Toggle icon={AudioLines} label={t("settings.normalizeVolume")} detail={t("settings.normalizeVolumeDetail")} on={normalize} onChange={(normalize) => set({ normalize })} />
       </Group>
-      <Group title="Equalizer" footer="Changes are heard as you make them, and kept for next time. Double-click a band to set it back to 0.">
-        <Toggle icon={SlidersVertical} label="Equalizer" detail="Shape every song with a preset or your own bands" on={eqOn} onChange={(eqOn) => set({ eqOn })} />
-        <Choose icon={AudioWaveform} label="Preset" value={preset} options={[...Object.keys(EQ_PRESETS).map((n) => [n, n] as const), ...(preset ? [] : [["", "Custom"] as const])]} onPick={(n) => n && set({ eq: EQ_PRESETS[n as keyof typeof EQ_PRESETS], eqOn: true })} />
+      <Group title={t("app.equalizer")} footer={t("settings.eqFooter")}>
+        <Toggle icon={SlidersVertical} label={t("app.equalizer")} detail={t("settings.eqDetail")} on={eqOn} onChange={(eqOn) => set({ eqOn })} />
+        <Choose icon={AudioWaveform} label={t("settings.preset")} value={preset} options={[...Object.keys(EQ_PRESETS).map((n) => [n, EQ_PRESET_KEYS[n] ? t(EQ_PRESET_KEYS[n]) : n] as const), ...(preset ? [] : [["", t("profile.theme.custom")] as const])]} onPick={(n) => n && set({ eq: EQ_PRESETS[n as keyof typeof EQ_PRESETS], eqOn: true })} />
         <Bands eq={eq} on={eqOn} onChange={(eq) => set({ eq, eqOn: true })} />
       </Group>
     </>
@@ -1167,35 +1254,37 @@ function Fades({ s }: { s: number }) {
 }
 // The player bar's Sound panel: an equalizer you draw, its presets in a row, and how songs meet.
 export function SoundPanel() {
+  const t = useT();
   const { eq, eqOn, crossfade, normalize } = useSettings(), set = useSettings.setState;
   const preset = eqOn && Object.entries(EQ_PRESETS).find(([, g]) => g.every((v, i) => v === eq[i]))?.[0];
   return (
     <>
-      <PanelHead title="Equalizer" detail="Draw the sound you want"><Switch label="Equalizer" on={eqOn} onChange={(eqOn) => set({ eqOn })} /></PanelHead>
+      <PanelHead title={t("app.equalizer")} detail={t("settings.eqDrawDetail")}><Switch label={t("app.equalizer")} on={eqOn} onChange={(eqOn) => set({ eqOn })} /></PanelHead>
       <div style={{ maskImage: "linear-gradient(90deg, black 85%, transparent)" }} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pr-8 [scrollbar-width:none]">
         {Object.keys(EQ_PRESETS).map((n) => (
-          <button key={n} onClick={() => set({ eq: EQ_PRESETS[n], eqOn: true })} aria-pressed={preset === n} className={`press h-7 shrink-0 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition-colors ${preset === n ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>{n}</button>
+          <button key={n} onClick={() => set({ eq: EQ_PRESETS[n], eqOn: true })} aria-pressed={preset === n} className={`press h-7 shrink-0 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition-colors ${preset === n ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>{EQ_PRESET_KEYS[n] ? t(EQ_PRESET_KEYS[n]) : n}</button>
         ))}
       </div>
       <DrawEq eq={eq} on={eqOn} onChange={(eq) => set({ eq, eqOn: true })} />
       <div className="mt-4 border-t border-ink/10" />
-      <PanelSwitch label="Crossfade" detail="Each song fades into the next" on={!!crossfade} onChange={(on) => set({ crossfade: on ? 6 : 0 })} />
-      {crossfade > 0 && (<><Fades s={crossfade} /><Dial label="Crossfade Length" value={crossfade} min={1} max={12} step={1} major={1} gap={30} reset={6} text={(v) => `${v}s`} onChange={(crossfade) => set({ crossfade })} /></>)}
-      <PanelSwitch label="Normalise Volume" detail="Even out the level between songs" on={normalize} onChange={(normalize) => set({ normalize })} />
+      <PanelSwitch label={t("settings.crossfade")} detail={t("settings.crossfadeDetail")} on={!!crossfade} onChange={(on) => set({ crossfade: on ? 6 : 0 })} />
+      {crossfade > 0 && (<><Fades s={crossfade} /><Dial label={t("settings.crossfadeLength")} value={crossfade} min={1} max={12} step={1} major={1} gap={30} reset={6} text={(v) => t("settings.secondsUnit", { n: fmtNumber(v) })} onChange={(crossfade) => set({ crossfade })} /></>)}
+      <PanelSwitch label={t("settings.normalizeVolume")} detail={t("settings.eqNormalizeDetail")} on={normalize} onChange={(normalize) => set({ normalize })} />
     </>
   );
 }
 // A song's lyrics timing on a ruler, five seconds either way, and back to 0. Kept for this song only.
 export function TimingPanel({ track }: { track: Track }) {
+  const t = useT();
   const by = useTiming((s) => s.songs[songKey(track)] ?? 0), sec = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x)}s`;
   return (
     <>
-      <PanelHead title="Lyrics Timing"><button onClick={() => nudgeLyrics(track, null)} disabled={!by} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted enabled:hover:bg-ink/[0.06] enabled:hover:text-ink disabled:opacity-35">Reset</button></PanelHead>
+      <PanelHead title={t("np.lyricsTiming")}><button onClick={() => nudgeLyrics(track, null)} disabled={!by} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted enabled:hover:bg-ink/[0.06] enabled:hover:text-ink disabled:opacity-35">{t("settings.reset")}</button></PanelHead>
       <p aria-live="polite" className="mb-2 text-center text-4xl font-bold tracking-tight tabular-nums">{by ? `${by > 0 ? "+" : "−"}${Math.abs(by).toFixed(2)}s` : "0.00s"}</p>
-      <Dial label="Lyrics Timing" value={by} min={-5} max={5} step={0.05} major={20} gap={8} reset={0} text={sec} onChange={(v) => nudgeLyrics(track, v - by)} />
+      <Dial label={t("np.lyricsTiming")} value={by} min={-5} max={5} step={0.05} major={20} gap={8} reset={0} text={sec} onChange={(v) => nudgeLyrics(track, v - by)} />
       <div className="mt-1 flex justify-between text-xs font-semibold text-muted">
-        <button onClick={() => nudgeLyrics(track, -0.25)} className="press -mx-1.5 rounded-full px-1.5 py-0.5 hover:bg-ink/[0.06] hover:text-ink">← Earlier</button>
-        <button onClick={() => nudgeLyrics(track, 0.25)} className="press -mx-1.5 rounded-full px-1.5 py-0.5 hover:bg-ink/[0.06] hover:text-ink">Later →</button>
+        <button onClick={() => nudgeLyrics(track, -0.25)} className="press -mx-1.5 rounded-full px-1.5 py-0.5 hover:bg-ink/[0.06] hover:text-ink">{t("settings.earlier")}</button>
+        <button onClick={() => nudgeLyrics(track, 0.25)} className="press -mx-1.5 rounded-full px-1.5 py-0.5 hover:bg-ink/[0.06] hover:text-ink">{t("settings.later")}</button>
       </div>
     </>
   );
@@ -1204,19 +1293,20 @@ export function TimingPanel({ track }: { track: Track }) {
 // The switch goes back to normal speed, and on again to the speed you last picked.
 let lastSpeed = 1.25;
 export function SpeedPanel() {
+  const t = useT();
   const { speed, vinyl } = useSettings(), paused = usePaused(), set = (x: number) => useSettings.setState({ speed: Math.round(Math.min(2, Math.max(0.5, x)) * 100) / 100 });
   if (speed !== 1) lastSpeed = speed;
   return (
     <>
-      <PanelHead title="Speed"><Switch label="Speed" on={speed !== 1} onChange={(on) => set(on ? lastSpeed : 1)} /></PanelHead>
+      <PanelHead title={t("app.panelSpeed")}><Switch label={t("app.panelSpeed")} on={speed !== 1} onChange={(on) => set(on ? lastSpeed : 1)} /></PanelHead>
       <div className="mb-2 flex items-center justify-center gap-5">
         <span aria-hidden style={{ animationDuration: `${1.8 / speed}s`, animationPlayState: paused ? "paused" : "running", background: "conic-gradient(from 0deg, transparent 0 40deg, rgb(255 255 255/0.18) 60deg, transparent 80deg 220deg, rgb(255 255 255/0.12) 240deg, transparent 260deg), repeating-radial-gradient(circle, #111 0 2px, #1d1d1d 2px 3px)" }} className="grid size-16 animate-spin place-items-center rounded-full shadow-lg ring-1 ring-black/40">
           <i className="grid size-6 place-items-center rounded-full bg-accent"><i className="size-1.5 rounded-full bg-paper" /></i>
         </span>
         <p aria-live="polite" className="w-28 text-4xl font-bold tracking-tight tabular-nums">{speed.toFixed(2)}×</p>
       </div>
-      <Dial label="Playback Speed" value={speed} min={0.5} max={2} step={0.05} major={5} gap={14} reset={1} lazy text={(v) => `${v}×`} onChange={set} />
-      <PanelSwitch label="Link speed to pitch" detail="Vinyl and tape style" on={vinyl} onChange={(vinyl) => useSettings.setState({ vinyl })} />
+      <Dial label={t("app.playbackSpeed")} value={speed} min={0.5} max={2} step={0.05} major={5} gap={14} reset={1} lazy text={(v) => `${v}×`} onChange={set} />
+      <PanelSwitch label={t("settings.linkSpeedPitch")} detail={t("settings.vinylStyle")} on={vinyl} onChange={(vinyl) => useSettings.setState({ vinyl })} />
     </>
   );
 }
@@ -1225,6 +1315,7 @@ export function SpeedPanel() {
 // so you can see which fits before you pick it. Automatic goes back to the best one found.
 // It starts over for each song (keyed by it), so a skip never shows the last song's cards or answers.
 export function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics | null }) {
+  const t = useT();
   const pin = useSource((s) => s.songs[songKey(track)]), [found, setFound] = useState<Partial<Record<LyricsSource, Lyrics | null>>>({}), [, tick] = useState(0);
   // A file's own lyrics (tags or a .lrc beside it) are the This File card, in Automatic's place.
   const [own, setOwn] = useState<Lyrics | null>();
@@ -1238,30 +1329,31 @@ export function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics |
     if (track.file) void fromFile(track.file).then((l) => setOwn(l ?? null));
   };
   useEffect(() => look(), [track]);
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 100); return () => clearInterval(t); }, []); // the previews follow the song ten times a second, not every frame
-  const pick = (id?: LyricsSource) => pin !== id && pickSource(track, id), now = audio.currentTime;
-  const card = (on: boolean) => `press block w-full rounded-xl p-3 text-left transition-[background-color,box-shadow] duration-200 ${on ? "bg-accent/15 ring-1 ring-accent/60" : "bg-ink/[0.04] hover:bg-ink/[0.07]"}`;
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 100); return () => clearInterval(id); }, []); // the previews follow the song ten times a second, not every frame
+  const pickSourceRow = (id?: LyricsSource) => pin !== id && pickSource(track, id), now = audio.currentTime;
+  const rowCard = (on: boolean) => `press block w-full rounded-xl p-3 text-left transition-[background-color,box-shadow] duration-200 ${on ? "bg-accent/15 ring-1 ring-accent/60" : "bg-ink/[0.04] hover:bg-ink/[0.07]"}`;
   return (
     <>
-      <PanelHead title="Lyrics Source" detail={lyrics === undefined ? "Looking…" : lyrics ? `Showing ${lyrics.source === "you" ? "yours" : lyrics.source.replace(" Cloud Music", "")}` : "None found"}><button onClick={() => look(true)} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">Look Again</button></PanelHead>
-      <div role="radiogroup" aria-label="Lyrics Source" className="grid grid-cols-[minmax(0,1fr)] gap-2">
+      <PanelHead title={t("np.lyricsSource")} detail={lyrics === undefined ? t("settings.lookingEllipsis") : lyrics ? t("settings.showingSource", { source: lyrics.source === "you" ? t("settings.yours") : lyrics.source.replace(" Cloud Music", "") }) : t("settings.noneFound")}><button onClick={() => look(true)} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">{t("np.lookAgain")}</button></PanelHead>
+      <div role="radiogroup" aria-label={t("np.lyricsSource")} className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {!own && (
-          <button role="radio" aria-checked={!pin} onClick={() => pick()} className={`${card(!pin)} flex items-center gap-3 py-2.5`}>
+          <button role="radio" aria-checked={!pin} onClick={() => pickSourceRow()} className={`${rowCard(!pin)} flex items-center gap-3 py-2.5`}>
             <Sparkles size={16} className={`shrink-0 ${pin ? "text-muted" : "text-accent"}`} />
-            <span className="min-w-0 flex-1 text-sm font-semibold">Automatic</span>
+            <span className="min-w-0 flex-1 text-sm font-semibold">{t("settings.automatic")}</span>
           </button>
         )}
-        {([...(own ? [[undefined, "This File"]] : []), ...LYRIC_SOURCES] as [LyricsSource | undefined, string][]).map(([id, label]) => {
+        {([...(own ? [[undefined, t("settings.thisFile"), ""]] : []), ...LYRIC_SOURCES.map(([id, label]) => [id, label, label])] as [LyricsSource | undefined, string, string][]).map(([id, displayLabel, matchPrefix]) => {
           // The one showing is the real thing (fitted to this song); the others as their source has them.
-          const l = !id ? (pin ? own : lyrics ?? own) : lyrics?.source.startsWith(label) && !(asking && found[id] === undefined) ? lyrics : found[id], at = l?.synced ? lineNow(l) : -1, line = l?.lines[Math.max(0, at)], next = l?.synced ? l.lines.slice(at + 1).find((x) => x.text.trim()) : l?.lines.find((x, i) => i > 0 && x.text.trim());
+          const l = !id ? (pin ? own : lyrics ?? own) : lyrics?.source.startsWith(matchPrefix) && !(asking && found[id] === undefined) ? lyrics : found[id], at = l?.synced ? lineNow(l) : -1, line = l?.lines[Math.max(0, at)], next = l?.synced ? l.lines.slice(at + 1).find((x) => x.text.trim()) : l?.lines.find((x, i) => i > 0 && x.text.trim());
           // Its badge says how the source times them, not the words the app found in the song for the one showing.
-          const k = (id && found[id]) || l, kind = l === undefined ? "Looking…" : !l ? "None found" : l.instrumental ? "Instrumental" : k?.lines.some((x) => x.words?.length) ? "Word by word" : l.synced ? "Line by line" : "Not timed";
+          const k = (id && found[id]) || l, isWords = !!k?.lines.some((x) => x.words?.length);
+          const kind = l === undefined ? t("settings.lookingEllipsis") : !l ? t("settings.noneFound") : l.instrumental ? t("settings.instrumental") : isWords ? t("np.wordByWord") : l.synced ? t("np.lineByLine") : t("settings.notTimed");
           return (
-            <button key={label} role="radio" aria-checked={pin === id} disabled={l === null} onClick={() => pick(id)} className={`${card(pin === id)} disabled:pointer-events-none disabled:opacity-45`}>
+            <button key={displayLabel} role="radio" aria-checked={pin === id} disabled={l === null} onClick={() => pickSourceRow(id)} className={`${rowCard(pin === id)} disabled:pointer-events-none disabled:opacity-45`}>
               <span className="flex items-center gap-2 text-xs">
-                <span className="font-semibold">{label}</span>
-                {(id ? lyrics?.source.startsWith(label) : !pin) && <span className="size-1.5 rounded-full bg-accent" title="Showing now" />}
-                <span className={`ml-auto rounded-full px-2 py-0.5 font-medium ${kind === "Word by word" ? "bg-accent/20 text-accent" : "bg-ink/[0.06] text-muted"}`}>{kind}</span>
+                <span className="font-semibold">{displayLabel}</span>
+                {(id ? lyrics?.source.startsWith(matchPrefix) : !pin) && <span className="size-1.5 rounded-full bg-accent" title={t("settings.showingNow")} />}
+                <span className={`ml-auto rounded-full px-2 py-0.5 font-medium ${isWords ? "bg-accent/20 text-accent" : "bg-ink/[0.06] text-muted"}`}>{kind}</span>
               </span>
               <span className="mt-2 block h-[46px] overflow-hidden">
                 {l?.lines.length ? (
@@ -1283,44 +1375,45 @@ export function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics |
 // The player bar's Sleep Timer: a kitchen timer. Wind the knob round the ring up to two hours, and the ring
 // runs down as the time goes. Or stop at the end of the song.
 export function SleepPanel() {
+  const t = useT();
   const sleep = useStore((s) => s.sleep), [now, setNow] = useState(Date.now()), [wind, setWind] = useState<number>(), ring = useRef<SVGSVGElement>(null);
   const counting = typeof sleep === "number";
   useEffect(() => {
     if (!counting) return;
     setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
   }, [counting]);
   const left = typeof sleep === "number" ? Math.max(0, Math.ceil((sleep - now) / 1000)) : 0, m = wind ?? left / 60, R = 70, C = 2 * Math.PI * R, a = (m / 120) * 2 * Math.PI;
   const clock = `${Math.floor(left / 3600) ? `${Math.floor(left / 3600)}:` : ""}${String(Math.floor(left / 60) % 60).padStart(Math.floor(left / 3600) ? 2 : 1, "0")}:${String(left % 60).padStart(2, "0")}`;
   const at = (e: { clientX: number; clientY: number }) => {
-    const r = ring.current!.getBoundingClientRect(), t = (Math.atan2(e.clientX - r.left - r.width / 2, r.top + r.height / 2 - e.clientY) / (2 * Math.PI) + 1) % 1, next = Math.round(t * 24) * 5;
+    const r = ring.current!.getBoundingClientRect(), theta = (Math.atan2(e.clientX - r.left - r.width / 2, r.top + r.height / 2 - e.clientY) / (2 * Math.PI) + 1) % 1, next = Math.round(theta * 24) * 5;
     setWind((w) => (w !== undefined && Math.abs(next - w) > 60 ? (w > 60 ? 120 : 0) : next)); // no jumping from 2 hours to none across the top
   };
   const done = () => { if (wind !== undefined) sleepIn(wind || undefined, true); setWind(undefined); };
   return (
     <>
-      <PanelHead title="Sleep Timer"><button onClick={() => sleepIn()} disabled={!sleep} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted enabled:hover:bg-ink/[0.06] enabled:hover:text-ink disabled:opacity-35">Turn Off</button></PanelHead>
+      <PanelHead title={t("bar.sleepTimer")}><button onClick={() => sleepIn()} disabled={!sleep} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted enabled:hover:bg-ink/[0.06] enabled:hover:text-ink disabled:opacity-35">{t("settings.turnOff")}</button></PanelHead>
       <div className="relative mx-auto size-[220px]">
         <svg
-          ref={ring} viewBox="-20 -20 220 220" role="slider" tabIndex={0} aria-label="Sleep Timer" aria-valuemin={0} aria-valuemax={120} aria-valuenow={Math.round(m)} aria-valuetext={sleep === "track" ? "End of song" : sleep ? `${Math.ceil(m)} minutes` : "Off"}
+          ref={ring} viewBox="-20 -20 220 220" role="slider" tabIndex={0} aria-label={t("bar.sleepTimer")} aria-valuemin={0} aria-valuemax={120} aria-valuenow={Math.round(m)} aria-valuetext={sleep === "track" ? t("bar.endOfSong") : sleep ? t("settings.sleepMinutesAria", { n: fmtNumber(Math.ceil(m)) }) : t("common.off")}
           onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), setWind(Math.round(m / 5) * 5), at(e))}
           onPointerMove={(e) => wind !== undefined && at(e)} onPointerUp={done}
           onKeyDown={(e) => { const d = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5 }[e.key]; if (d) { e.preventDefault(); const v = Math.min(120, Math.max(0, Math.round(m / 5) * 5 + d)); sleepIn(v || undefined, true); } }}
           className="size-full cursor-grab touch-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:cursor-grabbing"
         >
-          {Array.from({ length: 24 }, (_, i) => { const t = (i / 24) * 2 * Math.PI, big = i % 6 === 0, r1 = big ? 50 : 54; return <line key={i} x1={90 + Math.sin(t) * r1} y1={90 - Math.cos(t) * r1} x2={90 + Math.sin(t) * 58} y2={90 - Math.cos(t) * 58} className={big ? "stroke-ink/50" : "stroke-ink/20"} strokeWidth={big ? 2 : 1.5} strokeLinecap="round" />; })}
-          {[0, 15, 30, 45, 60, 75, 90, 105].map((v) => { const t = (v / 120) * 2 * Math.PI; return <text key={v} x={90 + Math.sin(t) * 94} y={90 - Math.cos(t) * 94} textAnchor="middle" dominantBaseline="central" className={`text-[11px] font-semibold tabular-nums ${m >= (v || 120) ? "fill-ink" : "fill-muted"}`}>{v ? v : "2h"}</text>; })}
+          {Array.from({ length: 24 }, (_, i) => { const theta = (i / 24) * 2 * Math.PI, bigDot = i % 6 === 0, r1 = bigDot ? 50 : 54; return <line key={i} x1={90 + Math.sin(theta) * r1} y1={90 - Math.cos(theta) * r1} x2={90 + Math.sin(theta) * 58} y2={90 - Math.cos(theta) * 58} className={bigDot ? "stroke-ink/50" : "stroke-ink/20"} strokeWidth={bigDot ? 2 : 1.5} strokeLinecap="round" />; })}
+          {[0, 15, 30, 45, 60, 75, 90, 105].map((v) => { const theta = (v / 120) * 2 * Math.PI; return <text key={v} x={90 + Math.sin(theta) * 94} y={90 - Math.cos(theta) * 94} textAnchor="middle" dominantBaseline="central" className={`text-[11px] font-semibold tabular-nums ${m >= (v || 120) ? "fill-ink" : "fill-muted"}`}>{v ? v : t("settings.sleepTwoHours")}</text>; })}
           <circle cx="90" cy="90" r={R} fill="none" className="stroke-ink/[0.08]" strokeWidth="12" />
           <circle cx="90" cy="90" r={R} fill="none" className={`stroke-accent ${wind === undefined ? "transition-[stroke-dasharray] duration-700" : ""}`} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${(m / 120) * C} ${C}`} transform="rotate(-90 90 90)" />
           {m > 0 && <circle cx={90 + Math.sin(a) * R} cy={90 - Math.cos(a) * R} r="9" className="fill-paper stroke-accent" strokeWidth="3" />}
         </svg>
         <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-          <p aria-live="polite" className="text-3xl font-bold tracking-tight tabular-nums">{wind !== undefined ? (wind ? `${wind} min` : "Off") : sleep === "track" ? "Song end" : sleep ? clock : "Off"}</p>
-          <p className="text-xs text-muted">{wind !== undefined ? "Let go to set" : sleep ? "until it pauses" : "Wind the ring"}</p>
+          <p aria-live="polite" className="text-3xl font-bold tracking-tight tabular-nums">{wind !== undefined ? (wind ? t("bar.sleepLeft", { n: fmtNumber(wind) }) : t("common.off")) : sleep === "track" ? t("settings.sleepSongEnd") : sleep ? clock : t("common.off")}</p>
+          <p className="text-xs text-muted">{wind !== undefined ? t("settings.letGoToSet") : sleep ? t("settings.untilPauses") : t("settings.windRing")}</p>
         </div>
       </div>
-      <button onClick={() => sleepIn(sleep === "track" ? undefined : "track", true)} aria-pressed={sleep === "track"} className={`press mt-3 h-8 w-full rounded-lg text-[13px] font-semibold transition-colors ${sleep === "track" ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>At the end of this song</button>
+      <button onClick={() => sleepIn(sleep === "track" ? undefined : "track", true)} aria-pressed={sleep === "track"} className={`press mt-3 h-8 w-full rounded-lg text-[13px] font-semibold transition-colors ${sleep === "track" ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>{t("settings.atEndOfSong")}</button>
     </>
   );
 }
@@ -1332,6 +1425,7 @@ type Output = { id: number; uid: string; name: string; kind: string; current: bo
 type AirPlayAudio = HTMLAudioElement & { webkitShowPlaybackTargetPicker?: () => void; webkitCurrentPlaybackTargetIsWireless?: boolean };
 const OUTPUT_ICONS: Record<string, LucideIcon> = { builtin: Laptop, bluetooth: Headphones, airplay: Airplay, display: Monitor };
 export function OutputPanel() {
+  const t = useT();
   const [list, setList] = useState<Output[]>([]);
   // AirPlay is Mixtape's own: WebKit's picker sends just the playing song to a speaker, the rest of the Mac stays put. WebKit only opens it once the player has a song in it.
   const [air, setAir] = useState(false), [wireless, setWireless] = useState(false), [loaded, setLoaded] = useState(!!audio.currentSrc);
@@ -1372,25 +1466,25 @@ export function OutputPanel() {
       }
     };
   }, []);
-  const pick = (o: Output) => {
+  const pickOutput = (o: Output) => {
     if (o.current) return;
     const prevUid = useSettings.getState().outputUid;
     useSettings.setState({ outputUid: o.id === 0 ? undefined : o.uid });
     setList((l) => l.map((x) => ({ ...x, current: x.id === o.id })));
     invoke("set_audio_output", { id: o.id }).catch((e) => {
       useSettings.setState({ outputUid: prevUid });
-      notify({ text: "Couldn’t Switch Output", detail: String(e) });
+      notify({ text: tr("settings.couldntSwitchOutput"), detail: String(e) });
       void invoke<Output[]>("audio_outputs").then(setList, () => {});
     });
   };
   return (
     <>
-      <PanelHead title="Output" detail={useNativeAudio ? "Mixtape only · Other apps stay on your Mac’s output" : "Changes the sound for your whole Mac"} />
-      <div className="-mx-2 flex flex-col" role="radiogroup" aria-label="Output">
+      <PanelHead title={t("settings.output")} detail={useNativeAudio ? t("settings.outputNativeDetail") : t("settings.outputSystemDetail")} />
+      <div className="-mx-2 flex flex-col" role="radiogroup" aria-label={t("settings.output")}>
         {list.map((o) => {
           const Icon = OUTPUT_ICONS[o.kind] ?? Speaker;
           return (
-            <button key={o.id} role="radio" aria-checked={o.current} onClick={() => pick(o)} className="press flex h-9 items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-ink/[0.06]">
+            <button key={o.id} role="radio" aria-checked={o.current} onClick={() => pickOutput(o)} className="press flex h-9 items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-ink/[0.06]">
               <Icon size={16} className={`shrink-0 ${o.current ? "text-accent" : "text-muted"}`} />
               <span className={`min-w-0 flex-1 truncate ${o.current ? "font-semibold" : ""}`}>{o.name}</span>
               {o.current && <Check size={16} className="shrink-0 text-accent" />}
@@ -1401,7 +1495,7 @@ export function OutputPanel() {
       {!useNativeAudio && air && (
         <button disabled={!loaded} onClick={() => (audio as AirPlayAudio).webkitShowPlaybackTargetPicker?.()} aria-haspopup="menu" className="press -mx-2 flex h-9 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 text-left text-sm enabled:hover:bg-ink/[0.06] disabled:text-muted">
           <Airplay size={16} className={`shrink-0 ${wireless ? "text-accent" : "text-muted"}`} />
-          <span className={`min-w-0 flex-1 truncate ${wireless ? "font-semibold" : ""}`}>{wireless ? "Playing on AirPlay" : loaded ? "AirPlay (Mixtape only)…" : "AirPlay (press play first)"}</span>
+          <span className={`min-w-0 flex-1 truncate ${wireless ? "font-semibold" : ""}`}>{wireless ? t("settings.playingOnAirPlay") : loaded ? t("settings.airPlayReady") : t("settings.airPlayWait")}</span>
           {wireless && <Check size={16} className="shrink-0 text-accent" />}
         </button>
       )}
@@ -1409,17 +1503,18 @@ export function OutputPanel() {
   );
 }
 export function StreamingPanel() {
+  const t = useT();
   const track = useStore((s) => s.held ?? s.queue[s.index]), loading = useStore((s) => s.loading), quality = useSettings((s) => s.quality);
   const paused = usePaused(), { data: got } = useAsync(() => (track && !track.file ? (streamOf(track) ?? Promise.resolve(null)) : undefined), [track?.id, paused, quality, loading]); // null: not fetched yet; asked again on play
   const codec = (m: string) => (/opus/.test(m) ? "Opus" : /flac/.test(m) ? "FLAC" : /mpeg|mp3/.test(m) ? "MP3" : /mp4|aac/.test(m) ? "AAC" : m.split(/[/;]/)[1]?.toUpperCase() ?? "");
-  const from = !track ? "Nothing playing" : track.file ? "A file on this computer" : got?.origin === "download" ? "Downloaded" : got?.origin === "soundcloud" || isSoundCloud(track.id) ? "SoundCloud" : got?.origin === "account" ? "YouTube Music · Your account" : "YouTube Music";
-  const kind = !track ? "" : track.file ? (track.file.split(".").pop() ?? "").toUpperCase() : got ? [codec(got.mime), got.kbps && `${got.kbps} kbps`].filter(Boolean).join(" · ") : got === null && paused && !loading ? "Loads when you press play" : "Loading…";
+  const from = !track ? t("np.nothingPlaying") : track.file ? t("settings.fileOnComputer") : got?.origin === "download" ? t("settings.downloaded") : got?.origin === "soundcloud" || isSoundCloud(track.id) ? "SoundCloud" : got?.origin === "account" ? t("settings.ytmYourAccount") : "YouTube Music";
+  const kind = !track ? "" : track.file ? (track.file.split(".").pop() ?? "").toUpperCase() : got ? [codec(got.mime), got.kbps && t("settings.kbps", { kbps: fmtNumber(got.kbps) })].filter(Boolean).join(" · ") : got === null && paused && !loading ? t("settings.loadsWhenPlay") : t("common.loadingEllipsis");
   return (
     <>
-      <PanelHead title="Now Streaming" detail={from} />
+      <PanelHead title={t("settings.nowStreaming")} detail={from} />
       <div className="-mt-1 mb-3 flex items-center gap-2 text-sm"><AudioLines size={16} className="shrink-0 text-accent" /><span className="font-semibold tabular-nums">{kind}</span></div>
       {got?.note && <p className="-mt-1.5 mb-2.5 text-xs text-muted">{got.note}</p>}
-      {!track?.file && <Segments label="Streaming Quality" value={quality} options={[["high", "High"], ["low", "Data Saver"]]} onPick={(quality) => useSettings.setState({ quality })} square wide />}
+      {!track?.file && <Segments label={t("settings.streamingQuality")} value={quality} options={[["high", t("settings.qualityHigh")], ["low", t("settings.qualityLow")]]} onPick={(quality) => useSettings.setState({ quality })} square wide />}
     </>
   );
 }
@@ -1432,63 +1527,69 @@ export function OutputAndStreamPanel() {
   );
 }
 export function SoundSide() {
+  const t = useT();
   const jam = useJam((s) => s.code);
-  const card = "np-card rounded-xl bg-ink/[0.04] p-4";
+  const sideCard = "np-card rounded-xl bg-ink/[0.04] p-4";
   return (
     <div className="sound-side flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 px-5 pt-4">
-        <h2 className="panel-title min-w-0 flex-1 truncate text-[16px] font-bold tracking-tight">Sound</h2>
-        <button onClick={() => useSettings.setState({ queue: false })} aria-label="Close Sound" className="press -mr-2 grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink"><X size={18} /></button>
+        <h2 className="panel-title min-w-0 flex-1 truncate text-[16px] font-bold tracking-tight">{t("app.panelSound")}</h2>
+        <button onClick={() => useSettings.setState({ queue: false })} aria-label={t("settings.closeSound")} className="press -mr-2 grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink"><X size={18} /></button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-b-2xl px-4 pt-3 pb-4">
-        {inApp && isMac && <section className={card}><OutputPanel /></section>}
+        {inApp && isMac && <section className={sideCard}><OutputPanel /></section>}
         {canSignIn && (
-          <section className={`${card} flex items-center gap-3`}>
-            <div className="min-w-0 flex-1"><h2 className="font-bold tracking-tight">Jam</h2><p className="text-sm text-muted">{jam ? `You're in Jam ${jam}` : "Listen along with friends"}</p></div>
-            <button data-jam-trigger="" aria-haspopup="dialog" onClick={() => useStore.setState((s) => ({ dialog: s.dialog?.kind === "jam" ? undefined : { kind: "jam" } }))} className="press h-8 shrink-0 rounded-full bg-ink/[0.06] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.1]">{jam ? "Open" : "Start a Jam"}</button>
+          <section className={`${sideCard} flex items-center gap-3`}>
+            <div className="min-w-0 flex-1"><h2 className="font-bold tracking-tight">{t("social.jam")}</h2><p className="text-sm text-muted">{jam ? t("settings.youreInJam", { code: jam }) : t("settings.listenAlongFriends")}</p></div>
+            <button data-jam-trigger="" aria-haspopup="dialog" onClick={() => useStore.setState((s) => ({ dialog: s.dialog?.kind === "jam" ? undefined : { kind: "jam" } }))} className="press h-8 shrink-0 rounded-full bg-ink/[0.06] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.1]">{jam ? t("common.open") : t("social.startJam")}</button>
           </section>
         )}
-        <section className={card}><StreamingPanel /></section>
-        <section className={card}><SoundPanel /></section>
-        <section className={card}><SpeedPanel /></section>
-        <section className={card}><SleepPanel /></section>
+        <section className={sideCard}><StreamingPanel /></section>
+        <section className={sideCard}><SoundPanel /></section>
+        <section className={sideCard}><SpeedPanel /></section>
+        <section className={sideCard}><SleepPanel /></section>
       </div>
     </div>
   );
 }
 // Languages lyrics translate into, named in your own. Chinese is the two scripts Google offers.
 const LANGUAGES = ["en", "es", "fr", "de", "it", "pt", "nl", "sv", "pl", "tr", "ru", "uk", "el", "ar", "he", "hi", "id", "vi", "th", "ja", "ko", "zh-CN", "zh-TW"];
-const names = new Intl.DisplayNames([navigator.language], { type: "language" });
-export const languageName = (code: string) => names.of({ "zh-CN": "zh-Hans", "zh-TW": "zh-Hant" }[code] ?? code) ?? code;
-const LYRIC_SOURCES: [LyricsSource, string, string][] = [
-  ["apple", "Apple Music", "Timed word by word"],
-  ["lrclib", "LRCLIB", "A free library anyone can add to"],
-  ["netease", "NetEase", "Strong on Chinese, Japanese and Korean songs"],
+const namesByLang = new Map<Lang, Intl.DisplayNames>();
+export const languageName = (code: string, lang: Lang = getLang()) => {
+  let names = namesByLang.get(lang);
+  if (!names) namesByLang.set(lang, (names = new Intl.DisplayNames([lang], { type: "language" })));
+  return names.of({ "zh-CN": "zh-Hans", "zh-TW": "zh-Hant" }[code] ?? code) ?? code;
+};
+const LYRIC_SOURCES: [LyricsSource, string, PlainKey][] = [
+  ["apple", "Apple Music", "settings.source.appleDetail"],
+  ["lrclib", "LRCLIB", "settings.source.lrclibDetail"],
+  ["netease", "NetEase", "settings.source.neteaseDetail"],
 ];
 function LyricsPane() {
+  const t = useT(), lang = useLang();
   const { lyricsPeek, lyricsWords, lyricsStill, lyricsDrift, lyricsGenius, translateTo, lyricsOff } = useSettings();
   const set = useSettings.setState;
   const mine = Object.entries(useMine((s) => s.songs)).sort((a, b) => b[1].at - a[1].at);
   return (
     <>
-      <Group title="Display">
-        <Toggle icon={PanelBottom} label="Lyrics on the Player Bar" detail="The line being sung, under the song’s name" on={lyricsPeek} onChange={(lyricsPeek) => set({ lyricsPeek })} />
-        {canAlign && <Toggle icon={Sparkle} label="Word by Word" detail={lyricsWords ? "Each word lights up as it’s sung, timed from the song itself when the lyrics only time lines" : "Whole lines light up as they’re sung"} on={lyricsWords} onChange={(lyricsWords) => set({ lyricsWords })} />}
-        <Toggle icon={Wind} label="Reduce Lyric Motion" detail="Lines scroll together to the one being sung, and words stay put" on={lyricsStill} onChange={(lyricsStill) => set({ lyricsStill })} />
-        <Toggle icon={Sparkles} label="Moving Lyrics Background" detail="The artwork’s colours drift slowly behind the lyrics" on={lyricsDrift} onChange={(lyricsDrift) => set({ lyricsDrift })} />
-        <Toggle icon={Quote} label="Explanations from Genius" detail={lyricsGenius ? "What the song is about, and a bubble on the lines people explained" : "Just the lyrics"} on={lyricsGenius} onChange={(lyricsGenius) => set({ lyricsGenius })} />
+      <Group title={t("settings.display")}>
+        <Toggle icon={PanelBottom} label={t("settings.lyricsOnBar")} detail={t("settings.lyricsOnBarDetail")} on={lyricsPeek} onChange={(lyricsPeek) => set({ lyricsPeek })} />
+        {canAlign && <Toggle icon={Sparkle} label={t("np.wordByWord")} detail={lyricsWords ? t("settings.wordByWordOnDetail") : t("settings.wordByWordOffDetail")} on={lyricsWords} onChange={(lyricsWords) => set({ lyricsWords })} />}
+        <Toggle icon={Wind} label={t("settings.reduceLyricMotion")} detail={t("settings.reduceLyricMotionDetail")} on={lyricsStill} onChange={(lyricsStill) => set({ lyricsStill })} />
+        <Toggle icon={Sparkles} label={t("settings.movingLyricsBg")} detail={t("settings.movingLyricsBgDetail")} on={lyricsDrift} onChange={(lyricsDrift) => set({ lyricsDrift })} />
+        <Toggle icon={Quote} label={t("settings.geniusExplanations")} detail={lyricsGenius ? t("settings.geniusOnDetail") : t("settings.geniusOffDetail")} on={lyricsGenius} onChange={(lyricsGenius) => set({ lyricsGenius })} />
       </Group>
-      <Group title="Translation">
-        <Choose icon={Languages} label="Translate To" detail="What Translate turns lyrics in other languages into" value={translateTo} options={[["", `System (${languageName(translateTarget(""))})`], ...LANGUAGES.map((code) => [code, languageName(code)] as const)]} onPick={(translateTo) => set({ translateTo })} />
+      <Group title={t("settings.translation")}>
+        <Choose icon={Languages} label={t("settings.translateTo")} detail={t("settings.translateToDetail")} value={translateTo} options={[["", t("settings.languageSystem", { lang: languageName(translateTarget(""), lang) })], ...LANGUAGES.map((code) => [code, languageName(code, lang)] as const)]} onPick={(translateTo) => set({ translateTo })} />
       </Group>
-      <Group title="Sources" footer="Your own lyrics come first, then the first of these that has the song, in this order. Translation and romanisation are by Google, and only happen when you switch them on.">
-        {LYRIC_SOURCES.map(([id, label, detail]) => <Toggle key={id} label={label} detail={detail} on={!lyricsOff.includes(id)} onChange={(on) => set({ lyricsOff: on ? lyricsOff.filter((k) => k !== id) : [...lyricsOff, id] })} />)}
+      <Group title={t("settings.sources")} footer={t("settings.sourcesFooter")}>
+        {LYRIC_SOURCES.map(([id, label, detailKey]) => <Toggle key={id} label={label} detail={t(detailKey)} on={!lyricsOff.includes(id)} onChange={(on) => set({ lyricsOff: on ? lyricsOff.filter((k) => k !== id) : [...lyricsOff, id] })} />)}
       </Group>
-      <Group title="Your Lyrics" footer={mine.length ? undefined : "Lyrics you write or fix land here. Right-click any song and choose Edit Lyrics."}>
+      <Group title={t("settings.yourLyrics")} footer={mine.length ? undefined : t("settings.yourLyricsEmptyFooter")}>
         {mine.map(([key, m]) => (
           <Row key={key} icon={Quote} label={m.title} detail={m.artist}>
-            <button onClick={() => useStore.setState({ dialog: { kind: "edit", key, title: m.title, artist: m.artist, text: m.text } })} className={inline}>Edit</button>
-            <button onClick={() => warn(`Remove your lyrics for “${m.title}”?`, "Remove", () => removeMine(key), "The song goes back to the lyrics it finds online.")} className={inline}>Remove</button>
+            <button onClick={() => useStore.setState({ dialog: { kind: "edit", key, title: m.title, artist: m.artist, text: m.text } })} className={inline}>{t("settings.edit")}</button>
+            <button onClick={() => warn(t("settings.removeYourLyricsAsk", { title: m.title }), t("nonstop.remove"), () => removeMine(key), t("settings.removeYourLyricsDetail"))} className={inline}>{t("nonstop.remove")}</button>
           </Row>
         ))}
       </Group>
@@ -1501,23 +1602,25 @@ function exportLibrary() {
   a.download = `Mixtape Library ${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  notify({ text: "Library Backed Up", detail: "Saved to your Downloads folder" });
+  notify({ text: tr("settings.libraryBackedUp"), detail: tr("wrapped.cardSavedDetail") });
 }
 // What each import added, newest first, with Undo for a week (store.ts begin).
 function PastImports() {
+  const t = useT(), lang = useLang();
   const runs = useImports((s) => s.runs);
   if (!runs.length) return null;
   return (
-    <Group title="Past Imports" footer="Undo takes out the playlists, likes, albums and artists an import added, for 7 days after it.">
+    <Group title={t("settings.pastImports")} footer={t("settings.pastImportsFooter")}>
       {runs.map((r) => (
-        <Row key={r.id} icon={ArrowDownToLine} label={r.name} detail={[r.from, new Date(r.at).toLocaleDateString([], { day: "numeric", month: "short" }), r.songs ? plural(r.songs, "song") : plural(r.playlists.length + r.saved.length + r.followed.length, "item")].join(" · ")}>
-          {Date.now() - r.at < 7 * 86_400_000 && <button onClick={() => warn(`Undo importing “${r.name}”?`, "Undo Import", () => undoRun(r), "What it added comes out of your library.")} className={inline}>Undo</button>}
+        <Row key={r.id} icon={ArrowDownToLine} label={r.name} detail={[r.from, fmtDate(r.at, { day: "numeric", month: "short" }, lang), r.songs ? tc("song", r.songs) : tc("item", r.playlists.length + r.saved.length + r.followed.length)].join(" · ")}>
+          {Date.now() - r.at < 7 * 86_400_000 && <button onClick={() => warn(t("settings.undoImportAsk", { name: r.name }), t("settings.undoImport"), () => undoRun(r), t("settings.undoImportDetail"))} className={inline}>{t("common.undo")}</button>}
         </Row>
       ))}
     </Group>
   );
 }
 function LibraryPane() {
+  const t = useT();
   const { hidden, blocked } = useLibrary();
   const { lastfmSessionKey, listenBrainzToken } = useSettings();
   const spOAuth = useSpotify((s) => !!s.refresh);
@@ -1526,41 +1629,41 @@ function LibraryPane() {
   const spFile = useRef<HTMLInputElement>(null);
   return (
     <>
-      <Group title="Import">
-        <Action icon={ArrowDownToLine} label="Import from Spotify…" detail="Your public profile, copied songs, or Spotify data export" onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} />
-        <Action icon={ListVideo} label="Import from YouTube Music…" detail="Sign in with Google to bring over your liked songs and playlists" onClick={() => void importYouTubeMusic()} />
-        <Action icon={FileSpreadsheet} label="Import a Playlist File…" detail="CSV, TSV, M3U, PLS, XSPF, or Apple Music’s Library.xml" onClick={() => (canHaveFiles ? void pickPlaylists() : csvFile.current?.click())} />
-        <Action icon={FileSpreadsheet} label="Import Spotify Data…" detail="Your whole library and every play (.json or .zip), from Spotify’s Privacy settings → Download your data" onClick={() => (canHaveFiles ? void pickSpotifyData() : spFile.current?.click())} />
-        {lastfmSessionKey && <Action icon={ArrowDownToLine} label="Import from Last.fm…" detail="Your loved tracks and recent scrobbles" onClick={() => void importLastfm()} />}
-        {listenBrainzToken && <Action icon={ArrowDownToLine} label="Import from ListenBrainz…" detail="Your loved tracks, playlists and listens" onClick={() => void importListenBrainz()} />}
-        <Action icon={Link2} label="Import from a Link…" detail="A link to a playlist on another service" onClick={() => newSheet("")} />
-        <Action icon={ListVideo} label="Import a YouTube Playlist…" detail="A playlist from YouTube or YouTube Music, added to your Library" onClick={() => useStore.setState({ dialog: { kind: "link", youtube: true } })} />
+      <Group title={t("common.import")}>
+        <Action icon={ArrowDownToLine} label={t("settings.importSpotifyEllipsis")} detail={t("settings.importSpotifyDetail")} onClick={() => useStore.setState({ dialog: { kind: "spotify" } })} />
+        <Action icon={ListVideo} label={t("settings.importYtmEllipsis")} detail={t("settings.importYtmDetail")} onClick={() => void importYouTubeMusic()} />
+        <Action icon={FileSpreadsheet} label={t("settings.importPlaylistFileEllipsis")} detail={t("settings.importPlaylistFileDetail")} onClick={() => (canHaveFiles ? void pickPlaylists() : csvFile.current?.click())} />
+        <Action icon={FileSpreadsheet} label={t("settings.importSpotifyDataEllipsis")} detail={t("settings.importSpotifyDataDetail")} onClick={() => (canHaveFiles ? void pickSpotifyData() : spFile.current?.click())} />
+        {lastfmSessionKey && <Action icon={ArrowDownToLine} label={t("settings.importLastfmEllipsis")} detail={t("settings.importLastfmDetail")} onClick={() => void importLastfm()} />}
+        {listenBrainzToken && <Action icon={ArrowDownToLine} label={t("settings.importListenBrainzEllipsis")} detail={t("settings.importListenBrainzDetail")} onClick={() => void importListenBrainz()} />}
+        <Action icon={Link2} label={t("settings.importLinkEllipsis")} detail={t("settings.importLinkDetail")} onClick={() => newSheet("")} />
+        <Action icon={ListVideo} label={t("settings.importYtEllipsis")} detail={t("settings.importYtDetail")} onClick={() => useStore.setState({ dialog: { kind: "link", youtube: true } })} />
       </Group>
       <PastImports />
       {spOAuth && (
-        <Group title="Send to Spotify" footer="Every song is looked up first, and you check the matches before anything is sent. Nothing on Spotify is changed or deleted. To send a playlist, choose Send to Spotify in its ⋯ menu.">
-          <Action icon={ArrowUpRight} label="Add Your Likes to Spotify…" detail="Only the songs your Spotify Liked Songs don’t have yet" onClick={() => useStore.setState({ dialog: { kind: "export" } })} />
+        <Group title={t("dialogs.spSendTitle")} footer={t("settings.sendSpotifyFooter")}>
+          <Action icon={ArrowUpRight} label={t("settings.addLikesSpotifyEllipsis")} detail={t("settings.addLikesSpotifyDetail")} onClick={() => useStore.setState({ dialog: { kind: "export" } })} />
         </Group>
       )}
-      <Group title="Back Up" footer="Everything in Your Library as one file, to keep or to move to another computer.">
-        <Action icon={Download} label="Back Up Library…" onClick={exportLibrary} />
-        <Action icon={Upload} label="Restore from a File…" onClick={() => pickExport(file.current)} />
+      <Group title={t("settings.backUp")} footer={t("settings.backUpFooter")}>
+        <Action icon={Download} label={t("settings.backUpLibraryEllipsis")} onClick={exportLibrary} />
+        <Action icon={Upload} label={t("settings.restoreFileEllipsis")} onClick={() => pickExport(file.current)} />
       </Group>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => (e.target.files?.[0] && restore(e.target.files[0]), (e.target.value = ""))} />
       <input ref={csvFile} type="file" accept=".csv,.tsv,.xml,.m3u,.m3u8,.pls,.xspf,text/csv,text/xml" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void (async () => { for (const f of fs) await importPlaylistFile(f); })(); e.target.value = ""; }} />
       <input ref={spFile} type="file" accept=".json,.zip,application/json,application/zip" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void importSpotifyData(fs); e.target.value = ""; }} />
       {canHaveFiles && <LocalFolders />}
-      <Group title="Hidden Songs" footer={hidden.length ? "Skipped when a playlist or radio plays on by itself. They still play when you pick them." : "None. Right-click a song and choose Hide Song to skip it when a playlist or radio plays on by itself."}>
-        {hidden.map((t) => (
-          <Row key={t.id} lead={<img src={art(t.thumb, 96)} alt="" loading="lazy" className="size-8 rounded-md bg-disc object-cover" />} label={t.title} detail={t.artists.map((a) => a.name).join(", ")}>
-            <button onClick={() => toggleHide(t)} className={inline}>Unhide</button>
+      <Group title={t("settings.hiddenSongs")} footer={hidden.length ? t("settings.hiddenOnFooter") : t("settings.hiddenEmptyFooter")}>
+        {hidden.map((trk) => (
+          <Row key={trk.id} lead={<img src={art(trk.thumb, 96)} alt="" loading="lazy" className="size-8 rounded-md bg-disc object-cover" />} label={trk.title} detail={trk.artists.map((a) => a.name).join(", ")}>
+            <button onClick={() => toggleHide(trk)} className={inline}>{t("settings.unhide")}</button>
           </Row>
         ))}
       </Group>
-      <Group title="Artists You Don’t Play" footer={blocked.length ? "Their songs are skipped and left out of radio." : "None. On an artist’s page, choose ••• then Don’t Play This Artist."}>
+      <Group title={t("settings.artistsDontPlay")} footer={blocked.length ? t("settings.artistsDontPlayFooter") : t("settings.artistsDontPlayEmptyFooter")}>
         {blocked.map((a) => (
           <Row key={a.id ?? a.name} icon={Ban} label={a.name}>
-            <button onClick={() => toggleBlock(a)} className={inline}>Allow</button>
+            <button onClick={() => toggleBlock(a)} className={inline}>{t("settings.allow")}</button>
           </Row>
         ))}
       </Group>
@@ -1570,48 +1673,49 @@ function LibraryPane() {
 // What's kept on this computer, by kind, each with its own Clear.
 // What's kept here, as a ring by kind with the total in the middle. Untick what to keep, then clear the rest.
 function Storage() {
+  const t = useT(), lang = useLang();
   const songs = useOffline((s) => s.songs);
   const searches = useRecentSearches((s) => s.items);
   const [m, setM] = useState<number[]>();
   const [off, setOff] = useState<string[]>([]);
   const kept = (prefix: string) => idbBytes(prefix).then((n) => Math.max(0, n - 2), () => 0); // an empty list is "[]"
-  const measure = () => void Promise.all([downloadedSize().catch(() => [0, 0]), kept("lyrics:"), kept("artist:")]).then(([[songs, art], lyrics, artists]) => setM([art, songs, lyrics, artists]));
+  const measure = () => void Promise.all([downloadedSize().catch(() => [0, 0]), kept("lyrics:"), kept("artist:")]).then(([[dlSongs, artSize], lyrics, artists]) => setM([artSize, dlSongs, lyrics, artists]));
   useEffect(measure, [songs]);
   const kinds = [
-    { label: "Cover Artwork", colour: "var(--color-sky)", size: m?.[0], clear: forgetArt },
-    { label: "Downloaded Songs", colour: "var(--color-cobalt)", size: m?.[1], clear: removeAllDownloads },
-    { label: "Lyrics", colour: "var(--color-bubblegum)", size: m?.[2], clear: forgetLyrics },
-    { label: "Catalog & Search", colour: "var(--color-butter)", size: m && m[3] + (searches.length && new Blob([JSON.stringify(searches)]).size), clear: () => (useRecentSearches.setState({ items: [] }), idbDelete("artist:")) },
-  ].slice(canDownload ? 0 : 2).map((k) => ({ ...k, size: k.size ?? 0, on: !!k.size && !off.includes(k.label) }));
+    { id: "art", labelKey: "settings.storageArt" as PlainKey, colour: "var(--color-sky)", size: m?.[0], clear: forgetArt },
+    { id: "downloads", labelKey: "settings.storageDownloads" as PlainKey, colour: "var(--color-cobalt)", size: m?.[1], clear: removeAllDownloads },
+    { id: "lyrics", labelKey: "app.lyrics" as PlainKey, colour: "var(--color-bubblegum)", size: m?.[2], clear: forgetLyrics },
+    { id: "catalog", labelKey: "settings.storageCatalog" as PlainKey, colour: "var(--color-butter)", size: m && m[3] + (searches.length && new Blob([JSON.stringify(searches)]).size), clear: () => (useRecentSearches.setState({ items: [] }), idbDelete("artist:")) },
+  ].slice(canDownload ? 0 : 2).map((k) => ({ ...k, label: t(k.labelKey), size: k.size ?? 0, on: !!k.size && !off.includes(k.id) }));
   const total = kinds.reduce((n, k) => n + k.size, 0);
   const picked = kinds.filter((k) => k.on);
   const gap = kinds.filter((k) => k.size).length > 1 ? 1.4 : 0;
   const [num, unit] = bytes(total).split(" ");
   let at = 0;
-  const clear = () => warn(`Clear ${new Intl.ListFormat("en").format(picked.map((k) => k.label.toLowerCase()))}?`, "Clear", () => void Promise.all(picked.map((k) => k.clear())).then(() => (measure(), notify({ text: "Cleared" })), report), picked.some((k) => k.clear === removeAllDownloads) ? "Downloaded songs will stream again, so they need the internet." : "It’s fetched again when it’s needed.");
+  const clear = () => warn(t("settings.clearItemsAsk", { items: new Intl.ListFormat(lang).format(picked.map((k) => k.label)) }), t("common.clear"), () => void Promise.all(picked.map((k) => k.clear())).then(() => (measure(), notify({ text: tr("settings.cleared") })), report), picked.some((k) => k.clear === removeAllDownloads) ? t("settings.clearDownloadsDetail") : t("settings.clearOtherDetail"));
   return (
     <>
-      <Group footer="Kept so things open quickly. Clearing is safe: what’s cleared is fetched again when it’s needed.">
+      <Group footer={t("settings.storageFooter")}>
         <div className="flex flex-wrap items-center gap-x-10 gap-y-5 py-5 pl-1">
           <figure className="relative size-[136px] shrink-0">
             <svg viewBox="0 0 36 36" aria-hidden className="size-full -rotate-90">
               <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="3.6" className="stroke-ink/[0.07]" />
               {kinds.map((k) => {
                 const len = total ? (k.size / total) * 100 : 0;
-                const seg = <circle key={k.label} cx="18" cy="18" r="15.5" fill="none" strokeWidth="3.6" pathLength={100} stroke={k.colour} strokeOpacity={k.on ? 1 : 0.25} strokeDasharray={`${Math.max(0, len - gap)} 100`} strokeDashoffset={-at} className="transition-[stroke-dasharray,stroke-dashoffset,stroke-opacity] duration-500 ease-out" />;
+                const seg = <circle key={k.id} cx="18" cy="18" r="15.5" fill="none" strokeWidth="3.6" pathLength={100} stroke={k.colour} strokeOpacity={k.on ? 1 : 0.25} strokeDasharray={`${Math.max(0, len - gap)} 100`} strokeDashoffset={-at} className="transition-[stroke-dasharray,stroke-dashoffset,stroke-opacity] duration-500 ease-out" />;
                 at += len;
                 return seg;
               })}
             </svg>
             <figcaption className="absolute inset-0 grid place-content-center text-center leading-none">
               <span className="text-[26px] font-[800] tracking-[-0.03em] tabular-nums">{m ? num : "…"}</span>
-              <span className="mt-1 text-[11px] text-muted">{m ? `${unit} used` : ""}</span>
+              <span className="mt-1 text-[11px] text-muted">{m ? t("settings.unitUsed", { unit }) : ""}</span>
             </figcaption>
           </figure>
           <div className="min-w-52 flex-1">
             {kinds.map((k) => (
-              <label key={k.label} className={`flex h-9 items-center gap-2.5 transition-opacity duration-150 ${k.on ? "" : "opacity-50"} ${k.size ? "cursor-pointer" : ""}`}>
-                <input type="checkbox" checked={k.on} disabled={!k.size} onChange={() => setOff((o) => (o.includes(k.label) ? o.filter((l) => l !== k.label) : [...o, k.label]))} className="peer sr-only" />
+              <label key={k.id} className={`flex h-9 items-center gap-2.5 transition-opacity duration-150 ${k.on ? "" : "opacity-50"} ${k.size ? "cursor-pointer" : ""}`}>
+                <input type="checkbox" checked={k.on} disabled={!k.size} onChange={() => setOff((o) => (o.includes(k.id) ? o.filter((l) => l !== k.id) : [...o, k.id]))} className="peer sr-only" />
                 <span className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-ink/[0.1] text-paper transition-colors duration-150 peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent">{k.on && <Check size={11} strokeWidth={3.5} />}</span>
                 <i className="size-2 shrink-0 rounded-full" style={{ background: k.colour }} />
                 <span className="truncate text-[14px] font-[500]">{k.label}</span>
@@ -1621,7 +1725,7 @@ function Storage() {
             ))}
           </div>
         </div>
-        <Action icon={Trash2} label="Clear Selected…" disabled={!picked.length} onClick={clear} />
+        <Action icon={Trash2} label={t("settings.clearSelected")} disabled={!picked.length} onClick={clear} />
       </Group>
       {canDownload && <Downloads />}
     </>
@@ -1629,44 +1733,47 @@ function Storage() {
 }
 // What's downloaded, in Settings → Storage, and the room it takes.
 function Downloads() {
+  const t = useT();
   const { songs, lists, waiting } = useOffline();
   const [size, setSize] = useState<number>();
   useEffect(() => void downloadedSize().then(([s, a]) => setSize(s + a), () => {}), [songs]);
   const entries = Object.entries(lists).sort((a, b) => b[1].at - a[1].at);
   const n = Object.keys(songs).length;
   return (
-    <Group title="Your Downloads" footer={entries.length ? "They play without a connection, and only in Mixtape." : "Download a playlist or album with its arrow button and it plays without a connection."}>
-      <Row icon={CircleArrowDown} label="Offline Downloads" detail={n ? `${count(n)} to play with no network${waiting.length ? `, ${waiting.length} still to come` : ""}` : "Nothing downloaded yet"}>
+    <Group title={t("settings.yourDownloads")} footer={entries.length ? t("settings.downloadsFooter") : t("settings.downloadsEmptyFooter")}>
+      <Row icon={CircleArrowDown} label={t("settings.offlineDownloads")} detail={n ? (waiting.length ? t("settings.downloadsDetailWaiting", { songs: tc("song", n), waiting: fmtNumber(waiting.length) }) : t("settings.downloadsDetail", { songs: tc("song", n) })) : t("settings.nothingDownloaded")}>
         <span className={shown}>{n && size !== undefined ? bytes(size) : ""}</span>
       </Row>
       {entries.map(([key, l]) => (
-        <Row key={key} icon={ListMusic} label={l.title} detail={count(listTracks(key).length)}>
-          <button onClick={() => unsave(key)} className={inline}>Remove</button>
+        <Row key={key} icon={ListMusic} label={l.title} detail={tc("song", listTracks(key).length)}>
+          <button onClick={() => unsave(key)} className={inline}>{t("nonstop.remove")}</button>
         </Row>
       ))}
-      {entries.length > 0 && <Action kind="danger" icon={Trash2} label="Remove All Downloads" onClick={() => warn("Remove all downloads?", "Remove All", () => (removeAllDownloads(), notify({ text: "Downloads Removed" })), "Their songs will stream again, so they need the internet.")} />}
+      {entries.length > 0 && <Action kind="danger" icon={Trash2} label={t("settings.removeAllDownloads")} onClick={() => warn(t("settings.removeAllDownloadsAsk"), t("settings.removeAll"), () => (removeAllDownloads(), notify({ text: tr("settings.downloadsRemoved") })), t("settings.clearDownloadsDetail"))} />}
     </Group>
   );
 }
 // The folders Local Files reads, in Settings → Library.
 function LocalFolders() {
+  const t = useT();
   const folders = useLocal((s) => s.folders);
   const scanning = useLocal((s) => s.scanning);
   const songs = useLocal((s) => Object.keys(s.files).length);
   const name = (f: string) => f.split(/[\\/]/).filter(Boolean).at(-1) ?? f;
+  const manager = isMac ? "Finder" : "Explorer";
   return (
-    <Group title="Local Files" footer="Mixtape reads these folders and never writes to them. The songs it finds play from where they are, and the folders are read again each time Mixtape opens.">
+    <Group title={t("welcome.localFiles")} footer={t("settings.localFilesFooter")}>
       {folders.map((f) => (
         <Row key={f} icon={FolderIcon} label={name(f)} detail={<span title={f} className="block truncate">{f}</span>}>
-          <button onClick={() => void import("@tauri-apps/plugin-opener").then((o) => o.revealItemInDir(f)).catch((e) => notify({ text: "Couldn’t Show That Folder", detail: String(e) }))} aria-label={`Show ${name(f)} in ${isMac ? "Finder" : "Explorer"}`} title={`Show in ${isMac ? "Finder" : "Explorer"}`} className="press grid size-7 place-items-center rounded-full text-muted transition-colors hover:text-ink"><FolderOpen size={16} /></button>
-          <button onClick={() => warn(`Remove the “${name(f)}” folder?`, "Remove", () => removeFolder(f), "Its songs leave your library. The files stay on your disk.")} aria-label={`Remove ${name(f)}`} title="Remove" className="press grid size-7 place-items-center rounded-full text-muted transition-colors hover:text-tomato-ink"><CircleMinus size={16} /></button>
+          <button onClick={() => void import("@tauri-apps/plugin-opener").then((o) => o.revealItemInDir(f)).catch((e) => notify({ text: tr("settings.couldntShowFolder"), detail: String(e) }))} aria-label={t("settings.showInFileManager", { name: name(f), manager })} title={t("settings.showInManagerTitle", { manager })} className="press grid size-7 place-items-center rounded-full text-muted transition-colors hover:text-ink"><FolderOpen size={16} /></button>
+          <button onClick={() => warn(t("settings.removeFolderAsk", { name: name(f) }), t("nonstop.remove"), () => removeFolder(f), t("settings.removeFolderDetail"))} aria-label={t("settings.removeFolderAria", { name: name(f) })} title={t("nonstop.remove")} className="press grid size-7 place-items-center rounded-full text-muted transition-colors hover:text-tomato-ink"><CircleMinus size={16} /></button>
         </Row>
       ))}
-      <Action icon={CirclePlus} label="Add Folder…" onClick={() => void addFolder()} />
+      <Action icon={CirclePlus} label={t("settings.addFolderEllipsis")} onClick={() => void addFolder()} />
       {folders.length > 0 && (
         <>
-          <Row icon={Music} label="Songs Found"><span className={shown}>{scanning ? "Scanning…" : songs.toLocaleString()}</span></Row>
-          <Action icon={RotateCw} label="Rescan Now" disabled={scanning} onClick={() => void rescanAll()} />
+          <Row icon={Music} label={t("settings.songsFound")}><span className={shown}>{scanning ? t("settings.scanningEllipsis") : fmtNumber(songs)}</span></Row>
+          <Action icon={RotateCw} label={t("settings.rescanNow")} disabled={scanning} onClick={() => void rescanAll()} />
         </>
       )}
     </Group>
@@ -1675,6 +1782,8 @@ function LocalFolders() {
 // Click a shortcut, then press the new one: Esc keeps what it was, Delete takes it off. One already
 // in use moves here.
 function Shortcuts() {
+  const t = useT();
+  useLang();
   const keymap = useSettings((s) => s.keymap);
   const [editing, setEditing] = useState<string>();
   useEffect(() => {
@@ -1687,7 +1796,7 @@ function Shortcuts() {
       if (combo === "backspace" || combo === "delete") bind(editing, "");
       else if (combo !== "escape") {
         const took = bind(editing, combo);
-        if (took) notify({ text: `${showCombo(combo)} Moved Here`, detail: `${took} has no shortcut now` });
+        if (took) notify({ text: tr("settings.shortcutMoved", { combo: showCombo(combo) }), detail: tr("settings.shortcutMovedDetail", { label: took }) });
       }
       setEditing(undefined);
     };
@@ -1699,13 +1808,13 @@ function Shortcuts() {
       {/* One group per heading in keys.ts, each key its own keycap. */}
       <div className="keys">
         {["Playback", "Navigation", "Library", "Window"].map((g, i, all) => (
-          <Group key={g} title={g} footer={i === all.length - 1 && "Click a shortcut, then press the keys you want. Esc keeps it, Delete removes it."}>
-            {KEYS.filter((k) => k.group === g).map(({ id, label }) => {
-              const combo = comboOf(id), on = editing === id;
+          <Group key={g} title={keyGroupLabel(g)} footer={i === all.length - 1 && t("settings.shortcutsFooter")}>
+            {KEYS.filter((k) => k.group === g).map(({ id }) => {
+              const label = keyLabel(id), combo = comboOf(id), on = editing === id;
               return (
                 <Row key={id} label={label}>
-                  <button onClick={() => setEditing(on ? undefined : id)} aria-label={`Change shortcut for ${label}`} aria-pressed={on} className="press flex gap-1">
-                    {on ? <kbd className="keycap">Press keys…</kbd> : combo ? capsOf(combo).map((c) => <kbd key={c} className="keycap">{c}</kbd>) : <kbd className="keycap none">None</kbd>}
+                  <button onClick={() => setEditing(on ? undefined : id)} aria-label={t("settings.changeShortcutFor", { label })} aria-pressed={on} className="press flex gap-1">
+                    {on ? <kbd className="keycap">{t("settings.pressKeys")}</kbd> : combo ? capsOf(combo).map((c) => <kbd key={c} className="keycap">{c}</kbd>) : <kbd className="keycap none">{t("profile.frame.none")}</kbd>}
                   </button>
                 </Row>
               );
@@ -1715,7 +1824,7 @@ function Shortcuts() {
       </div>
       {Object.keys(keymap).length > 0 && (
         <Group>
-          <Action icon={RotateCcw} label="Restore Defaults" onClick={resetKeys} />
+          <Action icon={RotateCcw} label={t("settings.restoreDefaults")} onClick={resetKeys} />
         </Group>
       )}
     </>
@@ -1726,29 +1835,31 @@ const bytes = (n: number) => (n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1
 // Everything you've put in Mixtape, in one go: what's playing, the library, local music, recents and history.
 const eraseAll = () => (resetPlayer(), useRecents.setState({}, true), useLocal.setState({ folders: [], files: {}, edits: {}, skip: [] }), clearHistory(), clearLibrary());
 function DangerZone() {
+  const t = useT();
   const user = useAccount((s) => s.user);
   const lyrics = useMine((s) => Object.keys(s.songs).length);
   return (
     <>
-      <Group title="This Device" footer="Only this computer. Your account and synced library aren’t touched.">
-        <Action kind="danger" icon={RotateCcw} label="Reset All Settings" detail="Appearance, playback, lyrics and shortcuts go back to their defaults." onClick={() => warn("Reset all settings?", "Reset", resetSettings, "Appearance, playback, lyrics and shortcuts go back to their defaults.")} />
-        {lyrics > 0 && <Action kind="danger" icon={MicVocal} label="Remove All Your Lyrics" detail={`Lyrics you added for ${count(lyrics)}.`} onClick={() => warn("Remove all your lyrics?", "Remove All", () => Object.keys(useMine.getState().songs).forEach(removeMine), "Those songs go back to the lyrics they find online.")} />}
+      <Group title={t("settings.thisDevice")} footer={t("settings.thisDeviceFooter")}>
+        <Action kind="danger" icon={RotateCcw} label={t("settings.resetAllSettings")} detail={t("settings.resetAllSettingsDetail")} onClick={() => warn(t("settings.resetAllSettingsAsk"), t("settings.reset"), resetSettings, t("settings.resetAllSettingsDetail"))} />
+        {lyrics > 0 && <Action kind="danger" icon={MicVocal} label={t("settings.removeAllYourLyrics")} detail={t("settings.removeAllYourLyricsDetail", { songs: tc("song", lyrics) })} onClick={() => warn(t("settings.removeAllYourLyricsAsk"), t("settings.removeAll"), () => Object.keys(useMine.getState().songs).forEach(removeMine), t("settings.removeYourLyricsDetail"))} />}
       </Group>
-      <Group title="Your Library">
-        <Action kind="danger" icon={Trash2} label="Erase Everything" detail="Your library, playlists, liked songs, local music, queue and listening history. Settings and your account stay." onClick={() => warn("Erase everything?", "Erase", eraseAll, "Playlists, liked songs, local music, the queue and every play go. This can’t be undone. Files stay on your disk.")} />
-        <Action kind="danger" icon={HistoryIcon} label="Clear Listening History" detail="Every play, Wrapped and Recently Played on Home. Your music stays." onClick={() => warn("Clear your listening history?", "Clear History", clearHistory, "Every play goes, and Recently Played on Home with it.")} />
-        <Action kind="danger" icon={ListX} label="Delete All Playlists" detail="Playlists and folders you made. Liked Songs and albums stay." onClick={() => warn("Delete all your playlists?", "Delete All", deleteAllPlaylists, "Every playlist and folder goes. You can undo it from the message that follows.")} />
-        <Action kind="danger" icon={Trash2} label="Clear Your Library" detail="Liked songs, playlists, albums, artists, pins and what you’ve hidden." onClick={() => warn("Clear your whole library?", "Clear Library", clearLibrary, "Everything in Your Library goes. Local folders and downloads stay on this computer.")} />
+      <Group title={t("app.yourLibrary")}>
+        <Action kind="danger" icon={Trash2} label={t("settings.eraseEverything")} detail={t("settings.eraseEverythingDetail")} onClick={() => warn(t("settings.eraseEverythingAsk"), t("settings.erase"), eraseAll, t("settings.eraseEverythingWarnDetail"))} />
+        <Action kind="danger" icon={HistoryIcon} label={t("settings.clearListeningHistory")} detail={t("settings.clearHistoryDetail")} onClick={() => warn(t("history.clearAsk"), t("history.clearConfirm"), clearHistory, t("history.clearDetail"))} />
+        <Action kind="danger" icon={ListX} label={t("settings.deleteAllPlaylists")} detail={t("settings.deleteAllPlaylistsDetail")} onClick={() => warn(t("settings.deleteAllPlaylistsAsk"), t("settings.deleteAll"), deleteAllPlaylists, t("settings.deleteAllPlaylistsWarnDetail"))} />
+        <Action kind="danger" icon={Trash2} label={t("settings.clearLibrary")} detail={t("settings.clearLibraryDetail")} onClick={() => warn(t("settings.clearLibraryAsk"), t("settings.clearLibraryConfirm"), clearLibrary, t("settings.clearLibraryWarnDetail"))} />
       </Group>
       {canSignIn && user && (
-        <Group title="Your Account">
-          <Action kind="danger" icon={UserX} label="Delete Account…" detail="Everything synced with it, your public playlists and your profile. Your library stays on this computer." onClick={askDeleteAccount} />
+        <Group title={t("settings.yourAccount")}>
+          <Action kind="danger" icon={UserX} label={t("settings.deleteAccountEllipsis")} detail={t("settings.deleteAccountDetail")} onClick={askDeleteAccount} />
         </Group>
       )}
     </>
   );
 }
 function BlockedUsers({ userId }: { userId: string }) {
+  const t = useT();
   const [list, setList] = useState<Person[]>();
   const [busy, setBusy] = useState<string>();
   const [err, setErr] = useState(false);
@@ -1758,16 +1869,16 @@ function BlockedUsers({ userId }: { userId: string }) {
   };
   useEffect(() => { load(); }, [userId]);
   return (
-    <Group title="Blocked Users" footer="People you blocked can’t find you, see your profile or activity, follow you, or invite you to Jam.">
+    <Group title={t("settings.blockedUsers")} footer={t("settings.blockedUsersFooter")}>
       {err ? (
         <div className="flex items-center justify-between gap-3 py-3 text-sm text-muted">
-          <span>Couldn’t load blocked users.</span>
-          <button onClick={load} className="press font-semibold text-accent">Try again</button>
+          <span>{t("settings.couldntLoadBlocked")}</span>
+          <button onClick={load} className="press font-semibold text-accent">{t("common.tryAgain")}</button>
         </div>
       ) : list === undefined ? (
-        <p className="py-3 text-sm text-muted">Loading…</p>
+        <p className="py-3 text-sm text-muted">{t("common.loadingEllipsis")}</p>
       ) : !list.length ? (
-        <p className="py-3 text-sm text-muted">No blocked users.</p>
+        <p className="py-3 text-sm text-muted">{t("settings.noBlockedUsers")}</p>
       ) : (
         list.map((p) => (
           <div key={p.id} className="flex items-center gap-3 py-2.5">
@@ -1786,7 +1897,7 @@ function BlockedUsers({ userId }: { userId: string }) {
               }}
               className="press flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.08] px-3 text-[12.5px] font-semibold hover:bg-ink/[0.14] disabled:opacity-50"
             >
-              <Ban size={13} />Unblock
+              <Ban size={13} />{t("profile.unblock")}
             </button>
           </div>
         ))
@@ -1795,27 +1906,28 @@ function BlockedUsers({ userId }: { userId: string }) {
   );
 }
 function Privacy() {
+  const t = useT();
   const user = useAccount((s) => s.user);
   const history = useSettings((s) => s.history), crashes = useSettings((s) => s.crashReports), usageStats = useSettings((s) => s.usageStats), shareActivity = useSettings((s) => s.shareActivity);
   const priv = usePrivate((s) => s.on);
   return (
     <>
-      <Group title="Listening" footer="A private session ends on its own after six hours.">
-        <Toggle icon={EyeOff} label="Private Session" detail="Nothing you play is kept, for 6 hours or until Mixtape quits" on={priv} onChange={(on) => usePrivate.setState({ on })} />
-        <Toggle icon={Users} label="Share Listening Activity" detail="Let people who follow you see what you’re playing in Friend Activity" on={shareActivity} onChange={(shareActivity) => useSettings.setState({ shareActivity })} />
-        <Toggle icon={HistoryIcon} label="Listening History" detail="Songs you play for 30 s are kept, on this computer only" on={history} onChange={(history) => useSettings.setState({ history })} />
-        <Action kind="plain" icon={Sparkles} label="Your Wrapped" detail="Your top songs, artists and minutes, from your history" go="page" onClick={() => open({ name: "wrapped" })} />
+      <Group title={t("settings.listening")} footer={t("settings.listeningFooter")}>
+        <Toggle icon={EyeOff} label={t("social.privateSession")} detail={t("settings.privateSessionSettingsDetail")} on={priv} onChange={(on) => usePrivate.setState({ on })} />
+        <Toggle icon={Users} label={t("settings.shareActivity")} detail={t("settings.shareActivityDetail")} on={shareActivity} onChange={(shareActivity) => useSettings.setState({ shareActivity })} />
+        <Toggle icon={HistoryIcon} label={t("settings.listeningHistory")} detail={t("settings.listeningHistoryDetail")} on={history} onChange={(history) => useSettings.setState({ history })} />
+        <Action kind="plain" icon={Sparkles} label={t("settings.yourWrapped")} detail={t("settings.yourWrappedDetail")} go="page" onClick={() => open({ name: "wrapped" })} />
       </Group>
       {canSignIn && user && <BlockedUsers userId={user.id} />}
-      <Group title="Diagnostics">
-        <Toggle icon={Bug} label="Send Crash Reports" detail="When something breaks, what went wrong is sent to help fix it, without your email, files or songs" on={crashes} onChange={(on) => (on ? void import("../crash").then((c) => c.turnOn()) : useSettings.setState({ crashReports: false }))} />
-        <Toggle icon={BarChart3} label="Share Anonymous Usage Counts" detail="Counts which features get used and whether songs fail to play, with no account, cookies or song names" on={usageStats} onChange={(usageStats) => useSettings.setState({ usageStats })} />
+      <Group title={t("settings.diagnostics")}>
+        <Toggle icon={Bug} label={t("settings.sendCrashReports")} detail={t("settings.sendCrashReportsDetail")} on={crashes} onChange={(on) => (on ? void import("../crash").then((c) => c.turnOn()) : useSettings.setState({ crashReports: false }))} />
+        <Toggle icon={BarChart3} label={t("settings.shareUsageCounts")} detail={t("settings.shareUsageCountsDetail")} on={usageStats} onChange={(usageStats) => useSettings.setState({ usageStats })} />
       </Group>
-      <Group title="Your Data">
-        <Action icon={Download} label="Download Your Data" detail="Your library, lyrics, history and settings, as one file" onClick={() => void exportAll()} />
+      <Group title={t("settings.yourData")}>
+        <Action icon={Download} label={t("dialogs.downloadData")} detail={t("settings.downloadDataDetail")} onClick={() => void exportAll()} />
       </Group>
-      <Group footer="Mixtape has no ads or tracking. Your history and settings stay on this computer, and your library syncs with your account. Searches and songs go to the services that have them, like YouTube Music, and plays go to Last.fm or ListenBrainz once you connect them.">
-        <Action kind="plain" icon={Shield} label="Privacy Policy" go="web" onClick={() => openLink(legal("privacy"))} />
+      <Group footer={t("settings.privacyPolicyFooter")}>
+        <Action kind="plain" icon={Shield} label={t("signin.privacyPolicy")} go="web" onClick={() => openLink(legal("privacy"))} />
       </Group>
     </>
   );
@@ -1830,15 +1942,17 @@ function useMenuBar() {
 }
 // In Appearance on a Mac: how the menu bar player looks, with a preview.
 function MenuBarPlayer() {
+  const t = useT();
   const [menuBar, setMenuBar] = useMenuBar();
   return (
-    <Group title="Menu Bar Player" footer="Click the icon for the player and a search that plays anything. The song or its lyrics show beside the icon only while something’s playing.">
-      <Pick icon={PanelTopClose} label="Show in the Menu Bar" value={menuBar} options={[["off", "Off"], ["icon", "Icon"], ["song", "Song"], ["lyrics", "Lyrics"]]} onPick={setMenuBar} />
+    <Group title={t("settings.menuBarPlayer")} footer={t("settings.menuBarFooter")}>
+      <Pick icon={PanelTopClose} label={t("settings.showInMenuBar")} value={menuBar} options={[["off", t("common.off")], ["icon", t("settings.menuIcon")], ["song", t("settings.menuSong")], ["lyrics", t("app.lyrics")]]} onPick={setMenuBar} />
       <div className="py-3.5"><div className="relative aspect-[16/7] overflow-hidden rounded-[9px] shadow-[0_0_0_1px_rgb(128_128_128/0.25)]"><MenuBarMock mode={menuBar} /></div></div>
     </Group>
   );
 }
 function Startup() {
+  const t = useT();
   const { loginHidden, closeToTray } = useSettings(), [menuBar, setMenuBar] = useMenuBar();
   const set = useSettings.setState;
   const [login, setLogin] = useState<boolean>(), [where, setWhere] = useState<boolean>();
@@ -1846,19 +1960,19 @@ function Startup() {
   useEffect(() => void import("@tauri-apps/plugin-autostart").then((a) => a.isEnabled()).then(setLogin, () => setLogin(false)), []);
   const toggleLogin = (on: boolean) =>
     void import("@tauri-apps/plugin-autostart").then((a) => (on ? a.enable() : a.disable())).then(() => setLogin(on), report);
-  const isMac = /Mac/.test(navigator.userAgent);
+  const macOs = /Mac/.test(navigator.userAgent);
   return (
     <>
-      <Group title="Startup">
-        <Toggle icon={Power} label="Open at Login" detail="Mixtape starts when you log in" on={!!login} onChange={toggleLogin} />
-        <Toggle icon={PanelTopClose} label="Open in the Background" detail="At login, the window stays hidden until you click Mixtape. Works with Open at Login" on={loginHidden} onChange={(loginHidden) => set({ loginHidden })} />
-        <Toggle icon={Maximize2} label="Reopen Where You Left It" detail="The window opens at the size and place it was when you quit. Off, it opens at its usual size" on={!!where} onChange={(on) => void invoke<boolean>("remember_window", { on }).then(setWhere, report)} />
+      <Group title={t("settings.pane.startup")}>
+        <Toggle icon={Power} label={t("settings.openAtLogin")} detail={t("settings.openAtLoginDetail")} on={!!login} onChange={toggleLogin} />
+        <Toggle icon={PanelTopClose} label={t("settings.openInBackground")} detail={t("settings.openInBackgroundDetail")} on={loginHidden} onChange={(loginHidden) => set({ loginHidden })} />
+        <Toggle icon={Maximize2} label={t("settings.reopenWhereLeft")} detail={t("settings.reopenWhereLeftDetail")} on={!!where} onChange={(on) => void invoke<boolean>("remember_window", { on }).then(setWhere, report)} />
       </Group>
-      <Group title={isMac ? "Menu Bar" : "Tray"}>
-        {isMac ? null : (
-          <Toggle icon={PanelBottom} label="Tray Player" detail="Click the tray icon for the player and a search that plays anything" on={menuBar !== "off"} onChange={(on) => setMenuBar(on ? (useSettings.getState().menuBar === "off" ? "icon" : useSettings.getState().menuBar) : "off")} />
+      <Group title={macOs ? t("settings.menuBar") : t("settings.tray")}>
+        {macOs ? null : (
+          <Toggle icon={PanelBottom} label={t("settings.trayPlayer")} detail={t("settings.trayPlayerDetail")} on={menuBar !== "off"} onChange={(on) => setMenuBar(on ? (useSettings.getState().menuBar === "off" ? "icon" : useSettings.getState().menuBar) : "off")} />
         )}
-        <Toggle icon={AppWindow} label={isMac ? "Keep in the Menu Bar" : "Close to Tray"} detail={`Closing the window keeps Mixtape playing, with its icon in the ${isMac ? "menu bar" : "tray"}. Off, closing it quits`} on={closeToTray} onChange={(closeToTray) => set({ closeToTray })} />
+        <Toggle icon={AppWindow} label={macOs ? t("settings.keepInMenuBar") : t("settings.closeToTray")} detail={t("settings.closeToTrayDetail", { where: macOs ? t("settings.inMenuBar") : t("settings.inTray") })} on={closeToTray} onChange={(closeToTray) => set({ closeToTray })} />
       </Group>
     </>
   );
@@ -1884,23 +1998,25 @@ export function openLink(url: string) {
 }
 // Press ⌥ in About to show or hide it. Frame rate runs only while it shows. A cold start with the window hidden (opened at login) isn't counted.
 function Perf({ perf, budget }: { perf: ReturnType<typeof usePerf.getState>; budget: (ms: number | undefined, max: number) => ReactNode }) {
+  const t = useT();
   const f = useFrames();
   const val = (v: ReactNode, ok?: boolean) => <span className={`${shown} tabular-nums font-semibold ${ok === undefined ? "" : ok ? "text-green-500" : "text-amber-500"}`}>{v}</span>;
   return (
-    <Group title="Performance Budget" footer="Press ⌥ to show or hide. Targets: cold start < 1 s, view switch < 100 ms, skip < 300 ms, lyrics < 0.8 s, 55+ fps. Busy is the share of frames that ran late, the nearest a page gets to CPU load.">
-      <Row label="Cold Start">{budget(perf.coldMs, BUDGET.cold)}</Row>
-      <Row label="View Switch">{budget(perf.viewMs, BUDGET.view)}</Row>
-      <Row label="Skip to Sound">{perf.findMs !== undefined && perf.skipMs !== undefined && <span className="mr-2 text-[12px] opacity-60 tabular-nums">finding {perf.findMs} ms</span>}{budget(perf.skipMs, BUDGET.skip)}</Row>
-      <Row label="Lyrics">{budget(perf.lyricsMs, BUDGET.lyrics)}</Row>
-      <Row label="Frame Rate">{f ? val(`${f.fps} fps`, f.fps >= BUDGET.fps) : val("—")}</Row>
-      <Row label="Main Thread Busy">{f ? val(`${f.late}%`, f.late <= 5) : val("—")}</Row>
-      {f?.heap !== undefined && <Row label="Memory (JS)">{val(`${f.heap} MB`)}</Row>}
+    <Group title={t("settings.perfBudget")} footer={t("settings.perfBudgetFooter")}>
+      <Row label={t("settings.coldStart")}>{budget(perf.coldMs, BUDGET.cold)}</Row>
+      <Row label={t("settings.viewSwitch")}>{budget(perf.viewMs, BUDGET.view)}</Row>
+      <Row label={t("settings.skipToSound")}>{perf.findMs !== undefined && perf.skipMs !== undefined && <span className="mr-2 text-[12px] opacity-60 tabular-nums">{t("settings.findingMs", { ms: fmtNumber(perf.findMs) })}</span>}{budget(perf.skipMs, BUDGET.skip)}</Row>
+      <Row label={t("app.lyrics")}>{budget(perf.lyricsMs, BUDGET.lyrics)}</Row>
+      <Row label={t("settings.frameRate")}>{f ? val(t("settings.fpsValue", { fps: fmtNumber(f.fps) }), f.fps >= BUDGET.fps) : val("—")}</Row>
+      <Row label={t("settings.mainThreadBusy")}>{f ? val(`${fmtNumber(f.late)}%`, f.late <= 5) : val("—")}</Row>
+      {f?.heap !== undefined && <Row label={t("settings.memoryJs")}>{val(t("settings.mbValue", { mb: fmtNumber(f.heap) }))}</Row>}
     </Group>);
 }
 function About() {
+  const t = useT();
   const owner = useOwner();
   const autoUpdate = useSettings((s) => s.autoUpdate), ns = useSettings((s) => s.look) === "nonchalant";
-  const [update, setUpdate] = useState<string>();
+  const [update, setUpdate] = useState<string>(), [checking, setChecking] = useState(false);
   const [alt, setAlt] = useState(false);
   const perf = usePerf();
   useEffect(() => {
@@ -1908,39 +2024,39 @@ function About() {
     addEventListener("keydown", down);
     return () => removeEventListener("keydown", down);
   }, []);
-  const look = () => (setUpdate("Checking…"), import("../update").then((u) => u.checkForUpdate()).then(setUpdate, () => setUpdate("Couldn't check. Try again later.")));
-  const platform = inApp ? (/Mac/.test(navigator.userAgent) ? "Mac" : /Win/.test(navigator.userAgent) ? "Windows" : "Linux") : "Web";
-  const budget = (ms: number | undefined, max: number) => (ms === undefined ? <span className={shown}>—</span> : <span className={`${shown} tabular-nums font-semibold ${ms <= max ? "text-green-500" : "text-amber-500"}`}>{ms} ms</span>);
+  const look = () => (setChecking(true), setUpdate(undefined), import("../update").then((u) => u.checkForUpdate()).then(setUpdate, () => setUpdate(tr("settings.couldntCheckSimple"))).finally(() => setChecking(false)));
+  const platform = inApp ? (/Mac/.test(navigator.userAgent) ? "Mac" : /Win/.test(navigator.userAgent) ? "Windows" : "Linux") : t("settings.platformWeb");
+  const budget = (ms: number | undefined, max: number) => (ms === undefined ? <span className={shown}>—</span> : <span className={`${shown} tabular-nums font-semibold ${ms <= max ? "text-green-500" : "text-amber-500"}`}>{t("settings.msValue", { ms: fmtNumber(ms) })}</span>);
   return (
     <>
       {/* Nonchalant: the name and version on the page itself, no colour card. */}
       {ns ? <div className="mb-[22px]">
         <b className="block text-[30px] leading-none font-extrabold tracking-[-0.03em]">Mixtape</b>
-        <span className="mt-1.5 block text-[13px] font-semibold text-muted tabular-nums">v{version} Beta · {platform} · {__BUILD__}</span>
+        <span className="mt-1.5 block text-[13px] font-semibold text-muted tabular-nums">{t("settings.versionBeta", { version })} · {platform} · {__BUILD__}</span>
       </div> : <Band colour="sky" className="mb-[22px] min-h-[150px] rounded-2xl p-5">
         <b className="block text-[30px] leading-none font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">Mixtape</b>
-        <span className="mt-1.5 block text-[13px] font-semibold tabular-nums">v{version} Beta <span className="opacity-60">· {platform} · {__BUILD__}</span></span>
+        <span className="mt-1.5 block text-[13px] font-semibold tabular-nums">{t("settings.versionBeta", { version })} <span className="opacity-60">· {platform} · {__BUILD__}</span></span>
       </Band>}
       {alt && (
         <Perf perf={perf} budget={budget} />
       )}
       {canHaveFiles && (
-        <Group title="Updates">
-          <Toggle icon={RefreshCw} label="Update Automatically" detail="Small updates install as you quit Mixtape. New features still ask first" on={autoUpdate} onChange={(autoUpdate) => useSettings.setState({ autoUpdate })} />
-          <Action icon={CloudDownload} label="Check for Updates" detail={update} disabled={update === "Checking…"} onClick={look} />
+        <Group title={t("settings.updates")}>
+          <Toggle icon={RefreshCw} label={t("settings.updateAutomatically")} detail={t("settings.updateAutomaticallyDetail")} on={autoUpdate} onChange={(autoUpdate) => useSettings.setState({ autoUpdate })} />
+          <Action icon={CloudDownload} label={t("settings.checkUpdates")} detail={checking ? t("signin.checking") : update} disabled={checking} onClick={look} />
         </Group>
       )}
       <Group>
         <Action kind="plain" icon={CodeXml} label="GitHub" go="web" onClick={() => openLink("https://github.com/mikec-1/mixtape-desktop")} />
-        <Action kind="plain" icon={LifeBuoy} label="Report a Problem" go="web" onClick={() => openLink("https://github.com/mikec-1/mixtape-desktop/issues")} />
-        <Action icon={MessageSquare} label="Send Feedback…" onClick={() => void import("../crash").then((c) => c.feedback())} />
-        <Action kind="plain" icon={Shield} label="Privacy Policy" go="web" onClick={() => openLink(legal("privacy"))} />
-        <Action kind="plain" icon={FileText} label="Terms of Use" go="web" onClick={() => openLink(legal("terms"))} />
-        {owner && <Action icon={LogIn} label="Sign-in Log…" onClick={() => useStore.setState({ dialog: { kind: "signins" } })} />}
-        {owner && <Action icon={Flag} label="Reports…" onClick={() => useStore.setState({ dialog: { kind: "reports" } })} />}
-        {owner && <Action icon={Sparkle} label="Show the Welcome Again" onClick={() => ((sessionStorage.welcome = 1), location.reload())} />}
+        <Action kind="plain" icon={LifeBuoy} label={t("menubar.reportProblem")} go="web" onClick={() => openLink("https://github.com/mikec-1/mixtape-desktop/issues")} />
+        <Action icon={MessageSquare} label={t("settings.sendFeedbackEllipsis")} onClick={() => void import("../crash").then((c) => c.feedback())} />
+        <Action kind="plain" icon={Shield} label={t("signin.privacyPolicy")} go="web" onClick={() => openLink(legal("privacy"))} />
+        <Action kind="plain" icon={FileText} label={t("signin.termsOfUse")} go="web" onClick={() => openLink(legal("terms"))} />
+        {owner && <Action icon={LogIn} label={t("settings.signinLogEllipsis")} onClick={() => useStore.setState({ dialog: { kind: "signins" } })} />}
+        {owner && <Action icon={Flag} label={t("settings.reportsEllipsis")} onClick={() => useStore.setState({ dialog: { kind: "reports" } })} />}
+        {owner && <Action icon={Sparkle} label={t("settings.showWelcomeAgain")} onClick={() => ((sessionStorage.welcome = 1), location.reload())} />}
       </Group>
-      <Group title="Licences" footer="Mixtape is built on these open-source projects. Thank you.">
+      <Group title={t("settings.licences")} footer={t("settings.licencesFooter")}>
         {LICENCES.map(([name, licence]) => <Row key={name} label={name}><span className={shown}>{licence}</span></Row>)}
       </Group>
     </>

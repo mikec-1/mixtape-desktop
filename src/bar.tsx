@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { currentMonitor, Effect, EffectState, getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import { ArrowUpRight, ChevronDown, Heart, ListPlus, Moon, Pause, PictureInPicture2, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, Sparkle, Volume1, Volume2, VolumeX, X } from "lucide-react";
+import { useT } from "./i18n";
 import type { MiniState, Remote } from "./store";
 import { art, type Track } from "./yt";
 
@@ -61,6 +62,7 @@ function Slide({ className = "", children }: { className?: string; children: Rea
 }
 
 export default function Bar() {
+  const tr = useT();
   const [s, setS] = useState<MiniState>();
   const [q, setQ] = useState("");
   const [found, setFound] = useState<{ q: string; songs: Track[]; more?: boolean }>();
@@ -137,7 +139,7 @@ export default function Bar() {
         </div>
       </button>
       {q && (
-        <button onClick={() => play(song, true)} aria-label="Play Next" title="Play Next (⌘Return)" className="press grid size-7 shrink-0 place-items-center rounded-full text-ink/60 opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100">
+        <button onClick={() => play(song, true)} aria-label={tr("bar.playNext")} title={tr("bar.playNextShortcut")} className="press grid size-7 shrink-0 place-items-center rounded-full text-ink/60 opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100">
           <ListPlus size={16} />
         </button>
       )}
@@ -152,23 +154,23 @@ export default function Bar() {
 
       <div onWheel={swiped} className="relative">
         <div className="flex items-center gap-3.5 px-4 pt-4">
-          <button onClick={() => away("sheet", "playing")} aria-label="Open Now Playing" className="press size-[88px] shrink-0 overflow-hidden rounded-xl shadow-lg ring-1 ring-ink/10">
+          <button data-menubar-cover onClick={() => away("sheet", "playing")} aria-label={tr("bar.openNowPlaying")} className="press size-[88px] shrink-0 overflow-hidden rounded-xl shadow-lg ring-1 ring-ink/10">
             {t?.thumb && <img src={art(t.thumb, 300)} alt="" className="size-full object-cover" />}
           </button>
           <div key={t?.id} className="min-w-0 flex-1">
-            <Slide className="text-[20px] leading-tight font-extrabold tracking-[-0.03em]">{t?.title ?? "Nothing playing"}</Slide>
+            <Slide className="text-[20px] leading-tight font-extrabold tracking-[-0.03em]">{t?.title ?? tr("mini.nothingPlaying")}</Slide>
             <Slide className="text-[13px] text-muted">
               {t ? t.artists.map((a, i) => (
                 <span key={i}>
                   {i > 0 && ", "}
                   <button onClick={() => away("show", { name: "artist", id: a.id ?? "", by: a.name })} className="hover:text-ink hover:underline">{a.name}</button>
                 </span>
-              )) : "Search for anything to play"}
+              )) : tr("bar.searchToPlay")}
             </Slide>
             <Slide className="text-[13px] text-muted/80">{t?.album}</Slide>
           </div>
           {t && (
-            <button onClick={() => send("like")} aria-label={s?.liked ? "Remove from Liked Songs" : "Add to Liked Songs"} aria-pressed={s?.liked} className={`press grid size-8 shrink-0 place-items-center self-start rounded-full ${s?.liked ? "text-accent" : "text-ink/50 hover:text-ink"}`}>
+            <button onClick={() => send("like")} aria-label={s?.liked ? tr("common.removeFromLiked") : tr("common.addToLiked")} aria-pressed={s?.liked} className={`press grid size-8 shrink-0 place-items-center self-start rounded-full ${s?.liked ? "text-accent" : "text-ink/50 hover:text-ink"}`}>
               <Heart size={17} className={s?.liked ? "fill-current" : ""} />
             </button>
           )}
@@ -183,43 +185,43 @@ export default function Bar() {
 
         <div className="mt-3 flex items-center gap-2 px-4 text-[11px] font-medium text-muted tabular-nums">
           <span className="w-8 text-right">{fmt(time)}</span>
-          <input type="range" aria-label="Seek" min={0} max={s?.duration || 0} step={0.1} value={time} disabled={!s?.duration} onChange={(e) => (setSeeking(+e.target.value), send("seek", +e.target.value))} onPointerUp={() => setSeeking(undefined)} onPointerCancel={() => setSeeking(undefined)} onBlur={() => setSeeking(undefined)} onKeyUp={() => setSeeking(undefined)} style={fill(time, s?.duration ?? 0)} className="flex-1" />
+          <input data-seek type="range" aria-label={tr("common.seek")} min={0} max={s?.duration || 0} step={0.1} value={time} disabled={!s?.duration} onChange={(e) => (setSeeking(+e.target.value), send("seek", +e.target.value))} onPointerUp={() => setSeeking(undefined)} onPointerCancel={() => setSeeking(undefined)} onBlur={() => setSeeking(undefined)} onKeyUp={() => setSeeking(undefined)} style={fill(time, s?.duration ?? 0)} className="flex-1" />
           <span className="w-8">{fmt(s?.duration)}</span>
         </div>
 
         <div className="flex items-center justify-center gap-4 py-1.5">
-          <button onClick={() => send("shuffle")} aria-label={s?.shuffle === "smart" ? "Smart Shuffle" : "Shuffle"} aria-pressed={!!s?.shuffle} className={mode(!!s?.shuffle)}>
+          <button onClick={() => send("shuffle")} aria-label={s?.shuffle === "smart" ? tr("common.smartShuffle") : tr("common.shuffle")} aria-pressed={!!s?.shuffle} className={mode(!!s?.shuffle)}>
             <Shuffle size={17} />
             {s?.shuffle === "smart" && <Sparkle size={9} className="absolute top-1 right-1 fill-current" />}
           </button>
-          <button onClick={() => send("prev")} aria-label="Previous" className={side}><SkipBack size={20} className="fill-current" /></button>
-          <button onClick={() => send("toggle")} aria-label={s?.loading ? "Loading…" : playing ? "Pause" : "Play"} className="press grid size-12 place-items-center rounded-full bg-accent text-paper shadow-lg shadow-accent/30">
-            {s?.loading ? <span aria-label="Loading" className="dots"><i /><i /><i /></span> : playing ? <Pause size={20} className="fill-current" /> : <Play size={20} className="ml-0.5 fill-current" />}
+          <button onClick={() => send("prev")} aria-label={tr("common.previous")} className={side}><SkipBack size={20} className="fill-current" /></button>
+          <button data-play onClick={() => send("toggle")} aria-label={s?.loading ? tr("common.loadingEllipsis") : playing ? tr("common.pause") : tr("common.play")} className="press grid size-12 place-items-center rounded-full bg-accent text-paper shadow-lg shadow-accent/30">
+            {s?.loading ? <span aria-label={tr("common.loading")} className="dots"><i /><i /><i /></span> : playing ? <Pause size={20} className="fill-current" /> : <Play size={20} className="ml-0.5 fill-current" />}
           </button>
-          <button onClick={() => send("next")} aria-label="Next" className={side}><SkipForward size={20} className="fill-current" /></button>
-          <button onClick={() => send("repeat")} aria-label={s?.repeat === "one" ? "Repeat One" : s?.repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={s?.repeat !== "off"} className={mode(!!s && s.repeat !== "off")}>
+          <button onClick={() => send("next")} aria-label={tr("common.next")} className={side}><SkipForward size={20} className="fill-current" /></button>
+          <button onClick={() => send("repeat")} aria-label={s?.repeat === "one" ? tr("common.repeatOne") : s?.repeat === "all" ? tr("common.repeatAll") : tr("common.repeat")} aria-pressed={s?.repeat !== "off"} className={mode(!!s && s.repeat !== "off")}>
             {s?.repeat === "one" ? <Repeat1 size={17} /> : <Repeat size={17} />}
           </button>
         </div>
 
         <div onWheel={(e) => s && send("volume", Math.max(0, Math.min(1, s.volume - e.deltaY / 400)))} className="flex items-center gap-2 px-4 pb-3">
-          <button onClick={() => send("mute", !s?.muted)} aria-label={s?.muted ? "Unmute" : "Mute"} className="press grid size-7 place-items-center rounded-full text-ink/60 hover:text-ink">
+          <button onClick={() => send("mute", !s?.muted)} aria-label={s?.muted ? tr("common.unmute") : tr("common.mute")} className="press grid size-7 place-items-center rounded-full text-ink/60 hover:text-ink">
             {s?.muted || s?.volume === 0 ? <VolumeX size={16} /> : (s?.volume ?? 1) < 0.5 ? <Volume1 size={16} /> : <Volume2 size={16} />}
           </button>
-          <input type="range" aria-label="Volume" min={0} max={1} step={0.01} value={s?.muted ? 0 : (s?.volume ?? 1)} onChange={(e) => send("volume", +e.target.value)} style={fill(s?.muted ? 0 : (s?.volume ?? 1), 1)} className="flex-1" />
+          <input data-volume type="range" aria-label={tr("common.volume")} min={0} max={1} step={0.01} value={s?.muted ? 0 : (s?.volume ?? 1)} onChange={(e) => send("volume", +e.target.value)} style={fill(s?.muted ? 0 : (s?.volume ?? 1), 1)} className="flex-1" />
         </div>
       </div>
 
       <div className="relative border-t border-ink/10 bg-paper/40">
         {q ? (
           <div className="flex items-center justify-between px-4 pt-3 pb-1 text-[13px] font-bold">
-            Songs
-            {searching && <span role="status" aria-label="Searching" style={{ width: 13, height: 13 }} className="eq loader text-muted">{eqBars(13)}</span>}
+            {tr("common.songs")}
+            {searching && <span role="status" aria-label={tr("bar.searching")} style={{ width: 13, height: 13 }} className="eq loader text-muted">{eqBars(13)}</span>}
           </div>
         ) : (
           // Folds away (and stays folded) for a smaller player; folded, it still names the next song.
           <button onClick={() => { const next = !open; setOpen(next); try { localStorage.upNext = next ? "1" : "0"; } catch {} }} aria-expanded={open} className="flex w-full items-center gap-1 px-4 pt-3 pb-1 text-left text-[13px] font-bold">
-            Up Next
+            {tr("common.upNext")}
             <ChevronDown size={14} className={`shrink-0 text-muted transition-transform ${open ? "" : "-rotate-90"}`} />
             {!open && s?.next[0] && <span className="ml-1 truncate font-medium text-muted">{s.next[0].title}</span>}
           </button>
@@ -229,31 +231,31 @@ export default function Bar() {
             {q
               ? songs.map((song, i) => row(song, i, () => play(song), i === pick))
               : s?.next.map((song, i) => row(song, i, () => send("jump", s.index + 1 + i)))}
-            {!q && !s?.next.length && <p className="px-2 py-3 text-[13px] text-muted">Nothing up next. Search to play anything.</p>}
-            {q && !searching && !songs.length && <p className="px-2 py-3 text-[13px] text-muted">Nothing found for “{q.trim()}”.</p>}
+            {!q && !s?.next.length && <p className="px-2 py-3 text-[13px] text-muted">{tr("bar.nothingUpNext")}</p>}
+            {q && !searching && !songs.length && <p className="px-2 py-3 text-[13px] text-muted">{tr("bar.nothingFound", { query: q.trim() })}</p>}
           </div>
         )}
 
         <label className="mx-3 mt-1 flex h-10 shrink-0 items-center gap-2 rounded-xl bg-ink/[0.07] px-3 ring-accent/60 focus-within:ring-2">
           <Search size={15} className="shrink-0 text-muted" />
-          <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={keys} placeholder="Play anything…" aria-label="Play anything" spellCheck={false} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted" />
-          {q && <button onClick={() => (setQ(""), input.current?.focus())} aria-label="Clear" className="press grid size-5 place-items-center rounded-full bg-ink/15 text-ink/70"><X size={11} strokeWidth={3} /></button>}
+          <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={keys} placeholder={tr("bar.playAnythingEllipsis")} aria-label={tr("bar.playAnything")} spellCheck={false} className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted" />
+          {q && <button onClick={() => (setQ(""), input.current?.focus())} aria-label={tr("common.clear")} className="press grid size-5 place-items-center rounded-full bg-ink/15 text-ink/70"><X size={11} strokeWidth={3} /></button>}
         </label>
 
         {sleepy && (
           <div className="animate-enter flex flex-wrap gap-1 px-3 pt-2">
-            {[...SLEEP.map((m) => [`${m}m`, m] as const), ["End of Song", "track"] as const, ...(s?.sleep ? [["Off", undefined] as const] : [])].map(([label, m]) => (
-              <button key={label} onClick={() => (send("sleep", m), setSleepy(false))} className={`press h-7 grow rounded-full px-3 text-[12px] font-semibold whitespace-nowrap ${s?.sleep === m && m ? "bg-accent text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`}>{label}</button>
+            {[...SLEEP.map((m) => [tr("bar.sleepMinutes", { n: m }), m] as const), [tr("bar.endOfSongTitle"), "track"] as const, ...(s?.sleep ? [[tr("common.off"), undefined] as const] : [])].map(([label, m]) => (
+              <button key={String(m ?? "off")} onClick={() => (send("sleep", m), setSleepy(false))} className={`press h-7 grow rounded-full px-3 text-[12px] font-semibold whitespace-nowrap ${s?.sleep === m && m ? "bg-accent text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`}>{label}</button>
             ))}
           </div>
         )}
         <div className="flex items-center gap-1 px-2 py-2">
-          <button onClick={() => setSleepy(!sleepy)} aria-label="Sleep Timer" aria-expanded={sleepy} className={`${tool} ${s?.sleep ? "text-accent" : ""}`}>
+          <button onClick={() => setSleepy(!sleepy)} aria-label={tr("bar.sleepTimer")} aria-expanded={sleepy} className={`${tool} ${s?.sleep ? "text-accent" : ""}`}>
             <Moon size={15} />
-            {s?.sleep === "track" ? "End of song" : left ? `${left} min` : "Sleep"}
+            {s?.sleep === "track" ? tr("bar.endOfSong") : left ? tr("bar.sleepLeft", { n: left }) : tr("bar.sleep")}
           </button>
-          <button onClick={() => away("mini")} className={tool}><PictureInPicture2 size={15} />Mini Player</button>
-          <button onClick={() => away("show")} className={`${tool} ml-auto`}>Open<ArrowUpRight size={15} /></button>
+          <button onClick={() => away("mini")} className={tool}><PictureInPicture2 size={15} />{tr("common.miniPlayer")}</button>
+          <button onClick={() => away("show")} className={`${tool} ml-auto`}>{tr("common.open")}<ArrowUpRight size={15} /></button>
         </div>
       </div>
     </div>

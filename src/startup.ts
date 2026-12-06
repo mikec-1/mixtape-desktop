@@ -7,6 +7,7 @@ import { TrayIcon } from "@tauri-apps/api/tray";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow, monitorFromPoint, PhysicalPosition, type PhysicalSize } from "@tauri-apps/api/window";
 import { useAccount } from "./account";
+import { getLang, subscribeLang, t } from "./i18n";
 import { lyricPart } from "./lyrics";
 import { audioSnapshot, cycleRepeat, onSysCalm, fillUpNext, next, prev, follower, calm, LOGO, subscribeAudio, toggle, likedAs, toggleLike, toggleMini, toggleShuffle, useLibrary, useSettings, useStore, setWindowActive } from "./store";
 
@@ -32,30 +33,31 @@ function now() {
   const t = queue[index];
   const liked = !!t && !!likedAs(t);
   const paused = audioSnapshot().paused; // a Jam on the host's device runs on the host's clock
-  return { t, liked, shuffle, repeat, paused, key: [t?.id, liked, shuffle, repeat, paused].join() };
+  return { t, liked, shuffle, repeat, paused, key: [t?.id, liked, shuffle, repeat, paused, getLang()].join() };
 }
-function menu({ t, liked, shuffle, repeat, paused }: ReturnType<typeof now>) {
+function menu({ t: track, liked, shuffle, repeat, paused }: ReturnType<typeof now>) {
+  const mode = repeat === "one" ? t("common.repeatModeOne") : repeat === "all" ? t("common.repeatModeAll") : t("common.repeatModeOff");
   return Menu.new({
     items: [
-      ...(t
+      ...(track
         ? [
-            { text: t.title, enabled: false },
-            { text: t.artists.map((a) => a.name).join(", "), enabled: false },
-            { text: liked ? "Remove from Liked Songs" : "Add to Liked Songs", action: () => void toggleLike(t) },
+            { text: track.title, enabled: false },
+            { text: track.artists.map((a) => a.name).join(", "), enabled: false },
+            { text: liked ? t("common.removeFromLiked") : t("common.addToLiked"), action: () => void toggleLike(track) },
             { item: "Separator" as const },
           ]
         : []),
-      { text: paused ? "Play" : "Pause", action: () => void toggle() },
-      { text: "Next", action: next },
-      { text: "Previous", action: prev },
+      { text: paused ? t("common.play") : t("common.pause"), action: () => void toggle() },
+      { text: t("common.next"), action: next },
+      { text: t("common.previous"), action: prev },
       { item: "Separator" },
-      { text: "Shuffle", checked: !!shuffle, action: () => void toggleShuffle() },
-      { text: `Repeat: ${repeat === "one" ? "One" : repeat === "all" ? "All" : "Off"}`, action: cycleRepeat },
+      { text: t("common.shuffle"), checked: !!shuffle, action: () => void toggleShuffle() },
+      { text: t("tray.repeatStatus", { mode }), action: cycleRepeat },
       { item: "Separator" },
-      { text: "Mini Player", action: () => void toggleMini() },
-      { text: "Show Mixtape", action: show },
+      { text: t("common.miniPlayer"), action: () => void toggleMini() },
+      { text: t("tray.showMixtape"), action: show },
       { item: "Separator" },
-      { text: "Quit Mixtape", action: () => void win.destroy() }, // lib.rs exits once main is gone
+      { text: t("tray.quitMixtape"), action: () => void win.destroy() }, // lib.rs exits once main is gone
     ],
   });
 }
@@ -168,7 +170,7 @@ async function makeTray(player: boolean, gen: number) {
     void made.setTooltip(state.t ? `${state.t.title} · ${state.t.artists.map((a) => a.name).join(", ")}` : "Mixtape");
   };
   update();
-  const offs = [useStore.subscribe(update), useLibrary.subscribe(update), useSettings.subscribe(update), subscribeAudio(update), onSysCalm(update)];
+  const offs = [useStore.subscribe(update), useLibrary.subscribe(update), useSettings.subscribe(update), subscribeAudio(update), onSysCalm(update), subscribeLang(update)];
   stop = () => (offs.forEach((off) => off()), hold(), clearTimeout(nap), void offBlur?.then((off) => off()), void bar?.close(), (bar = undefined));
   return made;
 }

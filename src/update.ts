@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { version } from "../package.json";
+import { t } from "./i18n";
 import { notify, useSettings, useStore } from "./store";
 // New versions come from the latest GitHub release (release.yml), signed so only ours install. Checked quietly
 // at launch, every few hours, and from Settings → About. A small update (only the last number changes) downloads
@@ -16,18 +17,18 @@ const install = (u: Update) => {
   const step = (s: "download" | "install" | "restart", part?: number) => useStore.setState({ update: { version: u.version, notes: u.body?.trim(), step: s, part } });
   step("download"), (localStorage.updateNotes = u.body?.trim() ?? "");
   return u.downloadAndInstall((e) => e.event === "Started" ? (total = e.data.contentLength ?? 0) : e.event === "Progress" ? step("download", total ? (got += e.data.chunkLength) / total : undefined) : step("install"))
-    .then(() => (step("restart"), relaunch()), () => (offer(u), notify({ warn: true, text: "The update didn't download. Try again later." })));
+    .then(() => (step("restart"), relaunch()), () => (offer(u), notify({ warn: true, text: t("update.downloadFailed") })));
 };
 const small = (v: string) => v.split(".").slice(0, 2).join() === version.split(".").slice(0, 2).join();
 export async function checkForUpdate(): Promise<string> {
   found = (await check()) ?? found;
-  if (!found) return "You're up to date.";
+  if (!found) return t("update.upToDate");
   const v = found.version;
-  if (staged === v) return `Version ${v} installs when you quit Mixtape.`;
-  if (!small(v) || !useSettings.getState().autoUpdate) return offer(found), `Version ${v} is out.`;
+  if (staged === v) return t("update.installsOnQuit", { version: v });
+  if (!small(v) || !useSettings.getState().autoUpdate) return offer(found), t("update.versionOut", { version: v });
   await invoke("stage_update", { version: v }).catch(() => (offer(found!), Promise.reject()));
   (staged = v), (localStorage.updateNotes = found.body?.trim() ?? "");
-  return `Version ${v} installs when you quit Mixtape.`;
+  return t("update.installsOnQuit", { version: v });
 }
 // The first launch after one went in.
 export function sayUpdated() {
@@ -36,5 +37,5 @@ export function sayUpdated() {
   if (!was || was === version) return;
   const notes = localStorage.updateNotes as string | undefined;
   delete localStorage.updateNotes;
-  notify({ text: `Updated to Mixtape ${version}`, ...(notes && { action: { label: "What's New", run: () => useStore.setState({ update: { version, notes, done: true }, dialog: { kind: "update" } }) } }) });
+  notify({ text: t("update.updatedTo", { version }), ...(notes && { action: { label: t("update.whatsNew"), run: () => useStore.setState({ update: { version, notes, done: true }, dialog: { kind: "update" } }) } }) });
 }

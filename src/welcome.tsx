@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Check, ChevronLeft, ClipboardPaste, Disc3, FileJson, FileSpreadsheet, FolderPlus, Heart, Link2, ListVideo, Moon, Sparkles, Sun, Upload, UserRound, type LucideIcon } from "lucide-react";
-import { calm, follow, onSysCalm, plural, useLibrary, useSettings, useStore, type Followed, type Playlist } from "./store";
+import { calm, follow, onSysCalm, useLibrary, useSettings, useStore, type Followed, type Playlist } from "./store";
 import { extractSpotifyTrackLinks, importLink, importPlaylistFile, importSpotifyClipboard, importYouTubeMusic, isLink, pickPlaylists, type PublicSpotifyPlaylist } from "./import";
 import { canSignIn, setProfile, useAccount } from "./account";
 import { addFolder, canHaveFiles, useLocal } from "./local";
 import { Dots, openLink, pickExport, PlaylistCover, quiet, restore, solid } from "./views";
 import { Logo } from "./done";
+import { LANG_NAMES, LANGS, setLang, tc, useLang, useT, type PlainKey } from "./i18n";
 import { connectProfile, disconnect, importPublicPlaylists, importSpotifyData, pickSpotifyData, profilePlaylists, useSpotify } from "./spotify";
 import { useYtMusic } from "./yt";
 import { Hello } from "./hello";
@@ -15,6 +16,7 @@ import { art, artist, findArtist, type SearchArtist, type Track } from "./yt";
 // can be skipped; none comes back (Settings has all of it).
 // preview: shown again from Settings → About, so it starts at sign-in even when you're signed in.
 export function Welcome({ onDone, preview, devMode }: { onDone: () => void; preview?: boolean; devMode?: boolean }) {
+  const tr = useT();
   const signedIn = useAccount((s) => !!s.user);
   // Sign-in is step 0 only in the preview: the app's own wall comes first, and Not now there lands on Bring your music.
   const first = preview ? 0 : 1;
@@ -38,12 +40,12 @@ export function Welcome({ onDone, preview, devMode }: { onDone: () => void; prev
   if (bye)
     return (
       <div data-tauri-drag-region className={`fixed inset-0 z-50 grid place-items-center bg-paper ${bye === "out" ? "animate-[fade_450ms_var(--ease-out)_reverse_both]" : ""}`}>
-        <h1 className="animate-[rise_600ms_var(--ease-out)_both] text-center text-[clamp(48px,7vw,96px)] leading-[0.9] text-display tracking-[-0.035em]">Welcome to <span className="text-brand">Mixtape</span>.</h1>
+        <h1 className="animate-[rise_600ms_var(--ease-out)_both] text-center text-[clamp(48px,7vw,96px)] leading-[0.9] text-display tracking-[-0.035em]">{tr("welcome.welcomeToBefore")}<span className="text-brand">Mixtape</span>.</h1>
       </div>
     );
   return (
-    <div role="dialog" aria-modal aria-label="Welcome" data-tauri-drag-region className="fixed inset-0 z-50 flex flex-col items-center overflow-x-hidden overflow-y-auto bg-paper px-8 pt-16 pb-10">
-      {step > first && <button onClick={() => setStep(step - 1)} aria-label="Back" className="press absolute top-12 left-6 grid size-9 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><ChevronLeft size={22} /></button>}
+    <div role="dialog" aria-modal aria-label={tr("welcome.ariaLabel")} data-tauri-drag-region className="fixed inset-0 z-50 flex flex-col items-center overflow-x-hidden overflow-y-auto bg-paper px-8 pt-16 pb-10">
+      {step > first && <button onClick={() => setStep(step - 1)} aria-label={tr("common.back")} className="press absolute top-12 left-6 grid size-9 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><ChevronLeft size={22} /></button>}
       <OnboardingControls demo={import.meta.env.DEV && step === 1 ? demo : undefined} onToggleDemo={import.meta.env.DEV && step === 1 ? () => setDemo((d) => !d) : undefined} />
       <div key={step} className={`my-auto flex w-full max-w-3xl animate-enter flex-col items-center text-center`}>
         {step === 1 ? (
@@ -60,6 +62,8 @@ export function Welcome({ onDone, preview, devMode }: { onDone: () => void; prev
 }
 
 function OnboardingControls({ demo, onToggleDemo }: { demo?: boolean; onToggleDemo?: () => void }) {
+  const tr = useT();
+  const lang = useLang();
   const theme = useSettings((s) => s.theme);
   const reduceMotion = useSettings((s) => s.reduceMotion);
   const [sysDark, setSysDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
@@ -79,18 +83,33 @@ function OnboardingControls({ demo, onToggleDemo }: { demo?: boolean; onToggleDe
         <button
           type="button"
           aria-pressed={!!demo}
-          title={demo ? "Hide sample imported items" : "Preview with sample imported music"}
+          title={demo ? tr("welcome.hideExamples") : tr("welcome.previewExamples")}
           onClick={onToggleDemo}
           className={`press h-7 rounded-full px-2.5 text-[11.5px] font-semibold transition-colors ${demo ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}
         >
-          Examples
+          {tr("welcome.examples")}
         </button>
       )}
+      <div role="group" aria-label={tr("hello.switchLanguage")} className="flex items-center">
+        {LANGS.map((l) => (
+          <button
+            key={l}
+            type="button"
+            aria-label={LANG_NAMES[l]}
+            title={LANG_NAMES[l]}
+            aria-pressed={lang === l}
+            onClick={() => setLang(l)}
+            className={`press h-7 rounded-full px-2 text-[11px] font-semibold uppercase transition-colors ${lang === l ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
       <button
         type="button"
-        aria-label={reduced ? "Turn animations on" : "Reduce animations"}
+        aria-label={reduced ? tr("hello.motionOnLabel") : tr("hello.motionOffLabel")}
         aria-pressed={!reduced}
-        title={reduced ? "Motion off — click to turn animations on" : "Motion on — click to reduce motion"}
+        title={reduced ? tr("hello.motionOnTitle") : tr("hello.motionOffTitle")}
         onClick={() => useSettings.setState({ reduceMotion: reduced ? "off" : "on" })}
         className={`press grid size-7 place-items-center rounded-full transition-colors ${!reduced ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}
       >
@@ -98,8 +117,8 @@ function OnboardingControls({ demo, onToggleDemo }: { demo?: boolean; onToggleDe
       </button>
       <button
         type="button"
-        aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-        title={dark ? "Switch to light theme" : "Switch to dark theme"}
+        aria-label={dark ? tr("welcome.switchToLight") : tr("welcome.switchToDark")}
+        title={dark ? tr("welcome.switchToLight") : tr("welcome.switchToDark")}
         onClick={() => useSettings.setState({ theme: dark ? "light" : "dark" })}
         className="press grid size-7 place-items-center rounded-full text-muted transition-colors hover:bg-ink/[0.07] hover:text-ink"
       >
@@ -134,6 +153,19 @@ const GENRES: Record<string, string[]> = {
   Afrobeats: ["Burna Boy", "Wizkid", "Rema", "Tems", "Ayra Starr", "Davido", "Asake", "Tyla", "Omah Lay", "CKay", "Fireboy DML", "Olamide", "Victony", "Uncle Waffles", "Kizz Daniel", "Black Sherif"],
   Country: ["Morgan Wallen", "Zach Bryan", "Luke Combs", "Chris Stapleton", "Kacey Musgraves", "Lainey Wilson", "Jelly Roll", "Shaboozey", "Tyler Childers", "Luke Bryan", "Kane Brown", "Carrie Underwood", "Dolly Parton", "Post Malone", "Megan Moroney", "Sturgill Simpson"],
 };
+const GENRE_KEYS: Record<string, PlainKey> = {
+  "For You": "welcome.genre.forYou",
+  Pop: "welcome.genre.pop",
+  "Hip-Hop": "welcome.genre.hipHop",
+  "R&B": "welcome.genre.rnb",
+  Rock: "welcome.genre.rock",
+  Indie: "welcome.genre.indie",
+  Electronic: "welcome.genre.electronic",
+  Latin: "welcome.genre.latin",
+  "K-Pop": "welcome.genre.kpop",
+  Afrobeats: "welcome.genre.afrobeats",
+  Country: "welcome.genre.country",
+};
 type Pick = SearchArtist;
 // Same artist, same size and place in the river, every time.
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -143,6 +175,7 @@ const zoom = () => Math.min(Math.max((innerHeight - 380) / RIVER, 1), 1.6);
 type Body = { x: number; y: number; s: number };
 
 function PickArtists({ onNext }: { onNext: () => void }) {
+  const tr = useT();
   const [genre, setGenre] = useState("For You");
   const [shown, setShown] = useState<(Pick | string)[]>(GENRES["For You"]); // names until YouTube Music answers
   const [picked, setPicked] = useState<Pick[]>([]);
@@ -275,9 +308,9 @@ function PickArtists({ onNext }: { onNext: () => void }) {
   const next = () => (follow(picked), onNext());
   const g = go.current;
   return (
-    <Step title="Pick a few artists" about="They go in your library, so their music is never far away. Pick one to see more like them.">
-      <div role="tablist" aria-label="Genres" className="-mt-3 flex max-w-[calc(100vw-48px)] gap-1.5 overflow-x-auto [scrollbar-width:none]">
-        {Object.keys(GENRES).map((x) => <button key={x} role="tab" aria-selected={x === genre} onClick={() => pickGenre(x)} className={`press shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-200 ${x === genre ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>{x}</button>)}
+    <Step title={tr("welcome.pickArtistsTitle")} about={tr("welcome.pickArtistsAbout")}>
+      <div role="tablist" aria-label={tr("welcome.genresAria")} className="-mt-3 flex max-w-[calc(100vw-48px)] gap-1.5 overflow-x-auto [scrollbar-width:none]">
+        {Object.keys(GENRES).map((x) => <button key={x} role="tab" aria-selected={x === genre} onClick={() => pickGenre(x)} className={`press shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-200 ${x === genre ? "bg-ink text-paper" : "bg-ink/[0.06] hover:bg-ink/[0.1]"}`}>{GENRE_KEYS[x] ? tr(GENRE_KEYS[x]) : x}</button>)}
       </div>
       <div
         ref={view}
@@ -326,7 +359,7 @@ function PickArtists({ onNext }: { onNext: () => void }) {
         </div>
       </div>
       <div className="mt-6 flex gap-3">
-        <button onClick={next} className={solid}>{picked.length ? `Follow ${picked.length} and Start Listening` : "Start Listening"}</button>
+        <button onClick={next} className={solid}>{picked.length ? tr("welcome.followAndStart", { n: picked.length }) : tr("welcome.startListening")}</button>
       </div>
     </Step>
   );
@@ -343,12 +376,12 @@ const YTM_D = "M12 5.4a6.6 6.6 0 1 1 0 13.2 6.6 6.6 0 0 1 0-13.2Zm0 1.2a5.4 5.4 
 const DEEZER_D = "M18.81 4.16v3.03H24V4.16h-5.19zM6.27 8.38v3.027h5.189V8.38h-5.19zm12.54 0v3.027H24V8.38h-5.19zM6.27 12.594v3.027h5.189v-3.027h-5.19zm6.271 0v3.027h5.19v-3.027h-5.19zm6.27 0v3.027H24v-3.027h-5.19zM0 16.81v3.029h5.19v-3.03H0zm6.27 0v3.029h5.189v-3.03h-5.19zm6.271 0v3.029h5.19v-3.03h-5.19zm6.27 0v3.029H24v-3.03h-5.19Z";
 const CLOUD_D = "M23.999 14.165c-.052 1.796-1.612 3.169-3.4 3.169h-8.18a.68.68 0 0 1-.675-.683V7.862a.747.747 0 0 1 .452-.724s.75-.513 2.333-.513a5.364 5.364 0 0 1 2.763.755 5.433 5.433 0 0 1 2.57 3.54c.282-.08.574-.121.868-.12.884 0 1.73.358 2.347.992s.948 1.49.922 2.373ZM10.721 8.421c.247 2.98.427 5.697 0 8.672a.264.264 0 0 1-.53 0c-.395-2.946-.22-5.718 0-8.672a.264.264 0 0 1 .53 0ZM9.072 9.448c.285 2.659.37 4.986-.006 7.655a.277.277 0 0 1-.55 0c-.331-2.63-.256-5.02 0-7.655a.277.277 0 0 1 .556 0Zm-1.663-.257c.27 2.726.39 5.171 0 7.904a.266.266 0 0 1-.532 0c-.38-2.690-.257-5.210 0-7.904a.266.266 0 0 1 .532 0Zm-1.647.77a26.108 26.108 0 0 1-.008 7.147.272.272 0 0 1-.542 0 27.955 27.955 0 0 1 0-7.147.275.275 0 0 1 .55 0Zm-1.67 1.769c.421 1.865.228 3.5-.029 5.388a.257.257 0 0 1-.514 0c-.21-1.858-.398-3.549 0-5.389a.272.272 0 0 1 .543 0Zm-1.655-.273c.388 1.897.26 3.508-.01 5.412-.026.28-.514.283-.54 0-.244-1.878-.347-3.540-.01-5.412a.283.283 0 0 1 .56 0Zm-1.668.911c.4 1.268.257 2.292-.026 3.572a.257.257 0 0 1-.514 0c-.241-1.262-.354-2.312-.023-3.572a.283.283 0 0 1 .563 0Z";
 const SOURCES = [
-  { id: "spotify", name: "Spotify", c: "#1ed760", bg: "#121212", k: "#1ed760", how: "Profile, links, copy-paste or .zip", placeholder: "Paste a Spotify playlist, album, or profile link…", glyph: mark(SPOTIFY_D, "62%") },
-  { id: "apple", name: "Apple Music", c: "#fa2d48", bg: "linear-gradient(#fb5c74, #fa233b)", k: "#fff", how: "Links or Music app Library.xml", placeholder: "Paste an Apple Music playlist or album link…", glyph: mark(APPLE_D, "92%") },
-  { id: "youtube", name: "YouTube Music", c: "#ff0000", bg: "#ff0000", k: "#fff", how: "Google connect or playlist link", placeholder: "Paste a YouTube or YouTube Music playlist link…", glyph: mark(YTM_D, "100%") },
-  { id: "deezer", name: "Deezer", c: "#a238ff", bg: "#a238ff", k: "#fff", how: "Playlist, profile link or CSV", placeholder: "Paste a Deezer playlist, album, or profile link…", glyph: mark(DEEZER_D, "56%") },
-  { id: "soundcloud", name: "SoundCloud", c: "#ff5500", bg: "linear-gradient(#ff8800, #ff3300)", k: "#fff", how: "Profile or playlist link", placeholder: "Paste a SoundCloud profile or playlist link…", glyph: mark(CLOUD_D, "64%") },
-  { id: "files", name: "Your Files", c: "var(--color-ink)", bg: "var(--color-ink)", k: "var(--color-paper)", how: "Music folder, CSVs or backup", placeholder: "", glyph: <FolderPlus className="size-[48%]" strokeWidth={2} /> },
+  { id: "spotify", name: "Spotify", c: "#1ed760", bg: "#121212", k: "#1ed760", howKey: "welcome.src.spotifyHow", placeholderKey: "welcome.src.spotifyPlaceholder", glyph: mark(SPOTIFY_D, "62%") },
+  { id: "apple", name: "Apple Music", c: "#fa2d48", bg: "linear-gradient(#fb5c74, #fa233b)", k: "#fff", howKey: "welcome.src.appleHow", placeholderKey: "welcome.src.applePlaceholder", glyph: mark(APPLE_D, "92%") },
+  { id: "youtube", name: "YouTube Music", c: "#ff0000", bg: "#ff0000", k: "#fff", howKey: "welcome.src.youtubeHow", placeholderKey: "welcome.src.youtubePlaceholder", glyph: mark(YTM_D, "100%") },
+  { id: "deezer", name: "Deezer", c: "#a238ff", bg: "#a238ff", k: "#fff", howKey: "welcome.src.deezerHow", placeholderKey: "welcome.src.deezerPlaceholder", glyph: mark(DEEZER_D, "56%") },
+  { id: "soundcloud", name: "SoundCloud", c: "#ff5500", bg: "linear-gradient(#ff8800, #ff3300)", k: "#fff", howKey: "welcome.src.soundcloudHow", placeholderKey: "welcome.src.soundcloudPlaceholder", glyph: mark(CLOUD_D, "64%") },
+  { id: "files", nameKey: "welcome.src.filesName", c: "var(--color-ink)", bg: "var(--color-ink)", k: "var(--color-paper)", howKey: "welcome.src.filesHow", placeholderKey: undefined, glyph: <FolderPlus className="size-[48%]" strokeWidth={2} /> },
 ] as const;
 type SourceId = (typeof SOURCES)[number]["id"];
 
@@ -379,6 +412,8 @@ const DEMO = import.meta.env.DEV
   : undefined;
 
 function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
+  const tr = useT();
+  const srcName = (x: (typeof SOURCES)[number]) => ("nameKey" in x ? tr(x.nameKey) : x.name);
   const file = useRef<HTMLInputElement>(null);
   const csvFile = useRef<HTMLInputElement>(null);
   const spFile = useRef<HTMLInputElement>(null);
@@ -454,7 +489,7 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
       if (pasted.length > 1) {
         void run("link", () => importSpotifyClipboard(trimmed), (res) => {
           if (res) (markDone("spotify"), setLink(""));
-          else setLinkErr("Couldn’t read those Spotify songs.");
+          else setLinkErr(tr("welcome.errReadSpotify"));
         })();
         return;
       }
@@ -472,7 +507,8 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
         })();
         return;
       }
-      return setLinkErr(`Paste a valid ${SOURCES.find((s) => s.id === source)?.name} link`);
+      const picked = SOURCES.find((s) => s.id === source);
+      return setLinkErr(tr("welcome.errValidLink", { source: picked ? srcName(picked) : "" }));
     }
     void run(
       "link",
@@ -487,7 +523,7 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
       },
       (ok) => {
         if (ok) markDone(source), setLink("");
-        else setLinkErr("Couldn’t import that link — check it or try another");
+        else setLinkErr(tr("welcome.errImportLink"));
       },
     )();
   };
@@ -498,17 +534,17 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
     if (!text) {
       try { text = (await navigator.clipboard.readText()).trim(); } catch {
         setSpPasteOpen(true);
-        setLinkErr(`Clipboard access was blocked — paste in the box below with ${mac ? "⌘V" : "Ctrl+V"}.`);
+        setLinkErr(tr("welcome.errClipboardBlocked", { shortcut: mac ? "⌘V" : "Ctrl+V" }));
         return;
       }
     }
     if (!extractSpotifyTrackLinks(text).length) {
-      setLinkErr(`No Spotify songs in clipboard. Open Spotify, select all (${mac ? "⌘A, ⌘C" : "Ctrl+A, Ctrl+C"}), then try again.`);
+      setLinkErr(tr("welcome.errNoSpotifyClipboard", { shortcut: mac ? "⌘A, ⌘C" : "Ctrl+A, Ctrl+C" }));
       return;
     }
     void run("paste", () => importSpotifyClipboard(text, { liked }), (res) => {
-      if (res) (markDone("spotify"), setSpPasteText(""), setSpPasteOpen(false), setSpPasteInfo(`Added ${plural(res.count, "song")} to ${res.name}.`));
-      else setLinkErr("Couldn’t read any Spotify songs from that paste.");
+      if (res) (markDone("spotify"), setSpPasteText(""), setSpPasteOpen(false), setSpPasteInfo(tr("welcome.addedTo", { songs: tc("song", res.count), name: res.name })));
+      else setLinkErr(tr("welcome.errReadPaste"));
     })();
   };
 
@@ -520,16 +556,16 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
   const importedSection = (compact = false) => {
     const anyLib = viewPlaylists.length > 0 || viewLiked > 0 || viewSaved > 0 || viewFollowed.length > 0 || viewSongs > 0;
     const counts = [
-      viewPlaylists.length > 0 && plural(viewPlaylists.length, "playlist"),
-      viewLiked > 0 && `${viewLiked} liked`,
-      viewSaved > 0 && plural(viewSaved, "album"),
-      viewFollowed.length > 0 && plural(viewFollowed.length, "artist"),
-      viewSongs > 0 && `${viewSongs} local`,
+      viewPlaylists.length > 0 && tc("playlist", viewPlaylists.length),
+      viewLiked > 0 && tc("likedSong", viewLiked),
+      viewSaved > 0 && tc("album", viewSaved),
+      viewFollowed.length > 0 && tc("artist", viewFollowed.length),
+      viewSongs > 0 && tc("localSong", viewSongs),
     ].filter(Boolean) as string[];
     return (
-      <section aria-label="Imported music" className={`w-full border-t border-ink/10 text-left ${compact ? "mt-6 pt-5" : "mt-6 pt-5"}`}>
+      <section aria-label={tr("welcome.importedAria")} className={`w-full border-t border-ink/10 text-left ${compact ? "mt-6 pt-5" : "mt-6 pt-5"}`}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-xs font-bold tracking-wider text-muted uppercase">Imported</span>
+          <span className="text-xs font-bold tracking-wider text-muted uppercase">{tr("welcome.importedHeading")}</span>
           {counts.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {counts.map((c) => <span key={c} className="rounded-full bg-ink/[0.06] px-2.5 py-0.5 text-[11.5px] font-semibold text-ink/80">{c}</span>)}
@@ -542,8 +578,8 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
               <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[#ff5e84] to-[#c4245e] text-white"><Heart size={16} className="fill-current" /></span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-semibold">Liked Songs</div>
-                  <div className="text-[11.5px] text-muted">{plural(viewLiked, "song")}</div>
+                  <div className="truncate text-[13px] font-semibold">{tr("welcome.likedSongs")}</div>
+                  <div className="text-[11.5px] text-muted">{tc("song", viewLiked)}</div>
                 </div>
                 <Check size={14} className="mr-1 shrink-0 text-accent" />
               </div>
@@ -553,7 +589,7 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
                 <span className="size-10 shrink-0 overflow-hidden rounded-lg ring-1 ring-ink/10"><PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} /></span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-semibold">{p.name}</div>
-                  <div className="truncate text-[11.5px] text-muted">{plural(p.tracks.length, "song")}</div>
+                  <div className="truncate text-[11.5px] text-muted">{tc("song", p.tracks.length)}</div>
                 </div>
                 <Check size={14} className="mr-1 shrink-0 text-accent" />
               </div>
@@ -562,7 +598,7 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
               <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-ink"><UserRound size={16} /></span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-semibold">Followed Artists</div>
+                  <div className="truncate text-[13px] font-semibold">{tr("welcome.followedArtists")}</div>
                   <div className="truncate text-[11.5px] text-muted">{viewFollowed.slice(0, 3).map((a) => a.name).join(", ")}{viewFollowed.length > 3 ? ` +${viewFollowed.length - 3}` : ""}</div>
                 </div>
                 <Check size={14} className="mr-1 shrink-0 text-accent" />
@@ -572,8 +608,8 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
               <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-ink"><Disc3 size={16} /></span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-semibold">Saved Albums</div>
-                  <div className="text-[11.5px] text-muted">{plural(viewSaved, "album")}</div>
+                  <div className="truncate text-[13px] font-semibold">{tr("welcome.savedAlbums")}</div>
+                  <div className="text-[11.5px] text-muted">{tc("album", viewSaved)}</div>
                 </div>
                 <Check size={14} className="mr-1 shrink-0 text-accent" />
               </div>
@@ -582,15 +618,15 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
               <div className="flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 ring-1 ring-ink/[0.07]">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink/[0.07] text-ink"><FolderPlus size={16} /></span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-semibold">Local Files</div>
-                  <div className="text-[11.5px] text-muted">{plural(viewSongs, "song")}</div>
+                  <div className="truncate text-[13px] font-semibold">{tr("welcome.localFiles")}</div>
+                  <div className="text-[11.5px] text-muted">{tc("song", viewSongs)}</div>
                 </div>
                 <Check size={14} className="mr-1 shrink-0 text-accent" />
               </div>
             )}
           </div>
         ) : (
-          <p className="mt-2.5 text-[13px] text-muted">Playlists, liked songs and artists you add will show up here.</p>
+          <p className="mt-2.5 text-[13px] text-muted">{tr("welcome.importedEmpty")}</p>
         )}
       </section>
     );
@@ -606,14 +642,14 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
 
   if (!activeSrc) {
     return (
-      <Step title="Bring your music" about="Pick a service to bring your playlists over, or add files from this computer. You can add more any time.">
+      <Step title={tr("welcome.bringTitle")} about={tr("welcome.bringAbout")}>
         <div data-active={hoverSrc ? "" : undefined} className="welcome-orbit relative mx-auto aspect-square w-[min(420px,82vw)]" style={{ "--c": hoverSrc?.c ?? "var(--color-accent)" } as CSSProperties}>
           <div className="pointer-events-none absolute inset-[24%] rounded-full opacity-20 blur-[54px] transition-[background] duration-500" style={{ background: hoverSrc?.c ?? "var(--color-accent)" }} />
           <span className="track size-[80%]" />
           <span aria-hidden className="halo size-[52%]" />
           <div className="spin">
             {SOURCES.map((x, i) => {
-              const a = (deg(i) * Math.PI) / 180, ok = srcDone(x.id);
+              const a = (deg(i) * Math.PI) / 180, ok = srcDone(x.id), label = srcName(x);
               return (
                 <button
                   key={x.id}
@@ -623,8 +659,8 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
                   onMouseLeave={() => setHovered((h) => (h === x.id ? undefined : h))}
                   onFocus={() => setHovered(x.id)}
                   onBlur={() => setHovered((h) => (h === x.id ? undefined : h))}
-                  aria-label={x.name}
-                  title={x.name}
+                  aria-label={label}
+                  title={label}
                   className="src unspin press"
                   style={{ left: `${50 + 40 * Math.cos(a)}%`, top: `${50 + 40 * Math.sin(a)}%`, "--c": x.c, "--bg": x.bg, "--k": x.k } as CSSProperties}
                 >
@@ -640,25 +676,26 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
         </div>
 
         <p className="mt-3 min-h-[22px] text-sm font-semibold text-ink/85 transition-opacity">
-          {hoverSrc ? <>{hoverSrc.name} <span className="font-normal text-muted">· {hoverSrc.how}</span></> : <span className="font-normal text-muted">Click a service to import</span>}
+          {hoverSrc ? <>{srcName(hoverSrc)} <span className="font-normal text-muted">· {tr(hoverSrc.howKey)}</span></> : <span className="font-normal text-muted">{tr("welcome.clickService")}</span>}
         </p>
 
         {hasAny && <div className="w-full max-w-xl">{importedSection(true)}</div>}
 
         <div className="mt-7 flex flex-col items-center gap-2.5">
-          <button onClick={onNext} className={solid}>{hasAny ? "Continue" : "Skip for Now"}</button>
-          <button type="button" onClick={() => void pickExport(file.current).then((ok) => ok && markDone("files"))} className="text-xs font-semibold text-muted hover:text-ink">Restore a Mixtape backup…</button>
+          <button onClick={onNext} className={solid}>{hasAny ? tr("common.continue") : tr("welcome.skipForNow")}</button>
+          <button type="button" onClick={() => void pickExport(file.current).then((ok) => ok && markDone("files"))} className="text-xs font-semibold text-muted hover:text-ink">{tr("welcome.restoreBackupEllipsis")}</button>
         </div>
         {hiddenInputs}
       </Step>
     );
   }
 
+  const activeName = srcName(activeSrc);
   return (
     <div key={activeSrc.id} className="relative flex w-full max-w-2xl animate-enter flex-col items-stretch text-left" style={{ "--c": activeSrc.c } as CSSProperties}>
       <div className="flex items-center justify-between gap-3">
         <button type="button" onClick={() => setAt(undefined)} className="press inline-flex items-center gap-1 rounded-full bg-ink/[0.06] px-3 py-1.5 text-xs font-semibold text-ink/85 hover:bg-ink/[0.11]">
-          <ChevronLeft size={14} />All sources
+          <ChevronLeft size={14} />{tr("welcome.allSources")}
         </button>
       </div>
 
@@ -666,8 +703,8 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
       <div className="mt-5 flex items-center gap-4">
         <span className="grid size-13 shrink-0 place-items-center rounded-[14px] shadow-[0_12px_28px_-12px_rgb(0_0_0/0.45)]" style={{ background: activeSrc.bg, color: activeSrc.k }}>{activeSrc.glyph}</span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-[clamp(30px,4.5vw,44px)] leading-none text-display tracking-[-0.03em]">{activeSrc.name}</h1>
-          <p className="mt-1 text-sm text-muted">{activeSrc.how}</p>
+          <h1 className="text-[clamp(30px,4.5vw,44px)] leading-none text-display tracking-[-0.03em]">{activeName}</h1>
+          <p className="mt-1 text-sm text-muted">{tr(activeSrc.howKey)}</p>
         </div>
       </div>
 
@@ -681,14 +718,14 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
               value={link}
               onChange={(e) => { setLink(e.target.value); if (linkErr) setLinkErr(""); }}
               onKeyDown={(e) => e.key === "Enter" && submitLink()}
-              placeholder={activeSrc.placeholder}
-              aria-label={`${activeSrc.name} link`}
+              placeholder={tr(activeSrc.placeholderKey)}
+              aria-label={tr("welcome.sourceLinkAria", { source: activeName })}
               autoComplete="off"
               spellCheck={false}
               className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
             />
             <button type="button" disabled={!link.trim() || busy === "link"} onClick={submitLink} className="press shrink-0 rounded-xl bg-ink px-4 py-2 text-xs font-semibold text-paper disabled:opacity-40">
-              {busy === "link" ? "Importing…" : "Import"}
+              {busy === "link" ? tr("common.importing") : tr("common.import")}
             </button>
           </label>
           {linkErr && <p className="mt-1.5 px-1 text-xs font-medium text-[#ff375f]">{linkErr}</p>}
@@ -705,18 +742,18 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
                   {shownSpProfile?.photo ? <img src={shownSpProfile.photo} alt="" referrerPolicy="no-referrer" className="size-9 shrink-0 rounded-full object-cover" /> : <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#1ed760]/20 text-sm font-bold text-[#1ed760]">{[...(shownSpProfile?.name ?? "S")][0]?.toUpperCase()}</span>}
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-semibold">{shownSpProfile?.name}</div>
-                    <div className="truncate text-xs text-muted">@{shownSpProfile?.id} · Public playlists</div>
+                    <div className="truncate text-xs text-muted">@{shownSpProfile?.id} · {tr("welcome.publicPlaylists")}</div>
                   </div>
-                  <button type="button" onClick={() => setSpSwitching(true)} className={quiet}>Switch</button>
-                  <button type="button" onClick={() => (spConnected ? (disconnect(), setSpLists(undefined)) : setSpDemoOff(true))} className={quiet}>Disconnect</button>
+                  <button type="button" onClick={() => setSpSwitching(true)} className={quiet}>{tr("common.switch")}</button>
+                  <button type="button" onClick={() => (spConnected ? (disconnect(), setSpLists(undefined)) : setSpDemoOff(true))} className={quiet}>{tr("common.disconnect")}</button>
                 </div>
                 {shownSpLists ? (
                   shownSpLists.length > 0 ? (
                     <>
                       <div className="mt-3 flex items-center justify-between px-1 text-xs">
-                        <span className="font-semibold text-muted">{plural(shownSpLists.length, "public playlist")}</span>
+                        <span className="font-semibold text-muted">{tc("publicPlaylist", shownSpLists.length)}</span>
                         <button type="button" onClick={() => setSpOff(shownSpLists.every((p) => !spOff.has(p.id)) ? new Set(shownSpLists.map((p) => p.id)) : new Set())} className="font-semibold text-accent">
-                          {shownSpLists.every((p) => !spOff.has(p.id)) ? "Select None" : "Select All"}
+                          {shownSpLists.every((p) => !spOff.has(p.id)) ? tr("common.selectNone") : tr("common.selectAll")}
                         </button>
                       </div>
                       <ul className="mt-1.5 grid max-h-40 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
@@ -732,48 +769,48 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
                       </ul>
                       <div className="mt-3 flex justify-end">
                         <button type="button" disabled={!spPicked.length || busy === "sp-pub"} onClick={() => (spConnected ? void (setBusy("sp-pub"), importPublicPlaylists(spPicked).then((r) => r === "done" && markDone("spotify")).finally(() => setBusy(undefined))) : markDone("spotify"))} className="press rounded-full bg-[#1ed760] px-4 py-1.5 text-xs font-semibold text-black disabled:opacity-40">
-                          {busy === "sp-pub" ? "Importing…" : `Import ${plural(spPicked.length, "Playlist")}`}
+                          {busy === "sp-pub" ? tr("common.importing") : tr("welcome.importCount", { count: tc("playlist", spPicked.length) })}
                         </button>
                       </div>
                     </>
                   ) : (
-                    <p className="mt-2.5 text-xs text-muted">No public playlists on this profile. Use Copy & Paste or Data Export below for private playlists and Liked Songs.</p>
+                    <p className="mt-2.5 text-xs text-muted">{tr("welcome.noPublicPlaylists")}</p>
                   )
                 ) : (
-                  <p className="mt-2.5 text-xs text-muted">Loading public playlists…</p>
+                  <p className="mt-2.5 text-xs text-muted">{tr("welcome.loadingPublicPlaylists")}</p>
                 )}
               </div>
             ) : (
               <div className="rounded-2xl bg-ink/[0.04] px-4 py-3 text-xs text-muted ring-1 ring-ink/[0.07]">
-                <strong className="font-semibold text-ink/85">Want to browse your public playlists?</strong> Paste your profile link above (Spotify → Profile → ⋯ → Share → Copy link to profile).
-                {spSwitching && <button type="button" onClick={() => setSpSwitching(false)} className="ml-2 font-semibold text-accent hover:underline">Cancel</button>}
+                <strong className="font-semibold text-ink/85">{tr("welcome.browsePublicBold")}</strong>{tr("welcome.browsePublicBody")}
+                {spSwitching && <button type="button" onClick={() => setSpSwitching(false)} className="ml-2 font-semibold text-accent hover:underline">{tr("common.cancel")}</button>}
               </div>
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="flex flex-col justify-between rounded-2xl bg-ink/[0.05] p-4">
                 <div>
-                  <div className="flex items-center gap-2 text-sm font-semibold"><ClipboardPaste size={16} className="text-[#1ed760]" />Liked Songs & Private Lists</div>
-                  <p className="mt-1 text-xs leading-relaxed text-muted">Select songs in Spotify (<strong className="font-semibold text-ink/80">{mac ? "⌘A, ⌘C" : "Ctrl+A, Ctrl+C"}</strong>) and bring them straight in.</p>
+                  <div className="flex items-center gap-2 text-sm font-semibold"><ClipboardPaste size={16} className="text-[#1ed760]" />{tr("welcome.likedAndPrivate")}</div>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">{tr("welcome.selectInSpotifyBefore")}<strong className="font-semibold text-ink/80">{mac ? "⌘A, ⌘C" : "Ctrl+A, Ctrl+C"}</strong>{tr("welcome.selectInSpotifyAfter")}</p>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
-                  <button type="button" disabled={busy === "paste"} onClick={() => void pasteSpotify(true)} className="press rounded-full bg-[#1ed760] px-3 py-1.5 text-xs font-semibold text-black disabled:opacity-50">Paste to Liked Songs</button>
-                  <button type="button" disabled={busy === "paste"} onClick={() => void pasteSpotify(false)} className="press rounded-full bg-ink/[0.08] px-3 py-1.5 text-xs font-semibold hover:bg-ink/[0.14] disabled:opacity-50">As Playlist</button>
+                  <button type="button" disabled={busy === "paste"} onClick={() => void pasteSpotify(true)} className="press rounded-full bg-[#1ed760] px-3 py-1.5 text-xs font-semibold text-black disabled:opacity-50">{tr("welcome.pasteToLiked")}</button>
+                  <button type="button" disabled={busy === "paste"} onClick={() => void pasteSpotify(false)} className="press rounded-full bg-ink/[0.08] px-3 py-1.5 text-xs font-semibold hover:bg-ink/[0.14] disabled:opacity-50">{tr("welcome.asPlaylist")}</button>
                 </div>
                 {spPasteOpen && (
-                  <textarea value={spPasteText} onChange={(e) => setSpPasteText(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) (e.preventDefault(), setSpPasteText(t), void pasteSpotify(true, t)); }} placeholder={`Click here and press ${mac ? "⌘V" : "Ctrl+V"}…`} rows={2} className="mt-2.5 w-full resize-none rounded-xl bg-ink/[0.06] p-2.5 text-xs outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
+                  <textarea value={spPasteText} onChange={(e) => setSpPasteText(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) (e.preventDefault(), setSpPasteText(t), void pasteSpotify(true, t)); }} placeholder={tr("welcome.pasteBoxPlaceholder", { shortcut: mac ? "⌘V" : "Ctrl+V" })} rows={2} className="mt-2.5 w-full resize-none rounded-xl bg-ink/[0.06] p-2.5 text-xs outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
                 )}
                 {spPasteInfo && <p className="mt-2 text-xs font-semibold text-[#1ed760]">{spPasteInfo}</p>}
               </div>
 
               <div className="flex flex-col justify-between rounded-2xl bg-ink/[0.05] p-4">
                 <div>
-                  <div className="flex items-center gap-2 text-sm font-semibold"><FileJson size={16} className="text-[#1ed760]" />Spotify Data (.zip / JSON)</div>
-                  <p className="mt-1 text-xs leading-relaxed text-muted">Everything at once from Spotify’s privacy download, including play history.</p>
+                  <div className="flex items-center gap-2 text-sm font-semibold"><FileJson size={16} className="text-[#1ed760]" />{tr("welcome.spotifyDataTitle")}</div>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">{tr("welcome.spotifyDataBody")}</p>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <button type="button" disabled={busy === "data"} onClick={canHaveFiles ? run("data", pickSpotifyData, (n) => n && markDone("spotify")) : () => spFile.current?.click()} className="press rounded-full bg-ink/[0.08] px-3.5 py-1.5 text-xs font-semibold hover:bg-ink/[0.14] disabled:opacity-50">{busy === "data" ? "Importing…" : "Choose Files…"}</button>
-                  <button type="button" onClick={() => openLink("https://www.spotify.com/account/privacy/")} className="text-xs font-semibold text-muted hover:text-ink">Request data ↗</button>
+                  <button type="button" disabled={busy === "data"} onClick={canHaveFiles ? run("data", pickSpotifyData, (n) => n && markDone("spotify")) : () => spFile.current?.click()} className="press rounded-full bg-ink/[0.08] px-3.5 py-1.5 text-xs font-semibold hover:bg-ink/[0.14] disabled:opacity-50">{busy === "data" ? tr("common.importing") : tr("welcome.chooseFiles")}</button>
+                  <button type="button" onClick={() => openLink("https://www.spotify.com/account/privacy/")} className="text-xs font-semibold text-muted hover:text-ink">{tr("welcome.requestData")}</button>
                 </div>
               </div>
             </div>
@@ -781,31 +818,31 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
         )}
 
         {activeSrc.id === "apple" && (
-          <Choice icon={FileSpreadsheet} title="Import Library.xml or Playlist File" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : "Export from Apple Music (File → Library → Export Library…)"} done={false} onClick={canHaveFiles ? run("csv", pickPlaylists, (n) => n.length > 0 && markDone("apple")) : () => csvFile.current?.click()} />
+          <Choice icon={FileSpreadsheet} title={tr("welcome.appleTitle")} busy={busy === "csv"} detail={busy === "csv" ? tr("common.importing") : tr("welcome.appleDetail")} done={false} onClick={canHaveFiles ? run("csv", pickPlaylists, (n) => n.length > 0 && markDone("apple")) : () => csvFile.current?.click()} />
         )}
 
         {activeSrc.id === "youtube" && (
-          <Choice icon={ListVideo} title={ytmConnected ? "Choose YouTube Music Playlists" : "Connect with Google"} busy={busy === "ytm"} detail={ytmConnected ? "Signed in — pick playlists and liked songs to bring over" : "Sign in to bring your YouTube Music playlists and liked songs"} done={ytmConnected} onClick={ytmConnected ? run("ytm", importYouTubeMusic, () => markDone("youtube")) : () => useStore.setState({ dialog: { kind: "youtube" } })} />
+          <Choice icon={ListVideo} title={ytmConnected ? tr("welcome.ytmChooseTitle") : tr("welcome.ytmConnectTitle")} busy={busy === "ytm"} detail={ytmConnected ? tr("welcome.ytmConnectedDetail") : tr("welcome.ytmConnectDetail")} done={ytmConnected} onClick={ytmConnected ? run("ytm", importYouTubeMusic, () => markDone("youtube")) : () => useStore.setState({ dialog: { kind: "youtube" } })} />
         )}
 
         {activeSrc.id === "deezer" && (
           <>
-            <Choice icon={FileSpreadsheet} title="Import Deezer CSV or Playlist File" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : "Bring in exported CSV, M3U, PLS, or XSPF playlists"} done={false} onClick={canHaveFiles ? run("csv", pickPlaylists, (n) => n.length > 0 && markDone("deezer")) : () => csvFile.current?.click()} />
-            <p className="px-1 text-xs text-muted">Tip: pasting a public profile link like <code className="font-mono text-ink/80">deezer.com/profile/…</code> above imports your whole library at once.</p>
+            <Choice icon={FileSpreadsheet} title={tr("welcome.deezerTitle")} busy={busy === "csv"} detail={busy === "csv" ? tr("common.importing") : tr("welcome.deezerDetail")} done={false} onClick={canHaveFiles ? run("csv", pickPlaylists, (n) => n.length > 0 && markDone("deezer")) : () => csvFile.current?.click()} />
+            <p className="px-1 text-xs text-muted">{tr("welcome.deezerTipBefore")}<code className="font-mono text-ink/80">deezer.com/profile/…</code>{tr("welcome.deezerTipAfter")}</p>
           </>
         )}
 
         {activeSrc.id === "soundcloud" && (
           <div className="rounded-2xl bg-ink/[0.04] px-4 py-3 text-xs text-muted ring-1 ring-ink/[0.07]">
-            Paste a playlist link, or your profile link (<code className="font-mono text-ink/80">soundcloud.com/your-name</code>) above to import all your likes and playlists at once.
+            {tr("welcome.soundcloudTipBefore")}<code className="font-mono text-ink/80">soundcloud.com/your-name</code>{tr("welcome.soundcloudTipAfter")}
           </div>
         )}
 
         {activeSrc.id === "files" && (
           <>
-            {canHaveFiles && <Choice icon={FolderPlus} title="Add Your Music Folder" busy={busy === "folder"} detail={busy === "folder" ? "Looking for songs…" : addedLocal > 0 ? `${plural(addedLocal, "song")} added to Local Files` : "Bring MP3, FLAC, M4A, WAV and more from disk"} done={addedLocal > 0} onClick={run("folder", addFolder, (ok) => ok && markDone("files"))} />}
-            <Choice icon={FileSpreadsheet} title="Import Playlist Files" busy={busy === "csv"} detail={busy === "csv" ? "Importing…" : "CSV, TSV, M3U, PLS, XSPF, or Apple Music’s Library.xml"} done={false} onClick={canHaveFiles ? run("csv", pickPlaylists, (n) => n.length > 0 && markDone("files")) : () => csvFile.current?.click()} />
-            <Choice icon={Upload} title="Restore a Mixtape Backup" busy={busy === "restore"} detail={busy === "restore" ? "Restoring…" : "Bring back liked songs, playlists and settings from a .json export"} done={false} onClick={run("restore", () => pickExport(file.current), (ok) => ok && markDone("files"))} />
+            {canHaveFiles && <Choice icon={FolderPlus} title={tr("welcome.filesFolderTitle")} busy={busy === "folder"} detail={busy === "folder" ? tr("welcome.filesFolderScanning") : addedLocal > 0 ? tr("welcome.filesFolderAdded", { songs: tc("song", addedLocal) }) : tr("welcome.filesFolderDetail")} done={addedLocal > 0} onClick={run("folder", addFolder, (ok) => ok && markDone("files"))} />}
+            <Choice icon={FileSpreadsheet} title={tr("welcome.filesPlaylistTitle")} busy={busy === "csv"} detail={busy === "csv" ? tr("common.importing") : tr("welcome.filesPlaylistDetail")} done={false} onClick={canHaveFiles ? run("csv", pickPlaylists, (n) => n.length > 0 && markDone("files")) : () => csvFile.current?.click()} />
+            <Choice icon={Upload} title={tr("welcome.filesBackupTitle")} busy={busy === "restore"} detail={busy === "restore" ? tr("welcome.filesBackupRestoring") : tr("welcome.filesBackupDetail")} done={false} onClick={run("restore", () => pickExport(file.current), (ok) => ok && markDone("files"))} />
           </>
         )}
       </div>
@@ -813,8 +850,8 @@ function BringMusic({ onNext, demo }: { onNext: () => void; demo?: boolean }) {
       {importedSection()}
 
       <div className="mt-6 flex items-center justify-between gap-3">
-        <button type="button" onClick={() => setAt(undefined)} className={quiet}>Other services</button>
-        <button type="button" onClick={onNext} className={solid}>{hasAny ? "Continue" : "Skip for Now"}</button>
+        <button type="button" onClick={() => setAt(undefined)} className={quiet}>{tr("welcome.otherServices")}</button>
+        <button type="button" onClick={onNext} className={solid}>{hasAny ? tr("common.continue") : tr("welcome.skipForNow")}</button>
       </div>
       {hiddenInputs}
     </div>

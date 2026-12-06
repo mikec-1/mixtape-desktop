@@ -5,6 +5,9 @@ import { createPortal } from "react-dom";
 import { version } from "../package.json";
 import { blobAvatar } from "./avatar";
 import { Logo } from "./done";
+import { LangMenu } from "./flag";
+import { useLang } from "./i18n";
+import { LANDING } from "./locales/landing";
 import { Wall } from "./wall";
 
 // The website's front page on /: what Mixtape is, why switch, and the download for your computer.
@@ -37,12 +40,12 @@ const REL = `${REPO}/releases`;
 // An iPad says it's a Mac, but it has a touch screen.
 const os = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2 ? "mac" : /Windows/.test(navigator.userAgent) ? "win" : "web";
 type Pick = "mac" | "win" | "web";
-const PICKS: Record<Pick, { name: string; label: string; kind: string; needs: string; file?: string }> = {
-  mac: { name: "macOS", label: "macOS · Universal", kind: ".dmg", needs: "macOS 10.15+ · Apple silicon and Intel", file: `Mixtape_${version}_universal.dmg` },
-  win: { name: "Windows", label: "Windows · 64-bit", kind: ".exe", needs: "Windows 10 or 11 · 64-bit", file: `Mixtape_${version}_x64-setup.exe` },
-  web: { name: "Web", label: "Web browser", kind: "instant", needs: "Works in any browser" },
+const PICK_FILES: Record<Pick, string | undefined> = {
+  mac: `Mixtape_${version}_universal.dmg`,
+  win: `Mixtape_${version}_x64-setup.exe`,
+  web: undefined,
 };
-const file = (p: Pick) => `${REL}/download/v${version}/${PICKS[p].file}`;
+const file = (p: Pick) => `${REL}/download/v${version}/${PICK_FILES[p]}`;
 
 const FOLDER = "M3.5 7A1.5 1.5 0 0 1 5 5.5h4.5l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z";
 const WinIcon = () => <svg viewBox="0 0 24 24" width={14} height={14} fill="currentColor" aria-hidden><path d="M3 5.2 10.8 4v7.3H3V5.2Zm8.8-1.4L21 2.4v8.9h-9.2V3.8ZM3 12.7h7.8V20L3 18.8v-6.1Zm8.8 0H21v8.9l-9.2-1.4v-7.5Z" /></svg>;
@@ -153,6 +156,7 @@ const GitHubBtn = () => (
 
 // The download: Liner-inspired split ink control with a concentric frosted platform menu and GitHub beside it.
 function Get({ center, extra }: { center?: boolean; extra?: React.ReactNode }) {
+  const copy = LANDING[useLang()];
   const [pick, setPick] = useState<Pick>(os), [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; origin: string } | null>(null), [got, setGot] = useState(false);
   const ref = useRef<HTMLDivElement>(null), pop = useRef<HTMLDivElement>(null);
   const toggleMenu = () => {
@@ -179,24 +183,24 @@ function Get({ center, extra }: { center?: boolean; extra?: React.ReactNode }) {
     addEventListener("resize", close);
     return () => (removeEventListener("pointerdown", off), removeEventListener("keydown", off), removeEventListener("scroll", close, true), removeEventListener("resize", close));
   }, [pos]);
-  const p = PICKS[pick];
+  const p = copy.get.picks[pick];
   return (
     <div className={center ? "flex flex-col items-center" : ""}>
       <div className={`flex flex-wrap items-center gap-2.5 ${center ? "justify-center" : ""}`}>
         <div ref={ref} className="relative">
           <div className="dl">
-            {pick === "web" ? <button onClick={open}>Open Mixtape</button> : <a href={file(pick)} onClick={() => setGot(true)}>Download for {p.name}</a>}
-            <button aria-label="Choose platform" aria-expanded={!!pos} onClick={toggleMenu}><Caret /></button>
+            {pick === "web" ? <button onClick={open}>{copy.get.openMixtape}</button> : <a href={file(pick)} onClick={() => setGot(true)}>{copy.get.downloadFor(p.name)}</a>}
+            <button aria-label={copy.get.choosePlatform} aria-expanded={!!pos} onClick={toggleMenu}><Caret /></button>
           </div>
           {pos && createPortal(
             <div ref={pop} className="lp-pop" role="menu" style={{ left: pos.left, top: pos.top, bottom: pos.bottom, transformOrigin: pos.origin }}>
-              {(Object.keys(PICKS) as Pick[]).map((k, idx) => {
+              {(Object.keys(PICK_FILES) as Pick[]).map((k, idx) => {
                 const I = { mac: AppleIcon, win: WinIcon, web: GlobeSm }[k], go = () => (setPick(k), setGot(k !== "web"), setPos(null)), body = (
                   <>
                     <span className="grid w-4 flex-none place-items-center text-(--a)">{k === pick && <Check size={14} strokeWidth={2.2} />}</span>
                     <span className="dim grid w-4 flex-none place-items-center"><I /></span>
-                    <span className="min-w-0 flex-1 truncate">{PICKS[k].label}</span>
-                    <span className="mono flex-none">{PICKS[k].kind}</span>
+                    <span className="min-w-0 flex-1 truncate">{copy.get.picks[k].label}</span>
+                    <span className="mono flex-none">{copy.get.picks[k].kind}</span>
                   </>
                 );
                 return (
@@ -212,7 +216,7 @@ function Get({ center, extra }: { center?: boolean; extra?: React.ReactNode }) {
               <a href={REL} role="menuitem" className="flex w-full min-h-9 items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13.5px] font-semibold transition-colors hover:bg-(--raise)">
                 <span className="w-4 flex-none" />
                 <span className="dim grid w-4 flex-none place-items-center text-[13px]">↗</span>
-                <span className="min-w-0 flex-1">All releases</span>
+                <span className="min-w-0 flex-1">{copy.get.allReleases}</span>
                 <span className="mono flex-none">v{version}</span>
               </a>
             </div>,
@@ -224,7 +228,7 @@ function Get({ center, extra }: { center?: boolean; extra?: React.ReactNode }) {
       </div>
       {got && pick !== "web" ? (
         <p className={`dim mt-4 max-w-[52ch] text-[14px] leading-relaxed ${center ? "text-center" : ""}`} role="status">
-          <b className="font-semibold text-ink">Almost there.</b> {pick === "mac" ? <>Open the file and drag Mixtape to Applications. The first time, go to System Settings → Privacy & Security and choose <b className="font-semibold text-ink">Open Anyway</b>.</> : <>Open the file. If Windows warns you, choose <b className="font-semibold text-ink">More info</b>, then <b className="font-semibold text-ink">Run anyway</b>.</>}
+          <b className="font-semibold text-ink">{copy.get.almostThere}</b> {pick === "mac" ? <>{copy.get.macInstructionsBefore}<b className="font-semibold text-ink">{copy.get.macInstructionsBold}</b>{copy.get.macInstructionsAfter}</> : <>{copy.get.winInstructionsBefore}<b className="font-semibold text-ink">{copy.get.winInstructionsBold1}</b>{copy.get.winInstructionsMid}<b className="font-semibold text-ink">{copy.get.winInstructionsBold2}</b>{copy.get.winInstructionsAfter}</>}
         </p>
       ) : <p className="dim mt-3.5 text-[13px]">{p.needs}</p>}
     </div>
@@ -240,20 +244,11 @@ function Head({ title, says }: { title: React.ReactNode; says: string }) {
   );
 }
 
-// The 5 real app views shown in the hero showcase: live lyrics app window first, followed by real app screenshots.
-const VIEWS = [
-  ["lyrics", "Lyrics", "Word-by-word lyrics, live right now"],
-  ["nowplaying", "Now Playing", "Vinyl sleeve and waveform scrubber"],
-  ["home", "Home", "Library, mixes, and quick shuffle"],
-  ["album", "Albums", "Artwork-tinted album views"],
-  ["queue", "Up Next", "Slide-out queue, anywhere"],
-] as const;
-
 // 72 deterministic waveform bars matching Mixtape's real player bar (App.tsx Wave).
 const WAVE72 = Array.from({ length: 72 }, (_, i) => 0.12 + 0.88 * Math.abs(Math.sin(i * 0.43 + 0.5) * Math.cos(i * 0.17 + 0.2)));
 const WAVE48 = Array.from({ length: 48 }, (_, i) => 0.15 + 0.85 * Math.abs(Math.sin(i * 0.55 + 0.3) * Math.cos(i * 0.21)));
 
-function WaveBar({ frac, onSeek }: { frac: number; onSeek?: (q: number) => void }) {
+function WaveBar({ frac, onSeek, seekLabel }: { frac: number; onSeek?: (q: number) => void; seekLabel: string }) {
   const [hover, setHover] = useState<number>();
   const at = frac * 72;
   const pick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -264,7 +259,7 @@ function WaveBar({ frac, onSeek }: { frac: number; onSeek?: (q: number) => void 
   return (
     <div
       role="slider"
-      aria-label="Seek"
+      aria-label={seekLabel}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(frac * 100)}
@@ -297,6 +292,7 @@ function WaveBar({ frac, onSeek }: { frac: number; onSeek?: (q: number) => void 
 }
 
 function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
+  const copy = LANDING[useLang()];
   const box = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), clock = useRef(0);
   const [seen, setSeen] = useState(true), [play, setPlay] = useState(() => !reduced), [t, setT] = useState(0);
   useEffect(() => { setPlay(!reduced); }, [reduced]);
@@ -345,7 +341,7 @@ function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
         </div>
         <div className="flex flex-wrap items-center gap-1.5 rounded-[8px] bg-black/38 p-1 shadow-[inset_0_0_0_1px_rgb(255_255_255/.18)] backdrop-blur-md">
           {(["word", "line"] as const).map((m) => (
-            <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={`h-7 rounded-[4px] px-2.5 text-[11.5px] font-semibold transition-colors ${mode === m ? "bg-white/16 text-white" : "text-white/60 hover:text-white"}`}>{m === "word" ? "Word-by-word" : "Line-by-line"}</button>
+            <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={`h-7 rounded-[4px] px-2.5 text-[11.5px] font-semibold transition-colors ${mode === m ? "bg-white/16 text-white" : "text-white/60 hover:text-white"}`}>{m === "word" ? copy.live.wordByWord : copy.live.lineByLine}</button>
           ))}
           <span className="h-4 w-px bg-white/15" aria-hidden />
           <button aria-pressed={story} onClick={() => setStory(!story)} className={`flex h-7 items-center gap-1.5 rounded-[4px] pl-1 pr-2.5 text-[11.5px] font-semibold transition-colors ${story ? "text-white" : "text-white/65 hover:text-white"}`}>
@@ -358,10 +354,10 @@ function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
         <div role="note" className="fade absolute top-14 right-4 z-20 w-[min(320px,calc(100%-32px))] rounded-[18px] bg-[rgb(32_32_36/0.92)] p-4 text-[13.5px] leading-[1.5] text-white/90 shadow-[inset_0_0_0_1px_rgb(255_255_255/.12),0_18px_50px_-12px_rgb(0_0_0/.6)] backdrop-blur-xl sm:right-5">
           <p className="mb-2 flex items-center gap-2 text-[11px] font-bold tracking-[0.05em] text-white/60 uppercase">
             <span className="grid size-5 flex-none place-items-center rounded-[50%_50%_50%_14%] bg-[linear-gradient(135deg,#fff27a,#ffb35c)] text-[#1a1a1a] [&_svg]:size-2.5" aria-hidden><Quote /></span>
-            About this song
+            {copy.live.aboutThisSong}
             <span className="ml-auto font-semibold tracking-normal text-white/45 normal-case">Genius</span>
           </p>
-          <p className="font-medium text-white/90">From <em>Blonde</em> (2016) — sparse guitar with Austin Feinstein and Yung Lean on summer nostalgia.</p>
+          <p className="font-medium text-white/90">{copy.live.geniusNote}</p>
         </div>
       )}
 
@@ -381,11 +377,11 @@ function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
             </p>
           )) : failed ? (
             <div className="space-y-3">
-              <p className="text-[16px] font-semibold text-white/75">Couldn’t reach LRCLIB right now.</p>
-              <button onClick={() => load(true)} className="rounded-[8px] bg-white/15 px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-white/25">Try again</button>
+              <p className="text-[16px] font-semibold text-white/75">{copy.live.lrclibError}</p>
+              <button onClick={() => load(true)} className="rounded-[8px] bg-white/15 px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-white/25">{copy.live.tryAgain}</button>
             </div>
           ) : (
-            <div className="space-y-4" aria-label="Loading lyrics">
+            <div className="space-y-4" aria-label={copy.live.loadingLyrics}>
               {["68%", "54%", "78%", "60%"].map((w, i) => <div key={i} className="h-8 animate-pulse rounded-[8px] bg-white/15" style={{ width: w, animationDelay: `${i * 120}ms` }} />)}
             </div>
           )}
@@ -407,14 +403,14 @@ function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
           <div className="flex flex-col items-center gap-1">
             <div className="flex items-center gap-2.5 sm:gap-3.5">
               <span className="text-white/50 max-sm:hidden" aria-hidden><Shuffle size={15} /></span>
-              <button onClick={() => seek(at - 1)} aria-label="Previous line" className="text-white/80 transition-colors hover:text-white"><SkipBack size={16} className="fill-current" /></button>
-              <button onClick={() => setPlay(!play)} aria-label={play ? "Pause" : "Play"} className="grid size-9 flex-none place-items-center rounded-full bg-[linear-gradient(135deg,#e3a756,#f0c975)] text-[#0d0d0f] shadow-md transition-transform active:scale-95">{play ? <Pause size={15} fill="currentColor" strokeWidth={1.8} /> : <Play size={15} fill="currentColor" strokeWidth={1.8} className="ml-0.5" />}</button>
-              <button onClick={() => seek(at + 1)} aria-label="Next line" className="text-white/80 transition-colors hover:text-white"><SkipForward size={16} className="fill-current" /></button>
+              <button onClick={() => seek(at - 1)} aria-label={copy.live.prevLine} className="text-white/80 transition-colors hover:text-white"><SkipBack size={16} className="fill-current" /></button>
+              <button onClick={() => setPlay(!play)} aria-label={play ? copy.live.pause : copy.live.play} className="grid size-9 flex-none place-items-center rounded-full bg-[linear-gradient(135deg,#e3a756,#f0c975)] text-[#0d0d0f] shadow-md transition-transform active:scale-95">{play ? <Pause size={15} fill="currentColor" strokeWidth={1.8} /> : <Play size={15} fill="currentColor" strokeWidth={1.8} className="ml-0.5" />}</button>
+              <button onClick={() => seek(at + 1)} aria-label={copy.live.nextLine} className="text-white/80 transition-colors hover:text-white"><SkipForward size={16} className="fill-current" /></button>
               <span className="text-white/50 max-sm:hidden" aria-hidden><Repeat size={15} /></span>
             </div>
             <div className="hidden w-full items-center gap-2.5 md:flex">
               <span className="mono w-9 text-right !text-[11px] !text-white/60">{mm(Math.max(0, t))}</span>
-              <WaveBar frac={frac} onSeek={(q) => lines && setT((clock.current = a0 + q * (b0 - a0)))} />
+              <WaveBar frac={frac} seekLabel={copy.live.seek} onSeek={(q) => lines && setT((clock.current = a0 + q * (b0 - a0)))} />
               <span className="mono w-9 !text-[11px] !text-white/60">{mm(LEN)}</span>
             </div>
           </div>
@@ -429,7 +425,7 @@ function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
         </div>
         <div className="relative mt-2.5 flex items-center gap-2 md:hidden">
           <span className="mono w-8 text-right !text-[10.5px] !text-white/60">{mm(Math.max(0, t))}</span>
-          <WaveBar frac={frac} onSeek={(q) => lines && setT((clock.current = a0 + q * (b0 - a0)))} />
+          <WaveBar frac={frac} seekLabel={copy.live.seek} onSeek={(q) => lines && setT((clock.current = a0 + q * (b0 - a0)))} />
           <span className="mono w-8 !text-[10.5px] !text-white/60">{mm(LEN)}</span>
         </div>
       </div>
@@ -437,22 +433,25 @@ function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
   );
 }
 
+const HIGHLIGHT_ICONS = [AudioLines, Sparkles, Languages] as const;
+
 function Showcase({ reduced }: { reduced: boolean }) {
+  const copy = LANDING[useLang()];
   const [at, setAt] = useState(0);
-  const [name, label, cap] = VIEWS[at];
+  const { id: name, cap, alt } = copy.views[at];
   const src = name === "lyrics" ? dz(SONG.self[2], "cover", 500) : `${import.meta.env.BASE_URL}site/${name}.webp`;
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowRight") setAt((at + 1) % VIEWS.length);
-    else if (e.key === "ArrowLeft") setAt((at - 1 + VIEWS.length) % VIEWS.length);
+    if (e.key === "ArrowRight") setAt((at + 1) % copy.views.length);
+    else if (e.key === "ArrowLeft") setAt((at - 1 + copy.views.length) % copy.views.length);
   };
   return (
     <section id="lyrics" className="mt-[clamp(48px,7vw,96px)] scroll-mt-24">
-      <Head title="Synced to the syllable." says="Word-by-word lyrics with held-note motion, translations, and Genius notes built in." />
+      <Head title={copy.showcaseTitle} says={copy.showcaseSays} />
       <Rise className="mt-[clamp(28px,4vw,44px)]">
         <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-(--ring)">
-          <div role="tablist" aria-label="Mixtape views" onKeyDown={onKey} className="flex w-fit max-w-full flex-wrap gap-x-5 gap-y-1">
-            {VIEWS.map(([k, t], i) => (
-              <button key={k} role="tab" aria-selected={at === i} tabIndex={at === i ? 0 : -1} onClick={() => setAt(i)} className={`-mb-px flex-none whitespace-nowrap pb-2.5 text-[13.5px] font-semibold transition-colors ${at === i ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}>{t}</button>
+          <div role="tablist" aria-label={copy.viewsAria} onKeyDown={onKey} className="flex w-fit max-w-full flex-wrap gap-x-5 gap-y-1">
+            {copy.views.map((v, i) => (
+              <button key={v.id} role="tab" aria-selected={at === i} tabIndex={at === i ? 0 : -1} onClick={() => setAt(i)} className={`-mb-px flex-none whitespace-nowrap pb-2.5 text-[13.5px] font-semibold transition-colors ${at === i ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}>{v.label}</button>
             ))}
           </div>
           <p className="dim pb-2 text-[13px]">{cap}</p>
@@ -462,21 +461,17 @@ function Showcase({ reduced }: { reduced: boolean }) {
           <div className={`relative w-full overflow-hidden rounded-[10px] ${name === "lyrics" ? "max-md:h-[480px] md:aspect-[2400/1507]" : "aspect-[2400/1507] bg-[#141210] shadow-[inset_0_0_0_1px_var(--ring),0_40px_80px_-32px_rgb(0_0_0/.55)]"}`}>
             {name === "lyrics"
               ? <LiveLyricsWindow reduced={reduced} />
-              : <img key={name} src={src} alt={`Mixtape ${label} view: ${cap}`} width={2400} height={1507} loading="eager" fetchPriority="high" decoding="async" className="fade size-full object-cover object-top" />}
+              : <img key={name} src={src} alt={alt} width={2400} height={1507} loading="eager" fetchPriority="high" decoding="async" className="fade size-full object-cover object-top" />}
           </div>
         </div>
         <div className="mt-6 grid gap-4 sm:grid-cols-3">
-          {[
-            [AudioLines, "3-source engine", "Pulls from Apple Music, LRCLIB, NetEase, and embedded file tags."],
-            [Sparkles, "Held-note physics", "Sustained notes swell and glow letter by letter as they’re sung."],
-            [Languages, "Genius and translations", "Song notes, romanisation, and live translations built right in."],
-          ].map(([Icon, title, desc]) => {
-            const I = Icon as typeof AudioLines;
+          {copy.highlights.map(({ title, desc }, idx) => {
+            const I = HIGHLIGHT_ICONS[idx];
             return (
-              <div key={title as string} className="rounded-[12px] bg-(--surface) p-5 shadow-[inset_0_0_0_1px_var(--ring)]">
+              <div key={idx} className="rounded-[12px] bg-(--surface) p-5 shadow-[inset_0_0_0_1px_var(--ring)]">
                 <I size={20} className="text-(--a)" aria-hidden />
-                <h3 className="mt-3 text-[16px] font-bold tracking-[-0.015em] text-ink">{title as string}</h3>
-                <p className="dim mt-1.5 text-[14.5px] leading-snug">{desc as string}</p>
+                <h3 className="mt-3 text-[16px] font-bold tracking-[-0.015em] text-ink">{title}</h3>
+                <p className="dim mt-1.5 text-[14.5px] leading-snug">{desc}</p>
               </div>
             );
           })}
@@ -487,29 +482,22 @@ function Showcase({ reduced }: { reduced: boolean }) {
 }
 
 // Why switch: clean editorial comparison table right under the Showcase.
-const COMPARE = [
-  ["Ads between songs", "None", "Every few tracks", "None"],
-  ["Play any song, unlimited skips", "Yes", "No", "Yes"],
-  ["Syllable-synced lyrics", "Included", "Paywalled", "Line by line"],
-  ["SoundCloud and local FLAC/MP3", "Built in", "No", "Limited"],
-  ["Monthly cost", "Free", "Free", "Paid"],
-] as const;
-
 function WhySwitch() {
+  const copy = LANDING[useLang()];
   return (
     <section id="why" className="scroll-mt-24">
-      <Head title="No subscription." says="No ads, no shuffle lock, no paywalled lyrics." />
+      <Head title={copy.whyTitle} says={copy.whySays} />
       <Rise className="mt-8 border-y border-(--ring)">
         <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] items-stretch text-[12.5px] sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.9fr))] sm:text-[14px]">
           <span className="py-3.5 pr-2 font-semibold dim" />
           <span className="disp flex items-center justify-center bg-(--surface) px-2 py-3.5 text-center font-extrabold text-ink sm:px-4">Mixtape</span>
           <span className="flex items-center justify-center px-2 py-3.5 text-center font-semibold dim sm:px-4">Spotify Free</span>
-          <span className="flex items-center justify-center px-2 py-3.5 text-center font-semibold dim sm:px-4">Paid apps</span>
+          <span className="flex items-center justify-center px-2 py-3.5 text-center font-semibold dim sm:px-4">{copy.colPaidApps}</span>
         </div>
-        {COMPARE.map(([feat, mt, sp, paid], i) => (
-          <div key={feat} className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] items-stretch border-t border-(--ring) text-[12.5px] sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.9fr))] sm:text-[14px]">
+        {copy.compare.map(([feat, mt, sp, paid], i) => (
+          <div key={i} className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] items-stretch border-t border-(--ring) text-[12.5px] sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.9fr))] sm:text-[14px]">
             <span className="flex items-center py-3.5 pr-3 font-medium text-ink">{feat}</span>
-            <span className={`flex items-center justify-center bg-(--surface) px-2 py-3.5 text-center font-semibold sm:px-4 ${i === COMPARE.length - 1 ? "disp text-[15px] font-extrabold text-(--a) sm:text-[17px]" : "text-ink"}`}>{mt}</span>
+            <span className={`flex items-center justify-center bg-(--surface) px-2 py-3.5 text-center font-semibold sm:px-4 ${i === copy.compare.length - 1 ? "disp text-[15px] font-extrabold text-(--a) sm:text-[17px]" : "text-ink"}`}>{mt}</span>
             <span className="dim flex items-center justify-center px-2 py-3.5 text-center sm:px-4">{sp}</span>
             <span className="dim flex items-center justify-center px-2 py-3.5 text-center sm:px-4">{paid}</span>
           </div>
@@ -582,25 +570,20 @@ const YTM = "M12 5.4a6.6 6.6 0 1 1 0 13.2 6.6 6.6 0 0 1 0-13.2Zm0 1.2a5.4 5.4 0 
 const DEEZER = "M18.81 4.16v3.03H24V4.16h-5.19zM6.27 8.38v3.027h5.189V8.38h-5.19zm12.54 0v3.027H24V8.38h-5.19zM6.27 12.594v3.027h5.189v-3.027h-5.19zm6.271 0v3.027h5.19v-3.027h-5.19zm6.27 0v3.027H24v-3.027h-5.19zM0 16.81v3.029h5.19v-3.03H0zm6.27 0v3.029h5.189v-3.03h-5.19zm6.271 0v3.029h5.19v-3.03h-5.19zm6.27 0v3.029H24v-3.03h-5.19Z";
 const CLOUD = "M23.999 14.165c-.052 1.796-1.612 3.169-3.4 3.169h-8.18a.68.68 0 0 1-.675-.683V7.862a.747.747 0 0 1 .452-.724s.75-.513 2.333-.513a5.364 5.364 0 0 1 2.763.755 5.433 5.433 0 0 1 2.57 3.54c.282-.08.574-.121.868-.12.884 0 1.73.358 2.347.992s.948 1.49.922 2.373ZM10.721 8.421c.247 2.98.427 5.697 0 8.672a.264.264 0 0 1-.53 0c-.395-2.946-.22-5.718 0-8.672a.264.264 0 0 1 .53 0ZM9.072 9.448c.285 2.659.37 4.986-.006 7.655a.277.277 0 0 1-.55 0c-.331-2.63-.256-5.02 0-7.655a.277.277 0 0 1 .556 0Zm-1.663-.257c.27 2.726.39 5.171 0 7.904a.266.266 0 0 1-.532 0c-.38-2.690-.257-5.210 0-7.904a.266.266 0 0 1 .532 0Zm-1.647.77a26.108 26.108 0 0 1-.008 7.147.272.272 0 0 1-.542 0 27.955 27.955 0 0 1 0-7.147.275.275 0 0 1 .55 0Zm-1.67 1.769c.421 1.865.228 3.5-.029 5.388a.257.257 0 0 1-.514 0c-.21-1.858-.398-3.549 0-5.389a.272.272 0 0 1 .543 0Zm-1.655-.273c.388 1.897.26 3.508-.01 5.412-.026.28-.514.283-.54 0-.244-1.878-.347-3.540-.01-5.412a.283.283 0 0 1 .56 0Zm-1.668.911c.4 1.268.257 2.292-.026 3.572a.257.257 0 0 1-.514 0c-.241-1.262-.354-2.312-.023-3.572a.283.283 0 0 1 .563 0Z";
 const SOURCES = [
-  { name: "Spotify", c: "#1ed760", bg: "#121212", k: "#1ed760", how: "Link or data export", g: mark(SPOTIFY, "62%") },
-  { name: "Apple Music", c: "#fa2d48", bg: "linear-gradient(#fb5c74, #fa233b)", k: "#fff", how: "Music app export", g: mark(NOTE, "92%") },
-  { name: "YouTube Music", c: "#ff0000", bg: "#ff0000", k: "#fff", how: "Sign in or link", g: mark(YTM, "100%") },
-  { name: "Deezer", c: "#a238ff", bg: "#a238ff", k: "#fff", how: "Link or CSV", g: mark(DEEZER, "56%") },
-  { name: "SoundCloud", c: "#ff5500", bg: "linear-gradient(#ff8800, #ff3300)", k: "#fff", how: "Paste a link", g: mark(CLOUD, "64%") },
-  { name: "Your files", c: "var(--color-ink)", bg: "var(--color-ink)", k: "var(--win)", how: "Drag in a folder", g: mark(FOLDER) },
+  { c: "#1ed760", bg: "#121212", k: "#1ed760", g: mark(SPOTIFY, "62%") },
+  { c: "#fa2d48", bg: "linear-gradient(#fb5c74, #fa233b)", k: "#fff", g: mark(NOTE, "92%") },
+  { c: "#ff0000", bg: "#ff0000", k: "#fff", g: mark(YTM, "100%") },
+  { c: "#a238ff", bg: "#a238ff", k: "#fff", g: mark(DEEZER, "56%") },
+  { c: "#ff5500", bg: "linear-gradient(#ff8800, #ff3300)", k: "#fff", g: mark(CLOUD, "64%") },
+  { c: "var(--color-ink)", bg: "var(--color-ink)", k: "var(--win)", g: mark(FOLDER) },
 ] as const;
 
-const MIXED_QUEUE = [
-  [SONG.better, "Spotify"],
-  [SONG.thiago, "Apple Music"],
-  [SONG.fein, "YouTube Music"],
-  [SONG.she, "Deezer"],
-  [SONG.swim, "SoundCloud"],
-  [SONG.self, "Local FLAC"],
-] as const;
+const MIXED_SONGS = [SONG.better, SONG.thiago, SONG.fein, SONG.she, SONG.swim, SONG.self] as const;
+const MIXED_STATIC_TAGS = ["Spotify", "Apple Music", "YouTube Music", "Deezer", "SoundCloud"] as const;
 
 function Import({ reduced }: { reduced: boolean }) {
-  const [at, setAt] = useState(0), [held, setHeld] = useState(false), [hover, setHover] = useState(false), s = SOURCES[at], deg = (i: number) => (i / SOURCES.length) * 360 - 90;
+  const copy = LANDING[useLang()];
+  const [at, setAt] = useState(0), [held, setHeld] = useState(false), [hover, setHover] = useState(false), s = SOURCES[at], sText = copy.sources[at], deg = (i: number) => (i / SOURCES.length) * 360 - 90;
   const pick = (i: number) => (setAt(i), setHeld(true));
   useEffect(() => {
     if (held || hover || reduced) return;
@@ -610,46 +593,46 @@ function Import({ reduced }: { reduced: boolean }) {
   return (
     <section id="import" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} className="grid scroll-mt-24 items-center gap-[clamp(32px,5vw,72px)] lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]" style={{ "--c": s.c, "--k": s.k } as React.CSSProperties}>
       <div>
-        <Head title="All your music, one place." says="Bring playlists from 5 services or your own files. Everything plays together." />
+        <Head title={copy.importTitle} says={copy.importSays} />
         <Rise className="mt-7">
           <div className="card relative !p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <span className="disp text-[15px] font-bold">One library</span>
-              <span className="mono">6 sources, one queue</span>
+              <span className="disp text-[15px] font-bold">{copy.oneLibrary}</span>
+              <span className="mono">{copy.sixSources}</span>
             </div>
             <div className="grid gap-1">
-              {MIXED_QUEUE.map(([song, tag], i) => (
+              {MIXED_SONGS.map((song, i) => (
                 <button key={song[0]} onClick={() => pick(i)} aria-pressed={at === i} className={`w-full rounded-[8px] px-2.5 py-2 text-left transition-colors ${at === i ? "bg-(--raise) shadow-[inset_0_0_0_1px_var(--ring)]" : "hover:bg-(--raise)"}`}>
                   <Song s={song} size="size-10">
                     <span className="mono flex flex-none items-center gap-1.5">
                       <i className="size-1.5 rounded-full" style={{ background: SOURCES[i].c }} aria-hidden />
-                      {tag}
+                      {MIXED_STATIC_TAGS[i] ?? copy.localFlacTag}
                     </span>
                   </Song>
                 </button>
               ))}
             </div>
             <div className="mt-3 flex items-center justify-between gap-2 border-t border-(--ring) pt-3 text-[12.5px]">
-              <span className="font-semibold text-ink">{s.name}</span>
-              <span className="dim">{s.how}</span>
+              <span className="font-semibold text-ink">{sText.name}</span>
+              <span className="dim">{sText.how}</span>
             </div>
             {!held && !hover && !reduced && <span key={at} className="bar-fill absolute inset-x-0 bottom-0 h-[2px] bg-(--fill)" />}
           </div>
         </Rise>
       </div>
       <Rise>
-        <div className="orbit relative mx-auto aspect-square w-full max-w-[560px]" role="tablist" aria-label="Bring your music from">
+        <div className="orbit relative mx-auto aspect-square w-full max-w-[560px]" role="tablist" aria-label={copy.sourcesAria}>
           <div className="pointer-events-none absolute inset-[26%] rounded-full opacity-20 blur-[60px] transition-[background] duration-700" style={{ background: s.c }} />
           <span className="track size-[80%]" />
           <div className="spin">
             {/* Every service has its lane of covers, all running in step with the spin; the picked one shows. */}
-            {SOURCES.map((x, i) => (
-              <div key={x.name} className={`lane ${at === i ? "on" : ""}`} style={{ rotate: `${deg(i)}deg` }} aria-hidden>
+            {SOURCES.map((_x, i) => (
+              <div key={i} className={`lane ${at === i ? "on" : ""}`} style={{ rotate: `${deg(i)}deg` }} aria-hidden>
                 {[0, 1, 2].map((j) => <span key={j} className="fly" style={{ animationDelay: `${-j * 0.9}s` }}><span className="block size-full" style={{ rotate: `${-deg(i)}deg` }}><img src={dz(FLY[(i * 3 + j) % FLY.length], "cover", 120)} alt="" className="unspin" /></span></span>)}
               </div>
             ))}
             {SOURCES.map((x, i) => (
-              <button key={x.name} role="tab" aria-selected={at === i} aria-label={x.name} title={x.name} onClick={() => pick(i)} className={`src unspin ${at === i ? "on" : ""}`} style={{ left: `${50 + 40 * Math.cos((deg(i) * Math.PI) / 180)}%`, top: `${50 + 40 * Math.sin((deg(i) * Math.PI) / 180)}%`, "--c": x.c, "--bg": x.bg, "--k": x.k } as React.CSSProperties}>{x.g}</button>
+              <button key={i} role="tab" aria-selected={at === i} aria-label={copy.sources[i].name} title={copy.sources[i].name} onClick={() => pick(i)} className={`src unspin ${at === i ? "on" : ""}`} style={{ left: `${50 + 40 * Math.cos((deg(i) * Math.PI) / 180)}%`, top: `${50 + 40 * Math.sin((deg(i) * Math.PI) / 180)}%`, "--c": x.c, "--bg": x.bg, "--k": x.k } as React.CSSProperties}>{x.g}</button>
             ))}
           </div>
           <div className="absolute top-1/2 left-1/2 grid aspect-square w-[24%] -translate-1/2 place-items-center rounded-[20px] bg-[#0d0d0f] shadow-[0_24px_48px_-16px_rgb(0_0_0/.5)]">
@@ -680,23 +663,16 @@ const Song = ({ s, size = "size-10", children }: { s: S; size?: string; children
   </div>
 );
 // Each Daily Mix wears its first artist's photo, like the app's; the colour is its stripe.
-const MIXES = [["Daily Mix 1", dz(ART.chase, "artist", 500), "Chase Atlantic, The Weeknd and more", "#b89cff"], ["Daily Mix 2", dz(ART.drake, "artist", 500), "Drake, Post Malone, Travis Scott", "#c6f26b"], ["Daily Mix 3", dz(ART.pashanim, "artist", 500), "Pashanim and more German Rap", "#7cc8ff"], ["Daily Mix 4", dz(ART.dave, "artist", 500), "Dave, Central Cee, AJ Tracey", "#ff8fc8"], ["Release Radar", dz(SONG.fein[2], "cover", 500), "New from the artists you play", "#ff6a4d"], ["On Repeat", dz(SONG.better[2], "cover", 500), "The songs you can't stop playing", "#ffd25c"]] as const;
+const MIX_ASSETS = [[dz(ART.chase, "artist", 500), "#b89cff"], [dz(ART.drake, "artist", 500), "#c6f26b"], [dz(ART.pashanim, "artist", 500), "#7cc8ff"], [dz(ART.dave, "artist", 500), "#ff8fc8"], [dz(SONG.fein[2], "cover", 500), "#ff6a4d"], [dz(SONG.better[2], "cover", 500), "#ffd25c"]] as const;
 
 const WRAPPED = {
-  "7d": { hours: "14h", artists: [["Chase Atlantic", ART.chase], ["Drake", ART.drake], ["Post Malone", ART.post], ["Pashanim", ART.pashanim]] as const, genres: [["Hip Hop", 88], ["German Rap", 46], ["UK Rap", 31], ["R&B", 19]] as const },
-  "90d": { hours: "142h", artists: [["Drake", ART.drake], ["Chase Atlantic", ART.chase], ["Pashanim", ART.pashanim], ["Dave", ART.dave]] as const, genres: [["Hip Hop", 82], ["UK Rap", 58], ["German Rap", 41], ["R&B", 29]] as const },
-  "All": { hours: "816h", artists: [["Post Malone", ART.post], ["Chase Atlantic", ART.chase], ["Drake", ART.drake], ["Dave", ART.dave]] as const, genres: [["Hip Hop", 91], ["R&B", 64], ["German Rap", 44], ["UK Rap", 35]] as const },
+  "7d": { artists: [["Chase Atlantic", ART.chase], ["Drake", ART.drake], ["Post Malone", ART.post], ["Pashanim", ART.pashanim]] as const, genres: [["hipHop", 88], ["germanRap", 46], ["ukRap", 31], ["rnb", 19]] as const },
+  "90d": { artists: [["Drake", ART.drake], ["Chase Atlantic", ART.chase], ["Pashanim", ART.pashanim], ["Dave", ART.dave]] as const, genres: [["hipHop", 82], ["ukRap", 58], ["germanRap", 41], ["rnb", 29]] as const },
+  "All": { artists: [["Post Malone", ART.post], ["Chase Atlantic", ART.chase], ["Drake", ART.drake], ["Dave", ART.dave]] as const, genres: [["hipHop", 91], ["rnb", 64], ["germanRap", 44], ["ukRap", 35]] as const },
 };
-const BUILTIN = [
-  ["Offline downloads", "Save songs for flights and commutes."],
-  ["10-band EQ and speed", "EQ curves, speed, and sleep timer."],
-  ["Mini and menu bar", "Floating player and Mac menu bar."],
-  ["Discord and Last.fm", "Rich Presence and auto scrobbling."],
-  ["Local files", "Covers and tags filled in for you."],
-  ["Multi-select", "⌘-click, shift-click, and drag to sweep."],
-] as const;
 
 function Features({ reduced }: { reduced: boolean }) {
+  const copy = LANDING[useLang()];
   const [jamPlay, setJamPlay] = useState(true), [jamBar, setJamBar] = useState(11);
   const [span, setSpan] = useState<keyof typeof WRAPPED>("7d");
   useEffect(() => {
@@ -704,49 +680,49 @@ function Features({ reduced }: { reduced: boolean }) {
     const id = setInterval(() => !document.getElementById("features")?.classList.contains("off") && setJamBar((b) => (b + 1) % 48), 300);
     return () => clearInterval(id);
   }, [jamPlay, reduced]);
-  const w = WRAPPED[span];
+  const w = WRAPPED[span], mixes = [...copy.mixes, ...copy.mixes];
   return (
     <section id="features" className="min-w-0 scroll-mt-24">
-      <Head title="Everything you'd miss, built in." says="Daily mixes, live Jams, stats any day, and your full play history." />
+      <Head title={copy.featuresTitle} says={copy.featuresSays} />
       <Rise className="mt-[clamp(28px,4vw,48px)]">
-        <div className="flex items-baseline justify-between gap-4"><h3 className="text-[22px] font-extrabold tracking-[-0.02em]">Made for you</h3><span className="dim text-[14px] font-semibold">New every Monday</span></div>
+        <div className="flex items-baseline justify-between gap-4"><h3 className="text-[22px] font-extrabold tracking-[-0.02em]">{copy.madeForYou}</h3><span className="dim text-[14px] font-semibold">{copy.newEveryMonday}</span></div>
         <div className="-mx-[clamp(16px,4vw,32px)] mt-4 overflow-hidden px-[clamp(16px,4vw,32px)] [mask-image:linear-gradient(90deg,transparent,#000_4%,#000_96%,transparent)]">
           <div className="slide flex w-max">
-            {[...MIXES, ...MIXES].map(([n, img, about, c], i) => (
+            {[...MIX_ASSETS, ...MIX_ASSETS].map(([img, c], i) => (
               <div key={i} className="group w-[clamp(150px,17vw,210px)] pr-4 whitespace-normal">
                 <div className="relative aspect-square overflow-hidden rounded-xl bg-(--ring)">
                   <img src={img} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.05]" />
-                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-3 pt-10 pb-3 text-[17px] leading-none font-extrabold tracking-[-0.01em] text-white disp">{n}</span>
+                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-3 pt-10 pb-3 text-[17px] leading-none font-extrabold tracking-[-0.01em] text-white disp">{mixes[i].title}</span>
                   <span className="absolute right-2.5 bottom-3 grid size-9 translate-y-2 place-items-center rounded-full bg-black/55 text-white opacity-0 shadow-lg backdrop-blur-md transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100" aria-hidden><Play size={16} fill="currentColor" strokeWidth={1.8} /></span>
                   <span className="absolute inset-x-0 bottom-0 h-1" style={{ background: c }} />
                 </div>
-                <p className="dim mt-2 line-clamp-2 text-[13px] leading-snug">{about}</p>
+                <p className="dim mt-2 line-clamp-2 text-[13px] leading-snug">{mixes[i].about}</p>
               </div>
             ))}
           </div>
         </div>
       </Rise>
       <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <Card title="Jam together" says="Listen in sync with friends, from anywhere.">
+        <Card title={copy.jamTitle} says={copy.jamSays}>
           <div className="flex items-center gap-3">
             <div className="flex -space-x-2">{[`${import.meta.env.BASE_URL}site/mikey.jpg`, blobAvatar("sasha"), blobAvatar("ade")].map((src) => <img key={src} src={src} alt="" className="size-9 rounded-full object-cover shadow-[0_0_0_2px_var(--surface)]" />)}</div>
-            <span className="flex items-center gap-2 text-[14px] font-semibold text-(--a)"><i className="size-2 animate-pulse rounded-full bg-(--fill)" />3 listening</span>
+            <span className="flex items-center gap-2 text-[14px] font-semibold text-(--a)"><i className="size-2 animate-pulse rounded-full bg-(--fill)" />{copy.jamListening}</span>
           </div>
           <div className="mt-4 rounded-xl bg-(--raise) p-3 shadow-[inset_0_0_0_1px_var(--ring)]">
             <Song s={SONG.thiago}>
-              <button onClick={() => setJamPlay(!jamPlay)} aria-label={jamPlay ? "Pause Jam preview" : "Play Jam preview"} className="grid size-8 flex-none place-items-center rounded-full bg-ink text-paper transition-transform active:scale-95">{jamPlay ? <Pause size={14} fill="currentColor" strokeWidth={1.8} /> : <Play size={14} fill="currentColor" strokeWidth={1.8} />}</button>
+              <button onClick={() => setJamPlay(!jamPlay)} aria-label={jamPlay ? copy.jamPauseAria : copy.jamPlayAria} className="grid size-8 flex-none place-items-center rounded-full bg-ink text-paper transition-transform active:scale-95">{jamPlay ? <Pause size={14} fill="currentColor" strokeWidth={1.8} /> : <Play size={14} fill="currentColor" strokeWidth={1.8} />}</button>
             </Song>
             <div className="mt-3 flex h-5 items-center gap-[2px]" aria-hidden>
               {WAVE48.map((p, i) => <i key={i} className="min-w-px flex-1 rounded-[2px] transition-colors duration-150" style={{ height: 3 + p * 13, background: i <= jamBar ? "linear-gradient(90deg, var(--fill), var(--b))" : "var(--ring)" }} />)}
             </div>
           </div>
         </Card>
-        <Card title="Wrapped, any day" says="Live top artists and genres. Not just December.">
+        <Card title={copy.wrappedTitle} says={copy.wrappedSays}>
           <div className="mb-4 flex items-end justify-between border-b border-(--ring)">
-            <div role="group" aria-label="Timeframe" className="flex gap-4">
-              {(["7d", "90d", "All"] as const).map((k) => <button key={k} onClick={() => setSpan(k)} aria-pressed={span === k} className={`disp -mb-px pb-2 text-[13px] font-semibold transition-colors ${span === k ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}>{k}</button>)}
+            <div role="group" aria-label={copy.timeframeAria} className="flex gap-4">
+              {(["7d", "90d", "All"] as const).map((k) => <button key={k} onClick={() => setSpan(k)} aria-pressed={span === k} className={`disp -mb-px pb-2 text-[13px] font-semibold transition-colors ${span === k ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}>{copy.spans[k].label}</button>)}
             </div>
-            <div className="flex items-baseline gap-1.5 pb-1.5"><span className="disp text-[20px] leading-none font-extrabold text-(--a)">{w.hours}</span><span className="dim text-[12px]">listened</span></div>
+            <div className="flex items-baseline gap-1.5 pb-1.5"><span className="disp text-[20px] leading-none font-extrabold text-(--a)">{copy.spans[span].hours}</span><span className="dim text-[12px]">{copy.listened}</span></div>
           </div>
           <div className="flex justify-between">
             {w.artists.map(([n, h], i) => (
@@ -755,14 +731,14 @@ function Features({ reduced }: { reduced: boolean }) {
           </div>
           <div className="mt-5 grid gap-2">
             {w.genres.map(([g, pct], i) => (
-              <div key={g} className="flex items-center gap-3 text-[13px] font-semibold"><span className="dim w-24 truncate">{g}</span><span className="h-2 flex-1 rounded-sm bg-(--ring)"><span className="grow block h-full rounded-sm bg-(--fill) transition-[width] duration-500 ease-out" style={{ width: `${pct}%`, transitionDelay: `${i * 50}ms` }} /></span></div>
+              <div key={g} className="flex items-center gap-3 text-[13px] font-semibold"><span className="dim w-24 truncate">{copy.genres[g]}</span><span className="h-2 flex-1 rounded-sm bg-(--ring)"><span className="grow block h-full rounded-sm bg-(--fill) transition-[width] duration-500 ease-out" style={{ width: `${pct}%`, transitionDelay: `${i * 50}ms` }} /></span></div>
             ))}
           </div>
         </Card>
-        <Card title="A diary of every play" says="Every song you play, with Spotify and Last.fm history imported." className="md:col-span-2 lg:col-span-1">
+        <Card title={copy.diaryTitle} says={copy.diarySays} className="md:col-span-2 lg:col-span-1">
           <div className="grid gap-3">
-            {([["Today", [["21:14", SONG.better], ["20:31", SONG.thiago]]], ["Yesterday", [["23:02", SONG.she], ["22:48", SONG.swim]]]] as const).map(([day, rows]) => (
-              <div key={day}>
+            {([[copy.today, [["21:14", SONG.better], ["20:31", SONG.thiago]]], [copy.yesterday, [["23:02", SONG.she], ["22:48", SONG.swim]]]] as const).map(([day, rows], idx) => (
+              <div key={idx}>
                 <p className="dim text-[13px] font-semibold">{day}</p>
                 <div className="mt-1.5 grid gap-1.5 border-l-2 border-(--ring) pl-3">
                   {rows.map(([at, s]) => <div key={at} className="flex items-center gap-3 rounded-lg px-1.5 py-1 transition-colors hover:bg-(--raise)"><span className="mono w-10 tabular-nums">{at}</span><div className="min-w-0 flex-1"><Song s={s} size="size-8" /></div></div>)}
@@ -774,8 +750,8 @@ function Features({ reduced }: { reduced: boolean }) {
       </div>
       <Rise className="mt-10 border-t border-(--ring) pt-8">
         <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-          {BUILTIN.map(([t, d]) => (
-            <div key={t}><p className="disp text-[15px] font-bold">{t}</p><p className="dim mt-1 text-[13.5px] leading-snug">{d}</p></div>
+          {copy.builtin.map(([t, d], idx) => (
+            <div key={idx}><p className="disp text-[15px] font-bold">{t}</p><p className="dim mt-1 text-[13.5px] leading-snug">{d}</p></div>
           ))}
         </div>
       </Rise>
@@ -784,19 +760,14 @@ function Features({ reduced }: { reduced: boolean }) {
 }
 
 // Profiles & Share: the real thing, interactive hotspots, and the links Mixtape creates.
-const NOTES = [
-  ["Your banner", "Any art or photo behind your header.", "64%", "9%"],
-  ["Profile song", "Pin a track beside your name.", "54%", "34.5%"],
-  ["Badges", "Listening badges and top genres.", "39%", "46%"],
-  ["Widgets you arrange", "Drag your clock, artists, and recents.", "37%", "56.5%"],
-] as const;
+const NOTE_COORDS = [["64%", "9%"], ["54%", "34.5%"], ["39%", "46%"], ["37%", "56.5%"]] as const;
 
-const Url = ({ path, className = "", onCopy, copied }: { path: string; className?: string; onCopy?: () => void; copied?: boolean }) => {
+const Url = ({ path, className = "", onCopy, copied, copyText = "Copy", copiedText = "Copied!" }: { path: string; className?: string; onCopy?: () => void; copied?: boolean; copyText?: string; copiedText?: string }) => {
   const Tag = onCopy ? "button" : "span";
   return (
     <Tag onClick={onCopy} className={`mono flex w-full min-w-0 items-center justify-between gap-2 rounded-lg bg-(--win) px-3 py-2 text-left !text-(--color-ink) shadow-[inset_0_0_0_1px_var(--ring)] ${onCopy ? "transition-colors hover:bg-(--raise)" : ""} ${className}`}>
       <span className="truncate"><span className="opacity-50">mixtaped.tech/</span>{path}</span>
-      {onCopy && <span className="flex flex-none items-center gap-1 text-[11px] font-semibold text-(--a)">{copied ? <><Check size={14} strokeWidth={2.2} />Copied!</> : <><Copy size={14} strokeWidth={2} />Copy</>}</span>}
+      {onCopy && <span className="flex flex-none items-center gap-1 text-[11px] font-semibold text-(--a)">{copied ? <><Check size={14} strokeWidth={2.2} />{copiedText}</> : <><Copy size={14} strokeWidth={2} />{copyText}</>}</span>}
     </Tag>
   );
 };
@@ -849,6 +820,7 @@ function LyricCard({ pick }: { pick: number }) {
 }
 
 function Profiles() {
+  const copy = LANDING[useLang()];
   const [pin, setPin] = useState(0);
   const src = `${import.meta.env.BASE_URL}site/profile.webp`;
   const me = `${import.meta.env.BASE_URL}site/mikey.jpg`, list = [SONG.swim, SONG.fein, SONG.better, SONG.she];
@@ -860,56 +832,59 @@ function Profiles() {
   };
   return (
     <section id="profiles" className="scroll-mt-24">
-      <Head title="Make it yours. Share it anywhere." says="Custom banner, badges, draggable widgets, and short links anyone can play in a browser." />
+      <Head title={copy.profilesTitle} says={copy.profilesSays} />
       <Rise className="relative mt-[clamp(28px,4vw,48px)]">
         <div className="shot relative">
           <div className="glow" style={{ "--img": `url(${src})` } as React.CSSProperties} />
-          <img src={src} alt="A Mixtape profile: a painted banner, a round photo, the name in gradient letters, a profile song, badges, and cards for listening time, top artists and recent plays" width={2400} height={1506} loading="lazy" decoding="async" className="w-full" />
-          {NOTES.map(([t, , x, y], i) => (
-            <button key={t} onMouseEnter={() => setPin(i)} onClick={() => setPin(i)} className={`absolute flex items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-all max-md:hidden ${pin === i ? "z-10 bg-(--surface) text-ink shadow-[inset_0_0_0_1.5px_var(--color-ink),0_12px_28px_-10px_rgb(0_0_0/.5)]" : "bg-[color-mix(in_oklab,var(--menu)_88%,transparent)] text-ink shadow-[inset_0_0_0_1px_var(--ring),0_10px_24px_-12px_rgb(0_0_0/.45)] backdrop-blur"}`} style={{ left: x, top: y }}>
-              <i className={`size-1.5 flex-none rounded-full ${pin === i ? "bg-(--fill)" : "bg-(--dim)"}`} />
-              <span className="mono !text-(--color-ink)">{t}</span>
-            </button>
-          ))}
+          <img src={src} alt={copy.profileAlt} width={2400} height={1506} loading="lazy" decoding="async" className="w-full" />
+          {copy.notes.map(([t], i) => {
+            const [x, y] = NOTE_COORDS[i];
+            return (
+              <button key={i} onMouseEnter={() => setPin(i)} onClick={() => setPin(i)} className={`absolute flex items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-all max-md:hidden ${pin === i ? "z-10 bg-(--surface) text-ink shadow-[inset_0_0_0_1.5px_var(--color-ink),0_12px_28px_-10px_rgb(0_0_0/.5)]" : "bg-[color-mix(in_oklab,var(--menu)_88%,transparent)] text-ink shadow-[inset_0_0_0_1px_var(--ring),0_10px_24px_-12px_rgb(0_0_0/.45)] backdrop-blur"}`} style={{ left: x, top: y }}>
+                <i className={`size-1.5 flex-none rounded-full ${pin === i ? "bg-(--fill)" : "bg-(--dim)"}`} />
+                <span className="mono !text-(--color-ink)">{t}</span>
+              </button>
+            );
+          })}
         </div>
         <div className="mt-4 hidden items-baseline justify-between gap-4 border-t border-(--ring) pt-4 md:flex">
-          <span className="disp text-[15px] font-bold">{NOTES[pin][0]}</span>
-          <span className="dim text-[14px]">{NOTES[pin][1]}</span>
+          <span className="disp text-[15px] font-bold">{copy.notes[pin][0]}</span>
+          <span className="dim text-[14px]">{copy.notes[pin][1]}</span>
         </div>
         <div className="mt-4 md:hidden">
           <div className="flex flex-wrap gap-x-4 gap-y-1 border-b border-(--ring)">
-            {NOTES.map(([t], i) => (
-              <button key={t} onClick={() => setPin(i)} className={`disp -mb-px pb-2 text-[12.5px] font-semibold transition-colors ${pin === i ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}>{t}</button>
+            {copy.notes.map(([t], i) => (
+              <button key={i} onClick={() => setPin(i)} className={`disp -mb-px pb-2 text-[12.5px] font-semibold transition-colors ${pin === i ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}>{t}</button>
             ))}
           </div>
-          <p className="dim mt-2.5 text-[13.5px] leading-snug">{NOTES[pin][1]}</p>
+          <p className="dim mt-2.5 text-[13.5px] leading-snug">{copy.notes[pin][1]}</p>
         </div>
       </Rise>
       <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <Card title="Playlists" says="Opens on the web, ready to play and save." className="lg:row-span-2">
+        <Card title={copy.playlistsTitle} says={copy.playlistsSays} className="lg:row-span-2">
           <Url path="p/7Kq2xRm9TbA" />
           <div className="mt-3 rounded-xl bg-(--win) p-4 shadow-[inset_0_0_0_1px_var(--ring)]">
             <div className="flex items-end gap-4">
               <div className="grid size-24 flex-none grid-cols-2 overflow-hidden rounded-lg">{list.map((s) => <img key={s[0]} src={dz(s[2], "cover", 120)} alt="" loading="lazy" className="size-full object-cover" />)}</div>
-              <span className="min-w-0 leading-tight"><span className="dim block text-[12px] font-semibold">Public playlist</span><span className="disp block truncate text-[24px] font-extrabold tracking-[-0.02em]">Late nights</span><span className="dim mt-1 flex items-center gap-1.5 text-[13px] font-semibold"><img src={me} alt="" className="size-4 rounded-full object-cover" />mikey · 4 songs</span></span>
+              <span className="min-w-0 leading-tight"><span className="dim block text-[12px] font-semibold">{copy.publicPlaylist}</span><span className="disp block truncate text-[24px] font-extrabold tracking-[-0.02em]">Late nights</span><span className="dim mt-1 flex items-center gap-1.5 text-[13px] font-semibold"><img src={me} alt="" className="size-4 rounded-full object-cover" />{copy.playlistMeta}</span></span>
             </div>
             <div className="mt-4 grid gap-2.5">{list.map((s) => <Song key={s[0]} s={s} size="size-9" />)}</div>
-            <button onClick={() => setSaved(!saved)} aria-pressed={saved} className={`mt-4 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13.5px] font-semibold transition-all active:scale-95 ${saved ? "bg-[color-mix(in_oklab,var(--fill)_16%,transparent)] text-(--a)" : "bg-(--raise) text-(--a) hover:bg-(--surface)"}`}>{saved ? <><Check size={14} strokeWidth={2.2} />Saved to your library</> : "+ Save to my library"}</button>
+            <button onClick={() => setSaved(!saved)} aria-pressed={saved} className={`mt-4 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13.5px] font-semibold transition-all active:scale-95 ${saved ? "bg-[color-mix(in_oklab,var(--fill)_16%,transparent)] text-(--a)" : "bg-(--raise) text-(--a) hover:bg-(--surface)"}`}>{saved ? <><Check size={14} strokeWidth={2.2} />{copy.savedToLibrary}</> : copy.saveToLibrary}</button>
           </div>
         </Card>
-        <Card title="Your profile" says="One short link for your bio or group chat.">
+        <Card title={copy.yourProfileTitle} says={copy.yourProfileSays}>
           <Url path="@mikey" />
-          <div className="mt-3 flex items-center gap-3"><img src={me} alt="" className="size-12 rounded-full object-cover" /><span className="leading-tight"><span className="disp block text-[17px] font-extrabold">mikey</span><span className="dim block text-[13px] font-semibold">3 public playlists</span></span></div>
+          <div className="mt-3 flex items-center gap-3"><img src={me} alt="" className="size-12 rounded-full object-cover" /><span className="leading-tight"><span className="disp block text-[17px] font-extrabold">mikey</span><span className="dim block text-[13px] font-semibold">{copy.publicPlaylistsCount}</span></span></div>
         </Card>
-        <Card title="Jam invites" says="Join by link, 6-letter code, or QR.">
-          <div className="flex items-center gap-4"><Qr /><span className="grid gap-1"><span className="dim text-[13px] font-semibold">Jam code</span><button onClick={copyJam} title="Copy Jam link" className="mono text-left !text-[24px] tracking-[.12em] !text-(--color-ink) transition-colors hover:!text-(--a)">K4P9QX</button></span></div>
-          <Url path="jam/K4P9QX" className="mt-3" onCopy={copyJam} copied={copied} />
+        <Card title={copy.jamInvitesTitle} says={copy.jamInvitesSays}>
+          <div className="flex items-center gap-4"><Qr /><span className="grid gap-1"><span className="dim text-[13px] font-semibold">{copy.jamCode}</span><button onClick={copyJam} title={copy.copyJamLink} className="mono text-left !text-[24px] tracking-[.12em] !text-(--color-ink) transition-colors hover:!text-(--a)">K4P9QX</button></span></div>
+          <Url path="jam/K4P9QX" className="mt-3" onCopy={copyJam} copied={copied} copyText={copy.copy} copiedText={copy.copied} />
         </Card>
         <Rise className="card !grid items-center gap-6 sm:grid-cols-[minmax(0,1fr)_auto] md:col-span-2">
           <div>
-            <h3 className="text-[22px] font-extrabold tracking-[-0.02em]">Lyric cards</h3>
-            <p className="mt-2 max-w-[40ch] text-[15.5px] leading-relaxed text-(--dim)">Turn your favourite lines into a story image, tinted by the cover.</p>
-            <div className="mt-5 flex flex-wrap gap-x-4 gap-y-1 border-b border-(--ring)" role="group" aria-label="Lyric card song preset">
+            <h3 className="text-[22px] font-extrabold tracking-[-0.02em]">{copy.lyricCardsTitle}</h3>
+            <p className="mt-2 max-w-[40ch] text-[15.5px] leading-relaxed text-(--dim)">{copy.lyricCardsSays}</p>
+            <div className="mt-5 flex flex-wrap gap-x-4 gap-y-1 border-b border-(--ring)" role="group" aria-label={copy.lyricCardPresetAria}>
               {CARD_SONGS.map((c, i) => (
                 <button key={c.s[0]} onClick={() => setCardPick(i)} aria-pressed={cardPick === i} className={`disp -mb-px pb-2 text-[13px] font-semibold transition-colors ${cardPick === i ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}>{c.s[0]}</button>
               ))}
@@ -922,27 +897,16 @@ function Profiles() {
   );
 }
 
-const FAQ = [
-  ["Is it really free?", "Yes. No ads, no trial, no card."],
-  ["Where does the music come from?", "YouTube Music’s 100M+ catalogue, SoundCloud links, and your own files."],
-  ["Do I need an account?", "Not on desktop — download it and press play. The web player asks for a free account to stream, which also adds sync, profiles, and Jams."],
-  ["Will my playlists come across?", "Yes—from Spotify, Apple Music, YouTube Music, Deezer, SoundCloud, or CSV."],
-  ["Where do the lyrics come from?", "Apple Music, LRCLIB, NetEase, and your files, plus Genius notes."],
-  ["Is my data private?", "Yes. No analytics, tracking, or cookies. Export or delete anytime."],
-  ["Is there a phone app?", "Not yet. Use it in your phone’s browser for now—iOS and Android are coming."],
-  ["Mac or Windows warned me. Is that normal?", "Yes, for apps outside the app stores. On Mac: System Settings → Privacy & Security → Open Anyway. On Windows: More info → Run anyway."],
-] as const;
-const SECTIONS = [["lyrics", "Lyrics"], ["import", "All in one"], ["why", "Why switch"], ["features", "Features"], ["profiles", "Profiles"], ["faq", "FAQ"]] as const;
-
 // Light, dark or the system's: kept for the site only, so it never fights the app's own setting.
 function Theme() {
+  const copy = LANDING[useLang()];
   const dark = () => (document.documentElement.dataset.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
   const [on, setOn] = useState(dark);
   const set = (d: boolean) => { document.documentElement.dataset.theme = d ? "dark" : "light"; try { localStorage.siteTheme = d ? "dark" : "light"; } catch {} setOn(d); };
   return (
-    <div role="group" aria-label="Theme" className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)]">
-      <button aria-label="Light theme" aria-pressed={!on} onClick={() => set(false)}><Sun size={16} strokeWidth={1.9} /></button>
-      <button aria-label="Dark theme" aria-pressed={on} onClick={() => set(true)}><Moon size={16} strokeWidth={1.9} /></button>
+    <div role="group" aria-label={copy.nav.themeAria} className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)]">
+      <button aria-label={copy.nav.lightTheme} aria-pressed={!on} onClick={() => set(false)}><Sun size={16} strokeWidth={1.9} /></button>
+      <button aria-label={copy.nav.darkTheme} aria-pressed={on} onClick={() => set(true)}><Moon size={16} strokeWidth={1.9} /></button>
     </div>
   );
 }
@@ -958,16 +922,18 @@ const siteCalm = () => {
 };
 try { document.documentElement.dataset.motion = siteCalm() ? "reduce" : ""; } catch {}
 function Motion({ reduced, onToggle }: { reduced: boolean; onToggle: () => void }) {
+  const copy = LANDING[useLang()];
   return (
-    <div role="group" aria-label="Animations" className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)]">
-      <button aria-label={reduced ? "Enable animations" : "Reduce animations"} aria-pressed={!reduced} title={reduced ? "Animations off — click to turn on" : "Animations on — click to reduce"} onClick={onToggle}><Sparkles size={15} strokeWidth={1.9} /></button>
+    <div role="group" aria-label={copy.nav.animationsAria} className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)]">
+      <button aria-label={reduced ? copy.nav.enableAnimations : copy.nav.reduceAnimations} aria-pressed={!reduced} title={reduced ? copy.nav.animationsOffTitle : copy.nav.animationsOnTitle} onClick={onToggle}><Sparkles size={15} strokeWidth={1.9} /></button>
     </div>
   );
 }
 
 export default function Landing() {
-  document.title = "Mixtape · All your music. Free.";
-  const words = ["All", "your", "music."], main = useRef<HTMLElement>(null), [here, setHere] = useState(""), [down, setDown] = useState(false), [stickyCta, setStickyCta] = useState(false);
+  const copy = LANDING[useLang()];
+  useEffect(() => { document.title = copy.pageTitle; }, [copy.pageTitle]);
+  const main = useRef<HTMLElement>(null), [here, setHere] = useState(""), [down, setDown] = useState(false), [stickyCta, setStickyCta] = useState(false);
   const [reduced, setReduced] = useState(() => {
     const r = siteCalm();
     document.documentElement.dataset.motion = r ? "reduce" : "";
@@ -981,7 +947,7 @@ export default function Landing() {
   };
   useEffect(() => { // the nav lights the section you're in
     const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setHere(e.target.id)), { root: main.current, rootMargin: "-45% 0px -50% 0px" });
-    SECTIONS.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el); });
+    copy.sections.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el); });
     const off = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("off", !e.isIntersecting)), { root: main.current, rootMargin: "100px 0px" });
     main.current!.querySelectorAll(".lp-top, section").forEach((el) => off.observe(el));
     return () => (io.disconnect(), off.disconnect());
@@ -993,16 +959,17 @@ export default function Landing() {
         <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-3 px-[clamp(16px,4vw,32px)]">
           <a href="#" onClick={(e) => (e.preventDefault(), main.current!.scrollTo({ top: 0, behavior: "smooth" }))} className="disp flex items-center gap-2.5 whitespace-nowrap text-[18px] font-extrabold tracking-[-0.02em]"><Logo className="size-7" />Mixtape</a>
           <div className="sec mx-auto flex gap-0.5 rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)] max-lg:hidden">
-            {SECTIONS.map(([id, t]) => <a key={id} href={`#${id}`} className={here === id ? "on" : ""}>{t}</a>)}
+            {copy.sections.map(([id, t]) => <a key={id} href={`#${id}`} className={here === id ? "on" : ""}>{t}</a>)}
           </div>
           <div className="flex items-center gap-2 max-lg:ml-auto">
+            <LangMenu label={copy.nav.switchLanguage} variant="landing" />
             <Motion reduced={reduced} onToggle={toggleMotion} />
             <Theme />
-            <button onClick={open} className="ghost inline-flex !h-9 !px-3.5 !text-[13.5px] max-sm:hidden">Open in browser</button>
-            <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper sm:hidden">Open app</button>
+            <button onClick={open} className="ghost inline-flex !h-9 !px-3.5 !text-[13.5px] max-sm:hidden">{copy.nav.openInBrowser}</button>
+            <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper sm:hidden">{copy.nav.openApp}</button>
             {stickyCta && (os === "web"
-              ? <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-4 text-[13.5px] font-bold text-paper max-lg:hidden">Open app</button>
-              : <a href={file(os)} className="disp inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-ink px-4 text-[13.5px] font-bold text-paper max-lg:hidden">Download</a>)}
+              ? <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-4 text-[13.5px] font-bold text-paper max-lg:hidden">{copy.nav.openApp}</button>
+              : <a href={file(os)} className="disp inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-ink px-4 text-[13.5px] font-bold text-paper max-lg:hidden">{copy.nav.download}</a>)}
           </div>
         </div>
       </nav>
@@ -1015,12 +982,12 @@ export default function Landing() {
         </div>
         <header className="hero relative mx-auto w-full max-w-[1200px] px-[clamp(16px,4vw,32px)]">
           <h1 className="text-[clamp(44px,7.2vw,104px)]">
-            {words.map((w, i) => <span key={w} className="word" style={{ animationDelay: `${i * 70}ms` }}>{w}&nbsp;</span>)}<br />
-            <span className="word text-(--a)" style={{ animationDelay: "240ms" }}>Free.</span>
+            {copy.heroWords.map((w, i) => <span key={i} className="word" style={{ animationDelay: `${i * 70}ms` }}>{w}&nbsp;</span>)}<br />
+            <span className="word text-(--a)" style={{ animationDelay: "240ms" }}>{copy.heroAccent}</span>
           </h1>
-          <p className="dim mt-6 max-w-[46ch] text-[clamp(17px,1.45vw,20px)] leading-snug">Your playlists from anywhere, lyrics timed to the syllable, and a profile that's actually yours. <b className="font-semibold text-ink">No ads, ever.</b></p>
+          <p className="dim mt-6 max-w-[46ch] text-[clamp(17px,1.45vw,20px)] leading-snug">{copy.heroLead} <b className="font-semibold text-ink">{copy.heroBold}</b></p>
           <div className="mt-8">
-            <Get extra={os !== "web" && <button onClick={open} className="ghost inline-flex">Open in browser</button>} />
+            <Get extra={os !== "web" && <button onClick={open} className="ghost inline-flex">{copy.nav.openInBrowser}</button>} />
           </div>
         </header>
       </div>
@@ -1036,12 +1003,12 @@ export default function Landing() {
 
           <section id="faq" className="grid scroll-mt-24 gap-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
             <Rise>
-              <h2 className="text-[clamp(32px,4.4vw,60px)] text-ink">Good questions.</h2>
-              <p className="dim mt-4 text-[clamp(16px,1.25vw,18px)] leading-relaxed">Something else? <a href={`${REPO}/issues`} className="font-semibold text-(--a) hover:underline">Ask on GitHub</a>.</p>
+              <h2 className="text-[clamp(32px,4.4vw,60px)] text-ink">{copy.faqTitle}</h2>
+              <p className="dim mt-4 text-[clamp(16px,1.25vw,18px)] leading-relaxed">{copy.faqPromptBefore}<a href={`${REPO}/issues`} className="font-semibold text-(--a) hover:underline">{copy.faqAskGithub}</a>{copy.faqPromptAfter}</p>
             </Rise>
             <Rise className="grid content-start gap-1">
-              {FAQ.map(([q, a]) => (
-                <details key={q} name="faq" className="border-b border-(--ring) pb-1 last:border-0">
+              {copy.faq.map(([q, a], idx) => (
+                <details key={idx} name="faq" className="border-b border-(--ring) pb-1 last:border-0">
                   <summary>{q}<i aria-hidden>+</i></summary>
                   <p className="max-w-[60ch] px-3.5 pt-1 pb-5 text-[16px] leading-relaxed text-(--dim)">{a}</p>
                 </details>
@@ -1052,15 +1019,15 @@ export default function Landing() {
           <section id="download" className="relative scroll-mt-24 pb-[clamp(64px,10vw,128px)] text-center">
             <Rise>
               <Logo className="mx-auto size-16" />
-              <h2 className="mt-7 text-[clamp(48px,8vw,112px)] text-ink">Press play.</h2>
-              <p className="dim mt-5 text-[clamp(16px,1.3vw,18px)]">Mac, Windows, and the web.</p>
+              <h2 className="mt-7 text-[clamp(48px,8vw,112px)] text-ink">{copy.ctaTitle}</h2>
+              <p className="dim mt-5 text-[clamp(16px,1.3vw,18px)]">{copy.ctaSays}</p>
               <div className="mt-10">
                 <Get center />
                 <p className="mono mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-                  <button onClick={open} className="font-semibold text-(--a) hover:underline">Open in browser</button><span>·</span>
-                  <a href={file("mac")} className="hover:text-ink">macOS .dmg</a><span>·</span>
-                  <a href={file("win")} className="hover:text-ink">Windows .exe</a><span>·</span>
-                  <a href={REL} className="hover:text-ink">All releases</a>
+                  <button onClick={open} className="font-semibold text-(--a) hover:underline">{copy.nav.openInBrowser}</button><span>·</span>
+                  <a href={file("mac")} className="hover:text-ink">{copy.macDmg}</a><span>·</span>
+                  <a href={file("win")} className="hover:text-ink">{copy.winExe}</a><span>·</span>
+                  <a href={REL} className="hover:text-ink">{copy.get.allReleases}</a>
                 </p>
               </div>
             </Rise>
@@ -1071,10 +1038,10 @@ export default function Landing() {
       <footer className="border-t border-(--ring)">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-6 gap-y-2 px-[clamp(16px,4vw,32px)] py-8 text-sm">
           <span className="disp flex items-center gap-2 font-extrabold"><Logo className="size-5" />Mixtape</span>
-          <a href="/privacy" className="txt">Privacy</a>
-          <a href="/terms" className="txt">Terms</a>
+          <a href="/privacy" className="txt">{copy.footerPrivacy}</a>
+          <a href="/terms" className="txt">{copy.footerTerms}</a>
           <a href={REPO} className="txt">GitHub</a>
-          <a href={REL} className="txt">All downloads</a>
+          <a href={REL} className="txt">{copy.footerAllDownloads}</a>
           <span className="mono ml-auto">v{version}</span>
         </div>
       </footer>

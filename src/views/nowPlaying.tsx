@@ -1,7 +1,7 @@
 import { flushSync } from "react-dom";
 import { useSettings, useStore, useLibrary, subscribeAudio, audio, clearQueue, shufflePlay, libraryKey, go, canAlign, playhead, stopped, toggle, open as openView, jump, toggleSheet, useHistory, plays } from "../store";
 import { songOf, sameSong } from "../import";
-import { useFriends, ago } from "../friends";
+import { useFriends } from "../friends";
 import { useAccount, publicProfile, type Snap } from "../account";
 import { avatarSrc } from "../avatar";
 import { memo, type ReactNode, useState, useEffect, useSyncExternalStore, useRef, type CSSProperties, Fragment, useMemo, useLayoutEffect } from "react";
@@ -13,6 +13,8 @@ import { isDeezer } from "../deezer";
 import { artistByName } from "../yt";
 import { languageName, BarPanel, TimingPanel, SourcePanel, openLink } from "./settings";
 import { useJam } from "../jam";
+import { fmtDate, fmtNumber, fmtRelative, tcWord, tLang, useLang, useT, type Lang } from "../i18n";
+
 
 // A sheet that rises from the player bar: Now Playing (the artwork, with lyrics or Up Next beside it), or
 // just the lyrics, big, on the artwork's colour. Always mounted so it can slide both ways; transitions,
@@ -29,6 +31,7 @@ export function setSide(nowSide: "lyrics" | "queue" | "none") {
   document.startViewTransition ? document.startViewTransition(go) : go();
 }
 export function NowPlaying({ controls }: { controls: ReactNode }) {
+  const t = useT();
   const sheet = useStore((s) => s.sheet);
   // Which one it was stays while it slides away, so it doesn't change on the way down.
   const [last, setLast] = useState(sheet);
@@ -38,8 +41,8 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
   if (open && !drawn) setDrawn(true);
   useEffect(() => {
     if (open) return;
-    const t = setTimeout(() => setDrawn(false), 420);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setDrawn(false), 420);
+    return () => clearTimeout(timer);
   }, [open]);
   const big = (sheet ?? last) === "lyrics";
   const queue = useStore((s) => s.queue);
@@ -55,7 +58,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
   const guest = useJam((s) => s.role === "guest");
   const loading = useStore((s) => s.loading), paused = useSyncExternalStore(subscribeAudio, stopped) && !loading;
   const close = useRef<HTMLButtonElement>(null);
-  const playingFrom = fromName && <span className="np-from text-sm font-medium text-white/85">Playing from <b className="font-bold text-white">{radio ? `${fromName} Radio` : fromName}</b></span>;
+  const playingFrom = fromName && <span className="np-from text-sm font-medium text-white/85">{t("np.playingFrom")}<b className="font-bold text-white">{radio ? t("np.radioOf", { name: fromName }) : fromName}</b></span>;
 
   // Focus moves into the sheet, and back to wherever it was when the sheet closes.
   useEffect(() => {
@@ -96,10 +99,10 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
   return (
     <div
       inert={!open}
-      data-sheet
+      data-sheet={big ? "lyrics" : "playing"}
       role="dialog"
       aria-modal="true"
-      aria-label={big ? "Lyrics" : "Now Playing"}
+      aria-label={big ? t("app.lyrics") : t("app.nowPlaying")}
       className={`fixed inset-0 z-30 overflow-clip ${idle ? "cursor-none [&_*]:cursor-none" : ""} ${big && !ns ? "bg-accent-vivid" : "bg-accent-deep"} ${
         open
           ? "visible [clip-path:inset(0_round_0)] [transition:clip-path_550ms_var(--ease-drawer),background-color_300ms]"
@@ -126,8 +129,8 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
               <div
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="Resize"
-                title="Drag to resize. Double-click to reset."
+                aria-label={t("np.resize")}
+                title={t("np.resizeTitle")}
                 tabIndex={0}
                 onPointerDown={(e) => e.button === 0 && (e.preventDefault(), (grab.current = { x: e.clientX, w: e.currentTarget.parentElement!.offsetWidth }), e.currentTarget.setPointerCapture(e.pointerId), drag(true))}
                 onPointerMove={(e) => sizing && size(grab.current.w + e.clientX - grab.current.x)}
@@ -149,14 +152,14 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
                       <h1 key={track.id} style={{ "--w": Math.max(...track.title.split(/\s+/).map((w) => w.length)) } as CSSProperties} className={`np-title w-fit ${stage ? "mx-auto" : ""} [view-transition-name:np-title] leading-[0.95] font-extrabold tracking-[-0.04em] text-balance break-words ${track.title.length <= 28 ? "text-[clamp(36px,4.4vw,64px)]" : "text-[clamp(28px,3vw,44px)]"}`}>{hasAlbum(track) ? <button onClick={() => goToAlbum(track)} className="group/t [text-align:inherit]"><Words text={track.title} /></button> : <Words text={track.title} />}</h1>
                       <div className={`mt-3 w-fit max-w-full truncate text-xl text-white/75 [view-transition-name:np-artist] ${stage ? "mx-auto" : ""}`}><Artists list={track.artists} /></div>
                     </div>
-                    <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className={`press grid size-8 shrink-0 place-items-center rounded-full text-muted [view-transition-name:np-more] hover:text-ink`}><Ellipsis size={22} /></button>
+                    <button onClick={() => trackMenu(track)} aria-label={t("nonstop.more")} title={t("nonstop.more")} aria-haspopup="menu" className={`press grid size-8 shrink-0 place-items-center rounded-full text-muted [view-transition-name:np-more] hover:text-ink`}><Ellipsis size={22} /></button>
                     <div className="scale-125 [view-transition-name:np-like]"><LikeButton track={track} /></div>
                   </div>
                   <div data-awake className="mt-7 [view-transition-name:np-controls]">{controls}</div>
                 </>
               ) : (
                 <>
-                  <h1 className="text-[clamp(40px,5vw,72px)] leading-[0.95] font-extrabold tracking-[-0.04em]">Nothing playing</h1>
+                  <h1 className="text-[clamp(40px,5vw,72px)] leading-[0.95] font-extrabold tracking-[-0.04em]">{t("np.nothingPlaying")}</h1>
                   <Start />
                 </>
               )}
@@ -171,10 +174,10 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
                 </>
               ) : (
                 // Up Next as the Queue pane has it (Next in Queue, Next from its list, Autoplay; drag to reorder), bigger, under a title like the song's.
-                <div data-scroller aria-label="Up Next" className="@container/q -mx-3 min-h-0 overflow-y-auto pt-24 pb-14 max-md:pt-16 max-md:pb-8 [mask-image:linear-gradient(to_bottom,transparent_64px,black_96px,black_85%,transparent)]">
+                <div data-scroller data-up-next aria-label={t("common.upNext")} className="@container/q -mx-3 min-h-0 overflow-y-auto pt-24 pb-14 max-md:pt-16 max-md:pb-8 [mask-image:linear-gradient(to_bottom,transparent_64px,black_96px,black_85%,transparent)]">
                   <div className="flex items-center gap-3 px-3">
-                    <h2 className="flex-1 text-[clamp(28px,2.6vw,40px)] leading-none font-extrabold tracking-[-0.035em]">Up Next</h2>
-                    {upNext.length > 0 && !guest && <button onClick={clearQueue} className={`${round} w-auto px-3 text-sm font-semibold`}>Clear</button>}
+                    <h2 className="flex-1 text-[clamp(28px,2.6vw,40px)] leading-none font-extrabold tracking-[-0.035em]">{t("common.upNext")}</h2>
+                    {upNext.length > 0 && !guest && <button onClick={clearQueue} className={`${round} w-auto px-3 text-sm font-semibold`}>{t("common.clear")}</button>}
                   </div>
                   <QueueSongs room />
                 </div>
@@ -188,7 +191,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       <div data-tauri-drag-region className="@container/lyr absolute inset-x-6 top-12 z-10 grid h-9 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-3 max-md:inset-x-4 max-md:top-[max(0.75rem,var(--sat))]">
         {drawn && !big && playingFrom && <span data-tauri-drag-region className={`absolute left-1/2 max-w-[40vw] -translate-x-1/2 truncate text-center whitespace-nowrap ${side === "lyrics" ? "bottom-full mb-2.5" : "top-1/2 -translate-y-1/2"} ${!stage ? "max-md:hidden" : ""} ${topRest}`}>{playingFrom}</span>}
         {drawn && !big && !stage ? (
-          <button onClick={() => setSide("none")} aria-label="Back to Player" data-awake-top className={`glass press hidden size-9 shrink-0 place-items-center rounded-full text-white max-md:grid ${topRest}`}>
+          <button onClick={() => setSide("none")} aria-label={t("np.backToPlayer")} data-awake-top className={`glass press hidden size-9 shrink-0 place-items-center rounded-full text-white max-md:grid ${topRest}`}>
             <ChevronLeft size={20} strokeWidth={2.4} className="-ml-0.5" />
           </button>
         ) : <span />}
@@ -199,7 +202,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
               <LyricBar track={track} lyrics={lyrics.value} extras={extras} full={() => useStore.setState({ sheet: big ? "playing" : "lyrics" })} small={big} />
             </div>
           )}
-          <button ref={close} onClick={() => useStore.setState({ sheet: undefined })} aria-label="Close" data-awake-top className={`glass press grid size-9 shrink-0 place-items-center rounded-full text-white ${topRest}`}>
+          <button ref={close} data-sheet-close onClick={() => useStore.setState({ sheet: undefined })} aria-label={t("common.close")} data-awake-top className={`glass press grid size-9 shrink-0 place-items-center rounded-full text-white ${topRest}`}>
             <ChevronDown size={20} strokeWidth={2.4} />
           </button>
         </div>
@@ -237,14 +240,15 @@ function Drift({ moving }: { moving: boolean }) {
 }
 // Nothing playing: a way to start something, where the song would be.
 function Start() {
+  const t = useT();
   const liked = useLibrary((s) => s.liked);
   const pill = "press h-10 rounded-full px-5 text-[15px] font-bold";
   return (
     <>
-      <p className="mt-3 text-xl text-white/75">{liked.length ? "Pick a song, or shuffle the ones you love." : "Search for anything to play."}</p>
+      <p className="mt-3 text-xl text-white/75">{liked.length ? t("np.startLiked") : t("np.startEmpty")}</p>
       <div className="mt-6 flex gap-2">
-        {liked.length > 0 && <button onClick={() => shufflePlay(liked, libraryKey("liked"))} className={`${pill} bg-white text-black`}>Shuffle Liked Songs</button>}
-        <button onClick={() => (useStore.setState({ sheet: undefined }), go("search"))} className={`${pill} ${liked.length ? "bg-white/15 hover:bg-white/25" : "bg-white text-black"}`}>Search</button>
+        {liked.length > 0 && <button onClick={() => shufflePlay(liked, libraryKey("liked"))} className={`${pill} bg-white text-black`}>{t("np.shuffleLiked")}</button>}
+        <button onClick={() => (useStore.setState({ sheet: undefined }), go("search"))} className={`${pill} ${liked.length ? "bg-white/15 hover:bg-white/25" : "bg-white text-black"}`}>{t("app.search")}</button>
       </div>
     </>
   );
@@ -258,6 +262,7 @@ const tb = (pressed?: boolean) => `press flex h-7 min-w-7 shrink-0 items-center 
 const icon = "press grid size-7 shrink-0 place-items-center rounded-full transition-colors duration-150 hover:bg-white/15";
 const label = "@max-3xl/lyr:hidden";
 function LyricBar({ track, lyrics, extras: { can, on, to, loading, failed, retry }, full, small }: { track?: Track; lyrics?: Lyrics | null; extras: Extras; full?: () => void; small?: boolean }) {
+  const t = useT();
   const by = useTiming((s) => (track ? s.songs[songKey(track)] ?? 0 : 0));
   const [timing, setTiming] = useState<DOMRect>(), [from, setFrom] = useState<DOMRect>();
   const words = useSettings((s) => s.lyricsWords), meanings = useSettings((s) => s.lyricsGenius);
@@ -266,34 +271,34 @@ function LyricBar({ track, lyrics, extras: { can, on, to, loading, failed, retry
   if (!track) return null;
   const groups = [
     [
-      failed && (on.translate || on.romanise) && <button key="retry" onClick={retry} title="Translation didn’t come through" className={`${tb()} text-white/75 hover:text-white`}>Try Again</button>,
-      can.romanise && <button key="rom" onClick={() => useSettings.setState({ lyricsRomanise: !on.romanise })} aria-pressed={on.romanise} aria-label="Romanise" title="Show the lyrics in Latin letters" className={tb(on.romanise)}>{on.romanise && loading ? <Dots /> : <CaseSensitive size={17} />}<span className={label}>Romanise</span></button>,
-      can.translate && <button key="tr" onClick={() => useSettings.setState({ lyricsTranslate: !on.translate })} aria-pressed={on.translate} aria-label="Translate" title={`Translate to ${languageName(to)}`} className={tb(on.translate)}>{on.translate && loading ? <Dots /> : <Languages size={15} />}<span className={label}>Translate</span></button>,
+      failed && (on.translate || on.romanise) && <button key="retry" onClick={retry} title={t("np.translationFailed")} className={`${tb()} text-white/75 hover:text-white`}>{t("common.tryAgain")}</button>,
+      can.romanise && <button key="rom" onClick={() => useSettings.setState({ lyricsRomanise: !on.romanise })} aria-pressed={on.romanise} aria-label={t("np.romanise")} title={t("np.romaniseTitle")} className={tb(on.romanise)}>{on.romanise && loading ? <Dots /> : <CaseSensitive size={17} />}<span className={label}>{t("np.romanise")}</span></button>,
+      can.translate && <button key="tr" onClick={() => useSettings.setState({ lyricsTranslate: !on.translate })} aria-pressed={on.translate} aria-label={t("np.translate")} title={t("np.translateTo", { language: languageName(to) })} className={tb(on.translate)}>{on.translate && loading ? <Dots /> : <Languages size={15} />}<span className={label}>{t("np.translate")}</span></button>,
       // Its chip is the lines' own bubble: Genius-yellow while they show, grey while they're hidden.
-      (genius.about || genius.notes.some(Boolean)) && <button key="gen" onClick={() => useSettings.setState({ lyricsGenius: !meanings })} aria-pressed={meanings} aria-label="Genius" title="What the lyrics mean" className={`${tb()} pl-1 ${meanings ? "" : "text-white/60"}`}><span className="spark-chip"><Quote aria-hidden /></span><span className={label}>Genius</span></button>,
+      (genius.about || genius.notes.some(Boolean)) && <button key="gen" data-genius onClick={() => useSettings.setState({ lyricsGenius: !meanings })} aria-pressed={meanings} aria-label={t("np.genius")} title={t("np.geniusTitle")} className={`${tb()} pl-1 ${meanings ? "" : "text-white/60"}`}><span className="spark-chip"><Quote aria-hidden /></span><span className={label}>{t("np.genius")}</span></button>,
     ],
     // Settings → Lyrics → Word by Word, here too, as one button that flips and says which is on: Words lights each word, Lines whole lines. Borrowed lyrics without words (a slowed version whose original has none) can only show lines.
     lyrics?.synced && canAlign && (lyrics.borrowed !== BORROWED || lyrics.lines.some((x) => x.words?.length))
-      ? [<button key="words" onClick={() => useSettings.setState({ lyricsWords: !words })} aria-label="Word by Word" aria-pressed={words} title={words ? "Word by Word" : "Line by Line"} className={`${tb()} px-2.5`}>{words ? "Words" : "Lines"}</button>]
+      ? [<button key="words" onClick={() => useSettings.setState({ lyricsWords: !words })} aria-label={t("np.wordByWord")} aria-pressed={words} title={words ? t("np.wordByWord") : t("np.lineByLine")} className={`${tb()} px-2.5`}>{words ? t("np.words") : t("np.lines")}</button>]
       : [],
     lyrics?.synced
-      ? [<button key="t" onClick={(e) => setTiming(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Timing" title="Lyrics Timing (double-click to reset)" className={tb()}>{by ? `${by > 0 ? "+" : ""}${by.toFixed(2)}s` : "0s"}</button>]
+      ? [<button key="t" data-lyrics-timing onClick={(e) => setTiming(e.currentTarget.getBoundingClientRect())} aria-label={t("np.lyricsTiming")} title={t("np.lyricsTimingTitle")} className={tb()}>{by ? `${by > 0 ? "+" : ""}${by.toFixed(2)}s` : "0s"}</button>]
       : [],
     [
-      <button key="src" onClick={(e) => setFrom(e.currentTarget.getBoundingClientRect())} aria-label="Lyrics Source" title="Lyrics Source" className={icon}><BookText size={15} /></button>,
-      <button key="edit" onClick={() => editLyrics(track)} aria-label="Edit Lyrics" title="Edit Lyrics" className={icon}><PencilLine size={15} /></button>,
-      lyrics?.lines.some((l) => l.text) && <button key="card" onClick={() => makeCard(track)} aria-label="Lyric Card" title="Lyric Card" className={icon}><Share size={15} /></button>,
+      <button key="src" onClick={(e) => setFrom(e.currentTarget.getBoundingClientRect())} aria-label={t("np.lyricsSource")} title={t("np.lyricsSource")} className={icon}><BookText size={15} /></button>,
+      <button key="edit" onClick={() => editLyrics(track)} aria-label={t("np.editLyrics")} title={t("np.editLyrics")} className={icon}><PencilLine size={15} /></button>,
+      lyrics?.lines.some((l) => l.text) && <button key="card" onClick={() => makeCard(track)} aria-label={t("np.lyricCard")} title={t("np.lyricCard")} className={icon}><Share size={15} /></button>,
       // Full screen, the opposite arrows go back to Now Playing.
-      full && (small ? <button key="full" onClick={full} aria-label="Now Playing" title="Now Playing" className={icon}><Minimize2 size={15} /></button> : lyrics?.lines.length && <button key="full" onClick={full} aria-label="Full Screen Lyrics" title="Full Screen Lyrics" className={icon}><Maximize2 size={15} /></button>),
+      full && (small ? <button key="full" onClick={full} aria-label={t("app.nowPlaying")} title={t("app.nowPlaying")} className={icon}><Minimize2 size={15} /></button> : lyrics?.lines.length && <button key="full" onClick={full} aria-label={t("np.fullScreenLyrics")} title={t("np.fullScreenLyrics")} className={icon}><Maximize2 size={15} /></button>),
     ],
   ].map((g) => g.filter(Boolean)).filter((g) => g.length);
   return (
     <>
-      <div role="toolbar" aria-label="Lyric tools" className="flex h-9 max-w-full shrink-0 items-center gap-0.5 rounded-full bg-black/25 px-1 text-white backdrop-blur-xl backdrop-saturate-150">
+      <div role="toolbar" data-lyric-tools aria-label={t("np.lyricTools")} className="flex h-9 max-w-full shrink-0 items-center gap-0.5 rounded-full bg-black/25 px-1 text-white backdrop-blur-xl backdrop-saturate-150">
         {groups.map((g, k) => [k > 0 && <span key={`sep${k}`} aria-hidden className="mx-1 h-4 w-px shrink-0 bg-white/20" />, ...g])}
       </div>
-      {timing && <BarPanel label="Lyrics Timing" at={timing} onClose={() => setTiming(undefined)} again={() => nudgeLyrics(track, null)}><TimingPanel track={track} /></BarPanel>}
-      {from && <BarPanel label="Lyrics Source" at={from} onClose={() => setFrom(undefined)}><SourcePanel key={songKey(track)} track={track} lyrics={lyrics} /></BarPanel>}
+      {timing && <BarPanel label={t("np.lyricsTiming")} at={timing} onClose={() => setTiming(undefined)} again={() => nudgeLyrics(track, null)}><TimingPanel track={track} /></BarPanel>}
+      {from && <BarPanel label={t("np.lyricsSource")} at={from} onClose={() => setFrom(undefined)}><SourcePanel key={songKey(track)} track={track} lyrics={lyrics} /></BarPanel>}
     </>
   );
 }
@@ -333,6 +338,7 @@ const fmtP = (v: number) => (v <= 0 ? "0" : v >= 1 ? "1" : v.toFixed(4));
 // painted straight to the DOM, and lines move on the GPU. The system's Reduce Motion doesn't stop it (it
 // looked broken without its motion); Settings → Lyrics has a switch of its own.
 const LyricLines = memo(function LyricLines({ track, value, loading, timing, translation, romanised, live, size = "panel" }: { track?: Track; value?: Lyrics | null; loading: boolean; timing: boolean; translation?: Extras["translation"]; romanised?: Extras["romanised"]; live: boolean; size?: keyof typeof SIZES }) {
+  const t = useT();
   const at = useLine(value);
   const still = useSettings((s) => s.lyricsStill), ns = useSettings((s) => s.look) === "nonchalant";
   // Reduce Lyric Motion: the lines move as one block, as the line lights up rather than before it (it read as two moves).
@@ -521,13 +527,13 @@ const LyricLines = memo(function LyricLines({ track, value, loading, timing, tra
     if (audio.paused) void toggle();
   };
   const note = `font-bold ${sz.note}`;
-  const google = translation && romanised && !value?.lines.some((l) => l.roman) ? "Translation and romanisation" : translation ? "Translation" : romanised && !value?.lines.some((l) => l.roman) ? "Romanisation" : "";
+  const google = translation && romanised && !value?.lines.some((l) => l.roman) ? t("np.googleBoth") : translation ? t("np.googleTranslation") : romanised && !value?.lines.some((l) => l.roman) ? t("np.googleRomanisation") : "";
 
-  if (!track) return size === "big" ? <div className={`${sz.top} ${sz.pad}`}><p className={note}>Nothing playing.</p><Start /></div> : <p className={`${sz.top} text-white/60 ${sz.pad}`}>Lyrics show here when a song plays.</p>;
+  if (!track) return size === "big" ? <div className={`${sz.top} ${sz.pad}`}><p className={note}>{t("np.nothingPlayingDot")}</p><Start /></div> : <p className={`${sz.top} text-white/60 ${sz.pad}`}>{t("np.lyricsEmptyPanel")}</p>;
   if (loading && !value)
     return (
       <div role="status" className={`flex animate-pulse flex-col gap-4 ${sz.top} ${sz.pad}`}>
-        <span className="sr-only">Loading lyrics…</span>
+        <span className="sr-only">{t("np.loadingLyrics")}</span>
         {[70, 55, 80, 45, 65].map((w) => <div key={w} className={`rounded-full bg-white/15 ${sz.bar}`} style={{ width: `${w}%` }} />)}
       </div>
     );
@@ -535,13 +541,13 @@ const LyricLines = memo(function LyricLines({ track, value, loading, timing, tra
   if (!value)
     return (
       <div className={`flex flex-col items-start gap-4 ${sz.top} ${sz.pad}`}>
-        <p className={note}>No lyrics for this one yet.</p>
+        <p className={note}>{t("np.noLyricsYet")}</p>
         <button onClick={() => lookAgain(track)} className={ns ? "ns-ghost" : "press h-8 rounded-full bg-white/15 px-3.5 text-sm font-semibold text-white/80 hover:bg-white/25 hover:text-white"}>
-          Look Again
+          {t("np.lookAgain")}
         </button>
       </div>
     );
-  if (value.instrumental) return <p className={`${sz.top} ${note} ${sz.pad}`}>♪ Instrumental</p>;
+  if (value.instrumental) return <p className={`${sz.top} ${note} ${sz.pad}`}>{t("np.instrumental")}</p>;
 
   const focus = Math.max(0, ahead);
   return (
@@ -615,7 +621,7 @@ const LyricLines = memo(function LyricLines({ track, value, loading, timing, tra
                 <p className="py-1">{body}</p>
               )}
               {last && (
-                <button onClick={() => (open === n ? (setOpen(undefined), hold()) : setOpen(n))} aria-expanded={open === n} aria-label="What it means" title="What it means" className="lyric-spark">
+                <button onClick={() => (open === n ? (setOpen(undefined), hold()) : setOpen(n))} aria-expanded={open === n} aria-label={t("np.whatItMeans")} title={t("np.whatItMeans")} className="lyric-spark">
                   <Quote aria-hidden />
                 </button>
               )}
@@ -626,11 +632,15 @@ const LyricLines = memo(function LyricLines({ track, value, loading, timing, tra
       </ol>
       {/* The padding under it lets the last line scroll up to where the others are read. */}
       <p className="mt-8 pb-[45vh] text-sm font-semibold text-white/70">
-        {synced ? "" : "These lyrics aren’t synced to the song yet. "}
-        {value.source === "you" ? "Your own lyrics." : `Lyrics from ${value.source}${value.slid ? `, moved ${Math.abs(value.slid).toFixed(1)} s ${value.slid > 0 ? "later" : "earlier"} to fit this song` : ""}.`}
-        {value.writers && ` Written by ${value.writers}.`}
-        {google && ` ${google} by Google.`}
-        {genius.url && " Explanations from Genius."}
+        {!synced && <>{t("np.lyricsNotSynced")} </>}
+        {value.source === "you"
+          ? t("np.lyricsOwn")
+          : value.slid
+            ? t(value.slid > 0 ? "np.lyricsFromLater" : "np.lyricsFromEarlier", { source: value.source, seconds: Math.abs(value.slid).toFixed(1) })
+            : t("np.lyricsFrom", { source: value.source })}
+        {value.writers && ` ${t("np.writtenBy", { writers: value.writers })}`}
+        {google && ` ${google}`}
+        {genius.url && ` ${t("np.geniusExplanations")}`}
       </p>
     </div>
   );
@@ -647,16 +657,18 @@ function brief(text: string, max = 180) {
 }
 // The short text (whole sentences) with "more" after its full stop, like a caption; the whole text ends in "less".
 function Gist({ text, short, more, setMore }: { text: string; short: string; more: boolean; setMore: (m: boolean) => void }) {
+  const t = useT();
   const long = short !== text.trim();
   return (
     <p className="whitespace-pre-line">
       {more ? text.trim() : short}
-      {long && <>{" "}<button onClick={() => setMore(!more)} className="font-bold text-white/60 hover:text-white">{more ? "less" : "more"}</button></>}
+      {long && <>{" "}<button onClick={() => setMore(!more)} className="font-bold text-white/60 hover:text-white">{more ? t("np.less") : t("np.more")}</button></>}
     </p>
   );
 }
 // An explanation pops out beside its line, on the side the line leaves free, with a tail pointing at it.
 function NotePop({ note, close }: { note: Note; close: () => void }) {
+  const t = useT(), lang = useLang();
   const [more, setMore] = useState(false);
   const short = brief(note.text);
   useEffect(() => {
@@ -665,29 +677,30 @@ function NotePop({ note, close }: { note: Note; close: () => void }) {
     return () => removeEventListener("keydown", esc, true);
   }, []);
   return (
-    <div role="dialog" aria-label="What it means" className="lyric-pop">
+    <div role="dialog" aria-label={t("np.whatItMeans")} className="lyric-pop">
       <p className="lyric-pop-head">
-        {note.artist ? <><BadgeCheck size={14} aria-hidden /> From the artist</> : "What it means"}
-        <button onClick={close} aria-label="Close" className="press -my-1 ml-auto grid size-6 place-items-center rounded-full text-white/60 hover:bg-white/15 hover:text-white"><X size={14} /></button>
+        {note.artist ? <><BadgeCheck size={14} aria-hidden /> {t("np.fromArtist")}</> : t("np.whatItMeans")}
+        <button onClick={close} aria-label={t("common.close")} className="press -my-1 ml-auto grid size-6 place-items-center rounded-full text-white/60 hover:bg-white/15 hover:text-white"><X size={14} /></button>
       </p>
       <Gist text={note.text} short={short} more={more} setMore={setMore} />
       <p className="lyric-pop-foot">
-        {note.votes > 0 && <span>♥ {note.votes.toLocaleString()}</span>}
-        <button onClick={() => openLink(note.url)} className="ml-auto flex items-center gap-0.5 hover:text-white">Genius <ArrowUpRight size={14} aria-hidden /></button>
+        {note.votes > 0 && <span>♥ {fmtNumber(note.votes, undefined, lang)}</span>}
+        <button onClick={() => openLink(note.url)} className="ml-auto flex items-center gap-0.5 hover:text-white">{t("np.genius")} <ArrowUpRight size={14} aria-hidden /></button>
       </p>
     </div>
   );
 }
 // What the song is about, from Genius, above its lyrics: a Genius bubble, a sentence or two in big type, the rest a click away.
 function SongAbout({ text, url }: { text: string; url: string }) {
+  const t = useT();
   const [more, setMore] = useState(false);
   const short = brief(text, 220);
   return (
     <section className="song-about">
       <p className="song-about-head">
         <span aria-hidden className="lyric-spark"><Quote /></span>
-        About this song
-        <button onClick={() => openLink(url)} className="ml-auto flex items-center gap-0.5 normal-case tracking-normal hover:text-white">Genius <ArrowUpRight size={14} aria-hidden /></button>
+        {t("np.aboutThisSong")}
+        <button onClick={() => openLink(url)} className="ml-auto flex items-center gap-0.5 normal-case tracking-normal hover:text-white">{t("np.genius")} <ArrowUpRight size={14} aria-hidden /></button>
       </p>
       <Gist text={text} short={short} more={more} setMore={setMore} />
     </section>
@@ -910,8 +923,19 @@ function readFriendSnap(id: string): Promise<Snap | undefined> {
   }
   return p;
 }
-const playedAgo = (iso?: string) => ((a) => (a === "Just now" ? "Played it just now" : `Played it ${a} ago`))(ago(iso));
+function playedAgo(iso: string | undefined, lang: Lang) {
+  if (!iso) return "";
+  const mins = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
+  if (mins < 1) return tLang(lang, "np.playedJustNow");
+  const rel = mins < 60
+    ? fmtRelative(-mins, "minute", { style: "short" }, lang)
+    : mins < 24 * 60
+      ? fmtRelative(-Math.floor(mins / 60), "hour", { style: "short" }, lang)
+      : fmtRelative(-Math.floor(mins / (24 * 60)), "day", { style: "short" }, lang);
+  return tLang(lang, "np.playedAgo", { time: rel });
+}
 function useFriendsOn(t?: Track) {
+  const lang = useLang();
   const items = useFriends((s) => s.items), me = useAccount((s) => s.user?.id), idsKey = items.map((f) => f.id).join(",");
   const { data: snaps } = useAsync(async () => {
     if (!me || !items.length) return;
@@ -922,35 +946,36 @@ function useFriendsOn(t?: Track) {
   if (!t || !me) return [];
   return items.flatMap((f) => {
     const s = snaps?.get(f.id), heard = s?.recent?.find((r) => sameSong(r.t, t));
-    const what = f.track && sameSong(f.track, t) ? (f.playing && f.updated_at && Date.now() - Date.parse(f.updated_at) < 3 * 60e3 ? "Listening now" : playedAgo(f.updated_at)) : s?.repeat.some((x) => sameSong(x, t)) ? "Has it on repeat" : heard && playedAgo(new Date(heard.at).toISOString());
+    const what = f.track && sameSong(f.track, t) ? (f.playing && f.updated_at && Date.now() - Date.parse(f.updated_at) < 3 * 60e3 ? tLang(lang, "np.listeningNow") : playedAgo(f.updated_at, lang)) : s?.repeat.some((x) => sameSong(x, t)) ? tLang(lang, "np.hasOnRepeat") : heard && playedAgo(new Date(heard.at).toISOString(), lang);
     return what ? [{ f, what }] : [];
   }).slice(0, 4);
 }
 export function NowPanel() {
+  const t = useT(), lang = useLang();
   const jam = useJam((s) => (s.role === "guest" ? s.state : undefined));
   const mine = useStore((s) => s.held ?? s.queue[s.index]), mineNext = useStore((s) => s.queue[s.index + 1]), index = useStore((s) => s.index);
   const track = jam ? jam.queue[jam.index] : mine, next = jam ? jam.queue[jam.index + 1] : mineNext;
-  const queue = useStore((s) => s.queue), source = useStore((s) => s.source), radio = useStore((s) => s.radio), sheet = useStore((s) => !!s.sheet), fromName = jam ? "the Jam" : sourceName(source, queue, useLibrary()), fromView = jam ? undefined : sourceView(source);
+  const queue = useStore((s) => s.queue), source = useStore((s) => s.source), radio = useStore((s) => s.radio), sheet = useStore((s) => !!s.sheet), fromName = jam ? t("np.theJam") : sourceName(source, queue, useLibrary()), fromView = jam ? undefined : sourceView(source);
   const lyrics = useLyrics(track), extras = useExtras(track, lyrics.value);
   // The first artist's page (a file's, found by name), as the artist link warms it: the photo, monthly audience and about.
   const a = track?.artists[0];
   const { data: who } = useAsync(() => a && (a.id && !isDeezer(a.id) ? Promise.resolve(a.id) : artistByName(a.name)).then((id) => (id ? loadArtist(id, a.name).page.then((p) => ({ ...p, id })) : undefined)), [a?.id, a?.name]);
   const you = useYouAndIt(track), pals = useFriendsOn(track), tinted = useSettings((s) => s.artworkAccent);
   const label = "text-[13px] font-bold";
-  const heading = fromName ? (radio ? `${fromName} Radio` : fromName) : "Now Playing";
+  const heading = fromName ? (radio ? t("np.radioOf", { name: fromName }) : fromName) : t("app.nowPlaying");
   return (
     <div className={`flex min-h-0 flex-1 flex-col rounded-[inherit] ${tinted ? "np-side" : ""}`}>
       <div className="flex items-center gap-2 px-5 pt-4">
         <h2 className="panel-title min-w-0 flex-1 truncate text-[16px] font-bold tracking-tight">
           {fromView ? <button onClick={() => openView(fromView)} className="press max-w-full truncate text-left hover:underline">{heading}</button> : heading}
         </h2>
-        <button onClick={() => useSettings.setState({ queue: false })} aria-label="Close Now Playing" className="press -mr-2 grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink">
+        <button onClick={() => useSettings.setState({ queue: false })} aria-label={t("np.closeNowPlaying")} className="press -mr-2 grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink">
           <X size={18} />
         </button>
       </div>
-      {!track ? <div className="px-5 pt-5 text-sm text-muted">Nothing playing.</div> : (
+      {!track ? <div className="px-5 pt-5 text-sm text-muted">{t("np.nothingPlayingDot")}</div> : (
         <div className="np-panel flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto rounded-b-2xl px-4 pt-3 pb-4">
-          <button onClick={() => toggleSheet("playing")} onContextMenu={(e) => (e.preventDefault(), trackMenu(track))} aria-label="Full Screen" title="Full Screen" className="press shrink-0 overflow-hidden rounded-lg">
+          <button onClick={() => toggleSheet("playing")} onContextMenu={(e) => (e.preventDefault(), trackMenu(track))} aria-label={t("app.fullScreen")} title={t("app.fullScreen")} className="press shrink-0 overflow-hidden rounded-lg">
             <img src={art(track.thumb, 640)} alt="" className="aspect-square w-full bg-disc object-cover" />
           </button>
           <div onContextMenu={(e) => (e.preventDefault(), trackMenu(track))} className="flex items-center gap-1.5">
@@ -958,14 +983,14 @@ export function NowPanel() {
               <div className="np-title truncate text-2xl leading-tight font-extrabold tracking-[-0.02em]"><SongName t={track} /></div>
               <div className="truncate text-[15px] text-muted"><Badges t={track} /><Artists list={track.artists} /></div>
             </div>
-            <button onClick={() => trackMenu(track)} aria-label="More" title="More" aria-haspopup="menu" className="press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink"><Ellipsis size={18} /></button>
+            <button onClick={() => trackMenu(track)} aria-label={t("nonstop.more")} title={t("nonstop.more")} aria-haspopup="menu" className="press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink"><Ellipsis size={18} /></button>
             <LikeButton track={track} />
           </div>
           {/* The lyrics on the cover's colour, white as on the sheet; Show Lyrics opens them full screen. */}
           <div className="np-lyrics flex h-[22rem] shrink-0 flex-col overflow-hidden rounded-xl bg-accent-deep text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.68)]">
             <div className="flex items-center justify-between px-4 pt-3.5">
-              <div className={label}>Lyrics</div>
-              <button onClick={() => toggleSheet("lyrics")} className="press text-[13px] font-semibold text-white/75 hover:text-white hover:underline">Show Lyrics</button>
+              <div className={label}>{t("app.lyrics")}</div>
+              <button onClick={() => toggleSheet("lyrics")} className="press text-[13px] font-semibold text-white/75 hover:text-white hover:underline">{t("np.showLyrics")}</button>
             </div>
             <LyricLines track={track} value={lyrics.value} loading={lyrics.loading} timing={lyrics.timing} translation={extras.translation} romanised={extras.romanised} live={!sheet} size="card" />
           </div>
@@ -974,12 +999,16 @@ export function NowPanel() {
             const parts = [
               (you || track.via) && (
                 <div key="you">
-                  <div className={`mb-2.5 ${label}`}>You and This Song</div>
-                  {track.via && <div className="mb-3 text-sm text-pretty text-muted">A new find, from the radio of <span className="font-semibold text-ink">{track.via.title}</span>{track.via.by && ` by ${track.via.by}`}, one of your songs.</div>}
+                  <div className={`mb-2.5 ${label}`}>{t("np.youAndSong")}</div>
+                  {track.via && <div className="mb-3 text-sm text-pretty text-muted">{track.via.by ? t("np.viaRadioBy", { title: track.via.title, artist: track.via.by }) : t("np.viaRadio", { title: track.via.title })}</div>}
                   {you && (you.n ? (
                     <div className="flex gap-6">
-                      {[[String(you.n), you.n === 1 ? "play" : "plays"], ...(you.rank ? [[`#${you.rank}`, "this month"]] : []), [new Date(you.first).toLocaleDateString(undefined, { month: "short", year: "numeric" }), "first played"]].map(([big, small]) => (
-                        <div key={small} className="min-w-0">
+                      {[
+                        ["plays", fmtNumber(you.n, undefined, lang), tcWord("play", you.n, lang)],
+                        ...(you.rank ? [["rank", `#${you.rank}`, t("np.thisMonth")]] : []),
+                        ["first", fmtDate(you.first, { month: "short", year: "numeric" }, lang), t("np.firstPlayed")],
+                      ].map(([k, big, small]) => (
+                        <div key={k} className="min-w-0">
                           <div className="text-[22px] leading-tight font-extrabold tracking-[-0.02em] tabular-nums">{big}</div>
                           <div className="text-[13px] text-muted">{small}</div>
                         </div>
@@ -987,15 +1016,15 @@ export function NowPanel() {
                     </div>
                   ) : (
                     <div>
-                      <div className="flex items-center gap-1.5 text-[22px] leading-tight font-extrabold tracking-[-0.02em]">New to You<Sparkles size={18} className="text-accent" /></div>
-                      <div className="text-[13px] text-pretty text-muted">{pals[0] ? `${pals[0].f.name.split(" ")[0]} got here first. ` : ""}Give it 30 seconds and it’s in your plays.</div>
+                      <div className="flex items-center gap-1.5 text-[22px] leading-tight font-extrabold tracking-[-0.02em]">{t("np.newToYou")}<Sparkles size={18} className="text-accent" /></div>
+                      <div className="text-[13px] text-pretty text-muted">{pals[0] ? t("np.firstFriendHint", { name: pals[0].f.name.split(" ")[0] }) : t("np.play30Hint")}</div>
                     </div>
                   ))}
                 </div>
               ),
               pals.length > 0 && (
                 <div key="pals">
-                  <div className={`mb-1.5 ${label}`}>Friends on This Song</div>
+                  <div className={`mb-1.5 ${label}`}>{t("np.friendsOnSong")}</div>
                   {pals.map(({ f, what }) => (
                     <button key={f.id} onClick={() => openView({ name: "profile", id: f.handle ? `@${f.handle}` : f.id })} className="press -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-ink/[0.05]">
                       <img src={avatarSrc(f)} alt="" className="size-9 shrink-0 rounded-full bg-ink/[0.06] object-cover" />
@@ -1010,11 +1039,11 @@ export function NowPanel() {
               next && (
                 <div key="next">
                   <div className="mb-2 flex items-center justify-between">
-                    <div className={label}>Next in Queue</div>
-                    <button onClick={() => useSettings.setState({ panel: undefined })} className="press text-[13px] font-semibold text-muted hover:text-ink hover:underline">Open Queue</button>
+                    <div className={label}>{t("np.nextInQueue")}</div>
+                    <button onClick={() => useSettings.setState({ panel: undefined })} className="press text-[13px] font-semibold text-muted hover:text-ink hover:underline">{t("np.openQueue")}</button>
                   </div>
                   <div onContextMenu={(e) => (e.preventDefault(), trackMenu(next, jam ? undefined : { queue: index + 1 }))} className={`group relative -mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 ${jam ? "" : "hover:bg-ink/[0.05]"}`}>
-                    {!jam && <button onClick={() => jump(index + 1)} aria-label={`Play ${next.title}`} className="hit" />}
+                    {!jam && <button onClick={() => jump(index + 1)} aria-label={t("np.playSong", { title: next.title })} className="hit" />}
                     <img src={art(next.thumb, 96)} alt="" className="pointer-events-none size-12 shrink-0 rounded-md bg-disc object-cover" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold"><SongName t={next} /></div>
@@ -1028,12 +1057,12 @@ export function NowPanel() {
           })()}
           {who && (
             <div className="np-card group relative shrink-0 overflow-hidden rounded-xl bg-ink/[0.05]">
-              <button onClick={() => openView({ name: "artist", id: who.id, by: who.name })} aria-label={`Open ${who.name}`} className="hit" />
-              {who.banner && <div className="relative"><img src={who.banner} alt="" className="aspect-[16/10] w-full object-cover" /><div className={`absolute top-3 left-4 text-white drop-shadow ${label}`}>About the Artist</div></div>}
+              <button onClick={() => openView({ name: "artist", id: who.id, by: who.name })} aria-label={t("np.openArtist", { name: who.name })} className="hit" />
+              {who.banner && <div className="relative"><img src={who.banner} alt="" className="aspect-[16/10] w-full object-cover" /><div className={`absolute top-3 left-4 text-white drop-shadow ${label}`}>{t("np.aboutArtist")}</div></div>}
               <div className="flex flex-col gap-1 p-4">
-                {!who.banner && <div className={label}>About the Artist</div>}
+                {!who.banner && <div className={label}>{t("np.aboutArtist")}</div>}
                 <div className="text-lg font-bold group-hover:underline">{who.name}</div>
-                {(who.listeners || who.subscribers) && <div className="text-sm text-muted">{who.listeners ? `${who.listeners} monthly audience` : `${who.subscribers} subscribers`}</div>}
+                {(who.listeners || who.subscribers) && <div className="text-sm text-muted">{who.listeners ? t("np.monthlyAudience", { count: who.listeners }) : t("np.subscribers", { count: who.subscribers! })}</div>}
                 {who.about && <div className="mt-1 line-clamp-3 text-sm text-muted">{who.about}</div>}
               </div>
             </div>

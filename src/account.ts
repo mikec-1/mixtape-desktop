@@ -11,7 +11,8 @@ import { useVersions } from "./deezer";
 import { useWeekly } from "./weekly";
 import { useGenres } from "./genres";
 import { fromCode, toCode } from "./short";
-import { rude, RUDE } from "./rude";
+import { rude } from "./rude";
+import { getLang, t, tc } from "./i18n";
 import { useYtMusic, useYtPrefs, ytPrefsAtFirst } from "./yt";
 import { useSource } from "./lyrics";
 
@@ -93,7 +94,7 @@ useAccount.subscribe((s, was) => {
   }
 });
 // Every profile change comes through here, so slurs and swearing are stopped once for all of them.
-export const setProfile = (p: Partial<Profile>) => [p.name, p.handle, p.bio, p.status, p.pronouns, p.place].some(rude) ? notify({ text: "Not saved", detail: RUDE, warn: true }) : useAccount.setState((s) => ({ profile: { name: "", ...s.profile, ...p } }));
+export const setProfile = (p: Partial<Profile>) => [p.name, p.handle, p.bio, p.status, p.pronouns, p.place].some(rude) ? notify({ text: t("common.notSaved"), detail: t("common.rudeBlocked"), warn: true }) : useAccount.setState((s) => ({ profile: { name: "", ...s.profile, ...p } }));
 
 const STORAGE = "sleeve-auth";
 let client: Promise<GoTrueClient> | undefined;
@@ -153,7 +154,7 @@ export async function resendSignUp(email: string) {
 }
 // A code by email, six digits, for the address you typed; entering it signs you in (or up).
 export async function sendCode(email: string) {
-  const { error } = await (await auth()).signInWithOtp({ email, options: { shouldCreateUser: true } });
+  const { error } = await (await auth()).signInWithOtp({ email, options: { shouldCreateUser: true, data: { lang: getLang() } } });
   if (error) throw error;
 }
 export async function enterCode(email: string, token: string) {
@@ -168,7 +169,7 @@ export async function signInWithPassword(email: string, password: string) {
   if (error) throw error;
 }
 export async function signUp(email: string, password: string) {
-  const { data, error } = await (await auth()).signUp({ email, password });
+  const { data, error } = await (await auth()).signUp({ email, password, options: { data: { lang: getLang() } } });
   if (error) throw error;
   // With Confirm email on, Supabase doesn't say the email is taken (so nobody can probe for accounts); it hands back a user with no identities instead.
   if (data.user && !data.user.identities?.length) throw new Error("User already registered");
@@ -194,7 +195,7 @@ export async function changePassword(password: string, nonce?: string) {
 const providerName = (p: string) => (p === "discord" ? "Discord" : p === "google" ? "Google" : p === "apple" ? "Apple" : p[0].toUpperCase() + p.slice(1));
 const linkError = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e);
-  return /manual linking/i.test(m) ? new Error("Account linking needs Manual Linking enabled in Supabase Auth settings.") : /already linked|already exists/i.test(m) ? new Error("That account already has its own Mixtape account. Delete that one first, then connect it here.") : e instanceof Error ? e : new Error(m);
+  return /manual linking/i.test(m) ? new Error(t("account.manualLinkingError")) : /already linked|already exists/i.test(m) ? new Error(t("account.alreadyLinkedError")) : e instanceof Error ? e : new Error(m);
 };
 // Google, Discord (or Apple), in your browser. In the app it comes back to src-tauri/src/account.rs, listening on
 // this computer, with a code to swap for a session; the web build just goes there and back.
@@ -223,10 +224,10 @@ export async function signInWith(provider: "google" | "discord" | "apple") {
   void (await import("@tauri-apps/api/window")).getCurrentWindow().setFocus().catch(() => {});
   await land("signed-in", async () => {
     const code = back.get("code");
-    if (!code) throw new Error(back.get("error_description") ?? "Signing in didn’t finish");
+    if (!code) throw new Error(back.get("error_description") ?? t("account.signInIncomplete"));
     const { data: d, error: failed } = await c.exchangeCodeForSession(code);
     if (failed) throw failed;
-    notify({ text: `Signed in with ${providerName(provider)}`, ms: 4500 });
+    notify({ text: t("account.signedInWith", { provider: providerName(provider) }), ms: 4500 });
     return made(d.user);
   });
 }
@@ -246,7 +247,7 @@ export async function linkProvider(provider: "google" | "discord") {
   try {
     const { data, error } = await c.linkIdentity({ provider, options: { redirectTo: `http://127.0.0.1:${port}/callback`, skipBrowserRedirect: true } });
     if (error) throw linkError(error);
-    if (!data?.url) throw new Error("Couldn’t start connecting");
+    if (!data?.url) throw new Error(t("account.couldntStartConnect"));
     await (await import("@tauri-apps/plugin-opener")).openUrl(data.url);
     back = new URLSearchParams(await invoke<string>("oauth_wait"));
   } catch (e) {
@@ -255,23 +256,23 @@ export async function linkProvider(provider: "google" | "discord") {
   }
   void (await import("@tauri-apps/api/window")).getCurrentWindow().setFocus().catch(() => {});
   const code = back.get("code");
-  if (!code) throw new Error(back.get("error_description") ?? "Connecting didn’t finish");
+  if (!code) throw new Error(back.get("error_description") ?? t("account.connectIncomplete"));
   const { error: failed } = await c.exchangeCodeForSession(code);
   if (failed) throw linkError(failed);
   await c.refreshSession().catch(() => {});
-  notify({ text: `${providerName(provider)} Connected`, detail: `You can now sign in to Mixtape with ${providerName(provider)}`, ms: 4500 });
+  notify({ text: t("account.providerConnected", { provider: providerName(provider) }), detail: t("account.providerConnectedDetail", { provider: providerName(provider) }), ms: 4500 });
 }
 export async function unlinkProvider(provider: "google" | "discord") {
   const c = await auth();
   const { data, error } = await c.getUserIdentities();
   if (error) throw error;
-  if ((data?.identities.length ?? 0) < 2) throw new Error("Add a password or another sign-in method before disconnecting this one.");
+  if ((data?.identities.length ?? 0) < 2) throw new Error(t("account.unlinkNeedAnother"));
   const id = data.identities.find((x) => x.provider === provider);
   if (!id) return;
   const { error: failed } = await c.unlinkIdentity(id);
   if (failed) throw failed;
   await c.refreshSession().catch(() => {});
-  notify({ text: `${providerName(provider)} Disconnected` });
+  notify({ text: t("account.providerDisconnected", { provider: providerName(provider) }) });
 }
 // Signing in on the website instead (the app with a site to go to): the site's own sign-in page, opened
 // with the port this app listens on, a one-off state, and a PKCE challenge. Once you sign in there, it mints
@@ -304,15 +305,15 @@ export async function signInInBrowser() {
   }
   void (await import("@tauri-apps/api/window")).getCurrentWindow().setFocus().catch(() => {});
   await land("signed-in", async () => {
-    if (back.get("error")) throw new Error(`The website couldn’t sign you in: ${back.get("error_description") ?? back.get("error")}`);
-    if (back.get("state") !== state) throw new Error("The website answered an older sign-in. Press Sign in again.");
+    if (back.get("error")) throw new Error(t("account.websiteSignInError", { error: back.get("error_description") ?? back.get("error") ?? "" }));
+    if (back.get("state") !== state) throw new Error(t("account.websiteOlderSignIn"));
     const code = back.get("code");
-    if (!code) throw new Error("The website didn’t send your sign-in back. Press Sign in again.");
-    const res = await fetch(`${BASE}/functions/v1/handoff`, { method: "POST", headers: { apikey: KEY!, "content-type": "application/json" }, body: JSON.stringify({ action: "exchange", code, verifier }) });
+    if (!code) throw new Error(t("account.websiteMissingCode"));
+    const res = await fetch(`${BASE}/functions/v1/handoff`, { method: "POST", headers: { apikey: KEY!, "content-type": "application/json" }, body: JSON.stringify({ action: "exchange", code, verifier, lang: getLang() }) });
     const exchanged = await res.json().catch(() => ({})) as { token_hash?: string; error?: string };
-    if (!res.ok || !exchanged.token_hash) throw new Error(exchanged.error ?? "Mixtape couldn’t finish signing in.");
+    if (!res.ok || !exchanged.token_hash) throw new Error(exchanged.error ?? t("account.couldntFinishSignIn"));
     const { data, error } = await c.verifyOtp({ token_hash: exchanged.token_hash, type: "magiclink" });
-    if (error) throw new Error(`Mixtape couldn’t use the website’s sign-in: ${error.message}`);
+    if (error) throw new Error(t("account.couldntUseWebsiteSignIn", { error: error.message }));
     return made(data.user);
   });
 }
@@ -320,7 +321,7 @@ export const cancelBrowserSignIn = () => void invoke("oauth_cancel").catch(() =>
 // The website's half: opened by the app (?app=<port>&state=…&challenge=…), it remembers that for this tab,
 // through a Google round trip too. Only Mixtape's own ports.
 const asked = new URLSearchParams(location.search);
-let pendingAuthError = !inApp && asked.has("error") ? (asked.get("error_description") ?? asked.get("error") ?? "Signing in didn’t finish.") : undefined;
+let pendingAuthError = !inApp && asked.has("error") ? (asked.get("error_description") ?? asked.get("error") ?? t("account.signInIncompletePeriod")) : undefined;
 if (!inApp && (asked.has("error") || asked.has("error_code"))) {
   asked.delete("error");
   asked.delete("error_description");
@@ -355,7 +356,7 @@ export function cancelHandoff() {
 }
 export async function handBack() {
   const h = handingOff();
-  if (!h) throw new Error("This page wasn’t opened by the app. Press Sign in in Mixtape again.");
+  if (!h) throw new Error(t("account.pageNotOpenedByApp"));
   if (!(await checkup(true))) return;
   if (startReady) await Promise.race([startReady, new Promise((r) => setTimeout(r, 4000))]);
   const uid = useAccount.getState().user?.id;
@@ -363,15 +364,15 @@ export async function handBack() {
     await Promise.race([syncNow().then(() => syncNow()), new Promise((r) => setTimeout(r, 4000))]);
   }
   const bearer = await token();
-  const res = await fetch(`${BASE}/functions/v1/handoff`, { method: "POST", headers: { apikey: KEY!, authorization: `Bearer ${bearer}`, "content-type": "application/json" }, body: JSON.stringify({ action: "mint", challenge: h.challenge }) });
+  const res = await fetch(`${BASE}/functions/v1/handoff`, { method: "POST", headers: { apikey: KEY!, authorization: `Bearer ${bearer}`, "content-type": "application/json" }, body: JSON.stringify({ action: "mint", challenge: h.challenge, lang: getLang() }) });
   const minted = await res.json().catch(() => ({})) as { code?: string; error?: string };
-  if (!res.ok || !minted.code) throw new Error(minted.error ?? "Couldn’t hand off sign-in to the app.");
+  if (!res.ok || !minted.code) throw new Error(minted.error ?? t("account.couldntHandoffSignIn"));
   // Posted as a one-time PKCE code, never raw tokens and never in the address bar or browser history.
   const form = Object.assign(document.createElement("form"), { method: "POST", action: `http://127.0.0.1:${h.port}/callback` });
   for (const [name, value] of Object.entries({ state: h.state, code: minted.code })) form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
   document.body.append(form);
   form.submit();
-  await new Promise<never>((_, reject) => setTimeout(() => { form.remove(); reject(new Error("Mixtape didn’t answer. Make sure the app is open and try again.")); }, 12_000));
+  await new Promise<never>((_, reject) => setTimeout(() => { form.remove(); reject(new Error(t("account.appDidntAnswer"))); }, 12_000));
 }
 // Your @handle: lowercase letters, numbers, dots and underscores. Claimed in public.handles, which says
 // no when it's someone else's, then kept in your profile.
@@ -382,7 +383,7 @@ export const handleFree = async (h: string) => {
 };
 export async function claimHandle(handle: string, name?: string) {
   const user_id = useAccount.getState().user?.id;
-  await table("handles", { method: "POST", headers: { prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id, handle }) }).catch((e) => Promise.reject(e.code === "23505" ? new Error("Someone already has that one.") : e));
+  await table("handles", { method: "POST", headers: { prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id, handle }) }).catch((e) => Promise.reject(e.code === "23505" ? new Error(t("account.handleTaken")) : e));
   setProfile({ handle, ...(name ? { name } : {}) });
 }
 // The @handle in your profile is only a copy: public.handles says whose it is. One that isn't yours there
@@ -395,7 +396,6 @@ async function checkHandle() {
 }
 // Signing out (or deleting your account) clears this computer (or browser): your library stays in your account.
 // On the web, where an account is optional, it goes back to the sign-in (out), which you can skip.
-const here = inApp ? "this computer" : "this browser";
 // Changes here that haven't reached your account, after one last try to send them. Signing out clears
 // them (wipe), so Sign Out asks first.
 export async function unsynced() {
@@ -416,16 +416,16 @@ export async function signOut(everywhere = false) {
   if (id && owner === id) await park(id, profile); // before the server's sign-out, in case it fails halfway
   await (await auth()).signOut({ scope: everywhere ? "global" : "local" });
   await signedOut();
-  notify({ text: everywhere ? "Signed Out Everywhere" : "Signed Out", detail: `Your library is safe in your account and on ${here}` });
+  notify({ text: everywhere ? t("account.signedOutEverywhere") : t("account.signedOut"), detail: t(inApp ? "account.signedOutDetailApp" : "account.signedOutDetailWeb") });
 }
 export async function deleteAccount() {
   const id = useAccount.getState().user?.id;
-  if (!(await checkup(true))) throw new Error("Confirm it’s you with the code we emailed first.");
+  if (!(await checkup(true))) throw new Error(t("account.confirmCodeFirst"));
   await rpc("delete_me", {}, await token());
   localStorage.removeItem("libraryOwner"); // nothing of it is put away
   await (await auth()).signOut({ scope: "local" }).catch(() => {});
   await signedOut(), wipe(), void idbDelete(`library:${id}`);
-  notify({ text: "Account Deleted", detail: `Nothing of it is left on ${here}` });
+  notify({ text: t("account.deleted"), detail: t(inApp ? "account.deletedDetailApp" : "account.deletedDetailWeb") });
 }
 
 // Also on each token refresh (hourly), which changes nothing.
@@ -435,12 +435,12 @@ function signedIn(user: User, sid?: string) {
     const linked = sessionStorage.oauthLinking;
     if (linked) {
       delete sessionStorage.oauthLinking;
-      notify({ text: `${providerName(linked)} Connected`, detail: `You can now sign in to Mixtape with ${providerName(linked)}`, ms: 4500 });
+      notify({ text: t("account.providerConnected", { provider: providerName(linked) }), detail: t("account.providerConnectedDetail", { provider: providerName(linked) }), ms: 4500 });
     } else {
       const p = sessionStorage.oauthPending;
       if (p) {
         delete sessionStorage.oauthPending;
-        notify({ text: `Signed in with ${providerName(p)}`, ms: 4500 });
+        notify({ text: t("account.signedInWith", { provider: providerName(p) }), ms: 4500 });
       }
     }
   } catch {}
@@ -562,7 +562,7 @@ export const ensureCleared = () => checkup(true);
 // The code is Supabase's sign-in code; entering it (enterCode) signs you in again with it, which clears the checkup.
 export async function sendCheckCode() {
   const email = useAccount.getState().user?.email;
-  if (!email) throw new Error("This account has no email to send a code to");
+  if (!email) throw new Error(t("account.noEmailForCode"));
   const { error } = await (await auth()).signInWithOtp({ email, options: { shouldCreateUser: false } });
   if (error) throw error;
 }
@@ -696,8 +696,12 @@ function offerGuestIfNeeded(g: Guest, id: string) {
   const sig = guestSig(g);
   if (isGuestDismissed(id, sig)) return;
   const summary = diff.onlySongTitle
-    ? `“${diff.onlySongTitle}”`
-    : [diff.songs && `${diff.songs} song${diff.songs === 1 ? "" : "s"}`, diff.lists && `${diff.lists} playlist${diff.lists === 1 ? "" : "s"}, album${diff.lists === 1 ? "" : "s"} or artist${diff.lists === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+    ? t("account.guestOnlySong", { title: diff.onlySongTitle })
+    : diff.songs && diff.lists
+      ? t("account.guestBoth", { songs: tc("song", diff.songs), lists: tc("guestCollection", diff.lists) })
+      : diff.songs
+        ? tc("song", diff.songs)
+        : tc("guestCollection", diff.lists);
   useStore.setState({
     dialog: {
       kind: "guest",
@@ -707,7 +711,7 @@ function offerGuestIfNeeded(g: Guest, id: string) {
       onDiscard: () => {
         void idbDelete("library:guest");
         clearGuestDismissed();
-        notify({ text: "Offline Library Cleared" });
+        notify({ text: t("account.offlineLibraryCleared") });
       },
     },
   });
@@ -728,7 +732,7 @@ async function addGuest(g: Guest, id: string) {
   if (g.plays.length) await addPlays(g.plays);
   await idbDelete("library:guest");
   clearGuestDismissed();
-  notify({ text: "Added to Your Library" });
+  notify({ text: t("account.addedToLibrary") });
 }
 // However it happens (Sign Out, expired, signed out everywhere from another device), the account's library is
 // put away and the signed-out screen returns cleanly: nothing of it stays on screen for whoever's next.
@@ -770,7 +774,7 @@ async function leave() {
 }
 export async function token() {
   const { data, error } = await (await auth()).getSession();
-  if (error || !data.session) throw error ?? new Error("You’re signed out");
+  if (error || !data.session) throw error ?? new Error(t("account.signedOutErr"));
   latestToken = data.session.access_token;
   return data.session.access_token;
 }
@@ -796,7 +800,7 @@ async function call<T>(path: string, init: RequestInit, bearer?: string) {
   const text = await r.text();
   if (!r.ok) {
     const { message, code } = (() => { try { return JSON.parse(text) as { message?: string; code?: string }; } catch { return {}; } })();
-    throw Object.assign(new Error(message || `Sync failed (${r.status})`), { code });
+    throw Object.assign(new Error(message || t("account.syncFailed", { status: r.status })), { code });
   }
   return (text ? JSON.parse(text) : undefined) as T;
 }
@@ -912,7 +916,7 @@ function merge(m: Meta, rows: Row[]) {
   apply(puts);
   if (size(was) >= 10 && size(useLibrary.getState()) * 10 <= size(was)) {
     void idbPut("backup", JSON.stringify(was));
-    notify({ text: "Your Library Was Erased on Another Device", sticky: true, action: { label: "Restore from Backup", run: () => (restoreLibrary(was), useStore.setState({ toast: undefined })) } });
+    notify({ text: t("account.libraryErasedElsewhere"), sticky: true, action: { label: t("account.restoreFromBackup"), run: () => (restoreLibrary(was), useStore.setState({ toast: undefined })) } });
   }
 }
 
@@ -1037,14 +1041,14 @@ export function syncNow(): Promise<void> {
       }
     } catch (e) {
       // Deleted from another device: signed out here too, and cleared.
-      if ((e as { code?: string }).code === "SV001") localStorage.removeItem("libraryOwner"), void (await auth()).signOut({ scope: "local" }), await signedOut(), wipe(), void idbDelete(`library:${user.id}`), notify({ text: "Your Account Was Deleted" });
+      if ((e as { code?: string }).code === "SV001") localStorage.removeItem("libraryOwner"), void (await auth()).signOut({ scope: "local" }), await signedOut(), wipe(), void idbDelete(`library:${user.id}`), notify({ text: t("account.accountWasDeleted") });
       // Lots went missing here without you removing them: forget they were here and read everything again,
       // which puts them back.
       else if ((e as { code?: string }).code === "SV002" && meta) {
         for (const c of changes(meta)) if (c.data === null && !meta.meant?.[c.key]) delete meta.base[c.key];
         meta.cursor = 0;
         saveMeta(), (again = true);
-        notify({ text: "Your Library Was Restored", detail: "Songs went missing on this computer, so they came back from your account", action: seeIt({ name: "library" }) });
+        notify({ text: t("account.libraryRestored"), detail: t("account.libraryRestoredDetail"), action: seeIt({ name: "library" }) });
       }
       // This sign-in still owes its checkup: ask for the code.
       else if ((e as { code?: string }).code === "SV003") void checkup();
@@ -1127,7 +1131,7 @@ export async function exportAll() {
   a.download = `Mixtape Data ${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  notify({ text: "Data Exported", detail: "Saved to your Downloads folder" });
+  notify({ text: t("account.dataExported"), detail: t("account.savedToDownloads") });
 }
 
 // Launch: back in if you were signed in (or coming back from Google in the web build). A shared link

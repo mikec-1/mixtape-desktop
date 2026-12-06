@@ -17,6 +17,53 @@ const sha256 = async (s: string) => new Uint8Array(await crypto.subtle.digest("S
 const hex = (u8: Uint8Array) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
 const same = (a: string, b: string) => a.length === b.length && [...a].reduce((d, c, i) => d | (c.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0;
 
+type Lang = "en" | "de" | "ru";
+const pickLang = (bodyLang: unknown, accept: string | null): Lang => {
+  if (bodyLang === "de" || bodyLang === "ru" || bodyLang === "en") return bodyLang;
+  if (accept) {
+    for (const part of accept.split(",")) {
+      const base = part.trim().toLowerCase().split(";")[0].split("-")[0];
+      if (base === "de" || base === "ru" || base === "en") return base;
+    }
+  }
+  return "en";
+};
+const MSG = {
+  en: {
+    signInFirst: "Sign in first",
+    confirmFirst: "Confirm it’s you first",
+    couldntStart: "Couldn’t start handoff",
+    invalidCode: "Invalid handoff code",
+    expired: "That sign-in expired. Try again.",
+    invalidVerifier: "Invalid verifier",
+    notFound: "Account not found",
+    couldntFinish: "Couldn’t finish sign-in",
+    failed: "Handoff failed",
+  },
+  de: {
+    signInFirst: "Melde dich zuerst an",
+    confirmFirst: "Bestätige zuerst, dass du es bist",
+    couldntStart: "Übergabe konnte nicht gestartet werden",
+    invalidCode: "Ungültiger Übergabecode",
+    expired: "Diese Anmeldung ist abgelaufen. Versuch es erneut.",
+    invalidVerifier: "Ungültiger Verifier",
+    notFound: "Konto nicht gefunden",
+    couldntFinish: "Anmeldung konnte nicht abgeschlossen werden",
+    failed: "Übergabe fehlgeschlagen",
+  },
+  ru: {
+    signInFirst: "Сначала войди в аккаунт",
+    confirmFirst: "Сначала подтверди личность",
+    couldntStart: "Не удалось начать передачу входа",
+    invalidCode: "Неверный код передачи входа",
+    expired: "Срок действия входа истёк. Попробуй ещё раз.",
+    invalidVerifier: "Неверный код проверки",
+    notFound: "Аккаунт не найден",
+    couldntFinish: "Не удалось завершить вход",
+    failed: "Ошибка передачи входа",
+  },
+} as const;
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
   if (origin && !ORIGINS.test(origin)) return new Response("not allowed", { status: 403 });
@@ -29,9 +76,11 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: cors });
 
+  let msg = MSG[pickLang(undefined, req.headers.get("accept-language"))];
   try {
-    const body = await req.json().catch(() => null) as { action?: string; challenge?: string; code?: string; verifier?: string } | null;
+    const body = await req.json().catch(() => null) as { action?: string; challenge?: string; code?: string; verifier?: string; lang?: string } | null;
     if (!body || typeof body !== "object") return Response.json({ error: "bad request" }, { status: 400, headers: cors });
+    msg = MSG[pickLang(body.lang, req.headers.get("accept-language"))];
 
     if (body.action === "mint") {
       const authHeader = req.headers.get("authorization") ?? "";
@@ -40,28 +89,28 @@ Deno.serve(async (req) => {
       if (!jwt || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) return Response.json({ error: "bad request" }, { status: 400, headers: cors });
 
       const { data: { user }, error: userErr } = await admin.auth.getUser(jwt);
-      if (userErr || !user) return Response.json({ error: "Sign in first" }, { status: 401, headers: cors });
+      if (userErr || !user) return Response.json({ error: msg.signInFirst }, { status: 401, headers: cors });
 
       const clearedRes = await fetch(`${URL}/rest/v1/rpc/cleared`, {
         method: "POST",
         headers: { apikey: ANON, Authorization: `Bearer ${jwt}`, "content-type": "application/json" },
         body: "{}",
       });
-      if (!clearedRes.ok || (await clearedRes.json()) !== true) return Response.json({ error: "Confirm it’s you first" }, { status: 403, headers: cors });
+      if (!clearedRes.ok || (await clearedRes.json()) !== true) return Response.json({ error: msg.confirmFirst }, { status: 403, headers: cors });
 
       await admin.from("app_handoffs").delete().lt("expires_at", new Date().toISOString());
       const code = b64u(crypto.getRandomValues(new Uint8Array(32)));
       const code_hash = hex(await sha256(code));
       const expires_at = new Date(Date.now() + 120_000).toISOString();
       const { error: insErr } = await admin.from("app_handoffs").insert({ code_hash, user_id: user.id, challenge, expires_at });
-      if (insErr) return Response.json({ error: "Couldn’t start handoff" }, { status: 500, headers: cors });
+      if (insErr) return Response.json({ error: msg.couldntStart }, { status: 500, headers: cors });
       return Response.json({ code }, { headers: cors });
     }
 
     if (body.action === "exchange") {
       const code = body.code ?? "", verifier = body.verifier ?? "";
       if (!/^[A-Za-z0-9_-]{20,128}$/.test(code) || !/^[A-Za-z0-9_-]{43,128}$/.test(verifier)) {
-        return Response.json({ error: "Invalid handoff code" }, { status: 400, headers: cors });
+        return Response.json({ error: msg.invalidCode }, { status: 400, headers: cors });
       }
       const code_hash = hex(await sha256(code));
       const { data: row, error: updErr } = await admin
@@ -72,22 +121,22 @@ Deno.serve(async (req) => {
         .gt("expires_at", new Date().toISOString())
         .select("user_id, challenge")
         .maybeSingle();
-      if (updErr || !row) return Response.json({ error: "That sign-in expired. Try again." }, { status: 400, headers: cors });
+      if (updErr || !row) return Response.json({ error: msg.expired }, { status: 400, headers: cors });
 
       const expected = b64u(await sha256(verifier));
-      if (!same(expected, row.challenge)) return Response.json({ error: "Invalid verifier" }, { status: 403, headers: cors });
+      if (!same(expected, row.challenge)) return Response.json({ error: msg.invalidVerifier }, { status: 403, headers: cors });
 
       const { data: got, error: getErr } = await admin.auth.admin.getUserById(row.user_id);
-      if (getErr || !got.user?.email) return Response.json({ error: "Account not found" }, { status: 404, headers: cors });
+      if (getErr || !got.user?.email) return Response.json({ error: msg.notFound }, { status: 404, headers: cors });
 
       const { data: link, error: linkErr } = await admin.auth.admin.generateLink({ type: "magiclink", email: got.user.email });
       const token_hash = link?.properties?.hashed_token;
-      if (linkErr || !token_hash) return Response.json({ error: "Couldn’t finish sign-in" }, { status: 500, headers: cors });
+      if (linkErr || !token_hash) return Response.json({ error: msg.couldntFinish }, { status: 500, headers: cors });
       return Response.json({ token_hash }, { headers: cors });
     }
 
     return Response.json({ error: "unknown action" }, { status: 400, headers: cors });
   } catch {
-    return Response.json({ error: "Handoff failed" }, { status: 500, headers: cors });
+    return Response.json({ error: msg.failed }, { status: 500, headers: cors });
   }
 });

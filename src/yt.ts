@@ -1,5 +1,6 @@
 import { Innertube, Misc, Parser, Platform, YTMusic, YTNodes } from "youtubei.js/web";
 import { fetch, inApp, itunes, web, webHeaders } from "./http";
+import { t as tr } from "./i18n";
 import { create } from "zustand";
 import { safeJson, safeLsSet } from "./storage";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -750,7 +751,7 @@ const R = { ...BUILT };
 const take = (j: unknown) => j && typeof j === "object" && Object.assign(R, Object.fromEntries(Object.entries(j).filter(([k, v]) => typeof v === typeof BUILT[k as keyof typeof BUILT])));
 try { take(JSON.parse(localStorage.resolver ?? "{}")); } catch {}
 export const knob = <K extends keyof typeof BUILT>(k: K) => R[k];
-export const tune = () => globalThis.fetch("https://www.mixtaped.tech/resolver.json", { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : undefined)).then((j) => j && (localStorage.resolver = JSON.stringify(j), Object.assign(R, BUILT), take(j), R.notice && R.notice !== localStorage.noticeSeen && (localStorage.noticeSeen = R.notice, void import("./store").then((s) => s.useStore.setState({ dialog: { kind: "notice", title: R.noticeTitle || "A note from Mixtape", text: R.notice } }))))).catch(() => {});
+export const tune = () => globalThis.fetch("https://www.mixtaped.tech/resolver.json", { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : undefined)).then((j) => j && (localStorage.resolver = JSON.stringify(j), Object.assign(R, BUILT), take(j), R.notice && R.notice !== localStorage.noticeSeen && (localStorage.noticeSeen = R.notice, void import("./store").then((s) => s.useStore.setState({ dialog: { kind: "notice", title: R.noticeTitle || tr("yt.noticeDefaultTitle"), text: R.notice } }))))).catch(() => {});
 
 // How many of the last 20 songs failed to resolve (no ids or names kept). Half of them failing, with you online,
 // tells Sentry once a launch (only with crash reports on), so a YouTube change shows before anyone writes in.
@@ -1001,7 +1002,7 @@ function getWebPass(fresh = false): Promise<WebPass> {
   pass = (async () => {
     const { token } = await import("./account");
     const r = await globalThis.fetch(`${web}?pass=1`, { headers: webHeaders(await token()) });
-    if (!r.ok) throw new Error(r.status === 401 ? "Sign in to play songs on the web" : `Couldn’t play this song (${r.status})`);
+    if (!r.ok) throw Object.assign(new Error(r.status === 401 ? tr("yt.signInWeb") : tr("yt.couldntPlayStatus", { status: r.status })), { ...(r.status === 401 && { needsSignIn: true }), ...((r.status === 429 || r.status >= 500) && { retryable: true }) });
     const d: WebPass = await r.json();
     passExp = d.exp;
     return d;
@@ -1019,7 +1020,7 @@ async function webAudio(id: string, quality: Quality) {
   const FIRST = 1 << 18;
   let r0 = await globalThis.fetch(url, { headers: { range: `bytes=0-${FIRST - 1}` } });
   if (r0.status === 403) (url = urlOf(await getWebPass(true))), (r0 = await globalThis.fetch(url, { headers: { range: `bytes=0-${FIRST - 1}` } }));
-  if (!r0.ok) throw new Error(r0.status === 401 || r0.status === 403 ? "Sign in to play songs on the web" : `Couldn’t play this song (${r0.status})`);
+  if (!r0.ok) throw Object.assign(new Error(r0.status === 401 || r0.status === 403 ? tr("yt.signInWeb") : tr("yt.couldntPlayStatus", { status: r0.status })), { ...((r0.status === 401 || r0.status === 403) && { needsSignIn: true }), ...((r0.status === 429 || r0.status >= 500) && { retryable: true }) });
   const cr = r0.headers.get("content-range"), size = Number(cr?.split("/")[1] || r0.headers.get("x-audio-size") || r0.headers.get("content-length") || 0);
   const crEnd = /^bytes \d+-(\d+)\//.exec(cr ?? "")?.[1];
   const nextFrom = crEnd ? Number(crEnd) + 1 : FIRST;
@@ -1193,7 +1194,7 @@ const client = () => (tvClient ??= (async () => {
   const page = await (await fetch("https://www.youtube.com/tv", { headers: { "user-agent": "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version" } })).text();
   const src = page.match(/<script\s+id="base-js"\s+src="([^"]+)"/)?.[1];
   const id = src && (await (await fetch(new URL(src, "https://www.youtube.com"))).text()).match(/clientId:"(?<client_id>[^"]+)",[^"]*?:"(?<client_secret>[^"]+)"/)?.groups;
-  if (!id) throw new Error("YouTube's sign-in didn't load. Try again in a moment");
+  if (!id) throw new Error(tr("yt.signInDidntLoad"));
   return id as { client_id: string; client_secret: string };
 })().catch((e) => ((tvClient = undefined), Promise.reject(e))));
 const google = async (path: string, body: Record<string, string>) => fetch(`https://www.youtube.com/o/oauth2/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(await client()), ...body }) }).then((r) => r.json());
@@ -1202,7 +1203,7 @@ const signedIn = (r: { access_token?: string; refresh_token?: string; expires_in
 // browser, "denied" if you said no, and false if it ran out or stop() turned true.
 export async function ytSignIn(show: (code: string, url: string) => void, stop: () => boolean) {
   const d = await google("device/code", { scope: "http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content", device_id: crypto.randomUUID(), device_model: "ytlr::" });
-  if (!d.device_code) throw new Error(d.error_description ?? d.error ?? "Google didn't answer");
+  if (!d.device_code) throw new Error(d.error_description ?? d.error ?? tr("yt.googleNoAnswer"));
   show(d.user_code, d.verification_url);
   let wait = Number(d.interval) > 0 ? Number(d.interval) : 5;
   for (const end = Date.now() + (Number(d.expires_in) || 600) * 1000; Date.now() < end && !stop(); ) {
@@ -1229,7 +1230,7 @@ async function bearer(a: Auth) {
     const auth = signedIn(res, cur.refresh);
     if (!auth) {
       if (res?.error === "invalid_grant" || res?.error === "unauthorized_client") useYtMusic.setState({ auth: undefined });
-      throw new Error("Sign in to YouTube Music again");
+      throw Object.assign(new Error(tr("yt.signInAgain")), { needsSignIn: true });
     }
     return useYtMusic.setState({ auth }), auth.token;
   })().finally(() => (refreshingBearer = undefined)));
@@ -1240,7 +1241,7 @@ const asMe = fetchAs("https://music.youtube.com");
 async function tv(body: object, path = "browse") {
   const r = await asMe(`https://music.youtube.com/youtubei/v1/${path}?prettyPrint=false`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await bearer(useYtMusic.getState().auth!)}` }, body: JSON.stringify({ ...body, context: { client: { clientName: "TVHTML5", clientVersion: R.tv, hl: "en" }, user: {} } }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error?.message ?? `YouTube answered ${r.status}`);
+  if (!r.ok) throw new Error(j.error?.message ?? tr("yt.answeredStatus", { status: r.status }));
   return j;
 }
 // Every value under key k, however deep: the TV pages nest their tiles differently on each page.

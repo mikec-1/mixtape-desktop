@@ -1,6 +1,7 @@
 import { isDeezer, album as deezerAlbum, original, tryAnother, genreOf, youtubeId, known, releaseDates, withGuests, useOriginals, topSongs as dzTop, genreArtists, covers as coversFor } from "../deezer";
 import { useYtMusic, collection as ytCollection, myCollection, myPlaylists, asSongs, type MyList, type Track, charts, trendingQuick, lastTrending, topArtists, lastTopArtists, newReleases, type Hit, search, type Album, type SearchArtist, searchSongs, searchKind, suggestions, art, shownAs, useSwaps, radio, artistByName, type Artist, home, lastHome, useYtPrefs, genre as genrePage, artist, topSongs, useNames, discography, moods, type Mood, moodLists, albumByName, albumBySong, parseSecs } from "../yt";
-import { idbGet, idbPut, report, addRecentSearch, startRadio, open, useStore, useRecentSearches, useOnline, useHistory, useSettings, play, likeAll, removeFromPlaylist, useLibrary, newPlaylist, addToPlaylist, enqueue, moveInQueue, removeFromQueue, locate, patch, likedAs, toggleLike, toggleHide, notify, plural, toggleSave, hueOf, easeAccent, radioFrom, shufflePlay, firstPlayable, usePaused, toggle, toggleListShuffle, toggleShuffle, follower, calm, onSysCalm, sysCalm, useRecents, showLibrary, NONSTOP, go, plays, type Library as LibraryData, skipped, subscribeAudio, audio, audioSnapshot, type Playlist, keepUp, useRooms, radioList, type Play as PlayRow, stationOf, useAudio, libraryKey, type TrackSort, fill as fillIn, type LibraryFilter, newFolder, back, type LibrarySort, type LibraryKind, moveToFolder, type View, togglePin, duplicatePlaylist, deletePlaylist, deleteFolder, toggleGenre, toggleFollow, type SortKey, setCover, setTwin, setPublic, renamePlaylist, describePlaylist, sortPlaylist, movePlaylistTrack, copyPlaylist, followSaved, unshared, renameFolder, warm as fetchAhead, toggleBlock, jump, clearQueue, useMissing, unavailable, gone, TRACK_COLS, type Dialog } from "../store";
+import { idbGet, idbPut, report, addRecentSearch, startRadio, open, useStore, useRecentSearches, useOnline, useHistory, useSettings, play, likeAll, removeFromPlaylist, useLibrary, newPlaylist, addToPlaylist, enqueue, moveInQueue, removeFromQueue, locate, patch, likedAs, toggleLike, toggleHide, notify, toggleSave, hueOf, easeAccent, radioFrom, shufflePlay, firstPlayable, usePaused, toggle, toggleListShuffle, toggleShuffle, follower, calm, onSysCalm, sysCalm, useRecents, showLibrary, NONSTOP, go, plays, type Library as LibraryData, skipped, subscribeAudio, audio, audioSnapshot, type Playlist, keepUp, useRooms, radioList, type Play as PlayRow, stationOf, useAudio, libraryKey, type TrackSort, fill as fillIn, type LibraryFilter, newFolder, back, type LibrarySort, type LibraryKind, moveToFolder, type View, togglePin, duplicatePlaylist, deletePlaylist, deleteFolder, toggleGenre, toggleFollow, type SortKey, setCover, setTwin, setPublic, renamePlaylist, describePlaylist, sortPlaylist, movePlaylistTrack, copyPlaylist, followSaved, unshared, renameFolder, warm as fetchAhead, toggleBlock, jump, clearQueue, useMissing, unavailable, gone, TRACK_COLS, type Dialog } from "../store";
+import { t as tx, tLang, useT, useLang, getLang, tc, tcWord, fmtNumber, fmtDate, type Lang, type PlainKey } from "../i18n";
 import { useState, useEffect, useMemo, Fragment, useRef, useLayoutEffect, type ReactNode, type CSSProperties, type RefObject, createContext, useContext, useSyncExternalStore, Children, lazy, Suspense } from "react";
 import { isLink, readLink, importLink, songOf, sameSong } from "../import";
 import { fromLink, jamFromLink, useAccount, setProfile, canSignIn, sharedPlaylist, sharedLink, playlistLink, syncSoon, inApp, type Profile } from "../account";
@@ -77,9 +78,37 @@ function useMyLists(on: boolean) {
 }
 // Liked Music and your YouTube Music playlists as Library items, for the Library's YouTube Music tab and the sidebar.
 export function useYtLists(on: boolean, q = "") {
-  const mine = useMyLists(on);
-  return useMemo(() => (on ? [{ id: "VLLM", title: "Liked Music" } as MyList, ...mine] : []).map((l, i): Item => ({ key: `yt:${l.id}`, kind: "album", id: l.id, title: l.title, sub: "Playlist · YouTube Music", at: -i, creator: "", thumb: l.thumb })).filter((i) => !q || fold(i.title).includes(fold(q))), [on, mine, q]);
+  const mine = useMyLists(on), tr = useT(), lang = useLang();
+  return useMemo(() => (on ? [{ id: "VLLM", title: tr("core.likedMusic") } as MyList, ...mine] : []).map((l, i): Item => ({ key: `yt:${l.id}`, kind: "album", id: l.id, title: l.title, sub: tr("core.ytPlaylistSub"), at: -i, creator: "", thumb: l.thumb })).filter((i) => !q || fold(i.title).includes(fold(q))), [on, mine, q, lang]);
 }
+const listFmtCache: Partial<Record<Lang, Intl.ListFormat>> = {};
+const listFmt = (lang: Lang = getLang()) => (listFmtCache[lang] ??= new Intl.ListFormat(lang, { style: "long", type: "conjunction" }));
+const fmtList = (items: string[], lang: Lang = getLang()) => listFmt(lang).format(items);
+const GENRE_KEYS: Record<string, PlainKey> = {
+  Pop: "core.genre.Pop",
+  "Hip-Hop": "core.genre.HipHop",
+  Rock: "core.genre.Rock",
+  Indie: "core.genre.Indie",
+  Electronic: "core.genre.Electronic",
+  "R&B": "core.genre.RnB",
+  Jazz: "core.genre.Jazz",
+  Classical: "core.genre.Classical",
+  "K-Pop": "core.genre.KPop",
+  Country: "core.genre.Country",
+  Metal: "core.genre.Metal",
+  Latin: "core.genre.Latin",
+};
+export const genreLabel = (id: string, lang: Lang = getLang()) => (GENRE_KEYS[id] ? tLang(lang, GENRE_KEYS[id]) : id);
+const KIND_KEYS: Record<string, PlainKey> = {
+  Album: "core.kind.Album",
+  Single: "core.kind.Single",
+  EP: "core.kind.EP",
+  Playlist: "core.kind.Playlist",
+  Song: "core.kind.Song",
+  Artist: "core.kind.Artist",
+  Video: "core.kind.Video",
+};
+const kindLabel = (k?: string, lang: Lang = getLang()) => (k && KIND_KEYS[k] ? tLang(lang, KIND_KEYS[k]) : k);
 // Runs fn whenever deps change; responses for superseded deps are dropped. Keeps old data while reloading.
 export function useAsync<T>(fn: () => Promise<T> | undefined, deps: unknown[]) {
   const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: false });
@@ -125,7 +154,9 @@ const tileArt = async () => {
   if (Object.keys(art).length) void idbPut("browse-art", { at: Date.now(), art });
   return art as Record<string, string>;
 };
-const TABS = { all: "All", songs: "Songs", albums: "Albums", artists: "Artists", playlists: "Playlists" };
+const TABS: Record<"all" | "songs" | "albums" | "artists" | "playlists", PlainKey> = { all: "core.all", songs: "common.songs", albums: "app.albums", artists: "app.artists", playlists: "app.playlists" };
+const EMPTY_TAB: Record<"songs" | "albums" | "artists" | "playlists", PlainKey> = { songs: "core.noSongsFound", albums: "core.noAlbumsFound", artists: "core.noArtistsFound", playlists: "core.noPlaylistsFound" };
+const RECENT_KIND_KEYS: Record<"query" | "artist" | "album" | "track", PlainKey> = { query: "app.search", artist: "core.kind.Artist", album: "core.kind.Album", track: "core.kind.Song" };
 const KINDS = { songs: "song", albums: "album", artists: "artist", playlists: "playlist" } as const;
 const rememberTrack = (t: Track) => addRecentSearch({ id: t.id, kind: "track", title: t.title, subtitle: t.artists.map((a) => a.name).join(", "), thumb: t.thumb, track: t });
 // A top result or suggestion: a song plays (then its radio), an artist or album opens.
@@ -156,6 +187,8 @@ async function searchOrLink(q: string): Promise<{ found: Found; songs: Track[]; 
 }
 type Items = (Track & Album & SearchArtist)[];
 export function Search() {
+  const tr = useT();
+  const lang = useLang();
   const query = useStore((s) => s.query);
   const [term, setTerm] = useState(() => query.trim());
   const [tab, pickTab] = useState(lastTab);
@@ -246,14 +279,14 @@ export function Search() {
             else if (n && e.key === "Escape") e.stopPropagation(), setTyping(false);
             else if (e.key === "Enter" && query.trim()) options[pick] !== undefined ? choose(options[pick]) : go(query.trim());
           }}
-          placeholder="Search"
-          aria-label="Search"
+          placeholder={tr("app.search")}
+          aria-label={tr("app.search")}
           name="q"
           autoComplete="off"
           spellCheck={false}
           className={ns ? "ns-q w-full bg-transparent outline-none" : "w-full bg-transparent text-display text-[clamp(56px,8cqw,80px)]! caret-brand outline-none placeholder:text-muted"}
         />
-        {ns && <p className="ns-kick mt-3.5">Songs · Artists · Albums · Playlists</p>}
+        {ns && <p className="ns-kick mt-3.5">{tr("core.searchKick")}</p>}
         {options.length > 0 && (
           <div role="listbox" className="absolute top-full left-0 z-50 mt-2 w-full max-w-xl overflow-hidden rounded-2xl bg-paper py-1.5 shadow-2xl ring-1 ring-ink/10">
             {options.map((o, i) => (
@@ -284,23 +317,23 @@ export function Search() {
 
       {query ? (
         <div role="tablist" className={`mt-6 ${TABS_TRACK}`}>
-          {Object.entries(TABS).map(([id, label]) => (
+          {Object.entries(TABS).map(([id, key]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id as keyof typeof TABS)} className={tabButton(tab === id)}>
-              {label}
+              {tr(key)}
             </button>
           ))}
         </div>
       ) : (
         <>
           {recents.length > 0 && (
-            <Section title="Recent Searches" action={<button onClick={() => useRecentSearches.setState({ items: [] })} className={soft}>Clear</button>}>
+            <Section title={tr("core.recentSearches")} action={<button onClick={() => useRecentSearches.setState({ items: [] })} className={soft}>{tr("common.clear")}</button>}>
               {/* What you typed is a pill; what you opened from the results is a card. */}
               {queries.length > 0 && (
                 <div className={`flex flex-wrap gap-2 ${things.length ? "mb-6" : ""}`}>
                   {queries.map((r) => (
                     <span key={r.id} className="flex h-9 items-center rounded-full bg-ink/[0.09] transition-colors hover:bg-ink/[0.14]">
                       <button onClick={() => go(r.title)} className="press h-full max-w-64 truncate pr-1 pl-3.5 text-[13px] font-semibold">{r.title}</button>
-                      <button onClick={() => forget(r.id)} aria-label={`Remove ${r.title}`} className="press mr-1.5 grid size-6 place-items-center rounded-full text-muted hover:bg-ink/10 hover:text-ink"><X size={13} /></button>
+                      <button onClick={() => forget(r.id)} aria-label={tr("core.removeName", { name: r.title })} className="press mr-1.5 grid size-6 place-items-center rounded-full text-muted hover:bg-ink/10 hover:text-ink"><X size={13} /></button>
                     </span>
                   ))}
                 </div>
@@ -317,11 +350,11 @@ export function Search() {
                           {r.thumb && <img src={art(r.thumb, 300)} alt="" className="size-full object-cover" />}
                         </div>
                         <div className="mt-2 truncate text-[15px] font-semibold">{r.title}</div>
-                        <div className="truncate text-[13px] text-muted">{r.subtitle ?? { query: "Search", artist: "Artist", album: "Album", track: "Song" }[r.kind]}</div>
+                        <div className="truncate text-[13px] text-muted">{r.subtitle ?? tr(RECENT_KIND_KEYS[r.kind])}</div>
                       </button>
                       <button
                         onClick={() => forget(r.id)}
-                        aria-label={`Remove ${r.title}`}
+                        aria-label={tr("core.removeName", { name: r.title })}
                         className="press absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                       >
                         <X size={14} />
@@ -334,21 +367,21 @@ export function Search() {
           )}
           {playedAlbums.length > 0 && (
             <section className="mt-12 grid gap-3">
-              <ShelfTitle title="Recently Played" open={opened.includes("played")} run={playedAlbums.length > 6 ? flip("played") : undefined} />
+              <ShelfTitle id="Recently Played" title={tr("core.recentlyPlayed")} open={opened.includes("played")} run={playedAlbums.length > 6 ? flip("played") : undefined} />
               <Albums items={opened.includes("played") ? playedAlbums : playedAlbums.slice(0, 8)} grid className={opened.includes("played") ? ALL : SIX} />
             </section>
           )}
           <section className="mt-12 grid gap-3">
-            <ShelfTitle title={ns ? "Browse All" : "Browse"} open={opened.includes("browse")} run={flip("browse")} />
+            <ShelfTitle id={ns ? "Browse All" : "Browse"} title={ns ? tr("core.browseAll") : tr("app.browse")} open={opened.includes("browse")} run={flip("browse")} />
             <div className={`grid covers c4 gap-4 ${opened.includes("browse") ? "" : "one"}`}>
               {genres.slice(0, opened.includes("browse") ? undefined : 10).map(([g], i) => (
-                <Tile key={g} name={g} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
+                <Tile key={g} name={genreLabel(g, lang)} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
               ))}
             </div>
           </section>
         </>
       )}
-      {error && <div title={error}><Empty className="mt-6" title="Search didn’t go through" text="Check your connection and try again." /></div>}
+      {error && <div title={error}><Empty className="mt-6" title={tr("core.searchFailedTitle")} text={tr("profile.loadErrText")} /></div>}
 
       {term && (all || list) && (
         <div aria-busy={loading} className={`transition-opacity duration-200 ${loading ? "opacity-40" : ""}`}>
@@ -356,19 +389,19 @@ export function Search() {
             <>
               {/* Spotify's layout: the top result beside the first songs, then a row of each kind. */}
               <div className={`grid gap-x-6 ${top ? "@3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : ""}`}>
-                {top && <Section title="Top Result"><TopResult hit={top} /></Section>}
+                {top && <Section title={tr("core.topResult")}><TopResult hit={top} /></Section>}
                 {all.songs.length > 0 && (
-                  <Section title="Songs" run={more("songs")}>
+                  <Section title={tr("common.songs")} run={more("songs")}>
                     <TrackList tracks={all.songs.slice(0, 4)} header={false} noAlbum={!!top} onPlay={playFrom(all.songs)} />
                   </Section>
                 )}
               </div>
-              {artists.length > 0 && <Section title="Artists" run={more("artists")}><ArtistCards items={artists} remember /></Section>}
-              {albums.length > 0 && <Section title="Albums" run={more("albums")}><Albums items={albums} remember /></Section>}
-              {all.playlists.length > 0 && <Section title="Playlists" run={more("playlists")}><Albums items={all.playlists} remember /></Section>}
+              {artists.length > 0 && <Section title={tr("app.artists")} run={more("artists")}><ArtistCards items={artists} remember /></Section>}
+              {albums.length > 0 && <Section title={tr("app.albums")} run={more("albums")}><Albums items={albums} remember /></Section>}
+              {all.playlists.length > 0 && <Section title={tr("app.playlists")} run={more("playlists")}><Albums items={all.playlists} remember /></Section>}
             </>
           ) : !list?.length ? (
-            <Empty className="mt-8" title={`No ${TABS[tab].toLowerCase()} found`} text={`Nothing matches “${term}”. Check the spelling, or try fewer words.`} />
+            <Empty className="mt-8" title={tr(EMPTY_TAB[tab as Exclude<keyof typeof TABS, "all">])} text={tr("core.nothingMatches", { term })} />
           ) : (
             <div className="mt-6">
               {tab === "songs" ? <TrackList tracks={list} onPlay={playFrom(list)} /> : tab === "artists" ? <ArtistCards items={list} grid remember /> : <Albums items={list} grid remember />}
@@ -381,6 +414,7 @@ export function Search() {
 }
 // The big card for the best match: round art for an artist, square for the rest, and a play button for what plays.
 function TopResult({ hit }: { hit: Hit }) {
+  const tr = useT(), lang = useLang();
   const artist = hit.id.startsWith("UC"), [kind, ...rest] = hit.sub.split(" • ");
   const playable = hit.track || !artist, ns = useSettings((s) => s.look) === "nonchalant";
   return (
@@ -389,14 +423,14 @@ function TopResult({ hit }: { hit: Hit }) {
         <img src={art(hit.thumb, 400)} alt="" className={`size-24 bg-disc object-cover shadow-lg shadow-black/20 ${artist ? "rounded-full" : "rounded-lg"}`} />
         <div className="mt-5 line-clamp-2 text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-balance">{hit.title}</div>
         <div className="mt-1.5 flex min-w-0 items-center gap-2 text-sm text-muted">
-          <span className="shrink-0 rounded-full bg-ink/[0.09] px-2.5 py-0.5 text-[13px] font-semibold text-ink">{kind}</span>
+          <span className="shrink-0 rounded-full bg-ink/[0.09] px-2.5 py-0.5 text-[13px] font-semibold text-ink">{kindLabel(kind, lang) ?? kind}</span>
           <span className="truncate">{rest.join(" • ")}</span>
         </div>
       </button>
       {playable && (
         <button
           onClick={() => (hit.track ? openHit(hit) : playCollection(hit.id))}
-          aria-label={`Play ${hit.title}`}
+          aria-label={tr("np.playSong", { title: hit.title })}
           className="absolute right-5 bottom-5 grid size-12 translate-y-1 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_8px_16px_-6px_rgb(0_0_0/0.45)] transition-[opacity,translate,scale] duration-200 ease-(--ease-out) group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100 active:scale-95"
         >
           <Play size={20} className="ml-0.5 fill-current" />
@@ -406,7 +440,7 @@ function TopResult({ hit }: { hit: Hit }) {
   );
 }
 const playCollection = (id: string) => collection(id).then((c) => play(c.tracks, 0), report);
-export const count = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
+export const count = (n: number, lang: Lang = getLang()) => tc("song", n, lang);
 // Right-click menus are Mixtape's own on every platform, drawn like the player bar's panels (MenuList), so
 // they look the same on a Mac, on Windows and on the web.
 export const popup = (items: Entry[]) => showMenu({ items, at: pointer });
@@ -492,13 +526,14 @@ function MenuList({ items: all, close, at }: { items: Entry[]; close: () => void
 type Entry = { icon?: LucideIcon; items?: Entry[]; [k: string]: unknown };
 // Add to Playlist's New Playlist: the row turns into a name box (like Saved In's), and Return or Create makes it.
 function NameRow({ make, close }: { make: (n: string) => void; close: () => void }) {
+  const tr = useT();
   const [name, setName] = useState<string>();
-  if (name === undefined) return <div><button role="menuitem" onClick={() => setName("")} className="flex h-9 w-full items-center gap-3 rounded-[5px] px-2.5 text-left outline-none focus-visible:bg-ink/[0.07] hover:bg-ink/[0.07]"><Plus size={16} className="shrink-0 text-muted" /><span className="flex-1 truncate">New Playlist</span></button></div>;
+  if (name === undefined) return <div><button role="menuitem" onClick={() => setName("")} className="flex h-9 w-full items-center gap-3 rounded-[5px] px-2.5 text-left outline-none focus-visible:bg-ink/[0.07] hover:bg-ink/[0.07]"><Plus size={16} className="shrink-0 text-muted" /><span className="flex-1 truncate">{tr("app.newPlaylist")}</span></button></div>;
   return (
     <form onSubmit={(e) => (e.preventDefault(), name.trim() && (close(), make(name.trim())))} onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()} className="flex h-9 items-center gap-3 rounded-[5px] pr-1.5 pl-2.5">
       <Plus size={16} className="shrink-0 text-muted" />
-      <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Playlist name" aria-label="New playlist name" autoComplete="off" spellCheck={false} className="w-24 min-w-0 flex-1 bg-transparent caret-accent outline-none placeholder:text-muted" />
-      <button disabled={!name.trim()} className="press text-xs font-semibold text-accent transition-colors disabled:text-muted/50">Create</button>
+      <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("dialogs.spPlaylistNameAria")} aria-label={tr("core.newPlaylistNameAria")} autoComplete="off" spellCheck={false} className="w-24 min-w-0 flex-1 bg-transparent caret-accent outline-none placeholder:text-muted" />
+      <button disabled={!name.trim()} className="press text-xs font-semibold text-accent transition-colors disabled:text-muted/50">{tr("dialogs.create")}</button>
     </form>
   );
 }
@@ -506,17 +541,15 @@ function NameRow({ make, close }: { make: (n: string) => void; close: () => void
 // art: the cover of what's going, shown beside the question. Asked like Spotify: "Delete X from Library?", then "This will…".
 export const warn = (title: string, yes: string, then: () => void, text = "", art?: ReactNode[], or?: { label: string; then: () => void }) => useStore.setState({ dialog: { kind: "warn", title, text, yes, then, art, or } });
 const goneArt = (ts: Track[]) => ts.slice(0, 1).map((t) => <img key={t.id} src={art(t.thumb, 200)} alt="" className="size-full object-cover" />);
-const named = (ts: Track[]) => (ts.length === 1 ? `“${ts[0].title}”` : count(ts.length));
-const it = (ts: Track[]) => (ts.length === 1 ? "it" : "them");
 // The removals songs' menus and ⌘⌫ share.
-const unlike = (ts: Track[]) => warn(`Remove ${named(ts)} from Liked Songs?`, "Remove", () => likeAll(ts, false), `This will remove ${it(ts)} from Liked Songs.`, goneArt(ts));
-const unlist = (id: string, at: number[], ts: Track[]) => warn(`Remove ${named(ts)} from Playlist?`, "Remove", () => removeFromPlaylist(id, at), `This will remove ${it(ts)} from “${useLibrary.getState().playlists.find((p) => p.id === id)?.name}”.`, goneArt(ts));
-export const unsave = (key: string) => warn(`Remove “${useOffline.getState().lists[key]?.title}” from Downloads?`, "Remove", () => removeDownload(key), "This will delete its downloaded songs from this computer.");
-const unfile = (ts: Track[]) => warn(`Remove ${named(ts)} from Mixtape?`, "Remove", () => removeFiles(ts.map((t) => t.file!)), `This will remove ${it(ts)} from Mixtape. ${ts.length === 1 ? "The file stays" : "The files stay"} on your disk.`, goneArt(ts));
+const unlike = (ts: Track[]) => warn(ts.length === 1 ? tx("core.unlikeOneAsk", { title: ts[0].title }) : tx("core.unlikeManyAsk", { count: count(ts.length) }), tx("profile.remove"), () => likeAll(ts, false), ts.length === 1 ? tx("core.unlikeOneDetail") : tx("core.unlikeManyDetail"), goneArt(ts));
+const unlist = (id: string, at: number[], ts: Track[]) => { const name = useLibrary.getState().playlists.find((p) => p.id === id)?.name ?? ""; warn(ts.length === 1 ? tx("core.unlistOneAsk", { title: ts[0].title }) : tx("core.unlistManyAsk", { count: count(ts.length) }), tx("profile.remove"), () => removeFromPlaylist(id, at), ts.length === 1 ? tx("core.unlistOneDetail", { name }) : tx("core.unlistManyDetail", { name }), goneArt(ts)); };
+export const unsave = (key: string) => warn(tx("core.unsaveAsk", { title: useOffline.getState().lists[key]?.title ?? "" }), tx("profile.remove"), () => removeDownload(key), tx("core.unsaveDetail"));
+const unfile = (ts: Track[]) => warn(ts.length === 1 ? tx("core.unfileOneAsk", { title: ts[0].title }) : tx("core.unfileManyAsk", { count: count(ts.length) }), tx("profile.remove"), () => removeFiles(ts.map((t) => t.file!)), ts.length === 1 ? tx("core.unfileOneDetail") : tx("core.unfileManyDetail"), goneArt(ts));
 // Add to Playlist: a new one, or one of yours (not a saved mix or someone's playlist), but the one they're from.
 function toPlaylist(ts: Track[], but?: string): Entry {
   const playlists = useLibrary.getState().playlists.filter((p) => !p.made && !p.saved && p.id !== but);
-  return { text: "Add to Playlist", icon: ListPlus, items: [{ item: "Name", make: (n: string) => newPlaylist(ts, undefined, n) }, ...(playlists.length ? [{ item: "Separator" as const }] : []), ...playlists.map((p) => ({ text: p.name, icon: ListMusic, action: () => addToPlaylist(p.id, ts) }))] };
+  return { text: tx("core.addToPlaylist"), icon: ListPlus, items: [{ item: "Name", make: (n: string) => newPlaylist(ts, undefined, n) }, ...(playlists.length ? [{ item: "Separator" as const }] : []), ...playlists.map((p) => ({ text: p.name, icon: ListMusic, action: () => addToPlaylist(p.id, ts) }))] };
 }
 // from: the row is in one of your playlists, or in the queue (an index into the whole queue).
 export function trackMenu(t: Track, from?: { playlist: string; index: number } | { queue: number }, extra: Entry[] = []) {
@@ -527,64 +560,65 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
   popup([
     ...(q < 0
       ? [
-          { text: "Play Next", icon: ListStart, action: () => enqueue([t], true) },
-          { text: "Add to Queue", icon: ListEnd, action: () => enqueue([t], false) },
-          ...(useJam.getState().code ? [{ text: "Add to Jam", icon: Radio, action: () => void jamAdd(t) }] : []),
+          { text: tx("profile.playNext"), icon: ListStart, action: () => enqueue([t], true) },
+          { text: tx("profile.addToQueue"), icon: ListEnd, action: () => enqueue([t], false) },
+          ...(useJam.getState().code ? [{ text: tx("core.addToJam"), icon: Radio, action: () => void jamAdd(t) }] : []),
         ]
       : [
-          ...(q > index + 1 ? [{ text: "Move Up", icon: ArrowUp, action: () => moveInQueue(q, q - 1) }] : []),
-          ...(q < queue.length - 1 ? [{ text: "Move Down", icon: ArrowDown, action: () => moveInQueue(q, q + 1) }] : []),
-          { text: "Remove from Queue", icon: ListX, action: () => removeFromQueue(q) },
+          ...(q > index + 1 ? [{ text: tx("social.moveUp"), icon: ArrowUp, action: () => moveInQueue(q, q - 1) }] : []),
+          ...(q < queue.length - 1 ? [{ text: tx("social.moveDown"), icon: ArrowDown, action: () => moveInQueue(q, q + 1) }] : []),
+          { text: tx("core.removeFromQueue"), icon: ListX, action: () => removeFromQueue(q) },
         ]),
     // Your own file on Spotify, not found here: find it, or settle for YouTube's recording (store.ts notHere).
-    ...(t.local && !t.file ? [...(locate.file ? [{ text: "Locate File…", icon: FileSearch, action: () => locate.file!(t) }] : []), { text: "Play from YouTube Instead", icon: CirclePlay, action: () => patch(t.id, { local: undefined }) }] : []),
-    ...(t.file || t.local ? [] : [{ text: "Start Radio", icon: Radio, action: () => startRadio(t, tuneIn(t.title, [t], t.artists[0])) }, { text: "Wrong Version? Re-resolve", icon: RefreshCw, action: () => void tryAnother(t) }]),
+    ...(t.local && !t.file ? [...(locate.file ? [{ text: tx("core.locateFile"), icon: FileSearch, action: () => locate.file!(t) }] : []), { text: tx("core.playFromYtInstead"), icon: CirclePlay, action: () => patch(t.id, { local: undefined }) }] : []),
+    ...(t.file || t.local ? [] : [{ text: tx("core.startRadio"), icon: Radio, action: () => startRadio(t, tuneIn(t.title, [t], t.artists[0])) }, { text: tx("core.wrongVersion"), icon: RefreshCw, action: () => void tryAnother(t) }]),
     ...(t.file
       ? [
-          { text: "Edit Song Info…", icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: [t.file!], editing: true } }) },
+          { text: tx("core.editSongInfoEllipsis"), icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: [t.file!], editing: true } }) },
           showFiles([t.file!]),
-          { text: "Remove from Mixtape", icon: Trash2, action: () => unfile([t]) },
+          { text: tx("core.removeFromMixtape"), icon: Trash2, action: () => unfile([t]) },
         ]
-      : [{ text: "Edit Song Info…", icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "info", track: t } }) }]),
-    { text: "Edit Lyrics…", icon: MicVocal, action: () => editLyrics(t) },
+      : [{ text: tx("core.editSongInfoEllipsis"), icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "info", track: t } }) }]),
+    { text: tx("core.editLyricsEllipsis"), icon: MicVocal, action: () => editLyrics(t) },
     { item: "Separator" as const },
-    likedAs(t, liked) ? { text: "Remove from Liked Songs", icon: HeartOff, action: () => unlike([t]) } : { text: "Add to Liked Songs", icon: Heart, action: () => toggleLike(t) },
+    likedAs(t, liked) ? { text: tx("common.removeFromLiked"), icon: HeartOff, action: () => unlike([t]) } : { text: tx("common.addToLiked"), icon: Heart, action: () => toggleLike(t) },
     toPlaylist([t]),
-    ...(from && "playlist" in from ? [{ text: "Remove from This Playlist", icon: ListMinus, action: () => unlist(from.playlist, [from.index], [t]) }] : []),
-    { text: hidden.some((x) => x.id === t.id) ? "Unhide Song" : "Hide Song", icon: hidden.some((x) => x.id === t.id) ? Eye : EyeOff, action: () => toggleHide(t) },
-    ...(useAccount.getState().user && !t.file && !t.local ? [{ text: "Set as Profile Song", icon: Sparkles, action: () => (setProfile({ song: slimTrack(t) }), notify({ text: "Profile Song Set", detail: t.title })) }] : []),
+    ...(from && "playlist" in from ? [{ text: tx("core.removeFromThisPlaylist"), icon: ListMinus, action: () => unlist(from.playlist, [from.index], [t]) }] : []),
+    { text: hidden.some((x) => x.id === t.id) ? tx("core.unhideSong") : tx("core.hideSong"), icon: hidden.some((x) => x.id === t.id) ? Eye : EyeOff, action: () => toggleHide(t) },
+    ...(useAccount.getState().user && !t.file && !t.local ? [{ text: tx("core.setAsProfileSong"), icon: Sparkles, action: () => (setProfile({ song: slimTrack(t) }), notify({ text: tx("core.profileSongSet"), detail: t.title })) }] : []),
     ...(by.length ? [{ item: "Separator" as const }] : []),
-    ...(by.length === 1 ? [{ text: `Go to ${by[0].name}`, icon: UserRound, action: () => goToArtist(by[0]) }] : by.length ? [{ text: "Go to Artist", icon: UserRound, items: by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []),
-    ...(hasAlbum(t) ? [{ text: "Go to Album", icon: Disc3, action: () => goToAlbum(t) }] : []),
+    ...(by.length === 1 ? [{ text: tx("core.goToName", { name: by[0].name }), icon: UserRound, action: () => goToArtist(by[0]) }] : by.length ? [{ text: tx("core.goToArtist"), icon: UserRound, items: by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []),
+    ...(hasAlbum(t) ? [{ text: tx("core.goToAlbum"), icon: Disc3, action: () => goToAlbum(t) }] : []),
     ...(extra.length ? [{ item: "Separator" as const }, ...extra] : []),
-    ...(importedFrom(t) ? [{ item: "Separator" as const }, { item: "Header", node: <span className="flex items-center gap-3 text-[13px] text-muted"><Cloud size={16} className="shrink-0" />Imported from {importedFrom(t)}</span> }] : []),
+    ...(importedFrom(t) ? [{ item: "Separator" as const }, { item: "Header", node: <span className="flex items-center gap-3 text-[13px] text-muted"><Cloud size={16} className="shrink-0" />{importedLabel(importedFrom(t))}</span> }] : []),
   ]);
 }
 // Where a song was brought in from, said once instead of a mark on every row: in its menu, and in the header of a list that's mostly such songs.
-const importedFrom = (t: Track) => (t.id.startsWith("sp:") ? "Spotify" : t.id.startsWith("csv:") ? "a CSV file" : "");
-const listFrom = (ts: Track[]) => ((f) => (f && ts.filter((t) => importedFrom(t) === f).length > ts.length / 2 ? `Imported from ${f}` : ""))(ts[0] && importedFrom(ts[0]));
+const importedFrom = (t: Track) => (t.id.startsWith("sp:") ? "sp" : t.id.startsWith("csv:") ? "csv" : "");
+const importedLabel = (f: string, lang: Lang = getLang()) => (f === "sp" ? tLang(lang, "core.importedFromSpotify") : f === "csv" ? tLang(lang, "core.importedFromCsv") : "");
+const listFrom = (ts: Track[], lang: Lang = getLang()) => ((f) => (f && ts.filter((t) => importedFrom(t) === f).length > ts.length / 2 ? importedLabel(f, lang) : ""))(ts[0] && importedFrom(ts[0]));
 // Several songs picked in a list at once: what applies to all of them. at: their places in a playlist.
 function tracksMenu(ts: Track[], playlist?: { id: string; at: number[] }) {
   const { liked } = useLibrary.getState();
   const allLiked = ts.every((t) => likedAs(t, liked));
   const files = ts.every((t) => t.file);
   popup([
-    { text: "Play Next", icon: ListStart, action: () => enqueue(ts, true) },
-    { text: "Add to Queue", icon: ListEnd, action: () => enqueue(ts, false) },
-    ...(files ? [{ text: "Edit Song Info…", icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: ts.map((t) => t.file!), editing: true } }) }, { text: `Review ${plural(ts.length, "Song")}…`, icon: ScanSearch, action: () => review(ts) }, showFiles(ts.map((t) => t.file!))] : []),
+    { text: tx("profile.playNext"), icon: ListStart, action: () => enqueue(ts, true) },
+    { text: tx("profile.addToQueue"), icon: ListEnd, action: () => enqueue(ts, false) },
+    ...(files ? [{ text: tx("core.editSongInfoEllipsis"), icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: ts.map((t) => t.file!), editing: true } }) }, { text: tx("core.reviewSongs", { songs: count(ts.length) }), icon: ScanSearch, action: () => review(ts) }, showFiles(ts.map((t) => t.file!))] : []),
     { item: "Separator" as const },
-    allLiked ? { text: "Remove from Liked Songs", icon: HeartOff, action: () => unlike(ts) } : { text: "Add to Liked Songs", icon: Heart, action: () => likeAll(ts, true) },
+    allLiked ? { text: tx("common.removeFromLiked"), icon: HeartOff, action: () => unlike(ts) } : { text: tx("common.addToLiked"), icon: Heart, action: () => likeAll(ts, true) },
     toPlaylist(ts),
-    ...(playlist ? [{ text: "Remove from This Playlist", icon: ListMinus, action: () => unlist(playlist.id, playlist.at, ts) }] : []),
-    ...(files ? [{ text: "Remove from Mixtape", icon: Trash2, action: () => unfile(ts) }] : []),
+    ...(playlist ? [{ text: tx("core.removeFromThisPlaylist"), icon: ListMinus, action: () => unlist(playlist.id, playlist.at, ts) }] : []),
+    ...(files ? [{ text: tx("core.removeFromMixtape"), icon: Trash2, action: () => unfile(ts) }] : []),
   ]);
 }
 const albumMenu = (a: Album) =>
   popup([
-    { text: "Play", icon: Play, action: () => playCollection(a.id) },
-    { text: "Play Next", icon: ListStart, action: () => collection(a.id).then((c) => enqueue(c.tracks, true), report) },
-    { text: "Add to Queue", icon: ListEnd, action: () => collection(a.id).then((c) => enqueue(c.tracks, false), report) },
-    useLibrary.getState().saved.some((x) => x.id === a.id) ? { text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${a.title}” from Library?`, "Remove", () => toggleSave(a), "This will remove it from your Library.") } : { text: "Add to Library", icon: CirclePlus, action: () => toggleSave(a) },
+    { text: tx("common.play"), icon: Play, action: () => playCollection(a.id) },
+    { text: tx("profile.playNext"), icon: ListStart, action: () => collection(a.id).then((c) => enqueue(c.tracks, true), report) },
+    { text: tx("profile.addToQueue"), icon: ListEnd, action: () => collection(a.id).then((c) => enqueue(c.tracks, false), report) },
+    useLibrary.getState().saved.some((x) => x.id === a.id) ? { text: tx("core.removeFromLibrary"), icon: CircleMinus, action: () => warn(tx("core.removeFromLibraryAsk", { title: a.title }), tx("profile.remove"), () => toggleSave(a), tx("core.removeFromLibraryDetail")) } : { text: tx("core.addToLibrary"), icon: CirclePlus, action: () => toggleSave(a) },
   ]);
 export const LIKED = "ns-liked bg-linear-to-br from-[#ff375f] to-[#b80f3c]";
 // A playlist with no artwork yet still gets its own colour, picked from its id.
@@ -614,6 +648,7 @@ function usePageHue(src?: string, colour?: string) {
   return setEl;
 }
 function Record({ cover, glow, hue, name, title, who, about, meta, tracks, from, also, actions, tools, children }: { cover: ReactNode; glow?: string; hue?: string; name: string; title: ReactNode; who?: ReactNode; about?: ReactNode; meta: ReactNode; tracks: Track[]; from?: string; also?: string; actions: ReactNode; tools?: ReactNode; children: ReactNode }) {
+  const tr = useT();
   const head = useRef<HTMLDivElement>(null);
   const width = useSettings((s) => s.coverWidth);
   const hued = usePageHue(glow && art(glow, 120), hue);
@@ -647,8 +682,8 @@ function Record({ cover, glow, hue, name, title, who, about, meta, tracks, from,
           <div
             role="separator"
             aria-orientation="vertical"
-            aria-label="Cover Size"
-            title="Drag to resize. Double-click to reset."
+            aria-label={tr("core.coverSize")}
+            title={tr("np.resizeTitle")}
             tabIndex={0}
             data-on={sizing || undefined}
             onPointerDown={(e) => e.button === 0 && (e.preventDefault(), (grab.current = { x: e.clientX, w: e.currentTarget.parentElement!.offsetWidth }), e.currentTarget.setPointerCapture(e.pointerId), drag(true))}
@@ -726,17 +761,21 @@ export const pill = "press flex h-10 items-center gap-2 rounded-full px-5 font-s
 const ghost = "press grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:text-ink disabled:opacity-50";
 // Save and Download: a ring, then once done the app's orange disc with a white mark, the same size so nothing jumps.
 const Ring = ({ on, children }: { on: boolean; children: ReactNode }) => <span className={`grid size-[26px] place-items-center rounded-full ${on ? "bg-brand text-white" : "border-2 border-current"}`}>{children}</span>;
-const MoreButton = ({ menu }: { menu: () => void }) => <button onClick={menu} aria-label="More" title="More" aria-haspopup="menu" className={ghost}><Ellipsis size={24} /></button>;
+const MoreButton = ({ menu }: { menu: () => void }) => {
+  const tr = useT();
+  return <button onClick={menu} aria-label={tr("mini.more")} title={tr("mini.more")} aria-haspopup="menu" className={ghost}><Ellipsis size={24} /></button>;
+};
 // It opens the radio's page, "<list> Radio", as Spotify does.
-const radioItem = (tracks: Track[], from?: string) => ({ text: "Start Radio", icon: Radio, action: () => void radioFrom(tracks, tuneIn(sourceName(from, tracks, useLibrary.getState()) ?? tracks[0]?.title ?? "Song", tracks)) });
+const radioItem = (tracks: Track[], from?: string) => ({ text: tx("core.startRadio"), icon: Radio, action: () => void radioFrom(tracks, tuneIn(sourceName(from, tracks, useLibrary.getState()) ?? tracks[0]?.title ?? tx("core.kind.Song"), tracks)) });
 // What every list's ⋯ menu starts with, as in Spotify and Apple Music. but: a playlist of yours, left out of Add to Playlist.
-export const listItems = (tracks: Track[], from?: string, but?: string): Entry[] => (tracks.length ? [{ text: "Play Next", icon: ListStart, action: () => enqueue(tracks, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(tracks, false) }, radioItem(tracks, from), { item: "Separator" }, toPlaylist(tracks, but)] : []);
+export const listItems = (tracks: Track[], from?: string, but?: string): Entry[] => (tracks.length ? [{ text: tx("profile.playNext"), icon: ListStart, action: () => enqueue(tracks, true) }, { text: tx("profile.addToQueue"), icon: ListEnd, action: () => enqueue(tracks, false) }, radioItem(tracks, from), { item: "Separator" }, toPlaylist(tracks, but)] : []);
 // Its page on YouTube Music (an artist, an album or a playlist there), for Copy Link.
 const ytLink = (id: string) => (!id || isDeezer(id) ? undefined : /^(MPRE|UC)/.test(id) ? `https://music.youtube.com/browse/${id}` : `https://music.youtube.com/playlist?list=${id.replace(/^VL/, "")}`);
 // Play turns to Pause only on the list that started the queue, not on every list holding the song.
 // Shuffle is a switch, as in Spotify (Off, On, Smart), and each list has its own; with it on, Play starts on a random song.
 export const playList = (tracks: Track[], from?: string) => ((from ? useStore.getState().shuffles[from] : useStore.getState().shuffle) ? shufflePlay(tracks, from) : play(tracks, firstPlayable(tracks), from));
 function PlayButton({ tracks, from, also, small }: { tracks: Track[]; from?: string; also?: string; small?: boolean }) {
+  const tr = useT();
   const here = useStore((s) => {
     if (s.index < 0) return false;
     const match = (k?: string) => !!k && s.source === k && (!s.radio || k.startsWith("radio:"));
@@ -746,16 +785,17 @@ function PlayButton({ tracks, from, also, small }: { tracks: Track[]; from?: str
   const pausing = here && !paused;
   const Icon = pausing ? Pause : Play, ns = useSettings((s) => s.look) === "nonchalant";
   // Nonchalant: the accent pill with its word, like Home's Keep Going; the glass bar's a smaller one.
-  if (ns) return <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!here && !tracks.length} className={`ns-go disabled:opacity-50 ${small ? "h-9! gap-2! pr-4! pl-3.5! text-[14px]!" : "mr-2"}`}><Icon size={16} className="fill-current" /><span className="grid">{/* as wide as "Pause" either way, so the hero doesn't resize */}{["Play", "Pause"].map((w) => <span key={w} className={`[grid-area:1/1] ${(w === "Pause") === pausing ? "" : "invisible"}`}>{w}</span>)}</span></button>;
+  if (ns) return <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!here && !tracks.length} className={`ns-go disabled:opacity-50 ${small ? "h-9! gap-2! pr-4! pl-3.5! text-[14px]!" : "mr-2"}`}><Icon size={16} className="fill-current" /><span className="grid">{/* as wide as "Pause" either way, so the hero doesn't resize */}{[tr("common.play"), tr("common.pause")].map((w, idx) => <span key={idx} className={`[grid-area:1/1] ${(idx === 1) === pausing ? "" : "invisible"}`}>{w}</span>)}</span></button>;
   return (
-    <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!here && !tracks.length} aria-label={pausing ? "Pause" : "Play"} title={pausing ? "Pause" : "Play"} className={`press grid shrink-0 place-items-center rounded-full bg-brand text-white disabled:opacity-50 ${small ? "size-9" : "rec-play mr-3 size-14"}`}>
+    <button onClick={() => (here ? toggle() : playList(tracks, from))} disabled={!here && !tracks.length} aria-label={pausing ? tr("common.pause") : tr("common.play")} title={pausing ? tr("common.pause") : tr("common.play")} className={`press grid shrink-0 place-items-center rounded-full bg-brand text-white disabled:opacity-50 ${small ? "size-9" : "rec-play mr-3 size-14"}`}>
       <Icon size={small ? 16 : 24} className={`fill-current ${pausing ? "" : "ml-0.5"}`} />
     </button>
   );
 }
 function ShuffleButton({ from, className, icon = 17 }: { from?: string; className: string; icon?: number }) {
+  const tr = useT();
   const shuffle = useStore((s) => (from ? s.shuffles[from] : s.shuffle));
-  const label = shuffle === "smart" ? "Smart Shuffle" : shuffle ? "Shuffle On" : "Shuffle";
+  const label = shuffle === "smart" ? tr("common.smartShuffle") : shuffle ? tr("core.shuffleOn") : tr("common.shuffle");
   return (
     <button onClick={() => (from ? toggleListShuffle(from) : toggleShuffle())} aria-pressed={!!shuffle} aria-label={label} title={label} className={`press relative grid size-10 place-items-center rounded-full transition-colors ${className}`}>
       <Shuffle size={icon} />
@@ -769,13 +809,14 @@ const shuffleGhost = "text-muted hover:text-ink aria-pressed:text-brand-ink";
 // tracks: its songs, so a list whose songs all came down with other lists (an album of liked songs) shows as downloaded too;
 // pressing that keeps it as a download of its own, which looks the same.
 function DownloadButton({ id, about, tracks }: { id: string; about: () => Parameters<typeof download>[1]; tracks: Track[] }) {
+  const tr = useT();
   const state = useOffline();
   useLibrary((l) => l.playlists), useLibrary((l) => l.liked); // a playlist growing moves the ring back
   if (!canDownload) return null;
   const streamed = tracks.filter((t) => !t.file), p = progress(id, state) ?? (streamed.length && streamed.every((t) => state.songs[t.id]) ? { done: false, saved: 0, total: 0, have: true } : undefined);
-  const done = p && ("have" in p || p.done), label = !p ? "Download" : done ? "Downloaded" : `Downloading, ${p.saved} of ${p.total}`;
+  const done = p && ("have" in p || p.done), label = !p ? tr("core.download") : done ? tr("settings.downloaded") : tr("core.downloadingProgress", { saved: p.saved, total: p.total });
   return (
-    <button onClick={() => (p && "have" in p ? download(id, about()) : p?.done ? unsave(id) : p ? removeDownload(id) : download(id, about()))} aria-label={p && !("have" in p) ? (p.done ? "Remove Download" : "Stop Download") : label} title={label} className={ghost}>
+    <button onClick={() => (p && "have" in p ? download(id, about()) : p?.done ? unsave(id) : p ? removeDownload(id) : download(id, about()))} aria-label={p && !("have" in p) ? (p.done ? tr("core.removeDownload") : tr("core.stopDownload")) : label} title={label} className={ghost}>
       {p && !done ? (
         // The ring runs round the button's own 40px edge, the stop square in the middle.
         <svg viewBox="0 0 40 40" aria-hidden className="size-10 -rotate-90">
@@ -792,11 +833,14 @@ function DownloadButton({ id, about, tracks }: { id: string; about: () => Parame
 // A page still loading: the logo's bars breathing in the middle (after 300ms, so a quick one never flashes).
 export const PageLoader = ({ say }: { say?: string }) => <div className="grid h-[min(70vh,600px)] place-items-center"><Waiting size={40} say={say ? [say] : []} /></div>;
 // After a page's own lines, a few of these in a new order each time, so a long wait doesn't read the same twice.
-const WAIT_LINES = ["Flipping through the crates…", "Rewinding the tape…", "Dusting off the vinyl…", "Untangling the headphones…", "Checking the B-sides…", "Asking the DJ nicely…", "Skipping the long intros…", "Tuning the guitar…"];
+const WAIT_LINE_KEYS: readonly PlainKey[] = ["core.wait.1", "core.wait.2", "core.wait.3", "core.wait.4", "core.wait.5", "core.wait.6", "core.wait.7", "core.wait.8"];
 // The loader with a line under it saying what's going on, fading in with it, then stepping on every few seconds and
 // staying on the last, so a slow load never looks stuck.
 function Waiting({ size, say }: { size: number; say: string[] }) {
-  const [lines] = useState(() => [...say, ...WAIT_LINES.map((l) => [Math.random(), l] as const).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, l]) => l), "Almost there…", "YouTube Music is taking its time…"]), [n, setN] = useState(0);
+  const tr = useT();
+  const [middle] = useState(() => WAIT_LINE_KEYS.map((l) => [Math.random(), l] as const).sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, l]) => l));
+  const lines = [...say, ...middle.map((k) => tr(k)), tr("core.wait.almostThere"), tr("core.wait.ytmSlow")];
+  const [n, setN] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setN((i) => Math.min(i + 1, lines.length - 1)), 3500);
     return () => clearInterval(id);
@@ -808,11 +852,14 @@ function Waiting({ size, say }: { size: number; say: string[] }) {
     </div>
   );
 }
-const Skeleton = ({ className }: { className: string }) => (
-  <div role="status" className={`animate-pulse bg-ink/[0.07] ${className}`}>
-    <span className="sr-only">Loading…</span>
-  </div>
-);
+const Skeleton = ({ className }: { className: string }) => {
+  const tr = useT();
+  return (
+    <div role="status" className={`animate-pulse bg-ink/[0.07] ${className}`}>
+      <span className="sr-only">{tr("common.loadingEllipsis")}</span>
+    </div>
+  );
+};
 // The fun palette, for something with no colour of its own: picked from its id, so it keeps the same one.
 export const FUN = ["tomato", "bubblegum", "butter", "lime", "sky", "cobalt", "lilac"];
 // The same colour as a class, for a made playlist or folder's cover and the glow behind its page.
@@ -820,41 +867,49 @@ export const funAt = (id: string) => [...id].reduce((n, c) => n + c.charCodeAt(0
 const funBg = (id: string) => ["bg-tomato", "bg-bubblegum", "bg-butter", "bg-lime", "bg-sky", "bg-cobalt", "bg-lilac"][funAt(id)];
 // Each palette colour deepened for a masthead that white text sits on (the boards' tints).
 const MAST: Record<string, string> = { tomato: "#6d1f14", bubblegum: "#6a2c4e", butter: "#6b5410", lime: "#3f5a12", sky: "#1f3f70", cobalt: "#1c2f73", lilac: "#3d2f66" };
-const greeting = (h = new Date().getHours()) => (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
+const greeting = (h = new Date().getHours()): { full: PlainKey; before: PlainKey; em: PlainKey } =>
+  h < 5 ? { full: "core.greetNight", before: "core.greetNightBefore", em: "core.greetNightEm" }
+  : h < 12 ? { full: "core.greetMorning", before: "core.greetMorningBefore", em: "core.greetMorningEm" }
+  : h < 18 ? { full: "core.greetAfternoon", before: "core.greetAfternoonBefore", em: "core.greetAfternoonEm" }
+  : { full: "core.greetEvening", before: "core.greetEveningBefore", em: "core.greetEveningEm" };
 // A shelf's heading; with run, it opens the whole list (›), or with open, shows the rest in place (›, ⌄ once open).
 // more: classes that hide the ⌄ where the row already shows everything.
 // A shelf heading; big: display type (all shelves on Home share this size).
 const BIG_TITLE = "text-[clamp(26px,3.2cqw,36px)] leading-[1.05] font-extrabold tracking-[-0.03em]";
-type TitleProps = { title: string; run?: () => void; open?: boolean; more?: string; big?: boolean; count?: number };
+type TitleProps = { id?: string; title: string; run?: () => void; open?: boolean; more?: string; big?: boolean; count?: number };
 // Nonchalant: the last word in the accent, as in the sketch's "Heavy Rotation" (index.css .ns-em).
 const Label = ({ title }: TitleProps) => { const ns = useSettings((s) => s.look) === "nonchalant", i = title.lastIndexOf(" "); return <>{ns && i > 0 ? <>{title.slice(0, i + 1)}<em className="ns-em">{title.slice(i + 1)}</em></> : title}</>; };
-const HeadTitle = ({ title, run, open, more = "", big, count }: TitleProps) =>
-  !run ? <h2 className={big ? BIG_TITLE : "text-xl font-bold"}><Label title={title} count={count} /></h2>
-  : open === undefined ? <button onClick={run} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}><Label title={title} count={count} /><ChevronRight size={big ? 26 : 20} className="text-muted" /></button>
-  : <button onClick={run} aria-expanded={open} title={open ? "Show Less" : "Show More"} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}><Label title={title} count={count} /><ChevronRight size={big ? 26 : 20} className={`text-muted transition-transform duration-200 ${open ? "rotate-90" : ""} ${more}`} /></button>;
+const HeadTitle = ({ title, run, open, more = "", big, count }: TitleProps) => {
+  const tr = useT();
+  return !run ? <h2 className={big ? BIG_TITLE : "text-xl font-bold"}><Label title={title} count={count} /></h2>
+    : open === undefined ? <button onClick={run} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}><Label title={title} count={count} /><ChevronRight size={big ? 26 : 20} className="text-muted" /></button>
+    : <button onClick={run} aria-expanded={open} title={open ? tr("core.showLessTitle") : tr("history.showMore")} className={`press flex items-center gap-1 justify-self-start ${big ? BIG_TITLE : "text-xl font-bold"}`}><Label title={title} count={count} /><ChevronRight size={big ? 26 : 20} className={`text-muted transition-transform duration-200 ${open ? "rotate-90" : ""} ${more}`} /></button>;
+};
 // On Home a shelf's one chevron shows or hides the whole shelf (an open one shows everything), and it stays as you left it
-// (settings homeFolded, by title). The title itself opens the full list, where there is one.
+// (settings homeFolded, by id or title). The title itself opens the full list, where there is one.
 const Foldable = createContext(false);
 const foldShelf = (k: string) => useSettings.setState((s) => ({ homeFolded: s.homeFolded?.includes(k) ? s.homeFolded.filter((x) => x !== k) : [...(s.homeFolded ?? []), k] }));
 export function ShelfTitle(p: TitleProps) {
-  const on = useContext(Foldable), closed = useSettings((s) => on && !!s.homeFolded?.includes(p.title)), ref = useRef<HTMLDivElement>(null);
+  const tr = useT();
+  const foldKey = p.id ?? p.title;
+  const on = useContext(Foldable), closed = useSettings((s) => on && !!s.homeFolded?.includes(foldKey)), ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => void ref.current?.closest("section")?.toggleAttribute("data-folded", closed), [closed]); // index.css hides the rest of the section
   const type = p.big || on ? BIG_TITLE : "text-xl font-bold";
   const link = p.run && p.open === undefined;
   return !on ? <HeadTitle {...p} /> : (
     <div ref={ref} data-fold className="flex w-full items-center gap-1.5">
       {link ? <button onClick={p.run} className={`press hover:underline ${type}`}><Label {...p} /></button> : <h2 className={type}><Label {...p} /></h2>}
-      <button onClick={() => foldShelf(p.title)} aria-expanded={!closed} aria-label={`${closed ? "Show" : "Hide"} ${p.title}`} title={closed ? "Show" : "Hide"} className="fold press grid size-8 place-items-center rounded-full text-muted transition-[opacity,background-color] duration-150 hover:bg-ink/[0.07] hover:text-ink"><ChevronDown size={18} className={`transition-transform duration-200 ease-(--ease-out) ${closed ? "-rotate-90" : ""}`} /></button>
+      <button onClick={() => foldShelf(foldKey)} aria-expanded={!closed} aria-label={tr(closed ? "core.showShelf" : "core.hideShelf", { title: p.title })} title={tr(closed ? "core.show" : "core.hide")} className="fold press grid size-8 place-items-center rounded-full text-muted transition-[opacity,background-color] duration-150 hover:bg-ink/[0.07] hover:text-ink"><ChevronDown size={18} className={`transition-transform duration-200 ease-(--ease-out) ${closed ? "-rotate-90" : ""}`} /></button>
       {!closed && p.run && p.open !== undefined && (
         <button onClick={p.run} aria-expanded={p.open} className={`press ml-auto shrink-0 text-[13.5px] font-bold text-muted transition-colors hover:text-ink hover:underline ${p.more ?? ""}`}>
-          {p.open ? "Show less" : "Show all"}
+          {tr(p.open ? "nonstop.showLess" : "core.showAll")}
         </button>
       )}
     </div>
   );
 }
 // Taking a mix or radio off Home (settings homeHidden, by its queue key), with Undo.
-const hideFromHome = (key: string, name: string) => (useSettings.setState((s) => ({ homeHidden: [...(s.homeHidden ?? []), key] })), notify({ text: "Removed from Home", detail: name, undo: () => (useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((x) => x !== key) })), useStore.setState({ toast: undefined })) }));
+const hideFromHome = (key: string, name: string) => (useSettings.setState((s) => ({ homeHidden: [...(s.homeHidden ?? []), key] })), notify({ text: tx("core.removedFromHome"), detail: name, undo: () => (useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((x) => x !== key) })), useStore.setState({ toast: undefined })) }));
 // The logo's six bars: the wordmark's mark.
 // Loading, wherever there's nowhere better to show it: the logo's bars breathing in grey, after 300ms (index.css .loader).
 // The playing list's or song's bars: the menu bar's, following the music (store.ts follower), all moved together
@@ -867,19 +922,26 @@ const eqTick = () => {
   if (still || !eqs.size) (clearInterval(eqTimer), (eqTimer = undefined));
 };
 export function Eq({ paused }: { paused: boolean }) {
+  const tr = useT();
   const ref = useRef<HTMLSpanElement>(null), still = useSettings(calm), sys = useSyncExternalStore(onSysCalm, () => sysCalm.matches);
   useLayoutEffect(() => { const el = ref.current!; eqs.add(el); return () => void eqs.delete(el); }, []);
   useEffect(() => void ((eqMoving = !paused && !still), eqTimer ?? (eqTimer = setInterval(eqTick, 1000 / 30))), [paused, still, sys]);
-  return <span ref={ref} role="img" aria-label={paused ? "Paused" : "Playing"} className="eq">{eqBars(16)}</span>;
+  return <span ref={ref} role="img" aria-label={tr(paused ? "core.paused" : "core.playing")} className="eq">{eqBars(16)}</span>;
 }
 // The same, for the playing song's row: only this re-renders as the song plays, not the whole list.
 const RowEq = () => <Eq paused={usePaused()} />;
 // A white play triangle over a song's cover while its row is hovered.
 // Always on its own layer: WebKit makes one only while it fades, and the row's buttons after it shift half a pixel.
 const CoverPlay = () => <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-[inherit] bg-black/40 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100"><Play size={16} className="fill-current" /></span>;
-export const Loader = ({ size = 16, className = "text-muted" }: { size?: number; className?: string }) => <span role="status" aria-label="Loading" style={{ width: size, height: size }} className={`eq loader ${className}`}>{eqBars(size)}</span>;
+export const Loader = ({ size = 16, className = "text-muted" }: { size?: number; className?: string }) => {
+  const tr = useT();
+  return <span role="status" aria-label={tr("common.loading")} style={{ width: size, height: size }} className={`eq loader ${className}`}>{eqBars(size)}</span>;
+};
 // A button that's working shows these in place of its label.
-export const Dots = () => <span aria-label="Working" className="dots"><i /><i /><i /></span>;
+export const Dots = () => {
+  const tr = useT();
+  return <span aria-label={tr("core.working")} className="dots"><i /><i /><i /></span>;
+};
 export const BARS = "M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z";
 const ALL = "grid covers c6 gap-x-4 gap-y-6";
  // SIX, every card showing (columns per page width: index.css .covers)
@@ -896,6 +958,7 @@ const STEPS = ["@max-[560px]:hidden", "@min-[560px]:@max-[760px]:hidden", "@min-
 // Once the row is too narrow for Jump back in (300px) and every card (200px) side by side, Jump back in goes full width and the cards sit in a row under it, rather than squeezing until titles cut off. Indexed by card count; 4 means no Jump back in, where four cards go two by two.
 const STACK = ["", "@max-[580px]:grid-cols-1 @max-[580px]:[&>:first-child]:col-span-full", "@max-[800px]:grid-cols-2 @max-[800px]:[&>:first-child]:col-span-full", "@max-[1020px]:grid-cols-3 @max-[1020px]:[&>:first-child]:col-span-full", "@max-[960px]:grid-cols-2"];
 export function Home() {
+  const tr = useT(), lang = useLang();
   const l = useLibrary(), recents = useRecents();
   const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const hidden = useSettings((s) => s.homeHidden);
@@ -905,20 +968,20 @@ export function Home() {
   const items = libraryItems(l, recents, "recents", undefined, "", local);
   // The shelf under the cards, like old Mixtape's: the last two playlists or albums, then songs you played till it's two rows of four.
   // Hide from Home takes a tile off for good (homeHidden as tile:…); the next one moves up.
-  const kept = (k: string) => !hidden?.includes(`tile:${k}`), offShelf = (k: string, name: string) => ({ text: "Hide from Home", icon: EyeOff, action: () => hideFromHome(`tile:${k}`, name) });
+  const kept = (k: string) => !hidden?.includes(`tile:${k}`), offShelf = (k: string, name: string) => ({ text: tr("core.hideFromHome"), icon: EyeOff, action: () => hideFromHome(`tile:${k}`, name) });
   const quick = items.filter((i) => i.kind !== "liked" && i.kind !== "local" && i.kind !== "recent" && kept(i.key)).slice(0, 2);
   const songs = recent.filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i && kept(x.id)).slice(0, 8 - quick.length);
   const added = items.filter((i) => i.kind === "album" || i.kind === "playlist").sort((a, b) => b.at - a.at).slice(0, 8);
   // Every door you can put on Home; right-click one to show another instead, drag to reorder (settings homeDoors).
   const all: Record<string, [string, LucideIcon, string, string, () => void]> = {
-    liked: ["Liked Songs", Heart, "tomato", count(l.liked.length), () => open({ name: "playlist", id: "liked" })],
-    albums: ["Albums", Disc3, "lilac", plural(l.saved.length, "album"), () => showLibrary("albums")],
-    artists: ["Artists", MicVocal, "lime", plural(l.followed.length, "artist"), () => showLibrary("artists")],
-    playlists: ["Playlists", ListMusic, "bubblegum", plural(l.playlists.length, "playlist"), () => showLibrary("playlists")],
-    ...(local >= 0 && { local: ["On this Mac", HardDrive, "sky", count(local), () => open({ name: "local" })] as [string, LucideIcon, string, string, () => void] }),
-    added: ["Recently Added", Plus, "cobalt", "Newest first", () => open({ name: "added" })],
-    history: ["History", HistoryIcon, "butter", "Everything you’ve played", () => open({ name: "history" })],
-    ...(NONSTOP && { nonstop: ["Nonstop", Endless, "lilac", "Plays until you stop it", () => open({ name: "nonstop" })] as [string, LucideIcon, string, string, () => void] }),
+    liked: [tr("app.likedSongs"), Heart, "tomato", count(l.liked.length, lang), () => open({ name: "playlist", id: "liked" })],
+    albums: [tr("app.albums"), Disc3, "lilac", tc("album", l.saved.length, lang), () => showLibrary("albums")],
+    artists: [tr("app.artists"), MicVocal, "lime", tc("artist", l.followed.length, lang), () => showLibrary("artists")],
+    playlists: [tr("app.playlists"), ListMusic, "bubblegum", tc("playlist", l.playlists.length, lang), () => showLibrary("playlists")],
+    ...(local >= 0 && { local: [tr(isMac ? "app.onThisMac" : "app.onThisPc"), HardDrive, "sky", count(local, lang), () => open({ name: "local" })] as [string, LucideIcon, string, string, () => void] }),
+    added: [tr("app.recentlyAdded"), Plus, "cobalt", tr("core.newestFirst"), () => open({ name: "added" })],
+    history: [tr("app.history"), HistoryIcon, "butter", tr("core.everythingPlayed"), () => open({ name: "history" })],
+    ...(NONSTOP && { nonstop: [tr("app.nonstop"), Endless, "lilac", tr("core.playsUntilStop"), () => open({ name: "nonstop" })] as [string, LucideIcon, string, string, () => void] }),
   };
   // Only show doors for parts of the library that actually have something in them, so brand-new users aren't met with empty 0-item cards.
   const has: Record<string, boolean> = {
@@ -950,13 +1013,13 @@ export function Home() {
   // A card from past the slots goes into the first empty one.
   const add = (x: string) => { const into = slots.includes(x) ? x : gaps.find((k) => k !== "resume")!; setDoors(allKeys.map((y) => (y === into ? x : y === x ? into : y))); unhide(x, into); };
   const others = keys.filter((x) => !shown.includes(x));
-  const addCard = gaps.length > 0 && { text: "Add Card", icon: Plus, items: [...(gaps.includes("resume") ? [{ text: "Jump back in", action: () => unhide("resume") }] : []), ...(gaps.some((k) => k !== "resume") ? others.map((x) => ({ text: all[x][0], action: () => add(x) })) : [])] };
+  const addCard = gaps.length > 0 && { text: tr("core.addCard"), icon: Plus, items: [...(gaps.includes("resume") ? [{ text: tr("core.jumpBackIn"), action: () => unhide("resume") }] : []), ...(gaps.some((k) => k !== "resume") ? others.map((x) => ({ text: all[x][0], action: () => add(x) })) : [])] };
   // The cards sit above the recent plays, or below them (settings homeCardsBelow).
   const below = useSettings((s) => !!s.homeCardsBelow), top = useRef<HTMLDivElement>(null);
-  const flip = quick.length + songs.length > 0 && (resume || shown.length > 0) && { text: below ? "Move Cards Above Recents" : "Move Cards Below Recents", icon: below ? ArrowUp : ArrowDown, action: () => useSettings.setState({ homeCardsBelow: !below }) };
+  const flip = quick.length + songs.length > 0 && (resume || shown.length > 0) && { text: tr(below ? "core.moveCardsAbove" : "core.moveCardsBelow"), icon: below ? ArrowUp : ArrowDown, action: () => useSettings.setState({ homeCardsBelow: !below }) };
   const cardMenu = [...(addCard ? [addCard] : []), ...(flip ? [flip] : [])];
-  const hideCard = (k: string, name: string) => ({ text: "Hide Card", icon: EyeOff, action: () => hideFromHome(`door:${k}`, name) });
-  const doorMenu = (k: string) => popup([hideCard(k, all[k][0]), ...cardMenu, ...(others.length ? [{ text: "Show Instead", icon: ArrowLeftRight, items: others.map((x) => ({ text: all[x][0], action: () => (setDoors(allKeys.map((y) => (y === k ? x : y === x ? k : y))), unhide(x)) })) }] : [])]);
+  const hideCard = (k: string, name: string) => ({ text: tr("core.hideCard"), icon: EyeOff, action: () => hideFromHome(`door:${k}`, name) });
+  const doorMenu = (k: string) => popup([hideCard(k, all[k][0]), ...cardMenu, ...(others.length ? [{ text: tr("core.showInstead"), icon: ArrowLeftRight, items: others.map((x) => ({ text: all[x][0], action: () => (setDoors(allKeys.map((y) => (y === k ? x : y === x ? k : y))), unhide(x)) })) }] : [])]);
   // Dragging a card: it lifts off and follows the pointer, a dashed outline holds the slot it would land in, and the
   // others slide aside (FLIP). Dragged past the middle of the recent plays, the cards move to the other side of them.
   // Let go, and it settles into the outline.
@@ -972,7 +1035,7 @@ export function Home() {
   const grab = (k: string) => (e: React.PointerEvent<HTMLElement>) => {
     moved.current = false;
     // A finger scrolls the page; only a mouse or pen picks a card up.
-    if (e.button || e.pointerType === "touch" || (e.target as Element).closest('[aria-label="Hide Card"]')) return;
+    if (e.button || e.pointerType === "touch" || (e.target as Element).closest("[data-unpin]")) return;
     const r = e.currentTarget.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
     const go = (ev: PointerEvent) => {
       if (!moved.current && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
@@ -998,8 +1061,9 @@ export function Home() {
   // Nothing played or made yet: the Made for you invite comes straight under the cards, so it's seen first, then what
   // everyone's playing, so a first Home isn't empty.
   const fresh = !quick.length && !recent.length && !mixes.length;
-  const discover = [<Trending key="t" title="Trending Now" />, <Playlists key="p" />, <PopularArtists key="a" />, <Genres key="g" title="Browse All" />];
+  const discover = [<Trending key="t" id="Trending Now" title={tr("core.trendingNow")} />, <Playlists key="p" />, <PopularArtists key="a" />, <Genres key="g" id="Browse All" title={tr("core.browseAll")} />];
   const bring = () => (go("settings", true), useStore.setState({ pane: "linked" }));
+  const greet = greeting();
   const face = (k: string) => { const [name, Icon, , sub] = all[k]; return <><Icon size={28} data-move={k} /><span className="grid min-w-0 gap-1"><span className="truncate pb-0.5 text-[28px] leading-none font-extrabold tracking-[-0.02em] max-md:text-[21px]">{name}</span><span className="truncate text-[13px] font-semibold opacity-70 max-md:text-[12px]">{sub}</span></span></>; };
   return (
     <div className={`animate-enter relative ${ns ? "ns-home" : ""}`}>
@@ -1007,18 +1071,18 @@ export function Home() {
       <Foldable.Provider value>
       <div onContextMenu={(e) => { if (!e.defaultPrevented && cardMenu.length && top.current && e.clientY < (top.current.nextElementSibling ?? top.current).getBoundingClientRect()[top.current.nextElementSibling ? "top" : "bottom"]) (e.preventDefault(), popup(cardMenu)); }} className="@container relative grid gap-14 px-8 pt-14 pb-8 max-md:gap-8 max-md:px-4 max-md:pt-14">
         <div className={`grid gap-3 ${ns ? "ns-hero" : ""}`}>
-          {ns ? <h1 className="text-display">{greeting().split(" ")[0]} <em>{greeting().split(" ")[1]}</em></h1> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]! text-balance max-md:text-[40px]!">{greeting()}{handle && <>, <span className="whitespace-nowrap">{handle}</span></>}</h1>}
+          {ns ? <h1 className="text-display">{tr(greet.before)}<em>{tr(greet.em)}</em></h1> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]! text-balance max-md:text-[40px]!">{tr(greet.full)}{handle && <>, <span className="whitespace-nowrap">{handle}</span></>}</h1>}
           {/* A short week (under five plays) says only how it began; a real one counts it up. */}
           {t?.first && t.weekPlays < 5 && (
             <p className="text-[clamp(17px,1.8cqw,21px)] font-semibold tracking-[-0.01em] text-muted">
-              This week started with <button onClick={() => open({ name: "history" })} className="text-ink hover:underline">{t.first.title}</button>
-              {t.first.artists[0] && <> by <button onClick={() => goToArtist(t.first!.artists[0])} {...warm(t.first.artists[0])} className="text-ink hover:underline">{t.first.artists[0].name}</button></>}
+              {tr("core.weekStartedBefore")}<button onClick={() => open({ name: "history" })} className="text-ink hover:underline">{t.first.title}</button>
+              {t.first.artists[0] && <>{tr("core.weekStartedBy")}<button onClick={() => goToArtist(t.first!.artists[0])} {...warm(t.first.artists[0])} className="text-ink hover:underline">{t.first.artists[0].name}</button></>}
             </p>
           )}
           {t && t.weekPlays >= 5 && (
             <p className="text-[clamp(17px,1.8cqw,21px)] font-semibold tracking-[-0.01em] text-muted">
-              <button onClick={() => open({ name: "history" })} className="text-ink hover:underline">{hm(t.week)}</button> of music this week
-              {t.weekBy.length > 0 && <>, mostly {t.weekBy.map((a, i, all) => <Fragment key={a.name}>{i ? (i === all.length - 1 ? " and " : ", ") : ""}<button onClick={() => goToArtist(a)} {...warm(a)} className="text-ink hover:underline">{a.name}</button></Fragment>)}</>}
+              <button onClick={() => open({ name: "history" })} className="text-ink hover:underline">{hm(t.week, lang)}</button>{tr("core.weekMusicAfter")}
+              {t.weekBy.length > 0 && <>{tr("core.weekMostlyPrefix")}{listFmt(lang).formatToParts(t.weekBy.map((_, i) => String(i))).map((p, k) => (p.type === "element" ? (() => { const a = t.weekBy[+p.value]; return <button key={k} onClick={() => goToArtist(a)} {...warm(a)} className="text-ink hover:underline">{a.name}</button>; })() : <Fragment key={k}>{p.value}</Fragment>))}</>}
             </p>
           )}
           {ns && <HomeActs />}
@@ -1026,7 +1090,7 @@ export function Home() {
         <NewComputer />
         <div ref={top} className="grid gap-4 empty:hidden">
           {resume || shown.length ? <div style={{ "--cols": !resume ? "repeat(4,minmax(0,1fr))" : shown.length < 3 ? `minmax(300px,440px)${" minmax(200px,calc((100% - 48px) / 4))".repeat(shown.length)}` : "minmax(300px,440px) repeat(3,minmax(200px,1fr))" /* a card is a quarter of the row, as in Made for you, and only shares the row's rest with Jump back in when all three are out; Jump back in gives way first */ } as React.CSSProperties} data-flip className={`grid max-w-[1500px] grid-cols-(--cols) gap-4 ${below ? "order-1" : ""} ${STACK[resume ? shown.length : 4]} @max-xl:grid-cols-2`}>
-            {resume && <Resume items={items} extra={[hideCard("resume", "Jump back in"), ...cardMenu]} hide={() => hideFromHome("door:resume", "Jump back in")} />}
+            {resume && <Resume items={items} extra={[hideCard("resume", tr("core.jumpBackIn")), ...cardMenu]} hide={() => hideFromHome("door:resume", tr("core.jumpBackIn"))} />}
             {shown.map((k) => (
               <div key={k} data-door={k} onContextMenu={(e) => (e.preventDefault(), doorMenu(k))} onPointerDown={grab(k)} onClickCapture={(e) => moved.current && (e.stopPropagation(), (moved.current = false))} className={`door group relative ${drag?.k === k ? "" : "transition-[translate] duration-300 ease-(--ease-out) hover:-translate-y-1"}`}>
                 {drag?.k === k ? <div className="h-48 max-md:h-36 rounded-2xl border-2 border-dashed border-ink/25 bg-ink/[0.04]" /> : <>
@@ -1040,7 +1104,7 @@ export function Home() {
             <ul ref={recentsEl} data-flip className={`grid max-w-[1500px] grid-cols-4 gap-2 @max-4xl:grid-cols-2 ${ns ? "ns-recents" : ""}`}>
               {songs.map((x) => (
                 <li key={x.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [offShelf(x.id, x.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
-                  <button onClick={() => play([x], 0)} aria-label={`Play ${x.title}`} className="hit" />
+                  <button onClick={() => play([x], 0)} aria-label={tr("np.playSong", { title: x.title })} className="hit" />
                   <img src={art(x.thumb, 104)} alt="" className="pointer-events-none size-[52px] shrink-0 bg-disc object-cover" />
                   <span className="line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></b><small><Artists list={x.artists} /></small></> : <span className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></span>}</span>
                   <span aria-hidden className="rp pointer-events-none mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100">
@@ -1050,12 +1114,12 @@ export function Home() {
               ))}
               {quick.map((item) => (
                 <li key={item.key} onContextMenu={(e) => (e.preventDefault(), itemMenu(item, [offShelf(item.key, item.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
-                  <button onClick={() => open(itemView(item))} aria-label={`Open ${item.title}`} className="hit" />
+                  <button onClick={() => open(itemView(item))} aria-label={tr("profile.openName", { name: item.title })} className="hit" />
                   <div className={`pointer-events-none shrink-0 overflow-hidden bg-disc ${item.kind === "artist" ? "ml-1.5 size-10 rounded-full" : "size-[52px]"}`}><ItemCover item={item} /></div>
                   <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b>{item.title}</b><small>{item.sub}</small></> : item.title}</span>
                   {l.pinned.includes(item.key) && <PinMark />}
                   {item.kind !== "folder" && (
-                    <button onClick={() => void itemTracks(item).then((t) => playList(t, item.key), report)} aria-label={`Play ${item.title}`} className="rp press relative mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100 focus-visible:opacity-100">
+                    <button onClick={() => void itemTracks(item).then((t) => playList(t, item.key), report)} aria-label={tr("np.playSong", { title: item.title })} className="rp press relative mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100 focus-visible:opacity-100">
                       <Play size={12} className="ml-px fill-current" />
                     </button>
                   )}
@@ -1067,29 +1131,29 @@ export function Home() {
         {fresh && (ns ? ( // Modern: nothing made yet, so the doors' quiet card rather than a coloured band
           <div className="relative min-h-[180px] max-w-[1500px] overflow-hidden rounded-2xl bg-(--ns-raise) p-[22px] shadow-[inset_0_0_0_1px_var(--ns-ring)] sm:pr-46"> {/* pr: the text wraps before the waveform rather than running over it; a phone has no room for both, so it goes */}
             <Mark size={120} className="absolute top-1/2 right-10 -translate-y-1/2 fill-(--ns-a) opacity-30 max-sm:hidden" />
-            <b className="block font-display text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em]">Made for <em className="text-(--ns-a)">you</em></b>
-            <p className="mt-2 max-w-[min(34ch,60cqw)] text-[14px] text-(--ns-dim)">Bring your library over or play a few songs, and this fills with mixes made for you.</p>
+            <b className="block font-display text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em]">{tr("core.madeForBefore")}<em className="text-(--ns-a)">{tr("core.madeForEm")}</em></b>
+            <p className="mt-2 max-w-[min(34ch,60cqw)] text-[14px] text-(--ns-dim)">{tr("core.freshMixesBody")}</p>
             <div className="relative mt-4 flex flex-wrap gap-2.5">
-              <button onClick={bring} className="press inline-flex h-9 items-center gap-2 rounded-full bg-(--ns-a) px-4 text-[13px] font-semibold text-paper"><Import size={15} aria-hidden />Bring Your Library</button>
-              <button onClick={() => go("browse")} className="press inline-flex h-9 items-center gap-2 rounded-full bg-ink/[0.08] px-4 text-[13px] font-semibold text-ink ring-1 ring-(--ns-ring) hover:bg-ink/[0.14]"><Compass size={15} aria-hidden />Browse Music</button>
+              <button onClick={bring} className="press inline-flex h-9 items-center gap-2 rounded-full bg-(--ns-a) px-4 text-[13px] font-semibold text-paper"><Import size={15} aria-hidden />{tr("settings.bringYourLibrary")}</button>
+              <button onClick={() => go("browse")} className="press inline-flex h-9 items-center gap-2 rounded-full bg-ink/[0.08] px-4 text-[13px] font-semibold text-ink ring-1 ring-(--ns-ring) hover:bg-ink/[0.14]"><Compass size={15} aria-hidden />{tr("core.browseMusic")}</button>
             </div>
           </div>
         ) : (
           <div className="relative max-w-[1500px] overflow-hidden rounded-2xl bg-ink/[0.045] p-6 ring-1 ring-ink/[0.08] sm:pr-44"> {/* pr: the text wraps before the waveform rather than running over it */}
             <div aria-hidden className="pointer-events-none absolute -top-16 -right-16 size-64 rounded-full bg-brand/18 blur-3xl" />
             <Mark size={112} className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 fill-brand opacity-20 max-sm:hidden" />
-            <b className="relative block text-[clamp(26px,3.2cqw,36px)] leading-tight font-extrabold tracking-[-0.03em]">Made for you</b>
-            <p className="relative mt-1.5 max-w-[44ch] text-[14px] leading-relaxed text-muted">Bring your library over or play a few songs, and this fills with mixes made for you.</p>
+            <b className="relative block text-[clamp(26px,3.2cqw,36px)] leading-tight font-extrabold tracking-[-0.03em]">{tr("core.madeForYou")}</b>
+            <p className="relative mt-1.5 max-w-[44ch] text-[14px] leading-relaxed text-muted">{tr("core.freshMixesBody")}</p>
             <div className="relative mt-5 flex flex-wrap gap-2.5">
-              <button onClick={bring} className="press inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper hover:opacity-90"><Import size={15} aria-hidden />Bring Your Library</button>
-              <button onClick={() => go("browse")} className="press inline-flex h-9 items-center gap-2 rounded-full bg-ink/[0.08] px-4 text-[13px] font-semibold text-ink ring-1 ring-ink/[0.1] hover:bg-ink/[0.14]"><Compass size={15} aria-hidden />Browse Music</button>
+              <button onClick={bring} className="press inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper hover:opacity-90"><Import size={15} aria-hidden />{tr("settings.bringYourLibrary")}</button>
+              <button onClick={() => go("browse")} className="press inline-flex h-9 items-center gap-2 rounded-full bg-ink/[0.08] px-4 text-[13px] font-semibold text-ink ring-1 ring-ink/[0.1] hover:bg-ink/[0.14]"><Compass size={15} aria-hidden />{tr("core.browseMusic")}</button>
             </div>
           </div>
         ))}
         {fresh && discover}
-        {mixes.length > 0 && <Shelf title="Made for you" count={mixes.length} big>{(grid) => <div className={grid}>{mixes.map((m, i) => <MixCard key={m.id} m={m} t={made!.taste} no={i} />)}</div>}</Shelf>}
-        {made && made.genres.length > 0 && <Shelf title="Your Genres" count={made.genres.length} big>{(grid) => <div className={grid}>{made.genres.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
-        {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length} big>{(grid) => <div className={grid}>{made.smart.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
+        {mixes.length > 0 && <Shelf id="Made for you" title={tr("core.madeForYou")} count={mixes.length} big>{(grid) => <div className={grid}>{mixes.map((m, i) => <MixCard key={m.id} m={m} t={made!.taste} no={i} />)}</div>}</Shelf>}
+        {made && made.genres.length > 0 && <Shelf id="Your Genres" title={tr("core.yourGenres")} count={made.genres.length} big>{(grid) => <div className={grid}>{made.genres.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
+        {made && made.smart.length > 0 && <Shelf id="Made by Mixtape" title={tr("core.madeByMixtape")} count={made.smart.length} big>{(grid) => <div className={grid}>{made.smart.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
         {t && <Radios t={t} />}
         {t && <Recommended t={t} />}
         {t && <Rotation t={t} />}
@@ -1103,7 +1167,7 @@ export function Home() {
         {!fresh && discover.slice(0, 3)}
         {added.length > 0 && (
           <section className="grid gap-3">
-            <ShelfTitle title="Recently Added" run={() => open({ name: "added" })} />
+            <ShelfTitle id="Recently Added" title={tr("app.recentlyAdded")} run={() => open({ name: "added" })} />
             <LibraryItems items={[...items.filter((i) => i.kind === "liked"), ...added].slice(0, 8)} view="grid" grid={ns ? FOUR_ALL : SIX} />
           </section>
         )}
@@ -1118,15 +1182,16 @@ export function Home() {
 }
 // Nonchalant's greeting buttons: Keep Going (the queue, where it stopped) and Shuffle Liked Songs.
 function HomeActs() {
+  const tr = useT();
   const queued = useStore((s) => !!s.queue[s.index]), paused = usePaused(), liked = useLibrary((s) => s.liked);
   return (
     <div className="ns-acts">
-      {queued && <button onClick={toggle} className="ns-go">{paused ? <Play size={16} className="fill-current" /> : <Pause size={16} className="fill-current" />}{paused ? "Keep Going" : "Pause"}</button>}
-      {liked.length > 0 && <button onClick={() => shufflePlay(liked, "liked")} className="ns-ghost"><Shuffle size={17} />Shuffle Liked Songs</button>}
+      {queued && <button onClick={toggle} className="ns-go">{paused ? <Play size={16} className="fill-current" /> : <Pause size={16} className="fill-current" />}{tr(paused ? "core.keepGoing" : "common.pause")}</button>}
+      {liked.length > 0 && <button onClick={() => shufflePlay(liked, "liked")} className="ns-ghost"><Shuffle size={17} />{tr("np.shuffleLiked")}</button>}
     </div>
   );
 }
-const hm = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.max(1, Math.round(s / 60))} min`);
+const hm = (s: number, lang: Lang = getLang()) => (s >= 3600 ? tLang(lang, "core.hmHoursMinutes", { h: fmtNumber(Math.floor(s / 3600), undefined, lang), m: fmtNumber(Math.floor((s % 3600) / 60), undefined, lang) }) : tLang(lang, "core.hmMinutes", { m: fmtNumber(Math.max(1, Math.round(s / 60)), undefined, lang) }));
 // What Home makes from your last 90 days of plays: your week, what's on repeat, every song you played, and
 // your artists, most played first. Read once and kept ten minutes, so going back to Home is instant.
 type Taste = { week: number; weekPlays: number; first?: Track; weekBy: { name: string; id?: string }[]; repeat: Track[]; played: Set<string>; albums: Set<string>; rotation: [Track, number][]; most: Track[]; recent: Set<string>; weekMost: Track[]; top: { name: string; id?: string; n: number; tracks: Track[] }[]; hours: number[]; total: number; local: number; artists: number };
@@ -1205,7 +1270,7 @@ function yourArtists(t: Taste, l: LibraryData) {
   }
   return [...by.values()].filter((a) => a.tracks.length);
 }
-function madeMixes(t: Taste, l: LibraryData): Mix[] {
+function madeMixes(t: Taste, l: LibraryData, lang: Lang): Mix[] {
   const yours = yourArtists(t, l), liked = l.liked.filter((x) => !skipped(x)), year = Date.now() - 365 * 864e5;
   // Each Daily Mix is one of your artists and up to four more in their genre, as Spotify's are.
   const used = new Set<Yours>(), daily: Mix[] = [];
@@ -1214,38 +1279,38 @@ function madeMixes(t: Taste, l: LibraryData): Mix[] {
     const g = genresOf(a.name)[0], group = [a, ...(g ? yours.filter((b) => b !== a && !used.has(b) && genresOf(b.name)[0] === g).slice(0, 4) : [])];
     group.forEach((b) => used.add(b));
     const tracks = shuffled(group.flatMap((b) => b.tracks.slice(0, 12)), `daily-${fold(a.name)}`).slice(0, 30), i = daily.length;
-    daily.push({ id: `daily-${i + 1}`, name: `Daily Mix ${i + 1}`, colour: ["lilac", "lime", "sky", "bubblegum", "butter", "cobalt"][i], about: `${group.slice(0, 3).map((b) => b.name).join(", ")} and more: your favourites, with new finds in between. New every Monday.`, tracks, seeds: group.slice(0, 2).map((b) => b.tracks[0]) });
+    daily.push({ id: `daily-${i + 1}`, name: tLang(lang, "core.mix.dailyName", { n: i + 1 }), colour: ["lilac", "lime", "sky", "bubblegum", "butter", "cobalt"][i], about: tLang(lang, "core.mix.dailyAbout", { artists: group.slice(0, 3).map((b) => b.name).join(", ") }), tracks, seeds: group.slice(0, 2).map((b) => b.tracks[0]) });
   }
   const old = liked.filter((x) => (x.at ?? 0) < year), capsule = (old.length >= 10 ? old : liked.slice(-Math.ceil(liked.length / 3))).filter((x) => !t.played.has(x.id));
   const mixes: Mix[] = [
     ...daily,
-    { id: "discover", name: "Discover Weekly", colour: "butter", about: "Songs you’ve never played, picked from the ones you love. New every Monday.", tracks: [], seeds: (t.repeat.length ? t.repeat : yours.map((a) => a.tracks[0])).slice(0, 3) },
+    { id: "discover", name: tLang(lang, "core.mix.discoverName"), colour: "butter", about: tLang(lang, "core.mix.discoverAbout"), tracks: [], seeds: (t.repeat.length ? t.repeat : yours.map((a) => a.tracks[0])).slice(0, 3) },
     // Like old Mixtape's: a few songs off each of their newest records, newest first.
-    { id: "radar", name: "Release Radar", colour: "tomato", about: "New music from the artists you play. Fresh every Friday.", tracks: [], fill: () => releasesFor(t).then((rs) => Promise.all(rs.slice(0, 8).map((r) => collection(r.id).then((c) => c.tracks.slice(0, 3), () => [] as Track[])))).then((l) => l.flat()) },
+    { id: "radar", name: tLang(lang, "core.mix.radarName"), colour: "tomato", about: tLang(lang, "core.mix.radarAbout"), tracks: [], fill: () => releasesFor(t).then((rs) => Promise.all(rs.slice(0, 8).map((r) => collection(r.id).then((c) => c.tracks.slice(0, 3), () => [] as Track[])))).then((l) => l.flat()) },
     // Your newest likes top it up, so it's there before you've played much.
-    { id: "repeat", name: "On Repeat", colour: "bubblegum", about: "The songs you can’t stop playing, and your newest loves. New every Monday.", tracks: [...new Map([...t.repeat.filter((x) => !skipped(x)), ...liked].map((x) => [x.id, x])).values()].slice(0, 30) },
+    { id: "repeat", name: tLang(lang, "core.mix.repeatName"), colour: "bubblegum", about: tLang(lang, "core.mix.repeatAbout"), tracks: [...new Map([...t.repeat.filter((x) => !skipped(x)), ...liked].map((x) => [x.id, x])).values()].slice(0, 30) },
     // Liked over a year ago (or the oldest third of your likes) and not played in three months.
-    { id: "capsule", name: "Time Capsule", colour: "cobalt", about: "Songs you loved a while back. A different few every Monday.", tracks: shuffled(capsule, "capsule").slice(0, 30) },
+    { id: "capsule", name: tLang(lang, "core.mix.capsuleName"), colour: "cobalt", about: tLang(lang, "core.mix.capsuleAbout"), tracks: shuffled(capsule, "capsule").slice(0, 30) },
   ];
   // A mix needs ten songs, like old Mixtape's made lists, or something to fill it with.
   return yours.length ? mixes.filter((m) => m.tracks.length >= 10 || m.seeds?.length || m.fill) : [];
 }
 // Old Mixtape's "Made by Mixtape" smart playlists, kept up as you play. Each needs ten songs to show.
 // ponytail: this device's plays only, until plays sync (1.2).
-function smartMixes(t: Taste, liked: Track[]): Mix[] {
+function smartMixes(t: Taste, liked: Track[], lang: Lang): Mix[] {
   const yours = new Set(t.top.map((a) => fold(a.name)));
   return [
-    { id: "most", name: "Most Played", colour: "lime", about: "Your 25 most played songs of the last three months.", tracks: t.most },
-    { id: "gems", name: "Hidden Gems", colour: "lilac", about: "Liked songs by artists you rarely play, that you haven’t played in three months.", tracks: liked.filter((x) => !t.played.has(x.id) && !yours.has(fold(x.artists[0]?.name))).slice(0, 50) },
-    { id: "forgotten", name: "Forgotten Favourites", colour: "butter", about: "Liked songs you haven’t played in two months, a new handful every Monday.", tracks: shuffled(liked.filter((x) => !t.recent.has(x.id)), "forgotten").slice(0, 50) },
-    { id: "deal", name: "Weekly Deal", colour: "tomato", about: "Your most played songs of the last seven days.", tracks: t.weekMost },
+    { id: "most", name: tLang(lang, "core.mix.mostName"), colour: "lime", about: tLang(lang, "core.mix.mostAbout"), tracks: t.most },
+    { id: "gems", name: tLang(lang, "core.mix.gemsName"), colour: "lilac", about: tLang(lang, "core.mix.gemsAbout"), tracks: liked.filter((x) => !t.played.has(x.id) && !yours.has(fold(x.artists[0]?.name))).slice(0, 50) },
+    { id: "forgotten", name: tLang(lang, "core.mix.forgottenName"), colour: "butter", about: tLang(lang, "core.mix.forgottenAbout"), tracks: shuffled(liked.filter((x) => !t.recent.has(x.id)), "forgotten").slice(0, 50) },
+    { id: "deal", name: tLang(lang, "core.mix.dealName"), colour: "tomato", about: tLang(lang, "core.mix.dealAbout"), tracks: t.weekMost },
   ].filter((m) => m.tracks.length >= 10);
 }
 // Home's genre shelf: a mix per genre with 15 or more of your songs, biggest first, in a new order each week.
-function genreMixes(t: Taste, l: LibraryData): Mix[] {
+function genreMixes(t: Taste, l: LibraryData, lang: Lang): Mix[] {
   const by = new Map<string, Track[]>();
   for (const a of yourArtists(t, l)) { const g = genresOf(a.name)[0]; if (g) by.set(g, [...(by.get(g) ?? []), ...a.tracks]); }
-  return [...by].filter(([, x]) => x.length >= 15).sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([g, x], i): Mix => ({ id: `genre-${fold(g).replace(/\W+/g, "-")}`, name: g, colour: ["sky", "bubblegum", "lime", "butter", "lilac", "tomato"][i], about: `The ${g} in your library, in a new order every Monday.`, tracks: shuffled(x, `genre-${g}`).slice(0, 50) }));
+  return [...by].filter(([, x]) => x.length >= 15).sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([g, x], i): Mix => ({ id: `genre-${fold(g).replace(/\W+/g, "-")}`, name: genreLabel(g, lang), colour: ["sky", "bubblegum", "lime", "butter", "lilac", "tomato"][i], about: tLang(lang, "core.mix.genreAbout", { genre: genreLabel(g, lang) }), tracks: shuffled(x, `genre-${g}`).slice(0, 50) }));
 }
 // The genre you play most, by your top artists' genres, and the songs of yours in it (Radios uses it).
 type Genre = { name: string; tracks: Track[] };
@@ -1259,10 +1324,11 @@ export const genreFor = (t: Taste) => Promise.all(t.top.slice(0, 8).map((a) => g
 });
 let genre: Promise<Genre | undefined> | undefined;
 function useMixes() {
+  const lang = useLang();
   const l = useLibrary(), swapped = useAccount((s) => s.swapped), cleared = useHistory((s) => !s.recent.length), t = useAsync(readTaste, [swapped, cleared]).data, tags = useGenres((s) => s.artists);
   // Your artists' genres are looked up in the background, and the mixes are made again as they come in.
   useEffect(() => void (t && learn(yourArtists(t, l).slice(0, 60).map((a) => a.name))), [t, l.liked, l.playlists]);
-  return useMemo(() => t && { taste: t, mixes: madeMixes(t, l), smart: smartMixes(t, l.liked), genres: genreMixes(t, l) }, [t, l.liked, l.playlists, l.hidden, l.blocked, tags]);
+  return useMemo(() => t && { taste: t, mixes: madeMixes(t, l, lang), smart: smartMixes(t, l.liked, lang), genres: genreMixes(t, l, lang) }, [t, l.liked, l.playlists, l.hidden, l.blocked, tags, lang]);
 }
 // A mix as made this week: the copy kept for the week if there is one, else made now (with its radio songs, once
 // online) and kept. Discover is only radio songs; the others take turns with yours. A song you hide or an artist you
@@ -1309,12 +1375,27 @@ function useMixFill(m?: Mix, t?: Taste, again = 0) {
 }
 const useMixTracks = (m?: Mix, t?: Taste) => useMixFill(m, t).tracks;
 // What a mix's page says while it's filling, past the first few seconds.
-const MIX_SAYS: Record<string, string[]> = {
-  radar: ["Checking your artists for new drops…", "Unboxing their newest releases…"],
-  discover: ["Digging past what you already know…", "Hunting for your next favourite…"],
+const MIX_SAY_KEYS: Record<string, PlainKey[]> = {
+  radar: ["core.mix.sayRadar1", "core.mix.sayRadar2"],
+  discover: ["core.mix.sayDiscover1", "core.mix.sayDiscover2"],
 };
 const mixFrom = (id: string) => `mix:${id}`;
 const mixNames: Record<string, string> = {};
+const mixNameById = (id: string, lang: Lang = getLang()): string | undefined => {
+  const m = id.match(/^daily-(\d+)$/);
+  if (m) return tLang(lang, "core.mix.dailyName", { n: +m[1] });
+  const keys: Record<string, PlainKey> = {
+    discover: "core.mix.discoverName",
+    radar: "core.mix.radarName",
+    repeat: "core.mix.repeatName",
+    capsule: "core.mix.capsuleName",
+    most: "core.mix.mostName",
+    gems: "core.mix.gemsName",
+    forgotten: "core.mix.forgottenName",
+    deal: "core.mix.dealName",
+  };
+  return keys[id] ? tLang(lang, keys[id]) : undefined;
+};
  // for "Pick up where you left off"
 
 // Bars that breathe while hovered (in a .group), or while what they stand for is playing (index.css .wave).
@@ -1330,6 +1411,7 @@ const SHAPE = [14, 24, 34, 20, 38, 26, 16, 30, 12];
 // The weekly mixes (and playlists saved from them) are Spotify's tiles instead: the mix's top artwork, with its name on a band of its colour.
 const WEEKLY = /^(daily-\d|discover|radar|repeat|capsule)$/, SMART = /^(most|gems|forgotten|deal)$/;
 export function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id), no }: { m: Mix; tracks: Track[]; shape?: number[]; from?: string; no?: number }) {
+  const tr = useT();
   const top = WEEKLY.test(m.id) && tracks.find((x) => x.thumb)?.thumb, num = no !== undefined && <span className="ns-num">{String(no + 1).padStart(2, "0")}</span>; // Nonchalant: its place on its shelf (index.css .ns-num)
   // The mix's lead artist's photo (its first song's artist), for the Lens cover below.
   const lead = top ? tracks.find((x) => x.artists[0])?.artists[0] : undefined, online = useOnline();
@@ -1357,7 +1439,7 @@ export function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id), no }:
       </svg>
       {/* In the sidebar's small cover the name and the wave grow, so they still read. */}
       {num}
-      {SMART.test(m.id) && <Sparkle aria-label="Smart playlist" className="ns-spark absolute top-[8%] left-[9%] size-[9cqw] fill-current @max-[80px]:hidden" />}
+      {SMART.test(m.id) && <Sparkle aria-label={tr("core.smartPlaylist")} className="ns-spark absolute top-[8%] left-[9%] size-[9cqw] fill-current @max-[80px]:hidden" />}
       <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] @max-[80px]:text-[20cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
     </div>
   );
@@ -1375,22 +1457,23 @@ export function NsCover({ id, name, colour, src, at, from, num }: { id: string; 
 }
 // A mix on Home: its cover opens it, the orange button plays it (Pause, once it's playing), and under it, who's in it.
 function MixCard({ m, t, no }: { m: Mix; t: Taste; no?: number }) {
+  const tr = useT();
   const tracks = useMixTracks(m, t), from = mixFrom(m.id), ns = useSettings((s) => s.look) === "nonchalant";
   const kept = useMade(from), keptFrom = kept ? libraryKey("playlist", kept) : undefined;
   const here = useStore((s) => (s.source === from || (!!keptFrom && s.source === keptFrom)) && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
   const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))];
   mixNames[from] = m.name;
-  const start = () => (here ? toggle() : void fillMix(m, t).then((l) => (l.length ? playList(l, from) : notify({ warn: true, text: "Go online to fill this mix" }))));
+  const start = () => (here ? toggle() : void fillMix(m, t).then((l) => (l.length ? playList(l, from) : notify({ warn: true, text: tr("core.goOnlineMix") }))));
   return (
-    <div onContextMenu={(e) => (e.preventDefault(), popup([{ text: "Play", icon: Play, action: start }, radioItem(tracks, from), { item: "Separator" }, { text: "Remove from Home", icon: EyeOff, action: () => hideFromHome(from, m.name) }]))} className="group relative grid content-start gap-2.5">
-      <button onClick={() => open({ name: "mix", id: m.id })} aria-label={`Open ${m.name}`} className="hit" />
+    <div onContextMenu={(e) => (e.preventDefault(), popup([{ text: tr("common.play"), icon: Play, action: start }, radioItem(tracks, from), { item: "Separator" }, { text: tr("core.removeFromHome"), icon: EyeOff, action: () => hideFromHome(from, m.name) }]))} className="group relative grid content-start gap-2.5">
+      <button onClick={() => open({ name: "mix", id: m.id })} aria-label={tr("profile.openName", { name: m.name })} className="hit" />
       <div className="pointer-events-none relative aspect-square overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
         <MixCover m={m} tracks={tracks} no={no} />
-        <button onClick={start} aria-label={here && !paused ? `Pause ${m.name}` : `Play ${m.name}`} style={ns ? { background: `var(--color-${m.colour})` } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand ${ns ? "text-on-colour" : "text-white"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
+        <button onClick={start} aria-label={tr(here && !paused ? "nonstop.pauseName" : "nonstop.playName", { name: m.name })} style={ns ? { background: `var(--color-${m.colour})` } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand ${ns ? "text-on-colour" : "text-white"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
         {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
         </button>
       </div>
-      <span className="pointer-events-none line-clamp-2 text-[15px] leading-snug font-medium tracking-[-0.005em] text-pretty text-ink/65">{who.length ? `${who.slice(0, 3).join(", ")}${who.length > 3 ? " and more" : ""}` : "New to you"}</span>
+      <span className="pointer-events-none line-clamp-2 text-[15px] leading-snug font-medium tracking-[-0.005em] text-pretty text-ink/65">{who.length ? (who.length > 3 ? tr("core.artistsAndMore", { artists: who.slice(0, 3).join(", ") }) : who.join(", ")) : tr("np.newToYou")}</span>
     </div>
   );
 }
@@ -1402,7 +1485,8 @@ const keepMade = (from: string, name: string, tracks: Track[], look: Playlist["l
   return id ? open({ name: "playlist", id }) : void newPlaylist(tracks, undefined, name, undefined, from, look);
 };
 function SaveMade({ from, name, tracks, look }: { from: string; name: string; tracks: Track[]; look: Playlist["look"] }) {
-  const kept = !!useMade(from), label = kept ? "Open Saved Playlist" : "Save as Playlist";
+  const tr = useT();
+  const kept = !!useMade(from), label = tr(kept ? "core.openSavedPlaylist" : "core.saveAsPlaylist");
   return (
     <button onClick={() => keepMade(from, name, tracks, look)} disabled={!tracks.length} aria-pressed={kept} aria-label={label} title={label} className={ghost}>
       <Ring on={kept}>{kept ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
@@ -1422,6 +1506,7 @@ function FollowMix({ id, mix }: { id: string; mix: string }) {
 }
 // A mix's own page, like Recently Played's.
 export function MixPage({ id }: { id: string }) {
+  const tr = useT();
   const made = useMixes(), m = [...(made?.mixes ?? []), ...(made?.smart ?? []), ...(made?.genres ?? [])].find((x) => x.id === id);
   const [again, setAgain] = useState(0), { tracks, done } = useMixFill(m, made?.taste, again), from = mixFrom(id);
   const plain = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: a mix's page is a playlist's, with who's in it under the name
@@ -1432,15 +1517,15 @@ export function MixPage({ id }: { id: string }) {
   const top = m && WEEKLY.test(m.id) ? tracks.find((x) => x.thumb)?.thumb : undefined;
   useEffect(() => void (plain && m && stillOf(top && art(top, 600), m.id, m.colour).then((u) => useRooms.setState({ [id]: u }))), [plain, id, m?.id, m?.colour, top]);
   if (!made) return null;
-  if (!m) return <Lost title="Nothing here yet" text="This mix is empty for now. Play a few more songs and it comes back." action={findSongs} />;
-  const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))], kind = made.genres.includes(m) ? "Genre Mix" : id.startsWith("daily-") ? "Daily Mix" : "Mix";
+  if (!m) return <Lost title={tr("core.nothingHereYet")} text={tr("core.mixEmptyText")} action={findSongs} />;
+  const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))], kind = tr(made.genres.includes(m) ? "core.genreMix" : id.startsWith("daily-") ? "core.dailyMix" : "core.mix");
   return (
     <Record
       cover={<MixCover m={m} tracks={tracks} no={no} />}
       hue={`var(--color-${m.colour})`}
       name={m.name}
       title={<h1 className="rec-title"><Label title={m.name} /></h1>}
-      about={plain ? who.length > 0 && <p className="text-balance text-brand-ink">{who.slice(0, 3).join(", ")}{who.length > 3 && " and more"}</p> : <p className="text-[13px] leading-[1.45] text-pretty text-muted">{m.about}</p>}
+      about={plain ? who.length > 0 && <p className="text-balance text-brand-ink">{who.length > 3 ? tr("core.artistsAndMore", { artists: who.slice(0, 3).join(", ") }) : who.join(", ")}</p> : <p className="text-[13px] leading-[1.45] text-pretty text-muted">{m.about}</p>}
       who={<ByMixtape />}
       meta={plain ? <>{kind} · <MadeFor tracks={tracks} /></> : <MadeFor tracks={tracks} />}
       tracks={tracks}
@@ -1451,22 +1536,22 @@ export function MixPage({ id }: { id: string }) {
       {tracks.length ? (
         <TrackList tracks={tracks} from={from} numbered />
       ) : done ? (
-        <Empty className="mx-3" title="Didn’t come through" text={`${m.name} didn’t load this time.`} action={{ label: "Try Again", run: () => setAgain((n) => n + 1) }} />
+        <Empty className="mx-3" title={tr("core.didntComeThrough")} text={tr("core.mixLoadError", { name: m.name })} action={{ label: tr("common.tryAgain"), run: () => setAgain((n) => n + 1) }} />
       ) : (
-        <div className="grid place-items-center py-16"><Waiting size={32} say={MIX_SAYS[id] ?? ["Mixing your favourites with new finds…"]} /></div>
+        <div className="grid place-items-center py-16"><Waiting size={32} say={(MIX_SAY_KEYS[id] ?? ["core.mix.sayDefault"]).map((k) => tr(k))} /></div>
       )}
     </Record>
   );
 }
 // A shelf that fills one row and shows the rest in place with its heading's ›, only where there's more than a row.
 // big: FOUR's bigger cards; lead: a display heading too.
-export function Shelf({ title, count, big, lead, round, children }: { title: string; count: number; big?: boolean; lead?: boolean; round?: boolean; children: (grid: string) => ReactNode }) {
+export function Shelf({ id, title, count, big, lead, round, children }: { id?: string; title: string; count: number; big?: boolean; lead?: boolean; round?: boolean; children: (grid: string) => ReactNode }) {
   const [more, setMore] = useState(false), home = useContext(Foldable), ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: every cover on Home is a mix's size, artists (round) stay smaller
   const bigGrid = !!(big || (home && ns && !round));
   const cols = bigGrid ? [2, 3, 4, 4, 5, 6, 7, 8, 9] : [3, 4, 5, 6, 7, 8, 9, 10, 11];
   return (
     <section className={`grid ${home || big ? "gap-4" : "gap-3"}`}>
-      <ShelfTitle title={title} count={count} big={lead} {...(count > cols[0] && { run: () => setMore(!more), open: more, more: cols.map((n, i) => (count <= n ? STEPS[i] : "")).join(" ") })} />
+      <ShelfTitle id={id} title={title} count={count} big={lead} {...(count > cols[0] && { run: () => setMore(!more), open: more, more: cols.map((n, i) => (count <= n ? STEPS[i] : "")).join(" ") })} />
       {children(more ? (bigGrid ? FOUR_ALL : ALL) : (bigGrid ? FOUR : SIX))}
     </section>
   );
@@ -1474,6 +1559,7 @@ export function Shelf({ title, count, big, lead, round, children }: { title: str
 // Back in Rotation: songs you've played more than once, last played first. From Your Shelves: four saved
 // albums you haven't played in three months, a different four each day.
 function Rotation({ t }: { t: Taste }) {
+  const tr = useT(), lang = useLang();
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: From Your Shelves gets its own row, its covers a mix's size (FOUR shows 3, 4 or 5 of them)
   const saved = useLibrary((s) => s.saved), current = useStore((s) => s.queue[s.index]);
   const shelves = useMemo(() => {
@@ -1487,17 +1573,17 @@ function Rotation({ t }: { t: Taste }) {
     <div className={`grid gap-12 @max-4xl:grid-cols-1 ${songs.length && shelves.length && !ns ? "grid-cols-[3fr_2fr]" : ""}`}>
       {songs.length > 0 && (
         <section className="grid content-start gap-4">
-          <ShelfTitle title="Back in Rotation" run={() => open({ name: "history" })} />
+          <ShelfTitle id="Back in Rotation" title={tr("core.backInRotation")} run={() => open({ name: "history" })} />
           <ol className={`-mx-2 grid gap-x-6 gap-y-1 ${shelves.length && !ns ? "grid-cols-2 @max-6xl:grid-cols-1" : "grid-cols-[repeat(auto-fill,minmax(300px,1fr))]"}`}>
             {t.rotation.map(([x, at], i) => (
               <li key={x.id} {...warmSong(x)} onContextMenu={(e) => (e.preventDefault(), trackMenu(x))} className="group relative flex items-center gap-3.5 rounded-xl px-2 py-2 transition-colors hover:bg-ink/[0.04]">
-                <button onClick={() => play(songs, i)} aria-label={`Play ${x.title}`} className="hit" />
+                <button onClick={() => play(songs, i)} aria-label={tr("np.playSong", { title: x.title })} className="hit" />
                 <div className="pointer-events-none relative size-13 shrink-0 overflow-hidden rounded-lg bg-disc"><img src={art(x.thumb, 120)} alt="" loading="lazy" className="size-full object-cover" /><CoverPlay /></div>
                 <div className="min-w-0 flex-1">
                   <div className={`truncate font-semibold ${current && sameSong(current, x) ? "text-accent" : ""}`}><SongName t={x} /></div>
                   <div className="truncate text-sm text-muted"><Badges t={x} /><Artists list={x.artists} /></div>
                 </div>
-                <span className="sys shrink-0 text-[13px] text-muted">{ago(at)}</span>
+                <span className="sys shrink-0 text-[13px] text-muted">{ago(at, lang)}</span>
               </li>
             ))}
           </ol>
@@ -1505,7 +1591,7 @@ function Rotation({ t }: { t: Taste }) {
       )}
       {shelves.length > 0 && (
         <section className="grid content-start gap-4">
-          <ShelfTitle title="From Your Shelves" run={() => showLibrary("albums")} />
+          <ShelfTitle id="From Your Shelves" title={tr("core.fromYourShelves")} run={() => showLibrary("albums")} />
           <Albums items={shelves} className={ns ? FOUR : "grid grid-cols-2 gap-4 @min-[1400px]:grid-cols-4"} />
         </section>
       )}
@@ -1549,7 +1635,7 @@ export async function watchReleases() {
 // Desktop: Mixtape's own card at the top right (alert.tsx), one after another, which needs no permission. The web: the browser's notifications.
 export const allowAlerts = async () => canHaveFiles || ("Notification" in window && (await Notification.requestPermission()) === "granted");
 async function tell(rs: Release[]) {
-  if (!canHaveFiles) return void (Notification.permission === "granted" && rs.forEach((r) => (new Notification(`New from ${r.by}`, { body: r.title, icon: art(r.thumb, 300) }).onclick = () => (focus(), open({ name: "collection", id: r.id })))));
+  if (!canHaveFiles) return void (Notification.permission === "granted" && rs.forEach((r) => (new Notification(tx("core.newFromArtist", { name: r.by ?? "" }), { body: r.title, icon: art(r.thumb, 300) }).onclick = () => (focus(), open({ name: "collection", id: r.id })))));
   const cards: Card[] = await Promise.all(rs.map(async (r) => ({ id: r.id, title: r.title, by: r.by, kind: r.kind, out: r.out, thumb: art(r.thumb, 300), wash: await hueOf(art(r.thumb, 64) ?? ""), calm: calm() })));
   if (await WebviewWindow.getByLabel("alert")) return void emitTo("alert", "cards", cards);
   new WebviewWindow("alert", { url: `/#${encodeURIComponent(JSON.stringify(cards))}`, title: "Mixtape", width: 384, height: 116, resizable: false, decorations: false, transparent: true, shadow: true, alwaysOnTop: true, skipTaskbar: true, visibleOnAllWorkspaces: true, acceptFirstMouse: true, visible: false, focus: false }); // alert.tsx shows it once it's a panel
@@ -1559,24 +1645,25 @@ if (canHaveFiles) void listen<string>("play-record", (e) => void playCollection(
 
 // Old Mixtape's "New release from": the newest record by an artist you play, bigger than a card, with its day.
 function NewRelease({ t }: { t?: Taste }) {
+  const tr = useT(), lang = useLang();
   const online = useOnline(), r = useAsync(() => (online && t ? releasesFor(t) : undefined), [t, online]).data?.[0];
   if (!r) return null;
   return (
     <section className="grid content-start gap-3">
-      <ShelfTitle title="New Release From" />
+      <ShelfTitle id="New Release From" title={tr("core.newReleaseFrom")} />
       <div className="grid gap-3">
         <button onClick={() => r.artist && open({ name: "artist", id: r.artist, by: r.by })} className="press flex items-center gap-3 justify-self-start text-[17px] font-semibold">
           <img src={art(r.face, 96)} alt="" className="size-10 rounded-full bg-disc object-cover" />{r.by}
         </button>
         <div className="group relative flex items-center gap-3.5 rounded-2xl bg-ink/[0.05] p-3 transition-colors hover:bg-ink/[0.08]">
-          <button onClick={() => open({ name: "collection", id: r.id })} aria-label={`Open ${r.title}`} className="hit" />
+          <button onClick={() => open({ name: "collection", id: r.id })} aria-label={tr("alert.openTitle", { title: r.title })} className="hit" />
           <img src={art(r.thumb, 300)} alt="" className="pointer-events-none size-[112px] shrink-0 rounded-[10px] bg-disc object-cover shadow-[0_3px_14px_rgb(0_0_0/0.18)] transition-shadow group-hover:shadow-[0_7px_28px_rgb(0_0_0/0.32)]" />
           <div className="pointer-events-none grid min-w-0 flex-1 gap-1">
-            {r.kind && <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted uppercase">{r.kind}</span>}
+            {r.kind && <span className="text-[11.5px] font-semibold tracking-[0.04em] text-muted uppercase">{kindLabel(r.kind, lang)}</span>}
             <b className="line-clamp-2 text-xl leading-tight font-bold tracking-[-0.01em]">{r.title}</b>
-            <span className="text-[12px] text-muted">{new Date(`${r.out}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
+            <span className="text-[12px] text-muted">{fmtDate(new Date(`${r.out}T12:00`), { day: "numeric", month: "short", year: "numeric" }, lang)}</span>
           </div>
-          <button onClick={() => void playCollection(r.id)} aria-label={`Play ${r.title}`} className="press relative grid size-[42px] shrink-0 place-items-center rounded-full bg-brand text-white shadow-[0_3px_14px_rgb(0_0_0/0.3)]"><Play size={15} className="ml-0.5 fill-current" /></button>
+          <button onClick={() => void playCollection(r.id)} aria-label={tr("alert.playTitle", { title: r.title })} className="press relative grid size-[42px] shrink-0 place-items-center rounded-full bg-brand text-white shadow-[0_3px_14px_rgb(0_0_0/0.3)]"><Play size={15} className="ml-0.5 fill-current" /></button>
         </div>
       </div>
     </section>
@@ -1585,6 +1672,7 @@ function NewRelease({ t }: { t?: Taste }) {
 // Recently Released, like old Mixtape's: your artists' newest records first, then this week's new ones by
 // anyone you play or follow; with none of yours, this week's new releases.
 function Released({ t }: { t?: Taste }) {
+  const tr = useT();
   const online = useOnline(), followed = useLibrary((s) => s.followed);
   const yours = useAsync(() => (online && t ? releasesFor(t) : undefined), [t, online]).data;
   const week = useAsync(() => (online ? newReleases() : undefined), [online]).data;
@@ -1595,23 +1683,25 @@ function Released({ t }: { t?: Taste }) {
   const shown = list.length ? list : week ?? [], r = useSettings((s) => s.look) === "nonchalant" ? yours?.[0] : undefined;
   if (!shown.length) return null;
   const albums = (className: string) => <Albums items={shown.filter((a) => a.id !== r?.id).slice(0, r ? 14 : 16).map((a) => ({ ...a, year: undefined }))} className={className} />;
-  return <Shelf title={list.length ? "Recently Released" : "New Releases"} count={shown.length}>{(grid) => <>{r && <Newest r={r} />}{albums(grid)}</>}</Shelf>;
+  return <Shelf id={list.length ? "Recently Released" : "New Releases"} title={tr(list.length ? "core.recentlyReleased" : "core.newReleases")} count={shown.length}>{(grid) => <>{r && <Newest r={r} />}{albums(grid)}</>}</Shelf>;
 }
 // Nonchalant's New Release From: a banner the width of the row above Recently Released's covers, on the artist's photo,
 // with the record's cover in its first column (a mix's size, in line with the covers under it), then its day, name and artist.
 function Newest({ r }: { r: Release }) {
+  const tr = useT(), lang = useLang();
+  const kindTitle = r.kind === "Album" ? tr("alert.newAlbum") : r.kind === "Single" ? tr("alert.newSingle") : r.kind === "EP" ? tr("alert.newEp") : r.kind ? tr("alert.newKind", { kind: kindLabel(r.kind, lang) ?? r.kind }) : tr("alert.newRelease");
   return (
     <div onContextMenu={(e) => (e.preventDefault(), albumMenu(r))} className={`group relative isolate mb-4 overflow-hidden rounded-xl bg-disc text-white ${FOUR_ALL} wide`}>
-      <button onClick={() => open({ name: "collection", id: r.id })} aria-label={`Open ${r.title}`} className="hit" />
+      <button onClick={() => open({ name: "collection", id: r.id })} aria-label={tr("alert.openTitle", { title: r.title })} className="hit" />
       {r.face && <img src={art(r.face, 1200)} alt="" className="pointer-events-none absolute inset-0 -z-10 size-full object-cover object-[50%_30%] transition-transform duration-500 ease-(--ease-out) group-hover:scale-[1.03]" />}
       <div className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-r from-black/90 via-black/60 to-black/15" />
       <img src={art(r.thumb, 600)} alt="" className="pointer-events-none aspect-square w-full object-cover" />
       <div className="pointer-events-none col-[2/-1] flex min-w-0 flex-col py-6 pr-6">
-        <span className="font-mono text-[12px] tracking-[0.06em] text-white/70 uppercase">New {r.kind ?? "release"} · {new Date(`${r.out}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+        <span className="font-mono text-[12px] tracking-[0.06em] text-white/70 uppercase">{kindTitle} · {fmtDate(new Date(`${r.out}T12:00`), { day: "numeric", month: "short" }, lang)}</span>
         <b className="mt-auto line-clamp-2 max-w-[18ch] text-[clamp(28px,3.6cqw,52px)] leading-[0.95] font-extrabold tracking-[-0.03em] [font-stretch:87.5%]">{r.title}</b>
         <div className="mt-4 flex items-center gap-4">
           <button onClick={() => r.artist && open({ name: "artist", id: r.artist, by: r.by })} className="press pointer-events-auto relative min-w-0 truncate text-[16px] font-semibold text-white/85 hover:text-white hover:underline">{r.by}</button>
-          <button onClick={() => void playCollection(r.id)} aria-label={`Play ${r.title}`} className="press pointer-events-auto relative ml-auto grid size-12 shrink-0 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/30"><Play size={19} className="ml-0.5 fill-current" /></button>
+          <button onClick={() => void playCollection(r.id)} aria-label={tr("alert.playTitle", { title: r.title })} className="press pointer-events-auto relative ml-auto grid size-12 shrink-0 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/30"><Play size={19} className="ml-0.5 fill-current" /></button>
         </div>
       </div>
     </div>
@@ -1619,15 +1709,17 @@ function Newest({ r }: { r: Release }) {
 }
 // Artists like one you play most, from their YouTube Music page's "Fans also like", as old Mixtape's "Because you listened to".
 function Fans({ name, id }: { name: string; id?: string }) {
+  const tr = useT();
   const online = useOnline();
   const fans = useAsync(() => (online ? (id?.startsWith("UC") ? Promise.resolve(id) : artistByName(name)).then((x) => (x ? loadArtist(x, name).page.then((a) => a.fans) : [])) : undefined), [name, id, online]).data;
   if (!fans?.length) return null;
-  return <Shelf title={`Because You Listened to ${name}`} count={fans.length} round>{(grid) => <ArtistCards items={fans.slice(0, 16)} className={grid} />}</Shelf>;
+  return <Shelf id={`Because You Listened to ${name}`} title={tr("core.becauseYouListened", { name })} count={fans.length} round>{(grid) => <ArtistCards items={fans.slice(0, 16)} className={grid} />}</Shelf>;
 }
 // Old Mixtape's Recommended Songs: your two top artists' radio, minus what you've played, twelve at a time.
 // Refresh rolls the next twelve. Kept for the visit; an offline try is tried again.
 const recs = new Map<string, Promise<Track[]>>();
 function Recommended({ t }: { t: Taste }) {
+  const tr = useT(), lang = useLang();
   const online = useOnline(), by = t.top.slice(0, 2), key = by.map((a) => a.name).join();
   const list = useAsync(() => {
     if (!online || !by.length) return undefined;
@@ -1644,8 +1736,8 @@ function Recommended({ t }: { t: Taste }) {
   return (
     <section className="grid gap-3">
       <div className="flex items-end justify-between gap-4">
-        <div className="grid gap-0.5"><ShelfTitle title="Recommended Songs" /><span className="text-[13px] text-muted">From around {by.map((a) => a.name).join(" and ")}</span></div>
-        {pages > 1 && <button onClick={() => setPage(page + 1)} aria-label="Refresh" title="Show Others" className={round2}><RefreshCw size={16} /></button>}
+        <div className="grid gap-0.5"><ShelfTitle id="Recommended Songs" title={tr("core.recommendedSongs")} /><span className="text-[13px] text-muted">{tr("core.fromAround", { artists: fmtList(by.map((a) => a.name), lang) })}</span></div>
+        {pages > 1 && <button onClick={() => setPage(page + 1)} aria-label={tr("common.refresh")} title={tr("social.showOthers")} className={round2}><RefreshCw size={16} /></button>}
       </div>
       <TrackGrid tracks={shown} wrap={2} />
     </section>
@@ -1653,59 +1745,66 @@ function Recommended({ t }: { t: Taste }) {
 }
 // Radios, like old Mixtape's: one from what's trending, your genre's, and each of your top three artists'.
 function Radios({ t }: { t: Taste }) {
+  const tr = useT(), lang = useLang();
   const trending = useCharts("ZZ")?.[0]?.tracks, g = useAsync(() => (genre ??= genreFor(t)), [t]).data;
-  const list: [string, Track[], { name: string; id?: string }?][] = [...(trending?.length ? [["Trending Radio", trending] as [string, Track[]]] : []), ...(g ? [[`${g.name} Radio`, g.tracks] as [string, Track[]]] : []), ...t.top.filter((a) => a.tracks.length).slice(0, 3).map((a): [string, Track[], { name: string; id?: string }] => [`${a.name} Radio`, a.tracks, a])];
-  const hidden = useSettings((s) => s.homeHidden), shown = list.filter(([name]) => !hidden?.includes(`radio:${name.replace(/ Radio$/, "")}`));
+  const list: [string, string, Track[], { name: string; id?: string }?][] = [
+    ...(trending?.length ? [["Trending", tr("np.radioOf", { name: tr("core.trending") }), trending] as [string, string, Track[]]] : []),
+    ...(g ? [[g.name, tr("np.radioOf", { name: genreLabel(g.name, lang) }), g.tracks] as [string, string, Track[]]] : []),
+    ...t.top.filter((a) => a.tracks.length).slice(0, 3).map((a): [string, string, Track[], { name: string; id?: string }] => [a.name, tr("np.radioOf", { name: a.name }), a.tracks, a]),
+  ];
+  const hidden = useSettings((s) => s.homeHidden), shown = list.filter(([key]) => !hidden?.includes(`radio:${key}`));
   if (!useOnline() || list.length < 2 || !shown.length) return null;
-  return <Shelf title="Radios" count={shown.length} big>{(grid) => <div className={grid}>{shown.map(([name, tracks, by], i) => <RadioCard key={name} no={i} name={name} colour={GENRE_FUN[i + 2]} tracks={tracks} by={by} />)}</div>}</Shelf>;
+  return <Shelf id="Radios" title={tr("core.radios")} count={shown.length} big>{(grid) => <div className={grid}>{shown.map(([key, name, tracks, by], i) => <RadioCard key={key} radioKey={key} no={i} name={name} colour={GENRE_FUN[i + 2]} tracks={tracks} by={by} />)}</div>}</Shelf>;
 }
 // The radios Home showed, by their queue key, for their pages. ponytail: kept for this run only, like the history that opens them.
-type RadioInfo = { name: string; colour: string; tracks: Track[]; by?: { name: string; id?: string } };
+type RadioInfo = { key: string; name: string; colour: string; tracks: Track[]; by?: { name: string; id?: string } };
 const radios: Record<string, RadioInfo> = {};
 // Opens a radio's page (Home's own, if it showed one by that name).
 function tuneIn(name: string, tracks: Track[], by?: { name: string; id?: string }) {
   const id = `radio:${name}`;
-  radios[id] ??= { name: `${name} Radio`, colour: GENRE_FUN[name.length % GENRE_FUN.length], tracks, by };
+  radios[id] ??= { key: name, name: tx("np.radioOf", { name }), colour: GENRE_FUN[name.length % GENRE_FUN.length], tracks, by };
   open({ name: "radio", id });
   return id;
 }
 // A radio's cover, as the Design Language's: an artist's is their photo, placed on them, with "<name> Radio" over a dark
 // fade at the bottom (on Home its name stops short of the corner Play comes up in); one with no photo (trending, a genre, an artist without one) is a made cover in its colour. Bare (its own page, its name under it): the cover alone.
-function RadioCover({ r: { name, colour, tracks, by }, bare, no, room }: { r: RadioInfo; bare?: boolean; no?: number; room?: string }) {
+function RadioCover({ r: { key, name, colour, tracks, by }, bare, no, room }: { r: RadioInfo; bare?: boolean; no?: number; room?: string }) {
   const photo = useAsync(() => (by ? (by.id?.startsWith("UC") ? Promise.resolve(by.id) : artistByName(by.name)).then((id) => (id ? loadArtist(id, by.name).page.then((p) => p.banner) : undefined)) : undefined), [by?.name]).data;
   const x = useAsync(() => (photo ? subjectX(photo) : undefined), [photo]).data;
   const ns = useSettings((s) => s.look) === "nonchalant", num = no !== undefined && <span className="ns-num">{String(no + 1).padStart(2, "0")}</span>; // Nonchalant: its place on Home's shelf, like the mixes
   // On the radio's own page, its cover is the room behind it (App.tsx Room), as a mix's is.
-  useEffect(() => void (ns && room && !(photo && x === undefined) && stillOf(photo && art(photo, 600), `radio-${name}`, colour, x).then((u) => useRooms.setState({ [room]: u }))), [ns, room, photo, x, name, colour]);
-  if (photo && ns) return <NsCover id={`radio-${name}`} name={bare ? "" : name} colour={colour} src={art(photo, 600)} at={x ?? 0.5} from={`radio:${name.replace(/ Radio$/, "")}`} num={num} />; // Nonchalant: the photo as bars, like the sketch's Daily Mixes
+  useEffect(() => void (ns && room && !(photo && x === undefined) && stillOf(photo && art(photo, 600), `radio-${key}`, colour, x).then((u) => useRooms.setState({ [room]: u }))), [ns, room, photo, x, key, colour]);
+  if (photo && ns) return <NsCover id={`radio-${key}`} name={bare ? "" : name} colour={colour} src={art(photo, 600)} at={x ?? 0.5} from={`radio:${key}`} num={num} />; // Nonchalant: the photo as bars, like the sketch's Daily Mixes
   return photo ? (
     <div className="@container relative size-full bg-disc text-left text-white">
       <img src={art(photo, 600)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="absolute inset-0 size-full object-cover" />
       {!bare && <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 via-45% to-transparent" />}
       {!bare && <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>}
     </div>
-  ) : <MixCover m={{ id: `radio-${name}`, name: bare ? "" : name, colour, about: "", tracks: [] }} tracks={tracks} no={no} />;
+  ) : <MixCover m={{ id: `radio-${key}`, name: bare ? "" : name, colour, about: "", tracks: [] }} tracks={tracks} no={no} />;
 }
 // A radio on Home, like a mix: the cover opens its page, the orange button starts it (Pause, once it's playing).
-function RadioCard({ no, ...r }: RadioInfo & { no?: number }) {
-  const from = `radio:${r.name.replace(/ Radio$/, "")}`; // the queue says "Next from: <name> Radio"
+function RadioCard({ no, radioKey, ...rest }: Omit<RadioInfo, "key"> & { radioKey: string; no?: number }) {
+  const tr = useT();
+  const r: RadioInfo = { key: radioKey, ...rest };
+  const from = `radio:${r.key}`; // the queue says "Next from: <name> Radio"
   radios[from] = r;
   const kept = useMade(from), keptFrom = kept ? libraryKey("playlist", kept) : undefined, look = { colour: r.colour, by: r.by };
   const here = useStore((s) => (s.source === from || (!!keptFrom && s.source === keptFrom)) && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused), ns = useSettings((s) => s.look) === "nonchalant";
   const start = () => (here ? toggle() : void radioFrom(r.tracks, from));
   const menu = () => popup([
-    { text: here && !paused ? "Pause" : "Play", icon: here && !paused ? Pause : Play, action: start },
-    ...(r.by ? [{ text: "Go to Artist", icon: UserRound, action: () => goToArtist(r.by as Artist) }] : []),
-    { text: kept ? "Open Saved Playlist" : "Save as Playlist", icon: kept ? ListMusic : Plus, action: () => (kept ? keepMade(from, r.name, [], look) : void radioList(r.tracks).then((l) => l.length && keepMade(from, r.name, l, look))) },
+    { text: tr(here && !paused ? "common.pause" : "common.play"), icon: here && !paused ? Pause : Play, action: start },
+    ...(r.by ? [{ text: tr("core.goToArtist"), icon: UserRound, action: () => goToArtist(r.by as Artist) }] : []),
+    { text: tr(kept ? "core.openSavedPlaylist" : "core.saveAsPlaylist"), icon: kept ? ListMusic : Plus, action: () => (kept ? keepMade(from, r.name, [], look) : void radioList(r.tracks).then((l) => l.length && keepMade(from, r.name, l, look))) },
     { item: "Separator" },
-    { text: "Remove from Home", icon: EyeOff, action: () => hideFromHome(from, r.name) },
+    { text: tr("core.removeFromHome"), icon: EyeOff, action: () => hideFromHome(from, r.name) },
   ]);
   return (
     <div onContextMenu={(e) => (e.preventDefault(), menu())} className="group relative aspect-square">
-      <button onClick={() => open({ name: "radio", id: from })} aria-label={`Open ${r.name}`} className="hit" />
+      <button onClick={() => open({ name: "radio", id: from })} aria-label={tr("profile.openName", { name: r.name })} className="hit" />
       <div className="pointer-events-none relative size-full overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
         <RadioCover r={r} no={no} />
-        <button onClick={start} aria-label={here && !paused ? `Pause ${r.name}` : `Play ${r.name}`} style={ns ? { background: `var(--color-${r.colour})` } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand ${ns ? "text-on-colour" : "text-white"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
+        <button onClick={start} aria-label={tr(here && !paused ? "nonstop.pauseName" : "nonstop.playName", { name: r.name })} style={ns ? { background: `var(--color-${r.colour})` } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand ${ns ? "text-on-colour" : "text-white"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
           {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
         </button>
       </div>
@@ -1715,38 +1814,42 @@ function RadioCard({ no, ...r }: RadioInfo & { no?: number }) {
 // A radio's own page. It never stays the same: while it plays, it's the live queue (what's on and what's next,
 // refilled as it goes) with what it already played under Played; otherwise a fresh set each time you open it.
 export function RadioPage({ id }: { id: string }) {
+  const tr = useT(), lang = useLang();
   const here = useStore((s) => s.source === id && s.index >= 0), queue = useStore((s) => s.queue), index = useStore((s) => s.index);
   // After a relaunch only the queue knows the radio that's playing.
-  const r = radios[id] ?? (here ? (radios[id] = { name: `${id.slice(6)} Radio`, colour: GENRE_FUN[id.length % GENRE_FUN.length], tracks: queue }) : undefined);
+  const base = id.slice(6), displayBase = base === "Trending" ? tr("core.trending") : base in GENRE_KEYS ? genreLabel(base, lang) : base;
+  const r = radios[id] ?? (here ? (radios[id] = { key: base, name: tr("np.radioOf", { name: displayBase }), colour: GENRE_FUN[id.length % GENRE_FUN.length], tracks: queue }) : undefined);
   const fresh = useAsync(() => (r && !here ? radioList(r.tracks) : Promise.resolve([])), [id, here]).data;
   const [query, setQuery] = useState(""), q = query.trim(), kept = useMade(id), keptFrom = kept ? libraryKey("playlist", kept) : undefined;
   if (!r) return null;
+  const displayName = r.key === "Trending" ? tr("np.radioOf", { name: tr("core.trending") }) : r.key in GENRE_KEYS ? tr("np.radioOf", { name: genreLabel(r.key, lang) }) : r.by ? tr("np.radioOf", { name: r.by.name }) : tr("np.radioOf", { name: r.key });
+  const info = { ...r, name: displayName };
   const tracks = here ? queue.slice(index) : fresh ?? [], trail = here ? queue.slice(0, index).reverse() : [], all = [...trail.slice().reverse(), ...tracks];
   const find = (list: Track[]) => (q ? list.filter((t) => matches(t, q)) : list), shown = find(tracks), played = find(trail);
   const who = [...new Map(r.tracks.flatMap((x) => x.artists.slice(0, 1)).map((a) => [a.name, a])).values()].slice(0, 3);
   return (
     <Record
-      cover={<RadioCover r={r} bare room={id} />}
-      name={r.name}
-      title={<h1 className="rec-title"><Label title={r.name} /></h1>}
-      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Songs like {who.length ? <span className="font-semibold text-ink/90 [&_[role=link]]:underline [&_[role=link]]:decoration-ink/30 [&_[role=link]]:underline-offset-2 [&_[role=link]:hover]:decoration-current"><Artists list={who} /></span> : "these"}. It keeps going, and it's new every time you start it.</p>}
+      cover={<RadioCover r={info} bare room={id} />}
+      name={displayName}
+      title={<h1 className="rec-title"><Label title={displayName} /></h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{who.length ? <>{tr("core.radioAboutBefore")}<span className="font-semibold text-ink/90 [&_[role=link]]:underline [&_[role=link]]:decoration-ink/30 [&_[role=link]]:underline-offset-2 [&_[role=link]:hover]:decoration-current"><Artists list={who} /></span>{tr("core.radioAboutAfter")}</> : tr("core.radioAboutGeneric")}</p>}
       who={<ByMixtape />}
-      meta={<MadeFor tracks={all} meta={here ? "Playing now" : tracks.length ? undefined : "Tuning in…"} />}
+      meta={<MadeFor tracks={all} meta={here ? tr("core.playingNow") : tracks.length ? undefined : tr("nonstop.tuningIn")} />}
       tracks={tracks}
       from={id}
       also={keptFrom}
       actions={
         <>
           <ShuffleButton from={id} icon={24} className={shuffleGhost} />
-          <SaveMade from={id} name={r.name} tracks={all} look={{ colour: r.colour, by: r.by }} />
-          <DownloadButton id={id} about={() => ({ title: r.name, thumb: all[0]?.thumb, collection: { title: r.name, by: [], meta: [], tracks: all } })} tracks={all} />
-          <MoreButton menu={() => popup([{ text: "Play Next", icon: ListStart, action: () => enqueue(tracks, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(tracks, false) }, { item: "Separator" }, toPlaylist(all), { text: kept ? "Open Saved Playlist" : "Save as Playlist", icon: kept ? ListMusic : Plus, action: () => keepMade(id, r.name, all, { colour: r.colour, by: r.by }) }])} />
+          <SaveMade from={id} name={displayName} tracks={all} look={{ colour: r.colour, by: r.by }} />
+          <DownloadButton id={id} about={() => ({ title: displayName, thumb: all[0]?.thumb, collection: { title: displayName, by: [], meta: [], tracks: all } })} tracks={all} />
+          <MoreButton menu={() => popup([{ text: tr("profile.playNext"), icon: ListStart, action: () => enqueue(tracks, true) }, { text: tr("profile.addToQueue"), icon: ListEnd, action: () => enqueue(tracks, false) }, { item: "Separator" }, toPlaylist(all), { text: tr(kept ? "core.openSavedPlaylist" : "core.saveAsPlaylist"), icon: kept ? ListMusic : Plus, action: () => keepMade(id, displayName, all, { colour: r.colour, by: r.by }) }])} />
         </>
       }
-      tools={all.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Radio" />}
+      tools={all.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label={tr("core.searchInRadio")} />}
     >
-      {tracks.length ? (shown.length || played.length ? shown.length > 0 && <TrackList tracks={shown} from={id} /> : <Empty className="mx-3" title="No matches" text={`No songs match “${q}”.`} />) : fresh ? <Empty className="mx-3" title="No radio for this one" text="Try starting one from another song." /> : <div className="grid place-items-center py-16"><Waiting size={32} say={[`Tuning in to ${r.name}…`, "Picking songs with the same energy…"]} /></div>}
-      {played.length > 0 && <><h3 className="mt-8 mb-2 px-2 text-[20px] font-bold">Played</h3><TrackList tracks={played} from={id} onPlay={(i) => play(played, i, id)} header={false} /></>}
+      {tracks.length ? (shown.length || played.length ? shown.length > 0 && <TrackList tracks={shown} from={id} /> : <Empty className="mx-3" title={tr("core.noMatches")} text={tr("core.noSongsMatch", { query: q })} />) : fresh ? <Empty className="mx-3" title={tr("core.noRadioTitle")} text={tr("core.noRadioText")} /> : <div className="grid place-items-center py-16"><Waiting size={32} say={[tr("core.tuningInTo", { name: displayName }), tr("core.pickingEnergy")]} /></div>}
+      {played.length > 0 && <><h3 className="mt-8 mb-2 px-2 text-[20px] font-bold">{tr("core.played")}</h3><TrackList tracks={played} from={id} onPlay={(i) => play(played, i, id)} header={false} /></>}
     </Record>
   );
 }
@@ -1756,21 +1859,22 @@ export const Thumb = ({ t }: { t: Track }) => <img src={art(t.thumb, 96) ?? ytFr
 export const dropZone = (on: boolean, ns: boolean) => (ns ? `bg-(--ns-raise) ${on ? "shadow-[inset_0_0_0_1px_var(--ns-a)]" : "shadow-[inset_0_0_0_1px_var(--ns-ring)]"}` : on ? "bg-lime/20 shadow-[inset_0_0_0_2px_var(--color-lime)]" : "bg-ink/[0.04]");
 // Mixtape's own page, as old Mixtape's: everything it made for you, the mixes, its own playlists and the radios.
 export function MixtapePage() {
+  const tr = useT();
   const made = useMixes(), t = made?.taste, l = useLibrary(), recents = useRecents();
   const ns = useSettings((s) => s.look) === "nonchalant", ids = new Set(l.playlists.filter((p) => p.made).map((p) => p.id)), kept = libraryItems(l, recents, "recents", undefined, "").filter((i) => i.kind === "playlist" && ids.has(i.id));
   return (
     <div className={`@container animate-enter grid gap-8 px-8 pt-14 pb-10 ${ns ? "ns-page" : ""}`}>
-      {ns ? <div className="ns-hero grid"><h1 className="text-display">Your <em>Mixes</em></h1></div> : <div className="flex items-center gap-4">
+      {ns ? <div className="ns-hero grid"><h1 className="text-display">{tr("core.yourMixesBefore")}<em>{tr("core.yourMixesEm")}</em></h1></div> : <div className="flex items-center gap-4">
         <span className="grid size-16 shrink-0 place-items-center rounded-[23%] bg-brand"><Mark size={44} className="fill-on-colour" /></span>
-        <div><span className="text-[13px] font-semibold text-muted">Profile</span><h1 className="text-display">Mixtape</h1></div>
+        <div><span className="text-[13px] font-semibold text-muted">{tr("core.profile")}</span><h1 className="text-display">Mixtape</h1></div>
       </div>}
-      {!made ? <Skeleton className="h-64 rounded-2xl" /> : !made.mixes.length && !made.smart.length ? <Empty title="Made for you" text="Play a few songs and Mixtape makes mixes for you here." /> : null}
-      {made && made.mixes.length > 0 && <Shelf title="Made for you" count={made.mixes.length} big={ns}>{(grid) => <div className={grid}>{made.mixes.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
-      {made && made.smart.length > 0 && <Shelf title="Made by Mixtape" count={made.smart.length} big={ns}>{(grid) => <div className={grid}>{made.smart.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
+      {!made ? <Skeleton className="h-64 rounded-2xl" /> : !made.mixes.length && !made.smart.length ? <Empty title={tr("core.madeForYou")} text={tr("core.mixtapeEmptyText")} /> : null}
+      {made && made.mixes.length > 0 && <Shelf id="Made for you" title={tr("core.madeForYou")} count={made.mixes.length} big={ns}>{(grid) => <div className={grid}>{made.mixes.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
+      {made && made.smart.length > 0 && <Shelf id="Made by Mixtape" title={tr("core.madeByMixtape")} count={made.smart.length} big={ns}>{(grid) => <div className={grid}>{made.smart.map((m, i) => <MixCard key={m.id} m={m} t={made.taste} no={i} />)}</div>}</Shelf>}
       {t && <Radios t={t} />}
       {kept.length > 0 && (
         <section className="grid gap-3">
-          <div><h2 className="text-[20px] font-bold">In your library</h2><p className="text-[13px] text-muted">Mixes and radios you kept. These don't change when the mix does.</p></div>
+          <div><h2 className="text-[20px] font-bold">{tr("core.inYourLibrary")}</h2><p className="text-[13px] text-muted">{tr("core.inYourLibrarySub")}</p></div>
           <LibraryItems items={kept} view="grid" grid={SIX} />
         </section>
       )}
@@ -1779,18 +1883,19 @@ export function MixtapePage() {
 }
 // The charts' top artists, as old Mixtape's Popular Artists.
 function PopularArtists() {
+  const tr = useT();
   const online = useOnline(), country = useSettings((s) => s.country);
   const list = useAsync(() => (online ? topArtists(country) : undefined), [country, online]).data ?? lastTopArtists;
   if (!list?.length) {
     if (!online) return null;
     return (
       <section className="grid gap-4">
-        <ShelfTitle title="Popular Artists" />
+        <ShelfTitle id="Popular Artists" title={tr("core.popularArtists")} />
         <div className={SIX}>{Array.from({ length: 12 }, (_, i) => <div key={i} className="grid gap-2"><Skeleton className="aspect-square w-full rounded-full" /><Skeleton className="mx-auto h-3.5 w-2/3 rounded" /></div>)}</div>
       </section>
     );
   }
-  return <Shelf title="Popular Artists" count={list.length} round>{(grid) => <ArtistCards items={list.slice(0, 16)} className={grid} />}</Shelf>;
+  return <Shelf id="Popular Artists" title={tr("core.popularArtists")} count={list.length} round>{(grid) => <ArtistCards items={list.slice(0, 16)} className={grid} />}</Shelf>;
 }
 // YouTube Music's own playlist shelves (Today's biggest hits, Throwback, the season's), up to three, from its start page.
 function Playlists() {
@@ -1810,6 +1915,7 @@ function Playlists() {
 // Your month so far, as a card on your top artist's photo (the top song's cover, blurred, until it comes or when
 // there's none): minutes in big type, plays, the artist, and the top song beside them. Opens Wrapped.
 function Stats() {
+  const tr = useT(), lang = useLang();
   const r = useAsync(() => {
     const from = spanStart("month"), list: PlayRow[] = [];
     return plays((p) => (p.at >= from && list.push(p), p.at >= from)).catch(() => {}).then(() => replay(list));
@@ -1820,34 +1926,46 @@ function Stats() {
   if (!r?.plays || !song) return null;
   return (
     <section className="grid gap-3">
-      <ShelfTitle title="Your Month in Music" run={() => open({ name: "wrapped" })} />
+      <ShelfTitle id="Your Month in Music" title={tr("core.yourMonthInMusic")} run={() => open({ name: "wrapped" })} />
       <div className="press group relative isolate grid min-h-60 grid-cols-[1fr_auto] items-end gap-6 overflow-hidden rounded-2xl bg-disc p-7 text-left text-white">
-        <button onClick={() => open({ name: "wrapped" })} aria-label="Open Your Month in Music" className="hit" />
+        <button onClick={() => open({ name: "wrapped" })} aria-label={tr("core.openYourMonth")} className="hit" />
         {photo ? <img src={art(photo, 1200)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="pointer-events-none animate-enter absolute inset-0 -z-10 size-full object-cover transition-transform duration-500 ease-(--ease-out) group-hover:scale-[1.02]" />
           : <img src={art(song.thumb, 120)} alt="" className="pointer-events-none absolute inset-0 -z-10 size-full scale-125 object-cover blur-3xl brightness-50 saturate-150" />}
         <div className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-r from-black/75 via-black/35 to-transparent" />
         <div className="grid min-w-0 gap-5">
-          <span className="pointer-events-none text-[13px] font-semibold text-white/70">{new Date().toLocaleString(undefined, { month: "long" })} so far</span>
+          <span className="pointer-events-none text-[13px] font-semibold text-white/70">{tr("core.monthSoFar", { month: fmtDate(new Date(), { month: "long" }, lang) })}</span>
           <span className="pointer-events-none grid gap-2">
-            <b className="text-[clamp(64px,8cqw,96px)] leading-[0.8] font-extrabold tracking-[-0.04em] tabular-nums [font-stretch:87.5%]">{r.minutes.toLocaleString()}</b>
-            <span className="text-[15px] font-semibold text-white/80">minutes · {plural(r.plays, "play")}</span>
+            <b className="text-[clamp(64px,8cqw,96px)] leading-[0.8] font-extrabold tracking-[-0.04em] tabular-nums [font-stretch:87.5%]">{fmtNumber(r.minutes, undefined, lang)}</b>
+            <span className="text-[15px] font-semibold text-white/80">{tcWord("minute", r.minutes, lang)} · {tc("play", r.plays, lang)}</span>
           </span>
-          {who && <span className="grid gap-0.5"><span className="pointer-events-none text-[13px] font-semibold text-white/70">Most played</span><button onClick={(e) => (e.stopPropagation(), goToArtist(who))} className="relative w-fit max-w-full truncate text-left text-[28px] leading-tight font-extrabold tracking-[-0.02em] hover:underline">{who.name}</button></span>}
+          {who && <span className="grid gap-0.5"><span className="pointer-events-none text-[13px] font-semibold text-white/70">{tr("core.mostPlayed")}</span><button onClick={(e) => (e.stopPropagation(), goToArtist(who))} className="relative w-fit max-w-full truncate text-left text-[28px] leading-tight font-extrabold tracking-[-0.02em] hover:underline">{who.name}</button></span>}
         </div>
         <span className="flex max-w-72 items-center gap-3 rounded-xl bg-black/35 p-2 pr-4 backdrop-blur-xl @max-3xl:hidden">
           <img src={art(song.thumb, 120)} alt="" className="pointer-events-none size-14 shrink-0 rounded-lg object-cover" />
-          <span className="grid min-w-0 gap-0.5"><span className="pointer-events-none text-[12px] font-semibold text-white/70">Top song</span><b className="relative truncate text-[15px] leading-tight"><SongName t={song} /></b><span className="truncate text-[13px] text-white/70"><Artists list={song.artists} /></span></span>
+          <span className="grid min-w-0 gap-0.5"><span className="pointer-events-none text-[12px] font-semibold text-white/70">{tr("core.topSong")}</span><b className="relative truncate text-[15px] leading-tight"><SongName t={song} /></b><span className="truncate text-[13px] text-white/70"><Artists list={song.artists} /></span></span>
         </span>
       </div>
     </section>
   );
 }
 // What the queue was started from, named as in Spotify's "Next from": a list in your library by its name, an album or artist that isn't by its songs'.
-export const sourceName = (from: string | undefined, queue: Track[], l: LibraryData) => {
+export const sourceName = (from: string | undefined, queue: Track[], l: LibraryData, lang: Lang = getLang()) => {
   const id = from?.slice(from.indexOf(":") + 1);
-  return !from ? undefined : from.startsWith("nonstop:") ? `Nonstop · ${stationOf(from)?.name ?? "Station"}` : from === "liked" ? "Liked Songs" : from === "recent" ? "Recently Played" : from === "history" ? "Your History" : from === "added" ? "Recently Added" : from === "local" ? "Local Files" : from.startsWith("radio:") || from.startsWith("genre:") ? id : from.startsWith("mix:") ? mixNames[from] ?? from.slice(from.indexOf(":") + 1) : from.startsWith("playlist:") ? l.playlists.find((p) => p.id === id)?.name
-    : from.startsWith("folder:") ? l.folders.find((f) => f.id === id)?.name : from.startsWith("album:") ? l.saved.find((a) => a.id === id)?.title ?? queue[0]?.album
-    : from.startsWith("artist:") ? l.followed.find((a) => a.id === id)?.name ?? mostCredited(queue) : undefined;
+  if (!from) return undefined;
+  if (from.startsWith("nonstop:")) return tLang(lang, "core.nonstopWithName", { name: stationOf(from)?.name ?? tLang(lang, "core.station") });
+  if (from === "liked") return tLang(lang, "welcome.likedSongs");
+  if (from === "recent") return tLang(lang, "core.recentlyPlayed");
+  if (from === "history") return tLang(lang, "core.yourHistory");
+  if (from === "added") return tLang(lang, "app.recentlyAdded");
+  if (from === "local") return tLang(lang, "welcome.localFiles");
+  if (from.startsWith("radio:")) return id === "Trending" ? tLang(lang, "core.trending") : id && id in GENRE_KEYS ? genreLabel(id, lang) : id;
+  if (from.startsWith("genre:")) return id ? genreLabel(id, lang) : undefined;
+  if (from.startsWith("mix:")) return (id && mixNameById(id, lang)) ?? mixNames[from] ?? id;
+  if (from.startsWith("playlist:")) return l.playlists.find((p) => p.id === id)?.name;
+  if (from.startsWith("folder:")) return l.folders.find((f) => f.id === id)?.name;
+  if (from.startsWith("album:")) return l.saved.find((a) => a.id === id)?.title ?? queue[0]?.album;
+  if (from.startsWith("artist:")) return l.followed.find((a) => a.id === id)?.name ?? mostCredited(queue);
+  return undefined;
 };
 export const sourceView = (from: string | undefined): View | undefined => {
   if (!from) return undefined;
@@ -1890,10 +2008,14 @@ const coverColour = (t: Track) => {
 };
 const useCoverColour = (t?: Track) => useAsync(() => (t ? coverColour(t) : undefined), [t?.thumb]).data ?? (t ? FUN[funAt(t.id)] : undefined);
 // The ✕ a Home card shows on hover: a bare mark, so it never sits as a second filled shape beside Play.
-const Unpin = ({ onClick }: { onClick: () => void }) => (
-  <button onClick={onClick} aria-label="Hide Card" className="absolute top-3 right-3 grid size-7 place-items-center rounded-full text-on-colour opacity-0 transition-[opacity,background-color] duration-150 group-hover:opacity-60 hover:bg-on-colour/10 hover:opacity-100! focus-visible:opacity-100"><X size={16} strokeWidth={2.4} /></button>
-);
+const Unpin = ({ onClick }: { onClick: () => void }) => {
+  const tr = useT();
+  return (
+    <button data-unpin="" onClick={onClick} aria-label={tr("core.hideCard")} className="absolute top-3 right-3 grid size-7 place-items-center rounded-full text-on-colour opacity-0 transition-[opacity,background-color] duration-150 group-hover:opacity-60 hover:bg-on-colour/10 hover:opacity-100! focus-visible:opacity-100"><X size={16} strokeWidth={2.4} /></button>
+  );
+};
 function ResumeProgressBody({ queue, index, nextTitle, time }: { queue: Track[]; index: number; nextTitle?: string; time: number }) {
+  const tr = useT(), lang = useLang();
   const t = queue[index];
   const left = Math.max(0, queue.slice(index).reduce((n, x) => n + secs(x.duration), 0) - time);
   const done = Math.min(1, (index + Math.min(1, time / (secs(t.duration) || 1))) / queue.length);
@@ -1901,8 +2023,8 @@ function ResumeProgressBody({ queue, index, nextTitle, time }: { queue: Track[];
     <div className="flex min-w-0 flex-col gap-2">
       <div className="h-1 overflow-hidden rounded-full bg-on-colour/15"><div style={{ width: `${done * 100}%` }} className="h-full rounded-full bg-on-colour" /></div>
       <div className="flex items-baseline justify-between gap-3 text-[11px] font-semibold text-on-colour/65">
-        <span className="truncate">{nextTitle ? <>Next · <span className="text-on-colour">{nextTitle}</span></> : "Last song in the queue"}</span>
-        <span className="shrink-0 tabular-nums">{left >= 3600 ? `${Math.floor(left / 3600)}h ${Math.floor((left % 3600) / 60)}m left` : `${Math.max(1, Math.ceil(left / 60))}m left`}</span>
+        <span className="truncate">{nextTitle ? <>{tr("core.nextSongPrefix")}<span className="text-on-colour">{nextTitle}</span></> : tr("core.lastSongInQueue")}</span>
+        <span className="shrink-0 tabular-nums">{left >= 3600 ? tr("core.leftHoursMinutes", { h: fmtNumber(Math.floor(left / 3600), undefined, lang), m: fmtNumber(Math.floor((left % 3600) / 60), undefined, lang) }) : tr("core.leftMinutes", { m: fmtNumber(Math.max(1, Math.ceil(left / 60)), undefined, lang) })}</span>
       </div>
     </div>
   );
@@ -1912,20 +2034,21 @@ function LiveResumeProgress({ queue, index, nextTitle }: { queue: Track[]; index
   return <ResumeProgressBody queue={queue} index={index} nextTitle={nextTitle} time={time} />;
 }
 function Resume({ items, extra, hide }: { items: Item[]; extra: Entry[]; hide: () => void }) {
+  const tr = useT(), lang = useLang();
   const queue = useStore((s) => s.queue), index = useStore((s) => s.index), source = useStore((s) => s.source);
   const live = useStore((s) => !s.sheet && s.stack.length === 1 && s.stack[0]?.name === "home");
   const paused = usePaused();
-  const t = queue[index], colour = useCoverColour(t), item = items.find((i) => i.key === source), from = item?.title ?? sourceName(source, queue, useLibrary.getState());
+  const t = queue[index], colour = useCoverColour(t), item = items.find((i) => i.key === source), from = item?.title ?? sourceName(source, queue, useLibrary.getState(), lang);
   const next = queue[index + 1];
   return (
     <div onContextMenu={(e) => (e.preventDefault(), item ? itemMenu(item, extra) : popup(extra))} style={{ background: `var(--color-${colour})` }} className="group relative isolate h-48 min-w-0 overflow-hidden rounded-2xl text-on-colour transition-[background,translate,box-shadow] duration-500 [transition-duration:500ms,300ms,300ms] ease-(--ease-out) hover:-translate-y-1 hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)] @max-xl:col-span-full">
       <div className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(100deg,rgb(255_255_255/0.18),transparent_60%)] transition-opacity duration-200 group-hover:opacity-0" />
-      <button onClick={() => useSettings.setState({ queue: true, panel: undefined })} aria-label="Open Queue" className="hit" />
+      <button onClick={() => useSettings.setState({ queue: true, panel: undefined })} aria-label={tr("np.openQueue")} className="hit" />
       <Unpin onClick={hide} />
       <div className="pointer-events-none grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-3 p-5">
         <div className="flex items-baseline justify-between gap-3 text-[11px] font-semibold text-on-colour/65">
-          <span className="truncate">Jump back in{from && <> · <span className="text-on-colour">{from}</span></>}</span>
-          {queue.length > 1 && <span className="shrink-0 tabular-nums transition-opacity group-hover:opacity-0">Song {index + 1} of {queue.length}</span>}
+          <span className="truncate">{tr("core.jumpBackIn")}{from && <> · <span className="text-on-colour">{from}</span></>}</span>
+          {queue.length > 1 && <span className="shrink-0 tabular-nums transition-opacity group-hover:opacity-0">{tr("core.songOfQueue", { at: fmtNumber(index + 1, undefined, lang), total: fmtNumber(queue.length, undefined, lang) })}</span>}
         </div>
         <div className="flex min-w-0 items-center gap-4">
           <img src={art(t.thumb, 200)} alt="" className="size-20 shrink-0 rounded-lg object-cover shadow-[0_10px_24px_-8px_rgb(0_0_0/0.6)] transition-transform duration-300 ease-out group-hover:scale-[1.04] @max-6xl:size-16" />
@@ -1933,7 +2056,7 @@ function Resume({ items, extra, hide }: { items: Item[]; extra: Entry[]; hide: (
             <span className="pointer-events-auto flex min-w-0 text-[20px] leading-[1.2] font-extrabold tracking-[-0.02em]"><SongName t={t} /></span>
             <span className="pointer-events-auto truncate text-[13px] text-on-colour/65 [&_[role=link]:hover]:text-on-colour"><Artists list={t.artists} /></span>
           </div>
-          <button onClick={toggle} aria-label={paused ? "Play" : "Pause"} className="press pointer-events-auto relative grid size-12 shrink-0 place-items-center rounded-full bg-on-colour text-white shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5)] transition-transform duration-200 hover:scale-110">
+          <button onClick={toggle} aria-label={tr(paused ? "common.play" : "common.pause")} className="press pointer-events-auto relative grid size-12 shrink-0 place-items-center rounded-full bg-on-colour text-white shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5)] transition-transform duration-200 hover:scale-110">
             {paused ? <Play size={19} className="ml-0.5 fill-current" /> : <Pause size={19} className="fill-current" />}
           </button>
         </div>
@@ -1946,11 +2069,11 @@ function Resume({ items, extra, hide }: { items: Item[]; extra: Entry[]; hide: (
 export const GENRE_FUN = ["bubblegum", "tomato", "lilac", "sky", "cobalt", "butter", "lime", "tomato", "bubblegum", "sky", "lilac", "butter"];
 // A big coloured tile with its picture tipped into the corner: Charts, New Releases and each genre (its made cover,
 // whose bars kick while hovered).
-function Tile({ name, colour, under, thumb, genre, run, className = "aspect-[16/10]" }: { name: string; colour: string; under: string; thumb?: string; genre?: string; run: () => void; className?: string }) {
+function Tile({ id, name, colour, under, thumb, genre, run, className = "aspect-[16/10]" }: { id?: string; name: string; colour: string; under: string; thumb?: string; genre?: string; run: () => void; className?: string }) {
   const ns = useSettings((s) => s.look) === "nonchalant";
   // Nonchalant: a genre wears its genre mix's cover (the cloud of bars in its colour, its name in wide type), as in the sketch's Browse All;
   // Charts and New Releases are made covers too, their picture as bars.
-  if (ns) return <button onClick={run} aria-label={name} className={`group press relative overflow-hidden ${genre ? "rounded-2xl" : "rounded-xl"} ${className}`}><NsCover id={genre ? `genre-${genre}` : name} name={name} colour={colour} src={!genre && thumb ? art(thumb, 600) : undefined} from={genre && `genre:${genre}`} /></button>;
+  if (ns) return <button onClick={run} aria-label={name} className={`group press relative overflow-hidden ${genre ? "rounded-2xl" : "rounded-xl"} ${className}`}><NsCover id={genre ? `genre-${genre}` : (id ?? name)} name={name} colour={colour} src={!genre && thumb ? art(thumb, 600) : undefined} from={genre && `genre:${genre}`} /></button>;
   return (
     <button onClick={run} style={{ background: `var(--color-${colour})` }} className={`group press relative flex items-start overflow-hidden rounded-2xl p-4 text-left text-xl font-extrabold tracking-[-0.01em] text-on-colour hover:brightness-[1.03] ${className}`}>
       <span className="relative z-10">{name}</span>
@@ -1972,14 +2095,15 @@ function useCharts(only?: string) {
 // What's trending around the world, numbered, four rows across: on Browse and Home.
 // On a phone it's Spotify's swipeable pages of four, each most of the screen wide, so the next one peeks in and no title is cut to a word.
 const CHART = "grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-6 gap-x-4 @3xl:grid-rows-4 max-md:-mx-4 max-md:auto-cols-[84%] max-md:grid-rows-4! max-md:gap-x-2 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:scroll-px-4 max-md:px-4 max-md:snap-x max-md:snap-mandatory max-md:[scrollbar-width:none] max-md:[&>li]:snap-start";
-function Trending({ title }: { title: string }) {
+function Trending({ id, title }: { id?: string; title: string }) {
+  const tr = useT();
   const online = useOnline(), current = useStore((s) => s.queue[s.index]);
   const trending = (useAsync(() => (online ? trendingQuick() : undefined), [online]).data ?? lastTrending)?.slice(0, 12);
   if (!trending?.length) {
     if (!online) return null;
     return (
       <section className="grid gap-4">
-        <ShelfTitle title={title} run={() => open({ name: "charts" })} />
+        <ShelfTitle id={id} title={title} run={() => open({ name: "charts" })} />
         <ol className={CHART}>
           {Array.from({ length: 12 }, (_, i) => (
             <li key={i} className="flex h-[68px] min-w-0 items-center gap-3 px-2">
@@ -1997,19 +2121,19 @@ function Trending({ title }: { title: string }) {
   }
   return (
     <section className="grid gap-4">
-      <ShelfTitle title={title} run={() => open({ name: "charts" })} />
+      <ShelfTitle id={id} title={title} run={() => open({ name: "charts" })} />
       {/* Three columns of four, or two of six when the page is narrow (a small window, the queue open), so titles aren't cut to a word. */}
       <ol className={CHART}>
         {trending.map((t, i) => (
           <li key={t.id + i} {...warmSong(t)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className="group relative flex h-[68px] min-w-0 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-ink/[0.04]">
-            <button onClick={() => play(trending, i)} aria-label={`Play ${t.title}`} className="hit" />
+            <button onClick={() => play(trending, i)} aria-label={tr("np.playSong", { title: t.title })} className="hit" />
             <span className="pointer-events-none w-6 shrink-0 text-center text-xl font-extrabold text-muted tabular-nums">{i + 1}</span>
             <span className="pointer-events-none relative shrink-0 rounded-lg"><img src={art(t.thumb, 120)} alt="" loading="lazy" className="size-13 rounded-lg bg-disc object-cover" /><CoverPlay /></span>
             <div className="min-w-0 flex-1">
               <div className={`flex items-center gap-1.5 text-[15px] font-semibold ${current && sameSong(current, t) ? "text-accent" : ""}`}>
                 <span className="min-w-0 truncate"><SongName t={t} /></span>
                 {t.mixtape && (
-                  <span title="Trending on Mixtape" aria-label="Trending on Mixtape" className="inline-flex shrink-0 items-center text-brand">
+                  <span title={tr("core.trendingOnMixtape")} aria-label={tr("core.trendingOnMixtape")} className="inline-flex shrink-0 items-center text-brand">
                     <Mark size={13} className="fill-current" />
                   </span>
                 )}
@@ -2023,13 +2147,14 @@ function Trending({ title }: { title: string }) {
   );
 }
 // The genres as tiles, each searching for its hits: Browse's Genres, Home's Browse All.
-function Genres({ title }: { title: string }) {
+function Genres({ id, title }: { id?: string; title: string }) {
+  const lang = useLang();
   return (
     <section className="grid gap-3">
-      <ShelfTitle title={title} />
+      <ShelfTitle id={id} title={title} />
       <div className="grid covers c4 gap-4">
         {genres.map(([g], i) => (
-          <Tile key={g} name={g} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
+          <Tile key={g} name={genreLabel(g, lang)} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
         ))}
       </div>
     </section>
@@ -2038,6 +2163,7 @@ function Genres({ title }: { title: string }) {
 // What's out there: a new release (from an artist you follow, when there is one), the charts, what's trending,
 // albums YouTube Music picks for you, and the genres.
 export function Browse() {
+  const tr = useT();
   const ns = useSettings((s) => s.look) === "nonchalant";
   const online = useOnline(), followed = useLibrary((s) => s.followed);
   const shelves = useAsync(home, [online]).data ?? lastHome;
@@ -2049,40 +2175,40 @@ export function Browse() {
   const albums = shelves?.find((s) => s.albums.length)?.albums.slice(0, 8);
   return (
     <div className={`animate-enter grid gap-8 px-8 pt-14 pb-8 max-md:px-4 ${ns ? "ns-page" : ""}`}>
-      {ns ? <div className="ns-hero grid"><h1 className="text-display">Browse <em>All</em></h1></div> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Browse</h1>}
+      {ns ? <div className="ns-hero grid"><h1 className="text-display">{tr("core.browseAllBefore")}<em>{tr("core.browseAllEm")}</em></h1></div> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">{tr("app.browse")}</h1>}
       {/* Nonchalant: the new release is a banner on its own cover's blur, with the cover a mix's size in its first column, and Charts and New Releases are made covers beside it. */}
       {ns ? (
         <div className={FOUR_ALL}>
           {hero ? (
             <div onContextMenu={(e) => (e.preventDefault(), albumMenu(hero))} className="lead group relative isolate grid grid-cols-subgrid overflow-hidden rounded-xl bg-disc text-white">
-              <button onClick={() => open({ name: "collection", id: hero.id })} aria-label={`Open ${hero.title}`} className="hit" />
+              <button onClick={() => open({ name: "collection", id: hero.id })} aria-label={tr("alert.openTitle", { title: hero.title })} className="hit" />
               <img src={art(hero.thumb, 200)} alt="" className="pointer-events-none absolute inset-0 -z-10 size-full scale-150 object-cover blur-2xl brightness-[.45] saturate-150" />
               <img src={art(hero.thumb, 600)} alt="" className="pointer-events-none aspect-square w-full object-cover" />
               <div className="pointer-events-none col-[2/-1] flex min-w-0 flex-col py-6 pr-6 @max-[760px]:hidden">
-                <span className="font-mono text-[12px] tracking-[0.06em] text-white/70 uppercase">{mine ? "New from an artist you follow" : "New release"}</span>
+                <span className="font-mono text-[12px] tracking-[0.06em] text-white/70 uppercase">{tr(mine ? "core.newFromFollowed" : "alert.newRelease")}</span>
                 <b className="mt-auto line-clamp-2 max-w-[18ch] text-[clamp(22px,3cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em] break-words [font-stretch:87.5%]">{hero.title}</b>
                 <div className="mt-4 flex items-center gap-4">
                   <button onClick={() => open({ name: "artist", id: "", by: hero.by })} className="press pointer-events-auto relative min-w-0 truncate text-[16px] font-semibold text-white/85 hover:text-white hover:underline">{hero.by}</button>
-                  <button onClick={() => void playCollection(hero.id)} aria-label={`Play ${hero.title}`} className="press pointer-events-auto relative ml-auto grid size-12 shrink-0 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/30"><Play size={19} className="ml-0.5 fill-current" /></button>
+                  <button onClick={() => void playCollection(hero.id)} aria-label={tr("alert.playTitle", { title: hero.title })} className="press pointer-events-auto relative ml-auto grid size-12 shrink-0 place-items-center rounded-full bg-brand text-white shadow-lg shadow-black/30"><Play size={19} className="ml-0.5 fill-current" /></button>
                 </div>
               </div>
             </div>
           ) : (
             <Skeleton className="lead rounded-xl" />
           )}
-          <Tile name="Charts" colour="cobalt" under="" thumb={thumbs.Charts} run={() => open({ name: "charts" })} className="aspect-square" />
-          <Tile name="New Releases" colour="bubblegum" under="" thumb={thumbs["New Releases"]} run={() => open({ name: "releases" })} className="aspect-square" />
+          <Tile id="Charts" name={tr("core.charts")} colour="cobalt" under="" thumb={thumbs.Charts} run={() => open({ name: "charts" })} className="aspect-square" />
+          <Tile id="New Releases" name={tr("core.newReleases")} colour="bubblegum" under="" thumb={thumbs["New Releases"]} run={() => open({ name: "releases" })} className="aspect-square" />
         </div>
       ) : (
       <div className="grid h-48 grid-cols-[2fr_1fr_1fr] gap-4">
         {hero ? (
           <div className="relative flex items-center gap-6 overflow-hidden rounded-2xl bg-butter p-6 text-on-colour">
-            <button onClick={() => open({ name: "collection", id: hero.id })} aria-label={`Open ${hero.title}`} className="hit" />
+            <button onClick={() => open({ name: "collection", id: hero.id })} aria-label={tr("alert.openTitle", { title: hero.title })} className="hit" />
             <div className="pointer-events-none grid min-w-0 flex-1 justify-items-start gap-1.5">
-              <span className="text-[13px] leading-tight font-semibold opacity-70">{mine ? "New from an artist you follow" : "New Release"}</span>
+              <span className="text-[13px] leading-tight font-semibold opacity-70">{tr(mine ? "core.newFromFollowed" : "alert.newRelease")}</span>
               <h2 className={`${TITLE} line-clamp-1 text-[clamp(32px,4.5cqw,56px)]`}>{hero.title}</h2>
               <span className="max-w-full truncate text-[13px] leading-tight font-semibold">{hero.by}</span>
-              <button onClick={() => void playCollection(hero.id)} aria-label={`Play ${hero.title}`} className="press pointer-events-auto relative mt-1 grid size-11 place-items-center rounded-full bg-on-colour text-white">
+              <button onClick={() => void playCollection(hero.id)} aria-label={tr("alert.playTitle", { title: hero.title })} className="press pointer-events-auto relative mt-1 grid size-11 place-items-center rounded-full bg-on-colour text-white">
                 <Play size={18} className="ml-0.5 fill-current" />
               </button>
             </div>
@@ -2091,24 +2217,25 @@ export function Browse() {
         ) : (
           <Skeleton className="rounded-2xl" />
         )}
-        <Tile name="Charts" colour="cobalt" under="lime" thumb={thumbs.Charts} run={() => open({ name: "charts" })} className="" />
-        <Tile name="New Releases" colour="bubblegum" under="butter" thumb={thumbs["New Releases"]} run={() => open({ name: "releases" })} className="" />
+        <Tile id="Charts" name={tr("core.charts")} colour="cobalt" under="lime" thumb={thumbs.Charts} run={() => open({ name: "charts" })} className="" />
+        <Tile id="New Releases" name={tr("core.newReleases")} colour="bubblegum" under="butter" thumb={thumbs["New Releases"]} run={() => open({ name: "releases" })} className="" />
       </div>
       )}
-      <Trending title="Trending" />
+      <Trending id="Trending" title={tr("core.trending")} />
       {albums && (
         <section className="grid gap-3">
-          <ShelfTitle title="Albums for You" />
+          <ShelfTitle id="Albums for You" title={tr("core.albumsForYou")} />
           <Albums items={albums} grid className={ns ? FOUR : SIX} />
         </section>
       )}
-      <Genres title="Genres" />
+      <Genres id="Genres" title={tr("welcome.genresAria")} />
     </div>
   );
 }
 // Your account brings the library to a new computer, but not the songs saved on it: the welcome's done, so this
 // asks once for the folder instead. Gone for good on this computer once a folder's added or it's closed.
 function NewComputer() {
+  const tr = useT();
   const show = useAccount((s) => !!s.user && !!s.profile?.welcomed), folders = useLocal((s) => s.folders.length);
   const [closed, setClosed] = useState(() => !!localStorage.onboarded);
   if (!canHaveFiles || !show || folders || closed) return null;
@@ -2117,16 +2244,17 @@ function NewComputer() {
     <div className="mt-6 flex items-center gap-4 rounded-2xl bg-ink/[0.05] py-3 pr-3 pl-4">
       <FolderPlus size={22} className="shrink-0 text-accent" />
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">New computer?</p>
-        <p className="text-sm text-muted">Your library’s here. Add this computer’s music folder to play the songs on it.</p>
+        <p className="font-semibold">{tr("core.newComputerTitle")}</p>
+        <p className="text-sm text-muted">{tr("core.newComputerBody")}</p>
       </div>
-      <button onClick={() => void addFolder().then((ok) => ok && done())} className={solid}>Add Folder…</button>
-      <button onClick={done} aria-label="Close" className={round2}><X size={16} /></button>
+      <button onClick={() => void addFolder().then((ok) => ok && done())} className={solid}>{tr("settings.addFolderEllipsis")}</button>
+      <button onClick={done} aria-label={tr("common.close")} className={round2}><X size={16} /></button>
     </div>
   );
 }
 // What you played on this day a year ago, or that week if the day itself was quiet; five songs or more.
 function OnThisDay() {
+  const tr = useT();
   const [tracks, setTracks] = useState<Track[]>([]), [day, setDay] = useState(false);
   useEffect(() => {
     const d = new Date(), day = (n: number) => new Date(d.getFullYear() - 1, d.getMonth(), d.getDate() + n).getTime();
@@ -2142,7 +2270,7 @@ function OnThisDay() {
   if (!tracks.length) return null;
   return (
     <section className="grid gap-3">
-      <ShelfTitle title={day ? "On This Day, One Year Ago" : "This Week, One Year Ago"} />
+      <ShelfTitle id={day ? "On This Day, One Year Ago" : "This Week, One Year Ago"} title={tr(day ? "core.onThisDay" : "core.thisWeekYearAgo")} />
       <TrackGrid tracks={tracks.slice(0, 12)} wrap />
     </section>
   );
@@ -2151,12 +2279,13 @@ function OnThisDay() {
 // A downloaded one opens from what was kept with it while offline, or if YouTube Music doesn't answer.
 // A playlist's description: three lines, then More to read the rest in place, as Apple Music has it.
 function Blurb({ text }: { text: string }) {
+  const tr = useT();
   const ref = useRef<HTMLParagraphElement>(null), [long, setLong] = useState(false), [all, setAll] = useState(false);
   useLayoutEffect(() => setLong(!!ref.current && ref.current.scrollHeight > ref.current.clientHeight + 1), [text]);
   return (
     <div className="text-[13px] leading-[1.45] text-muted">
       <p ref={ref} className={`text-pretty ${all ? "" : "line-clamp-3"}`}>{text}</p>
-      {(long || all) && <button onClick={() => setAll(!all)} className="press font-semibold text-ink hover:underline">{all ? "Less" : "More"}</button>}
+      {(long || all) && <button onClick={() => setAll(!all)} className="press font-semibold text-ink hover:underline">{tr(all ? "core.less" : "core.more")}</button>}
     </div>
   );
 }
@@ -2184,22 +2313,24 @@ function ReleaseYear({ year, title, by }: { year: string; title: string; by: Tra
 const dates = new Map<string, Promise<{ title: string; date: string }[]>>();
  // each artist's, once a launch
 function ReleaseDay({ year, title, by }: { year: string; title: string; by: string }) {
+  const tr = useT(), lang = useLang();
   const { data: day } = useAsync(() => { if (!dates.has(by)) dates.set(by, releaseDates(by).catch(() => (dates.delete(by), []))); return dates.get(by)!.then((d) => d.find((x) => bare(x.title) === bare(title) && x.date.startsWith(year))?.date); }, [by, title, year]);
   return (
     <div className="px-3 pt-2 pb-2.5">
-      <div className="text-[12px] font-semibold text-muted">Released</div>
-      <div className="text-[17px] font-bold tracking-tight tabular-nums">{day ? new Date(`${day}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : year}</div>
+      <div className="text-[12px] font-semibold text-muted">{tr("core.released")}</div>
+      <div className="text-[17px] font-bold tracking-tight tabular-nums">{day ? fmtDate(new Date(`${day}T12:00`), { day: "numeric", month: "long", year: "numeric" }, lang) : year}</div>
     </div>
   );
 }
 function ArtistRow({ a, onOpen }: { a: Track["artists"][number]; onOpen: () => void }) {
+  const tr = useT();
   const { data: p } = useAsync(() => loadArtist(a.id!, a.name).page, [a.id]);
   return (
     <button onClick={() => (onOpen(), goToArtist(a))} className="flex w-full items-center gap-3 rounded-xl px-1.5 py-1.5 text-left hover:bg-ink/[0.06]">
       {p?.banner ? <img src={art(p.banner, 96)} alt="" className="size-10 shrink-0 rounded-full object-cover" /> : <span className="size-10 shrink-0 rounded-full ring-1 ring-ink/15 ring-inset" />}
       <span className="min-w-0">
         <span className="block truncate font-semibold">{a.name}</span>
-        <span className="block truncate text-[12px] text-muted">{p?.listeners ? `${p.listeners} monthly listeners` : "Artist"}</span>
+        <span className="block truncate text-[12px] text-muted">{p?.listeners ? tr("core.monthlyListeners", { count: p.listeners }) : tr("core.kind.Artist")}</span>
       </span>
     </button>
   );
@@ -2210,6 +2341,7 @@ function ArtistFace({ a }: { a: Track["artists"][number] }) {
   return p?.banner ? <img src={art(p.banner, 96)} alt="" className="size-6 shrink-0 rounded-full object-cover" /> : <span className="size-6 shrink-0 rounded-full ring-1 ring-ink/15 ring-inset" />;
 }
 export function CollectionPage({ id }: { id: string }) {
+  const tr = useT(), lang = useLang();
   const online = useOnline();
   const kept = useOffline((s) => s.lists[libraryKey("album", id)]?.collection);
   const { data: asked, error } = useAsync(() => (online || !kept ? collection(id) : undefined), [id, online]);
@@ -2228,8 +2360,8 @@ export function CollectionPage({ id }: { id: string }) {
   // Your own YouTube Music lists are yours: you as the owner (your Mixtape profile when you have one), YouTube Music in the line under.
   const yours = ownLists.has(id), me = useAccount((s) => s.profile), meId = useAccount((s) => s.user?.id);
   const [query, setQuery] = useState(""), [order, setOrder] = useState<TrackSort>("custom");
-  if (!data && error) return <Lost why={String(error)} title="Couldn’t open this" text="Check your connection and try again." />;
-  if (!data) return <PageLoader say="Sliding the record out of its sleeve…" />;
+  if (!data && error) return <Lost why={String(error)} title={tr("core.couldntOpenThis")} text={tr("profile.loadErrText")} />;
+  if (!data) return <PageLoader say={tr("core.loadingRecord")} />;
   const album = isAlbum(id);
   const q = query.trim();
   const shown = sorted(q ? data.tracks.filter((t) => matches(t, q)) : data.tracks, order).map((r) => r.t);
@@ -2243,24 +2375,24 @@ export function CollectionPage({ id }: { id: string }) {
       glow={id === "VLLM" ? undefined : data.thumb}
       name={data.title}
       title={<h1 className="rec-title"><Label title={data.title} /></h1>}
-      who={data.by.length > 0 ? <span className="flex min-w-0 items-center gap-2">{data.by[0].id?.startsWith("UC") && <ArtistFace a={data.by[0]} />}<span className="min-w-0 truncate"><Artists list={data.by} /></span></span> : yours ? <Owner profile={me ?? { name: "You" }} id={meId} /> : /^(VL)?RDCLAK/.test(id) && <button onClick={() => open({ name: "ytmusic" })} className="flex min-w-0 items-center gap-2 hover:underline"><YTMusicLogo className="size-6" /> <span className="truncate">YouTube Music</span></button>}
+      who={data.by.length > 0 ? <span className="flex min-w-0 items-center gap-2">{data.by[0].id?.startsWith("UC") && <ArtistFace a={data.by[0]} />}<span className="min-w-0 truncate"><Artists list={data.by} /></span></span> : yours ? <Owner profile={me ?? { name: tr("social.you") }} id={meId} /> : /^(VL)?RDCLAK/.test(id) && <button onClick={() => open({ name: "ytmusic" })} className="flex min-w-0 items-center gap-2 hover:underline"><YTMusicLogo className="size-6" /> <span className="truncate">{tr("core.youtubeMusic")}</span></button>}
       about={!album && data.about && <Blurb text={data.about} />}
-      meta={([data.kind, yours && "YouTube Music", ...data.meta.flatMap((m) => m.split(" • "))].filter(Boolean) as string[]).map((m, i) => <Fragment key={i}>{i > 0 && " · "}{album && /^\d{4}$/.test(m) && data.by.length ? <ReleaseYear year={m} title={data.title} by={data.by} /> : m}</Fragment>)}
+      meta={([kindLabel(data.kind, lang), yours && tr("core.youtubeMusic"), ...data.meta.flatMap((m) => m.split(" • "))].filter(Boolean) as string[]).map((m, i) => <Fragment key={i}>{i > 0 && " · "}{album && /^\d{4}$/.test(m) && data.by.length ? <ReleaseYear year={m} title={data.title} by={data.by} /> : m}</Fragment>)}
       tracks={shown}
       from={from}
       actions={
         <>
           <ShuffleButton from={from} icon={24} className={shuffleGhost} />
-          <button onClick={save} aria-pressed={saved} aria-label={saved ? "Remove from Library" : "Save to Library"} title={saved ? "Remove from Library" : "Save to Library"} className={ghost}>
+          <button onClick={save} aria-pressed={saved} aria-label={tr(saved ? "core.removeFromLibrary" : "core.saveToLibrary")} title={tr(saved ? "core.removeFromLibrary" : "core.saveToLibrary")} className={ghost}>
             <Ring on={saved}>{saved ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
           </button>
           <DownloadButton id={from} about={() => (!saved && save(), { title: data.title, thumb: data.thumb, collection: data })} tracks={data.tracks} />
-          <MoreButton menu={() => popup([...listItems(shown, from), saved ? { text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${data.title}” from Library?`, "Remove", save, "This will remove it from your Library.") } : { text: "Add to Library", icon: CirclePlus, action: save }, { item: "Separator" }, ...(data.by.length === 1 ? [{ text: `Go to ${data.by[0].name}`, icon: UserRound, action: () => goToArtist(data.by[0]) }] : data.by.length ? [{ text: "Go to Artist", icon: UserRound, items: data.by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []), ...(ytLink(id) ? [{ text: "Copy Link", icon: Link, action: () => copyLink(ytLink(id)!) }] : [])])} />
+          <MoreButton menu={() => popup([...listItems(shown, from), saved ? { text: tr("core.removeFromLibrary"), icon: CircleMinus, action: () => warn(tr("core.removeFromLibraryAsk", { title: data.title }), tr("profile.remove"), save, tr("core.removeFromLibraryDetail")) } : { text: tr("core.addToLibrary"), icon: CirclePlus, action: save }, { item: "Separator" }, ...(data.by.length === 1 ? [{ text: tr("core.goToName", { name: data.by[0].name }), icon: UserRound, action: () => goToArtist(data.by[0]) }] : data.by.length ? [{ text: tr("core.goToArtist"), icon: UserRound, items: data.by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []), ...(ytLink(id) ? [{ text: tr("profile.copyLink"), icon: Link, action: () => copyLink(ytLink(id)!) }] : [])])} />
         </>
       }
-      tools={data.tracks.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label={album ? "Search in Album" : "Search in Playlist"} />}
+      tools={data.tracks.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label={tr(album ? "core.searchInAlbum" : "core.searchInPlaylist")} />}
     >
-      {shown.length ? <TrackList tracks={shown} numbered plain={album} from={from} order={order} onOrder={setOrder} /> : <Empty className="mx-3" title="No matches" text={`No songs match “${q}”.`} />}
+      {shown.length ? <TrackList tracks={shown} numbered plain={album} from={from} order={order} onOrder={setOrder} /> : <Empty className="mx-3" title={tr("core.noMatches")} text={tr("core.noSongsMatch", { query: q })} />}
     </Record>
   );
 }
@@ -2269,6 +2401,7 @@ export function CollectionPage({ id }: { id: string }) {
 // top, and Liked Songs is always first. Songs lists Liked Songs. Once you've played 10 songs, Recently
 // Played sits on top as a banner; close it and it's the first tile instead.
 export function Library() {
+  const tr = useT(), lang = useLang();
   const library = useLibrary();
   const recents = useRecents();
   const { libraryView: view, librarySort: sort, libraryFilter: chosen, hideRecent } = useSettings();
@@ -2281,8 +2414,8 @@ export function Library() {
   const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const lists = useOffline((s) => s.lists);
   const items = useMemo(() => {
-    return libraryItems(library, recents, sort, filter, q, local, lists, undefined, made && !hero ? played.length : 0);
-  }, [library, recents, sort, filter, q, hero, made, played.length, local, lists]);
+    return libraryItems(library, recents, sort, filter, q, local, lists, undefined, made && !hero ? played.length : 0, lang);
+  }, [library, recents, sort, filter, q, hero, made, played.length, local, lists, lang]);
   // Kept separate: the YouTube Music chip is your YouTube library itself, read live, nothing copied in.
   const live = useYtLists(apart && filter === "youtube", q);
   const songs = useMemo(() => (filter === "songs" ? sorted(library.liked, SONG_ORDER[sort]).filter((r) => !q || matches(r.t, q)) : []), [library.liked, filter, sort, q]);
@@ -2291,50 +2424,51 @@ export function Library() {
   const seg = (on: boolean) => `press grid h-[30px] w-9 place-items-center rounded-full transition-colors ${on ? "bg-ink text-paper" : "text-muted hover:text-ink"}`;
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: "Your Library" big, the kinds as words with their counts (index.css .ns-lib)
   const tabs = useTabLine();
-  const tally = (f?: LibraryFilter) => String(f === "songs" ? library.liked.length : libraryItems(library, {}, "added", f, "", local, lists).length).padStart(2, "0");
+  const tally = (f?: LibraryFilter) => String(f === "songs" ? library.liked.length : libraryItems(library, {}, "added", f, "", local, lists, undefined, 0, lang).length).padStart(2, "0");
+  const orderLabel = tr(filter === "songs" ? SONG_SORT_LABEL[sort] : LIBRARY_SORTS.find(([s]) => s === sort)?.[1] ?? "core.sortRecents");
 
   return (
     <div className={`animate-enter grid gap-6 px-8 pt-14 pb-8 ${ns ? "ns-libpage" : ""}`}>
-      {ns ? <div className="ns-hero grid"><h1 className="text-display">Your <em>Library</em></h1></div> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">Library</h1>}
+      {ns ? <div className="ns-hero grid"><h1 className="text-display">{tr("core.yourLibraryBefore")}<em>{tr("core.yourLibraryEm")}</em></h1></div> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">{tr("app.library")}</h1>}
       {hero && <RecentHero tracks={played} />}
       <div className="flex flex-wrap items-center gap-3">
-        <div ref={tabs} role="radiogroup" aria-label="Show" className={ns ? "ns-tabs" : TABS_TRACK}>
-          {ns && <button role="radio" aria-checked={!filter} onClick={() => set({ libraryFilter: undefined })}>All<span>{tally()}</span></button>}
+        <div ref={tabs} role="radiogroup" aria-label={tr("app.showFilterAria")} className={ns ? "ns-tabs" : TABS_TRACK}>
+          {ns && <button role="radio" aria-checked={!filter} onClick={() => set({ libraryFilter: undefined })}>{tr("core.all")}<span>{tally()}</span></button>}
           {/* Only kinds you have, as Spotify's: Playlists and Songs always, since Liked Songs is always there. */}
-          {FILTERS.filter(([f]) => f === "playlists" || f === "songs" || (filter === f && f !== "youtube") || (f === "youtube" && apart) || libraryItems(library, {}, "added", f, "", local, lists).length).map(([f, label]) => (
+          {FILTERS.filter(([f]) => f === "playlists" || f === "songs" || (filter === f && f !== "youtube") || (f === "youtube" && apart) || libraryItems(library, {}, "added", f, "", local, lists, undefined, 0, lang).length).map(([f, key]) => (
             <button key={f} role="radio" aria-checked={filter === f} onClick={() => set({ libraryFilter: filter === f && !ns ? undefined : f })} className={ns ? "" : tabButton(filter === f)}>
-              {label}{ns && !(f === "youtube" && apart) && <span>{tally(f)}</span>}
+              {tr(key)}{ns && !(f === "youtube" && apart) && <span>{tally(f)}</span>}
             </button>
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <PlaylistSearch value={query} onChange={setQuery} label="Search in Library" />
-          <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, label]) => ({ text: filter === "songs" ? SONG_SORT_LABEL[s] : label, checked: sort === s, action: () => set({ librarySort: s }) })), e.currentTarget)} aria-label={`Order: ${filter === "songs" ? SONG_SORT_LABEL[sort] : LIBRARY_SORTS.find(([s]) => s === sort)?.[1]}`} title={`Order: ${filter === "songs" ? SONG_SORT_LABEL[sort] : LIBRARY_SORTS.find(([s]) => s === sort)?.[1]}`} className={round2}>
+          <PlaylistSearch value={query} onChange={setQuery} label={tr("core.searchInLibrary")} />
+          <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, key]) => ({ text: tr(filter === "songs" ? SONG_SORT_LABEL[s] : key), checked: sort === s, action: () => set({ librarySort: s }) })), e.currentTarget)} aria-label={tr("app.orderBy", { sort: orderLabel })} title={tr("app.orderBy", { sort: orderLabel })} className={round2}>
             <ArrowUpDown size={18} />
           </button>
-          <div role="radiogroup" aria-label="View" className="flex gap-0.5 rounded-full bg-ink/[0.09] p-[3px]">
-            <button role="radio" aria-checked={view === "grid"} onClick={() => set({ libraryView: "grid" })} aria-label="Grid" title="Grid" className={seg(view === "grid")}><LayoutGrid size={16} /></button>
-            <button role="radio" aria-checked={view === "list"} onClick={() => set({ libraryView: "list" })} aria-label="List" title="List" className={seg(view === "list")}><List size={17} /></button>
+          <div role="radiogroup" data-view-toggle aria-label={tr("nonstop.view")} className="flex gap-0.5 rounded-full bg-ink/[0.09] p-[3px]">
+            <button role="radio" aria-checked={view === "grid"} onClick={() => set({ libraryView: "grid" })} aria-label={tr("core.grid")} title={tr("core.grid")} className={seg(view === "grid")}><LayoutGrid size={16} /></button>
+            <button role="radio" aria-checked={view === "list"} onClick={() => set({ libraryView: "list" })} aria-label={tr("nonstop.list")} title={tr("nonstop.list")} className={seg(view === "list")}><List size={17} /></button>
           </div>
-          <button onClick={() => open({ name: "wrapped" })} aria-label="Wrapped" title="Wrapped" className={round2}>
+          <button onClick={() => open({ name: "wrapped" })} aria-label={tr("wrapped.title")} title={tr("wrapped.title")} className={round2}>
             <Sparkle size={18} />
           </button>
-          <button onClick={() => open({ name: "history" })} aria-label="History" title="History" className={round2}>
+          <button onClick={() => open({ name: "history" })} aria-label={tr("app.history")} title={tr("app.history")} className={round2}>
             <HistoryIcon size={18} />
           </button>
-          <button onClick={(e) => pick([{ text: "New Playlist…", icon: Plus, action: newSheet }, { text: "New Folder", icon: FolderPlus, action: () => { const id = newFolder(); if (id) open({ name: "folder", id }); } }, { text: "Import from Link…", icon: Link, action: () => newSheet("") }, ...(canHaveFiles ? [{ text: "Import from Spotify…", icon: Import, action: () => useStore.setState({ dialog: { kind: "spotify" } }) }] : [])], e.currentTarget)} title="New Playlist or Folder" className="press flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper hover:opacity-85">
-            <Plus size={16} strokeWidth={2.4} /> New
+          <button data-new-lib onClick={(e) => pick([{ text: tr("app.newPlaylistEllipsis"), icon: Plus, action: newSheet }, { text: tr("app.newFolder"), icon: FolderPlus, action: () => { const id = newFolder(); if (id) open({ name: "folder", id }); } }, { text: tr("settings.importLinkEllipsis"), icon: Link, action: () => newSheet("") }, ...(canHaveFiles ? [{ text: tr("settings.importSpotifyEllipsis"), icon: Import, action: () => useStore.setState({ dialog: { kind: "spotify" } }) }] : [])], e.currentTarget)} title={tr("core.newPlaylistOrFolder")} className="press flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper hover:opacity-85">
+            <Plus size={16} strokeWidth={2.4} /> {tr("core.new")}
           </button>
         </div>
       </div>
       {filter === "songs" ? (
-        songs.length ? <TrackList tracks={songs.map((r) => r.t)} from="liked" added numbered /> : <Empty title={q ? "No matches" : "No liked songs yet"} text={q ? "No liked songs match." : "Tap the heart on any song and it lands here."} action={!q && findSongs} />
+        songs.length ? <TrackList tracks={songs.map((r) => r.t)} from="liked" added numbered /> : <Empty title={tr(q ? "core.noMatches" : "core.noLikedSongsYet")} text={tr(q ? "core.noLikedMatch" : "core.likedEmptyHint")} action={!q && findSongs} />
       ) : filter === "youtube" && apart ? (
         <LibraryItems items={live} view={view} />
       ) : items.length ? (
         <LibraryItems items={items} view={view} />
       ) : (
-        <Empty title={q ? "No matches" : filter === "artists" ? "No artists yet" : filter === "albums" ? "No albums yet" : filter === "downloaded" ? "Nothing downloaded yet" : "Nothing here yet"} text={q ? "Nothing in your library matches." : filter === "artists" ? "Follow an artist and they land here." : filter === "albums" ? "Save an album and it lands here." : filter === "downloaded" ? "Download a playlist or album from its page and it lands here." : "Make a playlist, or save one you find."} action={q || filter === "downloaded" ? undefined : filter === "artists" || filter === "albums" ? findSongs : { label: "New Playlist", icon: Plus, run: () => open({ name: "playlist", id: newPlaylist() }) }} />
+        <Empty title={tr(q ? "core.noMatches" : filter === "artists" ? "core.noArtistsYet" : filter === "albums" ? "core.noAlbumsYet" : filter === "downloaded" ? "settings.nothingDownloaded" : "core.nothingHereYet")} text={tr(q ? "core.noLibraryMatch" : filter === "artists" ? "core.artistsEmptyHint" : filter === "albums" ? "core.albumsEmptyHint" : filter === "downloaded" ? "core.downloadedEmptyHint" : "core.libraryEmptyHint")} action={q || filter === "downloaded" ? undefined : filter === "artists" || filter === "albums" ? findSongs : { label: tr("app.newPlaylist"), icon: Plus, run: () => open({ name: "playlist", id: newPlaylist() }) }} />
       )}
     </div>
   );
@@ -2346,53 +2480,58 @@ const tabButton = (on: boolean) => `press h-7 shrink-0 rounded-full px-3.5 text-
 // An empty page or list: one plain line, then one thing to do about it.
 // Empty and error states are the Design Language's brand layer: a palette card with the logo whole on its right, a
 // short display title, one plain line and at most one action. The colour follows the title, so each keeps its own.
-type Do = { label: string; icon?: LucideIcon; run: () => void };
-export const findSongs: Do = { label: "Search", icon: SearchIcon, run: () => go("search") }, goBack: Do = { label: "Go Back", run: back };
-export const Empty = ({ title, text, action, className = "" }: { title: string; text?: ReactNode; action?: Do | false; className?: string }) => useSettings((s) => s.look) === "nonchalant" ? (
-  // Nonchalant: no colour card, just the title in the display face, a dim line under it and the way out in the accent.
-  <div className={`grid justify-items-start gap-2 py-6 ${className}`}>
-    <b className="text-[clamp(28px,4cqw,40px)] leading-[0.95] font-extrabold tracking-[-0.035em] text-balance">{title}</b>
-    {text && <p className="max-w-[44ch] text-[15px] font-medium text-pretty text-(--ns-dim)">{text}</p>}
-    {action && <button onClick={action.run} className="ns-ghost mt-2 text-(--ns-a)! hover:opacity-80">{action.icon && <action.icon size={17} />}{action.label}</button>}
-  </div>
-) : (
-  <Band colour={FUN[funAt(title)]} className={`min-h-[180px] rounded-2xl p-[22px] ${className}`}>
-    <b className="block max-w-[min(14ch,60cqw)] text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em] text-balance [font-stretch:87.5%]">{title}</b>
-    {text && <p className="mt-2 max-w-[min(40ch,60cqw)] text-[14px] font-semibold text-pretty">{text}</p>}
-    {action && <button onClick={action.run} className="press mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-4 text-[13px] font-semibold text-white hover:bg-[#111]/85">{action.icon && <action.icon size={15} />}{action.label}</button>}
-  </Band>
-);
+type Do = { label?: string; labelKey?: PlainKey; icon?: LucideIcon; run: () => void };
+export const findSongs: Do = { labelKey: "app.search", icon: SearchIcon, run: () => go("search") }, goBack: Do = { labelKey: "core.goBack", run: back };
+export const Empty = ({ title, text, action, className = "" }: { title: string; text?: ReactNode; action?: Do | false; className?: string }) => {
+  const tr = useT();
+  const actLabel = action ? (action.labelKey ? tr(action.labelKey) : action.label) : "";
+  return useSettings((s) => s.look) === "nonchalant" ? (
+    // Nonchalant: no colour card, just the title in the display face, a dim line under it and the way out in the accent.
+    <div className={`grid justify-items-start gap-2 py-6 ${className}`}>
+      <b className="text-[clamp(28px,4cqw,40px)] leading-[0.95] font-extrabold tracking-[-0.035em] text-balance">{title}</b>
+      {text && <p className="max-w-[44ch] text-[15px] font-medium text-pretty text-(--ns-dim)">{text}</p>}
+      {action && <button onClick={action.run} className="ns-ghost mt-2 text-(--ns-a)! hover:opacity-80">{action.icon && <action.icon size={17} />}{actLabel}</button>}
+    </div>
+  ) : (
+    <Band colour={FUN[funAt(title)]} className={`min-h-[180px] rounded-2xl p-[22px] ${className}`}>
+      <b className="block max-w-[min(14ch,60cqw)] text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em] text-balance [font-stretch:87.5%]">{title}</b>
+      {text && <p className="mt-2 max-w-[min(40ch,60cqw)] text-[14px] font-semibold text-pretty">{text}</p>}
+      {action && <button onClick={action.run} className="press mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-4 text-[13px] font-semibold text-white hover:bg-[#111]/85">{action.icon && <action.icon size={15} />}{actLabel}</button>}
+    </Band>
+  );
+};
 // A page that couldn't open: the card where its header would be. why: the error, on hover.
 export const Lost = ({ why, ...e }: Parameters<typeof Empty>[0] & { why?: string }) => <div title={why} className="animate-enter px-8 pt-14"><Empty action={goBack} {...e} /></div>;
 export const soft = "press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.09] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.14]";
 const round2 = "press flex size-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink";
-const FILTERS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"], ["genres", "Genres"], ["songs", "Songs"], ["youtube", "YouTube Music"], ...(canDownload ? ([["downloaded", "Downloaded"]] as const) : [])] as const;
-export const LIBRARY_SORTS = [["recents", "Recents"], ["added", "Recently Added"], ["name", "Alphabetical"], ["creator", "Creator"]] as const;
+const FILTERS: readonly (readonly [LibraryFilter, PlainKey])[] = [["playlists", "app.playlists"], ["albums", "app.albums"], ["artists", "app.artists"], ["genres", "welcome.genresAria"], ["songs", "common.songs"], ["youtube", "core.youtubeMusic"], ...(canDownload ? ([["downloaded", "settings.downloaded"]] as const) : [])];
+export const LIBRARY_SORTS: readonly (readonly [LibrarySort, PlainKey])[] = [["recents", "core.sortRecents"], ["added", "core.sortRecentlyAdded"], ["name", "core.sortAlphabetical"], ["creator", "core.sortCreator"]];
 // Songs order by the same setting, read for songs.
 const SONG_ORDER: Record<LibrarySort, TrackSort> = { recents: "custom", added: "custom", name: "title", creator: "artist" };
-const SONG_SORT_LABEL: Record<LibrarySort, string> = { recents: "Recently Added", added: "Recently Added", name: "Title", creator: "Artist" };
-export const recentItem = (n: number): Item => ({ key: "recent", kind: "recent", id: "recent", title: "Recently Played", sub: `Made for you · ${count(n)}`, at: Date.now(), creator: "Mixtape" });
+const SONG_SORT_LABEL: Record<LibrarySort, PlainKey> = { recents: "app.recentlyAdded", added: "app.recentlyAdded", name: "dialogs.fieldTitle", creator: "dialogs.fieldArtist" };
+export const recentItem = (n: number, lang: Lang = getLang()): Item => ({ key: "recent", kind: "recent", id: "recent", title: tLang(lang, "core.recentlyPlayed"), sub: tLang(lang, "core.recentSub", { songs: count(n, lang) }), at: Date.now(), creator: "Mixtape" });
 const showRecent = (hideRecent: boolean) => useSettings.setState({ hideRecent });
 // Recently Played: the songs you played last, made for you. It opens History; close it and it's a tile.
 function RecentHero({ tracks }: { tracks: Track[] }) {
+  const tr = useT(), lang = useLang();
   const name = useAccount((s) => s.profile?.name?.trim().split(/\s+/)[0]);
-  const close = () => (showRecent(true), notify({ text: "Recently Played is now a tile in your library", undo: () => showRecent(false) }));
+  const close = () => (showRecent(true), notify({ text: tr("core.recentTileToast"), undo: () => showRecent(false) }));
   return (
-    <div onContextMenu={(e) => (e.preventDefault(), itemMenu(recentItem(tracks.length)))} className="relative flex items-center gap-6 rounded-2xl bg-butter p-6 text-on-colour">
-      <button onClick={() => open({ name: "recent" })} aria-label="Open Recently Played" className="hit" />
+    <div onContextMenu={(e) => (e.preventDefault(), itemMenu(recentItem(tracks.length, lang)))} className="relative flex items-center gap-6 rounded-2xl bg-butter p-6 text-on-colour">
+      <button onClick={() => open({ name: "recent" })} aria-label={tr("core.openRecentlyPlayed")} className="hit" />
       <div className="pointer-events-none size-36 shrink-0 overflow-hidden rounded-lg bg-disc shadow-[0_16px_32px_-12px_rgb(0_0_0/0.45)]"><RecentCover /></div>
       <div className="pointer-events-none grid min-w-0 flex-1 justify-items-start gap-2">
         <span className="flex items-center gap-2 text-[13px] font-semibold">
           <MarkTile />
-          Mixtape · Made for {name || "you"}
+          Mixtape · {tr("core.madeForPrefix")}{name || tr("core.madeForYouPronoun")}
         </span>
-        <h2 className="text-display text-[56px]!">Recently Played</h2>
-        <span className="text-[13px] font-semibold opacity-70">Based on what you’ve been listening to · {count(tracks.length)}</span>
-        <button onClick={() => playList(tracks, "recent")} aria-label="Play Recently Played" className="press pointer-events-auto relative grid size-11 place-items-center rounded-full bg-on-colour text-white">
+        <h2 className="text-display text-[56px]!">{tr("core.recentlyPlayed")}</h2>
+        <span className="text-[13px] font-semibold opacity-70">{tr("core.recentHeroSub", { songs: count(tracks.length, lang) })}</span>
+        <button onClick={() => playList(tracks, "recent")} aria-label={tr("core.playRecentlyPlayed")} className="press pointer-events-auto relative grid size-11 place-items-center rounded-full bg-on-colour text-white">
           <Play size={18} className="ml-0.5 fill-current" />
         </button>
       </div>
-      <button onClick={close} aria-label="Close Banner" title="Close" className="press absolute top-3 right-3 grid size-7 place-items-center rounded-full hover:bg-black/10">
+      <button onClick={close} aria-label={tr("core.closeBanner")} title={tr("common.close")} className="press absolute top-3 right-3 grid size-7 place-items-center rounded-full hover:bg-black/10">
         <X size={16} />
       </button>
     </div>
@@ -2403,17 +2542,19 @@ function RecentHero({ tracks }: { tracks: Track[] }) {
 // radio in your library has (never butter, its banner's).
 const RECENT_COLOURS = ["lime", "sky", "cobalt", "lilac", "bubblegum", "tomato"];
 function RecentCover() {
+  const tr = useT();
   const recent = useHistory((s) => s.recent), taken = useLibrary((l) => l.playlists.map((p) => p.made && madeLook(p).colour).join());
-  return <MixCover m={{ id: "recent", name: "Recently Played", colour: RECENT_COLOURS.find((c) => !taken.split(",").includes(c)) ?? "lime", about: "", tracks: [] }} tracks={recent} />;
+  return <MixCover m={{ id: "recent", name: tr("core.recentlyPlayed"), colour: RECENT_COLOURS.find((c) => !taken.split(",").includes(c)) ?? "lime", about: "", tracks: [] }} tracks={recent} />;
 }
 // Mixtape's mark, by what it made for you: the logo's bars on an orange tile.
 // Who made a page, as old Mixtape's byline: Mixtape, which opens its page, and under it "Made for <you> · 3 songs,
 // 12 min", where only your name opens your profile (when you're signed in).
 const ByMixtape = () => <><MarkTile /><button onClick={() => open({ name: "mixtape" })} className="truncate hover:underline">Mixtape</button></>;
 function MadeFor({ tracks, meta }: { tracks: Track[]; meta?: string }) {
+  const tr = useT(), lang = useLang();
   const name = useAccount((s) => s.profile?.name?.trim() || s.profile?.handle), me = useAccount((s) => s.user?.id);
-  const size = meta ?? (tracks.length ? `${count(tracks.length)}, ${hm(tracks.reduce((n, x) => n + secs(x.duration), 0))}` : count(0));
-  return <>Made for {me && name ? <button onClick={() => open({ name: "profile", id: me })} className="font-semibold hover:underline">{name}</button> : name || "you"} · {size}</>;
+  const size = meta ?? (tracks.length ? `${count(tracks.length, lang)}, ${hm(tracks.reduce((n, x) => n + secs(x.duration), 0), lang)}` : count(0, lang));
+  return <>{tr("core.madeForPrefix")}{me && name ? <button onClick={() => open({ name: "profile", id: me })} className="font-semibold hover:underline">{name}</button> : name || tr("core.madeForYouPronoun")} · {size}</>;
 }
 const MarkTile = () => <span className="grid size-5 shrink-0 place-items-center rounded-[23%] bg-brand"><Mark size={16} className="fill-on-colour" /></span>;
 // Recently Added: every song you've added, liked, put in a playlist or brought from disk, newest first.
@@ -2426,39 +2567,44 @@ function useAddedTracks() {
   const liked = useLibrary((s) => s.liked), playlists = useLibrary((s) => s.playlists), files = useLocal((s) => s.files), edits = useLocal((s) => s.edits);
   return useMemo(addedTracks, [liked, playlists, files, edits]); // eslint-disable-line react-hooks/exhaustive-deps
 }
-const AddedCover = ({ tracks }: { tracks: Track[] }) => <MixCover m={{ id: "added", name: "Recently Added", colour: "cobalt", about: "", tracks: [] }} tracks={tracks} />;
+const AddedCover = ({ tracks }: { tracks: Track[] }) => {
+  const tr = useT();
+  return <MixCover m={{ id: "added", name: tr("app.recentlyAdded"), colour: "cobalt", about: "", tracks: [] }} tracks={tracks} />;
+};
 export function AddedPage() {
+  const tr = useT();
   const tracks = useAddedTracks();
   const [query, setQuery] = useState("");
   const shown = useMemo(() => (query.trim() ? tracks.filter((t) => matches(t, query.trim())) : tracks), [tracks, query]);
   return (
     <Record
       cover={<AddedCover tracks={tracks} />}
-      name="Recently Added"
-      title={<h1 className="rec-title"><Label title="Recently Added" /></h1>}
-      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Everything you’ve added lately, newest first.</p>}
+      name={tr("app.recentlyAdded")}
+      title={<h1 className="rec-title"><Label title={tr("app.recentlyAdded")} /></h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{tr("core.addedAbout")}</p>}
       who={<ByMixtape />}
       meta={<MadeFor tracks={tracks} />}
       tracks={shown}
       from="added"
       actions={<><ShuffleButton from="added" icon={24} className={shuffleGhost} /><MoreButton menu={() => popup(listItems(shown, "added"))} /></>}
-      tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Recently Added" />}
+      tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label={tr("core.searchInAdded")} />}
     >
-      {shown.length ? <TrackList tracks={shown} from="added" numbered /> : <Empty className="mx-3" title={query.trim() ? "No matches" : "Nothing added yet"} text={query.trim() ? "No songs match." : "Songs you like, put in a playlist or add from disk show up here."} />}
+      {shown.length ? <TrackList tracks={shown} from="added" numbered /> : <Empty className="mx-3" title={tr(query.trim() ? "core.noMatches" : "core.nothingAddedYet")} text={tr(query.trim() ? "core.noSongsMatchSimple" : "core.addedEmptyHint")} />}
     </Record>
   );
 }
 // Recently Played: the songs you played last, newest first, on the same page as a playlist.
 export function RecentPage() {
+  const tr = useT();
   const tracks = useHistory((s) => s.recent);
   const [query, setQuery] = useState("");
   const shown = useMemo(() => (query.trim() ? tracks.filter((t) => matches(t, query.trim())) : tracks), [tracks, query]);
   return (
     <Record
       cover={<RecentCover />}
-      name="Recently Played"
-      title={<h1 className="rec-title"><Label title="Recently Played" /></h1>}
-      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">Based on what you’ve been listening to. The songs you played last, newest first.</p>}
+      name={tr("core.recentlyPlayed")}
+      title={<h1 className="rec-title"><Label title={tr("core.recentlyPlayed")} /></h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{tr("core.recentAbout")}</p>}
       who={<ByMixtape />}
       meta={<MadeFor tracks={tracks} />}
       tracks={shown}
@@ -2466,13 +2612,13 @@ export function RecentPage() {
       actions={
         <>
           <ShuffleButton from="recent" icon={24} className={shuffleGhost} />
-          <DownloadButton id="recent" about={() => ({ title: "Recently Played", thumb: tracks[0]?.thumb })} tracks={tracks} />
+          <DownloadButton id="recent" about={() => ({ title: tr("core.recentlyPlayed"), thumb: tracks[0]?.thumb })} tracks={tracks} />
           <MoreButton menu={() => popup(listItems(shown, "recent"))} />
         </>
       }
-      tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Recently Played" />}
+      tools={tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label={tr("core.searchInRecent")} />}
     >
-      {shown.length ? <TrackList tracks={shown} from="recent" numbered /> : <Empty className="mx-3" title={query.trim() ? "No matches" : "Nothing played yet"} text={query.trim() ? "No songs match." : "Songs you play for 30 seconds show up here."} />}
+      {shown.length ? <TrackList tracks={shown} from="recent" numbered /> : <Empty className="mx-3" title={tr(query.trim() ? "core.noMatches" : "history.emptyTitle")} text={tr(query.trim() ? "core.noSongsMatchSimple" : "history.emptyText")} />}
     </Record>
   );
 }
@@ -2484,18 +2630,18 @@ const isAlbum = (id: string) => id.startsWith("MPRE") || id.startsWith("dz:album
 // keep their old order.
 // local: how many songs Local Files has, or -1 when you've added no folders (and it isn't shown).
 // downloaded: the keys of what's downloaded (offline.ts).
-export const playlistItem = (p: LibraryData["playlists"][number], i: number): Item => ({ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist · ${p.made ? "Mixtape" : `${p.from ? `${p.from} · ` : ""}${count(p.tracks.length)}`}`, at: p.at ?? i, creator: p.made ? "Mixtape" : "" });
-export function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}, folder?: string, played = 0): Item[] {
+export const playlistItem = (p: LibraryData["playlists"][number], i: number, lang: Lang = getLang()): Item => ({ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: tLang(lang, "core.playlistSub", { detail: p.made ? "Mixtape" : `${p.from ? `${p.from} · ` : ""}${count(p.tracks.length, lang)}` }), at: p.at ?? i, creator: p.made ? "Mixtape" : "" });
+export function libraryItems(l: LibraryData, recents: Record<string, number>, sort: LibrarySort, filter: LibraryFilter | undefined, q: string, local = -1, downloaded: Record<string, unknown> = {}, folder?: string, played = 0, lang: Lang = getLang()): Item[] {
   const folders = new Set(l.folders.map((f) => f.id));
   const all: Item[] = [
-    { key: "liked", kind: "liked", id: "liked", title: "Liked Songs", sub: `Playlist · ${count(l.liked.length)}`, at: Infinity, creator: "" },
-    ...(played ? [recentItem(played)] : []), // sorted like the rest, as just played
-    ...(local >= 0 ? [{ key: "local", kind: "local" as const, id: "local", title: "Local Files", sub: `On this Mac · ${count(local)}`, at: 0, creator: "" }] : []),
-    ...l.folders.map((f, i) => ({ key: libraryKey("folder", f.id), kind: "folder" as const, id: f.id, title: f.name, sub: `Folder · ${plural(l.playlists.filter((p) => p.folder === f.id).length, "playlist")}`, at: f.at ?? i, creator: "" })),
-    ...l.playlists.map((p, i) => ({ ...playlistItem(p, i), folder: p.folder && folders.has(p.folder) ? p.folder : undefined })),
-    ...l.saved.map((a, i) => ({ key: libraryKey("album", a.id), kind: "album" as const, id: a.id, title: a.title, sub: `${isAlbum(a.id) ? "Album" : "Playlist"}${a.by ? ` · ${a.by}` : ""}`, at: a.at ?? -i, creator: a.by ?? "" })),
-    ...l.followed.map((a, i) => ({ key: libraryKey("artist", a.id), kind: "artist" as const, id: a.id, title: a.name, sub: "Artist", at: a.at ?? -i, creator: a.name })),
-    ...l.genres.map((g, i) => ({ key: libraryKey("genre", g.id), kind: "genre" as const, id: g.id, title: g.id, sub: "Genre", at: g.at ?? -i, creator: "" })),
+    { key: "liked", kind: "liked", id: "liked", title: tLang(lang, "welcome.likedSongs"), sub: tLang(lang, "core.playlistSub", { detail: count(l.liked.length, lang) }), at: Infinity, creator: "" },
+    ...(played ? [recentItem(played, lang)] : []), // sorted like the rest, as just played
+    ...(local >= 0 ? [{ key: "local", kind: "local" as const, id: "local", title: tLang(lang, "welcome.localFiles"), sub: `${tLang(lang, isMac ? "app.onThisMac" : "app.onThisPc")} · ${count(local, lang)}`, at: 0, creator: "" }] : []),
+    ...l.folders.map((f, i) => ({ key: libraryKey("folder", f.id), kind: "folder" as const, id: f.id, title: f.name, sub: tLang(lang, "core.folderSub", { count: tc("playlist", l.playlists.filter((p) => p.folder === f.id).length, lang) }), at: f.at ?? i, creator: "" })),
+    ...l.playlists.map((p, i) => ({ ...playlistItem(p, i, lang), folder: p.folder && folders.has(p.folder) ? p.folder : undefined })),
+    ...l.saved.map((a, i) => ({ key: libraryKey("album", a.id), kind: "album" as const, id: a.id, title: a.title, sub: `${tLang(lang, isAlbum(a.id) ? "core.kind.Album" : "core.kind.Playlist")}${a.by ? ` · ${a.by}` : ""}`, at: a.at ?? -i, creator: a.by ?? "" })),
+    ...l.followed.map((a, i) => ({ key: libraryKey("artist", a.id), kind: "artist" as const, id: a.id, title: a.name, sub: tLang(lang, "core.kind.Artist"), at: a.at ?? -i, creator: a.name })),
+    ...l.genres.map((g, i) => ({ key: libraryKey("genre", g.id), kind: "genre" as const, id: g.id, title: genreLabel(g.id, lang), sub: tLang(lang, "core.genre"), at: g.at ?? -i, creator: "" })),
   ];
   const kinds: Record<LibraryFilter, (i: Item) => boolean> = {
     playlists: (i) => i.kind === "liked" || i.kind === "recent" || i.kind === "local" || i.kind === "folder" || i.kind === "playlist" || (i.kind === "album" && !isAlbum(i.id)),
@@ -2509,8 +2655,8 @@ export function libraryItems(l: LibraryData, recents: Record<string, number>, so
   const order: Record<LibrarySort, (a: Item, b: Item) => number> = {
     recents: (a, b) => Math.max(recents[b.key] ?? 0, b.at) - Math.max(recents[a.key] ?? 0, a.at),
     added: (a, b) => b.at - a.at,
-    name: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
-    creator: (a, b) => a.creator.localeCompare(b.creator, undefined, { sensitivity: "base" }) || a.title.localeCompare(b.title),
+    name: (a, b) => a.title.localeCompare(b.title, lang, { sensitivity: "base" }),
+    creator: (a, b) => a.creator.localeCompare(b.creator, lang, { sensitivity: "base" }) || a.title.localeCompare(b.title, lang),
   };
   const pin = (i: Item) => l.pinned.indexOf(i.key) + 1 || Infinity;
   return all
@@ -2519,15 +2665,22 @@ export function libraryItems(l: LibraryData, recents: Record<string, number>, so
     .sort((a, b) => pin(a) - pin(b) || order[sort](a, b));
 }
 // The pinned mark: a filled pin in the brand colour, as Spotify marks pins in its green.
-export const PinMark = () => <Pin size={12} aria-label="Pinned" className="pointer-events-none shrink-0 fill-current text-brand-ink" />;
+export const PinMark = () => {
+  const tr = useT();
+  return <Pin size={12} aria-label={tr("core.pinned")} className="pointer-events-none shrink-0 fill-current text-brand-ink" />;
+};
 // Downloaded, as Spotify marks it: a filled disc with an arrow, the download button's done look made small.
-export const SavedMark = () => <svg viewBox="0 0 12 12" role="img" aria-label="Downloaded" className="pointer-events-none size-3 shrink-0 text-brand-ink"><circle cx="6" cy="6" r="6" fill="currentColor" /><path d="M6 3.1v5.4M3.9 6.6 6 8.6l2.1-2" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+export const SavedMark = () => {
+  const tr = useT();
+  return <svg viewBox="0 0 12 12" role="img" aria-label={tr("settings.downloaded")} className="pointer-events-none size-3 shrink-0 text-brand-ink"><circle cx="6" cy="6" r="6" fill="currentColor" /><path d="M6 3.1v5.4M3.9 6.6 6 8.6l2.1-2" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+};
  // drawn at its size, so the arrow sits crisp in the middle
 
 // Each lookup service in a colour of its own, near its brand's; the badge's words say how sure it is.
 export const SOURCE_COLOUR = { "Apple Music": "bg-bubblegum", "YouTube Music": "bg-tomato", Shazam: "bg-cobalt" } as const;
 // Items as a grid of covers or a list of rows. Playlists drag onto folders.
 function LibraryItems({ items, view, grid = ALL }: { items: Item[]; view: "grid" | "list"; grid?: string }) {
+  const tr = useT();
   const pinned = useLibrary((s) => s.pinned);
   const [over, setOver] = useState<string>();
   return (
@@ -2546,14 +2699,14 @@ function LibraryItems({ items, view, grid = ALL }: { items: Item[]; view: "grid"
             onContextMenu={(e) => (e.preventDefault(), itemMenu(item))}
             className={`group relative rounded-lg transition-[background-color,box-shadow] ${view === "list" ? "flex h-16 items-center gap-3.5 px-3 hover:bg-ink/[0.04]" : "grid content-start gap-2.5"} ${over === item.key ? "bg-accent/15 shadow-[0_0_0_2px_var(--color-accent)]" : ""}`}
           >
-            <button onClick={() => open(itemView(item))} aria-label={`Open ${item.title}`} className="hit" />
+            <button onClick={() => open(itemView(item))} aria-label={tr("profile.openName", { name: item.title })} className="hit" />
             {view === "grid" ? (
               <div className="pointer-events-none relative">
                 {cover}
                 {item.kind !== "folder" && (
                   <button
-                    onClick={() => void itemTracks(item).then((t) => (t.length ? playList(t, item.key) : notify({ text: "Nothing to Play", detail: item.title })), report)}
-                    aria-label={`Play ${item.title}`}
+                    onClick={() => void itemTracks(item).then((t) => (t.length ? playList(t, item.key) : notify({ text: tr("core.nothingToPlay"), detail: item.title })), report)}
+                    aria-label={tr("np.playSong", { title: item.title })}
                     className="pointer-events-auto absolute right-2 bottom-2 grid size-10 translate-y-1.5 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_8px_16px_-6px_rgb(0_0_0/0.45)] transition-[opacity,translate,scale] duration-150 ease-(--ease-out) group-hover:translate-y-0 group-hover:opacity-100 focus-visible:translate-y-0 focus-visible:opacity-100 active:scale-95"
                   >
                     <Play size={18} className="ml-0.5 fill-current" />
@@ -2632,16 +2785,18 @@ const GENRE_WAVES: Record<string, { h: number[]; w: number; move: string }> = {
 // tile: bars across the whole tile, under the name. Bare is just the bars as a meter standing on the bottom edge, for
 // the genre page's header (the Design Language's header bars: kind A, the cover carried on).
 export function GenreCover({ id, small, bare, wide, colour }: { id: string; small?: boolean; bare?: boolean; wide?: boolean; colour?: string }) {
+  const lang = useLang();
   const i = Math.max(0, genres.findIndex(([g]) => g === id)), { h, w, move } = GENRE_WAVES[id] ?? GENRE_WAVES.Indie;
   const ns = useSettings((s) => s.look) === "nonchalant";
-  if (ns && !wide && !bare) return <NsCover id={`genre-${id}`} name={small ? "" : id} colour={colour ?? GENRE_FUN[i]} from={`genre:${id}`} />; // Nonchalant: the sketch's genre mixes
+  const label = genreLabel(id, lang);
+  if (ns && !wide && !bare) return <NsCover id={`genre-${id}`} name={small ? "" : label} colour={colour ?? GENRE_FUN[i]} from={`genre:${id}`} />; // Nonchalant: the sketch's genre mixes
   const W = wide || bare ? 160 : 100, pad = bare ? 0 : wide ? 9 : 14, slot = (W - 2 * pad) / h.length, mid = wide ? 62 : 36, tall = bare ? 9 : wide ? 4.6 : 3;
   return (
     <div style={{ background: bare ? undefined : `var(--color-${colour ?? GENRE_FUN[i]})` }} className="@container relative size-full text-on-colour">
       <svg viewBox={`0 0 ${W} 100`} preserveAspectRatio={bare ? "xMaxYMax meet" : "xMidYMid slice"} className="absolute inset-0 size-full" aria-hidden>
         <Wave from={`genre:${id}`} move={move || undefined}>{h.map((v, j) => { const y = 6 + v * tall; return <rect key={j} style={{ "--i": j, "--d": Math.abs(j - (h.length - 1) / 2), "--r": (j * 5 % 9) / 9, "--o": j % 2, transformOrigin: bare ? "bottom" : undefined } as CSSProperties} x={pad + j * slot + slot * (1 - w) / 2} y={bare ? 100 - y : mid - y / 2} width={slot * w} height={bare ? y + slot : y} rx={slot * w / 2} fill="currentColor" />; })}</Wave>
       </svg>
-      {!small && !bare && !wide && <span className="absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{id}</span>}
+      {!small && !bare && !wide && <span className="absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{label}</span>}
     </div>
   );
 }
@@ -2672,30 +2827,30 @@ export function itemMenu(i: Item, extra: Entry[] = [], side = false) {
   const pinned = l.pinned.includes(i.key);
   const folder = l.playlists.find((p) => p.id === i.id)?.folder;
   popup([
-    ...(i.kind !== "folder" ? [{ text: "Play", icon: Play, action: () => void itemTracks(i).then((t) => playList(t, i.key), report) }] : []),
-    ...(i.kind === "recent" && !side ? [{ text: useSettings.getState().hideRecent ? "Show as Banner" : "Show as Tile", icon: useSettings.getState().hideRecent ? Maximize2 : LayoutGrid, action: () => showRecent(!useSettings.getState().hideRecent) }] : []),
-    ...(i.kind !== "recent" || side ? [{ text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(i.key) }] : []),
+    ...(i.kind !== "folder" ? [{ text: tx("common.play"), icon: Play, action: () => void itemTracks(i).then((t) => playList(t, i.key), report) }] : []),
+    ...(i.kind === "recent" && !side ? [{ text: tx(useSettings.getState().hideRecent ? "core.showAsBanner" : "core.showAsTile"), icon: useSettings.getState().hideRecent ? Maximize2 : LayoutGrid, action: () => showRecent(!useSettings.getState().hideRecent) }] : []),
+    ...(i.kind !== "recent" || side ? [{ text: tx(pinned ? "core.unpin" : "core.pinToTop"), icon: pinned ? PinOff : Pin, action: () => togglePin(i.key) }] : []),
     { item: "Separator" as const },
     ...(i.kind === "playlist"
       ? [
           {
-            text: "Move to Folder",
+            text: tx("core.moveToFolder"),
             icon: FolderInput,
             items: [
-              { text: "New Folder", action: () => void newFolder([i.id]) },
+              { text: tx("app.newFolder"), action: () => void newFolder([i.id]) },
               ...(l.folders.length ? [{ item: "Separator" as const }] : []),
               ...l.folders.map((f) => ({ text: f.name, checked: folder === f.id, action: () => moveToFolder(i.id, f.id) })),
-              ...(folder ? [{ item: "Separator" as const }, { text: "Remove from Folder", action: () => moveToFolder(i.id) }] : []),
+              ...(folder ? [{ item: "Separator" as const }, { text: tx("core.removeFromFolder"), action: () => moveToFolder(i.id) }] : []),
             ],
           },
-          { text: "Duplicate", icon: Copy, action: () => void duplicatePlaylist(i.id) },
-          i.creator === "Mixtape" ? { text: "Remove from Library", icon: Trash2, action: () => warn(`Remove “${i.title}” from Library?`, "Remove", () => deletePlaylist(i.id), "This will remove it from your Library.", [<ItemCover key="c" item={i} small />]) } : { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${i.title}” from Library?`, "Delete", () => deletePlaylist(i.id), "This will delete it from your Library.", [<ItemCover key="c" item={i} small />]) },
+          { text: tx("profile.duplicate"), icon: Copy, action: () => void duplicatePlaylist(i.id) },
+          i.creator === "Mixtape" ? { text: tx("core.removeFromLibrary"), icon: Trash2, action: () => warn(tx("core.removeFromLibraryAsk", { title: i.title }), tx("profile.remove"), () => deletePlaylist(i.id), tx("core.removeFromLibraryDetail"), [<ItemCover key="c" item={i} small />]) } : { text: tx("profile.deletePlaylist"), icon: Trash2, action: () => warn(tx("profile.deleteAsk", { name: i.title }), tx("profile.delete"), () => deletePlaylist(i.id), tx("profile.deleteDetail"), [<ItemCover key="c" item={i} small />]) },
         ]
       : []),
-    ...(i.kind === "folder" ? [{ text: "Delete Folder", icon: Trash2, action: () => warn(`Delete “${i.title}”?`, "Delete", () => deleteFolder(i.id), "This will delete the folder. Its playlists stay in your Library.", [<ItemCover key="c" item={i} small />]) }] : []),
-    ...(i.kind === "album" && !i.key.startsWith("yt:") ? [{ text: "Remove from Library", icon: CircleMinus, action: () => warn(`Remove “${i.title}” from Library?`, "Remove", () => toggleSave({ id: i.id, title: i.title }), "This will remove it from your Library.", [<ItemCover key="c" item={i} small />]) }] : []),
-    ...(i.kind === "genre" ? [{ text: "Remove from Library", icon: CircleMinus, action: () => toggleGenre(i.id) }] : []),
-    ...(i.kind === "artist" ? [{ text: "Unfollow", icon: UserMinus, action: () => toggleFollow({ id: i.id, name: i.title }) }] : []),
+    ...(i.kind === "folder" ? [{ text: tx("core.deleteFolder"), icon: Trash2, action: () => warn(tx("core.deleteFolderAsk", { name: i.title }), tx("profile.delete"), () => deleteFolder(i.id), tx("core.deleteFolderDetail"), [<ItemCover key="c" item={i} small />]) }] : []),
+    ...(i.kind === "album" && !i.key.startsWith("yt:") ? [{ text: tx("core.removeFromLibrary"), icon: CircleMinus, action: () => warn(tx("core.removeFromLibraryAsk", { title: i.title }), tx("profile.remove"), () => toggleSave({ id: i.id, title: i.title }), tx("core.removeFromLibraryDetail"), [<ItemCover key="c" item={i} small />]) }] : []),
+    ...(i.kind === "genre" ? [{ text: tx("core.removeFromLibrary"), icon: CircleMinus, action: () => toggleGenre(i.id) }] : []),
+    ...(i.kind === "artist" ? [{ text: tx("core.unfollow"), icon: UserMinus, action: () => toggleFollow({ id: i.id, name: i.title }) }] : []),
     ...(extra.length ? [{ item: "Separator" as const }, ...extra] : []),
   ]);
 }
@@ -2704,10 +2859,11 @@ const madeLook = (p: Playlist) => p.look ?? { colour: GENRE_FUN[p.name.length % 
 // Default playlist artwork in Mixtape's palette: glowing waveform over dark graphite, with smart
 // non-redundant typography ("Playlist" kicker only when the title doesn't already say Playlist).
 export function WaveformCover({ id, colour, name, small, bare }: { id?: string; colour?: string; name?: string; small?: boolean; bare?: boolean }) {
+  const tr = useT();
   const c = colour ?? FUN[funAt(id ?? name ?? "mixtape")];
   const title = name?.trim();
   const showLabel = !small && !bare && !!title;
-  const showKicker = showLabel && !/^playlist\b/i.test(title);
+  const showKicker = showLabel && !/^(playlist|плейлист)\b/i.test(title);
   return (
     <div style={{ "--c": `var(--color-${c})` } as CSSProperties} className="mix-wave-cover @container relative grid size-full place-items-center overflow-hidden">
       <svg viewBox="0 0 100 100" aria-hidden className={`mix-wave-svg size-[78%] ${showLabel ? "@min-[121px]:-translate-y-[6%] @min-[121px]:scale-[0.84]" : ""}`}>
@@ -2715,7 +2871,7 @@ export function WaveformCover({ id, colour, name, small, bare }: { id?: string; 
       </svg>
       {showLabel && (
         <div className="mix-wave-label pointer-events-none absolute inset-x-[9%] bottom-[8%] hidden flex-col items-start text-left @min-[121px]:flex">
-          {showKicker && <span className="mix-wave-kicker">Playlist</span>}
+          {showKicker && <span className="mix-wave-kicker">{tr("core.kind.Playlist")}</span>}
           <span className="mix-wave-title">{title}</span>
         </div>
       )}
@@ -2726,7 +2882,7 @@ export function PlaylistCover({ id, tracks, cover, small, name, bare }: { id: st
   const pl = useLibrary((l) => l.playlists.find((p) => p.id === id));
   const made = pl?.made ? pl : undefined, look = made && madeLook(made);
   // A saved mix or radio keeps its made cover unless a custom image is set.
-  if (made && look && !cover) return made.made!.startsWith("radio:") ? <RadioCover r={{ name: made.name, colour: look.colour, tracks, by: look.by }} /> : <MixCover m={{ id: made.made!.slice(4), name: made.name, colour: look.colour, about: "", tracks: [] }} tracks={tracks} />;
+  if (made && look && !cover) return made.made!.startsWith("radio:") ? <RadioCover r={{ key: made.made!.slice(6), name: made.name, colour: look.colour, tracks, by: look.by }} /> : <MixCover m={{ id: made.made!.slice(4), name: made.name, colour: look.colour, about: "", tracks: [] }} tracks={tracks} />;
   if (id === "liked")
     return (
       <div className={`grid size-full place-items-center ${LIKED}`}>
@@ -2747,14 +2903,14 @@ export function PlaylistCover({ id, tracks, cover, small, name, bare }: { id: st
 }
 // How a list of songs can be ordered. Custom is the list's own order (for Liked Songs, newest first).
 const secs = (d?: string) => d?.split(":").reduce((s, n) => s * 60 + +n, 0) ?? 0;
-const byText = (f: (t: Track) => string | undefined) => (a: Track, b: Track) => (f(a) ?? "").localeCompare(f(b) ?? "", undefined, { sensitivity: "base" });
-const TRACK_SORTS: Record<SortKey, { label: string; cmp?: (a: Track, b: Track) => number }> = {
-  custom: { label: "Custom Order" },
-  added: { label: "Date Added", cmp: (a, b) => (b.at ?? 0) - (a.at ?? 0) },
-  title: { label: "Title", cmp: byText((t) => t.title) },
-  artist: { label: "Artist", cmp: byText((t) => t.artists[0]?.name) },
-  album: { label: "Album", cmp: byText((t) => t.album) },
-  duration: { label: "Duration", cmp: (a, b) => secs(a.duration) - secs(b.duration) },
+const byText = (f: (t: Track) => string | undefined) => (a: Track, b: Track) => (f(a) ?? "").localeCompare(f(b) ?? "", getLang(), { sensitivity: "base" });
+const TRACK_SORTS: Record<SortKey, { labelKey: PlainKey; cmp?: (a: Track, b: Track) => number }> = {
+  custom: { labelKey: "core.customOrder" },
+  added: { labelKey: "core.dateAdded", cmp: (a, b) => (b.at ?? 0) - (a.at ?? 0) },
+  title: { labelKey: "dialogs.fieldTitle", cmp: byText((t) => t.title) },
+  artist: { labelKey: "dialogs.fieldArtist", cmp: byText((t) => t.artists[0]?.name) },
+  album: { labelKey: "dialogs.fieldAlbum", cmp: byText((t) => t.album) },
+  duration: { labelKey: "core.duration", cmp: (a, b) => secs(a.duration) - secs(b.duration) },
 };
 // The songs in the order sort shows them, each with its place in the list it's kept in.
 function sorted(tracks: Track[], sort: TrackSort) {
@@ -2771,13 +2927,14 @@ const nextOrder = (now: TrackSort, key: SortKey): TrackSort => (key === "custom"
 // custom: what Custom Order is called where the list's own order means something else (and there's then
 // no Date Added to offer): Liked Songs' newest first, Local Files' by artist and album.
 function SortSelect({ value, onChange, custom }: { value: TrackSort; onChange: (s: TrackSort) => void; custom?: string }) {
-  const key = keyOf(value), down = value.startsWith("-"), name = (k: SortKey) => (custom && k === "custom" ? custom : TRACK_SORTS[k].label);
+  const tr = useT();
+  const key = keyOf(value), down = value.startsWith("-"), name = (k: SortKey) => (custom && k === "custom" ? custom : tr(TRACK_SORTS[k].labelKey));
   const flip = () => onChange(down ? key : `-${key}`), Arrow = value === "custom" ? ArrowUpDown : down ? ArrowDown : ArrowUp;
   const item = (k: SortKey) => ({ text: name(k), checked: k === key, mark: value === "custom" ? undefined : down ? ArrowDown : ArrowUp, action: () => (k === key ? flip() : onChange(k)) });
-  const turn = key === "custom" ? (down ? "Original Order" : "Reverse Order") : down ? "Ascending" : "Descending";
+  const turn = tr(key === "custom" ? (down ? "core.originalOrder" : "core.reverseOrder") : down ? "core.ascending" : "core.descending");
   const menu = [item("custom"), { item: "Separator" }, ...(Object.keys(TRACK_SORTS) as SortKey[]).filter((s) => s !== "custom" && !(custom && s === "added")).map(item), { item: "Separator" }, { text: turn, icon: down ? ArrowUp : ArrowDown, action: flip }];
   return (
-    <button onClick={(e) => pick(menu, e.currentTarget)} aria-label={`Order: ${name(key)}`} title="Sort this list" aria-haspopup="menu" className={`press flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold hover:bg-ink/[0.07] ${value === "custom" ? "text-muted hover:text-ink" : "text-brand-ink"}`}>
+    <button onClick={(e) => pick(menu, e.currentTarget)} aria-label={tr("app.orderBy", { sort: name(key) })} title={tr("core.sortThisList")} aria-haspopup="menu" className={`press flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold hover:bg-ink/[0.07] ${value === "custom" ? "text-muted hover:text-ink" : "text-brand-ink"}`}>
       <Arrow size={14} strokeWidth={2.5} aria-hidden />
       {name(key)}
     </button>
@@ -2819,6 +2976,7 @@ function PlaylistSearch({ value, onChange, label }: { value: string; onChange: (
 // Liked Songs, or one of your playlists: rename it, describe it, give it your own cover, order it, drag
 // its songs about (in Custom Order), duplicate it, file it in a folder.
 export function PlaylistPage({ id }: { id: string }) {
+  const tr = useT(), lang = useLang();
   const liked = useLibrary((s) => s.liked);
   const playlist = useLibrary((s) => s.playlists.find((p) => p.id === id));
   const fixed = !!(playlist?.made || playlist?.saved); // a saved mix, or someone's playlist you saved: not yours to change
@@ -2853,45 +3011,46 @@ export function PlaylistPage({ id }: { id: string }) {
   const shown = rows.map((r) => r.t);
   // Turning a direction on syncs at once; sending asks Spotify for its OK the first time.
   const spOAuth = !!useSpotify.getState().refresh;
-  const twin = (c: { pull?: true; push?: true }) => void (c.push && !canWrite() ? connect([WRITE]) : Promise.resolve()).then(() => (setTwin(id, { spotify: { ...playlist!.spotify!, ...c } }), syncLinked(id))).then(() => (c.pull || c.push) && notify({ text: "Synced with Spotify", detail: playlist!.name }), report);
+  const twin = (c: { pull?: true; push?: true }) => void (c.push && !canWrite() ? connect([WRITE]) : Promise.resolve()).then(() => (setTwin(id, { spotify: { ...playlist!.spotify!, ...c } }), syncLinked(id))).then(() => (c.pull || c.push) && notify({ text: tr("core.syncedWithSpotify"), detail: playlist!.name }), report);
   const more = () =>
-    popup(!playlist ? [...listItems(shown, from), { item: "Separator" as const }, { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) }, { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: newPlaylist(sorted(tracks, sort).map((r) => r.t), undefined, "Liked Songs Copy") }) }, ...(spOAuth ? [{ text: "Add to Spotify Likes…", icon: ArrowUpRight, action: () => useStore.setState({ dialog: { kind: "export" } }) }] : [])] : [
+    popup(!playlist ? [...listItems(shown, from), { item: "Separator" as const }, { text: tr(pinned ? "core.unpin" : "core.pinToTop"), icon: pinned ? PinOff : Pin, action: () => togglePin(from) }, { text: tr("profile.duplicate"), icon: Copy, action: () => open({ name: "playlist", id: newPlaylist(sorted(tracks, sort).map((r) => r.t), undefined, tr("core.likedSongsCopy")) }) }, ...(spOAuth ? [{ text: tr("core.addToSpotifyLikesEllipsis"), icon: ArrowUpRight, action: () => useStore.setState({ dialog: { kind: "export" } }) }] : [])] : [
       ...listItems(shown, from, id),
       { item: "Separator" as const },
-      { text: pinned ? "Unpin" : "Pin to Top", icon: pinned ? PinOff : Pin, action: () => togglePin(from) },
+      { text: tr(pinned ? "core.unpin" : "core.pinToTop"), icon: pinned ? PinOff : Pin, action: () => togglePin(from) },
       // A saved mix or radio is Mixtape's: its cover and name stay; Duplicate makes one of your own.
-      ...(fixed ? [] : [{ text: "Choose Cover Image…", icon: ImagePlus, action: chooseCover }]),
-      ...(playlist?.cover && !fixed ? [{ text: "Remove Cover Image", icon: ImageOff, action: () => warn("Remove the cover image?", "Remove", () => setCover(id)) }] : []),
+      ...(fixed ? [] : [{ text: `${tr("dialogs.chooseCoverImage")}…`, icon: ImagePlus, action: chooseCover }]),
+      ...(playlist?.cover && !fixed ? [{ text: tr("core.removeCoverImage"), icon: ImageOff, action: () => warn(tr("core.removeCoverAsk"), tr("profile.remove"), () => setCover(id)) }] : []),
       { item: "Separator" as const },
       {
-        text: "Move to Folder",
+        text: tr("core.moveToFolder"),
         icon: FolderInput,
         items: [
-          { text: "New Folder", action: () => void newFolder([id]) },
+          { text: tr("app.newFolder"), action: () => void newFolder([id]) },
           ...useLibrary.getState().folders.map((f) => ({ text: f.name, checked: playlist?.folder === f.id, action: () => moveToFolder(id, f.id) })),
-          ...(playlist?.folder ? [{ item: "Separator" as const }, { text: "Remove from Folder", action: () => moveToFolder(id) }] : []),
+          ...(playlist?.folder ? [{ item: "Separator" as const }, { text: tr("core.removeFromFolder"), action: () => moveToFolder(id) }] : []),
         ],
       },
-      { text: "Duplicate", icon: Copy, action: () => open({ name: "playlist", id: duplicatePlaylist(id)! }) },
-      ...(playlist.spotify ? [{ text: "Spotify Sync", icon: RefreshCw, items: [
-          { text: "Get Changes from Spotify", checked: !!playlist.spotify.pull, action: () => twin({ pull: playlist.spotify!.pull ? undefined : true }) },
-          ...(spOAuth ? [{ text: "Send Changes to Spotify", checked: !!playlist.spotify.push, action: () => twin({ push: playlist.spotify!.push ? undefined : true }) }] : []),
+      { text: tr("profile.duplicate"), icon: Copy, action: () => open({ name: "playlist", id: duplicatePlaylist(id)! }) },
+      ...(playlist.spotify ? [{ text: tr("core.spotifySync"), icon: RefreshCw, items: [
+          { text: tr("core.getChangesSpotify"), checked: !!playlist.spotify.pull, action: () => twin({ pull: playlist.spotify!.pull ? undefined : true }) },
+          ...(spOAuth ? [{ text: tr("core.sendChangesSpotify"), checked: !!playlist.spotify.push, action: () => twin({ push: playlist.spotify!.push ? undefined : true }) }] : []),
           { item: "Separator" as const },
-          { text: "Unlink from Spotify", action: () => setTwin(id, { spotify: undefined }) },
-        ] }] : spOAuth ? [{ text: "Send to Spotify…", icon: ArrowUpRight, action: () => useStore.setState({ dialog: { kind: "export", id } }) }] : []),
+          { text: tr("core.unlinkSpotify"), action: () => setTwin(id, { spotify: undefined }) },
+        ] }] : spOAuth ? [{ text: tr("core.sendToSpotifyEllipsis"), icon: ArrowUpRight, action: () => useStore.setState({ dialog: { kind: "export", id } }) }] : []),
       // Sharing needs an account: the link is to your copy on the server.
-      ...(playlist.saved ? [{ item: "Separator" as const }, { text: "Copy Link", icon: Link, action: () => copyLink(sharedLink(playlist.saved!.at)) }] : []),
+      ...(playlist.saved ? [{ item: "Separator" as const }, { text: tr("profile.copyLink"), icon: Link, action: () => copyLink(sharedLink(playlist.saved!.at)) }] : []),
       ...(playlist && signedIn && !playlist.saved
         ? [
             { item: "Separator" as const },
-            { text: "Copy Link", icon: Link, action: () => (playlist.public || (setPublic(id, true), syncSoon(0)), copyLink(playlistLink(id), playlist.public ? undefined : "Anyone with it can see this playlist")) },
-            playlist.public ? { text: "Make Private", icon: Lock, action: () => setPublic(id, false) } : { text: "Make Public", icon: Globe, action: () => (setPublic(id, true), syncSoon(0)) },
+            { text: tr("profile.copyLink"), icon: Link, action: () => (playlist.public || (setPublic(id, true), syncSoon(0)), copyLink(playlistLink(id), playlist.public ? undefined : tr("core.anyoneWithLink"))) },
+            playlist.public ? { text: tr("profile.makePrivate"), icon: Lock, action: () => setPublic(id, false) } : { text: tr("profile.makePublic"), icon: Globe, action: () => (setPublic(id, true), syncSoon(0)) },
           ]
         : []),
       { item: "Separator" as const },
-      fixed ? { text: "Remove from Library", icon: Trash2, action: () => warn(`Remove “${playlist.name}” from Library?`, "Remove", () => (back(), deletePlaylist(id)), "This will remove it from your Library.") } : { text: "Delete Playlist", icon: Trash2, action: () => warn(`Delete “${playlist?.name}” from Library?`, "Delete", () => (back(), deletePlaylist(id)), "This will delete it from your Library.") },
+      fixed ? { text: tr("core.removeFromLibrary"), icon: Trash2, action: () => warn(tr("core.removeFromLibraryAsk", { title: playlist.name }), tr("profile.remove"), () => (back(), deletePlaylist(id)), tr("core.removeFromLibraryDetail")) } : { text: tr("profile.deletePlaylist"), icon: Trash2, action: () => warn(tr("profile.deleteAsk", { name: playlist?.name ?? "" }), tr("profile.delete"), () => (back(), deletePlaylist(id)), tr("profile.deleteDetail")) },
     ]);
 
+  const titleName = playlist?.name ?? tr("welcome.likedSongs");
   return (
     <>
     {playlist?.made?.startsWith("mix:") && <FollowMix id={id} mix={playlist.made.slice(4)} />}
@@ -2899,7 +3058,7 @@ export function PlaylistPage({ id }: { id: string }) {
     <Record
       cover={
         playlist && !fixed ? (
-          <button onClick={chooseCover} aria-label="Choose Cover Image" title="Choose Cover Image" className="group/cover relative block size-full">
+          <button onClick={chooseCover} aria-label={tr("dialogs.chooseCoverImage")} title={tr("dialogs.chooseCoverImage")} className="group/cover relative block size-full">
             <PlaylistCover id={id} tracks={tracks} cover={playlist.cover} />
             <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100">
               <ImagePlus size={36} strokeWidth={1.5} />
@@ -2909,8 +3068,8 @@ export function PlaylistPage({ id }: { id: string }) {
           <PlaylistCover id={id} tracks={tracks} />
         )
       }
-      name={playlist?.name ?? "Liked Songs"}
-      title={playlist && !fixed ? <NameField value={playlist.name} onDone={(v) => v !== playlist.name && renamePlaylist(id, v.trim() ? v : "Untitled Playlist")} label="Playlist name" /> : <h1 className="rec-title"><Label title={playlist?.name ?? "Liked Songs"} /></h1>}
+      name={titleName}
+      title={playlist && !fixed ? <NameField value={playlist.name} onDone={(v) => v !== playlist.name && renamePlaylist(id, v.trim() ? v : tr("core.untitledPlaylist"))} label={tr("dialogs.spPlaylistNameAria")} /> : <h1 className="rec-title"><Label title={titleName} /></h1>}
       who={playlist?.made ? <ByMixtape /> : playlist?.saved ? <Owner profile={playlist.saved.by} id={playlist.saved.at.split("/")[0]} /> : me && <Owner profile={me} id={meId} />}
       about={
         playlist?.saved ? playlist.about && <Blurb text={playlist.about} /> : playlist && !playlist.made && (
@@ -2920,22 +3079,22 @@ export function PlaylistPage({ id }: { id: string }) {
             defaultValue={playlist.about ?? ""}
             onBlur={(e) => e.target.value !== (playlist.about ?? "") && describePlaylist(id, e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            placeholder="Add a description"
-            aria-label="Description"
+            placeholder={tr("dialogs.addDescription")}
+            aria-label={tr("dialogs.description")}
             name="playlist-about"
             autoComplete="off"
             className="w-full bg-transparent text-[13px] text-muted [text-align:inherit] outline-none placeholder:text-muted/60"
           />
         )
       }
-      meta={playlist?.made ? <MadeFor tracks={tracks} /> : playlist?.saved ? count(tracks.length) : <>{playlist && signedIn && <><Seen on={!!playlist.public} /> · </>}{[folder?.name ?? (playlist ? "" : "Library"), listFrom(tracks), count(tracks.length)].filter(Boolean).join(" · ")}{playlist?.public && !!share?.savers?.length && <> · <Savers who={share.savers} /></>}</>}
+      meta={playlist?.made ? <MadeFor tracks={tracks} /> : playlist?.saved ? count(tracks.length, lang) : <>{playlist && signedIn && <><Seen on={!!playlist.public} /> · </>}{[folder?.name ?? (playlist ? "" : tr("app.library")), listFrom(tracks, lang), count(tracks.length, lang)].filter(Boolean).join(" · ")}{playlist?.public && !!share?.savers?.length && <> · <Savers who={share.savers} /></>}</>}
       tracks={shown}
       from={from}
       also={playlist?.made}
       actions={
         <>
           <ShuffleButton from={from} icon={24} className={shuffleGhost} />
-          <DownloadButton id={from} about={() => ({ title: playlist?.name ?? "Liked Songs", thumb: playlist?.cover ?? tracks[0]?.thumb })} tracks={tracks} />
+          <DownloadButton id={from} about={() => ({ title: titleName, thumb: playlist?.cover ?? tracks[0]?.thumb })} tracks={tracks} />
           <MoreButton menu={more} />
           {playlist && <input ref={file} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0]).then((c) => setCover(id, c), report), (e.target.value = ""))} />}
         </>
@@ -2943,8 +3102,8 @@ export function PlaylistPage({ id }: { id: string }) {
       tools={
         tracks.length > 0 && (
           <>
-            <PlaylistSearch value={query} onChange={setQuery} label={id === "liked" ? "Search in Liked Songs" : "Search in Playlist"} />
-            {tracks.length > 1 && <SortSelect value={sort} custom={playlist ? undefined : "Recently Added"} onChange={(s) => (playlist ? sortPlaylist(id, s) : useSettings.setState({ likedSort: s }))} />}
+            <PlaylistSearch value={query} onChange={setQuery} label={tr(id === "liked" ? "core.searchInLiked" : "core.searchInPlaylist")} />
+            {tracks.length > 1 && <SortSelect value={sort} custom={playlist ? undefined : tr("app.recentlyAdded")} onChange={(s) => (playlist ? sortPlaylist(id, s) : useSettings.setState({ likedSort: s }))} />}
           </>
         )
       }
@@ -2963,10 +3122,10 @@ export function PlaylistPage({ id }: { id: string }) {
             onMove={playlist && !fixed && sort === "custom" && !query.trim() ? (a, b) => movePlaylistTrack(id, a, b) : undefined}
           />
         ) : (
-          <Empty className="mx-3" title="No matches" text={`No songs match “${query.trim()}”.`} />
+          <Empty className="mx-3" title={tr("core.noMatches")} text={tr("core.noSongsMatch", { query: query.trim() })} />
         )
       ) : (
-        <Empty className="mx-3" title={playlist ? "Nothing in it yet" : "No liked songs yet"} text={playlist ? "Right-click any song and choose Add to Playlist." : "Tap the heart on any song and it lands here."} action={findSongs} />
+        <Empty className="mx-3" title={tr(playlist ? "core.nothingInItYet" : "core.noLikedSongsYet")} text={tr(playlist ? "core.playlistEmptyHint" : "core.likedEmptyHint")} action={findSongs} />
       )}
     </Record>
     </>
@@ -2976,7 +3135,7 @@ export function PlaylistPage({ id }: { id: string }) {
 // stays small (about 80 KB a cover) and the cover loads at once. Profile pictures are 256 px.
 // WebKit's file picker ignores accept="image/*", so in the app the native one, showing only images, picks it.
 export const pickImage = (input: HTMLInputElement | null, use: (image: Blob) => unknown) =>
-  canHaveFiles ? openFile({ filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "gif", "webp", "heic", "avif", "bmp", "tif", "tiff"] }], title: "Choose Image" }).then((p) => p && fetch(convertFileSrc(p)).then((r) => r.blob()).then(use)).catch(report) : input?.click();
+  canHaveFiles ? openFile({ filters: [{ name: tx("core.images"), extensions: ["jpg", "jpeg", "png", "gif", "webp", "heic", "avif", "bmp", "tif", "tiff"] }], title: tx("core.chooseImage") }).then((p) => p && fetch(convertFileSrc(p)).then((r) => r.blob()).then(use)).catch(report) : input?.click();
 // wide: width over height (a profile banner is 3:1, at 960 px).
 export async function coverFrom(file: Blob, size = 640, wide = 1) {
   const img = await createImageBitmap(file);
@@ -2991,9 +3150,10 @@ export async function coverFrom(file: Blob, size = 640, wide = 1) {
 // cut to; banners their 3:1. Saves as coverFrom does: a JPEG at most size px wide.
 export type Crop = { image: Blob; wide: number; size: number; use: (url: string) => unknown };
 export function Cropper({ image, wide, size, use, onClose }: Crop & { onClose: () => void }) {
+  const tr = useT();
   const W = wide > 1 ? 480 : 300, H = W / wide;
   const [img, setImg] = useState<HTMLImageElement>(), [zoom, setZoom] = useState(1), [at, setAt] = useState({ x: 0, y: 0 });
-  useEffect(() => { const url = URL.createObjectURL(image), i = new Image(); i.onload = () => (setImg(i), setAt({ x: (W - i.width * Math.max(W / i.width, H / i.height)) / 2, y: (H - i.height * Math.max(W / i.width, H / i.height)) / 2 })); i.onerror = () => (report(new Error("Couldn’t open that image")), onClose()); i.src = url; return () => URL.revokeObjectURL(url); }, [image]);
+  useEffect(() => { const url = URL.createObjectURL(image), i = new Image(); i.onload = () => (setImg(i), setAt({ x: (W - i.width * Math.max(W / i.width, H / i.height)) / 2, y: (H - i.height * Math.max(W / i.width, H / i.height)) / 2 })); i.onerror = () => (report(new Error(tx("core.couldntOpenImage"))), onClose()); i.src = url; return () => URL.revokeObjectURL(url); }, [image]);
   if (!img) return null;
   const fit = Math.max(W / img.width, H / img.height), scale = fit * zoom;
   // Keeps the image covering the frame, whatever the move or zoom.
@@ -3002,31 +3162,33 @@ export function Cropper({ image, wide, size, use, onClose }: Crop & { onClose: (
   const zoomTo = (z: number) => { z = Math.min(4, Math.max(1, z)); const s = fit * z; setZoom(z); setAt(clamp(W / 2 - (W / 2 - at.x) * s / scale, H / 2 - (H / 2 - at.y) * s / scale, s)); };
   const drag = (e: React.PointerEvent) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); const { x, y } = at, sx = e.clientX, sy = e.clientY, move = (m: PointerEvent) => setAt(clamp(x + m.clientX - sx, y + m.clientY - sy)); const el = e.currentTarget as HTMLElement; el.addEventListener("pointermove", move); el.addEventListener("pointerup", () => el.removeEventListener("pointermove", move), { once: true }); };
   const save = () => { const c = document.createElement("canvas"), sw = W / scale; c.width = Math.round(Math.min(size, sw)); c.height = Math.round(c.width / wide); c.getContext("2d")!.drawImage(img, -at.x / scale, -at.y / scale, sw, H / scale, 0, 0, c.width, c.height); use(c.toDataURL("image/jpeg", 0.86)); onClose(); };
-  return <Modal label={wide > 1 ? "Crop Banner" : "Crop Picture"} onClose={onClose} className="w-[min(540px,100%)]">
+  const cropTitle = tr(wide > 1 ? "core.cropBanner" : "core.cropPicture");
+  return <Modal label={cropTitle} onClose={onClose} className="w-[min(540px,100%)]">
     <div className="flex flex-col items-center gap-4 p-5">
-      <h2 className="self-start text-[18px] font-display font-extrabold tracking-[-0.02em]">{wide > 1 ? "Crop Banner" : "Crop Picture"}</h2>
+      <h2 className="self-start text-[18px] font-display font-extrabold tracking-[-0.02em]">{cropTitle}</h2>
       <div onPointerDown={drag} onWheel={(e) => zoomTo(zoom - e.deltaY / 300)} className="crop-frame" data-round={wide > 1 ? undefined : ""} style={{ width: W, height: H }}>
         <img src={img.src} alt="" draggable={false} style={{ width: img.width * scale, height: img.height * scale, translate: `${at.x}px ${at.y}px` }} />
       </div>
-      <label className="flex w-full max-w-[300px] items-center gap-3 text-muted"><ZoomOut size={16} /><input type="range" min={1} max={4} step={0.01} value={zoom} onChange={(e) => zoomTo(+e.target.value)} aria-label="Zoom" autoFocus className="flex-1 accent-(--color-accent)" /><ZoomIn size={16} /></label>
+      <label className="flex w-full max-w-[300px] items-center gap-3 text-muted"><ZoomOut size={16} /><input type="range" min={1} max={4} step={0.01} value={zoom} onChange={(e) => zoomTo(+e.target.value)} aria-label={tr("core.zoom")} autoFocus className="flex-1 accent-(--color-accent)" /><ZoomIn size={16} /></label>
       <div className="flex gap-2 self-end">
-        <button type="button" onClick={onClose} className="press rounded-full px-5 py-2 text-[13px] font-semibold text-muted hover:text-ink">Cancel</button>
-        <button type="button" onClick={save} className="press rounded-full bg-accent px-5 py-2 text-[13px] font-semibold text-paper">Save</button>
+        <button type="button" onClick={onClose} className="press rounded-full px-5 py-2 text-[13px] font-semibold text-muted hover:text-ink">{tr("common.cancel")}</button>
+        <button type="button" onClick={save} className="press rounded-full bg-accent px-5 py-2 text-[13px] font-semibold text-paper">{tr("profile.save")}</button>
       </div>
     </div>
   </Modal>;
 }
-export const copyLink = (link: string, detail = link) => navigator.clipboard.writeText(link).then(() => notify({ text: "Link Copied", detail }), report);
+export const copyLink = (link: string, detail = link) => navigator.clipboard.writeText(link).then(() => notify({ text: tx("core.linkCopied"), detail }), report);
 // Someone's public playlist, from its link: play it, or save a copy to your library.
 export function SharedPage({ id }: { id: string }) {
+  const tr = useT(), lang = useLang();
   const online = useOnline();
-  const { data, error } = useAsync(() => (canSignIn ? sharedPlaylist(id) : Promise.reject(new Error("Accounts aren’t set up"))), [id, online]);
+  const { data, error } = useAsync(() => (canSignIn ? sharedPlaylist(id) : Promise.reject(new Error(tx("profile.accountsNotSetUp")))), [id, online]);
   const at = data?.at ?? id, kept = useLibrary((l) => l.playlists.find((x) => x.saved?.at === at)?.id);
   const meId = useAccount((s) => s.user?.id), profile = useAccount((s) => s.profile), me = meId ? { ...profile, name: profile?.name ?? "", id: meId } : undefined; // picked apart: a new object from the selector would redraw forever
   const [query, setQuery] = useState(""), [order, setOrder] = useState<TrackSort>("custom");
-  if (data === null) return <Lost title="No longer shared" text="This playlist isn’t shared any more." />;
-  if (!data && error) return <Lost why={error} title="Couldn’t open this playlist" text="Check your connection and try again." />;
-  if (!data) return <PageLoader say="Fetching the tracklist…" />;
+  if (data === null) return <Lost title={tr("core.noLongerShared")} text={tr("core.noLongerSharedText")} />;
+  if (!data && error) return <Lost why={error} title={tr("core.couldntOpenPlaylist")} text={tr("profile.loadErrText")} />;
+  if (!data) return <PageLoader say={tr("core.loadingTracklist")} />;
   const p = data.playlist;
   const owner = (data.at ?? id).split("/")[0], saved = savers(data.savers ?? [], kept, me);
   const q = query.trim();
@@ -3039,18 +3201,18 @@ export function SharedPage({ id }: { id: string }) {
       title={<h1 className="rec-title"><Label title={p.name} /></h1>}
       about={p.about && <Blurb text={p.about} />}
       who={<Owner profile={data.owner} id={owner} />}
-      meta={<><Seen on /> · {count(p.tracks.length)}{saved.length > 0 && <> · <Savers who={saved} /></>}</>}
+      meta={<><Seen on /> · {count(p.tracks.length, lang)}{saved.length > 0 && <> · <Savers who={saved} /></>}</>}
       tracks={shown}
       actions={
         <>
           <ShuffleButton icon={24} className={shuffleGhost} />
           {meId !== owner && <SaveCopy p={p} kept={kept} saved={{ at, by: data.owner }} />}
-          <MoreButton menu={() => popup([...listItems(shown), { item: "Separator" }, { text: "Copy Link", icon: Link, action: () => copyLink(sharedLink(id)) }])} />
+          <MoreButton menu={() => popup([...listItems(shown), { item: "Separator" }, { text: tr("profile.copyLink"), icon: Link, action: () => copyLink(sharedLink(id)) }])} />
         </>
       }
-      tools={p.tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label="Search in Playlist" />}
+      tools={p.tracks.length > 0 && <PlaylistSearch value={query} onChange={setQuery} label={tr("core.searchInPlaylist")} />}
     >
-      {p.tracks.length ? shown.length ? <TrackList tracks={shown} numbered order={order} onOrder={setOrder} /> : <Empty className="mx-3" title="No matches" text={`No songs match “${q}”.`} /> : <Empty className="mx-3" title="Nothing in it yet" text="This playlist doesn’t have any songs yet." />}
+      {p.tracks.length ? shown.length ? <TrackList tracks={shown} numbered order={order} onOrder={setOrder} /> : <Empty className="mx-3" title={tr("core.noMatches")} text={tr("core.noSongsMatch", { query: q })} /> : <Empty className="mx-3" title={tr("core.nothingInItYet")} text={tr("core.sharedEmptyText")} />}
     </Record>
   );
 }
@@ -3061,19 +3223,21 @@ const savers = (all: (Profile & { id: string })[], kept: string | undefined, me?
 };
 // Saving someone's playlist puts it in your Library once, as Spotify's ✓: clicking it again removes it (asked first).
 function SaveCopy({ p, kept, saved }: { p: Playlist; kept?: string; saved: NonNullable<Playlist["saved"]> }) {
-  const label = kept ? "Remove from Your Library" : "Save to Your Library";
+  const tr = useT();
+  const label = tr(kept ? "core.removeFromYourLibrary" : "core.saveToYourLibrary");
   return (
-    <button onClick={() => (kept ? warn(`Remove “${p.name}” from Library?`, "Remove", () => deletePlaylist(kept), "This will remove it from your Library.") : copyPlaylist(p, saved))} aria-pressed={!!kept} aria-label={label} title={label} className={ghost}>
+    <button onClick={() => (kept ? warn(tr("core.removeFromLibraryAsk", { title: p.name }), tr("profile.remove"), () => deletePlaylist(kept), tr("core.removeFromLibraryDetail")) : copyPlaylist(p, saved))} aria-pressed={!!kept} aria-label={label} title={label} className={ghost}>
       <Ring on={!!kept}>{kept ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
     </button>
   );
 }
 // How many saved a playlist, with their faces; clicking lists them, each opening their profile.
 function Savers({ who }: { who: (Profile & { id: string })[] }) {
-  const menu = () => popup(who.map((s) => ({ item: "Header", node: <span className="flex items-center gap-2.5"><Avatar profile={s} className="size-7 text-xs" /><span className="min-w-0"><span className="block truncate font-semibold">{s.name || "Someone"}</span>{s.handle && <span className="block truncate text-xs text-muted">@{s.handle}</span>}</span></span>, action: () => open({ name: "profile", id: s.handle ? `@${s.handle}` : s.id }) })));
+  const tr = useT(), lang = useLang();
+  const menu = () => popup(who.map((s) => ({ item: "Header", node: <span className="flex items-center gap-2.5"><Avatar profile={s} className="size-7 text-xs" /><span className="min-w-0"><span className="block truncate font-semibold">{s.name || tr("signins.someone")}</span>{s.handle && <span className="block truncate text-xs text-muted">@{s.handle}</span>}</span></span>, action: () => open({ name: "profile", id: s.handle ? `@${s.handle}` : s.id }) })));
   return (
-    <button onClick={menu} title={who.map((s) => s.name || "Someone").join(", ")} className="hover:underline">
-      {plural(who.length, "save")}
+    <button onClick={menu} title={who.map((s) => s.name || tr("signins.someone")).join(", ")} className="hover:underline">
+      {tc("save", who.length, lang)}
     </button>
   );
 }
@@ -3084,20 +3248,25 @@ function FollowSaved({ id, at }: { id: string; at: string }) {
 }
 // Whose playlist it is, as Spotify shows it under the title: their picture and name, opening their profile.
 function Owner({ profile, id }: { profile: Profile; id?: string }) {
+  const tr = useT();
   return (
     <button onClick={() => id && open({ name: "profile", id: profile.handle ? `@${profile.handle}` : id })} className="flex min-w-0 items-center gap-2 hover:underline">
-      <Avatar profile={profile} className="size-6 text-[11px]" /> <span className="truncate">{profile.name || "Someone"}</span>
+      <Avatar profile={profile} className="size-6 text-[11px]" /> <span className="truncate">{profile.name || tr("signins.someone")}</span>
     </button>
   );
 }
 // Who can open a playlist: anyone with the link, or only you.
-const Seen = ({ on }: { on: boolean }) => <span className="inline-flex items-center gap-1 align-[-2px]">{on ? <Globe size={13} strokeWidth={2.2} /> : <Lock size={13} strokeWidth={2.2} />}{on ? "Public" : "Private"}</span>;
+const Seen = ({ on }: { on: boolean }) => {
+  const tr = useT();
+  return <span className="inline-flex items-center gap-1 align-[-2px]">{on ? <Globe size={13} strokeWidth={2.2} /> : <Lock size={13} strokeWidth={2.2} />}{tr(on ? "settings.publicBadge" : "settings.privateBadge")}</span>;
+};
 // A folder of your playlists: rename it, play them all, add a playlist straight into it.
 export function FolderPage({ id }: { id: string }) {
+  const tr = useT(), lang = useLang();
   const folder = useLibrary((s) => s.folders.find((f) => f.id === id));
   const playlists = useLibrary((s) => s.playlists);
   const view = useSettings((s) => s.libraryView);
-  const items = useMemo(() => playlists.flatMap((p, i): Item[] => (p.folder === id ? [{ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: `Playlist · ${count(p.tracks.length)}`, at: p.at ?? i, creator: "" }] : [])), [playlists, id]);
+  const items = useMemo(() => playlists.flatMap((p, i): Item[] => (p.folder === id ? [{ key: libraryKey("playlist", p.id), kind: "playlist", id: p.id, title: p.name, sub: tLang(lang, "core.playlistSub", { detail: count(p.tracks.length, lang) }), at: p.at ?? i, creator: "" }] : [])), [playlists, id, lang]);
   if (!folder) return null; // never shown: a deleted folder leaves the history (store.ts)
   const tracks = playlists.filter((p) => p.folder === id).flatMap((p) => p.tracks);
   const key = libraryKey("folder", id);
@@ -3105,63 +3274,64 @@ export function FolderPage({ id }: { id: string }) {
     <Record
       cover={<FolderCover id={id} />}
       name={folder.name}
-      title={<NameField value={folder.name} onDone={(v) => v !== folder.name && renameFolder(id, v.trim() ? v : "Untitled Folder")} label="Folder name" />}
-      meta={`Folder · ${plural(items.length, "playlist")}`}
+      title={<NameField value={folder.name} onDone={(v) => v !== folder.name && renameFolder(id, v.trim() ? v : tr("core.untitledFolder"))} label={tr("core.folderName")} />}
+      meta={tr("core.folderSub", { count: tc("playlist", items.length, lang) })}
       tracks={tracks}
       from={key}
       actions={
         <>
           <ShuffleButton from={key} icon={24} className={shuffleGhost} />
-          <MoreButton menu={() => popup([...listItems(tracks, key), { item: "Separator" }, { text: useLibrary.getState().pinned.includes(key) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(key) ? PinOff : Pin, action: () => togglePin(key) }, { text: "New Playlist in Folder", icon: Plus, action: () => open({ name: "playlist", id: newPlaylist([], id) }) }, { item: "Separator" }, { text: "Delete Folder", icon: Trash2, action: () => warn(`Delete “${folder.name}”?`, "Delete", () => (back(), deleteFolder(id)), "Its playlists stay in your library.") }])} />
+          <MoreButton menu={() => popup([...listItems(tracks, key), { item: "Separator" }, { text: tr(useLibrary.getState().pinned.includes(key) ? "core.unpin" : "core.pinToTop"), icon: useLibrary.getState().pinned.includes(key) ? PinOff : Pin, action: () => togglePin(key) }, { text: tr("core.newPlaylistInFolder"), icon: Plus, action: () => open({ name: "playlist", id: newPlaylist([], id) }) }, { item: "Separator" }, { text: tr("core.deleteFolder"), icon: Trash2, action: () => warn(tr("core.deleteFolderAsk", { name: folder.name }), tr("profile.delete"), () => (back(), deleteFolder(id)), tr("core.deleteFolderPageDetail")) }])} />
         </>
       }
     >
-      {items.length ? <LibraryItems items={items} view={view} /> : <Empty className="mx-3" title="Nothing in it yet" text="Drag a playlist onto this folder in your Library, or right-click one and choose Move to Folder." />}
+      {items.length ? <LibraryItems items={items} view={view} /> : <Empty className="mx-3" title={tr("core.nothingInItYet")} text={tr("core.folderEmptyHint")} />}
     </Record>
   );
 }
 // Songs on this device, from the folders you added (local.ts): play them, order them, search them.
 export function LocalPage() {
+  const tr = useT(), lang = useLang();
   const tracks = useLocalTracks();
   const folders = useLocal((s) => s.folders);
   const scanning = useLocal((s) => s.scanning);
   const sort = useSettings((s) => s.localSort);
   const [query, setQuery] = useState("");
-  const place = /Mac/.test(navigator.userAgent) ? "this Mac" : "this PC";
+  const place = tr(isMac ? "app.onThisMac" : "app.onThisPc");
   const rows = useMemo(() => sorted(tracks, sort).filter((r) => !query.trim() || matches(r.t, query.trim())), [tracks, sort, query]);
   const shown = rows.map((r) => r.t);
   return (
     <Record
       cover={<LocalCover />}
-      name="Local Files"
-      title={<h1 className="rec-title"><Label title="Local Files" /></h1>}
-      meta={`On ${place} · ${count(tracks.length)} · ${plural(folders.length, "folder")}${scanning ? " · Looking for changes…" : ""}`}
+      name={tr("welcome.localFiles")}
+      title={<h1 className="rec-title"><Label title={tr("welcome.localFiles")} /></h1>}
+      meta={`${tr("core.localMeta", { place, songs: count(tracks.length, lang), folders: tc("folder", folders.length, lang) })}${scanning ? tr("core.lookingForChanges") : ""}`}
       tracks={shown}
       from="local"
       actions={
         <>
           <ShuffleButton from="local" icon={24} className={shuffleGhost} />
           {/* Out in the row, not behind More: the page's everyday jobs. The arrows turn while it looks. */}
-          <button onClick={() => void addFolder()} aria-label="Add Folder…" title="Add Folder…" className={ghost}><FolderPlus size={22} /></button>
-          {folders.length > 0 && <button onClick={() => void rescan()} disabled={scanning} aria-label="Look for New Songs" title="Look for New Songs" className={ghost}><RefreshCw size={21} className={scanning ? "animate-spin" : ""} /></button>}
-          {tracks.length > 0 && <button onClick={() => review(localTracks())} aria-label="Review All Songs…" title="Review All Songs…" className={ghost}><ScanSearch size={22} /></button>}
+          <button onClick={() => void addFolder()} aria-label={tr("settings.addFolderEllipsis")} title={tr("settings.addFolderEllipsis")} className={ghost}><FolderPlus size={22} /></button>
+          {folders.length > 0 && <button onClick={() => void rescan()} disabled={scanning} aria-label={tr("core.lookForNewSongs")} title={tr("core.lookForNewSongs")} className={ghost}><RefreshCw size={21} className={scanning ? "animate-spin" : ""} /></button>}
+          {tracks.length > 0 && <button onClick={() => review(localTracks())} aria-label={tr("core.reviewAllSongs")} title={tr("core.reviewAllSongs")} className={ghost}><ScanSearch size={22} /></button>}
         </>
       }
       tools={
         folders.length > 0 && (
           <>
-            <PlaylistSearch value={query} onChange={setQuery} label="Search in Local Files" />
-            <SortSelect value={sort} custom="Artist & Album" onChange={(localSort) => useSettings.setState({ localSort })} />
+            <PlaylistSearch value={query} onChange={setQuery} label={tr("core.searchInLocal")} />
+            <SortSelect value={sort} custom={tr("core.artistAndAlbum")} onChange={(localSort) => useSettings.setState({ localSort })} />
           </>
         )
       }
     >
       {!folders.length ? (
-        <Empty className="mx-3" title={canHaveFiles ? "No folders yet" : "Only in the app"} text={canHaveFiles ? `Add a folder of music on ${place} and it plays here, alongside everything else.` : "Local files play in the Mixtape app."} action={canHaveFiles && { label: "Add Folder…", icon: Plus, run: () => void addFolder() }} />
+        <Empty className="mx-3" title={tr(canHaveFiles ? "core.noFoldersYet" : "core.onlyInApp")} text={tr(canHaveFiles ? (isMac ? "core.localEmptyMac" : "core.localEmptyPc") : "core.localWebOnly")} action={canHaveFiles && { label: tr("settings.addFolderEllipsis"), icon: Plus, run: () => void addFolder() }} />
       ) : shown.length ? (
         <TrackList tracks={shown} from="local" numbered order={sort} onOrder={(localSort) => useSettings.setState({ localSort })} />
       ) : (
-        <Empty className="mx-3" title={query.trim() ? "No matches" : scanning ? "Reading your music…" : "No songs yet"} text={query.trim() ? "No songs match." : !scanning && "Add music to these folders and it shows up here."} />
+        <Empty className="mx-3" title={tr(query.trim() ? "core.noMatches" : scanning ? "core.readingMusic" : "core.noSongsYet")} text={query.trim() ? tr("core.noSongsMatchSimple") : !scanning && tr("core.localAddHint")} />
       )}
     </Record>
   );
@@ -3187,12 +3357,13 @@ function LocalCover() {
 const Title = ({ t }: { t: Track }) => <>{useOriginals((s) => s[t.id]) || t.title}</>;
 // Songs in columns of four that scroll sideways, like a record shelf.
 function TrackGrid({ tracks, numbered, wrap }: { tracks: Track[]; numbered?: boolean; wrap?: boolean | 2 }) {
+  const tr = useT();
   const current = useStore((s) => s.queue[s.index]), on = (t: Track) => !!current && sameSong(current, t);
   return (
     <ol className={wrap ? `-mx-2 grid gap-x-3 ${wrap === 2 ? "grid-cols-[repeat(auto-fill,minmax(300px,1fr))]" : "grid-cols-3 @max-4xl:grid-cols-2"}` : "-mx-8 grid auto-cols-[clamp(260px,31%,360px)] grid-flow-col grid-rows-4 gap-x-3 overflow-x-auto px-6 pb-2 [scrollbar-width:none]"}>
       {tracks.map((t, i) => (
         <li key={t.id + i} {...warmSong(t)} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} className={`group relative flex items-center gap-3 rounded-xl transition-colors hover:bg-ink/[0.04] ${wrap === 2 ? "px-2 py-1" : "p-2"}`}>
-          <button onClick={() => play(tracks, i)} aria-label={`Play ${t.title}`} className="hit" />
+          <button onClick={() => play(tracks, i)} aria-label={tr("np.playSong", { title: t.title })} className="hit" />
           {numbered && <span className="w-7 shrink-0 text-center text-xl font-extrabold tracking-tight text-muted tabular-nums">{i + 1}</span>}
           <div className={`pointer-events-none relative shrink-0 overflow-hidden rounded-lg bg-disc ${wrap === 2 ? "size-11" : "size-14"}`}>
             <img src={art(t.thumb, 120)} alt="" loading="lazy" className="size-full object-cover" />
@@ -3203,7 +3374,7 @@ function TrackGrid({ tracks, numbered, wrap }: { tracks: Track[]; numbered?: boo
           <div className="min-w-0">
             <div className={`truncate font-semibold ${on(t) ? "text-accent" : ""}`}><SongName t={t} /></div>
             <div className="truncate text-sm text-muted">
-              {t.rec && <Sparkle size={14} aria-label="Recommended" className="mr-1.5 inline -translate-y-px fill-accent text-accent drop-shadow-[0_0_4px_var(--color-accent)]" />}
+              {t.rec && <Sparkle size={14} aria-label={tr("social.recommended")} className="mr-1.5 inline -translate-y-px fill-accent text-accent drop-shadow-[0_0_4px_var(--color-accent)]" />}
               <Badges t={t} />
               <Artists list={t.artists} />
             </div>
@@ -3302,6 +3473,7 @@ function Banner({ src }: { src: string }) {
   );
 }
 export function Artist({ id: linked, by }: { id: string; by?: string }) {
+  const tr = useT(), lang = useLang();
   // One YT Music didn't link (on your own files, or from Deezer) opens at once and is found by name meanwhile.
   const yt = isDeezer(linked) ? "" : linked;
   // The last copy of the page draws at once (and offline), and the fresh one replaces it whole.
@@ -3345,14 +3517,14 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const files = useLocalTracks();
   const yours = data ? files.filter((t) => t.artists.some((a) => a.name.toLowerCase() === data.name.toLowerCase())) : [];
   const liked = useLikedBy(data?.name), saved = useSavedBy(data?.name);
-  if (lost && !id) return <Lost why={lost} title={`Couldn’t find ${by}`} text="Nothing on YouTube Music matched this name." />;
-  if (error && !data) return <Lost why={error} title="Couldn’t load this artist" text="Check your connection and try again." />;
-  if (!data) return <PageLoader say="Calling the artist on stage…" />;
+  if (lost && !id) return <Lost why={lost} title={tr("core.couldntFindArtist", { name: by ?? "" })} text={tr("core.nothingMatchedYtm")} />;
+  if (error && !data) return <Lost why={error} title={tr("core.couldntLoadArtist")} text={tr("profile.loadErrText")} />;
+  if (!data) return <PageLoader say={tr("core.loadingArtist")} />;
   const me = { id: followed?.id ?? id, name: data.name };
   const from = libraryKey("artist", me.id);
 
   const songs = !(full ?? kept) ? (
-    <div role="status" className="flex h-[300px] animate-pulse flex-col gap-3 px-3 pt-2"><span className="sr-only">Loading…</span>{[0, 1, 2, 3, 4].map((i) => <div key={i} className="flex items-center gap-3"><div className="size-11 rounded-md bg-disc" /><div className="flex flex-col gap-2"><div className="h-3 w-40 rounded-full bg-white/8" /><div className="h-3 w-24 rounded-full bg-white/5" /></div></div>)}</div>
+    <div role="status" className="flex h-[300px] animate-pulse flex-col gap-3 px-3 pt-2"><span className="sr-only">{tr("common.loadingEllipsis")}</span>{[0, 1, 2, 3, 4].map((i) => <div key={i} className="flex items-center gap-3"><div className="size-11 rounded-md bg-disc" /><div className="flex flex-col gap-2"><div className="h-3 w-40 rounded-full bg-white/8" /><div className="h-3 w-24 rounded-full bg-white/5" /></div></div>)}</div>
   ) : (
     <div className={`art-songs ${all ? "open" : ""}`}>
       <TrackList tracks={data.songs.slice(0, 10)} numbered header={false} onPlay={(i) => play(data.songs, i, from)} />
@@ -3372,41 +3544,41 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
           <div className="grid gap-3">
             {data.verified && (
               <div className="flex items-center gap-1.5 text-[13px] font-semibold">
-                <BadgeCheck size={20} aria-hidden className="fill-[#3d91ff] text-paper" /> Verified Artist
+                <BadgeCheck size={20} aria-hidden className="fill-[#3d91ff] text-paper" /> {tr("core.verifiedArtist")}
               </div>
             )}
-            {ns && <span className="ns-kick">Artist</span>}
+            {ns && <span className="ns-kick">{tr("core.kind.Artist")}</span>}
             <h1 ref={head} className="art-name">{data.name}</h1>
-            {(data.listeners || data.subscribers) && <p className="sys text-[14px] font-semibold tabular-nums">{[data.listeners && `${data.listeners} monthly listeners`, data.subscribers && `${data.subscribers} subscribers`].filter(Boolean).join(" · ")}</p>}
+            {(data.listeners || data.subscribers) && <p className="sys text-[14px] font-semibold tabular-nums">{[data.listeners && tr("core.monthlyListeners", { count: data.listeners }), data.subscribers && tr("np.subscribers", { count: data.subscribers })].filter(Boolean).join(" · ")}</p>}
             {/* Old Mixtape's line under the name: a heart and how many of their songs you've liked, opening them. */}
             <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true })} disabled={!liked.length} className={`press flex w-fit items-center gap-1.5 text-[14px] font-semibold ${liked.length ? "" : "text-ink/80"}`}>
-              <Heart size={14} aria-hidden className="fill-current" /> {liked.length ? `${liked.length} liked song${liked.length === 1 ? "" : "s"}` : "No liked songs yet"}{liked.length > 0 && <ChevronRight size={12} aria-hidden strokeWidth={3} />}
+              <Heart size={14} aria-hidden className="fill-current" /> {liked.length ? tc("likedSong", liked.length, lang) : tr("core.noLikedSongsYet")}{liked.length > 0 && <ChevronRight size={12} aria-hidden strokeWidth={3} />}
             </button>
             {/* Under it, how many of their songs are in your playlists, opening them the same way. */}
             {saved.length > 0 && (
               <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true, saved: true })} className="press -mt-2 flex w-fit items-center gap-1.5 text-[14px] font-semibold">
-                <ListMusic size={14} aria-hidden /> {saved.length} song{saved.length === 1 ? "" : "s"} in your playlists<ChevronRight size={12} aria-hidden strokeWidth={3} />
+                <ListMusic size={14} aria-hidden /> {tr("core.songsInPlaylists", { songs: count(saved.length, lang) })}<ChevronRight size={12} aria-hidden strokeWidth={3} />
               </button>
             )}
           </div>
           <div ref={act} className="flex items-center gap-1">
             <PlayButton tracks={data.songs} from={from} />
             <button onClick={() => toggleFollow(followed ?? { ...me, thumb: data.banner })} aria-pressed={!!followed} className="press flex h-10 items-center gap-2 px-2 text-[13px] font-semibold whitespace-nowrap text-ink/80 transition-colors hover:text-ink">
-              {followed ? <UserCheck size={24} /> : <UserPlus size={24} />} {followed ? "Following" : "Follow"}
+              {followed ? <UserCheck size={24} /> : <UserPlus size={24} />} {tr(followed ? "social.following" : "social.follow")}
             </button>
             <ShuffleButton from={from} icon={24} className={`shrink-0 ${shuffleGhost}`} />
-            <button onClick={() => tuneIn(data.name, data.songs, me)} disabled={!data.songs.length} aria-label="Artist Radio" title="Artist Radio" className={ghost}>
+            <button onClick={() => tuneIn(data.name, data.songs, me)} disabled={!data.songs.length} aria-label={tr("core.artistRadio")} title={tr("core.artistRadio")} className={ghost}>
               <Radio size={24} />
             </button>
-            <MoreButton menu={() => popup([...(data.songs.length ? [{ text: "Play Next", icon: ListStart, action: () => enqueue(data.songs, true) }, { text: "Add to Queue", icon: ListEnd, action: () => enqueue(data.songs, false) }, { text: "Go to Artist Radio", icon: Radio, action: () => tuneIn(data.name, data.songs, me) }, { item: "Separator" as const }] : []), { text: followed ? "Unfollow" : "Follow", icon: followed ? UserMinus : UserPlus, action: () => toggleFollow(followed ?? { ...me, thumb: data.banner }) }, ...(followed ? [{ text: useLibrary.getState().pinned.includes(from) ? "Unpin" : "Pin to Top", icon: useLibrary.getState().pinned.includes(from) ? PinOff : Pin, action: () => togglePin(from) }] : []), { text: blocked ? "Allow This Artist" : "Don’t Play This Artist", icon: blocked ? CircleCheck : Ban, action: () => toggleBlock(blocked ?? me) }, ...(ytLink(me.id) ? [{ item: "Separator" as const }, { text: "Copy Link", icon: Link, action: () => copyLink(ytLink(me.id)!) }] : [])])} />
+            <MoreButton menu={() => popup([...(data.songs.length ? [{ text: tr("profile.playNext"), icon: ListStart, action: () => enqueue(data.songs, true) }, { text: tr("profile.addToQueue"), icon: ListEnd, action: () => enqueue(data.songs, false) }, { text: tr("core.goToArtistRadio"), icon: Radio, action: () => tuneIn(data.name, data.songs, me) }, { item: "Separator" as const }] : []), { text: tr(followed ? "core.unfollow" : "social.follow"), icon: followed ? UserMinus : UserPlus, action: () => toggleFollow(followed ?? { ...me, thumb: data.banner }) }, ...(followed ? [{ text: tr(useLibrary.getState().pinned.includes(from) ? "core.unpin" : "core.pinToTop"), icon: useLibrary.getState().pinned.includes(from) ? PinOff : Pin, action: () => togglePin(from) }] : []), { text: tr(blocked ? "core.allowThisArtist" : "core.dontPlayThisArtist"), icon: blocked ? CircleCheck : Ban, action: () => toggleBlock(blocked ?? me) }, ...(ytLink(me.id) ? [{ item: "Separator" as const }, { text: tr("profile.copyLink"), icon: Link, action: () => copyLink(ytLink(me.id)!) }] : [])])} />
           </div>
-          {blocked && <p className="text-sm font-semibold text-muted">You won’t hear {data.name}: their songs are skipped and left out of radio.</p>}
+          {blocked && <p className="text-sm font-semibold text-muted">{tr("core.blockedArtistNotice", { name: data.name })}</p>}
         </div>
         {((full ?? kept) ? data.songs.length > 0 : true) && (
           <section className="art-gl">
             <div className="flex items-baseline justify-between px-3 pt-1 pb-2">
-              <h2 className="text-xl font-bold"><Label title="Popular Songs" /></h2>
-              {(full ?? kept) && data.songs.length > 5 && <button onClick={() => setAll(!all)} className="press text-[13px] text-muted transition-colors hover:text-ink">{all ? "Show Less" : "Show More"}</button>}
+              <h2 className="text-xl font-bold"><Label title={tr("core.popularSongs")} /></h2>
+              {(full ?? kept) && data.songs.length > 5 && <button onClick={() => setAll(!all)} className="press text-[13px] text-muted transition-colors hover:text-ink">{tr(all ? "core.showLessTitle" : "history.showMore")}</button>}
             </div>
             {songs}
           </section>
@@ -3415,35 +3587,35 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
 
       <div className="px-8 pb-10">
         {yours.length > 0 && (
-          <Section title="In Your Files">
+          <Section title={tr("core.inYourFiles")}>
             <TrackList tracks={yours} header={false} from="local" />
           </Section>
         )}
-        {([["Albums", data.albums, data.albumsMore], ["Singles & EPs", data.singles, data.singlesMore], ["Featured On", data.featured], ["Appears On", data.appearsOn]] as const).map(
-          ([title, items, more]) =>
+        {([["app.albums", data.albums, data.albumsMore], ["core.singlesAndEps", data.singles, data.singlesMore], ["core.featuredOn", data.featured], ["core.appearsOn", data.appearsOn]] as const).map(
+          ([titleKey, items, more]) =>
             !!items?.length && (
-              <Section key={title} title={title} action={more && <button onClick={() => open({ name: "discography", id: more.browseId, params: more.params, artist: data.name })} className={LINK}>Show All</button>}>
+              <Section key={titleKey} title={tr(titleKey)} action={more && <button onClick={() => open({ name: "discography", id: more.browseId, params: more.params, artist: data.name })} className={LINK}>{tr("core.showAll")}</button>}>
                 <Albums items={items} />
               </Section>
             ),
         )}
         {!!data.videos?.length && (
-          <Section title="Videos">
+          <Section title={tr("core.videos")}>
             <TrackGrid tracks={data.videos} />
           </Section>
         )}
         {!!data.fans?.length && (
-          <Section title="Fans Also Like">
+          <Section title={tr("core.fansAlsoLike")}>
             <ArtistCards items={data.fans} />
           </Section>
         )}
         {data.about && (
-          <Section title="About">
+          <Section title={tr("settings.pane.about")}>
             <button onClick={() => setAboutOpen(true)} className="press relative isolate block w-full max-w-2xl overflow-hidden rounded-2xl p-6 text-left text-white">
               {data.banner && <img src={art(data.banner, 1200, 600)} alt="" className="absolute inset-0 -z-10 size-full object-cover object-[50%_25%]" />}
               <div className="absolute inset-0 -z-10 bg-linear-to-t from-black/90 to-black/30" />
               <div className="flex min-h-36 flex-col justify-end">
-                {data.listeners && <div className="font-bold">{data.listeners} monthly listeners</div>}
+                {data.listeners && <div className="font-bold">{tr("core.monthlyListeners", { count: data.listeners })}</div>}
                 <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-white/80">{data.about}</p>
               </div>
             </button>
@@ -3451,9 +3623,9 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
         )}
       </div>
       {aboutOpen && (
-        <Modal label={`About ${data.name}`} onClose={() => setAboutOpen(false)} className="max-h-[85vh] w-[min(640px,90vw)] overflow-y-auto p-6">
+        <Modal label={tr("core.aboutName", { name: data.name })} onClose={() => setAboutOpen(false)} className="max-h-[85vh] w-[min(640px,90vw)] overflow-y-auto p-6">
           <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{data.name}</h2>
-          {data.listeners && <p className="mt-1 font-semibold text-muted">{data.listeners} monthly listeners</p>}
+          {data.listeners && <p className="mt-1 font-semibold text-muted">{tr("core.monthlyListeners", { count: data.listeners })}</p>}
           <p className="mt-4 text-sm leading-relaxed whitespace-pre-line text-ink/80 select-text">{data.about}</p>
         </Modal>
       )}
@@ -3477,6 +3649,7 @@ const useSavedIn = (name = "") => {
 };
 const useSavedBy = (name = "") => useSavedIn(name).songs;
 export function LikedByPage({ artist, thumb, old, saved }: { artist: string; thumb?: string; old?: boolean; saved?: boolean }) {
+  const tr = useT(), lang = useLang();
   const liked = useLikedBy(artist), { groups, songs } = useSavedIn(artist);
   // In Your Playlists: each song once, or only the ones in the playlist picked above the list (which then plays as that playlist).
   const [only, setOnly] = useState<string>(), group = saved ? groups.find((g) => g.p.id === only) : undefined;
@@ -3490,38 +3663,39 @@ export function LikedByPage({ artist, thumb, old, saved }: { artist: string; thu
           <span className="absolute right-0 bottom-0 grid place-items-center rounded-full bg-paper p-1.5"><Heart size={18} aria-hidden className="fill-accent text-accent" /></span>
         </span>
         <div className="flex flex-col items-start gap-2">
-          <span className="text-[12px] font-semibold text-muted">Liked Songs</span>
-          <h1 className="line-clamp-2 text-[28px] leading-tight font-bold">By {artist}</h1>
-          <span className="text-[12px] text-muted">{count(tracks.length)}</span>
+          <span className="text-[12px] font-semibold text-muted">{tr("welcome.likedSongs")}</span>
+          <h1 className="line-clamp-2 text-[28px] leading-tight font-bold">{tr("core.byArtist", { artist })}</h1>
+          <span className="text-[12px] text-muted">{count(tracks.length, lang)}</span>
           {tracks.length > 0 && (
             <button onClick={() => play(tracks, 0, from)} className="press mt-0.5 flex items-center gap-1.5 rounded-full bg-accent px-5 py-[9px] text-[13px] font-bold text-paper">
-              <Play size={13} aria-hidden className="fill-current" /> Play
+              <Play size={13} aria-hidden className="fill-current" /> {tr("common.play")}
             </button>
           )}
         </div>
       </header>
-      {tracks.length ? <TrackList tracks={tracks} from={from} header={false} /> : <Empty title="Nothing liked yet" text={`You haven’t liked any songs by ${artist} yet.`} action={findSongs} />}
+      {tracks.length ? <TrackList tracks={tracks} from={from} header={false} /> : <Empty title={tr("core.nothingLikedYet")} text={tr("core.noLikedByArtist", { artist })} action={findSongs} />}
     </div>
   );
+  const pageTitle = tr(saved ? "core.inYourPlaylists" : "core.youLiked");
   return (
     <Record
       cover={<img src={thumb ?? art(all[0]?.thumb, 400)} alt="" className="size-full object-cover" />}
       glow={thumb ?? all[0]?.thumb}
-      name={saved ? "In Your Playlists" : "You Liked"}
-      title={<h1 className="rec-title"><Label title={saved ? "In Your Playlists" : "You Liked"} /></h1>}
-      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{saved ? `Every song by ${artist} you’ve put in a playlist.` : `Every song by ${artist} you’ve liked.`}</p>}
+      name={pageTitle}
+      title={<h1 className="rec-title"><Label title={pageTitle} /></h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{tr(saved ? "core.everySongSavedBy" : "core.everySongLikedBy", { artist })}</p>}
       who={<button onClick={() => open({ name: "artist", id: "", by: artist })} className="truncate hover:underline">{artist}</button>}
-      meta={saved ? `${count(songs.length)} in ${groups.length} playlist${groups.length === 1 ? "" : "s"}` : count(tracks.length)}
+      meta={saved ? tr("core.songsInNPlaylists", { songs: count(songs.length, lang), playlists: tc("playlist", groups.length, lang) }) : count(tracks.length, lang)}
       tracks={tracks}
       from={from}
       actions={<><ShuffleButton from={from} icon={24} className={shuffleGhost} /><MoreButton menu={() => popup(listItems(tracks, from))} /></>}
     >
       {/* Spotify's filter pills, as the Library's: All, then a pill per playlist (most songs first); a playlist's name opens it from its own menu. */}
       {saved && groups.length > 1 && (
-        <div role="radiogroup" aria-label="Playlist" className={`${TABS_TRACK} mb-4 ml-3`}>
+        <div role="radiogroup" aria-label={tr("core.kind.Playlist")} className={`${TABS_TRACK} mb-4 ml-3`}>
           {[undefined, ...[...groups].sort((a, b) => b.tracks.length - a.tracks.length)].map((g) => (
-            <button key={g?.p.id ?? ""} role="radio" aria-checked={only === g?.p.id} onClick={() => setOnly(g?.p.id)} onContextMenu={g && ((e) => (e.preventDefault(), popup([{ text: "Go to Playlist", icon: ListMusic, action: () => open({ name: "playlist", id: g.p.id }) }])))} className={tabButton(only === g?.p.id)}>
-              {g ? g.p.name : "All"} <span className="ml-0.5 tabular-nums opacity-60">{g ? g.tracks.length : songs.length}</span>
+            <button key={g?.p.id ?? ""} role="radio" aria-checked={only === g?.p.id} onClick={() => setOnly(g?.p.id)} onContextMenu={g && ((e) => (e.preventDefault(), popup([{ text: tr("core.goToPlaylist"), icon: ListMusic, action: () => open({ name: "playlist", id: g.p.id }) }])))} className={tabButton(only === g?.p.id)}>
+              {g ? g.p.name : tr("core.all")} <span className="ml-0.5 tabular-nums opacity-60">{g ? g.tracks.length : songs.length}</span>
             </button>
           ))}
         </div>
@@ -3532,42 +3706,44 @@ export function LikedByPage({ artist, thumb, old, saved }: { artist: string; thu
           <span className="size-12 shrink-0 overflow-hidden rounded-[5px] shadow-[0_4px_12px_rgb(0_0_0/0.22)]"><PlaylistCover id={g.p.id} tracks={g.p.tracks} cover={g.p.cover} small /></span>
           <span className="grid min-w-0 flex-1 gap-0.5">
             <b className="truncate text-[15px] font-semibold">{g.p.name}</b>
-            <span className="text-[13px] text-muted tabular-nums">{g.tracks.length} of {count(g.p.tracks.length)}</span>
+            <span className="text-[13px] text-muted tabular-nums">{tr("core.nOfSongs", { n: fmtNumber(g.tracks.length, undefined, lang), songs: count(g.p.tracks.length, lang) })}</span>
           </span>
-          <span className="flex shrink-0 items-center gap-1 pr-2 text-[13px] font-semibold text-muted transition-colors group-hover:text-ink">Open Playlist <ChevronRight size={14} aria-hidden strokeWidth={2.5} /></span>
+          <span className="flex shrink-0 items-center gap-1 pr-2 text-[13px] font-semibold text-muted transition-colors group-hover:text-ink">{tr("core.openPlaylist")} <ChevronRight size={14} aria-hidden strokeWidth={2.5} /></span>
         </button>
       ))(group ?? groups[0])}
-      {tracks.length ? <TrackList tracks={tracks} from={from} numbered /> : <Empty className="mx-3" title="Nothing here yet" text={saved ? `Songs by ${artist} in your playlists show up here.` : `Songs by ${artist} you like show up here.`} />}
+      {tracks.length ? <TrackList tracks={tracks} from={from} numbered /> : <Empty className="mx-3" title={tr("core.nothingHereYet")} text={tr(saved ? "core.savedByEmpty" : "core.likedByEmpty", { artist })} />}
     </Record>
   );
 }
 export function DiscographyPage({ id, params, artist }: { id: string; params?: string; artist?: string }) {
+  const tr = useT();
   const { data, error } = useAsync(() => discography(id, params), [id, params]), ns = useSettings((s) => s.look) === "nonchalant";
   return (
     <div className={`animate-enter px-8 pt-14 ${ns ? "ns-page" : ""}`}>
-      {ns ? <div className="ns-hero grid"><h1 className="text-display">Disco<em>graphy</em></h1>{artist && <p>{artist}</p>}</div> : <>{artist && <p className="text-sm font-semibold text-muted">{artist}</p>}
-      <h1 className="text-display">Discography</h1></>}
+      {ns ? <div className="ns-hero grid"><h1 className="text-display">{tr("core.discoBefore")}<em>{tr("core.discoEm")}</em></h1>{artist && <p>{artist}</p>}</div> : <>{artist && <p className="text-sm font-semibold text-muted">{artist}</p>}
+      <h1 className="text-display">{tr("core.discography")}</h1></>}
       <div className="mt-6">
-        {error ? <Empty title="Couldn’t load these" text="Check your connection and try again." action={goBack} /> : data ? <Albums items={data} grid /> : <Skeleton className="h-60 w-full rounded-xl" />}
+        {error ? <Empty title={tr("core.couldntLoadThese")} text={tr("profile.loadErrText")} action={goBack} /> : data ? <Albums items={data} grid /> : <Skeleton className="h-60 w-full rounded-xl" />}
       </div>
     </div>
   );
 }
 const COUNTRIES = ["ZZ", "US", "GB", "AU", "BR", "CA", "DE", "ES", "FR", "IN", "IT", "JP", "KR", "MX", "NL", "NZ", "NO", "PL", "SE"];
-const region = new Intl.DisplayNames(undefined, { type: "region" });
-const countryName = (code: string) => (code === "ZZ" ? "Global" : (region.of(code) ?? code));
+const regionCache: Partial<Record<Lang, Intl.DisplayNames>> = {};
+const countryName = (code: string, lang: Lang = getLang()) => (code === "ZZ" ? tLang(lang, "core.global") : ((regionCache[lang] ??= new Intl.DisplayNames([lang], { type: "region" })).of(code) ?? code));
 export function ChartsPage() {
+  const tr = useT(), lang = useLang();
   const country = useSettings((s) => s.country);
   const { data, error, loading } = useAsync(() => chartsFor(country), [country]), ns = useSettings((s) => s.look) === "nonchalant";
   return (
     <div className={`animate-enter px-8 pt-14 ${ns ? "ns-page" : ""}`}>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        {ns ? <div className="ns-hero grid"><h1 className="text-display">The <em>Charts</em></h1></div> : <h1 className="text-display">Charts</h1>}
+        {ns ? <div className="ns-hero grid"><h1 className="text-display">{tr("core.chartsHeroBefore")}<em>{tr("core.chartsHeroEm")}</em></h1></div> : <h1 className="text-display">{tr("core.charts")}</h1>}
         {/* The last country's charts stay, faded, under a loader until the new ones come. */}
-        <div className="flex items-center gap-3">{loading && data && <Loader />}<Picker label="Country" value={country} options={(COUNTRIES.includes(country) ? COUNTRIES : [country, ...COUNTRIES]).map((c) => [c, countryName(c)] as const)} onPick={(country) => useSettings.setState({ country })} className={pill} /></div>
+        <div className="flex items-center gap-3">{loading && data && <Loader />}<Picker label={tr("core.country")} value={country} options={(COUNTRIES.includes(country) ? COUNTRIES : [country, ...COUNTRIES]).map((c) => [c, countryName(c, lang)] as const)} onPick={(country) => useSettings.setState({ country })} className={pill} /></div>
       </div>
       {error ? (
-        <div title={error}><Empty className="mt-8" title="Couldn’t load the charts" text="Check your connection and try again." /></div>
+        <div title={error}><Empty className="mt-8" title={tr("core.couldntLoadCharts")} text={tr("profile.loadErrText")} /></div>
       ) : !data ? (
         <Skeleton className="mt-10 h-64 rounded-2xl" />
       ) : (
@@ -3587,13 +3763,15 @@ export function ChartsPage() {
 // Its songs save as a playlist that remembers the genre, like a mix.
 const genresKept: Record<string, ReturnType<typeof genrePage>> = {};
 export function GenrePage({ id }: { id: string }) {
+  const tr = useT(), lang = useLang();
   const { data, error } = useAsync(() => (genresKept[id] ??= genrePage(id).catch((e) => (delete genresKept[id], Promise.reject(e)))), [id]);
   const artists = useAsync(() => genreArtists(id).catch(() => []), [id]).data ?? [];
   const i = genres.findIndex(([g]) => g === id), colour = GENRE_FUN[i] ?? "sky", from = `genre:${id}`, songs = data?.find((s) => s.tracks.length)?.tracks ?? [];
   const saved = useLibrary((l) => l.genres.some((g) => g.id === id)), ns = useSettings((s) => s.look) === "nonchalant";
   const here = useStore((s) => s.source === from && s.index >= 0), paused = usePaused(), playing = here && !paused;
   const hued = usePageHue(undefined, `var(--color-${colour})`); // Nonchalant: the page wears its tile's colour
-  const more = () => popup([...listItems(songs, from), saved ? { text: "Remove from Library", icon: CircleMinus, action: () => toggleGenre(id) } : { text: "Save to Library", icon: CirclePlus, action: () => toggleGenre(id) }]);
+  const label = genreLabel(id, lang);
+  const more = () => popup([...listItems(songs, from), saved ? { text: tr("core.removeFromLibrary"), icon: CircleMinus, action: () => toggleGenre(id) } : { text: tr("core.saveToLibrary"), icon: CirclePlus, action: () => toggleGenre(id) }]);
   return (
     <div ref={hued} className={`animate-enter ${ns ? "ns-page" : ""}`}>
       {ns ? (
@@ -3601,14 +3779,14 @@ export function GenrePage({ id }: { id: string }) {
         <div className="relative px-8 pb-6">
           <div className="pointer-events-none absolute right-8 -bottom-2 h-[150%] w-[40%] text-(--ns-a) opacity-25 [mask-image:linear-gradient(black_20%,transparent)] @max-[760px]:hidden [&_rect]:fill-current"><GenreCover id={id} bare /></div>
           <div className="ns-hero relative grid">
-            <span className="ns-kick">Genre</span>
-            <h1 className="text-display"><em>{id}</em></h1>
-            <p className="min-h-lh">{artists.length > 2 && <>{artists.slice(0, 3).map((a, k) => <Fragment key={a.name}>{k > 0 && ", "}<button onClick={() => open({ name: "artist", id: "", by: a.name })} className="hover:underline">{a.name}</button></Fragment>)} and more</>}</p>
+            <span className="ns-kick">{tr("core.genre")}</span>
+            <h1 className="text-display"><em>{label}</em></h1>
+            <p className="min-h-lh">{artists.length > 2 && <>{artists.slice(0, 3).map((a, k) => <Fragment key={a.name}>{k > 0 && ", "}<button onClick={() => open({ name: "artist", id: "", by: a.name })} className="hover:underline">{a.name}</button></Fragment>)}{tr("core.andMoreSuffix")}</>}</p>
             {!(data && !songs.length) && (
               <div className="ns-acts">
-                <button onClick={() => (here ? toggle() : playList(songs, from))} disabled={!songs.length} className="ns-go">{playing ? <Pause size={16} className="fill-current" /> : <Play size={16} className="fill-current" />}{playing ? "Pause" : "Play"}</button>
-                <button onClick={() => toggleListShuffle(from)} className="ns-ghost"><Shuffle size={17} />Shuffle</button>
-                <button onClick={() => toggleGenre(id)} aria-pressed={saved} className="ns-ghost">{saved ? <Check size={17} strokeWidth={2.6} /> : <Plus size={17} strokeWidth={2.4} />}{saved ? "Saved" : "Save"}</button>
+                <button onClick={() => (here ? toggle() : playList(songs, from))} disabled={!songs.length} className="ns-go">{playing ? <Pause size={16} className="fill-current" /> : <Play size={16} className="fill-current" />}{tr(playing ? "common.pause" : "common.play")}</button>
+                <button onClick={() => toggleListShuffle(from)} className="ns-ghost"><Shuffle size={17} />{tr("common.shuffle")}</button>
+                <button onClick={() => toggleGenre(id)} aria-pressed={saved} className="ns-ghost">{saved ? <Check size={17} strokeWidth={2.6} /> : <Plus size={17} strokeWidth={2.4} />}{tr(saved ? "core.saved" : "profile.save")}</button>
                 <MoreButton menu={more} />
               </div>
             )}
@@ -3621,14 +3799,14 @@ export function GenrePage({ id }: { id: string }) {
       <div style={{ background: `linear-gradient(var(--color-${colour}), transparent)` }} className="group relative overflow-hidden px-8 pt-24 pb-8">
         <div className="absolute right-[5%] bottom-0 h-[85%] w-[44%] [mask-image:linear-gradient(black_30%,transparent)] @max-[760px]:hidden"><GenreCover id={id} bare /></div>
         <div className="relative">
-          <h1 className="text-[clamp(56px,9cqw,120px)] leading-[0.9] font-extrabold tracking-[-0.045em]">{id}</h1>
+          <h1 className="text-[clamp(56px,9cqw,120px)] leading-[0.9] font-extrabold tracking-[-0.045em]">{label}</h1>
           {/* Its line is kept while the artists load, so the header doesn't grow and push the page down. */}
-          <p className="mt-4 min-h-lh max-w-[46ch] text-[15px] font-medium text-ink/80">{artists.length > 2 && `${artists.slice(0, 3).map((a) => a.name).join(", ")} and more`}</p>
+          <p className="mt-4 min-h-lh max-w-[46ch] text-[15px] font-medium text-ink/80">{artists.length > 2 && tr("core.artistsAndMore", { artists: artists.slice(0, 3).map((a) => a.name).join(", ") })}</p>
           {!(data && !songs.length) && (
             <div className="mt-7 flex items-center gap-1">
               <PlayButton tracks={songs} from={from} />
               <ShuffleButton from={from} icon={24} className={shuffleGhost} />
-              <button onClick={() => toggleGenre(id)} aria-pressed={saved} aria-label={saved ? "Remove from Library" : "Save to Library"} title={saved ? "Remove from Library" : "Save to Library"} className={ghost}>
+              <button onClick={() => toggleGenre(id)} aria-pressed={saved} aria-label={tr(saved ? "core.removeFromLibrary" : "core.saveToLibrary")} title={tr(saved ? "core.removeFromLibrary" : "core.saveToLibrary")} className={ghost}>
                 <Ring on={saved}>{saved ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
               </button>
               <MoreButton menu={more} />
@@ -3639,16 +3817,16 @@ export function GenrePage({ id }: { id: string }) {
       </>
       )}
       <div className="px-8">
-        {error ? <div title={error}><Empty className="mt-4" title={`Couldn’t load ${id}`} text="Check your connection and try again." /></div>
+        {error ? <div title={error}><Empty className="mt-4" title={tr("core.couldntLoadName", { name: label })} text={tr("profile.loadErrText")} /></div>
           : !data ? <Skeleton className="mt-4 h-64 rounded-2xl" />
-          : !data.length ? <Empty className="mt-4" title="Nothing here right now" text={`YouTube Music has no page for ${id} right now.`} />
+          : !data.length ? <Empty className="mt-4" title={tr("core.nothingHereRightNow")} text={tr("core.ytmNoGenrePage", { name: label })} />
           : data.flatMap((shelf, n) => [
             <Section key={shelf.title} title={shelf.title}>
               {shelf.tracks.length > 0 && <TrackGrid tracks={shelf.tracks} />}
               {shelf.albums.length > 0 && <Albums items={shelf.albums} />}
             </Section>,
             // Popular artists come after the songs, as on an artist's page.
-            n === 0 && artists.length >= 4 && <Section key="artists" title="Popular Artists"><ArtistCards items={artists.map((a) => ({ id: "", ...a }))} /></Section>,
+            n === 0 && artists.length >= 4 && <Section key="artists" title={tr("core.popularArtists")}><ArtistCards items={artists.map((a) => ({ id: "", ...a }))} /></Section>,
           ])}
       </div>
     </div>
@@ -3658,22 +3836,23 @@ export const YTMusicLogo = ({ className }: { className: string }) => <svg viewBo
 // YouTube Music as a profile: your own playlists first when you're connected, then its playlists, a row per mood & genre,
 // each loaded as it scrolls near.
 export function YouTubeMusicPage() {
+  const tr = useT(), lang = useLang();
   const { data, error } = useAsync(moods, []);
   const mine = useMyLists(!!useYtMusic((s) => s.auth)), ns = useSettings((s) => s.look) === "nonchalant";
   return (
     <div className={`animate-enter ${ns ? "ns-page" : ""}`}>
       {/* Nonchalant: the big title like every other page, no red wash or logo tile. */}
-      {ns ? <div className="ns-hero grid px-8 pt-14 pb-2"><h1 className="text-display">YouTube <em>Music</em></h1><p>Playlists for every mood and genre</p></div> : <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${MAST.tomato}, color-mix(in oklab, ${MAST.tomato} 62%, #000))` }}>
+      {ns ? <div className="ns-hero grid px-8 pt-14 pb-2"><h1 className="text-display">YouTube <em>Music</em></h1><p>{tr("core.ytmSub")}</p></div> : <div className="flex items-end gap-8 px-8 pt-28 pb-6 text-white" style={{ background: `linear-gradient(to bottom, ${MAST.tomato}, color-mix(in oklab, ${MAST.tomato} 62%, #000))` }}>
         <YTMusicLogo className="size-[clamp(120px,16cqw,184px)] shadow-[0_24px_48px_-16px_rgb(0_0_0/.55)]" />
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-white/75">Profile</div>
+          <div className="text-sm font-semibold text-white/75">{tr("core.profile")}</div>
           <h1 className={title("YouTube Music")}>YouTube Music</h1>
-          <div className="mt-2 text-white/75">Playlists for every mood and genre</div>
+          <div className="mt-2 text-white/75">{tr("core.ytmSub")}</div>
         </div>
       </div>}
       <div className="px-8 pb-8">
-        {mine.length > 0 && <Section title="Your Playlists"><Albums items={mine.map((l) => ({ id: l.id, title: l.title, thumb: l.thumb, kind: "Playlist", by: l.count ? plural(l.count, "song") : undefined }))} /></Section>}
-        {error ? <div title={error}><Empty className="mt-8" title="Couldn’t load these" text="YouTube Music’s playlists didn’t come through. Check your connection and try again." /></div> : !data ? <Skeleton className="mt-12 h-64 rounded-2xl" /> : data.map((m) => <MoodShelf key={m.browseId + m.params} mood={m} />)}
+        {mine.length > 0 && <Section title={tr("core.yourPlaylists")}><Albums items={mine.map((l) => ({ id: l.id, title: l.title, thumb: l.thumb, kind: "Playlist", by: l.count ? count(l.count, lang) : undefined }))} /></Section>}
+        {error ? <div title={error}><Empty className="mt-8" title={tr("core.couldntLoadThese")} text={tr("core.ytmLoadErrText")} /></div> : !data ? <Skeleton className="mt-12 h-64 rounded-2xl" /> : data.map((m) => <MoodShelf key={m.browseId + m.params} mood={m} />)}
       </div>
     </div>
   );
@@ -3685,7 +3864,11 @@ function MoodShelf({ mood }: { mood: Mood }) {
   if (data && !data.length) return null;
   return <div ref={ref}><Section title={mood.title}>{data ? <Albums items={data} /> : <Skeleton className="h-60 rounded-2xl" />}</Section></div>;
 }
-const RELEASES = { All: () => true, Albums: (a: Album) => a.kind === "Album", "Singles & EPs": (a: Album) => a.kind === "Single" || a.kind === "EP" };
+const RELEASES: Record<"all" | "albums" | "singles", { labelKey: PlainKey; match: (a: Album) => boolean }> = {
+  all: { labelKey: "core.all", match: () => true },
+  albums: { labelKey: "app.albums", match: (a) => a.kind === "Album" },
+  singles: { labelKey: "core.singlesAndEps", match: (a) => a.kind === "Single" || a.kind === "EP" },
+};
 // Nonchalant: one line under the tabs slides to the picked one (index.css .ns-tabs::after); placed before paint, it only moves after the first.
 function useTabLine() {
   const tabs = useRef<HTMLDivElement>(null);
@@ -3693,25 +3876,26 @@ function useTabLine() {
   return tabs;
 }
 export function ReleasesPage() {
+  const tr = useT();
   const { data, error } = useAsync(newReleases, []);
-  const [filter, setFilter] = useState<keyof typeof RELEASES>("All"), ns = useSettings((s) => s.look) === "nonchalant", tabs = useTabLine();
+  const [filter, setFilter] = useState<keyof typeof RELEASES>("all"), ns = useSettings((s) => s.look) === "nonchalant", tabs = useTabLine();
   return (
     <div className={`animate-enter px-8 pt-14 ${ns ? "ns-page" : ""}`}>
-      {ns ? <div className="ns-hero grid"><h1 className="text-display">New <em>Releases</em></h1></div> : <h1 className="text-display">New Releases</h1>}
-      <div ref={tabs} role="radiogroup" aria-label="Show" className={ns ? "ns-tabs mt-6" : "mt-6 flex gap-2"}>
-        {Object.keys(RELEASES).map((f) => (
-          <button key={f} role="radio" aria-checked={filter === f} onClick={() => setFilter(f as keyof typeof RELEASES)} className={ns ? "" : `${pill} ${filter === f ? "bg-ink text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`}>{f}</button>
+      {ns ? <div className="ns-hero grid"><h1 className="text-display">{tr("core.releasesHeroBefore")}<em>{tr("core.releasesHeroEm")}</em></h1></div> : <h1 className="text-display">{tr("core.newReleases")}</h1>}
+      <div ref={tabs} role="radiogroup" aria-label={tr("app.showFilterAria")} className={ns ? "ns-tabs mt-6" : "mt-6 flex gap-2"}>
+        {(Object.keys(RELEASES) as (keyof typeof RELEASES)[]).map((f) => (
+          <button key={f} role="radio" aria-checked={filter === f} onClick={() => setFilter(f)} className={ns ? "" : `${pill} ${filter === f ? "bg-ink text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`}>{tr(RELEASES[f].labelKey)}</button>
         ))}
       </div>
       <div className="mt-6">
-        {error ? <div title={error}><Empty title="Couldn’t load new releases" text="Check your connection and try again." /></div> : !data ? <Skeleton className="h-64 rounded-2xl" /> : <Albums items={data.filter(RELEASES[filter])} grid />}
+        {error ? <div title={error}><Empty title={tr("core.couldntLoadReleases")} text={tr("profile.loadErrText")} /></div> : !data ? <Skeleton className="h-64 rounded-2xl" /> : <Albums items={data.filter(RELEASES[filter].match)} grid />}
       </div>
     </div>
   );
 }
 export const isMac = /Mac/.test(navigator.userAgent);
 // Local songs' files, selected in Finder (Explorer on Windows).
-const showFiles = (paths: string[]) => ({ text: `Show in ${isMac ? "Finder" : "Explorer"}`, icon: FolderOpen, action: () => void import("@tauri-apps/plugin-opener").then((o) => o.revealItemInDir(paths)).catch((e) => notify({ text: "Couldn’t Show That File", detail: String(e) })) });
+const showFiles = (paths: string[]) => ({ text: tx("settings.showInManagerTitle", { manager: isMac ? "Finder" : "Explorer" }), icon: FolderOpen, action: () => void import("@tauri-apps/plugin-opener").then((o) => o.revealItemInDir(paths)).catch((e) => notify({ text: tx("core.couldntShowFile"), detail: String(e) })) });
 export const mod = isMac ? "⌘" : "Ctrl+";
 export function Section({ title, action, run, children }: { title: string; action?: ReactNode; run?: () => void; children: ReactNode }) {
   return (
@@ -3726,24 +3910,31 @@ export function Section({ title, action, run, children }: { title: string; actio
 }
 // A song that can't be found or played (store.ts gone), in red beside it.
 // A narrow title column (an 800px window) gets the icon so the badge doesn't crush the title
-const Unavailable = () => <><CircleAlert role="img" aria-label="Unavailable" className="size-4 shrink-0 text-tomato-ink @[17rem]:hidden"><title>Unavailable</title></CircleAlert><span className="hidden shrink-0 rounded-full bg-tomato-ink/12 px-2 py-0.5 text-[11px] font-semibold text-tomato-ink @[17rem]:inline">Unavailable</span></>;
+const Unavailable = () => {
+  const tr = useT();
+  return <><CircleAlert role="img" aria-label={tr("app.unavailable")} className="size-4 shrink-0 text-tomato-ink @[17rem]:hidden"><title>{tr("app.unavailable")}</title></CircleAlert><span className="hidden shrink-0 rounded-full bg-tomato-ink/12 px-2 py-0.5 text-[11px] font-semibold text-tomato-ink @[17rem]:inline">{tr("app.unavailable")}</span></>;
+};
 // The "E" Spotify and Apple Music put on explicit songs, before the artists.
-export const Explicit = () => (
-  <span aria-label="Explicit" title="Explicit" className="mr-1.5 inline-grid size-[15px] -translate-y-px place-items-center rounded-[3px] bg-current/20 align-middle text-[10px] leading-none font-bold">
-    <span className="text-ink/75">E</span>
-  </span>
-);
+export const Explicit = () => {
+  const tr = useT();
+  return (
+    <span aria-label={tr("core.explicit")} title={tr("core.explicit")} className="mr-1.5 inline-grid size-[15px] -translate-y-px place-items-center rounded-[3px] bg-current/20 align-middle text-[10px] leading-none font-bold">
+      <span className="text-ink/75">E</span>
+    </span>
+  );
+};
 // A song's small grey marks before its artists, as the Design Language's: E, the drive for a file on this computer,
 // a ring while it downloads and a filled accent dot with an arrow once it has (as Spotify marks them). Where a song came from is said once, in its menu and its list's header.
 const mark = "mr-1.5 inline size-[13px] -translate-y-px";
 export function Badges({ t }: { t: Track }) {
+  const tr = useT();
   const got = useOffline((s) => (s.songs[t.id] ? 2 : s.waiting.includes(t.id) ? 1 : 0));
   return (
     <>
       {t.explicit && <Explicit />}
-      {t.file && <HardDrive aria-label="On this computer" className={mark}><title>On this computer</title></HardDrive>}
-      {got === 1 && <span role="img" aria-label="Downloading" title="Downloading" className="ring mr-1.5 inline-block size-[13px] -translate-y-px animate-spin align-middle" />}
-      {got === 2 && <span role="img" aria-label="Downloaded" title="Downloaded" className="mr-1.5 inline-grid size-[14px] -translate-y-px place-items-center rounded-full bg-accent align-middle text-paper"><ArrowDown size={10} strokeWidth={3.25} /></span>}
+      {t.file && <HardDrive aria-label={tr("core.onThisComputer")} className={mark}><title>{tr("core.onThisComputer")}</title></HardDrive>}
+      {got === 1 && <span role="img" aria-label={tr("core.downloading")} title={tr("core.downloading")} className="ring mr-1.5 inline-block size-[13px] -translate-y-px animate-spin align-middle" />}
+      {got === 2 && <span role="img" aria-label={tr("settings.downloaded")} title={tr("settings.downloaded")} className="mr-1.5 inline-grid size-[14px] -translate-y-px place-items-center rounded-full bg-accent align-middle text-paper"><ArrowDown size={10} strokeWidth={3.25} /></span>}
     </>
   );
 }
@@ -3769,13 +3960,14 @@ const resizeQueue = (w: number) => useSettings.setState({ queueWidth: Math.round
 // The queue's songs: Next in Queue, Next from its list and Autoplay, each row dragged to reorder. The Queue pane shows
 // the songs already played and the one playing above them; Now Playing (room) has the song beside it, and draws the rows bigger.
 export function QueueSongs({ room }: { room?: boolean }) {
+  const tr = useT(), lang = useLang();
   // A Jam guest sees the Jam's queue (who added each song too), and jumping, moving and removing go to the host.
   const jam = useJam((s) => (s.role === "guest" ? s.state : undefined)), members = useJam((s) => (s.role ? s.members : undefined));
   const mineQ = useStore((s) => s.queue), mineI = useStore((s) => s.index), mineAdded = useStore((s) => s.added);
   const queue: JamTrack[] = jam?.queue ?? mineQ, index = jam ? jam.index : mineI, added = jam ? 0 : mineAdded;
   const toSong = jam ? jamJump : jump, moveTo = jam ? jamMove : moveInQueue, removeAt = jam ? jamRemove : removeFromQueue;
   const more = useStore((s) => s.more), repeat = useStore((s) => (jam ? "off" : s.repeat)), autoplay = useSettings((s) => s.autoplay) && !jam;
-  const ends = jam ? "Add songs to keep the Jam going." : more === "finding" ? "Finding similar songs…" : more === "none" ? "Nothing similar found. Music stops after this." : repeat === "one" ? "This song repeats." : repeat === "all" ? "The queue starts over when it ends." : autoplay ? "When the queue ends, similar songs play." : "Music stops when the queue ends.";
+  const ends = tr(jam ? "core.queueEndJam" : more === "finding" ? "core.queueEndFinding" : more === "none" ? "core.queueEndNone" : repeat === "one" ? "core.queueEndRepeatOne" : repeat === "all" ? "core.queueEndRepeatAll" : autoplay ? "core.queueEndAutoplay" : "core.queueEndStop");
   const [drag, setDrag] = useState<number>();
   const [over, setOver] = useState<number>();
   const mine = queue.slice(index + 1, index + 1 + added);
@@ -3783,8 +3975,8 @@ export function QueueSongs({ room }: { room?: boolean }) {
   // Only songs this queue really played (a queue from before heard was kept shows them all), the last 100.
   const heard = useStore((s) => (jam ? undefined : s.heard));
   const played = queue.slice(0, index).flatMap((t, i) => (!heard || heard.includes(t.id) ? [[t, i] as const] : [])).slice(-100);
-  const source = useStore((s) => (jam ? undefined : s.source)), lib = useLibrary(), fromName = jam ? "the Jam" : sourceName(source, queue, lib);
-  const isRadio = useStore((s) => !jam && s.radio), title = isRadio ? `${fromName ?? queue[0]?.title} Radio` : fromName; // as Spotify says "Next from: … Radio"
+  const source = useStore((s) => (jam ? undefined : s.source)), lib = useLibrary(), fromName = jam ? tr("np.theJam") : sourceName(source, queue, lib, lang);
+  const isRadio = useStore((s) => !jam && s.radio), title = isRadio ? tr("np.radioOf", { name: fromName ?? queue[0]?.title ?? "" }) : fromName; // as Spotify says "Next from: … Radio"
   // Songs from a CSV come without covers; the next few are looked up like a list's on screen.
   useEffect(() => coversFor(queue.slice(index, index + 30), true), [queue, index]);
   const cut = isRadio ? -1 : rest.findIndex((t) => t.auto), next = cut < 0 ? rest : rest.slice(0, cut), auto = cut < 0 ? [] : rest.slice(cut); // what Autoplay added goes under its own heading, as in Spotify
@@ -3808,13 +4000,13 @@ export function QueueSongs({ room }: { room?: boolean }) {
         over === i && drag !== undefined && drag !== i ? (drag > i ? "shadow-[inset_0_2px_var(--color-accent)]" : "shadow-[inset_0_-2px_var(--color-accent)]") : ""
       }`}
     >
-      <button onClick={() => toSong(i)} aria-label={`Play ${t.title}`} className="hit" />
+      <button onClick={() => toSong(i)} aria-label={tr("np.playSong", { title: t.title })} className="hit" />
       <div className="pointer-events-none relative shrink-0 rounded-md">
         <img src={art(t.thumb, room ? 120 : 96)} alt="" loading="lazy" className={`${room ? "size-14 rounded-lg" : "size-12 rounded-md"} bg-disc object-cover`} />
         <CoverPlay />
         {t.rec && (
           <span className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-accent text-paper ring-2 ring-paper">
-            <Sparkle size={11} aria-label="Recommended" className="fill-current" />
+            <Sparkle size={11} aria-label={tr("social.recommended")} className="fill-current" />
           </span>
         )}
       </div>
@@ -3823,18 +4015,18 @@ export function QueueSongs({ room }: { room?: boolean }) {
         {/* Artists come first; "Recommended" gives way when the row is narrow. */}
         <div className="flex text-sm whitespace-nowrap text-muted">
           <span className="min-w-0 truncate"><Badges t={t} /><Artists list={t.artists} /></span>
-          {t.rec && !jam && <span className="min-w-0 shrink-[999] truncate font-semibold text-accent">&nbsp;· Recommended</span>}
+          {t.rec && !jam && <span className="min-w-0 shrink-[999] truncate font-semibold text-accent">&nbsp;· {tr("social.recommended")}</span>}
         </div>
       </div>
       {/* In a Jam, who added the song: their picture, named on hover. */}
-      {members && t.by && <img src={avatarSrc(members.find((p) => p.user_id === t.by!.id) ?? t.by)} alt={`Added by ${t.by.name}`} title={`Added by ${t.by.name}`} className={`jam-by relative shrink-0 rounded-full bg-ink/[0.06] object-cover ${room ? "size-7" : "size-6"}`} />}
+      {members && t.by && <img src={avatarSrc(members.find((p) => p.user_id === t.by!.id) ?? t.by)} alt={tr("social.addedBy", { name: t.by.name })} title={tr("social.addedBy", { name: t.by.name })} className={`jam-by relative shrink-0 rounded-full bg-ink/[0.06] object-cover ${room ? "size-7" : "size-6"}`} />}
       {/* The room is wide: album and length get columns, as in a playlist. */}
       {room && <div className="hidden w-[32%] shrink-0 truncate text-sm text-muted @2xl/q:block">{t.album}</div>}
       {room && <div className="hidden w-12 shrink-0 text-right text-sm text-muted tabular-nums @lg/q:block">{t.duration}</div>}
       {/* Only laid out on hover or focus, so at rest the title runs to the row's end. */}
       {i !== index && (
         <div className="hidden shrink-0 items-center gap-3 group-focus-within:flex group-hover:flex">
-          <button onClick={() => removeAt(i)} aria-label={`Remove ${t.title} from queue`} className="press relative grid size-7 place-items-center rounded-full text-muted hover:text-ink">
+          <button onClick={() => removeAt(i)} aria-label={tr("core.removeFromQueueTitle", { title: t.title })} className="press relative grid size-7 place-items-center rounded-full text-muted hover:text-ink">
             <X size={16} />
           </button>
           <GripVertical size={16} aria-hidden className="relative -mr-1.5 shrink-0 cursor-grab text-muted" />
@@ -3843,28 +4035,28 @@ export function QueueSongs({ room }: { room?: boolean }) {
     </li>
   );
   // Clear sits by the first heading of what's next, as on Spotify (the full screen queue has its own).
-  const clear = !room && !jam && index + 1 < queue.length && <button onClick={clearQueue} className="press ml-auto shrink-0 pl-3 text-[13px] font-semibold text-muted hover:text-ink hover:underline">Clear</button>;
+  const clear = !room && !jam && index + 1 < queue.length && <button onClick={clearQueue} className="press ml-auto shrink-0 pl-3 text-[13px] font-semibold text-muted hover:text-ink hover:underline">{tr("common.clear")}</button>;
   const heading = room ? "px-3 pt-7 pb-2 text-lg font-bold tracking-tight" : "px-3 pt-5 pb-1.5 text-sm font-bold";
   return (
     <>
       {/* The last few songs already played sit above Now Playing, in view (Recently Played has the rest). */}
       {!room && played.length > 0 && (
         <>
-          <h3 className={heading}>Played</h3>
+          <h3 className={heading}>{tr("core.played")}</h3>
           <ol className="opacity-60 hover:opacity-100">{played.slice(-5).map(([t, i]) => row(t, i))}</ol>
         </>
       )}
-      {!room && <h3 className={heading}>Now Playing</h3>}
-      {!room && (queue[index] ? <ol>{row(queue[index], index)}</ol> : <p className="px-3 text-sm text-muted">Nothing playing.</p>)}
+      {!room && <h3 className={heading}>{tr("app.nowPlaying")}</h3>}
+      {!room && (queue[index] ? <ol>{row(queue[index], index)}</ol> : <p className="px-3 text-sm text-muted">{tr("np.nothingPlayingDot")}</p>)}
       {lead && (
         <div onContextMenu={(e) => (e.preventDefault(), trackMenu(lead, jam ? undefined : { queue: index + 1 }))} style={hue ? { backgroundImage: `linear-gradient(110deg, color-mix(in oklab, ${hue} 75%, transparent), transparent 90%)` } : undefined} className="np-next group relative mt-6 flex items-center gap-5 rounded-[24px] bg-white/10 p-3 pr-5 transition-colors duration-150 hover:bg-white/15">
-          <button onClick={() => toSong(index + 1)} aria-label={`Play ${lead.title}`} className="hit" />
+          <button onClick={() => toSong(index + 1)} aria-label={tr("np.playSong", { title: lead.title })} className="hit" />
           <div className="pointer-events-none relative shrink-0 rounded-xl">
             <img src={art(lead.thumb, 240)} alt="" className="size-24 rounded-xl bg-disc object-cover shadow-[0_14px_28px_-14px_rgb(0_0_0/0.7)]" />
             <CoverPlay />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-bold tracking-[0.08em] text-white/70 uppercase">Next</div>
+            <div className="text-xs font-bold tracking-[0.08em] text-white/70 uppercase">{tr("common.next")}</div>
             <div className="mt-1 truncate text-[clamp(20px,1.8vw,26px)] leading-tight font-extrabold tracking-[-0.025em]"><SongName t={lead} /></div>
             <div className="mt-0.5 truncate text-[15px] text-muted"><Badges t={lead} /><Artists list={lead.artists} /></div>
           </div>
@@ -3872,37 +4064,37 @@ export function QueueSongs({ room }: { room?: boolean }) {
       )}
       {m.length > 0 && (
         <>
-          <h3 className={`${heading} flex items-baseline`}>Next in Queue{clear}</h3>
+          <h3 className={`${heading} flex items-baseline`}>{tr("np.nextInQueue")}{clear}</h3>
           <ol>{m.map((t, i) => row(t, index + 1 + mine.length - m.length + i))}</ol>
         </>
       )}
-      {(n.length > 0 || (!a.length && !lead && !room)) && <h3 className={`${heading} flex items-baseline text-pretty`}>{title && n.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">Next from: {title}</button> : `Next from: ${title}`) : "Next Up"}{!m.length && clear}</h3>}
+      {(n.length > 0 || (!a.length && !lead && !room)) && <h3 className={`${heading} flex items-baseline text-pretty`}>{title && n.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">{tr("core.nextFrom", { title })}</button> : tr("core.nextFrom", { title })) : tr("core.nextUp")}{!m.length && clear}</h3>}
       {/* The next hundred, so a queue of thousands opens at once. */}
       {n.length ? <ol>{n.slice(0, 100).map((t, i) => row(t, index + 1 + added + next.length - n.length + i))}</ol> : !a.length && !room && <p className={`px-3 text-muted ${room ? "" : "text-sm"}`}>{ends}</p>}
-      {next.length > 100 && <p className="px-3 pt-2 text-sm text-muted">{plural(next.length - 100, "more song")}</p>}
+      {next.length > 100 && <p className="px-3 pt-2 text-sm text-muted">{tr("core.moreSongs", { songs: count(next.length - 100, lang) })}</p>}
       {/* In the room, Autoplay is a card with its switch, saying what happens when the queue ends. */}
       {room && !isRadio && !jam && (
         <div className="np-auto mt-8 flex items-center gap-4 rounded-2xl bg-white/10 px-4 py-3.5">
           <Endless size={20} aria-hidden className="shrink-0 text-white/80" />
           <div className="min-w-0 flex-1">
-            <div className="font-semibold">Keep playing similar songs</div>
-            <div className="truncate text-sm text-muted">{repeat !== "off" ? "Off while Repeat is on" : a.length ? "Similar songs, after your queue" : ends}</div>
+            <div className="font-semibold">{tr("core.keepPlayingSimilar")}</div>
+            <div className="truncate text-sm text-muted">{repeat !== "off" ? tr("core.offWhileRepeat") : a.length ? tr("core.similarAfterQueue") : ends}</div>
           </div>
-          <Switch label="Autoplay" on={autoplay} onChange={(autoplay) => useSettings.setState({ autoplay })} />
+          <Switch label={tr("core.autoplay")} on={autoplay} onChange={(autoplay) => useSettings.setState({ autoplay })} />
         </div>
       )}
       {a.length > 0 && next.length <= 100 && (
         <>
-          {!room && <h3 className={`${heading} flex items-baseline gap-2`}>Autoplay<span className="text-xs font-medium text-muted">Similar songs, after your queue</span></h3>}
+          {!room && <h3 className={`${heading} flex items-baseline gap-2`}>{tr("core.autoplay")}<span className="text-xs font-medium text-muted">{tr("core.similarAfterQueue")}</span></h3>}
           <ol className={room ? "mt-2" : ""}>{a.slice(0, 100 - next.length).map((t, i) => row(t, index + 1 + added + next.length + auto.length - a.length + i))}</ol>
         </>
       )}
       {/* Autoplay finds its songs ten before the end (store.ts fillSoon); while it looks, its heading says so. */}
-      {!room && !a.length && n.length > 0 && autoplay && !isRadio && more === "finding" && <h3 className={`${heading} flex items-baseline gap-2`}>Autoplay<span className="text-xs font-medium text-muted">Finding similar songs…</span></h3>}
+      {!room && !a.length && n.length > 0 && autoplay && !isRadio && more === "finding" && <h3 className={`${heading} flex items-baseline gap-2`}>{tr("core.autoplay")}<span className="text-xs font-medium text-muted">{tr("core.queueEndFinding")}</span></h3>}
       {/* Repeat All: where the list goes round, and the songs it starts over with. */}
       {repeat === "all" && index > 0 && next.length + auto.length < 100 && (
         <>
-          <h3 className={`${heading} flex items-center gap-2 text-muted`}><RotateCw size={14} aria-hidden />Playing Again</h3>
+          <h3 className={`${heading} flex items-center gap-2 text-muted`}><RotateCw size={14} aria-hidden />{tr("core.playingAgain")}</h3>
           <ol className="opacity-60 hover:opacity-100">{queue.slice(0, Math.min(index, 100 - next.length - auto.length)).map((t, i) => row(t, i))}</ol>
         </>
       )}
@@ -3911,13 +4103,14 @@ export function QueueSongs({ room }: { room?: boolean }) {
 }
 // Recently Played: the last 50 songs you played (store.ts useHistory), newest first, as Spotify's tab beside the queue. A click plays from that song on.
 function RecentSongs() {
+  const tr = useT();
   const recent = useHistory((s) => s.recent), playing = useStore((s) => s.queue[s.index]?.id);
-  if (!recent.length) return <p className="px-3 pt-5 text-sm text-muted">Songs you play show here.</p>;
+  if (!recent.length) return <p className="px-3 pt-5 text-sm text-muted">{tr("core.recentSongsEmpty")}</p>;
   return (
     <ol className="pt-2">
       {recent.map((t, i) => (
         <li key={t.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} aria-current={t.id === playing || undefined} className="group relative flex items-center gap-3 rounded-lg px-3 py-1.5 [contain-intrinsic-size:auto_56px] [content-visibility:auto] hover:bg-ink/[0.04]">
-          <button onClick={() => play(recent, i, "recent")} aria-label={`Play ${t.title}`} className="hit" />
+          <button onClick={() => play(recent, i, "recent")} aria-label={tr("np.playSong", { title: t.title })} className="hit" />
           <div className="pointer-events-none relative shrink-0 rounded-md"><img src={art(t.thumb, 96)} alt="" loading="lazy" className="size-12 rounded-md bg-disc object-cover" /><CoverPlay /></div>
           <div className="min-w-0 flex-1">
             <div className={`truncate text-sm font-semibold ${t.id === playing ? "text-accent" : ""}`}><SongName t={t} /></div>
@@ -3931,6 +4124,7 @@ function RecentSongs() {
 // Now Playing lives with the lyrics code (nowPlaying.tsx), loaded the first time it opens.
 const NowPanel = lazy(() => import("./nowPlaying").then((m) => ({ default: m.NowPanel })));
 export function QueuePanel() {
+  const tr = useT(), lang = useLang();
   const width = useSettings((s) => s.queueWidth), ns = useSettings((s) => s.look) === "nonchalant", panel = useSettings((s) => s.panel);
 
   const [resizing, setResizing] = useState(false), live = useRef(0);
@@ -3951,16 +4145,16 @@ export function QueuePanel() {
     ro.observe(bar);
     ro.observe(full);
     return () => ro.disconnect();
-  }, [ns, showTabs]);
+  }, [ns, showTabs, lang]);
   const sizing = (on: boolean) => (setResizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
 
   return (
-    <aside aria-label={panel === "now" ? "Now Playing" : panel === "sound" ? "Sound" : "Queue"} data-liquid="1" style={{ width }} className={`relative flex shrink-0 flex-col rounded-(--frame) bg-(--rail) max-md:fixed max-md:inset-0 max-md:z-45 max-md:!w-full max-md:!max-w-none max-md:rounded-none max-md:pt-[var(--sat)] max-md:pb-[var(--sab)] ${ns ? "ns-queue" : ""}`}>{/* Nonchalant: the sidebar's look (index.css .ns-queue) */}
+    <aside aria-label={tr(panel === "now" ? "app.nowPlaying" : panel === "sound" ? "app.panelSound" : "app.queue")} data-liquid="1" style={{ width }} className={`relative flex shrink-0 flex-col rounded-(--frame) bg-(--rail) max-md:fixed max-md:inset-0 max-md:z-45 max-md:!w-full max-md:!max-w-none max-md:rounded-none max-md:pt-[var(--sat)] max-md:pb-[var(--sab)] ${ns ? "ns-queue" : ""}`}>{/* Nonchalant: the sidebar's look (index.css .ns-queue) */}
       {/* Drag its left edge to resize, like the sidebar (App.tsx); arrows work too. */}
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize Queue"
+        aria-label={tr("core.resizeQueue")}
         aria-valuenow={width}
         aria-valuemin={QUEUE_MIN}
         aria-valuemax={QUEUE_MAX}
@@ -3977,19 +4171,20 @@ export function QueuePanel() {
       {panel === "now" ? <Suspense fallback={null}><NowPanel /></Suspense> : panel === "sound" ? <SoundSide /> : <>
       {/* Spotify's two tabs: the queue, and the songs you played last (History's). */}
       <div className="flex items-center gap-2 px-5 pt-4">
-        <div ref={tabsRef} role="tablist" aria-label="Queue" className="relative flex min-w-0 flex-1 items-baseline gap-3.5">
-          {(["Queue", "Recently Played"] as const).map((name) => {
-            const on = (name === "Queue") === (panel !== "recent");
-            const label = name === "Recently Played" && shortRecent ? "Recents" : name;
+        <div ref={tabsRef} role="tablist" aria-label={tr("app.queue")} className="relative flex min-w-0 flex-1 items-baseline gap-3.5">
+          {(["queue", "recent"] as const).map((name) => {
+            const on = (name === "queue") === (panel !== "recent");
+            const full = tr(name === "queue" ? "app.queue" : "core.recentlyPlayed");
+            const label = name === "recent" && shortRecent ? tr("core.sortRecents") : full;
             return (
-              <button key={name} role="tab" aria-selected={on} title={name === "Recently Played" && shortRecent ? "Recently Played" : undefined} onClick={() => useSettings.setState({ panel: name === "Queue" ? undefined : "recent" })} className={`press text-[16px] font-bold tracking-tight whitespace-nowrap transition-colors ${name === "Queue" ? "shrink-0" : "min-w-0 truncate"} ${on ? "text-ink" : "text-muted hover:text-ink"}`}>
+              <button key={name} role="tab" aria-selected={on} title={name === "recent" && shortRecent ? full : undefined} onClick={() => useSettings.setState({ panel: name === "queue" ? undefined : "recent" })} className={`press text-[16px] font-bold tracking-tight whitespace-nowrap transition-colors ${name === "queue" ? "shrink-0" : "min-w-0 truncate"} ${on ? "text-ink" : "text-muted hover:text-ink"}`}>
                 {label}
               </button>
             );
           })}
-          <span ref={fullRef} aria-hidden className="queue-tab-probe pointer-events-none invisible absolute text-[16px] font-bold tracking-tight whitespace-nowrap">Recently Played</span>
+          <span ref={fullRef} aria-hidden className="queue-tab-probe pointer-events-none invisible absolute text-[16px] font-bold tracking-tight whitespace-nowrap">{tr("core.recentlyPlayed")}</span>
         </div>
-        <button onClick={() => useSettings.setState({ queue: false })} aria-label="Close Queue" className="press -mr-2 grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink">
+        <button onClick={() => useSettings.setState({ queue: false })} aria-label={tr("core.closeQueue")} className="press -mr-2 grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink">
           <X size={18} />
         </button>
       </div>
@@ -4021,6 +4216,7 @@ export function TrackList(p: TrackListProps) {
   return <TrackRows {...p} numbered={p.numbered ?? header} tracks={tracks} origin={rows.map((r) => p.origin?.[r.i] ?? r.i)} times={p.times && rows.map((r) => p.times![r.i])} onMove={undefined} onPlay={(i) => play(tracks, i, p.from)} order={order} onOrder={onOrder} />;
 }
 function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, times, added, header = true, noAlbum, order, onOrder, onPlay = (i) => play(tracks, i, from) }: TrackListProps) {
+  const tr = useT(), lang = useLang();
   const current = useStore((s) => s.queue[s.index]), on = (t: Track) => !!current && sameSong(current, t);
   useLibrary((s) => s.hidden), useLibrary((s) => s.blocked), useOnline(), useMissing((s) => s.songs), useLocal((s) => s.files); // re-dim as they change
   useOffline((s) => s.art); // a cover just kept is drawn from disk
@@ -4216,7 +4412,7 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
     <>
       {header && <TrackHeader grid={grid} num={!!num} flex={flex} played={!!times} order={order} onOrder={onOrder} />}
       {boxing && createPortal(<div ref={box} className="pointer-events-none fixed z-50 rounded-[3px] border border-ink/25 bg-ink/[0.08]" />, document.body)}
-      <ol ref={list} data-rows role="listbox" aria-multiselectable aria-label="Songs" onPointerEnter={() => (hot.current = true)} onPointerLeave={() => (hot.current = false)} style={{ paddingTop: start * rowH.current, paddingBottom: Math.max(0, tracks.length - stop) * rowH.current }} className="select-none">
+      <ol ref={list} data-rows role="listbox" aria-multiselectable aria-label={tr("common.songs")} onPointerEnter={() => (hot.current = true)} onPointerLeave={() => (hot.current = false)} style={{ paddingTop: start * rowH.current, paddingBottom: Math.max(0, tracks.length - stop) * rowH.current }} className="select-none">
         {tracks.slice(start, stop).map((t, k) => {
           const i = start + k, off = skipped(t);
           const dim = off || unavailable(t);
@@ -4247,22 +4443,22 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
                 over === i && drag !== undefined && drag !== i ? (drag > i ? "shadow-[inset_0_2px_var(--color-accent)]" : "shadow-[inset_0_-2px_var(--color-accent)]") : ""
               }`}
             >
-              <button onClick={(e) => (e.detail === 0 || matchMedia("(hover: none)").matches) && onPlay(i)} onDoubleClick={() => onPlay(i)} aria-label={`Play ${t.title}`} tabIndex={i === tab ? 0 : -1} className="hit" />
+              <button onClick={(e) => (e.detail === 0 || matchMedia("(hover: none)").matches) && onPlay(i)} onDoubleClick={() => onPlay(i)} aria-label={tr("np.playSong", { title: t.title })} tabIndex={i === tab ? 0 : -1} className="hit" />
               {num && <span className="track-num max-md:hidden!">{on(t) ? <RowEq /> : i + 1}</span>}
               <div className="@container flex min-w-0 items-center gap-3">
                 {!plain && (
-                  <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onPlay(i)} tabIndex={-1} aria-label={`Play ${t.title}`} className="relative shrink-0 rounded">
+                  <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onPlay(i)} tabIndex={-1} aria-label={tr("np.playSong", { title: t.title })} className="relative shrink-0 rounded">
                     <img src={art(t.thumb, 96)} alt="" loading="lazy" draggable={false} className={`size-10 rounded bg-disc object-cover max-md:size-12 ${dim ? "opacity-40" : ""}`} />
                     <CoverPlay />
                   </button>
                 )}
                 <div className={`min-w-0 ${dim ? "opacity-45" : ""}`}>
                   <div className={`truncate font-semibold ${on(t) ? "text-accent" : ""}`}>
-                    {off && <EyeOff size={14} aria-label="Hidden" className="mr-1.5 inline -translate-y-px text-muted" />}
+                    {off && <EyeOff size={14} aria-label={tr("core.hidden")} className="mr-1.5 inline -translate-y-px text-muted" />}
                     <SongName t={t} tab={-1} />
                   </div>
                   <div className="sys truncate text-[13px] font-medium text-ink/70">
-                    {t.rec && <Sparkle size={14} aria-label="Recommended" className="mr-1.5 inline -translate-y-px fill-accent text-accent drop-shadow-[0_0_4px_var(--color-accent)]" />}
+                    {t.rec && <Sparkle size={14} aria-label={tr("social.recommended")} className="mr-1.5 inline -translate-y-px fill-accent text-accent drop-shadow-[0_0_4px_var(--color-accent)]" />}
                     <Badges t={t} />
                     <Artists list={t.artists} tab={-1} />
                   </div>
@@ -4274,10 +4470,10 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
                   {t.album && <button onClick={() => goToAlbum(t)} tabIndex={-1} title={t.album} className="relative max-w-full truncate text-left hover:text-ink hover:underline">{t.album}</button>}
                 </div>
               )}
-              {added && <div className="min-w-0 truncate text-[13px] text-muted max-md:hidden">{t.at && t.at > 1e11 ? ago(t.at) : ""}</div>}
+              {added && <div className="min-w-0 truncate text-[13px] text-muted max-md:hidden">{t.at && t.at > 1e11 ? ago(t.at, lang) : ""}</div>}
               <span className="contents max-md:hidden"><LikeButton track={t} mine={!!playlist || from === "liked" || from === "local"} tab={-1} /></span>
-              <div className="flex justify-end text-[13px] text-muted tabular-nums max-md:hidden">{on(t) && !num ? <RowEq /> : times ? new Date(times[i]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : t.duration}</div>
-              <button onPointerDown={(e) => e.stopPropagation()} onClick={() => menu(i)} tabIndex={-1} aria-label={`More for ${t.title}`} aria-haspopup="menu" className="press relative grid size-9 place-items-center rounded-full text-muted md:hidden"><Ellipsis size={20} /></button>
+              <div className="flex justify-end text-[13px] text-muted tabular-nums max-md:hidden">{on(t) && !num ? <RowEq /> : times ? fmtDate(times[i], { hour: "numeric", minute: "2-digit" }, lang) : t.duration}</div>
+              <button onPointerDown={(e) => e.stopPropagation()} onClick={() => menu(i)} tabIndex={-1} aria-label={tr("core.moreForTitle", { title: t.title })} aria-haspopup="menu" className="press relative grid size-9 place-items-center rounded-full text-muted md:hidden"><Ellipsis size={20} /></button>
             </li>
           );
         })}
@@ -4285,11 +4481,12 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
     </>
   );
 }
-const COLUMN_NAMES = ["Title", "Album", "Date Added"];
+const COLUMN_NAME_KEYS: readonly PlainKey[] = ["dialogs.fieldTitle", "dialogs.fieldAlbum", "core.dateAdded"];
 const COLUMN_KEYS: SortKey[] = ["title", "album", "added"];
 // The header over a list's columns, the same grid as its rows. Dragging a divider moves width between the
 // two columns beside it; arrows do it from the keyboard.
 function TrackHeader({ grid, num, flex, played, order = "custom", onOrder }: { grid: CSSProperties; num: boolean; flex: number[]; played: boolean; order?: TrackSort; onOrder?: (o: TrackSort) => void }) {
+  const tr = useT();
   const row = useRef<HTMLDivElement>(null);
   const shares = useSettings((s) => s.trackCols);
   const resizing = useRef<{ x: number; cols: [number, number, number]; per: number }>(undefined);
@@ -4309,7 +4506,7 @@ function TrackHeader({ grid, num, flex, played, order = "custom", onOrder }: { g
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label={`Resize ${COLUMN_NAMES[left]} and ${COLUMN_NAMES[right]}`}
+        aria-label={tr("core.resizeColumns", { left: tr(COLUMN_NAME_KEYS[left]), right: tr(COLUMN_NAME_KEYS[right]) })}
         // The left column's share of the two, in percent.
         aria-valuenow={Math.round((shares[left] / (shares[left] + shares[right])) * 100)}
         aria-valuemin={0}
@@ -4344,7 +4541,7 @@ function TrackHeader({ grid, num, flex, played, order = "custom", onOrder }: { g
     if (!onOrder) return <span className={`flex min-w-0 truncate ${align}`}>{label}</span>;
     const on = keyOf(order) === key && key !== "custom", Arrow = order.startsWith("-") ? ChevronDown : ChevronUp;
     return (
-      <button onClick={() => onOrder(nextOrder(order, key))} aria-label={`Sort by ${typeof label === "string" && label !== "#" ? label : key === "custom" ? "Custom Order" : "Length"}`} className={`flex min-w-0 items-center gap-1 hover:text-ink ${align} ${on ? "text-ink" : ""}`}>
+      <button onClick={() => onOrder(nextOrder(order, key))} aria-label={tr("core.sortBy", { label: typeof label === "string" && label !== "#" ? label : tr(key === "custom" ? "core.customOrder" : "core.length") })} className={`flex min-w-0 items-center gap-1 hover:text-ink ${align} ${on ? "text-ink" : ""}`}>
         <span className="truncate">{label}</span>
         {on && <Arrow size={14} strokeWidth={2.6} className="shrink-0 text-accent" />}
       </button>
@@ -4356,23 +4553,25 @@ function TrackHeader({ grid, num, flex, played, order = "custom", onOrder }: { g
       {flex.map((c, k) => (
         <div key={c} className="relative min-w-0">
           {k > 0 && divider(k)}
-          {head(COLUMN_KEYS[c], COLUMN_NAMES[c])}
+          {head(COLUMN_KEYS[c], tr(COLUMN_NAME_KEYS[c]))}
         </div>
       ))}
       <span />
-      {played ? <span className="text-right">Played</span> : head("duration", <Clock3 size={15} aria-label="Length" />, "justify-end")}
+      {played ? <span className="text-right">{tr("core.played")}</span> : head("duration", <Clock3 size={15} aria-label={tr("core.length")} />, "justify-end")}
     </div>
   );
 }
+const rtfCache: Partial<Record<Lang, Intl.RelativeTimeFormat>> = {};
+const getRtf = (lang: Lang = getLang()) => (rtfCache[lang] ??= new Intl.RelativeTimeFormat(lang, { numeric: "always" }));
 // When a song was added: how long ago this week, the date before that.
-export function ago(at: number) {
+export function ago(at: number, lang: Lang = getLang()) {
   const s = (Date.now() - at) / 1000;
-  const n = (x: number, unit: Intl.RelativeTimeFormatUnit) => new Intl.RelativeTimeFormat(undefined, { numeric: "always" }).format(-Math.floor(x), unit);
-  if (s < 60) return "Just now";
+  const n = (x: number, unit: Intl.RelativeTimeFormatUnit) => getRtf(lang).format(-Math.floor(x), unit);
+  if (s < 60) return tLang(lang, "core.justNow");
   if (s < 3600) return n(s / 60, "minute");
   if (s < 86_400) return n(s / 3600, "hour");
   if (s < 7 * 86_400) return n(s / 86_400, "day");
-  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return fmtDate(at, { day: "numeric", month: "short", year: "numeric" }, lang);
 }
 // Whether a song's title can lead to an album: a local file only with an album tag.
 export const hasAlbum = (t: Track) => !!(t.album || t.albumId || !t.file);
@@ -4384,8 +4583,8 @@ export function goToAlbum(t: Track) {
   const artist = t.artists[0]?.name ?? "";
   // Failing that (or with no album named, as on a song from a video), the album of the same song (a file's tag may name a slowed version's own "album").
   (t.album ? albumByName(t.album, artist) : Promise.resolve(undefined)).then((id) => id ?? albumBySong(t.title, artist, parseSecs(t.duration))).then(
-    (id) => (id ? (keepAlbum(t, id), open({ name: "collection", id })) : notify({ text: "No Page for This Album", detail: t.album ?? t.title })),
-    () => notify({ text: "Couldn’t Find This Album", detail: t.album ?? t.title }),
+    (id) => (id ? (keepAlbum(t, id), open({ name: "collection", id })) : notify({ text: tx("core.noPageForAlbum"), detail: t.album ?? t.title })),
+    () => notify({ text: tx("core.couldntFindAlbum"), detail: t.album ?? t.title }),
   );
 }
 // A file keeps the link in its edit, since its row is made afresh from that.
@@ -4411,6 +4610,7 @@ function held(t: Track, s: LibraryData) {
   return !!t.file || idx.ids.has(t.id) || !!idx.bySong.get(songOf(t))?.some((x) => sameSong(x, t));
 }
 export function LikeButton({ track, mine, tab }: { track: Track; mine?: boolean; tab?: number }) {
+  const tr = useT();
   const liked = useLibrary((s) => !!likedAs(track, s.liked));
   const saved = useLibrary((s) => liked || held(track, s));
   // The plus saves to Liked Songs and its toast's View opens Liked Songs; the check opens Saved In.
@@ -4423,7 +4623,7 @@ export function LikeButton({ track, mine, tab }: { track: Track; mine?: boolean;
     <button
       onClick={press}
       tabIndex={tab}
-      aria-label={mine ? (liked ? `Unlike ${track.title}` : `Like ${track.title}`) : saved ? `Where ${track.title} is saved` : `Add ${track.title} to Liked Songs`}
+      aria-label={mine ? tr(liked ? "core.unlikeTitle" : "core.likeTitle", { title: track.title }) : tr(saved ? "core.whereSavedTitle" : "core.addTitleToLiked", { title: track.title })}
       aria-pressed={mine ? liked : saved}
       className={`press relative grid size-8 place-items-center rounded-full text-muted hover:text-ink ${!mine || liked ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
     >
@@ -4438,6 +4638,7 @@ const savedIn = (track: Track) => useStore.setState({ dialog: { kind: "saved", t
 // other playlist. Ticks wait for Done; Cancel, Escape or a click outside drop them. Rows stay where they
 // opened, so they don't jump. Docks bottom-left over the sidebar, above the player bar, at one height.
 export function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved" }> }) {
+  const tr = useT(), lang = useLang();
   const liked = useLibrary((s) => !!likedAs(t, s.liked));
   const playlists = useLibrary((s) => s.playlists);
   const ns = useSettings((s) => s.look) === "nonchalant"; // in the queue's language (index.css .ns-saved)
@@ -4471,53 +4672,54 @@ export function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved
       </button>
     </li>
   );
-  const likedRow = found("Liked Songs") && row("liked", <PlaylistCover id="liked" tracks={[]} />, "Liked Songs", plural(useLibrary.getState().liked.length, "song"), picked.has("liked"), () => pick("liked"));
-  const list = (ps: typeof playlists) => ps.map((p) => row(p.id, <PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />, p.name, plural(p.tracks.length, "song"), picked.has(p.id), () => pick(p.id)));
+  const likedTitle = tr("welcome.likedSongs");
+  const likedRow = (found(likedTitle) || found("Liked Songs")) && row("liked", <PlaylistCover id="liked" tracks={[]} />, likedTitle, count(useLibrary.getState().liked.length, lang), picked.has("liked"), () => pick("liked"));
+  const list = (ps: typeof playlists) => ps.map((p) => row(p.id, <PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />, p.name, count(p.tracks.length, lang), picked.has(p.id), () => pick(p.id)));
   const head = (text: string) => <li className="hd px-2 pt-3 pb-1 text-xs font-semibold text-muted">{text}</li>;
   const mine = shown.filter((p) => first.has(p.id)), rest = shown.filter((p) => !first.has(p.id));
   const readonly = playlists.filter((p) => (p.made || p.saved) && first.has(p.id) && found(p.name)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  const readonlyRows = readonly.map((p) => row(p.id, <PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />, p.name, `${p.made ? "Saved mix" : "Saved playlist"} · ${plural(p.tracks.length, "song")}`, true));
+  const readonlyRows = readonly.map((p) => row(p.id, <PlaylistCover id={p.id} tracks={p.tracks} cover={p.cover} />, p.name, `${tr(p.made ? "core.savedMix" : "core.savedPlaylist")} · ${count(p.tracks.length, lang)}`, true));
   const bar = document.querySelector("[data-player]")?.getBoundingClientRect() ?? { left: 8, top: innerHeight - 84 };
   const place: CSSProperties = { left: bar.left, bottom: innerHeight - bar.top + 8, height: Math.min(520, bar.top - 16) };
   return createPortal(
     <div onPointerDown={(e) => e.target === e.currentTarget && closeDialog()} className="fixed inset-0 z-50">
-      <div role="dialog" aria-label="Saved In" onKeyDown={(e) => e.stopPropagation()} style={place} className={`${ns ? "ns-saved" : ""} fixed flex w-[340px] animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10`}>
+      <div role="dialog" aria-label={tr("core.savedIn")} onKeyDown={(e) => e.stopPropagation()} style={place} className={`${ns ? "ns-saved" : ""} fixed flex w-[340px] animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10`}>
         <header className="flex items-start gap-2 px-4 pt-4">
           <div className="min-w-0 flex-1">
-            <h2 className="font-bold tracking-tight"><Label title="Saved In" /></h2>
+            <h2 className="font-bold tracking-tight"><Label title={tr("core.savedIn")} /></h2>
             <p className="truncate text-sm text-muted">{t.title} / {t.artists.map((a) => a.name).join(", ")}</p>
           </div>
         </header>
         <div className="relative mx-4 mt-3">
           <SearchIcon size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a playlist" aria-label="Find a playlist" autoComplete="off" spellCheck={false} className="h-9 w-full rounded-lg bg-ink/[0.06] pr-3 pl-9 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
+          <input autoFocus data-saved-search value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("core.findPlaylist")} aria-label={tr("core.findPlaylist")} autoComplete="off" spellCheck={false} className="h-9 w-full rounded-lg bg-ink/[0.06] pr-3 pl-9 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
         </div>
         <ul className="mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-3">
           <li>
             {name === undefined ? (
               <button onClick={() => setName("")} className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm font-semibold hover:bg-ink/[0.05]">
-                <span className="grid size-10 place-items-center rounded-md bg-ink/[0.06]"><Plus size={18} /></span> New Playlist
+                <span className="grid size-10 place-items-center rounded-md bg-ink/[0.06]"><Plus size={18} /></span> {tr("app.newPlaylist")}
               </button>
             ) : (
               <form onSubmit={(e) => (e.preventDefault(), name.trim() && create())} className="flex items-center gap-3 px-2 py-1.5">
                 <span className="grid size-10 shrink-0 place-items-center rounded-md bg-ink/[0.06]"><Plus size={18} /></span>
-                <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onBlur={() => !name.trim() && setName(undefined)} placeholder="Playlist name" aria-label="New playlist name" autoComplete="off" spellCheck={false} className="h-10 min-w-0 flex-1 bg-transparent text-sm font-semibold caret-accent outline-none placeholder:font-normal placeholder:text-muted" />
-                <button disabled={!name.trim()} className="press px-1 text-sm font-semibold text-accent transition-colors disabled:text-muted/50">Create</button>
+                <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onBlur={() => !name.trim() && setName(undefined)} placeholder={tr("dialogs.spPlaylistNameAria")} aria-label={tr("core.newPlaylistNameAria")} autoComplete="off" spellCheck={false} className="h-10 min-w-0 flex-1 bg-transparent text-sm font-semibold caret-accent outline-none placeholder:font-normal placeholder:text-muted" />
+                <button disabled={!name.trim()} className="press px-1 text-sm font-semibold text-accent transition-colors disabled:text-muted/50">{tr("dialogs.create")}</button>
               </form>
             )}
           </li>
-          {(t.file || (first.has("liked") && likedRow) || mine.length > 0 || readonly.length > 0) && head("Saved in")}
-          {t.file && row("local", <span className="grid size-full place-items-center bg-ink/[0.06]"><HardDrive size={18} /></span>, "Local Files", "On this computer", true)}
+          {(t.file || (first.has("liked") && likedRow) || mine.length > 0 || readonly.length > 0) && head(tr("core.savedInHeading"))}
+          {t.file && row("local", <span className="grid size-full place-items-center bg-ink/[0.06]"><HardDrive size={18} /></span>, tr("welcome.localFiles"), tr("core.onThisComputer"), true)}
           {first.has("liked") && likedRow}
           {list(mine)}
           {readonlyRows}
-          {((!first.has("liked") && likedRow) || rest.length > 0) && head("Recently updated")}
+          {((!first.has("liked") && likedRow) || rest.length > 0) && head(tr("core.recentlyUpdated"))}
           {!first.has("liked") && likedRow}
           {list(rest)}
         </ul>
         <footer className="flex justify-end gap-2 border-t border-ink/10 px-4 py-3">
-          <button onClick={closeDialog} className={quiet}>Cancel</button>
-          <button onClick={done} className={`${btn} bg-accent text-paper`}>Done</button>
+          <button onClick={closeDialog} className={quiet}>{tr("common.cancel")}</button>
+          <button onClick={done} className={`${btn} bg-accent text-paper`}>{tr("common.done")}</button>
         </footer>
       </div>
     </div>,
@@ -4529,37 +4731,42 @@ export function SavedIn({ d: { track: t } }: { d: Extract<Dialog, { kind: "saved
 const ROW = "-mx-8 -mt-1 flex gap-5 overflow-x-auto px-8 pt-1 pb-2 [scrollbar-width:none]";
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-x-5 gap-y-6";
 function Albums({ items, grid, remember, className }: { items: Album[]; grid?: boolean; remember?: boolean; className?: string }) {
+  const tr = useT(), lang = useLang();
   const pick = (a: Album) => remember && addRecentSearch({ id: a.id, kind: "album", title: a.title, subtitle: a.by, thumb: a.thumb });
   return (
     <div className={className ?? (grid ? GRID : ROW)}>
-      {items.map((a) => (
-        <div key={a.id} onContextMenu={(e) => (e.preventDefault(), albumMenu(a))} className={`group press relative rounded-xl text-left ${grid || className ? "" : "w-44 shrink-0"}`}>
-          <button onClick={() => (pick(a), open({ name: "collection", id: a.id }))} aria-label={a.title} className="hit" />
-          <div className="pointer-events-none overflow-hidden rounded-xl bg-ink/[0.06]">
-            <img src={art(a.thumb, 400)} alt="" decoding="async" className="aspect-square w-full object-cover" />
+      {items.map((a) => {
+        const k = kindLabel(a.kind, lang);
+        return (
+          <div key={a.id} onContextMenu={(e) => (e.preventDefault(), albumMenu(a))} className={`group press relative rounded-xl text-left ${grid || className ? "" : "w-44 shrink-0"}`}>
+            <button onClick={() => (pick(a), open({ name: "collection", id: a.id }))} aria-label={a.title} className="hit" />
+            <div className="pointer-events-none overflow-hidden rounded-xl bg-ink/[0.06]">
+              <img src={art(a.thumb, 400)} alt="" decoding="async" className="aspect-square w-full object-cover" />
+            </div>
+            <div className="sys pointer-events-none mt-2.5 truncate text-[16px] font-semibold tracking-[-0.01em]">{a.title}</div>
+            <div className="sys truncate text-[14px] text-muted">
+              {isAlbum(a.id) && a.by && !a.year ? (
+                <>{k ? `${k} · ` : ""}<button onClick={(e) => (e.stopPropagation(), pick(a), open({ name: "artist", id: "", by: a.by }))} className="relative hover:text-ink hover:underline">{a.by}</button></>
+              ) : [k, a.year ?? a.by].filter(Boolean).join(" · ")}
+            </div>
+            {/* Sits on the cover's bottom-right corner. */}
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 aspect-square">
+              <button
+                onClick={() => (pick(a), playCollection(a.id))}
+                aria-label={tr("np.playSong", { title: a.title })}
+                className="pointer-events-auto absolute right-2 bottom-2 grid size-11 translate-y-1 place-items-center rounded-full bg-white text-black opacity-0 shadow-lg shadow-black/25 transition-[opacity,translate,scale] duration-200 ease-(--ease-out) group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100 active:scale-95"
+              >
+                <Play size={18} className="ml-0.5 fill-current" />
+              </button>
+            </div>
           </div>
-          <div className="sys pointer-events-none mt-2.5 truncate text-[16px] font-semibold tracking-[-0.01em]">{a.title}</div>
-          <div className="sys truncate text-[14px] text-muted">
-            {isAlbum(a.id) && a.by && !a.year ? (
-              <>{a.kind ? `${a.kind} · ` : ""}<button onClick={(e) => (e.stopPropagation(), pick(a), open({ name: "artist", id: "", by: a.by }))} className="relative hover:text-ink hover:underline">{a.by}</button></>
-            ) : [a.kind, a.year ?? a.by].filter(Boolean).join(" · ")}
-          </div>
-          {/* Sits on the cover's bottom-right corner. */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 aspect-square">
-            <button
-              onClick={() => (pick(a), playCollection(a.id))}
-              aria-label={`Play ${a.title}`}
-              className="pointer-events-auto absolute right-2 bottom-2 grid size-11 translate-y-1 place-items-center rounded-full bg-white text-black opacity-0 shadow-lg shadow-black/25 transition-[opacity,translate,scale] duration-200 ease-(--ease-out) group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100 active:scale-95"
-            >
-              <Play size={18} className="ml-0.5 fill-current" />
-            </button>
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
 function ArtistCards({ items, grid, remember, className }: { items: SearchArtist[]; grid?: boolean; remember?: boolean; className?: string }) {
+  const tr = useT();
   return (
     <div className={className ?? (grid ? GRID : ROW)}>
       {items.map((a) => (
@@ -4573,7 +4780,7 @@ function ArtistCards({ items, grid, remember, className }: { items: SearchArtist
             {a.thumb && <img src={art(a.thumb, 300)} alt="" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />}
           </div>
           <div className="mt-2.5 truncate font-semibold">{a.name}</div>
-          <div className="text-xs text-muted">Artist</div>
+          <div className="text-xs text-muted">{tr("core.kind.Artist")}</div>
         </button>
       ))}
     </div>

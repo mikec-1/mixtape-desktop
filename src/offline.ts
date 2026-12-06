@@ -2,7 +2,8 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { fetch as appFetch } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { downloads, idb, idbGet, idbPut, libraryKey, notify, plural, useHistory, useLibrary, useSettings } from "./store";
+import { downloads, idb, idbGet, idbPut, libraryKey, notify, useHistory, useLibrary, useSettings } from "./store";
+import { t, tc } from "./i18n";
 import { keepLyrics } from "./lyrics";
 import { youtubeId } from "./deezer";
 import { artBase, covers, fetchAudio, sizedArt, type Collection, type Track } from "./yt";
@@ -47,7 +48,7 @@ export function removeDownload(key: string) {
   const { title } = get().lists[key] ?? {};
   set((s) => ({ lists: Object.fromEntries(Object.entries(s.lists).filter(([k]) => k !== key)) }));
   sync();
-  notify({ text: "Download Removed", detail: title });
+  notify({ text: t("offline.downloadRemoved"), detail: title });
 }
 export function removeAllDownloads() {
   set({ lists: {} });
@@ -117,7 +118,7 @@ async function work() {
     // Only songs still wanted and still missing count: one taken out (a stopped download) isn't coming back,
     // and one that came down on a later try is done. All done: nothing to say.
     const need = wanted(), { songs } = get(), failed = new Set(get().failed.filter((id) => need.has(id) && !songs[id]));
-    if (!working && !get().waiting.length && failed.size) notify({ text: "Some Songs Didn’t Download", detail: `${plural(failed.size, "song")} will try again later` });
+    if (!working && !get().waiting.length && failed.size) notify({ text: t("offline.someFailed"), detail: tc("offlineRetry", failed.size) });
   }
 }
 const busy = new Set<string>();

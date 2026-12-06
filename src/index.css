@@ -934,7 +934,7 @@ img[src=""] {
 /* The tools sit in the top row, starting from the song rows' left edge, so they stay clear of the corner buttons; on a narrow page they sit lower, by the list's edge. */
 .rec-tools { position: relative; z-index: 2; display: flex; align-items: center; justify-content: flex-start; gap: 4px; height: 44px; margin-top: -44px; }
 /* Signed in, the corner holds Notifications and Friend Activity too: three 40px buttons, 8px apart. */
-main:has(> [data-nav] [aria-label="Friend Activity"]) { --corner: 160px; }
+main:has(> [data-nav] [data-friend-activity]) { --corner: 160px; }
 /* The window's drag strip along the card's top would swallow the tools' clicks, so on a song list it stops above them (26px down). */
 main:has(.overflow-y-auto:not([hidden]) .rec-tools) > [data-tauri-drag-region] { height: 24px; }
 @container (max-width: 760px) {
@@ -1328,7 +1328,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-saved { border-radius: 8px; background: color-mix(in oklab, var(--color-ink) 4%, var(--ns-win)); box-shadow: 0 0 0 1px var(--ns-ring), 0 30px 60px -20px rgb(0 0 0 / 0.6); }
 .ns-saved h2 { font-family: var(--font-display); font-stretch: 125%; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
 .ns-saved header p { font-size: 12.5px; color: var(--ns-dim); }
-.ns-saved input[aria-label="Find a playlist"] { height: 40px; border-radius: 8px; background: var(--ns-raise); box-shadow: inset 0 0 0 1px var(--ns-ring); font-weight: 600; &:focus { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ns-a) 55%, transparent); } }
+.ns-saved input[data-saved-search] { height: 40px; border-radius: 8px; background: var(--ns-raise); box-shadow: inset 0 0 0 1px var(--ns-ring); font-weight: 600; &:focus { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ns-a) 55%, transparent); } }
 .ns-saved .hd { padding: 18px 10px 8px; font: 500 11px/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
 .ns-saved li > :is(button, form) { gap: 12px; padding: 5px 8px 5px 5px; border-radius: 10px; transition: background 0.15s; }
 .ns-saved li > button:enabled:hover { background: var(--ns-raise); }
@@ -1420,13 +1420,13 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-bar { overflow: visible; }
 .ns-bar > [data-fill] { inset: calc(-8px / var(--z)); border-radius: 0; mask-image: linear-gradient(to top, rgb(0 0 0 / 0.55) 30%, transparent); } /* the song's fill, at half strength over the pool; by name, since with nothing playing a by-position rule faded the controls instead */
 /* The played wave runs from the accent to its second colour across the whole line, and glows. */
-[data-look="nonchalant"] :is(.ns-bar, [data-sheet]) span:has(> input[aria-label="Seek"]) > i.bg-accent { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) calc(var(--i) / 71 * 100%) 0 / 7200% 100%; box-shadow: 0 0 8px -1px color-mix(in oklab, var(--ns-a) 70%, transparent); } /* the artwork's wash and fill: the waveform shows the time */
-.ns-bar [aria-label="Now Playing"] { width: 56px; height: 56px; border-radius: 6px; box-shadow: 0 8px 20px -8px #000; }
-.ns-bar [aria-label="Now Playing"] + div { font-stretch: 100%; }
-.ns-bar [aria-label="Now Playing"] + div .font-semibold { font-size: 15px; }
+[data-look="nonchalant"] :is(.ns-bar, [data-sheet]) span:has(> input[data-seek]) > i.bg-accent { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) calc(var(--i) / 71 * 100%) 0 / 7200% 100%; box-shadow: 0 0 8px -1px color-mix(in oklab, var(--ns-a) 70%, transparent); } /* the artwork's wash and fill: the waveform shows the time */
+.ns-bar [data-bar-cover] { width: 56px; height: 56px; border-radius: 6px; box-shadow: 0 8px 20px -8px #000; }
+.ns-bar [data-bar-cover] + div { font-stretch: 100%; }
+.ns-bar [data-bar-cover] + div .font-semibold { font-size: 15px; }
 .ns-bar [aria-live] { font-size: 13.5px; font-weight: 500; color: var(--ns-a); transition: color 0.8s; }
-.ns-bar div:has(> [aria-label="Previous"]) { gap: 14px; }
-.ns-bar :is([aria-label="Play"], [aria-label="Pause"]) { width: 38px; height: 38px; background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: var(--ns-on-a); }
+.ns-bar div:has(> [data-prev]) { gap: 14px; }
+.ns-bar [data-play] { width: 38px; height: 38px; background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: var(--ns-on-a); }
 /* The mini player (mini.tsx) in Nonchalant: the main window's player in small. The song's colour pools from the bottom left over the
    window's near-black, the cover sits 8px in with corners that follow the card's (18 - 8), display type, mono times, the gradient Play,
    and the played line runs from the accent to its second colour and glows, as the bar's wave does. */
@@ -1437,30 +1437,30 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-mini .text-muted { color: var(--ns-dim); }
 .ns-mini .text-accent { color: var(--ns-a); }
 .ns-mini .tabular-nums { font-family: var(--font-mono); font-stretch: 100%; color: var(--ns-dim); }
-.ns-mini :is([aria-label="Play"], [aria-label="Pause"], [aria-label="Loading…"]) { width: 38px; height: 38px; background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: var(--ns-on-a); }
-.ns-mini div:has(> [aria-label="Previous"]) { gap: 14px; }
-.ns-mini input[aria-label="Seek"]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) 0 0 / var(--p, 0%) 100% no-repeat, color-mix(in oklab, var(--color-ink) 12%, transparent); box-shadow: 0 0 8px -2px color-mix(in oklab, var(--ns-a) 60%, transparent); }
-.ns-mini input[aria-label="Seek"]::-moz-range-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) 0 0 / var(--p, 0%) 100% no-repeat, color-mix(in oklab, var(--color-ink) 12%, transparent); box-shadow: 0 0 8px -2px color-mix(in oklab, var(--ns-a) 60%, transparent); }
-.ns-mini input[aria-label="Seek"]::-webkit-slider-thumb { background: var(--ns-txt); }
-.ns-mini input[aria-label="Seek"]::-moz-range-thumb { border: 0; background: var(--ns-txt); }
-.ns-mini.minimal input[aria-label="Seek"] { left: 100vh; width: calc(100% - 100vh); } /* in Minimal, the line runs under the words, clear of the cover */
-.ns-mini [aria-label="Close Mini Player"], .ns-mini [aria-label="Minimal"], .ns-mini [aria-label="More"] { background: color-mix(in oklab, var(--ns-win) 60%, transparent); backdrop-filter: blur(8px); }
+.ns-mini [data-play] { width: 38px; height: 38px; background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: var(--ns-on-a); }
+.ns-mini div:has(> [data-prev]) { gap: 14px; }
+.ns-mini input[data-seek]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) 0 0 / var(--p, 0%) 100% no-repeat, color-mix(in oklab, var(--color-ink) 12%, transparent); box-shadow: 0 0 8px -2px color-mix(in oklab, var(--ns-a) 60%, transparent); }
+.ns-mini input[data-seek]::-moz-range-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) 0 0 / var(--p, 0%) 100% no-repeat, color-mix(in oklab, var(--color-ink) 12%, transparent); box-shadow: 0 0 8px -2px color-mix(in oklab, var(--ns-a) 60%, transparent); }
+.ns-mini input[data-seek]::-webkit-slider-thumb { background: var(--ns-txt); }
+.ns-mini input[data-seek]::-moz-range-thumb { border: 0; background: var(--ns-txt); }
+.ns-mini.minimal input[data-seek] { left: 100vh; width: calc(100% - 100vh); } /* in Minimal, the line runs under the words, clear of the cover */
+.ns-mini [data-mini-ctrl] { background: color-mix(in oklab, var(--ns-win) 60%, transparent); backdrop-filter: blur(8px); }
 /* The menu bar player (bar.tsx) the same way: the song's colour pooling over near-black in place of the blurred artwork, display type,
    the gradient Play, mono times and section labels, and the queue's rows. */
 .ns-menubar { background: radial-gradient(110% 55% at 0% 0%, color-mix(in oklab, var(--ns-a) 24%, transparent), transparent 70%), radial-gradient(70% 40% at 100% 25%, color-mix(in oklab, var(--ns-b) 9%, transparent), transparent 70%), var(--ns-win); box-shadow: inset 0 0 0 1px var(--ns-ring); font-family: var(--font-display); font-stretch: 125%; }
 .ns-menubar > img, .ns-menubar > .bg-linear-to-b { display: none; }
-.ns-menubar [aria-label="Open Now Playing"] { border-radius: 8px; box-shadow: 0 10px 24px -10px #000; }
+.ns-menubar [data-menubar-cover] { border-radius: 8px; box-shadow: 0 10px 24px -10px #000; }
 .ns-menubar .font-extrabold { font-size: 19px; letter-spacing: -0.02em; }
 .ns-menubar .text-muted { color: var(--ns-dim); }
 .ns-menubar .text-accent { color: var(--ns-a); }
 .ns-menubar .tabular-nums { font-family: var(--font-mono); font-stretch: 100%; color: var(--ns-dim); }
-.ns-menubar :is([aria-label="Play"], [aria-label="Pause"], [aria-label="Loading…"]) { width: 44px; height: 44px; background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: var(--ns-on-a); box-shadow: 0 8px 20px -8px color-mix(in oklab, var(--ns-a) 70%, transparent); }
-.ns-menubar input[aria-label="Seek"]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) 0 0 / var(--p, 0%) 100% no-repeat, color-mix(in oklab, var(--color-ink) 12%, transparent); box-shadow: 0 0 8px -2px color-mix(in oklab, var(--ns-a) 60%, transparent); }
-.ns-menubar input[aria-label="Seek"]::-moz-range-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) 0 0 / var(--p, 0%) 100% no-repeat, color-mix(in oklab, var(--color-ink) 12%, transparent); box-shadow: 0 0 8px -2px color-mix(in oklab, var(--ns-a) 60%, transparent); }
-.ns-menubar input:is([aria-label="Seek"], [aria-label="Volume"])::-webkit-slider-thumb { background: var(--ns-txt); }
-.ns-menubar input:is([aria-label="Seek"], [aria-label="Volume"])::-moz-range-thumb { border: 0; background: var(--ns-txt); }
-.ns-menubar input[aria-label="Volume"]::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--ns-txt) var(--p, 0%), color-mix(in oklab, var(--color-ink) 12%, transparent) var(--p, 0%)); }
-.ns-menubar input[aria-label="Volume"]::-moz-range-track { height: 3px; border-radius: 3px; background: linear-gradient(to right, var(--ns-txt) var(--p, 0%), color-mix(in oklab, var(--color-ink) 12%, transparent) var(--p, 0%)); }
+.ns-menubar [data-play] { width: 44px; height: 44px; background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: var(--ns-on-a); box-shadow: 0 8px 20px -8px color-mix(in oklab, var(--ns-a) 70%, transparent); }
+.ns-menubar input[data-seek]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) 0 0 / var(--p, 0%) 100% no-repeat, color-mix(in oklab, var(--color-ink) 12%, transparent); box-shadow: 0 0 8px -2px color-mix(in oklab, var(--ns-a) 60%, transparent); }
+.ns-menubar input[data-seek]::-moz-range-track { height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) 0 0 / var(--p, 0%) 100% no-repeat, color-mix(in oklab, var(--color-ink) 12%, transparent); box-shadow: 0 0 8px -2px color-mix(in oklab, var(--ns-a) 60%, transparent); }
+.ns-menubar input:is([data-seek], [data-volume])::-webkit-slider-thumb { background: var(--ns-txt); }
+.ns-menubar input:is([data-seek], [data-volume])::-moz-range-thumb { border: 0; background: var(--ns-txt); }
+.ns-menubar input[data-volume]::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--ns-txt) var(--p, 0%), color-mix(in oklab, var(--color-ink) 12%, transparent) var(--p, 0%)); }
+.ns-menubar input[data-volume]::-moz-range-track { height: 3px; border-radius: 3px; background: linear-gradient(to right, var(--ns-txt) var(--p, 0%), color-mix(in oklab, var(--color-ink) 12%, transparent) var(--p, 0%)); }
 .ns-menubar .border-t { border-color: var(--ns-ring); background: none; }
 .ns-menubar .border-t > :first-child { padding-top: 16px; padding-bottom: 8px; font: 500 11px/1 var(--font-mono); font-stretch: 100%; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ns-dim); }
 .ns-menubar .border-t > :first-child > span { text-transform: none; letter-spacing: 0; }
@@ -1474,22 +1474,22 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-menubar .border-t > div:last-child > button:not(.text-accent):hover { color: var(--ns-txt); }
 /* The tools (Equalizer to Full Screen), as in the sketch: bare 18px icons 18px apart in the dim colour, lit in the accent when on,
    and the volume a plain 96px line filled in the text colour. */
-:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [aria-label="Equalizer"]) { gap: 4px; color: var(--ns-dim); }
-:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [aria-label="Equalizer"]) > button:not(.text-accent) { color: inherit; transition: color 0.15s; }
-:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [aria-label="Equalizer"]) > button:not(.text-accent):hover { color: var(--ns-txt); }
-:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [aria-label="Equalizer"]) > button svg { width: 18px; height: 18px; }
-:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"] { width: 96px; }
-:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"]::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, var(--ns-txt) var(--p, 0%), color-mix(in oklab, var(--color-ink) 12%, transparent) var(--p, 0%)); }
-:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"]::-moz-range-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, var(--ns-txt) var(--p, 0%), color-mix(in oklab, var(--color-ink) 12%, transparent) var(--p, 0%)); }
-:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"]::-webkit-slider-thumb { margin-top: -3.5px; background: var(--ns-txt); }
-:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[aria-label="Volume"]::-moz-range-thumb { border: 0; background: var(--ns-txt); }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [data-eq-btn]) { gap: 4px; color: var(--ns-dim); }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [data-eq-btn]) > button:not(.text-accent) { color: inherit; transition: color 0.15s; }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [data-eq-btn]) > button:not(.text-accent):hover { color: var(--ns-txt); }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) div:has(> [data-eq-btn]) > button svg { width: 18px; height: 18px; }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[data-volume] { width: 96px; }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[data-volume]::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, var(--ns-txt) var(--p, 0%), color-mix(in oklab, var(--color-ink) 12%, transparent) var(--p, 0%)); }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[data-volume]::-moz-range-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, var(--ns-txt) var(--p, 0%), color-mix(in oklab, var(--color-ink) 12%, transparent) var(--p, 0%)); }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[data-volume]::-webkit-slider-thumb { margin-top: -3.5px; background: var(--ns-txt); }
+:is(.ns-bar, [data-look="nonchalant"] [data-sheet]) input[data-volume]::-moz-range-thumb { border: 0; background: var(--ns-txt); }
 /* Now Playing, Nonchalant: the same room on the window's near-black, the cover's blur its only light; the title in wide type ending in the accent,
    the artist in the accent, Play in the accent's two colours, and the times in mono. The lyrics sheet stays as it is. */
 /* Nonchalant's bar has no box for the sheet to grow out of (it showed as a pill rising), so the room fades up over the page instead. */
 [data-look="nonchalant"] [data-sheet] { color-scheme: dark; --ns-on-a: #0d0d0f; clip-path: none; opacity: 0; translate: 0 16px; transition: opacity 0.22s ease-out, translate 0.22s ease-out, visibility 0s 0.22s; }
 [data-look="nonchalant"] [data-sheet]:not([inert]) { opacity: 1; translate: 0; transition: opacity 0.3s var(--ease-out), translate 0.45s var(--ease-drawer), background-color 0.3s; }
-[data-look="nonchalant"] [data-sheet][aria-label="Now Playing"] { background-color: var(--ns-win); }
-[data-look="nonchalant"] [data-sheet] :is(.np-title, .np-title + div, [aria-label="Up Next"] h2) { font-family: var(--font-display); font-stretch: 125%; }
+[data-look="nonchalant"] [data-sheet="playing"] { background-color: var(--ns-win); }
+[data-look="nonchalant"] [data-sheet] :is(.np-title, .np-title + div, [data-up-next] h2) { font-family: var(--font-display); font-stretch: 125%; }
 [data-look="nonchalant"] [data-sheet] .np-title { letter-spacing: -0.035em; }
 /* The wide type overflows a narrow song column, so the title shrinks with the room beside the buttons */
 [data-look="nonchalant"] [data-sheet] div:has(> .np-title) { container-type: inline-size; }
@@ -1497,10 +1497,10 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] [data-sheet] .np-title[class*="3vw"] { font-size: min(clamp(28px, 3vw, 44px), 12cqi, 125cqi / var(--w)); }
 [data-look="nonchalant"] [data-sheet] .np-title span:last-child, [data-look="nonchalant"] [data-sheet] .np-title + div { color: var(--ns-a); }
 [data-look="nonchalant"] [data-sheet] .np-title + div { font-size: 17px; font-weight: 500; }
-[data-look="nonchalant"] [data-sheet] :is([aria-label="Play"], [aria-label="Pause"]) { background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: var(--ns-on-a); box-shadow: 0 10px 30px -10px color-mix(in oklab, var(--ns-a) 60%, transparent); }
-[data-look="nonchalant"] [data-sheet] div:has(> span > input[aria-label="Seek"]) { font-family: var(--font-mono); }
+[data-look="nonchalant"] [data-sheet] [data-play] { background: linear-gradient(135deg, var(--ns-a), var(--ns-b)); color: var(--ns-on-a); box-shadow: 0 10px 30px -10px color-mix(in oklab, var(--ns-a) 60%, transparent); }
+[data-look="nonchalant"] [data-sheet] div:has(> span > input[data-seek]) { font-family: var(--font-mono); }
 /* Full-screen lyrics in the same room as Now Playing (views.tsx: no vivid wash, no drift), the words in the wide type. */
-[data-look="nonchalant"] [data-sheet][aria-label="Lyrics"] { background-color: var(--ns-win); }
+[data-look="nonchalant"] [data-sheet="lyrics"] { background-color: var(--ns-win); }
 [data-look="nonchalant"] [data-sheet] .lyrics { font-family: var(--font-display); font-stretch: 125%; }
 /* Nonchalant lyrics read like a poster (the N3 board): bigger wide type with a wide margin, each line its own block with air around it and
    more between verses, in three levels: the line being sung in white, the ones already sung a little dimmer, the ones to come dimmer still. */
@@ -1524,32 +1524,32 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
    are square too, the close button's 8px, and its buttons' 4px, the pill's less the 4px between them, so the curves run parallel. */
 [data-look="nonchalant"] .np-from { display: inline-flex; align-items: baseline; gap: 8px; font: 500 10.5px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: rgb(255 255 255 / 0.55); }
 [data-look="nonchalant"] .np-from b { font: 700 13px/1 var(--font-display); font-stretch: 125%; letter-spacing: -0.01em; text-transform: none; color: white; }
-[data-look="nonchalant"] [aria-label="Lyric tools"] { border-radius: 8px; background: rgb(0 0 0 / 0.36); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 4px 16px -4px rgb(0 0 0 / 0.35); font-family: var(--font-display); font-stretch: 112%; }
-[data-look="nonchalant"] [aria-label="Lyric tools"] > button { border-radius: 4px; color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }
-[data-look="nonchalant"] [aria-label="Lyric tools"] > button:hover { color: white; background: rgb(255 255 255 / 0.08); }
-[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Genius"]) { background: color-mix(in oklab, var(--ns-a) 22%, transparent); color: white; }
-[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-pressed="true"]:not([aria-label="Genius"]) svg { color: var(--ns-a); }
-[data-look="nonchalant"] [aria-label="Lyric tools"] > button[aria-label="Lyrics Timing"] { font-family: var(--font-mono); font-stretch: 100%; font-size: 13.5px; font-weight: 500; }
-[data-look="nonchalant"] [aria-label="Lyric tools"] > span { background: rgb(255 255 255 / 0.12); }
+[data-look="nonchalant"] [data-lyric-tools] { border-radius: 8px; background: rgb(0 0 0 / 0.36); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 4px 16px -4px rgb(0 0 0 / 0.35); font-family: var(--font-display); font-stretch: 112%; }
+[data-look="nonchalant"] [data-lyric-tools] > button { border-radius: 4px; color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }
+[data-look="nonchalant"] [data-lyric-tools] > button:hover { color: white; background: rgb(255 255 255 / 0.08); }
+[data-look="nonchalant"] [data-lyric-tools] > button[aria-pressed="true"]:not([data-genius]) { background: color-mix(in oklab, var(--ns-a) 22%, transparent); color: white; }
+[data-look="nonchalant"] [data-lyric-tools] > button[aria-pressed="true"]:not([data-genius]) svg { color: var(--ns-a); }
+[data-look="nonchalant"] [data-lyric-tools] > button[data-lyrics-timing] { font-family: var(--font-mono); font-stretch: 100%; font-size: 13.5px; font-weight: 500; }
+[data-look="nonchalant"] [data-lyric-tools] > span { background: rgb(255 255 255 / 0.12); }
 /* Close: a square as tall as the tools pill (36px), smoked and outlined the same, so both stand clear of the lyrics scrolling under them. */
-[data-look="nonchalant"] [data-sheet] button[aria-label="Close"] { width: 36px; height: 36px; border-radius: 8px; background: rgb(0 0 0 / 0.36); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 4px 16px -4px rgb(0 0 0 / 0.35); backdrop-filter: blur(24px) saturate(1.5); color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }
-[data-look="nonchalant"] [data-sheet] button[aria-label="Close"]:hover { color: white; background: rgb(0 0 0 / 0.5); }
+[data-look="nonchalant"] [data-sheet] button[data-sheet-close] { width: 36px; height: 36px; border-radius: 8px; background: rgb(0 0 0 / 0.36); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 4px 16px -4px rgb(0 0 0 / 0.35); backdrop-filter: blur(24px) saturate(1.5); color: rgb(255 255 255 / 0.62); transition: color 0.15s, background-color 0.15s; }
+[data-look="nonchalant"] [data-sheet] button[data-sheet-close]:hover { color: white; background: rgb(0 0 0 / 0.5); }
 /* Up Next as the queue speaks it: mono section labels, Clear as a bare word, rows with a soft raise (14px row, 8px inset, 6px cover),
    the length in mono, and the next song and Autoplay as flat cards a shade over the room, the next still tinted with its cover. */
-[data-look="nonchalant"] [aria-label="Up Next"] h2 ~ button { background: none; color: rgb(255 255 255 / 0.6); font-family: var(--font-display); font-stretch: 112%; transition: color 0.15s; }
-[data-look="nonchalant"] [aria-label="Up Next"] h2 ~ button:hover { color: white; }
-[data-look="nonchalant"] [aria-label="Up Next"] h3 { padding: 30px 12px 10px; font: 700 22px/1.1 var(--font-display); font-stretch: 125%; letter-spacing: -0.02em; color: #fff; }
-[data-look="nonchalant"] [aria-label="Up Next"] :is(li, .np-next, .np-auto) { font-family: var(--font-display); font-stretch: 112%; }
-[data-look="nonchalant"] [aria-label="Up Next"] li { padding: 8px; border-radius: 14px; transition: background-color 0.15s; }
-[data-look="nonchalant"] [aria-label="Up Next"] li:hover { background: rgb(255 255 255 / 0.06); }
-[data-look="nonchalant"] [aria-label="Up Next"] li img { border-radius: 6px; }
-[data-look="nonchalant"] [aria-label="Up Next"] li .tabular-nums { font-family: var(--font-mono); font-stretch: 100%; font-size: 12px; }
+[data-look="nonchalant"] [data-up-next] h2 ~ button { background: none; color: rgb(255 255 255 / 0.6); font-family: var(--font-display); font-stretch: 112%; transition: color 0.15s; }
+[data-look="nonchalant"] [data-up-next] h2 ~ button:hover { color: white; }
+[data-look="nonchalant"] [data-up-next] h3 { padding: 30px 12px 10px; font: 700 22px/1.1 var(--font-display); font-stretch: 125%; letter-spacing: -0.02em; color: #fff; }
+[data-look="nonchalant"] [data-up-next] :is(li, .np-next, .np-auto) { font-family: var(--font-display); font-stretch: 112%; }
+[data-look="nonchalant"] [data-up-next] li { padding: 8px; border-radius: 14px; transition: background-color 0.15s; }
+[data-look="nonchalant"] [data-up-next] li:hover { background: rgb(255 255 255 / 0.06); }
+[data-look="nonchalant"] [data-up-next] li img { border-radius: 6px; }
+[data-look="nonchalant"] [data-up-next] li .tabular-nums { font-family: var(--font-mono); font-stretch: 100%; font-size: 12px; }
 [data-look="nonchalant"] .np-next { padding: 8px 20px 8px 8px; border-radius: 14px; background-color: rgb(255 255 255 / 0.06); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); }
 [data-look="nonchalant"] .np-next:hover { background-color: rgb(255 255 255 / 0.1); }
 [data-look="nonchalant"] .np-next img { border-radius: 6px; }
 [data-look="nonchalant"] .np-next .uppercase { font: 500 11px/1 var(--font-mono); letter-spacing: 0.06em; color: var(--ns-a); }
 [data-look="nonchalant"] .np-auto { border-radius: 14px; background: rgb(255 255 255 / 0.06); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); }
-.ns-bar div:has(> span > input[aria-label="Seek"]) { font-family: var(--font-mono); font-stretch: 100%; }
+.ns-bar div:has(> span > input[data-seek]) { font-family: var(--font-mono); font-stretch: 100%; }
 .ns-page { padding-top: 72px; }
 .ns-page :where(:not(.cover-name)) { font-stretch: 125%; }
 .ns-q { font-family: var(--font-display); font-size: clamp(48px, 6.4cqw, 88px); font-weight: 800; line-height: 0.9; letter-spacing: -0.04em; caret-color: var(--ns-a); }
@@ -1598,7 +1598,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
   [data-pages]::after { content: ""; position: absolute; inset: 0 0 auto; z-index: 25; height: var(--sat); background: linear-gradient(var(--color-paper), transparent); pointer-events: none; }
   .ns-side { display: none; }
   .ns-queue { max-width: none; }
-  .ns-bar [aria-label="Now Playing"] { width: 44px; height: 44px; }
+  .ns-bar [data-bar-cover] { width: 44px; height: 44px; }
   .ns-sets { padding: 64px 16px 80px; }
   .ns-sets > div { display: flex; flex-direction: column; gap: 20px; margin-top: 24px; }
   .ns-setnav { position: static; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1661,9 +1661,9 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-libpage .bg-butter h2 { font-size: 40px !important; line-height: 0.92; letter-spacing: -0.04em; }
 .ns-libpage .bg-butter .bg-on-colour { background: var(--ns-a); color: var(--ns-on-a); }
 .ns-libpage .bg-butter > button:last-child:hover { background: var(--ns-raise); }
-.ns-libpage [aria-label="View"] { background: none; }
-.ns-libpage [aria-label="View"] > [aria-checked="true"] { background: var(--ns-raise); color: var(--ns-a); }
-.ns-libpage [title="New Playlist or Folder"] { background: var(--ns-a); color: var(--ns-on-a); }
+.ns-libpage [data-view-toggle] { background: none; }
+.ns-libpage [data-view-toggle] > [aria-checked="true"] { background: var(--ns-raise); color: var(--ns-a); }
+.ns-libpage [data-new-lib] { background: var(--ns-a); color: var(--ns-on-a); }
 /* Nonchalant song rows, as the sketch's .tr: taller, mono numbers and times, the title in the wide type */
 [data-look="nonchalant"] ol[data-rows] > li { min-height: 56px; column-gap: 16px; padding-inline: 14px; border-radius: 8px; font-family: var(--font-display); font-stretch: 125%; }
 [data-look="nonchalant"] ol[data-rows] > li img { border-radius: 4px; }

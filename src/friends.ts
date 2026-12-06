@@ -1,6 +1,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
 import { canSignIn, keepaliveDelete, publicProfile, rpc, table, token, useAccount, type PublicProfile } from "./account";
+import { t } from "./i18n";
 import { jamBackend } from "./jamBackend";
 import { safeLsGet, safeLsSet } from "./storage";
 import { audioSnapshot, notify, subscribeAudio, usePrivate, useSettings, useStore } from "./store";
@@ -65,7 +66,7 @@ function setInvites(invites: JamInvite[]) {
 function applyInvites(invites: JamInvite[]) {
   const fresh = invites.find((i) => !useFriends.getState().invites.some((old) => old.id === i.id));
   setInvites(invites);
-  if (fresh) notify({ text: "You have a Jam invite", action: { label: "View", run: () => useSettings.setState({ friends: true, queue: false }) } });
+  if (fresh) notify({ text: t("friends.jamInvite"), action: { label: t("common.view"), run: () => useSettings.setState({ friends: true, queue: false }) } });
 }
 async function refreshSocialInbox(userId: string) {
   const request = ++inboxRequest;
@@ -120,7 +121,7 @@ export async function refreshFriends() {
       } catch { /* This deployment may also predate follows. */ }
     }
     if (useAccount.getState().user?.id !== userId) return;
-    useFriends.setState({loading: false, error: missingRpc ? "Live friend activity isn’t available on this server yet." : "Can’t reach friend activity right now."});
+    useFriends.setState({loading: false, error: missingRpc ? t("friends.activityUnavailable") : t("friends.activityUnreachable")});
   }
 }
 
@@ -140,7 +141,7 @@ export async function followUser(id: string, name?: string) {
   useFriends.setState((s) => ({ following: { ...s.following, [id]: true } }));
   try {
     await table("follows", { method: "POST", headers: { prefer: "resolution=ignore-duplicates" }, body: JSON.stringify({ follower_id: me, following_id: id }) });
-    if (name) notify({ text: `Following ${name}` });
+    if (name) notify({ text: t("friends.following", { name }) });
     void refreshFriends();
   } catch (e) {
     useFriends.setState((s) => { const f = { ...s.following }; delete f[id]; return { following: f }; });
@@ -154,7 +155,7 @@ export async function unfollowUser(id: string, name?: string) {
   useFriends.setState((s) => ({ following: { ...s.following, [id]: false }, items: s.items.filter((x) => x.id !== id) }));
   try {
     await table(`follows?follower_id=eq.${encodeURIComponent(me)}&following_id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (name) notify({ text: `Unfollowed ${name}` });
+    if (name) notify({ text: t("friends.unfollowed", { name }) });
   } catch (e) {
     void refreshFriends();
     throw e;
@@ -173,13 +174,13 @@ export async function blockUser(id: string, name: string) {
     const st = j.useJam.getState();
     if (st.code && st.role === "host" && st.members.some((m) => m.user_id === id)) void j.jamKick(id);
   }).catch(() => {});
-  notify({ text: `Blocked ${name}` });
+  notify({ text: t("friends.blocked", { name }) });
 }
 export async function unblockUser(id: string, name: string) {
   const me = useAccount.getState().user?.id;
   if (!me) return;
   await table(`blocks?blocker_id=eq.${encodeURIComponent(me)}&blocked_id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
-  notify({ text: `Unblocked ${name}` });
+  notify({ text: t("friends.unblocked", { name }) });
 }
 export async function blockedUsers(): Promise<Person[]> {
   if (!canSignIn || !useAccount.getState().user) return [];
@@ -187,7 +188,7 @@ export async function blockedUsers(): Promise<Person[]> {
 }
 export async function reportUser(id: string, reason: string) {
   await table("reports", { method: "POST", headers: { prefer: "return=minimal" }, body: JSON.stringify({ reported: id, reason }) });
-  notify({ text: "Thanks, we’ll take a look" });
+  notify({ text: t("friends.reportThanks") });
 }
 
 // Own live presence: published whenever track or play/pause changes; cleared in Private Session or when off in Privacy.
@@ -432,9 +433,9 @@ export function startFriends() {
 export function ago(iso?: string): string {
   if (!iso) return "";
   const mins = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m`;
+  if (mins < 1) return t("core.justNow");
+  if (mins < 60) return t("friends.agoMinutes", { n: mins });
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  return `${Math.floor(hrs / 24)}d`;
+  if (hrs < 24) return t("friends.agoHours", { n: hrs });
+  return t("friends.agoDays", { n: Math.floor(hrs / 24) });
 }

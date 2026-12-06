@@ -5,6 +5,7 @@ import { AudioLines, CirclePlay, Download, Gauge, SlidersVertical, ChevronDown, 
 import { progress, useOffline } from "./offline";
 import { NONSTOP, shapes, playhead, ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useMuted, usePaused, useVolume, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
+import { t, tc, useT } from "./i18n";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { Mark } from "./mark";
 import { useYtLists, addedTracks, playList, AddedPage, Artist, Artists, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, WebMenu, FolderPage, GenrePage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, PlaylistPage, popup, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, SharedPage, trackMenu, watchReleases } from "./views/core";
@@ -43,24 +44,29 @@ import { art, beats, useYtMusic, useYtPrefs, type Track } from "./yt";
 addEventListener("error", (e) => e.target instanceof HTMLImageElement && (e.target.style.visibility = "hidden"), true);
 addEventListener("load", (e) => e.target instanceof HTMLImageElement && e.target.style.visibility && (e.target.style.visibility = ""), true);
 
+function ViewGuardError({ label, overlay, message, onRetry }: { label: string; overlay?: boolean; message: string; onRetry: () => void }) {
+  const tr = useT();
+  const card = (
+    <div className={overlay ? "max-w-sm rounded-2xl bg-paper p-6 text-ink shadow-2xl ring-1 ring-ink/10" : "max-w-sm"}>
+      <p className="text-base font-bold">{tr("app.viewError", { label })}</p>
+      <p className="mt-1 text-sm text-muted">{message || tr("app.unexpectedError")}</p>
+      <button onClick={onRetry} className="press mt-4 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper">{tr("common.tryAgain")}</button>
+    </div>
+  );
+  return (
+    <div className={overlay ? "fixed inset-0 z-50 grid place-items-center bg-black/45 p-6 text-center" : "grid min-h-full place-items-center p-8 text-center"}>
+      {card}
+    </div>
+  );
+}
+
 class ViewGuard extends Component<{ label: string; overlay?: boolean; onReset?: () => void; children: ReactNode }, { err?: Error }> {
   state: { err?: Error } = {};
   static getDerivedStateFromError(err: Error) { return { err }; }
   componentDidCatch(err: Error, info: ErrorInfo) { console.error(`[${this.props.label}]`, err, info.componentStack); }
   render() {
     if (!this.state.err) return this.props.children;
-    const card = (
-      <div className={this.props.overlay ? "max-w-sm rounded-2xl bg-paper p-6 text-ink shadow-2xl ring-1 ring-ink/10" : "max-w-sm"}>
-        <p className="text-base font-bold">Something went wrong in {this.props.label}</p>
-        <p className="mt-1 text-sm text-muted">{this.state.err.message || "Unexpected error"}</p>
-        <button onClick={() => (this.props.onReset?.(), this.setState({ err: undefined }))} className="press mt-4 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper">Try Again</button>
-      </div>
-    );
-    return (
-      <div className={this.props.overlay ? "fixed inset-0 z-50 grid place-items-center bg-black/45 p-6 text-center" : "grid min-h-full place-items-center p-8 text-center"}>
-        {card}
-      </div>
-    );
+    return <ViewGuardError label={this.props.label} overlay={this.props.overlay} message={this.state.err.message} onRetry={() => (this.props.onReset?.(), this.setState({ err: undefined }))} />;
   }
 }
 
@@ -77,6 +83,8 @@ function firstLaunch() {
 }
 
 export default function App() {
+  const tr = useT();
+  useEffect(() => { document.title = tr("app.pageTitle"); }, [tr]);
   // Dev only: ?welcome (Orbit), ?welcome=demo (Orbit + sample imports), or ?welcome=full (starts at Sign-in) opens onboarding without touching your library.
   const devWelcomeParam = import.meta.env.DEV ? new URLSearchParams(location.search).get("welcome") : null;
   const devWelcome = import.meta.env.DEV && new URLSearchParams(location.search).has("welcome");
@@ -267,7 +275,7 @@ export default function App() {
 
   // Files dropped on the window: a playlist (.csv/.xml) imports, songs play from Local Files.
   // While they're held over it, a sheet says what dropping them will do.
-  const [dragging, setDragging] = useState<string>();
+  const [dragging, setDragging] = useState<{ kind: "backup" | "spotify" | "playlists" | "playlist" | "local" | "unsupported"; count?: number }>();
   useEffect(() => {
     if (!canHaveFiles) return;
     const isBackup = (d: unknown): d is { liked: unknown[]; playlists: unknown[] } => !!d && typeof d === "object" && !Array.isArray(d) && Array.isArray((d as any).liked) && Array.isArray((d as any).playlists);
@@ -282,7 +290,7 @@ export default function App() {
       if (e.type === "enter") {
         if (!e.paths.length) return; // a drag from inside the app (moving songs in a list), not files
         const { csv, data, songs } = sort(e.paths);
-        return setDragging(data.length ? (data.some((p) => /mixtape/i.test(p) && /\.json$/i.test(p)) ? "Restore Library Backup" : "Import Spotify Data") : csv.length ? (csv.length > 1 ? `Import ${csv.length} Playlists` : "Import Playlist") : songs.length ? "Add to Local Files" : "Can’t Open These");
+        return setDragging(data.length ? (data.some((p) => /mixtape/i.test(p) && /\.json$/i.test(p)) ? { kind: "backup" } : { kind: "spotify" }) : csv.length ? (csv.length > 1 ? { kind: "playlists", count: csv.length } : { kind: "playlist" }) : songs.length ? { kind: "local" } : { kind: "unsupported" });
       }
       setDragging(undefined);
       if (e.type !== "drop") return;
@@ -336,29 +344,30 @@ export default function App() {
           </div>
           {/* Back and Forward at the top left and your picture at the top right, as Spotify's: always there, over every page. */}
           <div data-nav className="pointer-events-none absolute inset-x-4 top-4 z-30 flex items-center gap-2 max-md:inset-x-3 max-md:top-[max(0.75rem,var(--sat))] [&>*]:pointer-events-auto">
-            {([[back, backable, ChevronLeft, "Back"], [forward, forwardable, ChevronRight, "Forward"]] as const).map(([go, can, Icon, label]) => (
-              <button key={label} onClick={go} disabled={!can} aria-label={label} title={label} className={`press grid size-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition-[background-color,opacity] hover:bg-black/75 disabled:opacity-40 disabled:hover:bg-black/60 ${label === "Forward" ? "max-md:hidden" : ""}`}>
-                <Icon size={20} strokeWidth={2.4} className={label === "Back" ? "-ml-0.5" : "ml-0.5"} />
+            {([[back, backable, ChevronLeft, "back", tr("common.back")], [forward, forwardable, ChevronRight, "forward", tr("common.forward")]] as const).map(([go, can, Icon, dir, label]) => (
+              <button key={dir} onClick={go} disabled={!can} aria-label={label} title={label} className={`press grid size-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition-[background-color,opacity] hover:bg-black/75 disabled:opacity-40 disabled:hover:bg-black/60 ${dir === "forward" ? "max-md:hidden" : ""}`}>
+                <Icon size={20} strokeWidth={2.4} className={dir === "back" ? "-ml-0.5" : "ml-0.5"} />
               </button>
             ))}
             <span className="flex-1" />
             {!inApp && (
               <a
                 href="/?site#download"
-                title="Download Mixtape for Mac or Windows"
+                title={tr("app.downloadDesktopTitle")}
                 className={`press inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-[13.5px] font-semibold backdrop-blur-md transition-colors max-md:hidden ${look === "nonchalant" ? "face text-ink hover:bg-ink/10" : "bg-black/60 text-white hover:bg-black/75"}`}
               >
                 <Download size={15} strokeWidth={2.2} aria-hidden />
-                <span>Get App</span>
+                <span>{tr("app.getApp")}</span>
               </a>
             )}
             {canSignIn && signedIn && <NotificationsButton className={`press relative grid size-10 place-items-center rounded-full backdrop-blur-md transition-colors ${look === "nonchalant" ? "face hover:bg-ink/10" : "bg-black/60 text-white hover:bg-black/75"}`} />}
             {canSignIn && signedIn && (
               <button
+                data-friend-activity
                 onClick={() => useSettings.setState((s) => ({ friends: !s.friends, queue: false }))}
-                aria-label="Friend Activity"
+                aria-label={tr("app.friendActivity")}
                 aria-pressed={friends}
-                title="Friend Activity"
+                title={tr("app.friendActivity")}
                 className={`press grid size-10 place-items-center rounded-full backdrop-blur-md transition-colors ${friends ? "bg-accent text-paper" : look === "nonchalant" ? "face hover:bg-ink/10" : "bg-black/60 text-white hover:bg-black/75"}`}
               >
                 <Users size={18} />
@@ -370,22 +379,23 @@ export default function App() {
           {dragging && (
             <div className="pointer-events-none absolute inset-0 z-40 grid animate-[fade_0.15s_ease-out] place-items-center rounded-(--frame) bg-paper/70 ring-2 ring-ink ring-inset">
               <div className="flex animate-enter items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-[15px] font-semibold text-paper">
-                {dragging.startsWith("Import") ? <ListMusic size={18} /> : dragging.startsWith("Add") ? <Music size={18} /> : <X size={18} />} {dragging}
+                {dragging.kind === "local" ? <Music size={18} /> : dragging.kind === "unsupported" ? <X size={18} /> : <ListMusic size={18} />}
+                {dragging.kind === "backup" ? tr("app.dragRestoreBackup") : dragging.kind === "spotify" ? tr("app.dragImportSpotify") : dragging.kind === "playlists" ? tr("app.dragImportPlaylists", { count: tc("playlist", dragging.count ?? 0) }) : dragging.kind === "playlist" ? tr("app.dragImportPlaylist") : dragging.kind === "local" ? tr("app.dragAddLocal") : tr("app.dragUnsupported")}
               </div>
             </div>
           )}
         </Main>
-        {queue ? <ViewGuard label="Up Next"><QueuePanel /></ViewGuard> : friends && <ViewGuard label="Friend Activity"><FriendsPanel /></ViewGuard>}
+        {queue ? <ViewGuard label={tr("common.upNext")}><QueuePanel /></ViewGuard> : friends && <ViewGuard label={tr("app.viewFriendActivity")}><FriendsPanel /></ViewGuard>}
       </div>
       <PlayerBar />
       <MobileNav root={root} />
 
-      <ViewGuard label="Now Playing" overlay onReset={() => useStore.setState({ sheet: undefined })}><Suspense fallback={null}><NowPlaying controls={<SheetControls />} /></Suspense></ViewGuard>
+      <ViewGuard label={tr("app.viewNowPlaying")} overlay onReset={() => useStore.setState({ sheet: undefined })}><Suspense fallback={null}><NowPlaying controls={<SheetControls />} /></Suspense></ViewGuard>
       <Notices />
     </div>
     {/* The welcome sits under the hi as it fades, so the app never shows in between. */}
     {showWelcome && <Suspense fallback={null}><Welcome preview={welcome === "preview"} devMode={devWelcome} onDone={() => setWelcome(false)} /></Suspense>}
-    <ViewGuard label="Dialog" overlay onReset={() => useStore.setState({ dialog: undefined })}><Dialogs /></ViewGuard>
+    <ViewGuard label={tr("app.viewDialog")} overlay onReset={() => useStore.setState({ dialog: undefined })}><Dialogs /></ViewGuard>
     {/* Outside the frame, which goes inert under the welcome, so its buttons still answer there. */}
     <Toast />
     {!locked && !showWelcome && <ConsentBar />}
@@ -544,6 +554,7 @@ if ("__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent)) {
   addEventListener("mouseup", (e) => drags(e) && e.detail === 2 && e.stopImmediatePropagation(), true);
 }
 function WindowButtons() {
+  const tr = useT();
   const [win] = useState(getCurrentWindow);
   const [max, setMax] = useState(false);
   useEffect(() => {
@@ -554,9 +565,9 @@ function WindowButtons() {
   const button = "grid h-8 w-[46px] place-items-center font-['Segoe_Fluent_Icons','Segoe_MDL2_Assets'] text-[10px] text-ink/80 transition-colors";
   return (
     <div className="fixed top-0 right-0 z-[110] flex">
-      <button aria-label="Minimise" onClick={() => win.minimize()} className={`${button} hover:bg-ink/10`}>{"\uE921"}</button>
-      <button aria-label={max ? "Restore" : "Maximise"} onClick={() => win.toggleMaximize()} className={`${button} hover:bg-ink/10`}>{max ? "\uE923" : "\uE922"}</button>
-      <button aria-label="Close" onClick={() => win.close()} className={`${button} hover:bg-[#c42b1c] hover:text-white`}>{"\uE8BB"}</button>
+      <button aria-label={tr("app.minimise")} onClick={() => win.minimize()} className={`${button} hover:bg-ink/10`}>{"\uE921"}</button>
+      <button aria-label={max ? tr("app.restore") : tr("app.maximise")} onClick={() => win.toggleMaximize()} className={`${button} hover:bg-ink/10`}>{max ? "\uE923" : "\uE922"}</button>
+      <button aria-label={tr("common.close")} onClick={() => win.close()} className={`${button} hover:bg-[#c42b1c] hover:text-white`}>{"\uE8BB"}</button>
     </div>
   );
 }
@@ -596,10 +607,10 @@ const resize = (w: number, rail: number) => (w < (rail + 240) / 2 ? toggleSideba
 const fold = (part: "library" | "playlists") => useSettings.setState((s) => ({ folded: s.folded?.includes(part) ? s.folded.filter((f) => f !== part) : [...(s.folded ?? []), part] }));
 const twist = (id: string) => useSettings.setState((s) => ({ openFolders: s.openFolders?.includes(id) ? s.openFolders.filter((f) => f !== id) : [...(s.openFolders ?? []), id] }));
 // A Library row: the Library page shown one way (filter and order), as Spotify's sidebar links do.
-const make = [{ text: "New Playlist…", icon: ListMusic, action: () => newSheet() }, { text: "New Folder", icon: FolderIcon, action: () => { const id = newFolder(); if (id) openView({ name: "folder", id }); } }];
+const makeMenu = () => [{ text: t("app.newPlaylistEllipsis"), icon: ListMusic, action: () => newSheet() }, { text: t("app.newFolder"), icon: FolderIcon, action: () => { const id = newFolder(); if (id) openView({ name: "folder", id }); } }];
 // Right-click on the sidebar's blank space, as in the simulator.
 // Nonchalant's sidebar has nothing to edit (its rows are fixed), so it isn't offered there.
-const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([...make, { item: "Separator" as const }, ...(useSettings.getState().look === "nonchalant" ? [] : [{ text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }]), { text: useSettings.getState().sidebar ? "Hide Sidebar" : "Show Sidebar", icon: PanelLeftClose, action: () => toggleSidebar() }]));
+const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([...makeMenu(), { item: "Separator" as const }, ...(useSettings.getState().look === "nonchalant" ? [] : [{ text: t("app.editSidebar"), icon: PencilLine, action: editSidebar }]), { text: useSettings.getState().sidebar ? t("app.hideSidebar") : t("app.showSidebar"), icon: PanelLeftClose, action: () => toggleSidebar() }]));
 // Edit Sidebar: tick the rows that show and drag them anywhere, into the top group or Library, and drag Library and
 // Playlists by their names above or below the rest. It opens the sidebar and Library.
 const useEditing = create(() => ({ on: false }));
@@ -630,6 +641,7 @@ const plays: Record<string, () => Track[]> = { liked: () => useLibrary.getState(
 
 // The sidebar, as the Mixtape simulator draws it: one scrolling list from Home down to the last playlist.
 function Sidebar({ root }: { root: string }) {
+  const tr = useT();
   const inert = useStore(covered);
   const { open, width } = useSidebar();
   const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = usePaused();
@@ -676,22 +688,22 @@ function Sidebar({ root }: { root: string }) {
   useEffect(() => { if (!editing) return; const esc = (e: KeyboardEvent) => e.key === "Escape" && useEditing.setState({ on: false }); addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, [editing]);
   const apart = useYtPrefs((s) => s.separate), authed = !!useYtMusic((s) => s.auth); // YouTube Music gets a row while it's kept separate
   const rows: Record<string, [LucideIcon, string, boolean, () => void, number?]> = {
-    home: [House, "Home", root === "home" && !top, () => go("home")],
-    browse: [Compass, "Browse", root === "browse" && !top, () => go("browse")],
-    history: [Clock, "History", at("history"), () => openView({ name: "history" })],
-    nonstop: [InfinityIcon, "Nonstop", at("nonstop"), () => openView({ name: "nonstop" })],
-    liked: [Heart, "Liked Songs", at("playlist", "liked"), () => openView({ name: "playlist", id: "liked" }), l.liked.length],
-    added: [Plus, "Recently Added", at("added"), () => openView({ name: "added" })],
-    albums: [Disc3, "Albums", onLibrary && libraryFilter === "albums", () => showLibrary("albums"), l.saved.length],
-    artists: [MicVocal, "Artists", onLibrary && libraryFilter === "artists", () => showLibrary("artists"), l.followed.length],
+    home: [House, tr("app.home"), root === "home" && !top, () => go("home")],
+    browse: [Compass, tr("app.browse"), root === "browse" && !top, () => go("browse")],
+    history: [Clock, tr("app.history"), at("history"), () => openView({ name: "history" })],
+    nonstop: [InfinityIcon, tr("app.nonstop"), at("nonstop"), () => openView({ name: "nonstop" })],
+    liked: [Heart, tr("app.likedSongs"), at("playlist", "liked"), () => openView({ name: "playlist", id: "liked" }), l.liked.length],
+    added: [Plus, tr("app.recentlyAdded"), at("added"), () => openView({ name: "added" })],
+    albums: [Disc3, tr("app.albums"), onLibrary && libraryFilter === "albums", () => showLibrary("albums"), l.saved.length],
+    artists: [MicVocal, tr("app.artists"), onLibrary && libraryFilter === "artists", () => showLibrary("artists"), l.followed.length],
     youtube: [CirclePlay, "YouTube Music", onLibrary && libraryFilter === "youtube", () => showLibrary("youtube")],
-    local: [HardDrive, onWindows ? "On this PC" : "On this Mac", at("local"), () => openView({ name: "local" }), local],
+    local: [HardDrive, onWindows ? tr("app.onThisPc") : tr("app.onThisMac"), at("local"), () => openView({ name: "local" }), local],
   };
   // A row of the sidebar's own: right-click to open, play, hide it or edit the sidebar; editing, a click ticks it and a drag moves it.
   const nav = (g: "top" | "lib") => ordered(g, order).filter((k) => (k !== "local" || local >= 0) && (k !== "youtube" || (apart && authed)) && (editing || !hidden.includes(k))).map((k) => {
     const [icon, label, active, click, count] = rows[k], off = hidden.includes(k);
-    const hide = () => (setHidden(k, true), notify({ text: `${label} hidden from the sidebar`, undo: () => setHidden(k, false) }));
-    const menu = (e: React.MouseEvent) => (e.preventDefault(), e.stopPropagation(), popup([{ text: "Open", action: click }, ...(plays[k] ? [{ text: "Play", icon: Play, action: () => playList(plays[k](), k === "local" ? "local" : k) }] : []), { item: "Separator" as const }, { text: "Hide from Sidebar", icon: EyeOff, action: hide }, { text: "Edit Sidebar…", icon: PencilLine, action: editSidebar }]));
+    const hide = () => (setHidden(k, true), notify({ text: tr("app.hiddenFromSidebar", { label }), undo: () => setHidden(k, false) }));
+    const menu = (e: React.MouseEvent) => (e.preventDefault(), e.stopPropagation(), popup([{ text: tr("common.open"), action: click }, ...(plays[k] ? [{ text: tr("common.play"), icon: Play, action: () => playList(plays[k](), k === "local" ? "local" : k) }] : []), { item: "Separator" as const }, { text: tr("app.hideFromSidebar"), icon: EyeOff, action: hide }, { text: tr("app.editSidebar"), icon: PencilLine, action: editSidebar }]));
     return editing ? (
       <SideButton key={k} move={k} icon={icon} label={label} open={open} onClick={() => setHidden(k, !off)} count={count} tick={!off} extra={{ ...grab(k), "data-group": g, onContextMenu: menu }} />
     ) : (
@@ -730,17 +742,17 @@ function Sidebar({ root }: { root: string }) {
         <div className="relative shrink-0">
           {entry(i, false, "pr-8")}
           {open && (
-            <button onClick={() => twist(i.id)} aria-label={shown ? "Close Folder" : "Open Folder"} title={shown ? "Close Folder" : "Open Folder"} aria-expanded={shown} className="press absolute top-1/2 right-2 grid size-[18px] -translate-y-1/2 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink">
+            <button onClick={() => twist(i.id)} aria-label={shown ? tr("app.closeFolder") : tr("app.openFolder")} title={shown ? tr("app.closeFolder") : tr("app.openFolder")} aria-expanded={shown} className="press absolute top-1/2 right-2 grid size-[18px] -translate-y-1/2 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink">
               <ChevronDown size={14} className={`transition-transform ${shown ? "rotate-180" : ""}`} />
             </button>
           )}
         </div>
-        {shown && (kids.length ? kids.map((k) => entry(k, true)) : open && <p className="py-1.5 pl-7 text-[12px] text-muted">No playlists in here yet.</p>)}
+        {shown && (kids.length ? kids.map((k) => entry(k, true)) : open && <p className="py-1.5 pl-7 text-[12px] text-muted">{tr("app.noPlaylistsInFolder")}</p>)}
       </Fragment>
     );
   };
   const foldButton = (part: "library" | "playlists", label: string) => (
-    <button onClick={(e) => (e.stopPropagation(), fold(part))} aria-label={`Fold ${label}`} title={`Fold ${label}`} aria-expanded={!folded.includes(part)} className="press grid size-[18px] shrink-0 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink">
+    <button onClick={(e) => (e.stopPropagation(), fold(part))} aria-label={tr("app.foldSection", { label })} title={tr("app.foldSection", { label })} aria-expanded={!folded.includes(part)} className="press grid size-[18px] shrink-0 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink">
       <ChevronDown size={16} className={`transition-transform ${folded.includes(part) ? "-rotate-90" : ""}`} />
     </button>
   );
@@ -753,8 +765,8 @@ function Sidebar({ root }: { root: string }) {
           <span className="grid w-11 shrink-0 place-items-center">
             <button
               onClick={() => toggleSidebar()}
-              aria-label={open ? "Hide Sidebar" : "Show Sidebar"}
-              title={open ? "Hide Sidebar" : "Show Sidebar"}
+              aria-label={open ? tr("app.hideSidebar") : tr("app.showSidebar")}
+              title={open ? tr("app.hideSidebar") : tr("app.showSidebar")}
               className="side-swap press grid size-9 place-items-center rounded-lg text-ink hover:bg-ink/[0.06]"
             >
               <Mark size={21} className="fill-brand" />
@@ -769,7 +781,7 @@ function Sidebar({ root }: { root: string }) {
         </div>
       </div>
       {/* Search is the first row, a sidebar row like the rest, with its shortcut beside it. */}
-      {editing ? <p className="mb-0.5 flex h-9 shrink-0 items-center px-2 text-[12px] text-muted">Tick what shows. Drag to reorder.</p> : <div className="mb-0.5 shrink-0"><SideButton move="search" icon={SearchIcon} label="Search" active={root === "search"} open={open} onClick={() => searchTab(root === "search")} kbd={comboOf("search") && showCombo(comboOf("search"))} /></div>}
+      {editing ? <p className="mb-0.5 flex h-9 shrink-0 items-center px-2 text-[12px] text-muted">{tr("app.editSidebarHint")}</p> : <div className="mb-0.5 shrink-0"><SideButton move="search" icon={SearchIcon} label={tr("app.search")} active={root === "search"} open={open} onClick={() => searchTab(root === "search")} kbd={comboOf("search") && showCombo(comboOf("search"))} /></div>}
       <div ref={parts} className="relative -mx-0.5 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-y-auto px-0.5 [scrollbar-width:none]">
         {blocks(order).map((b) => [b, b === "top" ? nav("top") : undefined] as const).filter(([b, rows]) => b !== "top" || rows!.length).map(([b, rows], n) => {
           const line = n ? "mt-[25px] before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]" : ""; // a line between parts
@@ -778,8 +790,8 @@ function Sidebar({ root }: { root: string }) {
             <div key={b} data-part={b} className="contents">
               {/* Library is a row of its own; in the closed sidebar a line sits above it. */}
               <div className={`relative shrink-0 ${line}`}>
-                {editing ? <SideButton move="library" icon={LibraryIcon} label="Library" open={open} onClick={() => {}} extra={grab("library")} /> : row(LibraryIcon, "Library", onLibrary && !libraryFilter, () => showLibrary(), "library")}
-                {open && !editing && <span className="absolute top-1/2 right-2 -translate-y-1/2">{foldButton("library", "Library")}</span>}
+                {editing ? <SideButton move="library" icon={LibraryIcon} label={tr("app.library")} open={open} onClick={() => {}} extra={grab("library")} /> : row(LibraryIcon, tr("app.library"), onLibrary && !libraryFilter, () => showLibrary(), "library")}
+                {open && !editing && <span className="absolute top-1/2 right-2 -translate-y-1/2">{foldButton("library", tr("app.library"))}</span>}
               </div>
               {(editing || !folded.includes("library")) && nav("lib")}
             </div>
@@ -790,35 +802,35 @@ function Sidebar({ root }: { root: string }) {
             The magnifier turns the row itself into a filter, its count of matches where the name was. */}
         {/* Filter and order show on hover, and the name stops short of the buttons rather than running under them. */}
         <div className={`group relative shrink-0 ${line} [&>button]:pr-[52px] hover:[&>button]:pr-[96px] focus-within:[&>button]:pr-[96px]`}>
-          {editing ? <SideButton move="playlists" icon={ListMusic} label="Playlists" open={open} onClick={() => {}} extra={grab("playlists")} /> : open && (finding || q) ? (
+          {editing ? <SideButton move="playlists" icon={ListMusic} label={tr("app.playlists")} open={open} onClick={() => {}} extra={grab("playlists")} /> : open && (finding || q) ? (
             <label className="flex h-9 items-center gap-3 rounded-lg bg-ink/[0.07] pr-2 pl-[9px]">
               <span className="grid w-11 shrink-0 place-items-center"><SearchIcon size={18} className="text-brand-ink" /></span>
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setFinding(false)} onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())} placeholder="Filter playlists" aria-label="Filter playlists" className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-muted" />
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setFinding(false)} onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())} placeholder={tr("app.filterPlaylists")} aria-label={tr("app.filterPlaylists")} className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-muted" />
               {q && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{list.length}</em>}
-              <button onMouseDown={(e) => e.preventDefault()} onClick={() => (setQ(""), setFinding(false))} aria-label="Stop filtering" className="press grid size-[18px] shrink-0 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><X size={14} /></button>
+              <button onMouseDown={(e) => e.preventDefault()} onClick={() => (setQ(""), setFinding(false))} aria-label={tr("app.stopFiltering")} className="press grid size-[18px] shrink-0 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><X size={14} /></button>
             </label>
           ) : (
             <>
-              {row(ListMusic, "Playlists", onLibrary && libraryFilter === "playlists", () => showLibrary("playlists"), "playlists")}
+              {row(ListMusic, tr("app.playlists"), onLibrary && libraryFilter === "playlists", () => showLibrary("playlists"), "playlists")}
               {open && (
                 <span className="absolute top-1/2 right-2 flex -translate-y-1/2 gap-1">
-                  <button onClick={() => setFinding(true)} aria-label="Filter playlists" title="Filter playlists" className="press hidden group-focus-within:grid group-hover:grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><SearchIcon size={14} /></button>
-                  <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, label]) => ({ text: label, checked: librarySort === s, action: () => useSettings.setState({ librarySort: s }) })), e.currentTarget)} aria-label={`Order: ${LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1]}`} title={`Order: ${LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1]}`} className="press hidden group-focus-within:grid group-hover:grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><ArrowUpDown size={14} /></button>
-                  <button onClick={() => newSheet()} aria-label="New Playlist" title="New Playlist"className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><Plus size={16} /></button>
-                  {foldButton("playlists", "Playlists")}
+                  <button onClick={() => setFinding(true)} aria-label={tr("app.filterPlaylists")} title={tr("app.filterPlaylists")} className="press hidden group-focus-within:grid group-hover:grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><SearchIcon size={14} /></button>
+                  <button onClick={(e) => pick(LIBRARY_SORTS.map(([s, key]) => ({ text: tr(key), checked: librarySort === s, action: () => useSettings.setState({ librarySort: s }) })), e.currentTarget)} aria-label={tr("app.orderBy", { sort: tr(LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1] ?? "core.sortRecents") })} title={tr("app.orderBy", { sort: tr(LIBRARY_SORTS.find(([s]) => s === librarySort)?.[1] ?? "core.sortRecents") })} className="press hidden group-focus-within:grid group-hover:grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><ArrowUpDown size={14} /></button>
+                  <button onClick={() => newSheet()} aria-label={tr("app.newPlaylist")} title={tr("app.newPlaylist")} className="press grid size-[18px] place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><Plus size={16} /></button>
+                  {foldButton("playlists", tr("app.playlists"))}
                 </span>
               )}
             </>
           )}
         </div>
         {(editing || !folded.includes("playlists") || q) && [...list, ...ytLists].map((i) => (i.kind === "folder" ? folder(i) : entry(i)))}
-        {open && q && !list.length && !ytLists.length && <p className="py-2 pl-[59px] text-[13px] text-muted">Nothing called “{q}”.</p>}
+        {open && q && !list.length && !ytLists.length && <p className="py-2 pl-[59px] text-[13px] text-muted">{tr("app.nothingCalled", { query: q })}</p>}
             </div>
           );
         })}
         {bar !== undefined && <span style={{ top: bar }} className="pointer-events-none absolute inset-x-2 h-0.5 -translate-y-1/2 rounded-full bg-brand" />}
       </div>
-      {editing ? <button onClick={() => useEditing.setState({ on: false })} className="press h-9 shrink-0 rounded-full bg-ink text-[14px] font-semibold text-paper">Done</button> : <div className="shrink-0">{row(SettingsIcon, "Settings", root === "settings", () => go("settings"), "settings")}</div>}
+      {editing ? <button onClick={() => useEditing.setState({ on: false })} className="press h-9 shrink-0 rounded-full bg-ink text-[14px] font-semibold text-paper">{tr("common.done")}</button> : <div className="shrink-0">{row(SettingsIcon, tr("app.settings"), root === "settings", () => go("settings"), "settings")}</div>}
       <Resizer open={open} width={width} rail={RAIL} />
     </nav>
   );
@@ -827,13 +839,14 @@ function Sidebar({ root }: { root: string }) {
 // The resize handle fills the gap beside the sidebar. Keys follow the window-splitter pattern: arrows resize, Enter collapses.
 // With flick (Nonchalant), a quick throw left or right folds or opens it, however far it moved.
 function Resizer({ open, width, rail, flick }: { open: boolean; width: number; rail: number; flick?: boolean }) {
+  const tr = useT();
   const [dragging, setDragging] = useState(false), from = useRef({ x: 0, t: 0 });
   const drag = (on: boolean) => (setDragging(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
   return (
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize Sidebar"
+      aria-label={tr("app.resizeSidebar")}
       aria-valuenow={open ? width : rail}
       aria-valuemin={rail}
       aria-valuemax={widest()}
@@ -860,7 +873,7 @@ function Resizer({ open, width, rail, flick }: { open: boolean; width: number; r
 
 // Nonchalant's sidebar (Settings → Appearance → Look): search, three rows, then Your Library as one list of covers you
 // can narrow to Playlists, Albums or Artists. Folded, it's a rail of covers, the playing one ringed.
-const CHIPS = [["playlists", "Playlists"], ["albums", "Albums"], ["artists", "Artists"]] as const;
+const CHIPS = [["playlists", "app.playlists"], ["albums", "app.albums"], ["artists", "app.artists"]] as const;
 // Nonchalant's own icons: bold and plain, a solid shape with one cut or mark. They hold still on hover.
 const ni = (body: React.ReactNode) => ({ size = 24, ...p }: React.SVGProps<SVGSVGElement> & { size?: number }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" {...p}>{body}</svg>;
 const NsHome = ni(<><path d="M10 20.5v-4.5a2 2 0 0 1 4 0v4.5" /><path d="M3.5 10.6 12 3.5l8.5 7.1V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19z" fill="currentColor" fillOpacity={0.18} /></>);
@@ -871,6 +884,7 @@ const NsSearch = ni(<><circle cx="11" cy="11" r="7" /><path d="m20.5 20.5-4.5-4.
 const NsLibrary = ni(<><path d="M5 4v16M10 4v16" /><path d="m15 4.6 4.4 15" /></>);
 const NsSettings = ni(<><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" fill="currentColor" /><circle cx="9" cy="17" r="2.2" fill="currentColor" /></>);
 function NSidebar({ root }: { root: string }) {
+  const tr = useT();
   const inert = useStore(covered);
   const { open, width } = useSidebar(), ref = useRef<HTMLElement>(null);
   useFold(ref, open, open ? width : 76);
@@ -885,18 +899,18 @@ function NSidebar({ root }: { root: string }) {
     <nav ref={ref} inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : 76 }} className={`ns-side max-md:hidden ${open ? "" : "slim"}`}>
       {"__TAURI_INTERNALS__" in window && <div data-tauri-drag-region className="h-[calc(28px/var(--z))] shrink-0" />}{/* the window's buttons (Lights); the website has none, so the sidebar starts higher */}
       <div data-tauri-drag-region className="ns-logo">{/* the mark is the fold button: hovered, it blurs into the panel icon */}
-        <button onClick={() => toggleSidebar()} aria-label={open ? "Hide Sidebar" : "Show Sidebar"} title={open ? "Hide Sidebar" : "Show Sidebar"} className="ns-swap"><Mark size={22} />{open ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}</button>
+        <button onClick={() => toggleSidebar()} aria-label={open ? tr("app.hideSidebar") : tr("app.showSidebar")} title={open ? tr("app.hideSidebar") : tr("app.showSidebar")} className="ns-swap"><Mark size={22} />{open ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}</button>
         <span>Mixtape</span>
       </div>
-      <button onClick={() => searchTab(root === "search")} aria-label="Search" title={open ? undefined : "Search"} className={`ns-find ${root === "search" ? "on" : ""}`}><NsSearch size={22} /><span>Search</span>{combo && <kbd>{showCombo(combo)}</kbd>}</button>
+      <button onClick={() => searchTab(root === "search")} aria-label={tr("app.search")} title={open ? undefined : tr("app.search")} className={`ns-find ${root === "search" ? "on" : ""}`}><NsSearch size={22} /><span>{tr("app.search")}</span>{combo && <kbd>{showCombo(combo)}</kbd>}</button>
       <div className="ns-nav">
-        {nav(NsHome, "Home", root === "home" && !top, () => go("home"))}
-        {nav(NsBrowse, "Browse", root === "browse" && !top, () => go("browse"))}
-        {nav(NsHistory, "History", at("history"), () => openView({ name: "history" }))}
-        {NONSTOP && nav(NsNonstop, "Nonstop", at("nonstop"), () => openView({ name: "nonstop" }))}
+        {nav(NsHome, tr("app.home"), root === "home" && !top, () => go("home"))}
+        {nav(NsBrowse, tr("app.browse"), root === "browse" && !top, () => go("browse"))}
+        {nav(NsHistory, tr("app.history"), at("history"), () => openView({ name: "history" }))}
+        {NONSTOP && nav(NsNonstop, tr("app.nonstop"), at("nonstop"), () => openView({ name: "nonstop" }))}
       </div>
-      <div className={`ns-libhd ${root === "library" && !top ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : "Your Library"}><NsLibrary size={24} /><b>Your Library</b><span>{String(list.length).padStart(2, "0")}</span></button></div>
-      <div role="radiogroup" aria-label="Show" className="ns-chips">{CHIPS.map(([k, label]) => <button key={k} role="radio" aria-checked={chip === k} onClick={() => setChip(chip === k ? undefined : k)} className={chip === k ? "on" : ""}>{label}</button>)}</div>
+      <div className={`ns-libhd ${root === "library" && !top ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : tr("app.yourLibrary")}><NsLibrary size={24} /><b>{tr("app.yourLibrary")}</b><span>{String(list.length).padStart(2, "0")}</span></button></div>
+      <div role="radiogroup" aria-label={tr("app.showFilterAria")} className="ns-chips">{CHIPS.map(([k, key]) => <button key={k} role="radio" aria-checked={chip === k} onClick={() => setChip(chip === k ? undefined : k)} className={chip === k ? "on" : ""}>{tr(key)}</button>)}</div>
       <div className="ns-lib">
         {list.map((i) => {
           const view = itemView(i), here = source === i.key, on = at(view.name, "id" in view ? view.id : undefined);
@@ -909,7 +923,7 @@ function NSidebar({ root }: { root: string }) {
           );
         })}
       </div>
-      <div className="ns-foot ns-nav">{nav(NsSettings, "Settings", root === "settings", () => go("settings"))}</div>
+      <div className="ns-foot ns-nav">{nav(NsSettings, tr("app.settings"), root === "settings", () => go("settings"))}</div>
       <Resizer open={open} width={width} rail={76} flick />
     </nav>
   );
@@ -948,9 +962,10 @@ const icon = "press grid size-8 shrink-0 place-items-center rounded-full text-in
 type Show = (kind: Kind) => (e: React.MouseEvent<HTMLElement>) => void;
 // The Sound, Speed or Sleep Timer panel, opened from the button it sits above.
 function usePanel() {
+  const tr = useT();
   const [panel, setPanel] = useState<{ kind: Kind; at: DOMRect }>();
   const show: Show = (kind) => (e) => setPanel({ kind, at: e.currentTarget.getBoundingClientRect() });
-  return [show, panel && <BarPanel label={PANELS[panel.kind]} at={panel.at} onClose={() => setPanel(undefined)}>{panel.kind === "output" ? <OutputAndStreamPanel /> : panel.kind === "sound" ? <SoundPanel /> : panel.kind === "speed" ? <SpeedPanel /> : <SleepPanel />}</BarPanel>] as const;
+  return [show, panel && <BarPanel label={tr(PANEL_KEYS[panel.kind])} at={panel.at} onClose={() => setPanel(undefined)}>{panel.kind === "output" ? <OutputAndStreamPanel /> : panel.kind === "sound" ? <SoundPanel /> : panel.kind === "speed" ? <SpeedPanel /> : <SleepPanel />}</BarPanel>] as const;
 }
 
 // The sheet or a dialog is over the page. The sidebar and page read it themselves, so opening the lyrics doesn't redraw every page in every tab.
@@ -999,15 +1014,16 @@ function BarFill({ open, ns, room, roomTime, roomDuration }: { open: boolean; ns
 }
 
 function MobileNav({ root }: { root: string }) {
+  const tr = useT();
   const items = [
-    { id: "home", label: "Home", icon: House },
-    { id: "browse", label: "Browse", icon: Compass },
-    { id: "search", label: "Search", icon: SearchIcon },
-    { id: "library", label: "Library", icon: LibraryIcon },
-    { id: "settings", label: "Settings", icon: SettingsIcon },
+    { id: "home", label: tr("app.home"), icon: House },
+    { id: "browse", label: tr("app.browse"), icon: Compass },
+    { id: "search", label: tr("app.search"), icon: SearchIcon },
+    { id: "library", label: tr("app.library"), icon: LibraryIcon },
+    { id: "settings", label: tr("app.settings"), icon: SettingsIcon },
   ] as const;
   return (
-    <nav aria-label="Primary" className="grid shrink-0 grid-cols-5 border-t border-ink/[0.08] bg-(--chrome) pb-[var(--sab)] md:hidden">
+    <nav aria-label={tr("app.primaryNavAria")} className="grid shrink-0 grid-cols-5 border-t border-ink/[0.08] bg-(--chrome) pb-[var(--sab)] md:hidden">
       {items.map(({ id, label, icon: Icon }) => {
         const on = root === id;
         return (
@@ -1066,6 +1082,7 @@ function FadeLine({ className = "", title, resetKey, "aria-live": live, children
 }
 
 function PlayerBar() {
+  const tr = useT();
   const { room, here, time: roomTime, duration: roomDuration } = useJamRoom();
   const localTrack = useStore(s => s.held ?? s.queue[s.index]);
   const track = room ? jamCurrent(room) : localTrack;
@@ -1091,15 +1108,15 @@ function PlayerBar() {
       {/* Both sides are symmetric so Play stays centred: the seek bar stays within 18–38rem and the sides take the rest, letting the title, artists and + reach all the way to the start time and fade smoothly past that, like Spotify's. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 px-2.5 py-2 max-md:py-1.5 @[48rem]:grid-cols-[minmax(max(14rem,31%),1fr)_minmax(min(18rem,32%),min(38rem,35%))_minmax(max(14rem,31%),1fr)] @[48rem]:gap-3 @[48rem]:py-2.5 @[48rem]:pr-3 @[48rem]:pl-2.5 @[70rem]:gap-4 @[70rem]:pr-4">
         <div onContextMenu={(e) => !room && track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
-          <button onClick={() => toggleSheet("playing")} aria-label="Now Playing" className={`press size-12 max-md:size-11 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
+          <button data-bar-cover onClick={() => toggleSheet("playing")} aria-label={tr("app.nowPlaying")} className={`press size-12 max-md:size-11 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
             {track && <img src={art(track.thumb, 120)} alt="" className="size-full object-cover" />}
           </button>
           <div className="min-w-0 flex-1">
             {/* The plus follows the title and artists, centred on them, and stops at the side's end once they fade out; the lyrics run underneath. */}
             <div className="flex min-w-0 items-center gap-2">
               <div onClick={() => matchMedia("(max-width: 767px)").matches && toggleSheet("playing")} className="min-w-0 max-md:flex-1 max-md:cursor-pointer">
-                <FadeLine resetKey={track?.id} title={track?.title} className="leading-tight font-semibold [&_button]:max-w-none [&_button]:overflow-visible [&_button]:text-clip">{track ? <SongName t={track} /> : "Nothing playing"}</FadeLine>
-                <FadeLine resetKey={track?.id} aria-live="polite" title={track?.artists.map((a) => a.name).join(", ")} className="text-sm text-muted max-md:text-xs">{!track ? "Pick something to play" : <>{error && <span title={error} className="font-semibold text-tomato-ink">Unavailable · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{!room && NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">Nonstop · {station.name}</button></>}</>}</FadeLine>
+                <FadeLine resetKey={track?.id} title={track?.title} className="leading-tight font-semibold [&_button]:max-w-none [&_button]:overflow-visible [&_button]:text-clip">{track ? <SongName t={track} /> : tr("mini.nothingPlaying")}</FadeLine>
+                <FadeLine resetKey={track?.id} aria-live="polite" title={track?.artists.map((a) => a.name).join(", ")} className="text-sm text-muted max-md:text-xs">{!track ? tr("app.pickSomethingToPlay") : <>{error && <span title={error} className="font-semibold text-tomato-ink">{tr("app.unavailable")} · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{!room && NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">{tr("app.nonstop")} · {station.name}</button></>}</>}</FadeLine>
               </div>
               {track && <span className="shrink-0"><LikeButton track={track} /></span>}
             </div>
@@ -1130,6 +1147,7 @@ export function SheetControls() {
 }
 
 function TransportSeek({ show, big, room, roomTime = 0, speed }: { show: Show; big?: boolean; room?: JamState; roomTime?: number; speed: number }) {
+  const tr = useT();
   const local = useAudio();
   const time = room ? roomTime : local.time, duration = room ? room.duration : local.duration;
   return (
@@ -1137,13 +1155,14 @@ function TransportSeek({ show, big, room, roomTime = 0, speed }: { show: Show; b
       <span className="w-9 text-right">{fmt(time)}</span>
       <Wave time={time} duration={duration} room={room} />
       <span className="w-9">{fmt(duration)}</span>
-      {speed !== 1 && <button onClick={show("speed")} aria-label="Playback Speed" title="Playback Speed" className="press -ml-1 rounded-full bg-ink/[0.07] px-1.5 py-px font-semibold text-ink hover:bg-ink/[0.12]">{speed}×</button>}
+      {speed !== 1 && <button onClick={show("speed")} aria-label={tr("app.playbackSpeed")} title={tr("app.playbackSpeed")} className="press -ml-1 rounded-full bg-ink/[0.07] px-1.5 py-px font-semibold text-ink hover:bg-ink/[0.12]">{speed}×</button>}
     </div>
   );
 }
 
 // The play buttons and the seek line: the bar's middle, and bigger on Now Playing, where the seek line goes on top.
 function Transport({ show, big, room, roomTime = 0, hidden = false }: { show: Show; big?: boolean; room?: JamState; roomTime?: number; hidden?: boolean }) {
+  const tr = useT();
   const here = useJam((s) => (s.role === "guest" ? s.here : undefined));
   const localTrack = useStore((s) => s.held ?? s.queue[s.index]);
   const track = room ? jamCurrent(room) : localTrack;
@@ -1158,19 +1177,19 @@ function Transport({ show, big, room, roomTime = 0, hidden = false }: { show: Sh
   return (
     <div className={`flex items-center ${big ? "flex-col-reverse gap-3" : "flex-col gap-0.5"}`}>
       <div className={`flex items-center ${big ? "w-full justify-between" : "gap-1 @[48rem]:gap-2"}`}>
-        <button onClick={toggleShuffle} disabled={!!room} aria-label={shuffle === "smart" ? "Smart Shuffle" : "Shuffle"} aria-pressed={!!shuffle} title={shuffle === "smart" ? "Smart Shuffle: mixing in recommendations" : shuffle ? "Shuffle (again for Smart Shuffle)" : "Shuffle"} className={`${mode(!!shuffle)} ${big ? "" : "hidden @[48rem]:grid"} disabled:opacity-35`}>
+        <button onClick={toggleShuffle} disabled={!!room} aria-label={shuffle === "smart" ? tr("common.smartShuffle") : tr("common.shuffle")} aria-pressed={!!shuffle} title={shuffle === "smart" ? tr("app.smartShuffleTitle") : shuffle ? tr("app.shuffleAgainTitle") : tr("common.shuffle")} className={`${mode(!!shuffle)} ${big ? "" : "hidden @[48rem]:grid"} disabled:opacity-35`}>
           <Shuffle size={big ? 19 : 17} />
           {shuffle === "smart" && <Sparkle size={9} className="absolute top-0.5 right-0.5 fill-current" />}
         </button>
-        <button onClick={room ? () => jamSkip("prev") : prev} aria-label="Previous" disabled={!track} className={`${skip} ${big ? "" : "hidden @[48rem]:grid"}`}><SkipBack size={big ? 26 : 20} className="fill-current" /></button>
-        <button onClick={room ? jamToggle : toggle} aria-label={paused ? "Play" : "Pause"} aria-busy={loading} disabled={!track} className={`${skip} ${big ? "!size-16" : ""} bg-accent text-paper`}>
+        <button data-prev onClick={room ? () => jamSkip("prev") : prev} aria-label={tr("common.previous")} disabled={!track} className={`${skip} ${big ? "" : "hidden @[48rem]:grid"}`}><SkipBack size={big ? 26 : 20} className="fill-current" /></button>
+        <button data-play onClick={room ? jamToggle : toggle} aria-label={paused ? tr("common.play") : tr("common.pause")} aria-busy={loading} disabled={!track} className={`${skip} ${big ? "!size-16" : ""} bg-accent text-paper`}>
           {loading ? <Dots /> : paused ? <Play size={big ? 26 : 18} className="ml-0.5 fill-current" /> : <Pause size={big ? 26 : 18} className="fill-current" />}
         </button>
-        <button onClick={room ? () => jamSkip("next") : next} aria-label="Next" disabled={!track} className={skip}><SkipForward size={big ? 26 : 20} className="fill-current" /></button>
+        <button onClick={room ? () => jamSkip("next") : next} aria-label={tr("common.next")} disabled={!track} className={skip}><SkipForward size={big ? 26 : 20} className="fill-current" /></button>
         {station ? ( // a station never ends, so Repeat is its ∞: it opens the station
-          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={`Nonstop: ${station.name}`} title={`Nonstop · ${station.name}`} className={`${mode(true)} ${big ? "" : "hidden @[48rem]:grid"} text-(--ns-a,var(--color-lilac-ink))!`}><InfinityIcon size={big ? 21 : 19} /></button>
+          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={tr("app.nonstopStation", { name: station.name })} title={`${tr("app.nonstop")} · ${station.name}`} className={`${mode(true)} ${big ? "" : "hidden @[48rem]:grid"} text-(--ns-a,var(--color-lilac-ink))!`}><InfinityIcon size={big ? 21 : 19} /></button>
         ) : (
-          <button onClick={cycleRepeat} disabled={!!room} aria-label={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} aria-pressed={repeat !== "off"} title={repeat === "one" ? "Repeat One" : repeat === "all" ? "Repeat All" : "Repeat"} className={`${mode(repeat !== "off")} ${big ? "" : "hidden @[48rem]:grid"} disabled:opacity-35`}>
+          <button onClick={cycleRepeat} disabled={!!room} aria-label={repeat === "one" ? tr("common.repeatOne") : repeat === "all" ? tr("common.repeatAll") : tr("common.repeat")} aria-pressed={repeat !== "off"} title={repeat === "one" ? tr("common.repeatOne") : repeat === "all" ? tr("common.repeatAll") : tr("common.repeat")} className={`${mode(repeat !== "off")} ${big ? "" : "hidden @[48rem]:grid"} disabled:opacity-35`}>
           {repeat === "one" ? <Repeat1 size={big ? 19 : 17} /> : <Repeat size={big ? 19 : 17} />}
         </button>
         )}
@@ -1182,6 +1201,7 @@ function Transport({ show, big, room, roomTime = 0, hidden = false }: { show: Sh
 
 // Sound, Speed, Sleep, the lyrics and queue, and volume. On Now Playing, the lyrics and queue buttons open them beside the song instead.
 function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
+  const tr = useT();
   const volume = useVolume(), muted = useMuted();
   const sleep = useStore((s) => s.sleep), speed = useSettings((s) => s.speed), eqOn = useSettings((s) => s.eqOn);
   const lyrics = useStore((s) => s.sheet === "lyrics");
@@ -1189,18 +1209,18 @@ function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
   const panel = useSettings((s) => (s.queue ? (s.panel ?? "queue") : undefined)), listed = panel === "queue" || panel === "recent"; // what the panel beside the page shows
   const side = useSettings((s) => s.nowSide ?? "none");
   const roomy = sheet ? icon : icon.replace("grid", "hidden @[86rem]:grid"); // only when the bar has room
-  const sleepLabel = sleep === "track" ? "Sleep Timer: end of track" : sleep ? `Sleep Timer: ${Math.ceil((sleep - Date.now()) / 60_000)} min left` : "Sleep Timer";
-  const on = [eqOn && "Equalizer", speed !== 1 && `${speed}×`, sleep && sleepLabel].filter((x): x is string => !!x), jamming = useJam((s) => !!s.code);
+  const sleepLabel = sleep === "track" ? tr("app.sleepEndOfTrack") : sleep ? tr("app.sleepMinLeft", { n: Math.ceil((sleep - Date.now()) / 60_000) }) : tr("bar.sleepTimer");
+  const on = [eqOn && tr("app.equalizer"), speed !== 1 && `${speed}×`, sleep && sleepLabel].filter((x): x is string => !!x), jamming = useJam((s) => !!s.code);
   return (
     <div className={`flex items-center gap-1.5 ${sheet ? "" : "justify-end"}`}>
       {sheet || open ? <>
-      <button onClick={show("output")} aria-label="Output & Quality" title="Output & Quality" className={icon}>
+      <button onClick={show("output")} aria-label={tr("app.panelOutput")} title={tr("app.panelOutput")} className={icon}>
         <AudioLines size={17} />
       </button>
-      <button onClick={show("sound")} aria-label="Equalizer" aria-pressed={eqOn} title="Equalizer" className={mode(eqOn)}>
+      <button data-eq-btn onClick={show("sound")} aria-label={tr("app.equalizer")} aria-pressed={eqOn} title={tr("app.equalizer")} className={mode(eqOn)}>
         <SlidersVertical size={17} />
       </button>
-      <button onClick={show("speed")} aria-label="Speed" aria-pressed={speed !== 1} title="Speed" className={mode(speed !== 1)}>
+      <button onClick={show("speed")} aria-label={tr("app.panelSpeed")} aria-pressed={speed !== 1} title={tr("app.panelSpeed")} className={mode(speed !== 1)}>
         <Gauge size={17} />
       </button>
       <button onClick={show("sleep")} aria-label={sleepLabel} aria-pressed={!!sleep} title={sleepLabel} className={mode(!!sleep)}>
@@ -1208,17 +1228,17 @@ function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
       </button>
       </> : (
         // One Sound button opens the Sound panel beside the page (Equalizer, Speed, Sleep, Jam); lit while open, dotted while any effect is active.
-        <button onClick={() => useSettings.setState({ queue: panel !== "sound", panel: "sound", friends: false })} aria-label="Sound" aria-pressed={panel === "sound"} title={["Sound", ...on].join(" · ")} className={`relative ${mode(panel === "sound")}`}>
+        <button onClick={() => useSettings.setState({ queue: panel !== "sound", panel: "sound", friends: false })} aria-label={tr("app.panelSound")} aria-pressed={panel === "sound"} title={[tr("app.panelSound"), ...on].join(" · ")} className={`relative ${mode(panel === "sound")}`}>
           <SlidersVertical size={17} />
           {panel !== "sound" && on.length > 0 && <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />}
         </button>
       )}
       {sheet ? (
         <>
-          <button onClick={() => setSide(side === "lyrics" ? "none" : "lyrics")} aria-label="Lyrics" aria-pressed={side === "lyrics"} title="Lyrics" className={mode(side === "lyrics")}>
+          <button onClick={() => setSide(side === "lyrics" ? "none" : "lyrics")} aria-label={tr("app.lyrics")} aria-pressed={side === "lyrics"} title={tr("app.lyrics")} className={mode(side === "lyrics")}>
             <MicVocal size={17} />
           </button>
-          <button onClick={() => setSide(side === "queue" ? "none" : "queue")} aria-label="Up Next" aria-pressed={side === "queue"} title="Up Next" className={mode(side === "queue")}>
+          <button onClick={() => setSide(side === "queue" ? "none" : "queue")} aria-label={tr("common.upNext")} aria-pressed={side === "queue"} title={tr("common.upNext")} className={mode(side === "queue")}>
             <ListMusic size={18} />
           </button>
           <JamPill />
@@ -1229,27 +1249,27 @@ function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
           <>
             {(jamming || open) && <JamPill />}{/* idle, Jam lives in the Sound panel */}
             {!open && <>
-            <button onClick={() => toggleSheet("lyrics")} aria-label="Lyrics" aria-pressed={lyrics} title="Lyrics" className={mode(lyrics)}>
+            <button onClick={() => toggleSheet("lyrics")} aria-label={tr("app.lyrics")} aria-pressed={lyrics} title={tr("app.lyrics")} className={mode(lyrics)}>
               <MicVocal size={17} />
             </button>
-            <button onClick={() => useSettings.setState({ queue: panel !== "now", panel: "now", friends: false })} aria-label="Now Playing View" aria-pressed={panel === "now"} title="Now Playing View" className={mode(panel === "now")}>
+            <button onClick={() => useSettings.setState({ queue: panel !== "now", panel: "now", friends: false })} aria-label={tr("app.nowPlayingView")} aria-pressed={panel === "now"} title={tr("app.nowPlayingView")} className={mode(panel === "now")}>
               <SquarePlay size={17} />
             </button>
-            <button onClick={() => useSettings.setState((s) => (listed ? { queue: false } : { queue: true, panel: s.panel === "recent" ? "recent" : undefined, friends: false }))} aria-label="Queue" aria-pressed={listed} title="Queue" className={mode(listed)}>
+            <button onClick={() => useSettings.setState((s) => (listed ? { queue: false } : { queue: true, panel: s.panel === "recent" ? "recent" : undefined, friends: false }))} aria-label={tr("app.queue")} aria-pressed={listed} title={tr("app.queue")} className={mode(listed)}>
               <ListMusic size={18} />
             </button>
             </>}
           </>
         )
       )}
-      <button onClick={() => setMuted(!muted)} aria-label={muted ? "Unmute" : "Mute"} className={icon}>
+      <button onClick={() => setMuted(!muted)} aria-label={muted ? tr("common.unmute") : tr("common.mute")} className={icon}>
         {muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
       </button>
-      <input type="range" aria-label="Volume" min={0} max={1} step={0.01} value={muted ? 0 : volume} onChange={(e) => setVolume(+e.target.value)} style={fill(muted ? 0 : volume, 1)} className={`w-20 shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${sheet ? "" : "hidden @[70rem]:block"}`} />
-      <button onClick={toggleMini} aria-label="Mini Player" title="Mini Player" className={roomy}>
+      <input data-volume type="range" aria-label={tr("common.volume")} min={0} max={1} step={0.01} value={muted ? 0 : volume} onChange={(e) => setVolume(+e.target.value)} style={fill(muted ? 0 : volume, 1)} className={`w-20 shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${sheet ? "" : "hidden @[70rem]:block"}`} />
+      <button onClick={toggleMini} aria-label={tr("common.miniPlayer")} title={tr("common.miniPlayer")} className={roomy}>
         <PictureInPicture2 size={17} />
       </button>
-      {!open && <button onClick={() => toggleSheet("playing")} aria-label="Full Screen" title="Full Screen" className={roomy}>
+      {!open && <button onClick={() => toggleSheet("playing")} aria-label={tr("app.fullScreen")} title={tr("app.fullScreen")} className={roomy}>
         <Maximize2 size={17} />
       </button>}
     </div>
@@ -1261,6 +1281,7 @@ function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
 // slider on top does the seeking, dragging and arrow keys.
 // The last songs' wave shapes, so one waiting to play (after a relaunch) shows its wave before it's heard again.
 function Wave({ time, duration, room }: { time: number; duration: number; room?: JamState }) {
+  const tr = useT();
   const localId = useStore((s) => s.queue[s.index]?.id);
   const id = room ? jamCurrent(room)?.id : localId;
   const b = beats.get(audio), heard = (!room || id === localId) && b?.src === audio.src ? b : undefined; // a guest playing along hears it here too
@@ -1291,7 +1312,7 @@ function Wave({ time, duration, room }: { time: number; duration: number; room?:
   return (
     <span onPointerMove={(e) => !room && ((r) => setHover(((e.clientX - r.left) / r.width) * 72))(e.currentTarget.getBoundingClientRect())} onPointerLeave={() => setHover(undefined)} className="group relative flex h-5 min-w-0 flex-1 items-center gap-[min(2px,0.6%)] rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
       {bars.map((p, i) => <i key={i} style={{ height: 3 + p * 15, transition: "height .3s ease-out, scale .12s ease-out", "--i": i } as CSSProperties} className={`min-w-px flex-1 rounded-[2px] group-hover:scale-y-112 ${i < at ? "bg-accent" : "bg-ink/[0.22]"} ${shade(i)}`} />)}
-      <input type="range" aria-label={room ? "Jam playback progress" : "Seek"} disabled={!!room} min={0} max={duration || 0} step={0.1} value={time} onChange={(e) => seekTo(+e.target.value)} style={{ height: "100%" }} className="absolute inset-0 w-full opacity-0" />
+      <input data-seek type="range" aria-label={room ? tr("app.jamProgress") : tr("common.seek")} disabled={!!room} min={0} max={duration || 0} step={0.1} value={time} onChange={(e) => seekTo(+e.target.value)} style={{ height: "100%" }} className="absolute inset-0 w-full opacity-0" />
     </span>
   );
 }
@@ -1301,6 +1322,7 @@ function Wave({ time, duration, room }: { time: number; duration: number; room?:
 // line longer than that shows a piece at a time, each when it's sung.
 let peekCtx: CanvasRenderingContext2D | null | undefined;
 function Peek({ track }: { track: Track }) {
+  const tr = useT();
   const on = useSettings((s) => s.lyricsPeek);
   const { value } = useLyrics(track);
   const lyrics = on && value?.synced ? value : undefined;
@@ -1343,17 +1365,18 @@ function Peek({ track }: { track: Track }) {
   if (!lyrics) return null;
   const i = part?.at === at ? part.i : 0;
   return (
-    <button ref={box} onClick={() => toggleSheet("lyrics")} title="Lyrics" className="block w-full text-left text-[13px] leading-[15px] font-semibold text-accent">
+    <button ref={box} onClick={() => toggleSheet("lyrics")} title={tr("app.lyrics")} className="block w-full text-left text-[13px] leading-[15px] font-semibold text-accent">
       <span key={`${at}:${i}`} className="block animate-enter truncate">{part?.at === at ? part.list[i] : words}</span>
     </button>
   );
 }
 
-const PANELS = { output: "Output & Quality", sound: "Sound", speed: "Speed", sleep: "Sleep Timer" };
-type Kind = keyof typeof PANELS;
+const PANEL_KEYS = { output: "app.panelOutput", sound: "app.panelSound", speed: "app.panelSpeed", sleep: "bar.sleepTimer" } as const;
+type Kind = keyof typeof PANEL_KEYS;
 
 // Asked once on the web, as the toast's raised card above the player: the logo, one plain sentence, and Allow as the only filled button.
 function ConsentBar() {
+  const tr = useT();
   const [show, setShow] = useState(consentPending);
   if (!show) return null;
   const pick = (allow: boolean) => {
@@ -1364,15 +1387,15 @@ function ConsentBar() {
     setShow(false);
   };
   return (
-    <div role="region" aria-label="Usage counts" data-silver className="fixed bottom-[110px] left-1/2 z-[60] flex w-[min(520px,calc(100vw-24px))] -translate-x-1/2 animate-enter items-center gap-3.5 rounded-xl bg-raised py-3 pr-2.5 pl-4 text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08] max-md:bottom-[calc(122px+var(--sab))] max-sm:flex-wrap">
+    <div role="region" aria-label={tr("app.consentAria")} data-silver className="fixed bottom-[110px] left-1/2 z-[60] flex w-[min(520px,calc(100vw-24px))] -translate-x-1/2 animate-enter items-center gap-3.5 rounded-xl bg-raised py-3 pr-2.5 pl-4 text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08] max-md:bottom-[calc(122px+var(--sab))] max-sm:flex-wrap">
       <Logo className="size-7 shrink-0" />
       <div className="grid min-w-0 flex-1 gap-0.5 max-sm:basis-[calc(100%-2.625rem)]">
-        <b className="text-[14px] leading-tight font-semibold">Help make Mixtape better</b>
-        <p className="text-[13px] leading-snug text-pretty text-muted">Count which features get used and when songs don’t play. No account, song names or cookies. <a href={legal("privacy")} target="_blank" rel="noopener noreferrer" className="font-semibold text-ink/75 hover:text-ink hover:underline">Privacy</a></p>
+        <b className="text-[14px] leading-tight font-semibold">{tr("app.consentTitle")}</b>
+        <p className="text-[13px] leading-snug text-pretty text-muted">{tr("app.consentBody")} <a href={legal("privacy")} target="_blank" rel="noopener noreferrer" className="font-semibold text-ink/75 hover:text-ink hover:underline">{tr("app.privacy")}</a></p>
       </div>
       <div className="flex shrink-0 items-center gap-1 max-sm:ml-auto">
-        <button onClick={() => pick(false)} className="press h-8 px-2.5 text-[14px] font-semibold text-muted transition-colors hover:text-ink">Not Now</button>
-        <button onClick={() => pick(true)} className="press h-8 rounded-full bg-accent px-4 text-[14px] font-semibold text-white">Allow</button>
+        <button onClick={() => pick(false)} className="press h-8 px-2.5 text-[14px] font-semibold text-muted transition-colors hover:text-ink">{tr("app.notNow")}</button>
+        <button onClick={() => pick(true)} className="press h-8 rounded-full bg-accent px-4 text-[14px] font-semibold text-white">{tr("app.allow")}</button>
       </div>
     </div>
   );
@@ -1390,10 +1413,11 @@ function Notices() {
 }
 
 function Offline() {
+  const tr = useT();
   if (useOnline()) return null;
   return (
     <div role="status" className="glass flex animate-enter items-center gap-2.5 rounded-full py-2 pr-5 pl-4 text-sm font-semibold">
-      <WifiOff size={16} /> You’re offline. Your library is still here.
+      <WifiOff size={16} /> {tr("app.offlineBanner")}
     </div>
   );
 }
@@ -1401,12 +1425,13 @@ function Offline() {
 // The news on top and what to do about it underneath, so they don't read as three equal words in a row.
 // Closing it hides it till the next launch, or Settings → About.
 function UpdateNotice() {
+  const tr = useT();
   const update = useStore((s) => s.update), ns = useSettings((s) => s.look) === "nonchalant";
   if (!update || update.done) return null;
   // Nonchalant: the toast's raised card, the accent pill for Update and plain words for See Changes.
   return (
     <div role="status" data-silver className={`relative flex w-max max-w-[min(460px,calc(100vw-32px))] animate-enter flex-col items-center gap-2.5 px-10 py-3 ${ns ? "rounded-xl bg-raised text-ink shadow-[0_16px_36px_-14px_rgb(0_0_0/0.4)] ring-1 ring-ink/[0.08]" : "rounded-[10px] bg-white scheme-light text-black shadow-xl shadow-black/25"}`}>
-      <div className="max-w-full truncate text-[15px] font-semibold">{update.run ? `Mixtape ${update.version} is out` : update.step === "restart" ? "Restarting…" : update.step === "install" ? `Installing Mixtape ${update.version}…` : `Downloading Mixtape ${update.version}…`}</div>
+      <div className="max-w-full truncate text-[15px] font-semibold">{update.run ? tr("app.updateOut", { version: update.version }) : update.step === "restart" ? tr("app.updateRestarting") : update.step === "install" ? tr("app.updateInstalling", { version: update.version }) : tr("app.updateDownloading", { version: update.version })}</div>
       {/* While it goes in: a bar that fills with the download, then runs full while it installs and restarts. */}
       {!update.run && <div className="flex w-56 items-center gap-2.5">
         <div className={`h-1 flex-1 overflow-hidden rounded-full ${ns ? "bg-ink/[0.1]" : "bg-black/[0.08]"}`}><div className={`h-full rounded-full bg-accent transition-[width] duration-300 ${update.part === undefined && update.step === "download" ? "w-1/3 animate-pulse" : ""}`} style={update.part !== undefined || update.step !== "download" ? { width: `${update.step === "download" ? Math.round((update.part ?? 0) * 100) : 100}%` } : undefined} /></div>
@@ -1414,10 +1439,10 @@ function UpdateNotice() {
       </div>}
       {update.run && <>
         <div className="flex items-center gap-2 text-[14px] font-semibold">
-          {update.notes && <button onClick={() => useStore.setState({ dialog: { kind: "update" } })} className={ns ? "ns-ghost h-8 px-2 text-[14px]!" : "press h-8 rounded-lg bg-black/[0.07] px-3.5 hover:bg-black/[0.12]"}>See Changes</button>}
-          <button onClick={update.run} className={ns ? "ns-go h-8! px-4! text-[14px]!" : "press h-8 rounded-lg bg-accent px-3.5 text-white"}>Update</button>
+          {update.notes && <button onClick={() => useStore.setState({ dialog: { kind: "update" } })} className={ns ? "ns-ghost h-8 px-2 text-[14px]!" : "press h-8 rounded-lg bg-black/[0.07] px-3.5 hover:bg-black/[0.12]"}>{tr("app.seeChanges")}</button>}
+          <button onClick={update.run} className={ns ? "ns-go h-8! px-4! text-[14px]!" : "press h-8 rounded-lg bg-accent px-3.5 text-white"}>{tr("app.update")}</button>
         </div>
-        <button onClick={() => useStore.setState({ update: undefined })} aria-label="Close" className={`press absolute top-2 right-2 grid size-6 place-items-center rounded-full ${ns ? "text-muted hover:bg-ink/[0.06] hover:text-ink" : "text-black/40 hover:bg-black/[0.06] hover:text-black"}`}><X size={15} /></button>
+        <button onClick={() => useStore.setState({ update: undefined })} aria-label={tr("common.close")} className={`press absolute top-2 right-2 grid size-6 place-items-center rounded-full ${ns ? "text-muted hover:bg-ink/[0.06] hover:text-ink" : "text-black/40 hover:bg-black/[0.06] hover:text-black"}`}><X size={15} /></button>
       </>}
     </div>
   );
@@ -1430,6 +1455,7 @@ function UpdateNotice() {
 // Like a browser, and old Mixtape: changing the size shows the new percent just under the top bar for a moment.
 // Solid, not frosted: in the see-through Liquid Glass window a blur samples the app behind and flickers (index.css).
 function ZoomLevel() {
+  const tr = useT();
   const [zoom, setZoom] = useState<number>(), [on, setOn] = useState(false);
   useEffect(() => {
     let timer = 0;
@@ -1437,7 +1463,7 @@ function ZoomLevel() {
     return () => (off(), clearTimeout(timer));
   }, []);
   const Icon = !zoom || zoom === 1 ? Undo2 : zoom > 1 ? ZoomIn : ZoomOut;
-  return <div role="status" data-silver className={`pointer-events-none fixed top-[68px] left-1/2 z-[200] flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-raised px-3.5 py-1.5 text-[12px] font-semibold text-ink tabular-nums shadow-[0_8px_24px_-8px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(255_255_255/0.12)] transition-[opacity,scale] duration-200 ease-out ${on ? "scale-100 opacity-100" : "scale-[0.92] opacity-0"}`}>{zoom && <><Icon size={13} strokeWidth={2.25} aria-hidden />{zoom === 1 ? "Zoom reset" : `${Math.round(zoom * 100)}%`}</>}</div>;
+  return <div role="status" data-silver className={`pointer-events-none fixed top-[68px] left-1/2 z-[200] flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-raised px-3.5 py-1.5 text-[12px] font-semibold text-ink tabular-nums shadow-[0_8px_24px_-8px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(255_255_255/0.12)] transition-[opacity,scale] duration-200 ease-out ${on ? "scale-100 opacity-100" : "scale-[0.92] opacity-0"}`}>{zoom && <><Icon size={13} strokeWidth={2.25} aria-hidden />{zoom === 1 ? tr("app.zoomReset") : `${Math.round(zoom * 100)}%`}</>}</div>;
 }
 
 function Tip() {
@@ -1487,6 +1513,7 @@ function Tip() {
 }
 
 function Toast() {
+  const tr = useT();
   const toast = useStore((s) => s.toast);
   const [last, setLast] = useState(toast);
   const [hold, setHold] = useState(false);
@@ -1527,7 +1554,7 @@ function Toast() {
           }`}
         >
           {/* Close, on hover, at the corner like a macOS notification. */}
-          <button onClick={() => useStore.setState({ toast: undefined })} aria-label="Close" className="press absolute -top-2 -right-2 z-10 grid size-5 place-items-center rounded-full bg-raised text-muted opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity duration-150 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"><X size={11} strokeWidth={2.6} /></button>
+          <button onClick={() => useStore.setState({ toast: undefined })} aria-label={tr("common.close")} className="press absolute -top-2 -right-2 z-10 grid size-5 place-items-center rounded-full bg-raised text-muted opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity duration-150 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"><X size={11} strokeWidth={2.6} /></button>
           {/* A new toast over a showing one swaps its contents in place. The thing it's about goes first. */}
           <div key={t.id} className="flex min-w-0 flex-1 animate-[fade_0.2s] items-center gap-3">
             {t.warn ? <span className="grid size-8 shrink-0 place-items-center rounded-full bg-tomato text-on-colour"><X size={16} strokeWidth={2.5} /></span>
@@ -1547,7 +1574,7 @@ function Toast() {
           ))}
           {/* View (or Retry) in ink, Undo in grey. */}
           {t.action && <button onClick={t.action.run} data-pane className={`${text} text-ink`}>{t.action.label}</button>}
-          {t.undo && <button onClick={t.undo} className={`${text} text-muted hover:text-ink`}>Undo</button>}
+          {t.undo && <button onClick={t.undo} className={`${text} text-muted hover:text-ink`}>{tr("common.undo")}</button>}
         </div>
       )}
     </div>

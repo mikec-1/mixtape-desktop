@@ -1,6 +1,7 @@
 import React, { type ComponentType, type ReactNode } from "react";
 import ReactDOM from "react-dom/client";
 import { version } from "../package.json";
+import { useT } from "./i18n";
 import "./index.css";
 
 // Pause background GPU animations whenever the window or tab is hidden.
@@ -88,6 +89,7 @@ const openExternal = (url: string) => {
 };
 
 function Broken({ error, ask }: { error: unknown; ask?: boolean }) {
+  const t = useT();
   const [sent, setSent] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const inApp = "__TAURI_INTERNALS__" in window;
@@ -116,38 +118,38 @@ function Broken({ error, ask }: { error: unknown; ask?: boolean }) {
     <div className="grid min-h-dvh place-items-center bg-paper px-5 py-10 text-ink select-text">
       <div className="w-full max-w-[440px] rounded-[18px] border border-ink/10 bg-ink/[0.03] p-6 sm:p-7">
         <svg viewBox="18 18 64 64" role="img" aria-label="Mixtape" className="size-9 fill-[#ff6b00]"><path d="M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z" /></svg>
-        <h1 className="mt-4 text-[22px] leading-tight text-display tracking-[-0.03em]">Mixtape couldn’t start</h1>
-        <p className="mt-1.5 text-[14px] leading-relaxed text-muted">Something broke before the player could load. Reloading usually fixes it — if it keeps happening, report the error below so we can fix it.</p>
+        <h1 className="mt-4 text-[22px] leading-tight text-display tracking-[-0.03em]">{t("broken.title")}</h1>
+        <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{t("broken.body")}</p>
         <div className="mt-5 overflow-hidden rounded-[10px] border border-ink/10 bg-ink/[0.04]">
           <div className="flex items-center justify-between gap-2 border-b border-ink/[0.08] px-3 py-2 text-[11.5px] font-medium text-muted">
-            <span>Error details <span className="opacity-65">· v{version} · {platform}</span></span>
-            <button type="button" onClick={copy} className="press rounded px-1.5 py-0.5 text-[11.5px] font-medium text-ink/75 transition-colors hover:bg-ink/[0.08] hover:text-ink">{copied ? "Copied" : "Copy"}</button>
+            <span>{t("broken.errorDetails")} <span className="opacity-65">· v{version} · {platform}</span></span>
+            <button type="button" onClick={copy} className="press rounded px-1.5 py-0.5 text-[11.5px] font-medium text-ink/75 transition-colors hover:bg-ink/[0.08] hover:text-ink">{copied ? t("broken.copied") : t("broken.copy")}</button>
           </div>
           <div className="max-h-32 overflow-auto px-3 py-2.5 font-mono text-[12.5px] leading-relaxed break-words text-ink/90">{message}</div>
           {stack && (
             <details className="border-t border-ink/[0.08]">
-              <summary className="cursor-pointer px-3 py-2 text-[11.5px] font-medium text-muted transition-colors hover:text-ink">Show stack trace</summary>
+              <summary className="cursor-pointer px-3 py-2 text-[11.5px] font-medium text-muted transition-colors hover:text-ink">{t("broken.showStack")}</summary>
               <pre className="max-h-40 overflow-auto border-t border-ink/[0.08] px-3 py-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-words text-muted">{stack}</pre>
             </details>
           )}
         </div>
-        {import.meta.env.DEV && <p className="mt-3.5 text-[12.5px] leading-relaxed text-muted">Just updated? Run <code className="rounded bg-ink/[0.08] px-1.5 py-0.5 font-mono text-[12px]">pnpm install</code>, then start Mixtape again. Check the console (⌥⌘I) for more.</p>}
+        {import.meta.env.DEV && <p className="mt-3.5 text-[12.5px] leading-relaxed text-muted">{t("broken.devHintBefore")}<code className="rounded bg-ink/[0.08] px-1.5 py-0.5 font-mono text-[12px]">pnpm install</code>{t("broken.devHintAfter")}</p>}
         <div className="mt-5 flex flex-wrap items-center gap-2.5">
-          <button onClick={() => location.reload()} className="press h-10 flex-1 rounded-[10px] bg-[#ff6b00] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#eb6300] active:bg-[#d95b00]">Reload Mixtape</button>
+          <button onClick={() => location.reload()} className="press h-10 flex-1 rounded-[10px] bg-[#ff6b00] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#eb6300] active:bg-[#d95b00]">{t("broken.reload")}</button>
           {ask ? (
-            <button onClick={() => void import("./crash").then((c) => (c.turnOn(error), setSent(true)))} disabled={sent} className="press h-10 rounded-[10px] border border-ink/12 bg-ink/[0.05] px-4 text-[13.5px] font-semibold transition-colors hover:bg-ink/[0.09] disabled:opacity-50">{sent ? "Sent — thank you" : "Send crash report"}</button>
+            <button onClick={() => void import("./crash").then((c) => (c.turnOn(error), setSent(true)))} disabled={sent} className="press h-10 rounded-[10px] border border-ink/12 bg-ink/[0.05] px-4 text-[13.5px] font-semibold transition-colors hover:bg-ink/[0.09] disabled:opacity-50">{sent ? t("broken.sentThanks") : t("broken.sendCrashReport")}</button>
           ) : (
-            <button type="button" onClick={() => openExternal(issueUrl)} className="press h-10 rounded-[10px] border border-ink/12 bg-ink/[0.05] px-4 text-[13.5px] font-semibold transition-colors hover:bg-ink/[0.09]">Report issue</button>
+            <button type="button" onClick={() => openExternal(issueUrl)} className="press h-10 rounded-[10px] border border-ink/12 bg-ink/[0.05] px-4 text-[13.5px] font-semibold transition-colors hover:bg-ink/[0.09]">{t("broken.reportIssue")}</button>
           )}
         </div>
-        {ask && !sent && <p className="mt-3 text-[12px] text-muted">Sending a crash report turns on anonymous reports in Settings → Privacy.</p>}
+        {ask && !sent && <p className="mt-3 text-[12px] text-muted">{t("broken.crashNote")}</p>}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-ink/[0.08] pt-3.5 text-[12.5px] text-muted">
           {ask ? (
-            <p>Or report on <a href={issueUrl} onClick={(e) => (e.preventDefault(), openExternal(issueUrl))} className="font-medium text-ink underline decoration-ink/30 underline-offset-4 hover:decoration-ink">GitHub</a> or <a href={mailUrl} onClick={(e) => (e.preventDefault(), openExternal(mailUrl))} className="font-medium text-ink underline decoration-ink/30 underline-offset-4 hover:decoration-ink">email us</a>.</p>
+            <p>{t("broken.orReportOn")}<a href={issueUrl} onClick={(e) => (e.preventDefault(), openExternal(issueUrl))} className="font-medium text-ink underline decoration-ink/30 underline-offset-4 hover:decoration-ink">GitHub</a>{t("broken.or")}<a href={mailUrl} onClick={(e) => (e.preventDefault(), openExternal(mailUrl))} className="font-medium text-ink underline decoration-ink/30 underline-offset-4 hover:decoration-ink">{t("broken.emailUs")}</a>.</p>
           ) : (
             <>
-              <p>No GitHub? <a href={mailUrl} onClick={(e) => (e.preventDefault(), openExternal(mailUrl))} className="font-medium text-ink underline decoration-ink/30 underline-offset-4 hover:decoration-ink">Email feedback@mixtaped.tech</a></p>
-              {!inApp && location.pathname !== "/" && <a href="/?site" className="font-medium text-ink/80 hover:text-ink">Back to site</a>}
+              <p>{t("broken.noGithub")}<a href={mailUrl} onClick={(e) => (e.preventDefault(), openExternal(mailUrl))} className="font-medium text-ink underline decoration-ink/30 underline-offset-4 hover:decoration-ink">{t("broken.emailLink")}</a></p>
+              {!inApp && location.pathname !== "/" && <a href="/?site" className="font-medium text-ink/80 hover:text-ink">{t("broken.backToSite")}</a>}
             </>
           )}
         </div>

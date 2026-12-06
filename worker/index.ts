@@ -4,16 +4,64 @@
 // else is the plain web build, served as it is.
 import { fromCode } from "../src/short";
 
+type Lang = "en" | "de" | "ru";
 type Env = { VITE_SUPABASE_URL?: string; VITE_SUPABASE_ANON_KEY?: string; RESOLVER?: string; ASSETS: { fetch: (r: Request) => Promise<Response> } };
 type Track = { title?: unknown; thumb?: unknown };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const esc = (s: unknown) => str(s).replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
-const songs = (n: number) => `${n} song${n === 1 ? "" : "s"}`;
+function detectLang(header: string | null): Lang {
+  if (!header) return "en";
+  const ranked = header
+    .split(",")
+    .map((part) => {
+      const [tag, ...params] = part.trim().toLowerCase().split(";");
+      const q = Number(params.find((p) => p.trim().startsWith("q="))?.split("=")[1] ?? 1);
+      return { base: tag.split("-")[0], q: Number.isFinite(q) ? q : 0 };
+    })
+    .sort((a, b) => b.q - a.q);
+  for (const { base } of ranked) if (base === "de" || base === "ru" || base === "en") return base;
+  return "en";
+}
+const rules = { en: new Intl.PluralRules("en"), de: new Intl.PluralRules("de"), ru: new Intl.PluralRules("ru") };
+const WORKER_COPY = {
+  en: {
+    playlistFallback: "Mixtape Playlist",
+    ownerFallback: "someone on Mixtape",
+    playlistBy: (name: string) => `Playlist by ${name}`,
+    profileAbout: (handle: string, playlists: string) => `@${handle} on Mixtape · ${playlists}`,
+    jamTitle: "Join a Jam",
+    jamAbout: "Listen together in real time on Mixtape.",
+    songs: { one: "{n} song", other: "{n} songs" } as Record<string, string>,
+    publicPlaylists: { one: "{n} public playlist", other: "{n} public playlists" } as Record<string, string>,
+  },
+  de: {
+    playlistFallback: "Mixtape-Playlist",
+    ownerFallback: "jemandem auf Mixtape",
+    playlistBy: (name: string) => `Playlist von ${name}`,
+    profileAbout: (handle: string, playlists: string) => `@${handle} auf Mixtape · ${playlists}`,
+    jamTitle: "Einem Jam beitreten",
+    jamAbout: "Hört gemeinsam in Echtzeit auf Mixtape.",
+    songs: { one: "{n} Titel", other: "{n} Titel" } as Record<string, string>,
+    publicPlaylists: { one: "{n} öffentliche Playlist", other: "{n} öffentliche Playlists" } as Record<string, string>,
+  },
+  ru: {
+    playlistFallback: "Плейлист Mixtape",
+    ownerFallback: "пользователя Mixtape",
+    playlistBy: (name: string) => `Плейлист от ${name}`,
+    profileAbout: (handle: string, playlists: string) => `@${handle} в Mixtape · ${playlists}`,
+    jamTitle: "Присоединиться к джему",
+    jamAbout: "Слушайте музыку вместе в реальном времени в Mixtape.",
+    songs: { one: "{n} трек", few: "{n} трека", many: "{n} треков", other: "{n} треков" } as Record<string, string>,
+    publicPlaylists: { one: "{n} публичный плейлист", few: "{n} публичных плейлиста", many: "{n} публичных плейлистов", other: "{n} публичных плейлистов" } as Record<string, string>,
+  },
+};
+const countForm = (lang: Lang, forms: Record<string, string>, n: number) => (forms[rules[lang].select(n)] ?? forms.other).replace("{n}", String(n));
 // Pictures crawlers can fetch (not ones kept in the app), as big as YouTube Music, Deezer and Spotify give them.
 const big = (url?: unknown) => (typeof url === "string" && /^https:/.test(url) ? url.replace(/=(w\d+-h\d+|s\d+)[^/]*$/, "=w1200-h1200-l90-rj").replace(/\/\d+x\d+-/, "/1000x1000-").replace("ab67616d00001e02", "ab67616d0000b273") : undefined);
 
-async function describe(path: string, env: Env) {
+async function describe(path: string, env: Env, lang: Lang) {
+  const copy = WORKER_COPY[lang];
   const rpc = async (fn: string, args: object) => {
     const r = await fetch(`${env.VITE_SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: env.VITE_SUPABASE_ANON_KEY!, "content-type": "application/json" }, body: JSON.stringify(args) });
     return r.ok ? r.json() : null;
@@ -23,8 +71,8 @@ async function describe(path: string, env: Env) {
     const s = await rpc("shared_by_prefix", { prefix });
     if (!s?.playlist || typeof s.playlist !== "object") return;
     const p = s.playlist, tracks: Track[] = Array.isArray(p.tracks) ? p.tracks : [];
-    const title = str(p.name) || "Mixtape Playlist";
-    return { type: "music.playlist", title, about: [`Playlist by ${str(s.owner?.name) || "someone on Mixtape"}`, songs(tracks.length)].join(" · "), image: big(p.cover) ?? tracks.map((t) => big(t?.thumb)).find(Boolean) };
+    const title = str(p.name) || copy.playlistFallback;
+    return { type: "music.playlist", title, about: [copy.playlistBy(str(s.owner?.name) || copy.ownerFallback), countForm(lang, copy.songs, tracks.length)].join(" · "), image: big(p.cover) ?? tracks.map((t) => big(t?.thumb)).find(Boolean) };
   }
   const handle = /^\/@([a-z0-9_.]{3,24})\/?$/i.exec(path)?.[1]?.toLowerCase();
   if (handle) {
@@ -34,10 +82,10 @@ async function describe(path: string, env: Env) {
     const playlists = Array.isArray(u.playlists) ? u.playlists : [];
     const n = playlists.length;
     const title = str(u.profile?.name) || `@${handle}`;
-    return { type: "profile", title, about: `@${handle} on Mixtape · ${n} public playlist${n === 1 ? "" : "s"}`, image: big(u.profile?.avatar) ?? playlists.map((p: { cover?: unknown; thumbs?: unknown[] }) => big(p?.cover) ?? big(Array.isArray(p?.thumbs) ? p.thumbs[0] : undefined)).find(Boolean) };
+    return { type: "profile", title, about: copy.profileAbout(handle, countForm(lang, copy.publicPlaylists, n)), image: big(u.profile?.avatar) ?? playlists.map((p: { cover?: unknown; thumbs?: unknown[] }) => big(p?.cover) ?? big(Array.isArray(p?.thumbs) ? p.thumbs[0] : undefined)).find(Boolean) };
   }
   if (/^\/jam\/([A-Za-z0-9]{6})\/?$/i.test(path)) {
-    return { type: "website", title: "Join a Jam", about: "Listen together in real time on Mixtape." };
+    return { type: "website", title: copy.jamTitle, about: copy.jamAbout };
   }
 }
 
@@ -54,7 +102,8 @@ export default { async fetch(request: Request, env: Env) {
     return Response.redirect("https://www.google.com/device", 302);
   }
   if (request.method !== "GET" && request.method !== "HEAD") return env.ASSETS.fetch(new Request(new URL("/", url), { method: request.method }));
-  const [page, about] = await Promise.all([env.ASSETS.fetch(new Request(new URL("/", url), request)), describe(url.pathname, env).catch(() => undefined)]);
+  const lang = detectLang(request.headers.get("accept-language"));
+  const [page, about] = await Promise.all([env.ASSETS.fetch(new Request(new URL("/", url), request)), describe(url.pathname, env, lang).catch(() => undefined)]);
   if (!about || !page.headers.get("content-type")?.includes("text/html")) return page;
   try {
     const tags = [["og:site_name", "Mixtape"], ["og:type", about.type], ["og:url", `${url.origin}${url.pathname}`], ["og:title", about.title], ["og:description", about.about], ["og:image", about.image], ["twitter:card", about.image ? "summary_large_image" : "summary"]]

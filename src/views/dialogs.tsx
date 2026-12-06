@@ -1,7 +1,8 @@
 import { type ReactNode, useRef, useEffect, lazy, Suspense, useMemo, Fragment, useState } from "react";
 import { createPortal } from "react-dom";
 import { version } from "../../package.json";
-import { useStore, type Dialog, meantIt, report, useLibrary, plural, useSettings, type View, open, begin, newPlaylist, describePlaylist, notify, patch, audio } from "../store";
+import { useStore, type Dialog, meantIt, report, useLibrary, useSettings, type View, open, begin, newPlaylist, describePlaylist, notify, patch, audio } from "../store";
+import { fmtNumber, t as tr, tc, useT, type PlainKey } from "../i18n";
 import { useAccount, canSignIn, me, sendCode, enterCode, signInWithPassword, ensureCleared, deleteAccount, exportAll } from "../account";
 import { inApp, onBroadcast } from "../http";
 import { JamDialog, FindPeopleDialog } from "../social";
@@ -74,34 +75,37 @@ export const closeDialog = () => useStore.setState({ dialog: undefined });
 const hint = "flex items-center font-sans";
 // A notice from resolver.json: news everyone should read once, in a box rather than a toast that slips by.
 function Notice({ d }: { d: Extract<Dialog, { kind: "notice" }> }) {
+  const t = useT();
   return (
     <Modal label={d.title} onClose={closeDialog} className="w-full max-w-[420px] p-6">
       <span className="grid size-11 place-items-center rounded-full bg-accent/15 text-accent"><Megaphone size={20} /></span>
       <p className="mt-4 text-[19px] leading-snug font-bold tracking-[-0.015em]">{d.title}</p>
       <p className="mt-1.5 text-[14px] leading-relaxed text-pretty whitespace-pre-line text-muted">{d.text}</p>
-      <button autoFocus onClick={closeDialog} className="press mt-6 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-accent text-[14px] font-semibold text-paper transition-[filter] hover:brightness-110">Got it<kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
+      <button autoFocus onClick={closeDialog} className="press mt-6 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-accent text-[14px] font-semibold text-paper transition-[filter] hover:brightness-110">{t("dialogs.gotIt")}<kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
     </Modal>
   );
 }
 function GuestLibrary({ d }: { d: Extract<Dialog, { kind: "guest" }> }) {
+  const t = useT();
   const keep = () => (closeDialog(), d.onKeep());
   return (
-    <Modal label="Add Your Offline Library?" onClose={keep} className="w-full max-w-[440px] p-5">
-      <p className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">Add Your Offline Library?</p>
+    <Modal label={t("dialogs.guestTitle")} onClose={keep} className="w-full max-w-[440px] p-5">
+      <p className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">{t("dialogs.guestTitle")}</p>
       <p className="mt-1.5 text-[13px] leading-normal text-muted">
-        You saved {d.summary} while signed out. Keep Separate tucks it away for when you’re signed out and won’t ask again for this account.
+        {t("dialogs.guestBody", { summary: d.summary })}
       </p>
       <div className="mt-5 flex items-center justify-between gap-2">
-        <button type="button" onClick={() => (closeDialog(), d.onDiscard())} className="press h-9 rounded-lg px-2.5 text-[13px] font-semibold text-muted transition-colors hover:bg-ink/[0.06] hover:text-tomato-ink">Discard</button>
+        <button type="button" onClick={() => (closeDialog(), d.onDiscard())} className="press h-9 rounded-lg px-2.5 text-[13px] font-semibold text-muted transition-colors hover:bg-ink/[0.06] hover:text-tomato-ink">{t("dialogs.discard")}</button>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={keep} className="press flex h-9 items-center gap-2 rounded-lg bg-ink/[0.07] px-4 text-[13px] font-semibold transition-colors hover:bg-ink/[0.12]">Keep Separate</button>
-          <button type="button" autoFocus onClick={() => (closeDialog(), d.onAdd())} className="press flex h-9 items-center gap-2 rounded-lg bg-accent px-4 text-[13px] font-semibold text-paper transition-[filter] hover:brightness-110">Add<kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
+          <button type="button" onClick={keep} className="press flex h-9 items-center gap-2 rounded-lg bg-ink/[0.07] px-4 text-[13px] font-semibold transition-colors hover:bg-ink/[0.12]">{t("dialogs.keepSeparate")}</button>
+          <button type="button" autoFocus onClick={() => (closeDialog(), d.onAdd())} className="press flex h-9 items-center gap-2 rounded-lg bg-accent px-4 text-[13px] font-semibold text-paper transition-[filter] hover:brightness-110">{t("dialogs.add")}<kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
         </div>
       </div>
     </Modal>
   );
 }
 function Warning({ d }: { d: Extract<Dialog, { kind: "warn" }> }) {
+  const t = useT();
   return (
     // The question and its keys on the left, the cover of what's going on its own on the right. The question and
     // the keys set its width (240 to 460), and the explanation wraps to it, filling each line, rather than widening it.
@@ -110,7 +114,7 @@ function Warning({ d }: { d: Extract<Dialog, { kind: "warn" }> }) {
         <p className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">{d.title}</p>
         {d.text && <p className="mt-1 w-0 min-w-full text-[13px] leading-normal text-muted">{d.text}</p>}
         <div className="mt-auto flex gap-2 pt-5">
-          <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold bg-ink/[0.07] transition-colors hover:bg-ink/[0.12]">Cancel<kbd className={`${hint} text-[11px] font-semibold text-muted`}>esc</kbd></button>
+          <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold bg-ink/[0.07] transition-colors hover:bg-ink/[0.12]">{t("common.cancel")}<kbd className={`${hint} text-[11px] font-semibold text-muted`}>esc</kbd></button>
           {d.or && <button autoFocus onClick={() => (closeDialog(), d.or!.then())} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold bg-ink/[0.07] transition-colors hover:bg-ink/[0.12]">{d.or.label}<kbd aria-hidden className={`${hint} text-muted`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>}
           <button autoFocus={!d.or} onClick={() => (meantIt(), closeDialog(), d.then())} className="press flex h-9 items-center gap-2 rounded-lg bg-tomato px-4 text-[13px] font-semibold text-white outline-offset-2 transition-[filter] hover:brightness-110">{d.yes}{!d.or && <kbd aria-hidden className={`${hint} opacity-70`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd>}</button>
         </div>
@@ -137,16 +141,17 @@ const desktopDownload = () => {
 function Join({ track, jamCode }: { track?: Track; jamCode?: string }) {
   // Settings → Account's card made tall: who and why up top, the song itself waiting in the middle (its cover locked,
   // a player stopped at the start, its colours tinting the card), and what to do at the bottom.
+  const t = useT();
   const hero = useMemo(() => art(track?.thumb, 400) || wallCovers()[3], [track]);
   const dl = desktopDownload();
   return (
-    <Modal label="Sign up to start listening" onClose={closeDialog} className="w-full max-w-[380px] !bg-transparent !ring-0">
+    <Modal label={t("dialogs.joinAria")} onClose={closeDialog} className="w-full max-w-[380px] !bg-transparent !ring-0">
       <div className={`${card} !mb-0 flex max-h-[90dvh] flex-col !overflow-y-auto`}>
         <img src={hero} alt="" aria-hidden className="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-30 blur-3xl" />
         <div className="relative p-7 pb-0">
           <span className="flex items-center gap-1.5 text-[17px] font-extrabold tracking-[-0.02em] [font-stretch:87.5%]"><Mark size={20} className="fill-brand" />Mixtape</span>
-          <h2 className="mt-5 font-sans text-[32px] leading-[1.02] font-black tracking-[-0.035em] text-balance">{track ? "Sign up to listen." : jamCode ? "Sign in to join this Jam." : "All your music, free."}</h2>
-          <p className="mt-2.5 text-[13px] text-white/60">{jamCode ? "Listen together in real time, with your friends." : "Free, with no ads. Bring your library from anywhere."}</p>
+          <h2 className="mt-5 font-sans text-[32px] leading-[1.02] font-black tracking-[-0.035em] text-balance">{track ? t("dialogs.joinTrackTitle") : jamCode ? t("dialogs.joinJamTitle") : t("hello.allYourMusic")}</h2>
+          <p className="mt-2.5 text-[13px] text-white/60">{jamCode ? t("dialogs.joinJamSub") : t("dialogs.joinFreeSub")}</p>
         </div>
         <div className="relative flex flex-col items-center px-7 py-6">
           <div className="relative size-[156px] shrink-0 overflow-hidden rounded-[14px] shadow-[0_24px_48px_-16px_rgb(0_0_0/0.9)] outline-1 -outline-offset-1 outline-white/10">
@@ -162,19 +167,19 @@ function Join({ track, jamCode }: { track?: Track; jamCode?: string }) {
           {track?.duration && <div className="mt-2.5 flex w-[170px] items-center gap-2 text-[11px] text-white/40 tabular-nums">0:00<i className="h-1 flex-1 rounded-full bg-white/15" />{track.duration}</div>}
         </div>
         <div className="relative px-7 pt-1 pb-7 text-center">
-          <button autoFocus onClick={() => join("up", jamCode)} className="press h-11 w-full rounded-full bg-white text-[14px] font-bold text-black">Sign Up Free</button>
-          <p className="mt-4 text-[13px] text-white/60">Have an account? <button onClick={() => join(true, jamCode)} className="press font-semibold text-white hover:underline">Log In</button></p>
+          <button autoFocus onClick={() => join("up", jamCode)} className="press h-11 w-full rounded-full bg-white text-[14px] font-bold text-black">{t("dialogs.signUpFree")}</button>
+          <p className="mt-4 text-[13px] text-white/60">{t("dialogs.haveAccountPrefix")}<button onClick={() => join(true, jamCode)} className="press font-semibold text-white hover:underline">{t("dialogs.logIn")}</button></p>
           {!jamCode && (
             <p className="mt-2.5 text-[12px] text-white/50">
-              Or{" "}
+              {t("dialogs.orDownloadBefore")}
               <a
                 href={dl ? dl.url : "/?site#download"}
-                onClick={dl ? () => notify({ text: `Downloading Mixtape for ${dl.label}`, detail: dl.label === "macOS" ? "Open the .dmg and drag Mixtape to Applications." : "Run the installer once it finishes downloading.", ms: 6000 }) : undefined}
+                onClick={dl ? () => notify({ text: tr("hello.downloadingFor", { platform: dl.label }), detail: dl.label === "macOS" ? tr("hello.downloadMacDetail") : tr("hello.downloadWinDetail"), ms: 6000 }) : undefined}
                 className="font-medium text-white/80 underline decoration-white/30 underline-offset-3 transition-colors hover:text-white hover:decoration-white"
               >
-                download the desktop app
-              </a>{" "}
-              to listen without an account.
+                {t("dialogs.downloadDesktopApp")}
+              </a>
+              {t("dialogs.orDownloadAfter")}
             </p>
           )}
         </div>
@@ -189,18 +194,19 @@ function Join({ track, jamCode }: { track?: Track; jamCode?: string }) {
 // Spotify Import: Liked Songs and each playlist, ticked, and a button that names what you picked. Nothing imports
 // until you click it.
 function YtConnect() {
+  const t = useT();
   const ok = useYtMusic((s) => !!(s.auth || s.cookie));
-  return <Modal label="Import from YouTube Music" onClose={closeDialog} className="flex max-h-[86vh] w-[460px] flex-col">{ok ? <YtChoose key="choose" /> : <YtCode key="code" />}</Modal>;
+  return <Modal label={t("dialogs.ytImportTitle")} onClose={closeDialog} className="flex max-h-[86vh] w-[460px] flex-col">{ok ? <YtChoose key="choose" /> : <YtCode key="code" />}</Modal>;
 }
 // Google's page as a QR: square dots with soft corners, square-ish eyes, and the Mixtape mark in the middle (level H
 // still reads with the middle cleared).
-const qrOf = (url: string) => {
+const qrOf = (url: string, label: string) => {
   const q = qrcode(0, "H");
   q.addData(url), q.make();
   const n = q.getModuleCount(), c = (n - 1) / 2, eye = (x: number, y: number) => ((x < 7 || x >= n - 7) && y < 7) || (x < 7 && y >= n - 7), dots: ReactNode[] = [];
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x) && !eye(x, y) && !(Math.abs(x - c) <= 4 && Math.abs(y - c) <= 4)) dots.push(<rect key={`${x}.${y}`} x={x + 0.06} y={y + 0.06} width={0.88} height={0.88} rx={0.2} />);
   return (
-    <svg viewBox={`0 0 ${n} ${n}`} fill="#121212" role="img" aria-label="QR code for Google’s sign-in page" className="size-full">
+    <svg viewBox={`0 0 ${n} ${n}`} fill="#121212" role="img" aria-label={label} className="size-full">
       {dots}
       {[[0, 0], [n - 7, 0], [0, n - 7]].map(([x, y]) => <Fragment key={`${x}-${y}`}><rect x={x + 0.5} y={y + 0.5} width={6} height={6} rx={1.1} fill="none" stroke="#121212" /><rect x={x + 2} y={y + 2} width={3} height={3} rx={0.5} /></Fragment>)}
       <svg x={c - 3} y={c - 3} width={7} height={7} viewBox="0 0 100 100"><rect width={100} height={100} rx={23} />{bars(60).map((b, i) => <rect key={i} x={20 + b.x} y={(100 - b.h) / 2} width={b.w} height={b.h} rx={b.w / 2} fill="#fbf9f5" />)}</svg>
@@ -208,17 +214,19 @@ const qrOf = (url: string) => {
   );
 };
 function YtCode() {
+  const t = useT();
   const [got, setGot] = useState<{ code: string; url: string }>(), [opened, setOpened] = useState<"" | "here" | "phone">(""), [copied, setCopied] = useState(false), [no, setNo] = useState(""), [round, setRound] = useState(0);
   useEffect(() => {
     let quit = false;
     setGot(undefined), setOpened(""), setNo("");
     // Ran out: a new code fades in. Said no, or Google didn't answer: say so, with Try Again.
-    ytSignIn((code, url) => !quit && setGot({ code, url }), () => quit).then((ok) => !quit && (ok === "denied" ? setNo("You didn’t allow Mixtape on Google.") : !ok && setRound((r) => r + 1)), (e) => !quit && setNo(say(e)));
+    ytSignIn((code, url) => !quit && setGot({ code, url }), () => quit).then((ok) => !quit && (ok === "denied" ? setNo(tr("dialogs.ytDenied")) : !ok && setRound((r) => r + 1)), (e) => !quit && setNo(say(e)));
     return () => void (quit = true);
   }, [round]);
   // The QR goes through the website (worker/index.ts), which tells the sheet a phone opened it, then on to Google.
   // Google's ?user_code= only shows the code to confirm and then asks for it again, so you type it either way.
-  const qr = useMemo(() => got && qrOf(canSignIn ? `https://mixtaped.tech/connect/${got.code.toLowerCase()}` : got.url), [got?.code]);
+  const qrLabel = t("dialogs.ytQrAria");
+  const qr = useMemo(() => got && qrOf(canSignIn ? `https://mixtaped.tech/connect/${got.code.toLowerCase()}` : got.url, qrLabel), [got?.code, qrLabel]);
   useEffect(() => { if (got && canSignIn) return onBroadcast(`qr:${got.code}`, () => setOpened("phone")); }, [got?.code]);
   const copy = () => got && navigator.clipboard.writeText(got.code).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)), report);
   const open = () => got && openLink(got.url);
@@ -227,47 +235,49 @@ function YtCode() {
     <>
       <div className="flex items-center gap-3 p-5">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl ring-1 ring-ink/[0.08] ring-inset"><YTMusicLogo className="size-[26px]" /></span>
-        <div><b className="block text-[24px] leading-none font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Connect YouTube Music</b><p className="mt-[5px] text-[13px] text-muted">Bring your playlists and liked songs into Mixtape.</p></div>
+        <div><b className="block text-[24px] leading-none font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("dialogs.ytConnectTitle")}</b><p className="mt-[5px] text-[13px] text-muted">{t("dialogs.ytConnectSub")}</p></div>
       </div>
       {no ? <p className={`${line} px-5 py-6 text-[14px] text-muted`}>{no}</p> : <>
         <div className={`${line} grid justify-items-center gap-4 bg-ink/[0.02] px-5 pt-6 pb-5`}>
           <div className="grid size-[200px] place-items-center rounded-xl bg-[#fbf9f5] p-3 ring-1 ring-ink/[0.08]">{qr ?? <Loader size={22} className="text-[#6e6e73]" />}</div>
-          <p className="text-[13px] text-muted"><b className="font-semibold text-ink">Scan with your phone</b> · pick your account, then Allow</p>
+          <p className="text-[13px] text-muted"><b className="font-semibold text-ink">{t("dialogs.ytScanBold")}</b>{t("dialogs.ytScanDetail")}</p>
         </div>
         <div className={`${line} grid justify-items-center gap-4 px-5 py-6 text-center`}>
-          <p className="text-[13px] text-muted">Or enter the code at<button disabled={!got} onClick={open} className="mx-auto block text-[15px] font-semibold text-ink underline-offset-2 hover:underline">{got ? got.url.replace(/^https?:\/\/(www\.)?/, "") : "google.com/device"}</button></p>
+          <p className="text-[13px] text-muted">{t("dialogs.ytOrEnterCode")}<button disabled={!got} onClick={open} className="mx-auto block text-[15px] font-semibold text-ink underline-offset-2 hover:underline">{got ? got.url.replace(/^https?:\/\/(www\.)?/, "") : "google.com/device"}</button></p>
           {/* The box hugs the code and stays centred; the copy button sits beside it, outside. Either one copies. */}
           <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <button disabled={!got} onClick={copy} title="Copy" className="press col-start-2 flex h-[52px] min-w-[120px] items-center justify-center rounded-xl bg-ink/[0.07] pr-[18px] pl-5 transition-colors hover:bg-ink/[0.12]">
+            <button disabled={!got} onClick={copy} title={t("broken.copy")} className="press col-start-2 flex h-[52px] min-w-[120px] items-center justify-center rounded-xl bg-ink/[0.07] pr-[18px] pl-5 transition-colors hover:bg-ink/[0.12]">
               {got ? <span key={got.code} className="animate-enter text-[28px] leading-none font-bold tracking-[0.07em] tabular-nums">{got.code.split("-").map((p, i) => <Fragment key={i}>{i ? <i className="text-muted not-italic">–</i> : null}{p}</Fragment>)}</span> : <Loader size={18} className="text-muted" />}
             </button>
-            <button disabled={!got} onClick={copy} aria-label="Copy code" title="Copy" className="press grid size-10 place-items-center justify-self-start rounded-full text-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">{copied ? <Check size={16} strokeWidth={2.4} className="text-ink" /> : <Copy size={16} />}</button>
+            <button disabled={!got} onClick={copy} aria-label={t("dialogs.ytCopyCode")} title={t("broken.copy")} className="press grid size-10 place-items-center justify-self-start rounded-full text-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">{copied ? <Check size={16} strokeWidth={2.4} className="text-ink" /> : <Copy size={16} />}</button>
           </div>
         </div>
       </>}
       <div className={`${line} flex items-center justify-end gap-2 px-5 py-4`}>
         {no ? <>
-          <button onClick={closeDialog} className={text}>Cancel</button>
-          <button autoFocus onClick={() => setRound((r) => r + 1)} className={solid}>Try Again</button>
+          <button onClick={closeDialog} className={text}>{t("common.cancel")}</button>
+          <button autoFocus onClick={() => setRound((r) => r + 1)} className={solid}>{t("common.tryAgain")}</button>
         </> : opened ? <>
-          <span className="mr-auto flex items-center gap-2 whitespace-nowrap text-[13px] text-muted"><Loader size={14} />{opened === "phone" ? "Opened on your phone" : "Waiting for sign-in…"}</span>
-          <button onClick={closeDialog} className={text}>Cancel</button>
+          <span className="mr-auto flex items-center gap-2 whitespace-nowrap text-[13px] text-muted"><Loader size={14} />{opened === "phone" ? t("dialogs.ytOpenedPhone") : t("dialogs.ytWaitingSignIn")}</span>
+          <button onClick={closeDialog} className={text}>{t("common.cancel")}</button>
         </> : <>
-          <button onClick={closeDialog} className={text}>Cancel</button>
-          <button autoFocus disabled={!got} onClick={() => (copy(), open(), setOpened("here"))} className={solid}>Continue in Browser<ArrowUpRight size={14} /></button>
+          <button onClick={closeDialog} className={text}>{t("common.cancel")}</button>
+          <button autoFocus disabled={!got} onClick={() => (copy(), open(), setOpened("here"))} className={solid}>{t("dialogs.ytContinueBrowser")}<ArrowUpRight size={14} /></button>
         </>}
       </div>
     </>
   );
 }
 function YtChoose() {
+  const t = useT();
   const [lists, setLists] = useState<MyList[]>(), [error, setError] = useState(""), [round, setRound] = useState(0);
   const [off, setOff] = useState(() => new Set<string>()); // unticked: playlist ids, or liked
   useEffect(() => void (setError(""), myPlaylists().then(setLists, (e) => setError(say(e)))), [round]);
   const mine = new Set(useLibrary((l) => l.playlists).map((p) => p.name)); // a playlist of the same name: only its missing songs come
   const tick = (id: string) => setOff((o) => (o.has(id) ? new Set([...o].filter((x) => x !== id)) : new Set([...o, id])));
   const all = !!lists && lists.every((l) => !off.has(l.id)), liked = !off.has("liked"), picked = lists?.filter((l) => !off.has(l.id)) ?? [];
-  const what = [liked && "Liked Songs", picked.length > 0 && plural(picked.length, "Playlist")].filter(Boolean).join(" and ");
+  const playlistsText = picked.length > 0 ? tc("playlist", picked.length) : "";
+  const what = liked && playlistsText ? t("dialogs.ytImportBoth", { playlists: playlistsText }) : liked ? t("dialogs.ytImportOne", { what: t("welcome.likedSongs") }) : playlistsText ? t("dialogs.ytImportOne", { what: playlistsText }) : "";
   const row = (id: string, cover: ReactNode, title: string, detail: string) => (
     <li key={id}>
       <label className="flex h-14 items-center gap-3 rounded-xl px-2 hover:bg-ink/[0.05]">
@@ -283,27 +293,27 @@ function YtChoose() {
   return (
     <div className="flex min-h-0 animate-enter flex-col">
       <header className="px-6 pt-5">
-        <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Import from YouTube Music</h2>
-        <p className="text-sm text-muted">Connected. Untick anything you’d rather leave behind.</p>
+        <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("dialogs.ytImportTitle")}</h2>
+        <p className="text-sm text-muted">{t("dialogs.ytChooseSub")}</p>
       </header>
       {error ? <p className="px-6 pt-3 text-sm text-muted">{error}</p> : !lists ? <Loader size={20} className="mx-auto my-8 text-muted" /> : (
         <ul className="mt-3 min-h-0 flex-1 overflow-y-auto px-4">
-          {row("liked", <div className={`grid size-10 shrink-0 place-items-center rounded-md text-white ${LIKED}`}><Heart size={16} className="fill-white" /></div>, "Liked Songs", "Your thumbs-up songs")}
+          {row("liked", <div className={`grid size-10 shrink-0 place-items-center rounded-md text-white ${LIKED}`}><Heart size={16} className="fill-white" /></div>, t("welcome.likedSongs"), t("dialogs.ytThumbsUp"))}
           {lists.length > 0 && (
             <li className="flex items-baseline px-2 pt-4 pb-1">
-              <span className="text-sm font-semibold text-muted">Playlists · {lists.length}</span>
-              <button onClick={() => setOff((o) => new Set(all ? [...o, ...lists.map((l) => l.id)] : [...o].filter((id) => !lists.some((l) => l.id === id))))} className="ml-auto text-sm font-semibold text-accent">{all ? "Select None" : "Select All"}</button>
+              <span className="text-sm font-semibold text-muted">{t("dialogs.ytPlaylistsCount", { count: fmtNumber(lists.length) })}</span>
+              <button onClick={() => setOff((o) => new Set(all ? [...o, ...lists.map((l) => l.id)] : [...o].filter((id) => !lists.some((l) => l.id === id))))} className="ml-auto text-sm font-semibold text-accent">{all ? t("common.selectNone") : t("common.selectAll")}</button>
             </li>
           )}
-          {lists.map((l) => row(l.id, l.thumb ? <img src={l.thumb} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" /> : <span className="size-10 shrink-0 rounded-md ring-1 ring-ink/15 ring-inset" />, l.title, [l.count !== undefined && plural(l.count, "song"), mine.has(l.title) && "Already here"].filter(Boolean).join(" · ") || "Playlist"))}
+          {lists.map((l) => row(l.id, l.thumb ? <img src={l.thumb} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" /> : <span className="size-10 shrink-0 rounded-md ring-1 ring-ink/15 ring-inset" />, l.title, [l.count !== undefined && tc("song", l.count), mine.has(l.title) && t("dialogs.ytAlreadyHere")].filter(Boolean).join(" · ") || t("dialogs.ytPlaylist")))}
         </ul>
       )}
       <footer className="flex items-center gap-3 px-6 py-4">
-        <span className="mr-auto min-w-0 text-[13px] leading-snug text-muted">Nothing changes on YouTube Music.</span>
+        <span className="mr-auto min-w-0 text-[13px] leading-snug text-muted">{t("dialogs.ytNothingChanges")}</span>
         {error ? <>
-          <button onClick={() => useYtMusic.setState({ auth: undefined })} className={`${btn} text-muted hover:text-ink`}>Connect Again</button>
-          <button autoFocus onClick={() => setRound((r) => r + 1)} className={solid}>Try Again</button>
-        </> : <button autoFocus disabled={!lists || !what} onClick={() => (closeDialog(), void importYouTubeMusic({ liked, lists: picked }))} className={`${solid} shrink-0 whitespace-nowrap`}>{what ? `Import ${what}` : "Import"}</button>}
+          <button onClick={() => useYtMusic.setState({ auth: undefined })} className={`${btn} text-muted hover:text-ink`}>{t("dialogs.ytConnectAgain")}</button>
+          <button autoFocus onClick={() => setRound((r) => r + 1)} className={solid}>{t("common.tryAgain")}</button>
+        </> : <button autoFocus disabled={!lists || !what} onClick={() => (closeDialog(), void importYouTubeMusic({ liked, lists: picked }))} className={`${solid} shrink-0 whitespace-nowrap`}>{what || t("common.import")}</button>}
       </footer>
     </div>
   );
@@ -311,57 +321,59 @@ function YtChoose() {
 // Deleting your account, like GitHub and Apple ask for it, one screen at a time: what goes (and a copy first if
 // you want one), then proof it's you (your password, or a code sent to your email), then DELETE typed out.
 function DeleteAccount() {
+  const t = useT();
   const email = useAccount((s) => s.user?.email) ?? "";
   const { data: user } = useAsync(() => me(), []);
   const hasPassword = !!user?.app_metadata.providers?.includes("email");
   const [step, setStep] = useState(0), [byCode, setByCode] = useState(false), [sent, setSent] = useState(false);
   const [secret, setSecret] = useState(""), [typed, setTyped] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const code = byCode || (user && !hasPassword);
+  const confirmWord = t("dialogs.deleteConfirmWord"), typedUpper = typed.trim().toUpperCase();
   const run = (work: () => Promise<unknown>) => (setBusy(true), setError(""), work().catch((e) => setError(say(e))).finally(() => setBusy(false)));
   const send = () => run(() => sendCode(email).then(() => (setByCode(true), setSent(true), setSecret(""))));
   const move = (to: number) => (setError(""), setStep(to));
-  const ready = !busy && [true, code ? sent && secret.length >= 6 : secret.length > 0, typed.trim().toUpperCase() === "DELETE"][step];
+  const ready = !busy && [true, code ? sent && secret.length >= 6 : secret.length > 0, typedUpper === "DELETE" || typedUpper === confirmWord.toUpperCase()][step];
   // Proof is checked as you leave its screen, so a wrong password shows there, not after you've typed DELETE.
   const next = () => step === 0 ? move(1) : step === 1 ? run(() => (code ? enterCode(email, secret) : signInWithPassword(email, secret)).then(() => ensureCleared()).then(() => move(2))) : run(() => deleteAccount().then(closeDialog));
   const Icon = step === 0 ? UserX : step === 1 ? (code ? Mail : KeyRound) : Trash2;
   return (
-    <Modal label="Delete Account" onClose={() => !busy && closeDialog()} className="w-[440px]">
+    <Modal label={t("dialogs.deleteTitle")} onClose={() => !busy && closeDialog()} className="w-[440px]">
       <form onSubmit={(e) => (e.preventDefault(), ready && next())} className="p-6">
         <div className="flex items-start justify-between">
           <span className="grid size-10 place-items-center rounded-full bg-tomato/15 text-tomato-ink"><Icon size={19} /></span>
-          <span className="text-xs font-semibold text-muted tabular-nums">{step + 1} of 3</span>
+          <span className="text-xs font-semibold text-muted tabular-nums">{t("dialogs.stepOf3", { step: fmtNumber(step + 1) })}</span>
         </div>
         <div key={step} className="animate-[fade_200ms_var(--ease-out)_both]">
           {step === 0 ? (<>
-            <p className="mt-4 text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Delete your Mixtape account?</p>
-            <p className="mt-1.5 text-sm text-muted"><b className="font-semibold text-ink">This can’t be undone.</b> Everything synced with <b className="font-semibold text-ink">{email}</b> is deleted for good: your profile, your @ and your public playlists. Your library stays on this computer.</p>
+            <p className="mt-4 text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("dialogs.deleteAsk")}</p>
+            <p className="mt-1.5 text-sm text-muted"><b className="font-semibold text-ink">{t("dialogs.deleteCantUndo")}</b>{t("dialogs.deleteBodyBefore")}<b className="font-semibold text-ink">{email}</b>{t("dialogs.deleteBodyAfter")}</p>
             <div className="mt-5 flex items-center gap-3 rounded-[10px] bg-ink/[0.04] px-3.5 py-2.5 shadow-[0_0_0_0.5px_rgb(128_128_128/0.3)]">
               <Download size={16} className="shrink-0 text-muted" />
-              <span className="min-w-0 flex-1 text-[13px]">Want a copy first?</span>
-              <button type="button" onClick={() => void exportAll()} className={inline}>Download Your Data</button>
+              <span className="min-w-0 flex-1 text-[13px]">{t("dialogs.wantCopyFirst")}</span>
+              <button type="button" onClick={() => void exportAll()} className={inline}>{t("dialogs.downloadData")}</button>
             </div>
           </>) : step === 1 ? (<>
-            <p className="mt-4 text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Confirm it’s you</p>
-            <p className="mt-1.5 text-sm text-muted">{code ? (sent ? <>Enter the code we sent to <b className="font-semibold text-ink">{email}</b>.</> : <>We’ll email a code to <b className="font-semibold text-ink">{email}</b>.</>) : <>Enter the password for <b className="font-semibold text-ink">{email}</b>.</>}</p>
+            <p className="mt-4 text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("signin.headingCheckup")}</p>
+            <p className="mt-1.5 text-sm text-muted">{code ? (sent ? <>{t("dialogs.confirmCodeToBefore")}<b className="font-semibold text-ink">{email}</b>{t("dialogs.confirmEndDot")}</> : <>{t("dialogs.confirmCodeWillBefore")}<b className="font-semibold text-ink">{email}</b>{t("dialogs.confirmEndDot")}</>) : <>{t("dialogs.confirmPasswordForBefore")}<b className="font-semibold text-ink">{email}</b>{t("dialogs.confirmEndDot")}</>}</p>
             <div className="mt-5 flex gap-2">
               {code ? (<>
-                <input autoFocus={sent} inputMode="numeric" disabled={!sent} value={secret} onChange={(e) => setSecret(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder={sent ? "6-digit code" : "Send a code first"} aria-label="Code from your email" name="one-time-code" autoComplete="one-time-code" className={`${field} h-9! min-w-0 flex-1 tracking-[0.2em] disabled:opacity-50`} />
-                <button type="button" onClick={send} disabled={busy} className={`${inline} h-9!`}>{sent ? "Send Again" : "Email Me a Code"}</button>
+                <input autoFocus={sent} inputMode="numeric" disabled={!sent} value={secret} onChange={(e) => setSecret(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder={sent ? t("signin.sixDigitCode") : t("dialogs.sendCodeFirst")} aria-label={t("dialogs.codeFromEmail")} name="one-time-code" autoComplete="one-time-code" className={`${field} h-9! min-w-0 flex-1 tracking-[0.2em] disabled:opacity-50`} />
+                <button type="button" onClick={send} disabled={busy} className={`${inline} h-9!`}>{sent ? t("dialogs.sendAgain") : t("dialogs.emailMeCode")}</button>
               </>) : (
-                <input autoFocus type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Password" aria-label="Your password" name="current-password" autoComplete="current-password" className={`${field} h-9! min-w-0 flex-1`} />
+                <input autoFocus type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={t("signin.password")} aria-label={t("dialogs.yourPassword")} name="current-password" autoComplete="current-password" className={`${field} h-9! min-w-0 flex-1`} />
               )}
             </div>
-            {!code && <button type="button" onClick={send} disabled={busy} className="mt-2 text-xs font-semibold text-muted hover:text-ink hover:underline">Email me a code instead</button>}
+            {!code && <button type="button" onClick={send} disabled={busy} className="mt-2 text-xs font-semibold text-muted hover:text-ink hover:underline">{t("dialogs.emailCodeInstead")}</button>}
           </>) : (<>
-            <p className="mt-4 text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">One last check</p>
-            <p className="mt-1.5 text-sm text-muted">Type <b className="font-mono font-semibold text-ink">DELETE</b> to delete <b className="font-semibold text-ink">{email}</b> for good.</p>
-            <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type DELETE to confirm" name="confirm-delete" autoComplete="off" spellCheck={false} className={`${field} mt-5 h-9! w-full font-mono uppercase`} />
+            <p className="mt-4 text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("dialogs.oneLastCheck")}</p>
+            <p className="mt-1.5 text-sm text-muted">{t("dialogs.typeWordBefore")}<b className="font-mono font-semibold text-ink">{confirmWord}</b>{t("dialogs.typeWordMid")}<b className="font-semibold text-ink">{email}</b>{t("dialogs.typeWordAfter")}</p>
+            <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={t("dialogs.typeWordAria", { word: confirmWord })} name="confirm-delete" autoComplete="off" spellCheck={false} className={`${field} mt-5 h-9! w-full font-mono uppercase`} />
           </>)}
         </div>
         {error && <p className="mt-3 text-xs text-tomato-ink">{error}</p>}
         <div className="mt-6 flex justify-end gap-2">
-          <button type="button" onClick={() => (step ? move(step - 1) : closeDialog())} disabled={busy} className={quiet}>{step ? "Back" : "Cancel"}</button>
-          {step < 2 ? <button disabled={!ready} className={`${btn} bg-ink text-paper`}>{busy ? "Checking…" : "Continue"}</button> : <button disabled={!ready} className={`${btn} bg-[#ff375f] text-white`}>{busy ? "Deleting…" : "Delete Account"}</button>}
+          <button type="button" onClick={() => (step ? move(step - 1) : closeDialog())} disabled={busy} className={quiet}>{step ? t("common.back") : t("common.cancel")}</button>
+          {step < 2 ? <button disabled={!ready} className={`${btn} bg-ink text-paper`}>{busy ? t("signin.checking") : t("common.continue")}</button> : <button disabled={!ready} className={`${btn} bg-[#ff375f] text-white`}>{busy ? t("dialogs.deletingEllipsis") : t("dialogs.deleteTitle")}</button>}
         </div>
       </form>
     </Modal>
@@ -369,16 +381,17 @@ function DeleteAccount() {
 }
 // The songs the queue skipped because they aren't available (store.ts pass). Double-click tries one again.
 function Passed() {
+  const t = useT();
   const passed = useStore((s) => s.passed) ?? [];
   return (
-    <Modal label="Skipped Songs" onClose={closeDialog} className="flex max-h-[86vh] w-[min(560px,94vw)] flex-col p-5">
-      <p className="text-lg font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Skipped {passed.length === 1 ? "1 song" : `${passed.length} songs`}</p>
-      <p className="mt-0.5 mb-3 text-sm text-muted">{passed.length === 1 ? "It" : "They"} couldn’t be found or played, so the queue moved on. Double-click one to try again.</p>
+    <Modal label={t("dialogs.skippedTitle")} onClose={closeDialog} className="flex max-h-[86vh] w-[min(560px,94vw)] flex-col p-5">
+      <p className="text-lg font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("dialogs.skippedHeading", { songs: tc("song", passed.length) })}</p>
+      <p className="mt-0.5 mb-3 text-sm text-muted">{passed.length === 1 ? t("dialogs.skippedOneSub") : t("dialogs.skippedManySub")}</p>
       <div data-scroller className="-mx-3 min-h-0 overflow-y-auto">
         <TrackList tracks={passed} header={false} />
       </div>
       <div className="mt-4 flex justify-end">
-        <button autoFocus onClick={closeDialog} className={quiet}>Done</button>
+        <button autoFocus onClick={closeDialog} className={quiet}>{t("common.done")}</button>
       </div>
     </Modal>
   );
@@ -388,6 +401,7 @@ function Passed() {
 // the window till the next launch.
 const bullet = /^[-*•]\s+/, section = /^\[\s*(.+?)\s*\]$/;
 function UpdateNotes() {
+  const t = useT();
   const update = useStore((s) => s.update), ns = useSettings((s) => s.look) === "nonchalant";
   if (!update?.run && !update?.done) return null;
   const run = update.run, lines = (update.notes ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
@@ -400,8 +414,8 @@ function UpdateNotes() {
   return (
     <Modal label={`Mixtape ${update.version}`} onClose={closeDialog} className="w-[420px]">
       {/* Nonchalant: the big title on the dialog itself, the version in the accent, no colour band. */}
-      {ns ? <b className={`${title} max-w-none! px-5 pt-6`}>What’s new in <em className="ns-em">{v}</em></b> : <Band colour="lilac" className="h-[132px] px-5 py-[18px]">
-        <b className={title}>What’s new in {v}</b>
+      {ns ? <b className={`${title} max-w-none! px-5 pt-6`}>{t("dialogs.whatsNewBefore")}<em className="ns-em">{v}</em></b> : <Band colour="lilac" className="h-[132px] px-5 py-[18px]">
+        <b className={title}>{t("dialogs.whatsNewBefore")}{v}</b>
       </Band>}
       <div className="grid min-h-0 gap-5 px-5 pt-[18px] pb-5 text-[14px]">
         <div className="grid min-h-0 gap-4 overflow-y-auto">
@@ -414,9 +428,9 @@ function UpdateNotes() {
         </div>
         <div className="flex justify-end gap-2">
           {run ? <>
-          <button onClick={done} className={`${btn} text-muted hover:text-ink`}>Later</button>
-          <button autoFocus onClick={() => (closeDialog(), run())} className={solid}>Restart to Update</button>
-          </> : <button autoFocus onClick={done} className={solid}>Done</button>}
+          <button onClick={done} className={`${btn} text-muted hover:text-ink`}>{t("dialogs.later")}</button>
+          <button autoFocus onClick={() => (closeDialog(), run())} className={solid}>{t("dialogs.restartToUpdate")}</button>
+          </> : <button autoFocus onClick={done} className={solid}>{t("common.done")}</button>}
         </div>
       </div>
     </Modal>
@@ -436,6 +450,7 @@ export const Band = ({ colour, className = "", children }: { colour: string; cla
 export const newSheet = (link?: string) => useStore.setState({ dialog: { kind: "new", link: typeof link === "string" ? link : undefined } });
 const SERVICES: [RegExp, string][] = [[/spotify/, "Spotify"], [/apple/, "Apple Music"], [/deezer/, "Deezer"], [/listenbrainz/, "ListenBrainz"], [/music\.youtube/, "YouTube Music"], [/youtu/, "YouTube"], [/soundcloud/, "SoundCloud"]];
 const SWATCHES = ["tomato", "bubblegum", "lilac", "sky", "cobalt", "butter", "lime"];
+const SWATCH_KEYS: Record<string, PlainKey> = { tomato: "dialogs.swatch.tomato", bubblegum: "dialogs.swatch.bubblegum", lilac: "dialogs.swatch.lilac", sky: "dialogs.swatch.sky", cobalt: "dialogs.swatch.cobalt", butter: "dialogs.swatch.butter", lime: "dialogs.swatch.lime" };
 type Got = { name: string; cover?: string; tracks?: Track[]; rows?: Parameters<typeof importRows>[1]; view?: View; cut?: boolean };
 // One side's playlist: its name, description and cover (an image, or a made one in tint). typed: you named it.
 function useDraft(tint: string) {
@@ -443,6 +458,7 @@ function useDraft(tint: string) {
   return { name, setName, about, setAbout, image, setImage, colour, setColour, picked, setPicked, typed: useRef(false) };
 }
 function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
+  const t = useT();
   const count = useLibrary((l) => l.playlists.length);
   const [tab, setTab] = useState<"new" | "link">(d.link === undefined ? "new" : "link");
   const fresh = useDraft(SWATCHES[count % SWATCHES.length]), linked = useDraft(SWATCHES[(count + 3) % SWATCHES.length]);
@@ -450,7 +466,7 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
   const [link, setLink] = useState(d.link ?? ""), [got, setGot] = useState<Got>(), [state, setState] = useState<"" | "reading" | "failed">("");
   const [copied, setCopied] = useState(false); // the link came off the clipboard: the link tab gets a dot
   const file = useRef<HTMLInputElement>(null);
-  const fallback = tab === "link" && got?.name ? got.name : `Playlist ${count + 1}`, service = SERVICES.find(([r]) => r.test(link))?.[1];
+  const fallback = tab === "link" && got?.name ? got.name : t("dialogs.playlistNumber", { n: fmtNumber(count + 1) }), service = SERVICES.find(([r]) => r.test(link))?.[1];
   const choose = () => pickImage(file.current, (b) => coverFrom(b).then(cur.setImage, report));
   // A copied playlist link waits on the link side (desktop only: the web asks before every read).
   useEffect(() => void (d.link === undefined && canHaveFiles && invoke<string>("clipboard_link").then((t) => isLink(t) && (setLink(t), setCopied(true)), () => {})), []);
@@ -485,35 +501,35 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
     closeDialog();
     if (tab === "link" && got?.view) return open(got.view);
     const n = cur.name.trim() || fallback, from = tab === "link" ? got : undefined;
-    const run = from && begin(service ?? "Link"), id = from?.rows ? importRows(n, from.rows, cur.image)! : newPlaylist(from?.tracks ?? [], undefined, n, cur.image, undefined, cur.image ? undefined : { colour: cur.colour });
+    const run = from && begin(service ?? tr("dialogs.link")), id = from?.rows ? importRows(n, from.rows, cur.image)! : newPlaylist(from?.tracks ?? [], undefined, n, cur.image, undefined, cur.image ? undefined : { colour: cur.colour });
     run?.done(n);
     if (cur.about.trim()) describePlaylist(id, cur.about.trim());
     open({ name: "playlist", id });
   };
   useEffect(() => void (got && wanted.current && ((wanted.current = false), go())), [got]);
   useEffect(() => void (state === "failed" && (wanted.current = false)), [state]);
-  const tabBtn = (t: typeof tab, label: string, dot = false) => (
-    <button role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`press relative flex h-9 items-center gap-1.5 text-[13px] font-semibold transition-colors ${tab === t ? "text-ink" : "text-muted hover:text-ink"}`}>
+  const tabBtn = (kind: typeof tab, label: string, dot = false) => (
+    <button role="tab" aria-selected={tab === kind} onClick={() => setTab(kind)} className={`press relative flex h-9 items-center gap-1.5 text-[13px] font-semibold transition-colors ${tab === kind ? "text-ink" : "text-muted hover:text-ink"}`}>
       {label}
-      {dot && <span aria-label="(a copied link)" className="size-1.5 rounded-full bg-accent" />}
-      {tab === t && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-ink" />}
+      {dot && <span aria-label={t("dialogs.copiedLinkDot")} className="size-1.5 rounded-full bg-accent" />}
+      {tab === kind && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-ink" />}
     </button>
   );
   const input = "w-full rounded-lg bg-ink/[0.06] px-3 outline-none placeholder:text-muted focus:ring-2 focus:ring-accent disabled:opacity-50";
   // ⌘↩ makes it from the description too, where ↩ is a new line.
   const fields = (
     <>
-      <input autoFocus={tab === "new"} value={cur.name} onChange={(e) => ((cur.typed.current = true), cur.setName(e.target.value))} onKeyDown={(e) => e.key === "Enter" && go()} placeholder={fallback} aria-label="Name" maxLength={100} className={`${input} h-11 text-[17px] font-semibold`} />
-      <textarea value={cur.about} onChange={(e) => cur.setAbout(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.metaKey && go()} placeholder="Add a description" aria-label="Description" maxLength={300} className={`${input} mt-2 min-h-0 flex-1 resize-none py-2.5 text-[13px] leading-normal`} />
+      <input autoFocus={tab === "new"} value={cur.name} onChange={(e) => ((cur.typed.current = true), cur.setName(e.target.value))} onKeyDown={(e) => e.key === "Enter" && go()} placeholder={fallback} aria-label={t("profile.name")} maxLength={100} className={`${input} h-11 text-[17px] font-semibold`} />
+      <textarea value={cur.about} onChange={(e) => cur.setAbout(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.metaKey && go()} placeholder={t("dialogs.addDescription")} aria-label={t("dialogs.description")} maxLength={300} className={`${input} mt-2 min-h-0 flex-1 resize-none py-2.5 text-[13px] leading-normal`} />
     </>
   );
   return (
-    <Modal label="New Playlist" onClose={closeDialog} className="w-[560px]">
-      <div role="tablist" className="flex gap-5 border-b border-ink/10 px-5 pt-2">{tabBtn("new", "New Playlist")}{tabBtn("link", "From a Link", copied && tab !== "link")}</div>
+    <Modal label={t("app.newPlaylist")} onClose={closeDialog} className="w-[560px]">
+      <div role="tablist" className="flex gap-5 border-b border-ink/10 px-5 pt-2">{tabBtn("new", t("app.newPlaylist"))}{tabBtn("link", t("dialogs.tabFromLink"), copied && tab !== "link")}</div>
       <div className="flex gap-5 p-5">
         {/* The cover: your image, the link's, or a made one in the colour you pick, with the name on it. */}
         <div className="flex shrink-0 flex-col gap-3">
-          <button onClick={choose} aria-label="Choose Cover Image" title="Choose Cover Image" className="press group relative size-44 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg ring-1 shadow-black/25 ring-ink/10">
+          <button onClick={choose} aria-label={t("dialogs.chooseCoverImage")} title={t("dialogs.chooseCoverImage")} className="press group relative size-44 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg ring-1 shadow-black/25 ring-ink/10">
             {cur.image ? (
               <img src={cur.image} alt="" className="size-full object-cover" />
             ) : tab === "link" && !cur.picked && (got?.tracks?.length ?? 0) >= 4 ? (
@@ -526,26 +542,26 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
           <input ref={file} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && void coverFrom(e.target.files[0]).then(cur.setImage, report), (e.target.value = ""))} />
           {/* The link's own cover first, then the made cover's colours; a picked image rings none. */}
           <div className="flex h-7 items-center justify-between px-1">
-            {tab === "link" && got?.cover && <button onClick={() => (linked.setImage(got.cover), linked.setPicked(false))} aria-label="Playlist’s Cover" title="Playlist’s Cover" aria-pressed={cur.image === got.cover} className={`press size-4 shrink-0 overflow-hidden rounded-full ring-ink ring-offset-2 ring-offset-paper ${cur.image === got.cover ? "ring-2" : ""}`}><img src={got.cover} alt="" className="size-full object-cover" /></button>}
-            {SWATCHES.map((c) => <button key={c} onClick={() => (cur.setColour(c), cur.setImage(undefined), cur.setPicked(true))} aria-label={c} aria-pressed={!cur.image && cur.colour === c} style={{ background: `var(--color-${c})` }} className={`press size-4 shrink-0 rounded-full ring-ink ring-offset-2 ring-offset-paper ${!cur.image && cur.colour === c ? "ring-2" : ""}`} />)}
+            {tab === "link" && got?.cover && <button onClick={() => (linked.setImage(got.cover), linked.setPicked(false))} aria-label={t("dialogs.playlistsCover")} title={t("dialogs.playlistsCover")} aria-pressed={cur.image === got.cover} className={`press size-4 shrink-0 overflow-hidden rounded-full ring-ink ring-offset-2 ring-offset-paper ${cur.image === got.cover ? "ring-2" : ""}`}><img src={got.cover} alt="" className="size-full object-cover" /></button>}
+            {SWATCHES.map((c) => <button key={c} onClick={() => (cur.setColour(c), cur.setImage(undefined), cur.setPicked(true))} aria-label={t(SWATCH_KEYS[c])} aria-pressed={!cur.image && cur.colour === c} style={{ background: `var(--color-${c})` }} className={`press size-4 shrink-0 rounded-full ring-ink ring-offset-2 ring-offset-paper ${!cur.image && cur.colour === c ? "ring-2" : ""}`} />)}
           </div>
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           {tab === "new" ? fields : (
             <>
-              <input autoFocus value={link} onChange={(e) => setLink(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && go()} placeholder="Paste a Spotify, Apple Music, Deezer, YouTube or SoundCloud link" aria-label="Link" autoComplete="off" spellCheck={false} className={`${input} h-10 text-ellipsis text-[13px]`} />
+              <input autoFocus value={link} onChange={(e) => setLink(e.target.value.trim())} onKeyDown={(e) => e.key === "Enter" && go()} placeholder={t("dialogs.pasteServiceLink")} aria-label={t("dialogs.link")} autoComplete="off" spellCheck={false} className={`${input} h-10 text-ellipsis text-[13px]`} />
               {/* What the link holds, before anything comes in: then name it as you like. */}
               {got && !got.view ? (
                 <div key={link} className="mt-3 flex min-h-0 flex-1 animate-enter flex-col">
                   {fields}
-                  <p className="mt-2 truncate text-[12px] text-muted">{plural(songs, "song")} from {service}{got.cut && (useSpotify.getState().refresh ? " · Spotify shows only the first 100 of someone else’s playlist: copy its songs in Spotify and paste them here for all" : " · Sign in to Spotify in Settings for all of your own")}</p>
+                  <p className="mt-2 truncate text-[12px] text-muted">{t("dialogs.songsFromService", { songs: tc("song", songs), service: service ?? "" })}{got.cut && (useSpotify.getState().refresh ? t("dialogs.spotifyCutSignedIn") : t("dialogs.spotifyCutSignedOut"))}</p>
                 </div>
               ) : (
                 <div aria-live="polite" className="mt-3 flex-1 text-[13px] leading-normal">
-                  {state === "reading" ? <p className="animate-pulse font-semibold text-muted">Reading {service ?? "link"}…</p>
-                    : state === "failed" ? <p className="font-semibold text-tomato-ink">Couldn’t read that link. Is it public?</p>
-                    : got?.view ? <p className="text-muted">A {service} album. It opens on its own page.</p>
-                    : <p className="text-muted text-pretty">A playlist or album. You’ll see what’s in it before it comes in, and can rename it or change its cover.</p>}
+                  {state === "reading" ? <p className="animate-pulse font-semibold text-muted">{t("dialogs.readingLink", { what: service ?? t("dialogs.linkLower") })}</p>
+                    : state === "failed" ? <p className="font-semibold text-tomato-ink">{t("dialogs.couldntReadLink")}</p>
+                    : got?.view ? <p className="text-muted">{t("dialogs.serviceAlbumOpens", { service: service ?? "" })}</p>
+                    : <p className="text-muted text-pretty">{t("dialogs.newPlaylistHint")}</p>}
                 </div>
               )}
             </>
@@ -553,8 +569,8 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
         </div>
       </div>
       <div className="flex justify-end gap-2 px-5 pb-5">
-        <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold bg-ink/[0.07] transition-colors hover:bg-ink/[0.12]">Cancel<kbd className={`${hint} text-[11px] font-semibold text-muted`}>esc</kbd></button>
-        <button disabled={!ready && state !== "reading"} onClick={go} className="press flex h-9 items-center gap-2 rounded-lg bg-ink px-4 text-[13px] font-semibold text-paper transition-[opacity,filter] hover:brightness-125 disabled:opacity-40">{tab === "new" ? "Create" : got?.view ? "Open" : songs ? `Import ${plural(songs, "Song")}` : "Import"}<kbd aria-hidden className={`${hint} opacity-60`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
+        <button onClick={closeDialog} className="press flex h-9 items-center gap-2 rounded-lg px-4 text-[13px] font-semibold bg-ink/[0.07] transition-colors hover:bg-ink/[0.12]">{t("common.cancel")}<kbd className={`${hint} text-[11px] font-semibold text-muted`}>esc</kbd></button>
+        <button disabled={!ready && state !== "reading"} onClick={go} className="press flex h-9 items-center gap-2 rounded-lg bg-ink px-4 text-[13px] font-semibold text-paper transition-[opacity,filter] hover:brightness-125 disabled:opacity-40">{tab === "new" ? t("dialogs.create") : got?.view ? t("common.open") : songs ? t("welcome.importCount", { count: tc("song", songs) }) : t("common.import")}<kbd aria-hidden className={`${hint} opacity-60`}><CornerDownLeft size={12} strokeWidth={2.5} /></kbd></button>
       </div>
     </Modal>
   );
@@ -562,18 +578,19 @@ function NewPlaylist({ d }: { d: Extract<Dialog, { kind: "new" }> }) {
 // A playlist or album from another app, by its link (import.ts importLink). Pasting one anywhere does the same.
 // youtube: Settings' YouTube import, which saves the playlist to your Library instead of opening it.
 function LinkImport({ youtube }: { youtube?: true }) {
+  const t = useT();
   const [text, setText] = useState("");
   const ok = youtube ? /^https:\/\/(((music|www|m)\.)?youtube\.com|youtu\.be)\/.*[?&]list=/.test(text.trim()) : isLink(text);
   const go = () => ok && (closeDialog(), void (youtube ? importYouTube : importLink)(text));
-  const title = youtube ? "Import a YouTube Playlist" : "Import from a Link";
+  const title = youtube ? t("dialogs.importYtPlaylist") : t("dialogs.importFromLink");
   return (
     <Modal label={title} onClose={closeDialog} className="w-[440px] p-6">
       <p className="text-lg leading-snug font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{title}</p>
-      <p className="mt-1.5 text-sm text-muted">{youtube ? "A playlist link from YouTube or YouTube Music. It's added to your Library as a playlist." : "A playlist or album from Spotify, Apple Music, YouTube Music or SoundCloud, or a Deezer or SoundCloud profile for its whole library. Pasting a link anywhere in the app works too."}</p>
-      <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder={youtube ? "https://www.youtube.com/playlist?list=…" : "https://open.spotify.com/playlist/…"} aria-label="Link" autoComplete="off" spellCheck={false} className="mt-4 h-10 w-full rounded-lg bg-ink/[0.06] px-3 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
+      <p className="mt-1.5 text-sm text-muted">{youtube ? t("dialogs.importYtDetail") : t("dialogs.importLinkDetail")}</p>
+      <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder={youtube ? "https://www.youtube.com/playlist?list=…" : "https://open.spotify.com/playlist/…"} aria-label={t("dialogs.link")} autoComplete="off" spellCheck={false} className="mt-4 h-10 w-full rounded-lg bg-ink/[0.06] px-3 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
       <div className="mt-6 flex justify-end gap-2">
-        <button onClick={closeDialog} className={quiet}>Cancel</button>
-        <button disabled={!ok} onClick={go} className={solid}>Import</button>
+        <button onClick={closeDialog} className={quiet}>{t("common.cancel")}</button>
+        <button disabled={!ok} onClick={go} className={solid}>{t("common.import")}</button>
       </div>
     </Modal>
   );
@@ -588,10 +605,13 @@ export function SpotifyImport({ inline }: { inline?: (job?: ReturnType<typeof im
 }
 
 function SpotifyHub({ inline }: { inline?: (job?: ReturnType<typeof importSpotify>) => void }) {
+  const t = useT();
   const close = () => (inline ? inline() : closeDialog());
   const sp = useSpotify();
   const linked = sp.mode === "profile" && !!sp.id;
   const mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
+  const copyShortcut = mac ? "⌘A, ⌘C" : `${t("keys.ctrl")}+A, ${t("keys.ctrl")}+C`;
+  const pasteShortcut = mac ? "⌘V" : `${t("keys.ctrl")}+V`;
   const [tab, setTab] = useState<"profile" | "paste" | "data">("profile");
   const [profileInput, setProfileInput] = useState("");
   const [switching, setSwitching] = useState(false);
@@ -642,14 +662,14 @@ function SpotifyHub({ inline }: { inline?: (job?: ReturnType<typeof importSpotif
     if (!text || busy) return;
     setError(""), setPasteInfo("");
     if (!extractSpotifyTrackLinks(text).length) {
-      setError(`No Spotify song links found. Open a playlist or Liked Songs in Spotify and press ${mac ? "⌘A, ⌘C" : "Ctrl+A, Ctrl+C"}.`);
+      setError(t("dialogs.spNoLinks", { shortcut: copyShortcut }));
       return;
     }
     setBusy(true);
     try {
       const res = await importSpotifyClipboard(text, pasteDest === "liked" ? { liked: true } : { name: pasteName });
-      if (!res) setError("Couldn’t read any Spotify songs from that paste.");
-      else (setPasteText(""), setPasteName(""), setPasteInfo(`Imported ${plural(res.count, "song")} into ${res.name}.`));
+      if (!res) setError(t("welcome.errReadPaste"));
+      else (setPasteText(""), setPasteName(""), setPasteInfo(t("dialogs.spImportedInto", { songs: tc("song", res.count), name: res.name })));
     } catch (e) { sayErr(e); } finally { setBusy(false); }
   };
 
@@ -659,7 +679,7 @@ function SpotifyHub({ inline }: { inline?: (job?: ReturnType<typeof importSpotif
       const text = await navigator.clipboard.readText();
       await handlePaste(text);
     } catch {
-      setError(`Clipboard access was blocked — paste into the box below with ${mac ? "⌘V" : "Ctrl+V"}.`);
+      setError(t("welcome.errClipboardBlocked", { shortcut: pasteShortcut }));
     }
   };
 
@@ -675,13 +695,13 @@ function SpotifyHub({ inline }: { inline?: (job?: ReturnType<typeof importSpotif
     connect().catch(sayErr).finally(() => setBusy(false));
   };
 
-  const tabs: [typeof tab, string][] = [["profile", "Profile"], ["paste", "Copy & Paste"], ["data", "Data Export"]];
+  const tabs: [typeof tab, string][] = [["profile", t("dialogs.spTabProfile")], ["paste", t("dialogs.spTabPaste")], ["data", t("dialogs.spTabData")]];
   const body = (
     <>
       <header className="px-6 pt-5">
         <div className="flex items-center justify-between gap-3">
-          {!inline && <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Import from Spotify</h2>}
-          <div role="tablist" aria-label="Spotify import method" className={`inline-flex rounded-full bg-ink/[0.06] p-1 ${inline ? "mx-auto" : "ml-auto"}`}>
+          {!inline && <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("dialogs.spImportTitle")}</h2>}
+          <div role="tablist" aria-label={t("dialogs.spMethodAria")} className={`inline-flex rounded-full bg-ink/[0.06] p-1 ${inline ? "mx-auto" : "ml-auto"}`}>
             {tabs.map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} onClick={() => (setTab(id), setError(""))} className={`press rounded-full px-3 py-1 text-xs font-semibold transition-colors ${tab === id ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}>{label}</button>
             ))}
@@ -697,17 +717,17 @@ function SpotifyHub({ inline }: { inline?: (job?: ReturnType<typeof importSpotif
                 {sp.photo ? <img src={sp.photo} alt="" referrerPolicy="no-referrer" className="size-10 shrink-0 rounded-full object-cover" /> : <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#1ed760]/20 font-bold text-[#1ed760]">{[...(sp.name ?? "S")][0]?.toUpperCase()}</span>}
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold">{sp.name}</div>
-                  <div className="truncate text-xs text-muted">@{sp.id} · Public playlists</div>
+                  <div className="truncate text-xs text-muted">{t("dialogs.spHandlePublic", { id: sp.id ?? "" })}</div>
                 </div>
-                <button onClick={() => setSwitching(true)} className={quiet}>Switch</button>
-                <button onClick={() => (disconnect(), setLists(undefined))} className={quiet}>Disconnect</button>
+                <button onClick={() => setSwitching(true)} className={quiet}>{t("common.switch")}</button>
+                <button onClick={() => (disconnect(), setLists(undefined))} className={quiet}>{t("common.disconnect")}</button>
               </div>
               {lists ? (
                 lists.length > 0 ? (
                   <ul className="mt-3 min-h-0 flex-1 overflow-y-auto px-4">
                     <li className="flex items-baseline px-2 pt-2 pb-1">
-                      <span className="text-sm font-semibold text-muted">Public Playlists ({lists.length})</span>
-                      <button onClick={allLists} className="ml-auto text-sm font-semibold text-accent">{lists.every((p) => !off.has(p.id)) ? "Select None" : "Select All"}</button>
+                      <span className="text-sm font-semibold text-muted">{t("dialogs.spPublicCount", { count: fmtNumber(lists.length) })}</span>
+                      <button onClick={allLists} className="ml-auto text-sm font-semibold text-accent">{lists.every((p) => !off.has(p.id)) ? t("common.selectNone") : t("common.selectAll")}</button>
                     </li>
                     {lists.map((p) => {
                       const n = (p.items ?? p.tracks)?.total;
@@ -717,7 +737,7 @@ function SpotifyHub({ inline }: { inline?: (job?: ReturnType<typeof importSpotif
                             {p.images?.[0]?.url ? <img src={p.images[0].url} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" /> : <span className="size-10 shrink-0 rounded-md ring-1 ring-ink/10" />}
                             <div className="min-w-0 flex-1">
                               <div className="truncate font-semibold">{p.name}</div>
-                              <div className="truncate text-sm text-muted">{[n !== undefined && plural(n, "song"), p.owner?.display_name && p.owner.display_name !== sp.name && `by ${p.owner.display_name}`, mine.has(p.name) && "Already imported"].filter(Boolean).join(" · ")}</div>
+                              <div className="truncate text-sm text-muted">{[n !== undefined && tc("song", n), p.owner?.display_name && p.owner.display_name !== sp.name && t("dialogs.spByOwner", { owner: p.owner.display_name }), mine.has(p.name) && t("dialogs.spAlreadyImported")].filter(Boolean).join(" · ")}</div>
                             </div>
                             <input type="checkbox" checked={!off.has(p.id)} onChange={() => tick(p.id)} className="size-4 shrink-0 accent-accent" />
                           </label>
@@ -727,11 +747,11 @@ function SpotifyHub({ inline }: { inline?: (job?: ReturnType<typeof importSpotif
                   </ul>
                 ) : (
                   <div className="px-6 py-7 text-center">
-                    <p className="text-sm font-semibold">No public playlists on this profile</p>
-                    <p className="mt-1 text-xs text-muted">Only public playlists appear on your Spotify profile. Use Copy & Paste or Data Export for Liked Songs and private playlists.</p>
+                    <p className="text-sm font-semibold">{t("dialogs.spNoPublicTitle")}</p>
+                    <p className="mt-1 text-xs text-muted">{t("dialogs.spNoPublicSub")}</p>
                     <div className="mt-4 flex justify-center gap-2">
-                      <button onClick={() => setTab("paste")} className="press rounded-full bg-ink/[0.07] px-3.5 py-1.5 text-xs font-semibold hover:bg-ink/[0.12]">Copy & Paste</button>
-                      <button onClick={() => setTab("data")} className="press rounded-full bg-ink/[0.07] px-3.5 py-1.5 text-xs font-semibold hover:bg-ink/[0.12]">Data Export</button>
+                      <button onClick={() => setTab("paste")} className="press rounded-full bg-ink/[0.07] px-3.5 py-1.5 text-xs font-semibold hover:bg-ink/[0.12]">{t("dialogs.spTabPaste")}</button>
+                      <button onClick={() => setTab("data")} className="press rounded-full bg-ink/[0.07] px-3.5 py-1.5 text-xs font-semibold hover:bg-ink/[0.12]">{t("dialogs.spTabData")}</button>
                     </div>
                   </div>
                 )
@@ -741,17 +761,17 @@ function SpotifyHub({ inline }: { inline?: (job?: ReturnType<typeof importSpotif
             </>
           ) : (
             <div className="px-6 pt-4 pb-2">
-              <p className="text-sm text-muted">Connect your Spotify profile to browse and sync your public playlists — no Spotify login required.</p>
+              <p className="text-sm text-muted">{t("dialogs.spConnectProfileSub")}</p>
               <div className="mt-4 flex gap-2">
                 <label className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl bg-ink/[0.06] px-3.5 focus-within:ring-2 focus-within:ring-accent">
                   <UserRound size={16} className="shrink-0 text-muted" />
-                  <input autoFocus value={profileInput} onChange={(e) => setProfileInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && linkProfile()} placeholder="https://open.spotify.com/user/…" aria-label="Spotify profile link or username" autoComplete="off" spellCheck={false} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted" />
+                  <input autoFocus value={profileInput} onChange={(e) => setProfileInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && linkProfile()} placeholder="https://open.spotify.com/user/…" aria-label={t("dialogs.spProfileInputAria")} autoComplete="off" spellCheck={false} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted" />
                 </label>
-                <button disabled={!profileInput.trim() || busy} onClick={linkProfile} className={`${btn} h-11 bg-[#1ed760] text-black disabled:opacity-50`}>{busy ? "Loading…" : "Connect"}</button>
+                <button disabled={!profileInput.trim() || busy} onClick={linkProfile} className={`${btn} h-11 bg-[#1ed760] text-black disabled:opacity-50`}>{busy ? t("common.loadingEllipsis") : t("social.connect")}</button>
               </div>
-              <p className="mt-2.5 text-xs text-muted">In Spotify: open your <strong className="font-semibold text-ink/80">Profile → ⋯ → Share → Copy link to profile</strong>.</p>
-              {switching && <button onClick={() => setSwitching(false)} className="mt-2 text-xs font-semibold text-accent hover:underline">Back to {sp.name}</button>}
-              <div className="mt-4 rounded-xl bg-ink/[0.03] px-3.5 py-2.5 text-xs text-muted">Want <strong className="font-semibold text-ink/80">Liked Songs</strong> or <strong className="font-semibold text-ink/80">private playlists</strong>? Switch to <button onClick={() => setTab("paste")} className="font-semibold text-ink hover:underline">Copy & Paste</button> or <button onClick={() => setTab("data")} className="font-semibold text-ink hover:underline">Data Export</button>.</div>
+              <p className="mt-2.5 text-xs text-muted">{t("dialogs.spCopyProfileBefore")}<strong className="font-semibold text-ink/80">{t("dialogs.spCopyProfileBold")}</strong>{t("dialogs.spCopyProfileAfter")}</p>
+              {switching && <button onClick={() => setSwitching(false)} className="mt-2 text-xs font-semibold text-accent hover:underline">{t("dialogs.spBackTo", { name: sp.name ?? "" })}</button>}
+              <div className="mt-4 rounded-xl bg-ink/[0.03] px-3.5 py-2.5 text-xs text-muted">{t("dialogs.spWantPart1")}<strong className="font-semibold text-ink/80">{t("welcome.likedSongs")}</strong>{t("dialogs.spWantPart2")}<strong className="font-semibold text-ink/80">{t("dialogs.spPrivatePlaylists")}</strong>{t("dialogs.spSwitchTo")}<button onClick={() => setTab("paste")} className="font-semibold text-ink hover:underline">{t("dialogs.spTabPaste")}</button>{t("dialogs.spWantPart2")}<button onClick={() => setTab("data")} className="font-semibold text-ink hover:underline">{t("dialogs.spTabData")}</button>{t("dialogs.spEndDot")}</div>
             </div>
           )}
         </div>
@@ -759,33 +779,33 @@ function SpotifyHub({ inline }: { inline?: (job?: ReturnType<typeof importSpotif
 
       {tab === "paste" && (
         <div className="px-6 pt-4 pb-2">
-          <p className="text-sm text-muted">1. Open Liked Songs or any playlist in Spotify and press <strong className="font-semibold text-ink">{mac ? "⌘A, ⌘C" : "Ctrl+A, Ctrl+C"}</strong>.<br />2. Paste below to bring over every song — works on private playlists and 100+ tracks.</p>
+          <p className="text-sm text-muted">{t("dialogs.spPasteStep1Before")}<strong className="font-semibold text-ink">{copyShortcut}</strong>{t("dialogs.spEndDot")}<br />{t("dialogs.spPasteStep2")}</p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-full bg-ink/[0.06] p-1">
-              <button type="button" onClick={() => setPasteDest("liked")} className={`press rounded-full px-3 py-1 text-xs font-semibold transition-colors ${pasteDest === "liked" ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}>Liked Songs</button>
-              <button type="button" onClick={() => setPasteDest("playlist")} className={`press rounded-full px-3 py-1 text-xs font-semibold transition-colors ${pasteDest === "playlist" ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}>New Playlist</button>
+              <button type="button" onClick={() => setPasteDest("liked")} className={`press rounded-full px-3 py-1 text-xs font-semibold transition-colors ${pasteDest === "liked" ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}>{t("welcome.likedSongs")}</button>
+              <button type="button" onClick={() => setPasteDest("playlist")} className={`press rounded-full px-3 py-1 text-xs font-semibold transition-colors ${pasteDest === "playlist" ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}>{t("app.newPlaylist")}</button>
             </div>
-            {pasteDest === "playlist" && <input value={pasteName} onChange={(e) => setPasteName(e.target.value)} placeholder="Playlist name (optional)" aria-label="Playlist name" className="h-8 min-w-0 flex-1 rounded-full bg-ink/[0.06] px-3.5 text-xs outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />}
+            {pasteDest === "playlist" && <input value={pasteName} onChange={(e) => setPasteName(e.target.value)} placeholder={t("dialogs.spOptionalName")} aria-label={t("dialogs.spPlaylistNameAria")} className="h-8 min-w-0 flex-1 rounded-full bg-ink/[0.06] px-3.5 text-xs outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />}
           </div>
           <div className="mt-3 flex gap-2">
-            <button type="button" disabled={busy} onClick={() => void pasteFromClipboard()} className={`${btn} flex-1 justify-center bg-[#1ed760] text-black disabled:opacity-50`}><ClipboardPaste size={15} />{busy ? "Importing…" : "Paste from Clipboard"}</button>
+            <button type="button" disabled={busy} onClick={() => void pasteFromClipboard()} className={`${btn} flex-1 justify-center bg-[#1ed760] text-black disabled:opacity-50`}><ClipboardPaste size={15} />{busy ? t("common.importing") : t("dialogs.spPasteClipboard")}</button>
           </div>
-          <textarea value={pasteText} onChange={(e) => setPasteText(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) (e.preventDefault(), setPasteText(t), void handlePaste(t)); }} placeholder={`Or click here and press ${mac ? "⌘V" : "Ctrl+V"}…`} rows={3} aria-label="Paste Spotify track links" className="mt-3 w-full resize-none rounded-xl bg-ink/[0.05] p-3 text-xs outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
+          <textarea value={pasteText} onChange={(e) => setPasteText(e.target.value)} onPaste={(e) => { const txt = e.clipboardData.getData("text"); if (txt) (e.preventDefault(), setPasteText(txt), void handlePaste(txt)); }} placeholder={t("dialogs.spPasteBoxPlaceholder", { shortcut: pasteShortcut })} rows={3} aria-label={t("dialogs.spPasteAria")} className="mt-3 w-full resize-none rounded-xl bg-ink/[0.05] p-3 text-xs outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
           {pasteInfo && <p className="mt-2 text-xs font-semibold text-[#1ed760]">{pasteInfo}</p>}
         </div>
       )}
 
       {tab === "data" && (
         <div className="px-6 pt-4 pb-2">
-          <p className="text-sm text-muted">Import everything at once — Liked Songs, private playlists, saved albums, followed artists and your listening history — from Spotify’s own download.</p>
+          <p className="text-sm text-muted">{t("dialogs.spDataSub")}</p>
           <button type="button" disabled={busy} onClick={() => void pickData()} className="press mt-4 flex w-full items-center gap-3.5 rounded-2xl bg-ink/[0.05] p-4 text-left transition-colors hover:bg-ink/[0.08] disabled:opacity-50">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#1ed760]/15 text-[#1ed760]"><FileJson size={18} /></span>
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold">{busy ? "Importing Spotify Data…" : "Choose Spotify .zip or JSON Files…"}</span>
+              <span className="block text-sm font-semibold">{busy ? t("dialogs.spImportingData") : t("dialogs.spChooseData")}</span>
               <span className="block truncate text-xs text-muted">Playlist1.json, YourLibrary.json, StreamingHistory, or my_spotify_data.zip</span>
             </span>
           </button>
-          <p className="mt-3 text-xs text-muted">No export yet? <button type="button" onClick={() => openLink("https://www.spotify.com/account/privacy/")} className="font-semibold text-ink hover:underline">Request your data on Spotify</button> (Account → Privacy).</p>
+          <p className="mt-3 text-xs text-muted">{t("dialogs.spNoExportYet")}<button type="button" onClick={() => openLink("https://www.spotify.com/account/privacy/")} className="font-semibold text-ink hover:underline">{t("dialogs.spRequestDataLink")}</button>{t("dialogs.spAccountPrivacy")}</p>
           <input ref={spFile} type="file" accept=".json,.zip,application/json,application/zip" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void (setBusy(true), importSpotifyData(fs).catch(sayErr).finally(() => setBusy(false))); e.target.value = ""; }} />
         </div>
       )}
@@ -794,27 +814,28 @@ function SpotifyHub({ inline }: { inline?: (job?: ReturnType<typeof importSpotif
 
       {!inline && (
         <details className="mx-6 mt-3 rounded-xl bg-ink/[0.03] px-3.5 py-2 text-xs text-muted">
-          <summary className="cursor-pointer font-semibold select-none hover:text-ink">Developer / Tester OAuth</summary>
-          <p className="mt-1.5 leading-relaxed">Spotify restricts developer OAuth apps to 5 allowlisted accounts. Paste your own Client ID or sign in if you’re on the tester list.</p>
+          <summary className="cursor-pointer font-semibold select-none hover:text-ink">{t("dialogs.spDevTitle")}</summary>
+          <p className="mt-1.5 leading-relaxed">{t("dialogs.spDevBody")}</p>
           <div className="mt-2 flex gap-2 pb-1">
-            <input value={cid} onChange={(e) => setCid(e.target.value)} placeholder="Spotify Client ID (optional)" aria-label="Spotify Client ID" spellCheck={false} className="h-8 min-w-0 flex-1 rounded-lg bg-ink/[0.06] px-2.5 text-xs text-ink outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
-            <button type="button" disabled={busy} onClick={devSignIn} className="press h-8 shrink-0 rounded-lg bg-ink/[0.09] px-3 text-xs font-semibold text-ink hover:bg-ink/[0.15] disabled:opacity-50">{busy ? "Waiting…" : "Sign In with OAuth"}</button>
+            <input value={cid} onChange={(e) => setCid(e.target.value)} placeholder={t("dialogs.spClientIdPlaceholder")} aria-label={t("dialogs.spClientIdAria")} spellCheck={false} className="h-8 min-w-0 flex-1 rounded-lg bg-ink/[0.06] px-2.5 text-xs text-ink outline-none placeholder:text-muted focus:ring-2 focus:ring-accent" />
+            <button type="button" disabled={busy} onClick={devSignIn} className="press h-8 shrink-0 rounded-lg bg-ink/[0.09] px-3 text-xs font-semibold text-ink hover:bg-ink/[0.15] disabled:opacity-50">{busy ? t("dialogs.spWaiting") : t("dialogs.spDevSignIn")}</button>
           </div>
         </details>
       )}
 
       <footer className="flex items-center gap-2 px-6 py-4">
         <div className="ml-auto flex gap-2">
-          <button onClick={close} className={quiet}>{tab === "profile" && linked && !switching && picked.length ? "Cancel" : "Done"}</button>
-          {tab === "profile" && linked && !switching && (lists?.length ?? 0) > 0 && <button disabled={!picked.length || busy} onClick={runPublicImport} className={solid}>Import {picked.length ? plural(picked.length, "Playlist") : ""}</button>}
+          <button onClick={close} className={quiet}>{tab === "profile" && linked && !switching && picked.length ? t("common.cancel") : t("common.done")}</button>
+          {tab === "profile" && linked && !switching && (lists?.length ?? 0) > 0 && <button disabled={!picked.length || busy} onClick={runPublicImport} className={solid}>{picked.length ? t("welcome.importCount", { count: tc("playlist", picked.length) }) : t("common.import")}</button>}
         </div>
       </footer>
     </>
   );
-  return inline ? <div className="flex w-full max-w-xl flex-col rounded-2xl bg-ink/[0.05] text-left">{body}</div> : <Modal label="Import from Spotify" onClose={closeDialog} className="flex max-h-[86vh] w-[min(520px,94vw)] flex-col">{body}</Modal>;
+  return inline ? <div className="flex w-full max-w-xl flex-col rounded-2xl bg-ink/[0.05] text-left">{body}</div> : <Modal label={t("dialogs.spImportTitle")} onClose={closeDialog} className="flex max-h-[86vh] w-[min(520px,94vw)] flex-col">{body}</Modal>;
 }
 
 function SpotifyOAuthImport({ inline }: { inline?: (job?: ReturnType<typeof importSpotify>) => void }) {
+  const t = useT();
   const close = () => (inline ? inline() : closeDialog());
   const name = useSpotify((s) => s.name);
   const history = useSettings((s) => s.history);
@@ -871,42 +892,42 @@ function SpotifyOAuthImport({ inline }: { inline?: (job?: ReturnType<typeof impo
   const body = (
     <>
       <header className="px-6 pt-5">
-        {!inline && <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Import from Spotify</h2>}
-        {!(inline && choose) && <p className="text-sm text-muted">{name ? inline ? `Signed in as ${name}. Click anything you’d rather leave behind.` : `Signed in as ${name}. Untick anything you’d rather leave behind.` : "Sign in to bring over your playlists, Liked Songs, albums and artists. Your recent plays join your History, and keep coming in while you’re signed in."}</p>}
+        {!inline && <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("dialogs.spImportTitle")}</h2>}
+        {!(inline && choose) && <p className="text-sm text-muted">{name ? inline ? t("dialogs.spSignedInClick", { name }) : t("dialogs.spSignedInUntick", { name }) : t("dialogs.spOAuthIntro")}</p>}
       </header>
-      {inline && choose && <button onClick={() => setChoose(false)} className="mx-auto -mt-1 flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">Done Choosing<ChevronDown size={15} className="rotate-180" /></button>}
+      {inline && choose && <button onClick={() => setChoose(false)} className="mx-auto -mt-1 flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">{t("dialogs.spDoneChoosing")}<ChevronDown size={15} className="rotate-180" /></button>}
       {lib ? (
         <ul className={`mt-3 overflow-y-auto px-4 ${inline ? (choose ? "max-h-[52vh] [mask-image:linear-gradient(transparent,black_20px,black_calc(100%-56px),transparent)] pb-10" : "") : "min-h-0 flex-1"}`}>
           {inline ? (
             !choose && <li className="pb-2">
               <ul className="flex justify-center gap-3 pt-2">
-                {big(LIKED, GLYPHS.liked, "Liked Songs", 0, { id: "liked", detail: plural(lib.liked, "song") })}
-                {lib.playlists.length > 0 && big(tint("d"), GLYPHS.playlists, "Playlists", 1, { id: "playlists", detail: picked.length === lib.playlists.length ? plural(picked.length, "playlist") : `${picked.length} of ${lib.playlists.length}`, sel: picked.length > 0, flip: allLists })}
-                {big(tint("b"), GLYPHS.albums, "Albums", 2, { id: "albums", detail: plural(lib.albums, "album") })}
-                {big(tint("c"), GLYPHS.artists, "Artists", 3, { id: "artists", detail: lib.artists === undefined ? "Spotify asks first" : plural(lib.artists, "artist") })}
-                {big(tint("a"), GLYPHS.recent, "Recent Plays", 4, { id: "recent", detail: history ? "Last 50" : "History is off" })}
+                {big(LIKED, GLYPHS.liked, t("welcome.likedSongs"), 0, { id: "liked", detail: tc("song", lib.liked) })}
+                {lib.playlists.length > 0 && big(tint("d"), GLYPHS.playlists, t("app.playlists"), 1, { id: "playlists", detail: picked.length === lib.playlists.length ? tc("playlist", picked.length) : t("dialogs.spPickedOfTotal", { picked: fmtNumber(picked.length), total: fmtNumber(lib.playlists.length) }), sel: picked.length > 0, flip: allLists })}
+                {big(tint("b"), GLYPHS.albums, t("app.albums"), 2, { id: "albums", detail: tc("album", lib.albums) })}
+                {big(tint("c"), GLYPHS.artists, t("app.artists"), 3, { id: "artists", detail: lib.artists === undefined ? t("dialogs.spSpotifyAsksFirst") : tc("artist", lib.artists) })}
+                {big(tint("a"), GLYPHS.recent, t("dialogs.spRecentPlays"), 4, { id: "recent", detail: history ? t("dialogs.spLast50") : t("dialogs.spHistoryOff") })}
               </ul>
-              {lib.playlists.length > 0 && <button onClick={() => setChoose(!choose)} className="mx-auto mt-4 flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">{choose ? "Done Choosing" : "Choose Playlists"}<ChevronDown size={15} className={`transition-transform duration-200 ${choose ? "rotate-180" : ""}`} /></button>}
+              {lib.playlists.length > 0 && <button onClick={() => setChoose(!choose)} className="mx-auto mt-4 flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">{choose ? t("dialogs.spDoneChoosing") : t("dialogs.spChoosePlaylists")}<ChevronDown size={15} className={`transition-transform duration-200 ${choose ? "rotate-180" : ""}`} /></button>}
             </li>
           ) : (
             <>
-              {row("liked", tile(LIKED, <Heart size={16} className="fill-white" />), "Liked Songs", plural(lib.liked, "song"))}
-              {row("albums", tile(tint("b"), <Disc3 size={18} />), "Albums", plural(lib.albums, "album"))}
-              {row("artists", tile(tint("c"), <UserCheck size={18} />), "Artists", lib.artists === undefined ? "Spotify asks first" : plural(lib.artists, "artist"))}
-              {row("recent", tile(tint("a"), <HistoryIcon size={18} />), "Recent Plays", history ? "Your last 50 plays, into History" : "History is off in Settings")}
+              {row("liked", tile(LIKED, <Heart size={16} className="fill-white" />), t("welcome.likedSongs"), tc("song", lib.liked))}
+              {row("albums", tile(tint("b"), <Disc3 size={18} />), t("app.albums"), tc("album", lib.albums))}
+              {row("artists", tile(tint("c"), <UserCheck size={18} />), t("app.artists"), lib.artists === undefined ? t("dialogs.spSpotifyAsksFirst") : tc("artist", lib.artists))}
+              {row("recent", tile(tint("a"), <HistoryIcon size={18} />), t("dialogs.spRecentPlays"), history ? t("dialogs.spRecentDetail") : t("dialogs.spHistoryOffSettings"))}
             </>
           )}
           {lib.playlists.length > 0 && (!inline || choose) && (
             <li className="flex items-baseline px-2 pt-4 pb-1">
-              <span className="text-sm font-semibold text-muted">Playlists</span>
+              <span className="text-sm font-semibold text-muted">{t("app.playlists")}</span>
               <button onClick={allLists} className="ml-auto text-sm font-semibold text-accent">
-                {lib.playlists.every((p) => !off.has(p.id)) ? "Select None" : "Select All"}
+                {lib.playlists.every((p) => !off.has(p.id)) ? t("common.selectNone") : t("common.selectAll")}
               </button>
             </li>
           )}
           {(!inline || choose) && lib.playlists.map((p) => {
             const n = (p.items ?? p.tracks)?.total;
-            return row(p.id, <img src={p.images?.[0]?.url} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" />, p.name, [n !== undefined && plural(n, "song"), p.owner?.display_name !== name && p.owner?.display_name && `by ${p.owner.display_name}`, mine.has(p.name) && "Already imported"].filter(Boolean).join(" · "));
+            return row(p.id, <img src={p.images?.[0]?.url} alt="" loading="lazy" className="size-10 shrink-0 rounded-md object-cover" />, p.name, [n !== undefined && tc("song", n), p.owner?.display_name !== name && p.owner?.display_name && t("dialogs.spByOwner", { owner: p.owner.display_name }), mine.has(p.name) && t("dialogs.spAlreadyImported")].filter(Boolean).join(" · "));
           })}
         </ul>
       ) : (
@@ -914,10 +935,10 @@ function SpotifyOAuthImport({ inline }: { inline?: (job?: ReturnType<typeof impo
       )}
       {error && <p className="px-6 pt-3 text-sm text-[#ff375f]">{error}</p>}
       <footer className="flex items-center gap-2 px-6 py-4">
-        {name && <button onClick={() => (disconnect(), setLib(undefined))} className={quiet}>Sign Out</button>}
+        {name && <button onClick={() => (disconnect(), setLib(undefined))} className={quiet}>{t("dialogs.spSignOut")}</button>}
         <div className="ml-auto flex gap-2">
-          <button onClick={close} className={quiet}>Cancel</button>
-          {name ? <button disabled={!any || busy} onClick={() => void go()} className={solid}>{busy ? "Waiting for Spotify…" : "Import"}</button> : <button disabled={busy} onClick={signIn} className={`${btn} bg-[#1ed760] text-black`}>{busy ? "Waiting for Spotify…" : "Sign In with Spotify"}</button>}
+          <button onClick={close} className={quiet}>{t("common.cancel")}</button>
+          {name ? <button disabled={!any || busy} onClick={() => void go()} className={solid}>{busy ? t("dialogs.spWaiting") : t("common.import")}</button> : <button disabled={busy} onClick={signIn} className={`${btn} bg-[#1ed760] text-black`}>{busy ? t("dialogs.spWaiting") : t("dialogs.spSignInButton")}</button>}
         </div>
       </footer>
     </>
@@ -928,18 +949,19 @@ function SpotifyOAuthImport({ inline }: { inline?: (job?: ReturnType<typeof impo
       <div className="flex flex-col items-center gap-3">
         {/* What comes over, as the tiles it'll arrive as. */}
         <ul className="mb-8 grid grid-cols-5 gap-3">
-          {([[LIKED, GLYPHS.liked, "Liked Songs"], [tint("d"), GLYPHS.playlists, "Playlists"], [tint("b"), GLYPHS.albums, "Albums"], [tint("c"), GLYPHS.artists, "Artists"], [tint("a"), GLYPHS.recent, "Recent Plays"]] as const).map(([bg, glyph, label], i) => big(bg, glyph, label, i))}
+          {([[LIKED, GLYPHS.liked, t("welcome.likedSongs")], [tint("d"), GLYPHS.playlists, t("app.playlists")], [tint("b"), GLYPHS.albums, t("app.albums")], [tint("c"), GLYPHS.artists, t("app.artists")], [tint("a"), GLYPHS.recent, t("dialogs.spRecentPlays")]] as const).map(([bg, glyph, label], i) => big(bg, glyph, label, i))}
         </ul>
-        <button disabled={busy} onClick={signIn} className="press flex h-12 items-center rounded-full bg-[#1ed760] px-7 font-semibold text-black disabled:opacity-50">{busy ? "Waiting for Spotify…" : "Sign In with Spotify"}</button>
-        {error ? <p className="text-sm text-[#ff375f]">{error}</p> : <p className="text-sm text-muted">Nothing changes on Spotify.</p>}
+        <button disabled={busy} onClick={signIn} className="press flex h-12 items-center rounded-full bg-[#1ed760] px-7 font-semibold text-black disabled:opacity-50">{busy ? t("dialogs.spWaiting") : t("dialogs.spSignInButton")}</button>
+        {error ? <p className="text-sm text-[#ff375f]">{error}</p> : <p className="text-sm text-muted">{t("dialogs.spNothingChanges")}</p>}
       </div>
     );
-  return inline ? <div className="flex w-full max-w-xl flex-col rounded-2xl bg-ink/[0.05] text-left">{body}</div> : <Modal label="Import from Spotify" onClose={closeDialog} className="flex max-h-[86vh] w-[min(520px,94vw)] flex-col">{body}</Modal>;
+  return inline ? <div className="flex w-full max-w-xl flex-col rounded-2xl bg-ink/[0.05] text-left">{body}</div> : <Modal label={t("dialogs.spImportTitle")} onClose={closeDialog} className="flex max-h-[86vh] w-[min(520px,94vw)] flex-col">{body}</Modal>;
 }
 // Sending a playlist, or your likes, to Spotify (Mixtape §15): every song is looked up and you review the plan
 // first. Sure matches come ticked; unsure ones unticked, with the other results a click away; songs Spotify
 // doesn't have are listed at the end. A playlist becomes one new private playlist there.
 function SpotifyExport({ id }: { id?: string }) {
+  const t = useT();
   const playlist = useLibrary((l) => l.playlists.find((p) => p.id === id));
   const signedIn = useSpotify((s) => !!s.refresh);
   const [name, setName] = useState(playlist?.name ?? "");
@@ -960,10 +982,10 @@ function SpotifyExport({ id }: { id?: string }) {
     try {
       const link = playlist ? await sendPlaylist(playlist.id, name.trim() || playlist.name, sent) : (await sendLikes(sent.map(uri)), "https://open.spotify.com/collection/tracks");
       closeDialog();
-      notify({ text: playlist ? `Sent “${name.trim() || playlist.name}” to Spotify` : "Added to Your Spotify Likes", detail: plural(sent.length, "song"), thumb: sent[0]?.thumb, action: link ? { label: "Open in Spotify", run: () => openLink(link) } : undefined });
+      notify({ text: playlist ? tr("dialogs.spSentPlaylist", { name: name.trim() || playlist.name }) : tr("dialogs.spAddedLikes"), detail: tc("song", sent.length), thumb: sent[0]?.thumb, action: link ? { label: tr("dialogs.spOpenInSpotify"), run: () => openLink(link) } : undefined });
     } catch (e) { say(e) } finally { setBusy(false) }
   };
-  const artistsOf = (t: Track) => t.artists.map((a) => a.name).join(", ");
+  const artistsOf = (trk: Track) => trk.artists.map((a) => a.name).join(", ");
   const row = (m: Match, i: number) => {
     const hit = m.hits[chose[i] ?? 0], other = songOf(hit) !== songOf(m.t);
     return (
@@ -972,9 +994,9 @@ function SpotifyExport({ id }: { id?: string }) {
           <img src={art(m.t.thumb, 80)} alt="" loading="lazy" className="size-10 shrink-0 rounded-md bg-disc object-cover" />
           <div className="min-w-0 flex-1">
             <div className="truncate font-semibold">{m.t.title}</div>
-            <div className="truncate text-sm text-muted">{other ? `→ ${hit.title} · ${artistsOf(hit)}` : artistsOf(m.t)}{!m.sure && chose[i] === undefined && " · Check this one"}</div>
+            <div className="truncate text-sm text-muted">{other ? `→ ${hit.title} · ${artistsOf(hit)}` : artistsOf(m.t)}{!m.sure && chose[i] === undefined && t("dialogs.spCheckThisOne")}</div>
           </div>
-          {m.hits.length > 1 && <button type="button" aria-label="Other Matches" onClick={(e) => (e.preventDefault(), pick(m.hits.map((h, n) => ({ text: `${h.title} · ${artistsOf(h)} · ${h.duration}`, checked: (chose[i] ?? 0) === n, action: () => (setChose((c) => ({ ...c, [i]: n })), setOff((o) => new Set([...o].filter((x) => x !== i)))) })), e.currentTarget, true))} className="press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><Ellipsis size={16} /></button>}
+          {m.hits.length > 1 && <button type="button" aria-label={t("dialogs.spOtherMatches")} onClick={(e) => (e.preventDefault(), pick(m.hits.map((h, n) => ({ text: `${h.title} · ${artistsOf(h)} · ${h.duration}`, checked: (chose[i] ?? 0) === n, action: () => (setChose((c) => ({ ...c, [i]: n })), setOff((o) => new Set([...o].filter((x) => x !== i)))) })), e.currentTarget, true))} className="press grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/[0.07] hover:text-ink"><Ellipsis size={16} /></button>}
           <input type="checkbox" checked={!off.has(i)} onChange={() => tick(i)} className="size-4 shrink-0 accent-accent" />
         </label>
       </li>
@@ -982,16 +1004,16 @@ function SpotifyExport({ id }: { id?: string }) {
   };
   const ready = signedIn && canWrite();
   return (
-    <Modal label="Send to Spotify" onClose={closeDialog} className="flex max-h-[86vh] w-[min(520px,94vw)] flex-col">
+    <Modal label={t("dialogs.spSendTitle")} onClose={closeDialog} className="flex max-h-[86vh] w-[min(520px,94vw)] flex-col">
       <header className="px-6 pt-5">
-        <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{playlist ? "Send to Spotify" : "Add Your Likes to Spotify"}</h2>
-        <p className="text-sm text-muted">{!ready ? "Spotify asks you once to let Mixtape make playlists and save songs. It still can’t change or delete anything you have there." : !list ? `Looking every song up on Spotify… ${done} of ${songs.length}` : found.length ? "Untick anything you don’t want sent." : ""}</p>
+        <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{playlist ? t("dialogs.spSendTitle") : t("dialogs.spAddLikesTitle")}</h2>
+        <p className="text-sm text-muted">{!ready ? t("dialogs.spWriteExplain") : !list ? t("dialogs.spLookingUp", { done: fmtNumber(done), total: fmtNumber(songs.length) }) : found.length ? t("dialogs.spUntickSend") : ""}</p>
       </header>
-      {list && playlist && found.length > 0 && <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Playlist Name" placeholder={playlist.name} className="mx-6 mt-3 h-10 rounded-xl bg-ink/[0.06] px-3 font-semibold outline-none focus:ring-2 focus:ring-accent" />}
+      {list && playlist && found.length > 0 && <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t("dialogs.spPlaylistNameAria")} placeholder={playlist.name} className="mx-6 mt-3 h-10 rounded-xl bg-ink/[0.06] px-3 font-semibold outline-none focus:ring-2 focus:ring-accent" />}
       {list && (found.length || gone.length ? (
         <ul className="mt-3 min-h-0 flex-1 overflow-y-auto px-4">
           {found.map(({ m, i }) => row(m, i))}
-          {gone.length > 0 && <li className="px-2 pt-4 pb-1 text-sm font-semibold text-muted">Not on Spotify</li>}
+          {gone.length > 0 && <li className="px-2 pt-4 pb-1 text-sm font-semibold text-muted">{t("dialogs.spNotOnSpotify")}</li>}
           {gone.map((m, i) => (
             <li key={`gone${i}`} className="flex h-14 items-center gap-3 px-2 opacity-55">
               <img src={art(m.t.thumb, 80)} alt="" loading="lazy" className="size-10 shrink-0 rounded-md bg-disc object-cover" />
@@ -1000,13 +1022,13 @@ function SpotifyExport({ id }: { id?: string }) {
           ))}
         </ul>
       ) : (
-        <div className="px-6 pt-6 pb-2 text-center"><div className="font-semibold">Nothing to add</div><p className="text-sm text-muted">{playlist ? "This playlist has no songs." : "Everything you like here is already in your Spotify Liked Songs."}</p></div>
+        <div className="px-6 pt-6 pb-2 text-center"><div className="font-semibold">{t("dialogs.spNothingToAdd")}</div><p className="text-sm text-muted">{playlist ? t("dialogs.spPlaylistEmpty") : t("dialogs.spAllLikesInSpotify")}</p></div>
       ))}
       {error && <p className="px-6 pt-3 text-sm text-[#ff375f]">{error}</p>}
       <footer className="flex items-center justify-end gap-2 px-6 py-4">
-        <button onClick={closeDialog} className={quiet}>{list && !found.length ? "Done" : "Cancel"}</button>
-        {!ready ? <button disabled={busy} onClick={allow} className={`${btn} bg-[#1ed760] text-black`}>{busy ? "Waiting for Spotify…" : signedIn ? "Allow on Spotify" : "Sign In with Spotify"}</button>
-          : found.length > 0 && <button disabled={busy || !sent.length} onClick={() => void go()} className={solid}>{busy ? "Sending…" : playlist ? "Create Playlist" : `Add ${plural(sent.length, "Song")}`}</button>}
+        <button onClick={closeDialog} className={quiet}>{list && !found.length ? t("common.done") : t("common.cancel")}</button>
+        {!ready ? <button disabled={busy} onClick={allow} className={`${btn} bg-[#1ed760] text-black`}>{busy ? t("dialogs.spWaiting") : signedIn ? t("dialogs.spAllowOnSpotify") : t("dialogs.spSignInButton")}</button>
+          : found.length > 0 && <button disabled={busy || !sent.length} onClick={() => void go()} className={solid}>{busy ? t("social.sendingEllipsis") : playlist ? t("dialogs.spCreatePlaylist") : t("dialogs.spAddCount", { songs: tc("song", sent.length) })}</button>}
       </footer>
     </Modal>
   );
@@ -1027,6 +1049,7 @@ const GLYPHS = {
 export const review = (ts: Track[]) => ts.length && useStore.setState({ dialog: { kind: "songs", paths: ts.map((t) => t.file!), again: true } });
 const EMPTY_EDIT: SongEdit = { title: "", artist: "", feat: "", album: "", year: "", genre: "" };
 function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
+  const t = useT();
   const files = useLocal((s) => s.files);
   const [at, setAt] = useState(0);
   const pickCover = useRef<HTMLInputElement>(null);
@@ -1095,21 +1118,21 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
     if (save && file) patch(`file:${path}`, { isrc: undefined, albumId: undefined, ...fileTrack(file) });
     if (at < d.paths.length - 1) return setAt(at + 1);
     if (!d.editing && !d.again) addedFiles(d.paths);
-    else notify({ text: "Changes Saved", detail: d.paths.length > 1 ? `${d.paths.length} songs` : edit.title });
+    else notify({ text: tr("dialogs.changesSaved"), detail: d.paths.length > 1 ? tc("song", d.paths.length) : edit.title });
     closeDialog();
   };
   if (!file) return null;
   const cover = edit.cover ?? (file.cover && convertFileSrc(file.cover));
   const looking = found === null;
-  const rows: [keyof SongEdit, string, string?][] = [["title", "Title"], ["artist", "Artist"], ["feat", "Featuring", "Other artists"], ["album", "Album"], ["year", "Year"], ["genre", "Genre"]];
+  const rows: [keyof SongEdit, string, string?][] = [["title", t("dialogs.fieldTitle")], ["artist", t("dialogs.fieldArtist")], ["feat", t("dialogs.fieldFeaturing"), t("dialogs.fieldOtherArtists")], ["album", t("dialogs.fieldAlbum")], ["year", t("dialogs.fieldYear")], ["genre", t("dialogs.fieldGenre")]];
   return (
-    <Modal label={d.editing ? "Edit Song Info" : "Review Song"} onClose={closeDialog} className="w-[min(600px,94vw)]">
+    <Modal label={d.editing ? t("dialogs.editSongInfo") : t("dialogs.reviewSong")} onClose={closeDialog} className="w-[min(600px,94vw)]">
       <header className="flex items-start gap-4 px-6 pt-5">
         <div className="min-w-0 flex-1">
-          <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{d.editing ? "Edit Song Info" : "Review Song"}</h2>
-          <p className="mt-0.5 text-[14px] text-muted">{d.paths.length > 1 ? `Song ${at + 1} of ${d.paths.length} · ` : ""}{d.editing ? "Fix anything that’s off. Only Mixtape changes, not the file." : d.again ? "Check what we found. Skip keeps the song as it is." : "Check what we found before it’s added to your library."}</p>
+          <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{d.editing ? t("dialogs.editSongInfo") : t("dialogs.reviewSong")}</h2>
+          <p className="mt-0.5 text-[14px] text-muted">{d.paths.length > 1 ? t("dialogs.songAtOf", { at: fmtNumber(at + 1), total: fmtNumber(d.paths.length) }) : ""}{d.editing ? t("dialogs.editSongSub") : d.again ? t("dialogs.reviewAgainSub") : t("dialogs.reviewAddSub")}</p>
         </div>
-        <button onClick={closeDialog} aria-label="Close" className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]">
+        <button onClick={closeDialog} aria-label={t("common.close")} className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]">
           <X size={16} />
         </button>
       </header>
@@ -1119,11 +1142,11 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
             {cover ? <img key={cover} src={art(cover, 400)} alt="" className="size-full animate-[fade_0.4s] object-cover" /> : <Music size={44} className={`absolute inset-0 m-auto text-muted ${looking ? "animate-pulse" : ""}`} />}
             {/* "" is no cover at all, the file's own included. */}
             {cover && (
-              <button onClick={() => (touched.current.add("cover"), setEdit({ ...edit, cover: "" }))} aria-label="Remove Cover" title="Remove Cover" className="press absolute bottom-2 left-2 grid size-9 place-items-center rounded-full bg-red-500 text-white shadow-lg">
+              <button onClick={() => (touched.current.add("cover"), setEdit({ ...edit, cover: "" }))} aria-label={t("dialogs.removeCover")} title={t("dialogs.removeCover")} className="press absolute bottom-2 left-2 grid size-9 place-items-center rounded-full bg-red-500 text-white shadow-lg">
                 <Trash2 size={16} />
               </button>
             )}
-            <button onClick={() => pickImage(pickCover.current, coverPicked)} aria-label="Change Cover" title="Change Cover" className="press absolute right-2 bottom-2 grid size-9 place-items-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur">
+            <button onClick={() => pickImage(pickCover.current, coverPicked)} aria-label={t("dialogs.changeCover")} title={t("dialogs.changeCover")} className="press absolute right-2 bottom-2 grid size-9 place-items-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur">
               <PencilLine size={16} />
             </button>
             <input
@@ -1141,89 +1164,90 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
           {/* Two blocks as tall as the cover: the song at the top, where its info came from at the bottom, on one left edge and one type scale. */}
           <div className="flex h-40 min-w-0 flex-1 flex-col justify-between py-1">
             <div className="min-w-0">
-              <div className="line-clamp-2 text-[22px] leading-tight font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{edit.title || "Untitled"}</div>
-              <div className="mt-1 truncate text-[15px] font-semibold text-accent">{[edit.artist, edit.feat].filter(Boolean).join(", ") || "Unknown Artist"}</div>
+              <div className="line-clamp-2 text-[22px] leading-tight font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{edit.title || t("dialogs.untitled")}</div>
+              <div className="mt-1 truncate text-[15px] font-semibold text-accent">{[edit.artist, edit.feat].filter(Boolean).join(", ") || t("dialogs.unknownArtist")}</div>
               {(edit.album || edit.year) && <div className="mt-0.5 truncate text-[14px] text-muted">{[edit.album, edit.year].filter(Boolean).join(" · ")}</div>}
             </div>
             <div className="grid gap-1 text-[13px] text-muted">
               <span className="flex min-w-0 items-center gap-2">
                 {looking ? <Loader size={14} /> : <span className={`mx-[3px] size-2 shrink-0 rounded-full ${found ? SOURCE_COLOUR[found.source] : "bg-ink/25"}`} />}
-                <span className="truncate">{looking ? "Looking it up…" : found ? <><span className="font-semibold text-ink">{found.source}</span> · {found.sure ? "Good Match" : found.note ? (found.edit.speed ? "Edit of the Original" : "Different Length") : "Best Guess"}</> : saved ? "Your saved info" : "Not found online, so it’s from the file"}</span>
+                <span className="truncate">{looking ? t("dialogs.lookingUp") : found ? <><span className="font-semibold text-ink">{found.source}</span> · {found.sure ? t("dialogs.goodMatch") : found.note ? (found.edit.speed ? t("dialogs.editOfOriginal") : t("dialogs.differentLength")) : t("dialogs.bestGuess")}</> : saved ? t("dialogs.yourSavedInfo") : t("dialogs.fromFileNotOnline")}</span>
               </span>
               {!looking && found?.note && <span className="flex min-w-0 items-center gap-2"><Clock3 size={14} className="shrink-0" /><span className="truncate">{found.note}</span></span>}
-              {d.editing && !looking && <button onClick={again} className="press flex w-fit items-center gap-2 hover:text-ink"><RefreshCw size={14} className="shrink-0" /> Look Up Again</button>}
+              {d.editing && !looking && <button onClick={again} className="press flex w-fit items-center gap-2 hover:text-ink"><RefreshCw size={14} className="shrink-0" /> {t("dialogs.lookUpAgain")}</button>}
             </div>
           </div>
         </div>
         <div className="mt-4 divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04]">
-          {rows.map(([key, label, hint]) => (
+          {rows.map(([key, label, hintText]) => (
             <label key={key} className="flex items-center gap-4 px-4 focus-within:bg-ink/[0.03]">
               <span className="w-24 shrink-0 text-muted">{label}</span>
-              <input value={edit[key] ?? ""} onChange={(e) => (touched.current.add(key), setEdit({ ...edit, [key]: e.target.value }))} placeholder={hint ?? "—"} spellCheck={false} inputMode={key === "year" ? "numeric" : undefined} className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-muted/60" />
+              <input value={edit[key] ?? ""} onChange={(e) => (touched.current.add(key), setEdit({ ...edit, [key]: e.target.value }))} placeholder={hintText ?? "—"} spellCheck={false} inputMode={key === "year" ? "numeric" : undefined} className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-muted/60" />
             </label>
           ))}
-          <div className="flex items-center gap-4 px-4 py-3"><span className="w-24 shrink-0 text-muted">File</span><span className="min-w-0 flex-1 truncate text-muted" title={path}>{path.split(/[\\/]/).pop()}</span></div>
+          <div className="flex items-center gap-4 px-4 py-3"><span className="w-24 shrink-0 text-muted">{t("dialogs.fieldFile")}</span><span className="min-w-0 flex-1 truncate text-muted" title={path}>{path.split(/[\\/]/).pop()}</span></div>
         </div>
       </div>
       <footer className="flex items-center justify-end gap-2 px-6 pt-3 pb-5">
-        <button onClick={() => (d.editing ? closeDialog() : next(false))} className="press rounded-full px-5 py-2.5 font-semibold hover:bg-ink/[0.06]">{d.editing ? "Cancel" : "Skip"}</button>
-        <button onClick={() => next(true)} className={`press rounded-full px-6 py-2.5 font-semibold transition-colors duration-300 ${looking ? "bg-ink/[0.07] text-ink" : "bg-accent text-paper"}`}>{d.editing ? "Save" : at < d.paths.length - 1 ? "Apply & Next" : "Apply Changes"}</button>
+        <button onClick={() => (d.editing ? closeDialog() : next(false))} className="press rounded-full px-5 py-2.5 font-semibold hover:bg-ink/[0.06]">{d.editing ? t("common.cancel") : t("dialogs.skip")}</button>
+        <button onClick={() => next(true)} className={`press rounded-full px-6 py-2.5 font-semibold transition-colors duration-300 ${looking ? "bg-ink/[0.07] text-ink" : "bg-accent text-paper"}`}>{d.editing ? t("profile.save") : at < d.paths.length - 1 ? t("dialogs.applyAndNext") : t("dialogs.applyChanges")}</button>
       </footer>
     </Modal>
   );
 }
 // Edit Song Info for a streamed song: its name and artists everywhere it's kept, and a nameless video's name for
 // when it's fetched again (yours, "Untitled" included, is never looked up again). It still plays the same video.
-function SongInfo({ t }: { t: Track }) {
-  const was = t.artists.map((a) => a.name).join(", ");
-  const [edit, setEdit] = useState({ title: t.title, artist: was, thumb: t.thumb });
+function SongInfo({ t: trk }: { t: Track }) {
+  const t = useT();
+  const was = trk.artists.map((a) => a.name).join(", ");
+  const [edit, setEdit] = useState({ title: trk.title, artist: was, thumb: trk.thumb });
   // The name where the song comes from: YouTube's for the video exactly, invisible characters and all; SoundCloud's read as an import reads it (title and artists).
-  const [asking, setAsking] = useState(false), sc = isSoundCloud(t.id), from = sc ? "SoundCloud" : "YouTube";
-  const theirs = () => (setAsking(true), (sc ? scFresh(t.id).then((f) => setEdit((e) => ({ ...e, title: f.title || e.title, artist: f.artists.map((a) => a.name).join(", ") || e.artist }))) : aboutVideo(t.id).then((a) => setEdit((e) => ({ ...e, title: a.title || e.title })))).catch(() => notify({ warn: true, text: `Couldn’t Reach ${from}` })).finally(() => setAsking(false)));
-  const pick = useRef<HTMLInputElement>(null), picked = (b: Blob) => coverFrom(b).then((thumb) => setEdit((e) => ({ ...e, thumb })), report);
+  const [asking, setAsking] = useState(false), sc = isSoundCloud(trk.id), from = sc ? "SoundCloud" : "YouTube";
+  const theirs = () => (setAsking(true), (sc ? scFresh(trk.id).then((f) => setEdit((e) => ({ ...e, title: f.title || e.title, artist: f.artists.map((a) => a.name).join(", ") || e.artist }))) : aboutVideo(trk.id).then((a) => setEdit((e) => ({ ...e, title: a.title || e.title })))).catch(() => notify({ warn: true, text: tr("dialogs.couldntReach", { source: from }) })).finally(() => setAsking(false)));
+  const pickCover = useRef<HTMLInputElement>(null), picked = (b: Blob) => coverFrom(b).then((thumb) => setEdit((e) => ({ ...e, thumb })), report);
   const save = () => {
-    const title = visible(edit.title) ? edit.title.trim() : edit.title || "Untitled", names = edit.artist.split(",").map((n) => n.trim()).filter(Boolean);
-    const artists = edit.artist === was || !names.length ? t.artists : names.map((n) => t.artists.find((a) => a.name === n) ?? { name: n });
-    patch(t.id, { title, artists, ...(edit.thumb !== t.thumb && { thumb: edit.thumb }) }), sc || nameVideo(t.id, title), lookAgain({ ...t, title, artists }), closeDialog(), notify({ text: "Changes Saved", detail: title });
+    const title = visible(edit.title) ? edit.title.trim() : edit.title || tr("dialogs.untitled"), names = edit.artist.split(",").map((n) => n.trim()).filter(Boolean);
+    const artists = edit.artist === was || !names.length ? trk.artists : names.map((n) => trk.artists.find((a) => a.name === n) ?? { name: n });
+    patch(trk.id, { title, artists, ...(edit.thumb !== trk.thumb && { thumb: edit.thumb }) }), sc || nameVideo(trk.id, title), lookAgain({ ...trk, title, artists }), closeDialog(), notify({ text: tr("dialogs.changesSaved"), detail: title });
   };
   return (
-    <Modal label="Edit Song Info" onClose={closeDialog} className="w-[min(520px,94vw)]">
+    <Modal label={t("dialogs.editSongInfo")} onClose={closeDialog} className="w-[min(520px,94vw)]">
       <header className="flex items-start gap-4 px-6 pt-5">
         <div className="min-w-0 flex-1">
-          <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Edit Song Info</h2>
-          <p className="mt-0.5 text-muted">Only Mixtape changes, not {sc ? "SoundCloud" : "the video"}.</p>
+          <h2 className="text-2xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("dialogs.editSongInfo")}</h2>
+          <p className="mt-0.5 text-muted">{t("dialogs.onlyMixtapeChangesSource", { source: sc ? "SoundCloud" : t("dialogs.theVideo") })}</p>
         </div>
-        <button onClick={closeDialog} aria-label="Close" className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]">
+        <button onClick={closeDialog} aria-label={t("common.close")} className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] hover:bg-ink/[0.14]">
           <X size={16} />
         </button>
       </header>
       <form onSubmit={(e) => (e.preventDefault(), save())} className="px-6 pt-5">
         <div className="flex items-center gap-4">
           {/* Click the cover to choose your own. */}
-          <button type="button" onClick={() => pickImage(pick.current, picked)} aria-label="Change Cover" title="Change Cover" className="press group relative size-20 shrink-0 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg shadow-black/25">
+          <button type="button" onClick={() => pickImage(pickCover.current, picked)} aria-label={t("dialogs.changeCover")} title={t("dialogs.changeCover")} className="press group relative size-20 shrink-0 overflow-hidden rounded-lg bg-ink/[0.06] shadow-lg shadow-black/25">
             {edit.thumb && <img src={art(edit.thumb, 200)} alt="" className="size-full object-cover" />}
             <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100"><PencilLine size={18} /></span>
-            <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) picked(f); }} />
+            <input ref={pickCover} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) picked(f); }} />
           </button>
           <div className="min-w-0 flex-1">
-            <div className="line-clamp-2 text-xl leading-tight font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{edit.title || "Untitled"}</div>
-            <div className="mt-1 truncate text-lg font-semibold text-accent">{edit.artist || "Unknown Artist"}</div>
+            <div className="line-clamp-2 text-xl leading-tight font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{edit.title || t("dialogs.untitled")}</div>
+            <div className="mt-1 truncate text-lg font-semibold text-accent">{edit.artist || t("dialogs.unknownArtist")}</div>
           </div>
         </div>
         <div className="mt-4 divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04]">
-          {([["title", "Title"], ["artist", "Artist", "Separate artists with commas"]] as const).map(([key, label, hint]) => (
+          {([["title", t("dialogs.fieldTitle")], ["artist", t("dialogs.fieldArtist"), t("dialogs.separateArtists")]] as const).map(([key, label, hintText]) => (
             <label key={key} className="flex items-center gap-4 px-4 focus-within:bg-ink/[0.03]">
               <span className="w-24 shrink-0 text-muted">{label}</span>
-              <input value={edit[key]} onChange={(e) => setEdit({ ...edit, [key]: e.target.value })} placeholder={hint ?? "Untitled"} autoFocus={key === "title"} spellCheck={false} className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-muted/60" />
+              <input value={edit[key]} onChange={(e) => setEdit({ ...edit, [key]: e.target.value })} placeholder={hintText ?? t("dialogs.untitled")} autoFocus={key === "title"} spellCheck={false} className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-muted/60" />
             </label>
           ))}
         </div>
         <footer className="flex items-center justify-end gap-2 pt-4 pb-5">
           <button type="button" onClick={theirs} disabled={asking} className="press mr-auto inline-flex items-center gap-1.5 rounded-full px-3 py-2.5 text-sm font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink disabled:opacity-60">
-            {asking ? <Loader size={14} /> : <RotateCcw size={14} />} Use {from}’s Name
+            {asking ? <Loader size={14} /> : <RotateCcw size={14} />} {t("dialogs.useSourceName", { source: from })}
           </button>
-          <button type="button" onClick={closeDialog} className="press rounded-full px-5 py-2.5 font-semibold hover:bg-ink/[0.06]">Cancel</button>
-          <button className="press rounded-full bg-accent px-6 py-2.5 font-semibold text-paper">Save</button>
+          <button type="button" onClick={closeDialog} className="press rounded-full px-5 py-2.5 font-semibold hover:bg-ink/[0.06]">{t("common.cancel")}</button>
+          <button className="press rounded-full bg-accent px-6 py-2.5 font-semibold text-paper">{t("profile.save")}</button>
         </footer>
       </form>
     </Modal>
@@ -1235,6 +1259,7 @@ function SongInfo({ t }: { t: Track }) {
 // Stamp Line (⌘↩) puts its time on the line the cursor is in and moves to the next, so a song can be synced
 // by tapping along.
 function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
+  const t = useT();
   const [text, setText] = useState(d.text);
   const area = useRef<HTMLTextAreaElement>(null);
   const mine = useMine((s) => s.songs[d.key]);
@@ -1242,7 +1267,7 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
   const found = useLyrics(d.text ? undefined : d.track);
   useEffect(() => void (found.value && setText((was) => was || asText(lyricsNow(d.track!, true)!))), [found.value]);
   const playing = useStore((s) => !!d.track && !!s.queue[s.index] && sameSong(s.queue[s.index], d.track));
-  const save = () => (saveMine(d.key, d, text), closeDialog(), notify({ text: "Lyrics Saved" }));
+  const save = () => (saveMine(d.key, d, text), closeDialog(), notify({ text: tr("dialogs.lyricsSaved") }));
   const stampLine = () => {
     const el = area.current!;
     const start = text.lastIndexOf("\n", el.selectionStart - 1) + 1;
@@ -1254,13 +1279,13 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
     requestAnimationFrame(() => el.setSelectionRange(caret, caret));
   };
   return (
-    <Modal label="Edit Lyrics" onClose={closeDialog} className="h-[min(640px,86vh)] w-[min(620px,92vw)]">
+    <Modal label={t("np.editLyrics")} onClose={closeDialog} className="h-[min(640px,86vh)] w-[min(620px,92vw)]">
       <header className="flex items-start gap-3 px-6 pt-5">
         <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Edit Lyrics</h2>
+          <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("np.editLyrics")}</h2>
           <p className="truncate text-sm text-muted">{d.title} · {d.artist}</p>
         </div>
-        {found.loading && <span className="mt-0.5 inline-flex shrink-0 animate-enter items-center gap-1.5 rounded-full bg-accent-vivid [animation-delay:0.8s] px-3 py-1 text-sm font-semibold text-white shadow-sm"><Loader size={14} className="" /> Finding lyrics…</span>}
+        {found.loading && <span className="mt-0.5 inline-flex shrink-0 animate-enter items-center gap-1.5 rounded-full bg-accent-vivid [animation-delay:0.8s] px-3 py-1 text-sm font-semibold text-white shadow-sm"><Loader size={14} className="" /> {t("dialogs.findingLyrics")}</span>}
       </header>
       <textarea
         ref={area}
@@ -1268,25 +1293,25 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          const mod = e.metaKey || e.ctrlKey;
-          if (mod && e.key === "Enter" && playing) e.preventDefault(), stampLine();
-          else if (mod && e.key.toLowerCase() === "s") e.preventDefault(), save();
+          const k = e.metaKey || e.ctrlKey;
+          if (k && e.key === "Enter" && playing) e.preventDefault(), stampLine();
+          else if (k && e.key.toLowerCase() === "s") e.preventDefault(), save();
         }}
-        aria-label="Lyrics"
+        aria-label={t("settings.pane.lyrics")}
         spellCheck={false}
-        placeholder={found.loading ? "" : "Type or paste the lyrics. To sync them, put a time before each line, like [01:02.50], or play the song and use Stamp Line."}
+        placeholder={found.loading ? "" : t("dialogs.lyricsPlaceholder")}
         className="mx-6 mt-4 min-h-0 flex-1 resize-none rounded-xl bg-ink/[0.05] p-4 font-mono text-[13px] leading-relaxed outline-none select-text placeholder:font-sans placeholder:text-sm placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent"
       />
       <footer className="flex flex-wrap items-center gap-2 px-6 py-4">
         {playing && (
-          <button onClick={stampLine} title="Put the song’s time on this line (⌘↩)" className={quiet}>
-            Stamp Line <kbd className="font-sans text-xs text-muted">{mod}↩</kbd>
+          <button onClick={stampLine} title={t("dialogs.stampLineTitle", { shortcut: `${mod}↩` })} className={quiet}>
+            {t("dialogs.stampLine")} <kbd className="font-sans text-xs text-muted">{mod}↩</kbd>
           </button>
         )}
-        {mine && <button onClick={() => (removeMine(d.key), closeDialog())} className={quiet}>Remove My Lyrics</button>}
+        {mine && <button onClick={() => (removeMine(d.key), closeDialog())} className={quiet}>{t("dialogs.removeMyLyrics")}</button>}
         <div className="ml-auto flex gap-2">
-          <button onClick={closeDialog} className={quiet}>Cancel</button>
-          <button onClick={save} className={solid}>Save</button>
+          <button onClick={closeDialog} className={quiet}>{t("common.cancel")}</button>
+          <button onClick={save} className={solid}>{t("profile.save")}</button>
         </div>
       </footer>
     </Modal>
@@ -1295,14 +1320,16 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
 // A lyric card: up to four lines over one of four backdrops, as an image to save or copy.
 const BACKDROPS = ["Artwork", "Colour", "Dark", "Light"] as const;
 type Backdrop = (typeof BACKDROPS)[number];
+const BACKDROP_KEYS: Record<Backdrop, PlainKey> = { Artwork: "dialogs.backdrop.Artwork", Colour: "dialogs.backdrop.Colour", Dark: "dialogs.backdrop.Dark", Light: "dialogs.backdrop.Light" };
 function LyricCard({ d }: { d: Extract<Dialog, { kind: "card" }> }) {
+  const t = useT();
   const lyrics = useMemo(() => lyricsNow(d.track), [d.track]);
   const lines = lyrics?.lines ?? [];
-  const [pick, setPick] = useState(d.pick);
+  const [pickedLines, setPickedLines] = useState(d.pick);
   const [backdrop, setBackdrop] = useState<Backdrop>("Artwork");
   const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => void drawCard(canvas.current!, d.track, pick.map((i) => lines[i].text), backdrop), [pick, backdrop]);
-  const choose = (i: number) => setPick((p) => (p.includes(i) ? p.filter((x) => x !== i) : p.length < 4 ? [...p, i].sort((a, b) => a - b) : p));
+  useEffect(() => void drawCard(canvas.current!, d.track, pickedLines.map((i) => lines[i].text), backdrop), [pickedLines, backdrop]);
+  const choose = (i: number) => setPickedLines((p) => (p.includes(i) ? p.filter((x) => x !== i) : p.length < 4 ? [...p, i].sort((a, b) => a - b) : p));
   const name = `${d.track.title} - ${d.track.artists[0]?.name ?? ""}`.replace(/[\\/:*?"<>|]/g, "");
   const save = () =>
     canvas.current!.toBlob((blob) => {
@@ -1312,24 +1339,24 @@ function LyricCard({ d }: { d: Extract<Dialog, { kind: "card" }> }) {
       a.download = `${name}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-      notify({ text: "Lyric Card Saved", detail: "Saved to your Downloads folder" });
+      notify({ text: tr("dialogs.lyricCardSaved"), detail: tr("wrapped.cardSavedDetail") });
     }, "image/png");
   // The blob as a promise keeps the click's permission to write to the clipboard (Safari needs that).
   const copy = () =>
     navigator.clipboard
       .write([new ClipboardItem({ "image/png": new Promise<Blob>((ok, fail) => canvas.current!.toBlob((b) => (b ? ok(b) : fail()), "image/png")) })])
-      .then(() => notify({ text: "Lyric Card Copied", detail: name }), () => notify({ text: "Couldn’t Copy the Card", detail: "Save it instead" }));
+      .then(() => notify({ text: tr("dialogs.lyricCardCopied"), detail: name }), () => notify({ text: tr("wrapped.cardCopyFailed"), detail: tr("wrapped.cardCopyFailedDetail") }));
   return (
-    <Modal label="Lyric Card" onClose={closeDialog} className="h-[min(700px,90vh)] w-[min(940px,94vw)]">
+    <Modal label={t("np.lyricCard")} onClose={closeDialog} className="h-[min(700px,90vh)] w-[min(940px,94vw)]">
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_min(360px,38vw)] gap-6 overflow-y-auto p-6">
         <div className="flex min-h-0 flex-col">
-          <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">Lyric Card</h2>
-          <p className="text-sm text-muted">Pick up to four lines.</p>
+          <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("np.lyricCard")}</h2>
+          <p className="text-sm text-muted">{t("dialogs.pickFourLines")}</p>
           <ol className="-mx-2 mt-4 min-h-0 flex-1 overflow-y-auto">
             {lines.map((l, i) =>
               l.text ? (
                 <li key={i}>
-                  <button onClick={() => choose(i)} aria-pressed={pick.includes(i)} disabled={!pick.includes(i) && pick.length >= 4} className={`w-full rounded-lg px-2 py-1.5 text-left font-semibold transition-colors disabled:opacity-40 ${pick.includes(i) ? "bg-accent text-paper" : "hover:bg-ink/[0.05]"}`}>
+                  <button onClick={() => choose(i)} aria-pressed={pickedLines.includes(i)} disabled={!pickedLines.includes(i) && pickedLines.length >= 4} className={`w-full rounded-lg px-2 py-1.5 text-left font-semibold transition-colors disabled:opacity-40 ${pickedLines.includes(i) ? "bg-accent text-paper" : "hover:bg-ink/[0.05]"}`}>
                     {l.text}
                   </button>
                 </li>
@@ -1339,17 +1366,17 @@ function LyricCard({ d }: { d: Extract<Dialog, { kind: "card" }> }) {
         </div>
         <div className="flex flex-col items-center gap-4">
           {/* Drawn at 1080 × 1350, shown at the column's width. */}
-          <canvas ref={canvas} aria-label="Card preview" className="aspect-[4/5] w-full rounded-xl shadow-xl shadow-black/25" />
-          <div role="radiogroup" aria-label="Backdrop" className="flex flex-wrap justify-center gap-2">
+          <canvas ref={canvas} aria-label={t("dialogs.cardPreview")} className="aspect-[4/5] w-full rounded-xl shadow-xl shadow-black/25" />
+          <div role="radiogroup" aria-label={t("dialogs.backdrop")} className="flex flex-wrap justify-center gap-2">
             {BACKDROPS.map((b) => (
               <button key={b} role="radio" aria-checked={backdrop === b} onClick={() => setBackdrop(b)} className={`press h-8 rounded-full px-3.5 text-sm font-semibold transition-colors ${backdrop === b ? "bg-ink text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`}>
-                {b}
+                {t(BACKDROP_KEYS[b])}
               </button>
             ))}
           </div>
           <div className="flex gap-2">
-            <button onClick={copy} disabled={!pick.length} className={quiet}><Copy size={15} /> Copy Image</button>
-            <button onClick={save} disabled={!pick.length} className={solid}><ImageDown size={16} /> Save Image</button>
+            <button onClick={copy} disabled={!pickedLines.length} className={quiet}><Copy size={15} /> {t("dialogs.copyImage")}</button>
+            <button onClick={save} disabled={!pickedLines.length} className={solid}><ImageDown size={16} /> {t("dialogs.saveImage")}</button>
           </div>
         </div>
       </div>

@@ -29,6 +29,3 @@ export function rude(text?: string) {
   const spaced = Array.from(plain.matchAll(/(?:^|[^a-z])([a-z](?:[\s.*_-]+[a-z])+)(?=$|[^a-z])/g), (m) => m[1].replace(/[^a-z]/g, ""));
   return [...words, ...spaced].some((w) => w && (word.test(w) || bare.test(w) || (start.test(w) && !EXCEPT.test(w))));
 }
-
-// What to say when something is refused.
-export const RUDE = "Mixtape doesn’t allow slurs or swearing in what other people see.";

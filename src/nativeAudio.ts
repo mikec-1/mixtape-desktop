@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { inApp } from "./http";
+import { t } from "./i18n";
 import { hear, soundStart, edges, type StreamOrigin } from "./yt";
 
 export const useNativeAudio = inApp && typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
@@ -351,7 +352,7 @@ export async function playNativeStream(
     : data.url
       ? [globalThis.fetch(data.url).then((r) => r.arrayBuffer())]
       : [];
-  if (!chunks.length) throw new Error("No audio stream available");
+  if (!chunks.length) throw new Error(t("nativeAudio.noStream"));
 
   const tokenSrc = `native:${player.slot}:${seq}:${key ?? ""}`;
   const streamId = await invoke<number>("audio_stream_open", {
@@ -414,7 +415,7 @@ export async function playNativeFile(
 ) {
   if (/^https?:\/\//.test(path)) {
     const buf = globalThis.fetch(path).then((r) => {
-      if (!r.ok) throw new Error(`Couldn’t load audio (${r.status})`);
+      if (!r.ok) throw new Error(t("nativeAudio.loadFailed", { status: r.status }));
       return r.arrayBuffer();
     });
     return playNativeStream(player, { chunks: [buf], mime: "", loudness: 0 }, start, autoplay, key);

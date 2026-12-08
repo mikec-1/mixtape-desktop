@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { GoTrueClient, User } from "@supabase/auth-js";
-import { addPlays, artistKey, followSaved, unshared, canAlign, clearHistory, deliberate, gate, idbDelete, idbGet, idbPut, notify, open, pause, plays, resetPlayer, restoreLibrary, seeIt, useImports, useLibrary, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
+import { addPlays, artistKey, followSaved, unshared, canAlign, clearHistory, deliberate, gate, idbDelete, idbGet, idbPut, notify, open, pause, plays, resetPlayer, restoreLibrary, seeIt, useImports, useLibrary, useNonstop, useStore, useRecents, useRecentSearches, useSettings, type Library, type Play, type Playlist, type View } from "./store";
 import type { Track } from "./yt";
 import { useMine, useTiming, type Mine } from "./lyrics";
 import { useLocal } from "./local";
@@ -471,12 +471,12 @@ function start(user: User, was: Account["user"], wasProfile?: Profile) {
   // Signing in to the app opens on Home, wherever you were before. Not coming back signed in at launch, nor when
   // a shared link is waiting behind the sign-in: that's what you came for. The website keeps the page you were on.
   const link = /^(shared|profile)$/.test(useStore.getState().stack.at(-1)?.name ?? "");
-  if (was?.id !== user.id && inApp && !link) useStore.setState({ stack: [{ name: "home" }], ahead: [], tabs: {}, trail: [], next: [], sheet: undefined, pane: undefined });
+  if (was?.id !== user.id && inApp && !link) useStore.setState({ stack: [{ name: "home" }], ahead: [], sheet: undefined, pane: undefined });
   // What's here belongs to whoever last signed in on this computer (libraryOwner). Another account puts it away
   // (park) and gets its own copy back, or starts empty and gets only its own from the server.
   // Waits for any in-flight sign-out/guest transition and disk hydration first, or loading would bring the old one back.
   const loaded = (st: { persist: { hasHydrated: () => boolean; onFinishHydration: (f: () => void) => void } }) => new Promise<void>((r) => (st.persist.hasHydrated() ? r() : st.persist.onFinishHydration(() => r())));
-  const ready = Promise.all([leaving, enteringGuest, ...[useLibrary, useMine, useTiming, useVersions, useRecents, useRecentSearches, useLocal, useOffline, useImports].map(loaded)]).then(async () => {
+  const ready = Promise.all([leaving, enteringGuest, ...[useLibrary, useMine, useTiming, useVersions, useRecents, useRecentSearches, useLocal, useOffline, useImports, useNonstop].map(loaded)]).then(async () => {
     if (useAccount.getState().user?.id !== user.id) return;
     // A copy of the library as it was before libraries were kept per account, in case.
     if (!safeLs("backedUp")) await idbPut("backup", JSON.stringify(useLibrary.getState())), (localStorage.backedUp = 1);
@@ -574,7 +574,7 @@ const dropSpotify = () => void import("./spotify").then((s) => s.useSpotify.setS
 function wipe(keepOnboarded = false) {
   let onboarded: string | undefined;
   if (keepOnboarded) try { onboarded = localStorage.onboarded; } catch {}
-  useLibrary.setState(useLibrary.getInitialState()), useMine.setState({ songs: {} }), useTiming.setState({ songs: {} }), useVersions.setState({ songs: {} }), useWeekly.setState({ mixes: {} }), useGenres.setState({ artists: {} });
+  useLibrary.setState(useLibrary.getInitialState()), useNonstop.setState(useNonstop.getInitialState()), useMine.setState({ songs: {} }), useTiming.setState({ songs: {} }), useVersions.setState({ songs: {} }), useWeekly.setState({ mixes: {} }), useGenres.setState({ artists: {} });
   dropSpotify(), useRecents.setState({}, true), useRecentSearches.setState({ items: [] }), clearHistory(true);
   resetPlayer(), useSettings.setState({ ...useSettings.getInitialState(), lyricsWords: canAlign });
   useLocal.setState({ folders: [], files: {}, edits: {}, skip: [] }), removeAllDownloads();
@@ -587,7 +587,7 @@ function wipe(keepOnboarded = false) {
 // sync, so switching back is instant, works offline and nothing comes down again. Downloads stay with
 // whoever is signed in: switching removes them, as before.
 // ponytail: each switch writes the whole library and history once; fine for tens of thousands of songs.
-const KEPT = { library: useLibrary, imports: useImports, mine: useMine, timing: useTiming, versions: useVersions, recents: useRecents, searches: useRecentSearches, local: useLocal, settings: useSettings, weekly: useWeekly, genres: useGenres, ytMusic: useYtMusic, ytPrefs: useYtPrefs, lyricSources: useSource } as unknown as Record<string, { getState: () => object; setState: (s: object) => void }>;
+const KEPT = { library: useLibrary, nonstop: useNonstop, imports: useImports, mine: useMine, timing: useTiming, versions: useVersions, recents: useRecents, searches: useRecentSearches, local: useLocal, settings: useSettings, weekly: useWeekly, genres: useGenres, ytMusic: useYtMusic, ytPrefs: useYtPrefs, lyricSources: useSource } as unknown as Record<string, { getState: () => object; setState: (s: object) => void }>;
 let switching = false; // no syncing while one library is swapped for another
 async function park(owner: string, profileOverride?: Profile) {
   const all: Play[] = [], sync = meta?.user === owner ? meta : await idbGet<Meta>("sync");

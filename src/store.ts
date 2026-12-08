@@ -1,6 +1,6 @@
 import type { Profile } from "./account";
 import { rude } from "./rude";
-import { t as tr, tc } from "./i18n";
+import { getLang, t as tr, tc, tLang, type Lang, type PlainKey } from "./i18n";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -8,7 +8,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
-import { art, asSongs, shownAs, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, useYtMusic, useYtPrefs, ytLike, ytPlayed, recordTrendingPlay, type Album, type Artist, type Quality, type Track } from "./yt";
+import { art, artBase, asSongs, shownAs, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, useYtMusic, useYtPrefs, ytLike, ytPlayed, recordTrendingPlay, type Album, type Artist, type Quality, type Track } from "./yt";
 import { cleanCopy, findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
 import { inApp } from "./http";
@@ -29,12 +29,20 @@ export type View =
   | { name: "discography"; id: string; params?: string; artist?: string }
   | { name: "likedBy"; id: string; thumb?: string; old?: boolean; saved?: boolean }; // id: the artist's name; saved: their songs in your playlists instead
 
+export const viewKey = (v: View): string =>
+  v.name === "artist"
+    ? `artist:${v.id || v.by || ""}`
+    : v.name === "discography"
+      ? `discography:${v.id}:${v.params ?? ""}`
+      : v.name === "likedBy"
+        ? `likedBy:${v.id}:${v.saved ? 1 : 0}:${v.old ? 1 : 0}`
+        : "id" in v
+          ? `${v.name}:${v.id}`
+          : v.name;
+
 type State = {
   stack: View[];
   ahead: View[]; // what Back left, for Forward
-  tabs: Partial<Record<Root, { stack: View[]; ahead: View[] }>>; // the other sidebar tabs' pages, as you left them
-  trail?: Root[]; // the tabs you came from, so Back goes back to one as a browser would, once this tab's pages run out
-  next?: Root[]; // the tabs Back left, for Forward
   sheet?: "playing" | "lyrics"; // the full-screen sheet over everything but the player bar: Now Playing, or just the lyrics
   dialog?: Dialog;
   pane?: string; // the Settings pane showing
@@ -127,32 +135,46 @@ export const idb: StateStorage = {
 // The queue and modes survive a relaunch (stored in IndexedDB so large queues never hit localStorage's 5 MB cap).
 export const useStore = create<State>()(
   persist(
-    (): State => ({ stack: [{ name: "home" }], ahead: [], tabs: {}, query: "", queue: [], index: -1, added: 0, shuffle: false, shuffles: {}, repeat: "off", loading: false, error: "" }),
+    (): State => ({ stack: [{ name: "home" }], ahead: [], query: "", queue: [], index: -1, added: 0, shuffle: false, shuffles: {}, repeat: "off", loading: false, error: "" }),
     { name: "player", storage: createJSONStorage(() => idb), partialize: ({ queue, index, added, original, source, radio, shuffle, shuffles, repeat, heard }) => ({ queue, index, added, original, source, radio, shuffle, shuffles, repeat, heard }) },
   ),
 );
 const { setState: set, getState: get } = useStore;
 
+const MAX_HISTORY = 50;
+const compact = (list: View[]) => list.filter((v, i) => i === 0 || viewKey(v) !== viewKey(list[i - 1]));
+
 export const open = (view: View) => {
+  const s = get();
+  const current = s.stack.at(-1);
+  if (current && viewKey(current) === viewKey(view)) {
+    if (s.sheet) set({ sheet: undefined });
+    return;
+  }
   startViewSwitch();
-  set((s) => ({ stack: [...s.stack, view], ahead: [], next: [], sheet: undefined }));
+  set((st) => {
+    const top = st.stack.at(-1);
+    if (top && viewKey(top) === viewKey(view)) return st.sheet ? { sheet: undefined } : st;
+    const stack = [...st.stack, view];
+    return { stack: stack.length > MAX_HISTORY ? stack.slice(-MAX_HISTORY) : stack, ahead: [], sheet: undefined };
+  });
 };
-// The library key of a page's subject (libraryKey), if it can be in your library.
-// Back and Forward work as in a browser: through this tab's pages first, then to the tab you came from (as you left it) and on.
-export const back = () => (startViewSwitch(), set((s) => (s.stack.length > 1 ? { stack: s.stack.slice(0, -1), ahead: [s.stack.at(-1)!, ...s.ahead] } : s.trail?.length ? { ...to(s, s.trail.at(-1)!), trail: s.trail.slice(0, -1), next: [s.stack[0].name as Root, ...(s.next ?? [])] } : s)));
-export const forward = () => (startViewSwitch(), set((s) => (s.ahead.length ? { stack: [...s.stack, s.ahead[0]], ahead: s.ahead.slice(1) } : s.next?.length ? { ...to(s, s.next[0]), trail: [...(s.trail ?? []), s.stack[0].name as Root], next: s.next.slice(1) } : s)));
-export const canBack = (s: State) => s.stack.length > 1 || !!s.trail?.length;
-export const canForward = (s: State) => s.ahead.length > 0 || !!s.next?.length;
-// Switches to a tab as you left it, or at its start.
-const to = (s: State, name: Root, top = false) => {
-  const now = s.stack[0].name as Root, was = now === name || top ? undefined : s.tabs[name];
-  return { tabs: { ...s.tabs, [now]: { stack: s.stack, ahead: s.ahead }, [name]: undefined }, stack: was?.stack ?? [{ name }], ahead: was?.ahead ?? [], sheet: undefined };
+// Back and Forward walk the linear page history, as in a browser or Spotify.
+export const back = () => {
+  if (get().stack.length <= 1) return;
+  startViewSwitch();
+  set((s) => (s.stack.length > 1 ? { stack: s.stack.slice(0, -1), ahead: [s.stack.at(-1)!, ...s.ahead], sheet: undefined } : s));
 };
-// A sidebar tab comes back as you left it (a search's artist page stays open); going to the tab you're on, or
-// top, takes it back to its start, keeping what you'd searched for.
-export const go = (name: Root, top = false) => (startViewSwitch(), set((s) => ({ ...to(s, name, top), ...(s.stack[0].name !== name && { trail: [...(s.trail ?? []), s.stack[0].name as Root], next: [] }) })));
-// The Library at its start, filtered and ordered (the sidebar's Albums, Artists and Recently Added, and Home's doors).
-export const showLibrary = (libraryFilter?: LibraryFilter, librarySort?: "added") => (useSettings.setState({ libraryFilter, ...(librarySort && { librarySort }) }), go("library", true));
+export const forward = () => {
+  if (!get().ahead.length) return;
+  startViewSwitch();
+  set((s) => (s.ahead.length ? { stack: [...s.stack, s.ahead[0]], ahead: s.ahead.slice(1), sheet: undefined } : s));
+};
+export const canBack = (s: State) => s.stack.length > 1;
+export const canForward = (s: State) => s.ahead.length > 0;
+export const go = (name: Root, _top = false) => open({ name });
+// The Library filtered and ordered (the sidebar's Albums, Artists and Playlists, and Home's doors).
+export const showLibrary = (libraryFilter?: LibraryFilter, librarySort?: "added") => (useSettings.setState({ libraryFilter, ...(librarySort && { librarySort }) }), go("library"));
 // Opens that sheet, or closes it if it's the one showing.
 export const toggleSheet = (sheet: State["sheet"]) => set((s) => ({ sheet: s.sheet === sheet ? undefined : sheet }));
 export const report = (e: unknown) => (console.warn("Playback:", e), set({ error: e instanceof Error ? e.message : String(e), loading: false }));
@@ -186,12 +208,17 @@ function mended(l: Library): Library {
 }
 useLibrary.subscribe((l, was) => { if ((l.liked !== was.liked || l.playlists !== was.playlists) && (l.liked.some(bare) || l.playlists.some((p) => p.tracks.some(bare)))) useLibrary.setState(mended(l)); });
 const lib = useLibrary.setState;
-// A deleted playlist's or folder's pages leave every tab's history, so Back and Forward never land on one.
+// A deleted playlist's or folder's pages leave the history, so Back and Forward never land on one.
 useLibrary.subscribe((l, was) => {
   if (l.playlists === was.playlists && l.folders === was.folders) return;
   const live = (v: View) => (v.name === "playlist" ? v.id === "liked" || l.playlists.some((p) => p.id === v.id) : v.name !== "folder" || l.folders.some((f) => f.id === v.id));
-  const keep = (h: { stack: View[]; ahead: View[] }) => ({ stack: h.stack.filter(live), ahead: h.ahead.filter(live) });
-  useStore.setState((s) => ({ ...keep(s), tabs: Object.fromEntries(Object.entries(s.tabs).map(([k, h]) => [k, h && keep(h)])) }));
+  useStore.setState((s) => {
+    const nextStack = compact(s.stack.filter(live));
+    const stack = nextStack.length ? nextStack : ([{ name: "home" }] as View[]);
+    const topKey = viewKey(stack.at(-1)!);
+    const ahead = compact(s.ahead.filter(live)).filter((v, i) => i > 0 || viewKey(v) !== topKey);
+    return { stack, ahead };
+  });
 });
 let toasts = 0;
 // A sticky toast stays until replaced; one with the same text updates in place (import progress).
@@ -204,9 +231,9 @@ export const notify = (t: Omit<Toast, "id">) => {
 
 // A toast's View: opens what was just added or made, unless you're on its page already.
 export function seeIt(v: View) {
-  const here = get().stack.at(-1) as { name: string; id?: string } | undefined;
-  if (here?.name === v.name && here.id === ("id" in v ? v.id : undefined)) return;
-  return { label: tr("common.view"), run: () => (set({ toast: undefined }), (ROOTS as string[]).includes(v.name) ? go(v.name as Root, true) : open(v)) };
+  const here = get().stack.at(-1);
+  if (here && viewKey(here) === viewKey(v)) return;
+  return { label: tr("common.view"), run: () => (set({ toast: undefined }), open(v)) };
 }
 
 // Every library change goes through here: apply it, say so, offer Undo. Undo puts back only the
@@ -236,7 +263,7 @@ const playlist = (id: string) => useLibrary.getState().playlists.find((p) => p.i
 const mine = (id: string, fn: (p: Playlist) => Partial<Playlist>) => (touch(libraryKey("playlist", id)), edit(id, fn));
 const edit = (id: string, fn: (p: Playlist) => Partial<Playlist>) => (s: Library) => ({ playlists: s.playlists.map((p) => (p.id === id ? { ...p, ...fn(p) } : p)) });
 // A song as a list keeps it: without what only the queue cares about.
-const entry = ({ rec: _, ...t }: Track): Track => ({ ...t, at: Date.now() });
+const entry = ({ rec: _, fresh: __, ...t }: Track): Track => ({ ...t, at: Date.now() });
 
 // The liked song that's this one: the same id, or the same song from another source or in another script
 // (sameSong). Liked Songs is filed by id and by song once per change, not once per look.
@@ -249,13 +276,19 @@ export function likedAs(t: Track, liked = useLibrary.getState().liked) {
   }
   return [...(m.get(t.id) ?? []), ...(m.get(songOf(t)) ?? [])].find((x) => sameSong(x, t));
 }
-export const toggleLike = (t: Track) => {
-  const mine = likedAs(t), on = stationOf(get().source);
+export const toggleLike = (t: Track, stationId?: string, silentNote = false) => {
+  const mine = likedAs(t), on = stationId ? useNonstop.getState().stations.find((s) => s.id === stationId) : stationOf(get().source);
   if (!mine) void original([t]);
-  if (!mine && on && !knownSong(t)) useNonstop.setState((n) => ({ found: [{ t: entry(t), on: on.id, at: Date.now() }, ...n.found.filter((f) => !sameSong(f.t, t))] })); // a new song liked on a station: Found on Nonstop
+  if (!mine && on && (t.fresh || !knownLibrarySong(t))) {
+    useNonstop.setState((n) => ({
+      found: [{ t: entry(t), on: on.id, at: Date.now() }, ...n.found.filter((f) => !sameSong(f.t, t))],
+      stations: silentNote ? n.stations : n.stations.map((s) => (s.id === on.id ? { ...s, notes: [...s.notes, { at: Date.now(), kind: "like" as const, title: t.title }].slice(-80) } : s)),
+    }));
+  }
   void ytLike(recording(t), !mine).catch((e) => console.warn("Couldn't like it on YouTube Music:", e)); // with Likes Both Ways on
   touch(libraryKey("liked"));
   change(mine ? tr("store.removedFromLiked") : tr("store.addedToLiked"), t, (s) => ({ liked: mine ? s.liked.filter((x) => x !== mine) : [entry(t), ...s.liked] }), true, mine ? undefined : { name: "playlist", id: "liked" });
+  if (!mine) set((s) => (s.toast ? { toast: { ...s.toast, action: { label: tr("app.playlists"), run: () => set({ toast: undefined, dialog: { kind: "saved", track: t } }) } } } : s));
 };
 // Several picked in a list: all in, or all out, with one Undo.
 export const likeAll = (ts: Track[], on: boolean) => (
@@ -954,7 +987,7 @@ export function play(queue: Track[], index: number, from?: string, shuffle = fro
   if (guest && queue[index]) return guest.select(queue[index]);
   if (!queue[index] || needAccount(queue[index]) || notHere(queue[index])) return;
   if (from) touch(from);
-  queue = queue.map((t) => (t.auto ? { ...t, auto: undefined } : t)); // a song Autoplay once added (kept so in History) is a plain song in a new queue
+  queue = queue.map((t) => ({ ...t, ...(t.auto && { auto: undefined }), ...(!from?.startsWith("nonstop:") && t.fresh && { fresh: undefined }) })); // a song Autoplay once added (kept so in History) is a plain song in a new queue
   const original = shuffle ? queue : undefined;
   if (original) (queue = [queue[index], ...shuffled(queue.filter((_, i) => i !== index))]), (index = 0);
   set({ queue, original, shuffle, added: 0, queuedNow: undefined, source: from, radio: from?.startsWith("radio:") || undefined, more: undefined, passed: undefined, heard: [], held: get().queue[get().index] });
@@ -994,74 +1027,400 @@ export async function radioFrom(tracks: Track[], from?: string) {
 }
 
 // Nonstop: a station plays until you stop it. Its dial is how much of it is new to you (0 all yours, 1 all new): new songs
-// come from its seeds' radio, yours from your likes, playlists and recent plays by the artists it's playing.
-export type Station = { id: string; name: string; colour: string; about: string; seeds: Track[]; dial: number; at: number; notes: { at: number; text: string }[] };
+// come from its seeds' radio, yours from your likes, playlists and recent plays matching the station's artists or mood.
+export const NONSTOP_MOODS = [
+  { id: "Late night", colour: "lilac", query: "late night slow songs", genres: ["R&B", "Soul", "Indie", "Jazz", "Electronic"], nameKey: "nonstop.mood.lateNight", subKey: "nonstop.mood.lateNightSub", subEn: "Slow and warm" },
+  { id: "Morning", colour: "butter", query: "easy morning acoustic songs", genres: ["Indie", "Pop", "Soul", "Country", "Jazz"], nameKey: "nonstop.mood.morning", subKey: "nonstop.mood.morningSub", subEn: "Light and easy" },
+  { id: "Focus", colour: "sky", query: "instrumental focus music", genres: ["Classical", "Jazz", "Electronic", "Indie"], nameKey: "nonstop.mood.focus", subKey: "nonstop.mood.focusSub", subEn: "No words, no fuss" },
+  { id: "Run", colour: "tomato", query: "running workout songs", genres: ["Hip Hop", "Dance/House", "Electronic", "Pop", "Drum & Bass", "Rock"], nameKey: "nonstop.mood.run", subKey: "nonstop.mood.runSub", subEn: "Fast, then faster" },
+  { id: "Sunday", colour: "lime", query: "sunday drive feel good songs", genres: ["Pop", "Indie", "Soul", "R&B", "Reggae/Dancehall", "Afrobeats"], nameKey: "nonstop.mood.sunday", subKey: "nonstop.mood.sundaySub", subEn: "Windows down" },
+  { id: "Loud", colour: "bubblegum", query: "loud rock anthems", genres: ["Rock", "Metal", "Hip Hop", "Drill", "Grime"], nameKey: "nonstop.mood.loud", subKey: "nonstop.mood.loudSub", subEn: "Turn it up" },
+  { id: "Rain", colour: "cobalt", query: "rainy day cosy songs", genres: ["Indie", "Jazz", "Soul", "Classical", "R&B"], nameKey: "nonstop.mood.rain", subKey: "nonstop.mood.rainSub", subEn: "Grey and cosy" },
+] as const satisfies readonly { id: string; colour: string; query: string; genres: readonly string[]; nameKey: PlainKey; subKey: PlainKey; subEn: string }[];
+
+export const stationDisplayName = (name: string, lang: Lang = getLang()) => {
+  const mood = NONSTOP_MOODS.find((m) => m.id === name);
+  if (mood) return tLang(lang, mood.nameKey);
+  if (name === "Rediscover") return tLang(lang, "nonstop.rediscover");
+  if (name.startsWith("From ")) return tLang(lang, "nonstop.fromTitle", { title: name.slice(5) });
+  return name;
+};
+export const stationDisplayAbout = (about: string, lang: Lang = getLang()) => {
+  const mood = NONSTOP_MOODS.find((m) => m.subEn === about);
+  if (mood) return tLang(lang, mood.subKey);
+  if (about === "Forgotten favourites from your library") return tLang(lang, "nonstop.rediscoverAbout");
+  if (about.startsWith("Songs like ")) return tLang(lang, "nonstop.songsLike", { title: about.slice(11) });
+  return about;
+};
+
+export const NONSTOP_DIALS = { familiar: 0, mix: 0.5, new: 1 } as const;
+export type DialMode = keyof typeof NONSTOP_DIALS;
+export const dialMode = (d: number): DialMode => (d < 0.25 ? "familiar" : d > 0.75 ? "new" : "mix");
+
+export type StationNudge = "slower" | "faster" | "deep";
+export type StationNote = { at: number; kind?: "dial" | "like" | "more" | "skip" | "dismiss" | "seed" | "nudge"; text?: string; dir?: "new" | "yours"; dial?: number; title?: string; artist?: string; count?: number; liked?: true; nudge?: StationNudge | null };
+export type StationPlay = { at: number; t: Track; fresh?: true };
+export type Station = { id: string; name: string; mood?: string; nudge?: StationNudge; colour: string; about: string; seeds: Track[]; dial: number; at: number; notes: StationNote[]; trail?: StationPlay[]; dismissed?: string[] };
+export const stationMoodId = (st: Station) => st.mood ?? NONSTOP_MOODS.find((m) => m.id === st.name)?.id;
+export function uniqueCoverThumbs(tracks: Track[], limit = 4): string[] {
+  const seenUrls = new Set<string>();
+  const seenAlbumIds = new Set<string>();
+  const seenAlbumNames = new Set<string>();
+  const picked: Track[] = [];
+  const out: string[] = [];
+  const normUrl = (u: string) =>
+    artBase(u)
+      .replace(/\/\d+x\d+-/, "/SIZE-")
+      .replace(/ab67616d0000[0-9a-f]{4}/i, "ab67616d0000SIZE");
+  for (const t of tracks) {
+    if (!t.thumb) continue;
+    const urlKey = normUrl(t.thumb);
+    if (seenUrls.has(urlKey)) continue;
+    if (picked.some((p) => sameSong(p, t))) continue;
+    const albName = t.album?.trim() ? `${(t.artists[0]?.name ?? "").toLowerCase()}|${t.album.trim().toLowerCase()}` : undefined;
+    if ((t.albumId && seenAlbumIds.has(t.albumId)) || (albName && seenAlbumNames.has(albName))) continue;
+    seenUrls.add(urlKey);
+    if (t.albumId) seenAlbumIds.add(t.albumId);
+    if (albName) seenAlbumNames.add(albName);
+    picked.push(t);
+    out.push(t.thumb);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 export type Found = { t: Track; on: string; at: number };
-// Nonstop is switched off until it's ready: this hides every way in (sidebar, Home, the player bar's link) and keeps the code.
-export const NONSTOP: boolean = false;
-export const useNonstop = create<{ stations: Station[]; found: Found[]; dial: number }>()(persist(() => ({ stations: [] as Station[], found: [] as Found[], dial: 1 / 3 }), { name: "nonstop", storage: createJSONStorage(() => idb) }));
+export const NONSTOP: boolean = true;
+export const useNonstop = create<{ stations: Station[]; found: Found[]; dial: number; updating?: string }>()(
+  persist(() => ({ stations: [] as Station[], found: [] as Found[], dial: 0.5 }), { name: "nonstop", storage: createJSONStorage(() => idb), partialize: ({ stations, found, dial }) => ({ stations, found, dial }) }),
+);
 export const stationOf = (from?: string) => (from?.startsWith("nonstop:") ? useNonstop.getState().stations.find((s) => s.id === from.slice(8)) : undefined);
 const editStation = (id: string, fn: (s: Station) => Partial<Station>) => useNonstop.setState((n) => ({ stations: n.stations.map((s) => (s.id === id ? { ...s, ...fn(s) } : s)) }));
 // The songs you know, by id and by song. ponytail: rebuilt when the library or recent plays change, fine for tens of thousands.
+const REDISCOVER_AGE_MS = 30 * 86_400_000;
 let knownFor: [Library, Track[], Set<string>] | undefined;
-const yourSongs = () => { const l = useLibrary.getState(); return [...l.liked, ...l.playlists.flatMap((p) => p.tracks), ...useHistory.getState().recent]; };
+let knownLibFor: [Library, Set<string>] | undefined;
+let rediscoverFor: [Library, Track[], Set<string>] | undefined;
+const librarySongs = () => { const l = useLibrary.getState(); return [...l.liked, ...l.playlists.flatMap((p) => p.tracks)]; };
+const yourSongs = () => [...librarySongs(), ...useHistory.getState().recent];
+export function knownLibrarySong(t: Track) {
+  const l = useLibrary.getState();
+  if (knownLibFor?.[0] !== l) knownLibFor = [l, new Set(librarySongs().flatMap((x) => [x.id, songOf(x)]))];
+  return knownLibFor[1].has(t.id) || knownLibFor[1].has(songOf(t));
+}
+export function isRediscoveredSong(t: Track) {
+  const l = useLibrary.getState(), r = useHistory.getState().recent;
+  if (rediscoverFor?.[0] !== l || rediscoverFor?.[1] !== r) {
+    const cutoff = Date.now() - REDISCOVER_AGE_MS;
+    const recentIds = new Set(r.flatMap((x) => [x.id, songOf(x)]));
+    const pool = l.liked.filter((x) => x.at !== undefined && x.at <= cutoff && !recentIds.has(x.id) && !recentIds.has(songOf(x)));
+    rediscoverFor = [l, r, new Set(pool.flatMap((x) => [x.id, songOf(x)]))];
+  }
+  return rediscoverFor[2].has(t.id) || rediscoverFor[2].has(songOf(t));
+}
 export function knownSong(t: Track) {
   const l = useLibrary.getState(), r = useHistory.getState().recent;
   if (knownFor?.[0] !== l || knownFor[1] !== r) knownFor = [l, r, new Set(yourSongs().flatMap((x) => [x.id, songOf(x)]))];
   return knownFor[2].has(t.id) || knownFor[2].has(songOf(t));
 }
-// A station's next stretch, the new and yours taken in turn by its dial. skip: what's played or queued already.
-async function stationSongs(st: Station, skip = new Set<string>()) {
-  const radio = await mix(shuffled(st.seeds).slice(0, 3), skip), fresh = radio.filter((t) => !knownSong(t));
-  const by = new Set([...st.seeds, ...radio].flatMap((t) => t.artists.map((a) => a.name)));
-  // A song can be in your library more than once and not every copy has its cover (a recent play, an old import): use one that does.
-  const covers = new Map(yourSongs().filter((t) => t.thumb).flatMap((t) => [[t.id, t.thumb], [songOf(t), t.thumb]]));
-  const mine = shuffled([...radio.filter(knownSong), ...yourSongs().filter((t) => t.artists.some((a) => by.has(a.name)) && !skipped(t))]).map((t) => (t.thumb ? t : { ...t, thumb: covers.get(t.id) ?? covers.get(songOf(t)) })).filter((t) => !skip.has(t.id) && !skip.has(songOf(t)) && (skip.add(t.id), skip.add(songOf(t)), true));
-  const out: Track[] = [];
-  for (let n = 0; out.length < 40 && (fresh.length || mine.length); ) {
-    const take = (Math.round((out.length + 1) * st.dial) > n && fresh.length) || !mine.length ? fresh : mine;
-    if (take === fresh) n++;
+// Interleave yours and new-to-you tracks in ratio set by dial (0 = all yours, 1 = all new).
+export function interleaveStation(mine: Track[], fresh: Track[], dial: number, limit = 40): Track[] {
+  const m = [...mine], f = [...fresh], out: Track[] = [];
+  const d = Math.max(0, Math.min(1, dial));
+  for (let n = 0; out.length < limit && (f.length || m.length); ) {
+    const take = (Math.round((out.length + 1) * d) > n && f.length) || !m.length ? f : m;
+    if (take === f) n++;
     out.push(take.shift()!);
   }
   return out;
 }
-// A station by name, made if it's new: a mood (kept, so it keeps its dial) or one from songs. Its id, or nothing if it couldn't be made.
-export async function makeStation(name: string, colour: string, about: string, seeds: Track[] | string) {
-  let st = useNonstop.getState().stations.find((s) => s.name === name);
+// A station's next stretch, the new and yours taken in turn by its dial. skip: what's played or queued already.
+async function stationSongs(st: Station, skip = new Set<string>()) {
+  const blocked = new Set([...skip, ...(st.dismissed ?? [])]);
+  const moodId = stationMoodId(st);
+  const nudgeAnchor = st.seeds[0]?.artists[0]?.name ?? moodId ?? st.seeds[0]?.title ?? "";
+  const nudgeQuery = st.nudge === "slower" && nudgeAnchor ? `${nudgeAnchor} acoustic slow chill` : st.nudge === "faster" && nudgeAnchor ? `${nudgeAnchor} upbeat energetic` : undefined;
+  const [mixedRaw, nudgedRaw] = await Promise.all([
+    mix(shuffled(st.seeds).slice(0, 3), new Set(blocked)),
+    nudgeQuery ? searchKind(nudgeQuery, "song").catch(() => [] as Track[]) : Promise.resolve([] as Track[]),
+  ]);
+  const rawPool = st.nudge === "deep" && mixedRaw.length > 10 ? mixedRaw.slice(4) : mixedRaw;
+  const merged = [...nudgedRaw, ...rawPool];
+  const seenRadio = new Set(blocked);
+  const radioTracks: Track[] = [];
+  for (const t of merged) {
+    const k = songOf(t);
+    if (skipped(t) || seenRadio.has(t.id) || seenRadio.has(k)) continue;
+    seenRadio.add(t.id), seenRadio.add(k);
+    radioTracks.push(t);
+  }
+  const fresh = radioTracks.filter((t) => !knownSong(t) && !knownLibrarySong(t)).map((t) => ({ ...t, fresh: true as const }));
+  const by = new Set([...st.seeds, ...radioTracks].flatMap((t) => t.artists.map((a) => a.name)));
+  const allYours = yourSongs();
+  // A song can be in your library more than once and not every copy has its cover (a recent play, an old import): use one that does.
+  const covers = new Map(allYours.filter((t) => t.thumb).flatMap((t) => [[t.id, t.thumb], [songOf(t), t.thumb]]));
+  const seenMine = new Set(blocked);
+  const mine: Track[] = [];
+  const pushMine = (pool: Track[]) => {
+    for (const raw of pool) {
+      if (skipped(raw)) continue;
+      const k = songOf(raw);
+      if (seenMine.has(raw.id) || seenMine.has(k)) continue;
+      seenMine.add(raw.id), seenMine.add(k);
+      mine.push(raw.thumb ? raw : { ...raw, thumb: covers.get(raw.id) ?? covers.get(k) });
+    }
+  };
+  const artistYours = allYours.filter((t) => t.artists.some((a) => by.has(a.name)));
+  if (st.nudge === "deep") {
+    const deepMine = artistYours.filter(isRediscoveredSong);
+    pushMine(shuffled([...deepMine, ...librarySongs().filter(isRediscoveredSong)]));
+  }
+  pushMine(shuffled([...radioTracks.filter(knownSong), ...artistYours]));
+  const moodDef = NONSTOP_MOODS.find((m) => m.id === moodId);
+  if (moodDef && mine.length < 20) {
+    const { genresOf } = await import("./genres");
+    const want = new Set<string>(moodDef.genres);
+    pushMine(shuffled(allYours.filter((t) => t.artists.some((a) => genresOf(a.name).some((g) => want.has(g))))));
+  }
+  if (st.dial < 0.95 && mine.length < 15) pushMine(shuffled(allYours));
+  return interleaveStation(mine, fresh, st.dial, 40);
+}
+const STATION_COLOURS = ["tomato", "bubblegum", "butter", "lime", "sky", "cobalt", "lilac"] as const;
+const stationColour = (id: string) => STATION_COLOURS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % STATION_COLOURS.length];
+// A station by name/mood, made if it's new: a mood (kept, so it keeps its dial) or one from songs. Its id, or nothing if it couldn't be made.
+export async function makeStation(name: string, colour: string, about: string, seeds: Track[] | string, mood?: string) {
+  let st = useNonstop.getState().stations.find((s) => (mood && s.mood === mood) || s.name === name);
   if (!st) {
-    const songs = typeof seeds === "string" ? (await searchKind(seeds, "song").catch(() => [] as Track[])).slice(0, 8) : seeds;
+    let songs: Track[];
+    if (typeof seeds === "string") {
+      const ytSongs = (await searchKind(seeds, "song").catch(() => [] as Track[])).slice(0, 8);
+      const moodDef = NONSTOP_MOODS.find((m) => m.id === (mood ?? name));
+      let libSeeds: Track[] = [];
+      if (moodDef) {
+        const { genresOf } = await import("./genres");
+        const want = new Set<string>(moodDef.genres);
+        libSeeds = shuffled(librarySongs().filter((t) => !skipped(t) && t.artists.some((a) => genresOf(a.name).some((g) => want.has(g))))).slice(0, 2);
+      }
+      songs = [...libSeeds, ...ytSongs.filter((t) => !libSeeds.some((x) => sameSong(x, t)))].slice(0, 8);
+    } else {
+      songs = seeds;
+    }
     if (!songs.length) return void notify({ warn: true, text: tr("store.couldntStartStation") });
-    st = { id: Math.random().toString(36).slice(2, 10), name, colour, about, seeds: songs, dial: useNonstop.getState().dial, at: Date.now(), notes: [] };
+    st = { id: Math.random().toString(36).slice(2, 10), name, ...(mood && { mood }), colour, about, seeds: songs, dial: useNonstop.getState().dial, at: Date.now(), notes: [], trail: [], dismissed: [] };
     useNonstop.setState((n) => ({ stations: [st!, ...n.stations] }));
   }
   return st.id;
 }
 export const startStation = (...a: Parameters<typeof makeStation>) => makeStation(...a).then((id) => (id ? playStation(id) : undefined));
-export async function playStation(id: string) {
+export async function playStation(id: string, anchor?: Track) {
   const st = useNonstop.getState().stations.find((s) => s.id === id);
   if (!st) return;
   editStation(id, () => ({ at: Date.now() }));
-  const list = await stationSongs(st);
-  if (!list.length) return notify({ warn: true, text: tr("store.nothingToPlayStation") });
-  play(list, 0, `nonstop:${id}`, false);
+  set({ repeat: "off" });
+  const list = await stationSongs(st, anchor ? new Set([anchor.id, songOf(anchor)]) : undefined);
+  const full = anchor ? [anchor, ...list] : list;
+  if (!full.length) return notify({ warn: true, text: tr("store.nothingToPlayStation") });
+  play(full, 0, `nonstop:${id}`, false);
+}
+export async function stationFromSong(t: Track, openPage = false) {
+  const name = `From ${t.title}`, about = `Songs like ${t.title}`, colour = stationColour(t.id);
+  const id = await makeStation(name, colour, about, [t]);
+  if (!id) return undefined;
+  const s = get(), key = `nonstop:${id}`;
+  if (!(s.source === key && s.queue[s.index] && sameSong(s.queue[s.index], t))) await playStation(id, t);
+  if (openPage) open({ name: "station", id });
+  return id;
 }
 // A new dial or seed takes effect from the next song: Up Next is picked again (songs you queued yourself stay).
+let restationSeq = 0;
 export async function restation(id: string) {
   const key = `nonstop:${id}`, st = stationOf(key);
   if (!st || get().source !== key) return;
-  const { queue, index, added } = get(), list = await stationSongs(st, inQueue(queue.slice(0, index + 1 + added)));
-  if (get().source === key && list.length) set((s) => ({ queue: [...s.queue.slice(0, s.index + 1 + s.added), ...list] })), prefetch();
+  const seq = ++restationSeq;
+  useNonstop.setState({ updating: id });
+  try {
+    const { queue, index, added } = get(), list = await stationSongs(st, inQueue(queue.slice(0, index + 1 + added)));
+    if (seq !== restationSeq || get().source !== key) return;
+    if (list.length) set((s) => ({ queue: [...s.queue.slice(0, s.index + 1 + s.added), ...list] })), prefetch();
+  } finally {
+    if (seq === restationSeq) useNonstop.setState({ updating: undefined });
+  }
 }
 export function setDial(id: string, dial: number) {
-  const was = stationOf(`nonstop:${id}`)?.dial ?? dial;
-  if (Math.abs(was - dial) < 0.01) return;
-  editStation(id, (s) => ({ dial, notes: [...s.notes, { at: Date.now(), text: dial > was ? tr("store.dialMoreNew") : tr("store.dialMoreYours") }] }));
-  useNonstop.setState({ dial });
+  const clamped = Math.max(0, Math.min(1, dial));
+  const st = stationOf(`nonstop:${id}`);
+  const was = st?.dial ?? clamped;
+  if (Math.abs(was - clamped) < 0.01) return;
+  const now = Date.now(), dir: "new" | "yours" = clamped > was ? "new" : "yours";
+  editStation(id, (s) => {
+    if (!(s.trail?.length)) return { dial: clamped };
+    const lastPlayAt = s.trail.at(-1)?.at ?? 0;
+    const last = s.notes.at(-1);
+    const note: StationNote = { at: now, kind: "dial", dir, dial: clamped };
+    const notes = last?.kind === "dial" && last.at >= lastPlayAt
+      ? [...s.notes.slice(0, -1), note]
+      : [...s.notes, note];
+    return { dial: clamped, notes: notes.slice(-80) };
+  });
+  useNonstop.setState({ dial: clamped });
 }
 // More Like This: the song becomes one of the station's seeds.
 export function moreLike(id: string, t: Track) {
-  editStation(id, (s) => ({ seeds: [t, ...s.seeds.filter((x) => x.id !== t.id)].slice(0, 8), notes: [...s.notes, { at: Date.now(), text: tr("store.moreLikeTitle", { title: t.title }) }] }));
+  editStation(id, (s) => ({
+    seeds: [t, ...s.seeds.filter((x) => x.id !== t.id)].slice(0, 8),
+    notes: [...s.notes, { at: Date.now(), kind: "more" as const, title: t.title, artist: t.artists[0]?.name }].slice(-80),
+  }));
   void restation(id);
+}
+// Like a discovery (if not already liked) and steer the station toward it in one clean Trail event.
+export function keepOnStation(id: string, t: Track) {
+  const wasLiked = !!likedAs(t);
+  if (!wasLiked) toggleLike(t, id, true);
+  editStation(id, (s) => ({
+    seeds: [t, ...s.seeds.filter((x) => x.id !== t.id)].slice(0, 8),
+    notes: [...s.notes, { at: Date.now(), kind: "more" as const, title: t.title, artist: t.artists[0]?.name, ...(wasLiked ? {} : { liked: true as const }) }].slice(-80),
+  }));
+  void restation(id);
+}
+export type TrailMoment = {
+  at: number;
+  t: Track;
+  fresh?: boolean;
+  isNow?: boolean;
+  before: StationNote[];
+  during: StationNote[];
+};
+function normalizeNote(n: StationNote): StationNote {
+  if (n.kind || !n.text) return n;
+  if (n.text === "Dial to more new") return { ...n, kind: "dial", dir: "new", dial: 1 };
+  if (n.text === "Dial to more yours") return { ...n, kind: "dial", dir: "yours", dial: 0 };
+  if (n.text.startsWith("More like ")) return { ...n, kind: "more", title: n.text.slice(10) };
+  return n;
+}
+function coalesceNotes(list: StationNote[]): StationNote[] {
+  const out: StationNote[] = [];
+  for (const n of list) {
+    const prev = out.at(-1);
+    if (n.kind === "dial" && prev?.kind === "dial") out[out.length - 1] = n;
+    else if (n.kind === "nudge" && prev?.kind === "nudge") out[out.length - 1] = n;
+    else if (n.kind === "skip" && prev?.kind === "skip") out[out.length - 1] = { ...n, count: (prev.count ?? 1) + (n.count ?? 1) };
+    else if (n.kind === "more" && prev?.kind === "like" && Math.abs(n.at - prev.at) < 5000) out[out.length - 1] = { ...n, liked: true };
+    else out.push(n);
+  }
+  return out;
+}
+export function buildTrailTimeline(trail: StationPlay[], notes: StationNote[], curTrack?: Track): TrailMoment[] {
+  const moments: TrailMoment[] = trail.map((p) => ({ at: p.at, t: p.t, fresh: p.fresh, before: [], during: [] }));
+  if (curTrack) {
+    const last = moments.at(-1);
+    if (last && sameSong(last.t, curTrack)) last.isNow = true;
+    else moments.push({ at: Date.now(), t: curTrack, fresh: curTrack.fresh, isNow: true, before: [], during: [] });
+  }
+  if (!moments.length) return [];
+  const sortedNotes = notes.map(normalizeNote).sort((a, b) => a.at - b.at);
+  for (const n of sortedNotes) {
+    if (n.at < moments[0].at) {
+      if (n.kind !== "dial") moments[0].before.push(n);
+      continue;
+    }
+    const last = moments.at(-1)!;
+    if (n.at >= last.at) {
+      last.during.push(n);
+      continue;
+    }
+    const nextIdx = moments.findIndex((m) => m.at > n.at);
+    if (nextIdx > 0) moments[nextIdx].before.push(n);
+  }
+  for (const m of moments) {
+    m.before = coalesceNotes(m.before);
+    m.during = coalesceNotes(m.during);
+  }
+  return moments;
+}
+export function addSeed(id: string, t: Track) {
+  editStation(id, (s) => ({
+    seeds: [t, ...s.seeds.filter((x) => x.id !== t.id)].slice(0, 8),
+    notes: [...s.notes, { at: Date.now(), kind: "seed" as const, title: t.title, artist: t.artists[0]?.name }].slice(-80),
+  }));
+  if (get().source === `nonstop:${id}`) void restation(id);
+}
+export function setNudge(id: string, nudge?: StationNudge) {
+  const cur = useNonstop.getState().stations.find((s) => s.id === id);
+  if (!cur) return;
+  const nextNudge = cur.nudge === nudge ? undefined : nudge;
+  const now = Date.now();
+  editStation(id, (s) => {
+    if (!s.trail?.length) return { nudge: nextNudge };
+    const lastPlayAt = s.trail.at(-1)?.at ?? 0;
+    const last = s.notes.at(-1);
+    const note: StationNote = { at: now, kind: "nudge", nudge: nextNudge ?? null };
+    const notes = last?.kind === "nudge" && last.at >= lastPlayAt
+      ? [...s.notes.slice(0, -1), note]
+      : [...s.notes, note];
+    return { nudge: nextNudge, notes: notes.slice(-80) };
+  });
+  if (get().source === `nonstop:${id}`) void restation(id);
+}
+export function dismissOnStation(id: string, queueIndex: number, t: Track) {
+  const key = `nonstop:${id}`;
+  if (get().source === key && get().queue[queueIndex]?.id === t.id) removeFromQueue(queueIndex);
+  editStation(id, (s) => ({
+    dismissed: [...new Set([t.id, songOf(t), ...(s.dismissed ?? [])])].slice(0, 200),
+    notes: [...s.notes, { at: Date.now(), kind: "dismiss" as const, title: t.title }].slice(-80),
+  }));
+  if (get().source === key && get().queue.length - get().index - 1 < 8) void restation(id);
+}
+export function renameStation(id: string, name: string) {
+  const clean = name.trim();
+  if (clean) editStation(id, () => ({ name: clean, mood: undefined }));
+}
+export function refreshStation(id: string) {
+  if (get().source === `nonstop:${id}`) return restation(id);
+  return playStation(id);
+}
+export async function startRediscoverStation(openPage = false) {
+  const ok = (t: Track) => !t.file && !t.local && !skipped(t);
+  const recentIds = new Set(useHistory.getState().recent.flatMap((x) => [x.id, songOf(x)]));
+  const notRecent = (t: Track) => !recentIds.has(t.id) && !recentIds.has(songOf(t));
+  const likedPlayable = useLibrary.getState().liked.filter(ok);
+  const allPlayable = librarySongs().filter(ok);
+  const forgotten = likedPlayable.filter(isRediscoveredSong);
+  const oldLiked = likedPlayable.filter(notRecent);
+  const oldLib = allPlayable.filter(notRecent);
+  const pool = forgotten.length ? forgotten : oldLiked.length ? oldLiked : oldLib.length ? oldLib : allPlayable;
+  const seeds = shuffled(pool).slice(0, 8);
+  if (!seeds.length) return void notify({ warn: true, text: tr("store.couldntStartStation") });
+  const id = await makeStation("Rediscover", "butter", "Forgotten favourites from your library", seeds);
+  if (!id) return undefined;
+  await playStation(id);
+  if (openPage) open({ name: "station", id });
+  return id;
+}
+export async function stationFromArtist(artistName: string, openPage = false) {
+  const target = artistName.toLowerCase();
+  const mine = yourSongs().filter((t) => !t.file && !t.local && !skipped(t) && t.artists.some((a) => a.name.toLowerCase() === target));
+  let seeds = shuffled(mine).slice(0, 6);
+  if (seeds.length < 2) {
+    const found = await searchKind(artistName, "song").catch(() => [] as Track[]);
+    const unique = found.filter((t) => !skipped(t) && !seeds.some((s) => sameSong(s, t)));
+    seeds = [...seeds, ...unique].slice(0, 6);
+  }
+  if (!seeds.length) return void notify({ warn: true, text: tr("store.couldntStartStation") });
+  const id = await makeStation(`From ${artistName}`, stationColour(artistName), `Songs like ${artistName}`, seeds);
+  if (!id) return undefined;
+  if (get().source !== `nonstop:${id}`) await playStation(id);
+  if (openPage) open({ name: "station", id });
+  return id;
+}
+export async function stationFromTracks(name: string, tracks: Track[], openPage = false) {
+  const streamed = tracks.filter((t) => !t.file && !t.local && !skipped(t));
+  const pool = streamed.length ? streamed : tracks.filter((t) => !skipped(t));
+  const seeds = shuffled(pool).slice(0, 6);
+  if (!seeds.length) return void notify({ warn: true, text: tr("store.couldntStartStation") });
+  const id = await makeStation(`From ${name}`, stationColour(name), `Songs like ${name}`, seeds);
+  if (!id) return undefined;
+  if (get().source !== `nonstop:${id}`) await playStation(id);
+  if (openPage) open({ name: "station", id });
+  return id;
 }
 // The station playing, if one is.
 export const usePlaying = () => { const src = useStore((s) => s.source); return useNonstop((n) => (src?.startsWith("nonstop:") ? n.stations.find((s) => s.id === src.slice(8)) : undefined)); };
@@ -1099,6 +1458,16 @@ async function load(index: number, start = 0, fade = 0) {
     return { queue: drop ? s.queue.filter((_, i) => i !== s.index) : s.queue, index: drop ? index - 1 : index, queuedNow: index > s.index && index - s.index <= s.added ? true : undefined, added: index > s.index ? Math.max(0, s.added - (index - s.index)) : 0, loading: true, error: "", heard: s.heard?.includes(track.id) ? s.heard : [...(s.heard ?? []), track.id] };
   });
   index = get().index;
+  const activeStation = stationOf(get().source);
+  if (activeStation) {
+    const prevTrail = activeStation.trail ?? [];
+    const lastPlayed = prevTrail.at(-1);
+    if (!(lastPlayed?.t.id === track.id && Date.now() - lastPlayed.at < 10_000)) {
+      editStation(activeStation.id, (s) => ({
+        trail: [...(s.trail ?? []), { at: Date.now(), t: entry(track), ...(track.fresh && { fresh: true as const }) }].slice(-60),
+      }));
+    }
+  }
   const old = audio;
   const buffered = ready?.id === track.id && !start;
   start ||= lead(track); // a song heard before starts where its sound does
@@ -1265,7 +1634,7 @@ const inQueue = (queue: Track[]) => new Set(queue.flatMap((t) => [t.id, known(t.
 export function fillUpNext() {
   if (guestControls()) return;
   const { queue, index, repeat } = get();
-  if (queue[index] && get().more !== "finding" && repeat === "off" && useSettings.getState().autoplay) fillSoon(index);
+  if (queue[index] && get().more !== "finding" && repeat === "off" && (useSettings.getState().autoplay || !!stationOf(get().source))) fillSoon(index);
 }
 // Autoplay finds its songs ten before the end, so Up Next shows them under its heading (as Spotify's does), and
 // tries again on the last song if it found none.
@@ -1286,7 +1655,22 @@ function advance(fade = 0) {
 }
 // With Crossfade on, skipping blends too, over at most 2 s. Mixtape §8.
 const blend = () => Math.min(2, useSettings.getState().crossfade);
-export const next = () => { const guest = guestControls(); return guest ? guest.skip("next") : advance(blend()); };
+export const next = () => {
+  const guest = guestControls();
+  if (guest) return guest.skip("next");
+  const st = stationOf(get().source);
+  if (st && heard < 25 && get().queue[get().index]) {
+    const now = Date.now(), lastTrailAt = st.trail?.at(-1)?.at ?? 0;
+    editStation(st.id, (s) => {
+      const last = s.notes.at(-1);
+      const notes = last?.kind === "skip" && (last.at >= lastTrailAt || now - last.at < 20_000)
+        ? [...s.notes.slice(0, -1), { at: now, kind: "skip" as const, count: (last.count ?? 1) + 1 }]
+        : [...s.notes, { at: now, kind: "skip" as const, count: 1 }];
+      return { notes: notes.slice(-80) };
+    });
+  }
+  return advance(blend());
+};
 export function prev() {
   const guest = guestControls();
   if (guest) return guest.skip("prev");
@@ -1300,7 +1684,7 @@ on("ended", () => {
   const { sleep, repeat } = get();
   if (sleep === "track") return sleepIn();
   if (repeat === "one") seekTo(0), listened(0), audio.play();
-  else next();
+  else advance(blend());
 });
 
 // The listening history counts a play once it's been listened to for 30 s, or all of a shorter song
@@ -1531,7 +1915,7 @@ export const TRACK_COLS: [number, number, number] = [5, 3, 2];
 export type LibraryFilter = "playlists" | "albums" | "artists" | "genres" | "songs" | "downloaded" | "youtube";
 type Settings = {
   theme: "system" | "light" | "dark"; look?: "classic" | "nonchalant"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib" | "blocks", string[]>>; queue: boolean; panel?: "now" | "recent" | "sound"; queueWidth: number; coverWidth?: number; nowWidth?: number; nowSide?: "lyrics" | "queue" | "none";
-  quality: Quality; ahead: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
+  quality: Quality; ahead: number; storageLimitGb?: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean; lyricsGenius: boolean;
   libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; homeDoors?: string[]; homeHidden?: string[]; homeCardsBelow?: boolean; homeFolded?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
   autoplay: boolean; reduceMotion: "system" | "on" | "off"; glass?: boolean | "liquid"; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
@@ -1565,17 +1949,17 @@ export const useSettings = create<Settings>()(
   persist(
     (): Settings => ({
       theme: "system", artworkAccent: true, sidebar: true, sidebarWidth: 240, queue: false, queueWidth: 320,
-      quality: "high", ahead: 1, browse: true, normalize: true, crossfade: 0, eq: EQ_BANDS.map(() => 0), eqOn: false,
+      quality: "high", ahead: 1, storageLimitGb: 0, browse: true, normalize: true, crossfade: 0, eq: EQ_BANDS.map(() => 0), eqOn: false,
       lyricsPeek: true, lyricsWords: true, lyricsTranslate: false, lyricsRomanise: false, translateTo: "", lyricsStill: false, lyricsDrift: true, lyricsGenius: true,
       libraryView: globalThis.matchMedia?.("(max-width: 767px)").matches ? "list" : "grid", librarySort: "recents", likedSort: "custom", localSort: "custom", trackCols: TRACK_COLS,
-      autoplay: true, reduceMotion: "off", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
+      autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
       resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, usageStats: inApp, speed: 1, vinyl: false, explicit: "play", releaseAlerts: false, shareActivity: true, friends: false,
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
     // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off. 4: anonymous usage counts default on on desktop and off until accepted on web. 5: Reduce Motion defaults off so animations show unless turned on.
-    { name: "settings", version: 5, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), ...(v < 2 && { eq: EQ_BANDS.map(() => 0), eqOn: false }), ...(v < 4 && { usageStats: inApp }), ...(v < 3 && { reduceMotion: (s as { reduceMotion: unknown }).reduceMotion === true ? "on" : "off" }), ...(v < 5 && (s as Settings).reduceMotion === "system" && { reduceMotion: "off" }) }) },
+    { name: "settings", version: 5, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), ...(v < 2 && { eq: EQ_BANDS.map(() => 0), eqOn: false }), ...(v < 4 && { usageStats: inApp }), ...(v < 3 && { reduceMotion: (s as { reduceMotion: unknown }).reduceMotion === true ? "on" : "system" }) }) },
   ),
 );
 // Both players keep your speed from song to song (a new song resets playbackRate to the default), pitch kept

@@ -16,7 +16,7 @@ import { safeImageUrl } from "./avatar";
 import { safeJson, safeLsDel, safeLsGet, safeLsSet } from "./storage";
 import { restore } from "./views";
 import { hexToHsv, hsvToHex } from "./views/profile";
-import { clearLibrary, files, gate, gone, moveInQueue, unavailable, useLibrary, useStore } from "./store";
+import { addSeed, back, buildTrailTimeline, canBack, canForward, clearLibrary, deletePlaylist, dismissOnStation, files, forward, gate, go, gone, interleaveStation, isRediscoveredSong, keepOnStation, moveInQueue, newPlaylist, open, renameStation, setDial, setNudge, stationMoodId, toggleLike, unavailable, uniqueCoverThumbs, useHistory, useLibrary, useNonstop, useStore, viewKey } from "./store";
 
 describe("import matching and parsers", () => {
   it("passes all built-in import matching assertions", () => {
@@ -563,9 +563,286 @@ describe("audit regression tests", () => {
     expect(guestSig(modified)).not.toBe(guestSig(guest));
   });
 
-  it("round-trips profile theme colours through the colour picker", () => {
+  it("round-trips theme colours through the colour picker", () => {
     expect(hsvToHex(...hexToHsv("#e8480c"))).toBe("#e8480c");
     expect(hsvToHex(...hexToHsv("#6b47ff"))).toBe("#6b47ff");
     expect(hsvToHex(...hexToHsv("#10c48a"))).toBe("#10c48a");
+  });
+
+  it("navigates with a single linear history across sidebar items and Back/Forward", () => {
+    const prevGate = gate.guest;
+    gate.guest = () => false;
+    try {
+      useStore.setState({ stack: [{ name: "home" }], ahead: [], sheet: undefined });
+
+      // Exact repro: Home -> Browse -> History -> Home -> Browse must land on Browse
+      go("home");
+      go("browse");
+      open({ name: "history" });
+      go("home");
+      go("browse");
+
+      expect(useStore.getState().stack.map(viewKey)).toEqual(["home", "browse", "history", "home", "browse"]);
+      expect(useStore.getState().ahead).toEqual([]);
+      expect(canBack(useStore.getState())).toBe(true);
+      expect(canForward(useStore.getState())).toBe(false);
+
+      // Back / Forward walk the exact visited sequence
+      back();
+      expect(viewKey(useStore.getState().stack.at(-1)!)).toBe("home");
+      expect(canForward(useStore.getState())).toBe(true);
+      back();
+      expect(viewKey(useStore.getState().stack.at(-1)!)).toBe("history");
+      back();
+      expect(viewKey(useStore.getState().stack.at(-1)!)).toBe("browse");
+      back();
+      expect(viewKey(useStore.getState().stack.at(-1)!)).toBe("home");
+      expect(canBack(useStore.getState())).toBe(false);
+
+      // Navigating to the current view is a no-op (keeps ahead, closes sheet)
+      useStore.setState({ sheet: "lyrics" });
+      go("home");
+      expect(useStore.getState().stack.map(viewKey)).toEqual(["home"]);
+      expect(useStore.getState().ahead.map(viewKey)).toEqual(["browse", "history", "home", "browse"]);
+      expect(useStore.getState().sheet).toBeUndefined();
+
+      forward();
+      expect(viewKey(useStore.getState().stack.at(-1)!)).toBe("browse");
+      // Opening a new view clears ahead
+      open({ name: "settings" });
+      expect(useStore.getState().ahead).toEqual([]);
+      expect(useStore.getState().stack.map(viewKey)).toEqual(["home", "browse", "settings"]);
+
+      // History caps at 50 entries
+      for (let i = 0; i < 60; i++) open({ name: "artist", id: `art-${i}` });
+      expect(useStore.getState().stack).toHaveLength(50);
+      expect(viewKey(useStore.getState().stack.at(-1)!)).toBe("artist:art-59");
+
+      // Deleting a playlist removes its pages, compacts consecutive duplicates, and falls back to home if empty
+      const pid = newPlaylist([], undefined, "Temp Mix");
+      expect(pid).toBeTruthy();
+      useStore.setState({
+        stack: [{ name: "home" }, { name: "playlist", id: pid }, { name: "home" }],
+        ahead: [{ name: "playlist", id: pid }, { name: "home" }],
+      });
+      deletePlaylist(pid);
+      expect(useStore.getState().stack.map(viewKey)).toEqual(["home"]);
+      expect(useStore.getState().ahead).toEqual([]);
+
+      const pid2 = newPlaylist([], undefined, "Only Mix");
+      useStore.setState({ stack: [{ name: "playlist", id: pid2 }], ahead: [] });
+      deletePlaylist(pid2);
+      expect(useStore.getState().stack.map(viewKey)).toEqual(["home"]);
+    } finally {
+      gate.guest = prevGate;
+      useStore.setState({ stack: [{ name: "home" }], ahead: [], sheet: undefined, toast: undefined });
+      useLibrary.setState({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: ["liked", "local"], hidden: [], blocked: [], genres: [] });
+    }
+  });
+});
+
+describe("nonstop engine", () => {
+  const mk = (id: string, title: string, artist = "Artist", fresh?: true) => ({
+    id,
+    title,
+    artists: [{ name: artist }],
+    ...(fresh && { fresh }),
+  });
+
+  it("interleaves yours and new-to-you tracks according to the dial with pool fallback", () => {
+    const mine = [mk("m1", "Mine 1"), mk("m2", "Mine 2"), mk("m3", "Mine 3"), mk("m4", "Mine 4")];
+    const fresh = [mk("f1", "New 1", "NewA", true), mk("f2", "New 2", "NewB", true), mk("f3", "New 3", "NewC", true), mk("f4", "New 4", "NewD", true)];
+
+    expect(interleaveStation(mine, fresh, 0).map((t) => t.id)).toEqual(["m1", "m2", "m3", "m4", "f1", "f2", "f3", "f4"]);
+    expect(interleaveStation(mine, fresh, 1).map((t) => t.id)).toEqual(["f1", "f2", "f3", "f4", "m1", "m2", "m3", "m4"]);
+
+    const mix = interleaveStation(mine, fresh, 1 / 3, 6);
+    expect(mix).toHaveLength(6);
+    expect(mix.filter((t) => t.fresh)).toHaveLength(2);
+    expect(mix.filter((t) => !t.fresh)).toHaveLength(4);
+
+    // Falls back to remaining pool when one is empty
+    expect(interleaveStation([], fresh, 0, 3).map((t) => t.id)).toEqual(["f1", "f2", "f3"]);
+    expect(interleaveStation(mine, [], 1, 3).map((t) => t.id)).toEqual(["m1", "m2", "m3"]);
+  });
+
+  it("keeps Found on Nonstop working even after a fresh station song enters recent plays", () => {
+    const prevGate = gate.guest;
+    gate.guest = () => false;
+    try {
+      useLibrary.setState({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: ["liked", "local"], hidden: [], blocked: [], genres: [] });
+      const freshSong = mk("yt_fresh_1", "Velvet Hours", "Juno Park", true);
+      useHistory.setState({ recent: [freshSong] }); // simulates 30s playback logging to recent
+      useNonstop.setState({
+        stations: [{ id: "st1", name: "Late night", mood: "Late night", colour: "lilac", about: "Slow and warm", seeds: [freshSong], dial: 1 / 3, at: 1, notes: [], trail: [], dismissed: [] }],
+        found: [],
+        dial: 1 / 3,
+      });
+      useStore.setState({ source: "nonstop:st1", queue: [freshSong], index: 0 });
+
+      toggleLike(freshSong);
+
+      const ns = useNonstop.getState();
+      expect(ns.found).toHaveLength(1);
+      expect(ns.found[0].t.id).toBe("yt_fresh_1");
+      expect(ns.found[0].on).toBe("st1");
+      expect(ns.stations[0].notes.at(-1)).toMatchObject({ kind: "like", title: "Velvet Hours" });
+    } finally {
+      gate.guest = prevGate;
+      useNonstop.setState(useNonstop.getInitialState());
+      useHistory.setState({ recent: [] });
+      useStore.setState({ source: undefined, queue: [], index: -1, toast: undefined });
+      useLibrary.setState({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: ["liked", "local"], hidden: [], blocked: [], genres: [] });
+    }
+  });
+
+  it("handles dismiss, dial collapsing, keepOnStation, addSeed, rename, and buildTrailTimeline cleanly", () => {
+    const prevGate = gate.guest;
+    gate.guest = () => false;
+    const t1 = mk("s1", "First Song", "Alpha");
+    const t2 = mk("s2", "Skip Song", "Beta", true);
+    const t3 = mk("s3", "Seed Song", "Gamma");
+    const t4 = mk("s4", "Reflections", "The Neighbourhood", true);
+    useNonstop.setState({
+      stations: [{ id: "st2", name: "Run", mood: "Run", colour: "tomato", about: "Fast, then faster", seeds: [t1], dial: 0.5, at: 1, notes: [], trail: [], dismissed: [] }],
+      found: [],
+      dial: 0.5,
+    });
+    useStore.setState({ source: "nonstop:st2", queue: [t1, t2, t4], index: 0 });
+    useLibrary.setState({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: ["liked", "local"], hidden: [], blocked: [], genres: [] });
+
+    try {
+      // Dial changes before any song plays do not spam the Trail
+      setDial("st2", 1);
+      expect(useNonstop.getState().stations[0].notes.filter((n) => n.kind === "dial")).toHaveLength(0);
+
+      // Simulate a song playing on the station
+      useNonstop.setState((n) => ({
+        stations: n.stations.map((s) => (s.id === "st2" ? { ...s, trail: [{ at: 1000, t: t1 }] } : s)),
+      }));
+
+      dismissOnStation("st2", 1, t2);
+      expect(useStore.getState().queue.map((t) => t.id)).toEqual(["s1", "s4"]);
+      expect(useNonstop.getState().stations[0].dismissed).toContain("s2");
+      expect(useNonstop.getState().stations[0].notes.at(-1)).toMatchObject({ kind: "dismiss", title: "Skip Song" });
+
+      setDial("st2", 0);
+      setDial("st2", 1); // switching again before another song plays replaces the previous dial note
+      const dialNotes = useNonstop.getState().stations[0].notes.filter((n) => n.kind === "dial");
+      expect(dialNotes).toHaveLength(1);
+      expect(dialNotes[0]).toMatchObject({ kind: "dial", dir: "new", dial: 1 });
+
+      // keepOnStation likes + adds to found + adds seed + logs ONE merged note (no duplicate like pill)
+      keepOnStation("st2", t4);
+      expect(useNonstop.getState().found.map((f) => f.t.id)).toContain("s4");
+      expect(useNonstop.getState().stations[0].seeds[0].id).toBe("s4");
+      const lastTwo = useNonstop.getState().stations[0].notes.slice(-2);
+      expect(lastTwo.filter((n) => n.kind === "like")).toHaveLength(0);
+      expect(lastTwo.at(-1)).toMatchObject({ kind: "more", title: "Reflections", liked: true });
+
+      addSeed("st2", t3);
+      expect(useNonstop.getState().stations[0].seeds[0].id).toBe("s3");
+      expect(useNonstop.getState().stations[0].notes.at(-1)).toMatchObject({ kind: "seed", title: "Seed Song" });
+
+      renameStation("st2", "  Night Tempo  ");
+      expect(useNonstop.getState().stations[0].name).toBe("Night Tempo");
+      expect(useNonstop.getState().stations[0].mood).toBeUndefined();
+
+      // buildTrailTimeline drops pre-play dial noise, collapses gaps, and attaches current-song actions onto Now (never dangling after Now)
+      const timeline = buildTrailTimeline(
+        [{ at: 1000, t: t1 }, { at: 2000, t: t3 }],
+        [
+          { at: 500, kind: "dial", dir: "new", dial: 1 }, // before first song -> dropped
+          { at: 1200, kind: "dial", dir: "yours", dial: 0 },
+          { at: 1300, kind: "dial", dir: "new", dial: 1 }, // collapses with 1200
+          { at: 1400, kind: "skip", count: 1 },
+          { at: 1500, kind: "skip", count: 2 }, // sums to 3
+          { at: 2500, kind: "more", title: "Reflections", liked: true }, // during Now song
+        ],
+        t3,
+      );
+      expect(timeline).toHaveLength(2);
+      expect(timeline[0].before).toEqual([]);
+      expect(timeline[1].isNow).toBe(true);
+      expect(timeline[1].before).toHaveLength(2);
+      expect(timeline[1].before[0]).toMatchObject({ kind: "dial", dial: 1 });
+      expect(timeline[1].before[1]).toMatchObject({ kind: "skip", count: 3 });
+      expect(timeline[1].during).toHaveLength(1);
+      expect(timeline[1].during[0]).toMatchObject({ kind: "more", title: "Reflections", liked: true });
+
+      // Legacy persisted notes without `kind` normalize dial noise and merge old like+more pairs
+      const legacyTimeline = buildTrailTimeline(
+        [{ at: 1000, t: t1 }, { at: 2000, t: t3 }],
+        [
+          { at: 400, text: "Dial to more yours" }, // pre-play dial -> normalized & dropped
+          { at: 500, text: "Dial to more new" },   // pre-play dial -> normalized & dropped
+          { at: 1200, kind: "like", title: "Reflections" },
+          { at: 1250, kind: "more", title: "Reflections" }, // merges with like within 5s
+        ],
+        t3,
+      );
+      expect(legacyTimeline[0].before).toEqual([]);
+      expect(legacyTimeline[1].before).toHaveLength(1);
+      expect(legacyTimeline[1].before[0]).toMatchObject({ kind: "more", title: "Reflections", liked: true });
+
+      // Live DJ nudges set, collapse during the same track, and clear when toggled again
+      setNudge("st2", "slower");
+      expect(useNonstop.getState().stations[0].nudge).toBe("slower");
+      expect(useNonstop.getState().stations[0].notes.at(-1)).toMatchObject({ kind: "nudge", nudge: "slower" });
+      setNudge("st2", "faster");
+      expect(useNonstop.getState().stations[0].nudge).toBe("faster");
+      expect(useNonstop.getState().stations[0].notes.at(-1)).toMatchObject({ kind: "nudge", nudge: "faster" });
+      setNudge("st2", "faster");
+      expect(useNonstop.getState().stations[0].nudge).toBeUndefined();
+      expect(useNonstop.getState().stations[0].notes.at(-1)).toMatchObject({ kind: "nudge", nudge: null });
+
+      // Legacy mood stations without `mood` are still recognized by name
+      expect(stationMoodId({ id: "m1", name: "Late night", colour: "lilac", about: "Slow and warm", seeds: [], dial: 0.5, at: 1, notes: [] })).toBe("Late night");
+      expect(stationMoodId(useNonstop.getState().stations[0])).toBeUndefined();
+
+      // Rediscovered only flags songs liked over 30 days ago that aren't in recent plays
+      const dayMs = 86_400_000;
+      const now = Date.now();
+      const playlistOnly = mk("r-pl", "Top Hit", "Pop");
+      const recentLike = { ...mk("r-new", "Fresh Like", "Pop"), at: now - 5 * dayMs };
+      const oldRecent = { ...mk("r-played", "Old But Played", "Pop"), at: now - 45 * dayMs };
+      const oldForgotten = { ...mk("r-old", "Forgotten Gem", "Pop"), at: now - 45 * dayMs };
+      useLibrary.setState({
+        ...useLibrary.getState(),
+        liked: [recentLike, oldRecent, oldForgotten],
+        playlists: [{ id: "pl-top", name: "Today's Top Hits", tracks: [playlistOnly] }],
+      });
+      useHistory.setState({ recent: [oldRecent] });
+      expect(isRediscoveredSong(playlistOnly)).toBe(false);
+      expect(isRediscoveredSong(recentLike)).toBe(false);
+      expect(isRediscoveredSong(oldRecent)).toBe(false);
+      expect(isRediscoveredSong(oldForgotten)).toBe(true);
+
+      // Cover collages deduplicate same song, differently-sized image URLs, and same-album tracks
+      expect(
+        uniqueCoverThumbs([
+          { ...mk("c1", "Friends", "Chase Atlantic"), thumb: "https://lh3.googleusercontent.com/abc=w60-h60-l90-rj", album: "PHASES", albumId: "alb1" },
+          { ...mk("c2", "Friends", "Chase Atlantic"), thumb: "https://lh3.googleusercontent.com/abc=w544-h544-l90-rj", album: "PHASES" }, // same song + same base URL
+          { ...mk("c3", "Friends", "Chase Atlantic"), thumb: "https://is1-ssl.mzstatic.com/other.jpg" }, // same song different artwork URL
+          { ...mk("c4", "Stuck", "Chase Atlantic"), thumb: "https://lh3.googleusercontent.com/other=w120-h120", album: "PHASES" }, // different song, same album
+          { ...mk("c5", "Reflections", "The Neighbourhood"), thumb: "https://lh3.googleusercontent.com/n1=w120-h120" },
+          { ...mk("c6", "505", "Arctic Monkeys"), thumb: "https://cdn-images.dzcdn.net/images/cover/xyz/120x120-000.jpg" },
+          { ...mk("c7", "505", "Arctic Monkeys"), thumb: "https://cdn-images.dzcdn.net/images/cover/xyz/500x500-000.jpg" }, // same deezer cover different size
+          { ...mk("c8", "Sweater Weather", "The Neighbourhood"), thumb: "https://i.scdn.co/image/ab67616d00001e02abcd" },
+          { ...mk("c9", "Starboy", "The Weeknd"), thumb: "https://i.scdn.co/image/ab67616d0000b273efgh" },
+        ]),
+      ).toEqual([
+        "https://lh3.googleusercontent.com/abc=w60-h60-l90-rj",
+        "https://lh3.googleusercontent.com/n1=w120-h120",
+        "https://cdn-images.dzcdn.net/images/cover/xyz/120x120-000.jpg",
+        "https://i.scdn.co/image/ab67616d00001e02abcd",
+      ]);
+    } finally {
+      gate.guest = prevGate;
+      useNonstop.setState(useNonstop.getInitialState());
+      useHistory.setState({ recent: [] });
+      useStore.setState({ source: undefined, queue: [], index: -1, toast: undefined });
+      useLibrary.setState({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: ["liked", "local"], hidden: [], blocked: [], genres: [] });
+    }
   });
 });

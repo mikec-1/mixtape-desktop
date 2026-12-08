@@ -3,9 +3,9 @@ import { Component, Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, 
 import { flushSync } from "react-dom";
 import { AudioLines, CirclePlay, Download, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Infinity as InfinityIcon, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, SquarePlay, Users, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
-import { NONSTOP, shapes, playhead, ROOTS, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useMuted, usePaused, useVolume, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying } from "./store";
+import { NONSTOP, shapes, playhead, viewKey, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useMuted, usePaused, useVolume, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying, stationDisplayName } from "./store";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
-import { t, tc, useT } from "./i18n";
+import { t, tc, useLang, useT } from "./i18n";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { Mark } from "./mark";
 import { useYtLists, addedTracks, playList, AddedPage, Artist, Artists, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, WebMenu, FolderPage, GenrePage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, PlaylistPage, popup, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, SharedPage, trackMenu, watchReleases } from "./views/core";
@@ -197,10 +197,19 @@ export default function App() {
     };
   }, [locked, signedIn, named, checkup]);
   const stack = useStore((s) => s.stack), backable = useStore(canBack), forwardable = useStore(canForward);
-  const tabs = useStore((s) => s.tabs);
-  const root = stack[0].name;
   const activeView = stack.at(-1)!;
-  const activeViewKey = `${root}:${stack.length}:${activeView.name}:${"id" in activeView ? activeView.id : ""}`;
+  const activeKey = viewKey(activeView);
+  const activeViewKey = `${stack.length}:${activeKey}`;
+  const pages = useMemo(() => {
+    const recent = new Set<string>();
+    for (let i = stack.length - 1; i >= 0 && recent.size < 16; i--) recent.add(viewKey(stack[i]));
+    const seen = new Map<string, View>();
+    for (const v of stack) {
+      const k = viewKey(v);
+      if (recent.has(k)) seen.set(k, v);
+    }
+    return [...seen.entries()];
+  }, [stack]);
   useEffect(() => {
     const f = requestAnimationFrame(() => endViewSwitch());
     return () => cancelAnimationFrame(f);
@@ -324,23 +333,23 @@ export default function App() {
     <div id="gaps" />
     <div data-tauri-drag-region inert={showWelcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] max-md:gap-0 max-md:p-0 ${onWindows ? "pt-8" : ""}`}>
       <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))] max-md:gap-0">
-        {look === "nonchalant" ? <NSidebar root={root} /> : <Sidebar root={root} />}
+        {look === "nonchalant" ? <NSidebar /> : <Sidebar />}
         {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
         <Main data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper max-md:m-0 max-md:rounded-none ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue || friends ? "" : "-mr-[calc(8px/var(--z))]"} -mt-[calc(8px/var(--z))]`}`}>
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
-          {/* Every view in every tab's stack stays mounted, so going back, or to another tab and back, keeps its results and scroll position.
+          {/* Recently visited pages stay mounted, so going back keeps results and scroll position.
               They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
           <div data-pages className="absolute inset-0 [container-type:size]">
-          {ROOTS.flatMap((tab) => (tab === root ? stack : (tabs[tab]?.stack ?? [])).map((view, i, list) => (
-            <div key={tab + i + view.name + ("id" in view ? view.id : "")} hidden={tab !== root || i !== list.length - 1} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
+          {pages.map(([k, view]) => (
+            <div key={k} hidden={k !== activeKey} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
               <ViewGuard label={view.name}>
                 <Suspense fallback={null}>
-                  {look === "nonchalant" && tab === root && i === list.length - 1 && <Room page={view} />}
+                  {look === "nonchalant" && k === activeKey && <Room page={view} />}
                   <Page view={view} />
                 </Suspense>
               </ViewGuard>
             </div>
-          )))}
+          ))}
           </div>
           {/* Back and Forward at the top left and your picture at the top right, as Spotify's: always there, over every page. */}
           <div data-nav className="pointer-events-none absolute inset-x-4 top-4 z-30 flex items-center gap-2 max-md:inset-x-3 max-md:top-[max(0.75rem,var(--sat))] [&>*]:pointer-events-auto">
@@ -388,7 +397,7 @@ export default function App() {
         {queue ? <ViewGuard label={tr("common.upNext")}><QueuePanel /></ViewGuard> : friends && <ViewGuard label={tr("app.viewFriendActivity")}><FriendsPanel /></ViewGuard>}
       </div>
       <PlayerBar />
-      <MobileNav root={root} />
+      <MobileNav current={activeView.name} />
 
       <ViewGuard label={tr("app.viewNowPlaying")} overlay onReset={() => useStore.setState({ sheet: undefined })}><Suspense fallback={null}><NowPlaying controls={<SheetControls />} /></Suspense></ViewGuard>
       <Notices />
@@ -485,7 +494,7 @@ const Page = memo(function Page({ view }: { view: View }) {
 }, (a, b) => JSON.stringify(a.view) === JSON.stringify(b.view));
 
 function Room({ page }: { page?: View }) {
-  const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" ? s[page.id] : undefined)), hide = !!page && "id" in page && !own;
+  const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" || page?.name === "station" ? s[page.id] : undefined)), hide = !!page && "id" in page && !own;
   const thumb = useStore((s) => s.queue[s.index]?.thumb), [lays, setLays] = useState<string[]>([]);
   const paused = usePaused(), covered = useStore((s) => !!s.sheet);
   useEffect(() => {
@@ -640,15 +649,15 @@ const setHidden = (k: string, off: boolean) => useSettings.setState((s) => ({ si
 const plays: Record<string, () => Track[]> = { liked: () => useLibrary.getState().liked, added: addedTracks, local: localTracks };
 
 // The sidebar, as the Mixtape simulator draws it: one scrolling list from Home down to the last playlist.
-function Sidebar({ root }: { root: string }) {
+function Sidebar() {
   const tr = useT();
   const inert = useStore(covered);
   const { open, width } = useSidebar();
-  const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = usePaused();
+  const view = useStore((s) => s.stack.at(-1)!), source = useStore((s) => s.source), paused = usePaused(), playingStation = usePlaying();
   const { libraryFilter, librarySort, folded = [], openFolders = [] } = useSettings();
   const l = useLibrary(), local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
-  const onLibrary = root === "library" && !top;
-  const at = (name: string, id?: string) => top?.name === name && (!id || ("id" in top && top.id === id));
+  const onLibrary = view.name === "library";
+  const at = (name: string, id?: string) => view.name === name && (!id || ("id" in view && view.id === id));
   const row = (icon: LucideIcon, label: string, active: boolean, onClick: () => void, move?: string) => <SideButton move={move} icon={icon} label={label} active={active} open={open} onClick={onClick} />;
   const editing = useEditing((s) => s.on), hidden = useSettings((s) => s.sidebarHidden) ?? [], order = useSettings((s) => s.sidebarOrder);
   const parts = useRef<HTMLDivElement>(null), [bar, setBar] = useState<number>();
@@ -688,10 +697,10 @@ function Sidebar({ root }: { root: string }) {
   useEffect(() => { if (!editing) return; const esc = (e: KeyboardEvent) => e.key === "Escape" && useEditing.setState({ on: false }); addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, [editing]);
   const apart = useYtPrefs((s) => s.separate), authed = !!useYtMusic((s) => s.auth); // YouTube Music gets a row while it's kept separate
   const rows: Record<string, [LucideIcon, string, boolean, () => void, number?]> = {
-    home: [House, tr("app.home"), root === "home" && !top, () => go("home")],
-    browse: [Compass, tr("app.browse"), root === "browse" && !top, () => go("browse")],
+    home: [House, tr("app.home"), view.name === "home", () => go("home")],
+    browse: [Compass, tr("app.browse"), view.name === "browse", () => go("browse")],
     history: [Clock, tr("app.history"), at("history"), () => openView({ name: "history" })],
-    nonstop: [InfinityIcon, tr("app.nonstop"), at("nonstop"), () => openView({ name: "nonstop" })],
+    nonstop: [InfinityIcon, tr("app.nonstop"), at("nonstop") || at("station"), () => openView({ name: "nonstop" })],
     liked: [Heart, tr("app.likedSongs"), at("playlist", "liked"), () => openView({ name: "playlist", id: "liked" }), l.liked.length],
     added: [Plus, tr("app.recentlyAdded"), at("added"), () => openView({ name: "added" })],
     albums: [Disc3, tr("app.albums"), onLibrary && libraryFilter === "albums", () => showLibrary("albums"), l.saved.length],
@@ -707,7 +716,7 @@ function Sidebar({ root }: { root: string }) {
     return editing ? (
       <SideButton key={k} move={k} icon={icon} label={label} open={open} onClick={() => setHidden(k, !off)} count={count} tick={!off} extra={{ ...grab(k), "data-group": g, onContextMenu: menu }} />
     ) : (
-      <SideButton key={k} move={k} icon={icon} label={label} active={active} open={open} onClick={click} count={count} extra={{ onContextMenu: menu }} />
+      <SideButton key={k} move={k} icon={icon} label={label} active={active} open={open} onClick={click} count={count} right={k === "nonstop" && playingStation ? <Eq paused={paused} /> : undefined} extra={{ onContextMenu: menu }} />
     );
   });
   // Your playlists as the Library's Playlists tab lists them: Liked Songs and your pins on top, then in the Library's order.
@@ -781,7 +790,7 @@ function Sidebar({ root }: { root: string }) {
         </div>
       </div>
       {/* Search is the first row, a sidebar row like the rest, with its shortcut beside it. */}
-      {editing ? <p className="mb-0.5 flex h-9 shrink-0 items-center px-2 text-[12px] text-muted">{tr("app.editSidebarHint")}</p> : <div className="mb-0.5 shrink-0"><SideButton move="search" icon={SearchIcon} label={tr("app.search")} active={root === "search"} open={open} onClick={() => searchTab(root === "search")} kbd={comboOf("search") && showCombo(comboOf("search"))} /></div>}
+      {editing ? <p className="mb-0.5 flex h-9 shrink-0 items-center px-2 text-[12px] text-muted">{tr("app.editSidebarHint")}</p> : <div className="mb-0.5 shrink-0"><SideButton move="search" icon={SearchIcon} label={tr("app.search")} active={view.name === "search"} open={open} onClick={() => searchTab()} kbd={comboOf("search") && showCombo(comboOf("search"))} /></div>}
       <div ref={parts} className="relative -mx-0.5 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-y-auto px-0.5 [scrollbar-width:none]">
         {blocks(order).map((b) => [b, b === "top" ? nav("top") : undefined] as const).filter(([b, rows]) => b !== "top" || rows!.length).map(([b, rows], n) => {
           const line = n ? "mt-[25px] before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]" : ""; // a line between parts
@@ -830,7 +839,7 @@ function Sidebar({ root }: { root: string }) {
         })}
         {bar !== undefined && <span style={{ top: bar }} className="pointer-events-none absolute inset-x-2 h-0.5 -translate-y-1/2 rounded-full bg-brand" />}
       </div>
-      {editing ? <button onClick={() => useEditing.setState({ on: false })} className="press h-9 shrink-0 rounded-full bg-ink text-[14px] font-semibold text-paper">{tr("common.done")}</button> : <div className="shrink-0">{row(SettingsIcon, tr("app.settings"), root === "settings", () => go("settings"), "settings")}</div>}
+      {editing ? <button onClick={() => useEditing.setState({ on: false })} className="press h-9 shrink-0 rounded-full bg-ink text-[14px] font-semibold text-paper">{tr("common.done")}</button> : <div className="shrink-0">{row(SettingsIcon, tr("app.settings"), view.name === "settings", () => go("settings"), "settings")}</div>}
       <Resizer open={open} width={width} rail={RAIL} />
     </nav>
   );
@@ -883,17 +892,17 @@ const NsNonstop = ni(<><path d="M12 12c-2-2.7-3.6-4-5.5-4a4 4 0 0 0 0 8c1.9 0 3.
 const NsSearch = ni(<><circle cx="11" cy="11" r="7" /><path d="m20.5 20.5-4.5-4.5" /></>);
 const NsLibrary = ni(<><path d="M5 4v16M10 4v16" /><path d="m15 4.6 4.4 15" /></>);
 const NsSettings = ni(<><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" fill="currentColor" /><circle cx="9" cy="17" r="2.2" fill="currentColor" /></>);
-function NSidebar({ root }: { root: string }) {
+function NSidebar() {
   const tr = useT();
   const inert = useStore(covered);
   const { open, width } = useSidebar(), ref = useRef<HTMLElement>(null);
   useFold(ref, open, open ? width : 76);
-  const top = useStore((s) => (s.stack.length === 1 ? undefined : s.stack.at(-1))), source = useStore((s) => s.source), paused = usePaused();
+  const view = useStore((s) => s.stack.at(-1)!), source = useStore((s) => s.source), paused = usePaused(), playingStation = usePlaying();
   const { librarySort } = useSettings(), l = useLibrary(), recents = useRecents(), local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const [chip, setChip] = useState<(typeof CHIPS)[number][0]>();
   const list = libraryItems(l, recents, librarySort, chip, "", local);
-  const at = (name: string, id?: string) => top?.name === name && (!id || ("id" in top && top.id === id));
-  const nav = (Icon: LucideIcon | ReturnType<typeof ni>, label: string, on: boolean, click: () => void) => <button onClick={click} aria-label={label} title={open ? undefined : label} aria-current={on ? "page" : undefined} className={`side ${on ? "on" : ""}`}><Icon size={24} /><span>{label}</span></button>;
+  const at = (name: string, id?: string) => view.name === name && (!id || ("id" in view && view.id === id));
+  const nav = (Icon: LucideIcon | ReturnType<typeof ni>, label: string, on: boolean, click: () => void, right?: ReactNode) => <button onClick={click} aria-label={label} title={open ? undefined : label} aria-current={on ? "page" : undefined} className={`side ${on ? "on" : ""}`}><Icon size={24} /><span>{label}</span>{open && right && <span className="ml-auto">{right}</span>}</button>;
   const combo = comboOf("search");
   return (
     <nav ref={ref} inert={inert} data-tauri-drag-region onContextMenu={sideMenu} style={{ width: open ? width : 76 }} className={`ns-side max-md:hidden ${open ? "" : "slim"}`}>
@@ -902,14 +911,14 @@ function NSidebar({ root }: { root: string }) {
         <button onClick={() => toggleSidebar()} aria-label={open ? tr("app.hideSidebar") : tr("app.showSidebar")} title={open ? tr("app.hideSidebar") : tr("app.showSidebar")} className="ns-swap"><Mark size={22} />{open ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}</button>
         <span>Mixtape</span>
       </div>
-      <button onClick={() => searchTab(root === "search")} aria-label={tr("app.search")} title={open ? undefined : tr("app.search")} className={`ns-find ${root === "search" ? "on" : ""}`}><NsSearch size={22} /><span>{tr("app.search")}</span>{combo && <kbd>{showCombo(combo)}</kbd>}</button>
+      <button onClick={() => searchTab()} aria-label={tr("app.search")} title={open ? undefined : tr("app.search")} className={`ns-find ${view.name === "search" ? "on" : ""}`}><NsSearch size={22} /><span>{tr("app.search")}</span>{combo && <kbd>{showCombo(combo)}</kbd>}</button>
       <div className="ns-nav">
-        {nav(NsHome, tr("app.home"), root === "home" && !top, () => go("home"))}
-        {nav(NsBrowse, tr("app.browse"), root === "browse" && !top, () => go("browse"))}
+        {nav(NsHome, tr("app.home"), view.name === "home", () => go("home"))}
+        {nav(NsBrowse, tr("app.browse"), view.name === "browse", () => go("browse"))}
         {nav(NsHistory, tr("app.history"), at("history"), () => openView({ name: "history" }))}
-        {NONSTOP && nav(NsNonstop, tr("app.nonstop"), at("nonstop"), () => openView({ name: "nonstop" }))}
+        {NONSTOP && nav(NsNonstop, tr("app.nonstop"), at("nonstop") || at("station"), () => openView({ name: "nonstop" }), playingStation && <Eq paused={paused} />)}
       </div>
-      <div className={`ns-libhd ${root === "library" && !top ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : tr("app.yourLibrary")}><NsLibrary size={24} /><b>{tr("app.yourLibrary")}</b><span>{String(list.length).padStart(2, "0")}</span></button></div>
+      <div className={`ns-libhd ${view.name === "library" ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : tr("app.yourLibrary")}><NsLibrary size={24} /><b>{tr("app.yourLibrary")}</b><span>{String(list.length).padStart(2, "0")}</span></button></div>
       <div role="radiogroup" aria-label={tr("app.showFilterAria")} className="ns-chips">{CHIPS.map(([k, key]) => <button key={k} role="radio" aria-checked={chip === k} onClick={() => setChip(chip === k ? undefined : k)} className={chip === k ? "on" : ""}>{tr(key)}</button>)}</div>
       <div className="ns-lib">
         {list.map((i) => {
@@ -923,7 +932,7 @@ function NSidebar({ root }: { root: string }) {
           );
         })}
       </div>
-      <div className="ns-foot ns-nav">{nav(NsSettings, tr("app.settings"), root === "settings", () => go("settings"))}</div>
+      <div className="ns-foot ns-nav">{nav(NsSettings, tr("app.settings"), view.name === "settings", () => go("settings"))}</div>
       <Resizer open={open} width={width} rail={76} flick />
     </nav>
   );
@@ -939,13 +948,14 @@ function named(e: React.SyntheticEvent<HTMLElement>) {
 // A sidebar row: an orange icon, its name, and a count when it has one; closed, just the icon.
 // Editing, a tick box ends it, and a row that's off fades.
 // move: the icon's own little move on hover (index.css .side). One that drags is a div.
-function SideButton({ icon: Icon, label, active, open, onClick, count, tick, move, kbd, extra }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number; tick?: boolean; move?: string; kbd?: string; extra?: React.HTMLAttributes<HTMLElement> & { [k: `data-${string}`]: string } }) {
+function SideButton({ icon: Icon, label, active, open, onClick, count, tick, move, kbd, right, extra }: { icon: LucideIcon; label: string; active?: boolean; open: boolean; onClick: () => void; count?: number; tick?: boolean; move?: string; kbd?: string; right?: ReactNode; extra?: React.HTMLAttributes<HTMLElement> & { [k: `data-${string}`]: string } }) {
   const Tag = extra?.onPointerDown ? "div" : "button";
   const keys = extra?.onPointerDown ? { role: tick === undefined ? undefined : "checkbox", "aria-checked": tick, tabIndex: tick === undefined ? -1 : 0, onKeyDown: (e: React.KeyboardEvent) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), onClick()) } : { "aria-pressed": tick };
   return (
     <Tag {...extra} {...keys} {...(open && fullName)} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`side press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-[9px] text-[14px] font-semibold whitespace-nowrap ${extra?.onPointerDown ? "cursor-grab active:cursor-grabbing" : ""} ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
       <span className="grid w-11 shrink-0 place-items-center"><Icon size={20} data-move={move} className="text-brand-ink" /></span>
       {open && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
+      {open && right}
       {open && kbd && <kbd className="font-sans text-[11px] font-semibold text-muted">{kbd}</kbd>}
       {open && !!count && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{count}</em>}
       {open && tick !== undefined && <span className={`grid size-[18px] shrink-0 place-items-center rounded-[5px] ${tick ? "bg-ink text-paper" : "text-transparent ring-[1.5px] ring-muted ring-inset"}`}><Check size={12} strokeWidth={3} /></span>}
@@ -1013,7 +1023,7 @@ function BarFill({ open, ns, room, roomTime, roomDuration }: { open: boolean; ns
   );
 }
 
-function MobileNav({ root }: { root: string }) {
+function MobileNav({ current }: { current: View["name"] }) {
   const tr = useT();
   const items = [
     { id: "home", label: tr("app.home"), icon: House },
@@ -1025,11 +1035,11 @@ function MobileNav({ root }: { root: string }) {
   return (
     <nav aria-label={tr("app.primaryNavAria")} className="grid shrink-0 grid-cols-5 border-t border-ink/[0.08] bg-(--chrome) pb-[var(--sab)] md:hidden">
       {items.map(({ id, label, icon: Icon }) => {
-        const on = root === id;
+        const on = current === id;
         return (
           <button
             key={id}
-            onClick={() => go(id, true)}
+            onClick={() => go(id)}
             aria-current={on ? "page" : undefined}
             className={`press flex min-h-12 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors ${on ? "text-accent" : "text-muted hover:text-ink"}`}
           >
@@ -1088,11 +1098,13 @@ function PlayerBar() {
   const track = room ? jamCurrent(room) : localTrack;
   const localError = useStore(s => s.error);
   const error = !room || here === true ? localError : undefined;
+  const lang = useLang();
   const [show, panel] = usePanel();
   const open = useStore((s) => !!s.sheet); // over the lyrics: the same bar, white in a faint glass box (in Nonchalant, bare on the room in its dark colours)
   const away = useStore((s) => s.sheet === "playing"); // Now Playing has its own controls, so the bar steps aside
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: the sketch's bar (index.css .ns-bar)
   const station = usePlaying(); // on a station: "Nonstop · <its name>" after the artist, opening it
+  const stationName = station ? stationDisplayName(station.name, lang) : undefined;
 
   // Stays above the lyrics sheet, so it keeps working while the sheet is up. Mini Player and Full Screen
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
@@ -1112,11 +1124,11 @@ function PlayerBar() {
             {track && <img src={art(track.thumb, 120)} alt="" className="size-full object-cover" />}
           </button>
           <div className="min-w-0 flex-1">
-            {/* The plus follows the title and artists, centred on them, and stops at the side's end once they fade out; the lyrics run underneath. */}
+            {/* The heart follows the title and artists, centred on them, and stops at the side's end once they fade out; the lyrics run underneath. */}
             <div className="flex min-w-0 items-center gap-2">
               <div onClick={() => matchMedia("(max-width: 767px)").matches && toggleSheet("playing")} className="min-w-0 max-md:flex-1 max-md:cursor-pointer">
                 <FadeLine resetKey={track?.id} title={track?.title} className="leading-tight font-semibold [&_button]:max-w-none [&_button]:overflow-visible [&_button]:text-clip">{track ? <SongName t={track} /> : tr("mini.nothingPlaying")}</FadeLine>
-                <FadeLine resetKey={track?.id} aria-live="polite" title={track?.artists.map((a) => a.name).join(", ")} className="text-sm text-muted max-md:text-xs">{!track ? tr("app.pickSomethingToPlay") : <>{error && <span title={error} className="font-semibold text-tomato-ink">{tr("app.unavailable")} · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{!room && NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-lilac-ink)) hover:underline">{tr("app.nonstop")} · {station.name}</button></>}</>}</FadeLine>
+                <FadeLine resetKey={track?.id} aria-live="polite" title={track?.artists.map((a) => a.name).join(", ")} className="text-sm text-muted max-md:text-xs">{!track ? tr("app.pickSomethingToPlay") : <>{error && <span title={error} className="font-semibold text-tomato-ink">{tr("app.unavailable")} · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{!room && NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-accent)) hover:underline">{tr("app.nonstop")} · {stationName}</button></>}</>}</FadeLine>
               </div>
               {track && <span className="shrink-0"><LikeButton track={track} /></span>}
             </div>
@@ -1162,7 +1174,7 @@ function TransportSeek({ show, big, room, roomTime = 0, speed }: { show: Show; b
 
 // The play buttons and the seek line: the bar's middle, and bigger on Now Playing, where the seek line goes on top.
 function Transport({ show, big, room, roomTime = 0, hidden = false }: { show: Show; big?: boolean; room?: JamState; roomTime?: number; hidden?: boolean }) {
-  const tr = useT();
+  const tr = useT(), lang = useLang();
   const here = useJam((s) => (s.role === "guest" ? s.here : undefined));
   const localTrack = useStore((s) => s.held ?? s.queue[s.index]);
   const track = room ? jamCurrent(room) : localTrack;
@@ -1187,7 +1199,7 @@ function Transport({ show, big, room, roomTime = 0, hidden = false }: { show: Sh
         </button>
         <button onClick={room ? () => jamSkip("next") : next} aria-label={tr("common.next")} disabled={!track} className={skip}><SkipForward size={big ? 26 : 20} className="fill-current" /></button>
         {station ? ( // a station never ends, so Repeat is its ∞: it opens the station
-          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={tr("app.nonstopStation", { name: station.name })} title={`${tr("app.nonstop")} · ${station.name}`} className={`${mode(true)} ${big ? "" : "hidden @[48rem]:grid"} text-(--ns-a,var(--color-lilac-ink))!`}><InfinityIcon size={big ? 21 : 19} /></button>
+          <button onClick={() => openView({ name: "station", id: station.id })} aria-label={tr("app.nonstopStation", { name: stationDisplayName(station.name, lang) })} title={`${tr("app.nonstop")} · ${stationDisplayName(station.name, lang)}`} className={`${mode(true)} ${big ? "" : "hidden @[48rem]:grid"}`}><InfinityIcon size={big ? 21 : 19} /></button>
         ) : (
           <button onClick={cycleRepeat} disabled={!!room} aria-label={repeat === "one" ? tr("common.repeatOne") : repeat === "all" ? tr("common.repeatAll") : tr("common.repeat")} aria-pressed={repeat !== "off"} title={repeat === "one" ? tr("common.repeatOne") : repeat === "all" ? tr("common.repeatAll") : tr("common.repeat")} className={`${mode(repeat !== "off")} ${big ? "" : "hidden @[48rem]:grid"} disabled:opacity-35`}>
           {repeat === "one" ? <Repeat1 size={big ? 19 : 17} /> : <Repeat size={big ? 19 : 17} />}

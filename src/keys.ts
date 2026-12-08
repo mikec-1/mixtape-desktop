@@ -5,8 +5,8 @@ import { back, seekBy, cycleRepeat, forward, go, next, nudgeVolume, prev, toggle
 
 // Every shortcut, in one table: App.tsx runs them, Settings → Shortcuts lists them and remaps them
 // (useSettings keymap, by id; "" is none). Combos are "mod+" (⌘, Ctrl on Windows) and the key, lowercase.
-// The Search tab's start, its field ready to type in (⌘F). top false: the tab as you left it (the sidebar's Search).
-export const searchTab = (top = true) => (go("search", top), requestAnimationFrame(() => document.querySelector<HTMLInputElement>("input[name=q]")?.select()));
+// The Search tab, its field ready to type in (⌘F).
+export const searchTab = () => (go("search"), requestAnimationFrame(() => document.querySelector<HTMLInputElement>("input[name=q]")?.select()));
 // Find on this page if it has a search field (or its button), else the Search tab (⌘K).
 export const findSearch = () => {
   // Every page in the stack stays mounted: the one showing is the one with a layout box.
@@ -42,7 +42,7 @@ export const KEYS: { id: string; group: string; label: string; combo: string; ru
   { id: "goBack", group: "Navigation", label: "Go back", combo: "mod+[", run: back },
   { id: "goForward", group: "Navigation", label: "Go forward", combo: "mod+]", run: forward },
   { id: "home", group: "Navigation", label: "Home", combo: "mod+1", run: () => go("home") },
-  { id: "searchTab", group: "Navigation", label: "Search tab", combo: "mod+2", run: () => searchTab(useStore.getState().stack[0].name === "search") },
+  { id: "searchTab", group: "Navigation", label: "Search tab", combo: "mod+2", run: () => searchTab() },
   { id: "library", group: "Navigation", label: "Library", combo: "mod+3", run: () => go("library") },
   { id: "new", group: "Library", label: "New playlist", combo: "mod+n", run: () => useStore.setState({ dialog: { kind: "new" } }) },
   { id: "settings", group: "Navigation", label: "Settings", combo: "mod+,", run: () => go("settings") },

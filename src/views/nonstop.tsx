@@ -1,319 +1,1488 @@
 import { create as createStore } from "zustand";
-import { type Track, art } from "../yt";
-import { startStation, useSettings, useNonstop, usePlaying, useStore, usePaused, setDial, restation, makeStation, open, go, toggle, playStation, removeStation, play, unfind, useLibrary, useHistory, type Play as PlayRow, plays, likedAs, toggleLike, moreLike, knownSong, jump, removeFromQueue, back } from "../store";
-import { Play, Trash2, X, Pause, ChevronRight, Infinity as Endless, Heart, Ellipsis, List, Split } from "lucide-react";
-import { Bars } from "../bars";
-import { Mark } from "../mark";
-import { useState, useRef, useEffect, type CSSProperties } from "react";
+import { type Track, art, searchKind } from "../yt";
+import {
+  NONSTOP_MOODS,
+  NONSTOP_DIALS,
+  dialMode,
+  type DialMode,
+  type StationNudge,
+  stationMoodId,
+  uniqueCoverThumbs,
+  stationDisplayName,
+  stationDisplayAbout,
+  startStation,
+  startRediscoverStation,
+  stationFromArtist,
+  useSettings,
+  useNonstop,
+  usePlaying,
+  useStore,
+  usePaused,
+  setDial,
+  setNudge,
+  restation,
+  open,
+  toggle,
+  playStation,
+  removeStation,
+  play,
+  unfind,
+  useLibrary,
+  useHistory,
+  plays,
+  type Play as PlayRow,
+  type Station,
+  type StationNote,
+  type TrailMoment,
+  buildTrailTimeline,
+  keepOnStation,
+  addSeed,
+  dismissOnStation,
+  renameStation,
+  refreshStation,
+  stationFromSong,
+  knownLibrarySong,
+  isRediscoveredSong,
+  jump,
+  newPlaylist,
+  useRooms,
+  notify,
+} from "../store";
+import { sameSong } from "../import";
+import {
+  Play,
+  Pause,
+  Trash2,
+  X,
+  ChevronRight,
+  Infinity as Endless,
+  Heart,
+  Ellipsis,
+  List,
+  Split,
+  Plus,
+  Sparkles,
+  SlidersHorizontal,
+  SkipForward,
+  Search as SearchIcon,
+  RefreshCw,
+  PencilLine,
+  GripVertical,
+  ListPlus,
+  RotateCcw,
+  Disc3,
+  Moon,
+  Sun,
+  Headphones,
+  Flame,
+  Wind,
+  Volume2,
+  CloudRain,
+  type LucideIcon,
+} from "lucide-react";
+import { createPortal } from "react-dom";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, type CSSProperties, type ReactNode } from "react";
 import { covers as coversFor } from "../deezer";
-import { FUN, funAt, ShelfTitle, FOUR_ALL, Shelf, popup, warn, trackMenu, Thumb, Eq, NsCover, useAsync, Empty, Artists, SongName, dropZone, Section, TrackList } from "./core";
+import { ShelfTitle, popup, warn, trackMenu, Thumb, Eq, useAsync, Empty, Artists, SongName, dropZone, usePageHue, GlassBar, CoverPlay } from "./core";
+import { Modal } from "./dialogs";
 import { Segments } from "./settings";
-import { fmtNumber, fmtTime, tc, useLang, useT, type PlainKey } from "../i18n";
+import { fmtNumber, fmtTime, tc, useLang, useT } from "../i18n";
 
-// Nonstop: pick a mood and it plays until you stop it. The dial is how much of it is new to you.
-const MOODS: readonly [string, string, string, string, PlainKey, PlainKey][] = [
-  ["Late night", "Slow and warm", "lilac", "late night slow songs", "nonstop.mood.lateNight", "nonstop.mood.lateNightSub"],
-  ["Morning", "Light and easy", "butter", "easy morning acoustic songs", "nonstop.mood.morning", "nonstop.mood.morningSub"],
-  ["Focus", "No words, no fuss", "sky", "instrumental focus music", "nonstop.mood.focus", "nonstop.mood.focusSub"],
-  ["Run", "Fast, then faster", "tomato", "running workout songs", "nonstop.mood.run", "nonstop.mood.runSub"],
-  ["Sunday", "Windows down", "lime", "sunday drive feel good songs", "nonstop.mood.sunday", "nonstop.mood.sundaySub"],
-  ["Loud", "Turn it up", "bubblegum", "loud rock anthems", "nonstop.mood.loud", "nonstop.mood.loudSub"],
-  ["Rain", "Grey and cosy", "cobalt", "rainy day cosy songs", "nonstop.mood.rain", "nonstop.mood.rainSub"],
-];
-const dialWord = (d: number) => (d < 0.17 ? "familiar" : d > 0.67 ? "new" : "mix");
-const DIALS = { familiar: 0, mix: 1 / 3, new: 1 };
+const MOOD_ICONS: Record<string, LucideIcon> = {
+  "Late night": Moon,
+  Morning: Sun,
+  Focus: Headphones,
+  Run: Flame,
+  Sunday: Wind,
+  Loud: Volume2,
+  Rain: CloudRain,
+};
+
+const foldText = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+const matchTrack = (t: Track, q: string) => foldText([t.title, t.album, ...(t.artists ?? []).map((a) => a.name)].join(" ")).includes(foldText(q));
+
 type T = ReturnType<typeof useT>;
-const dialNew = (d: number, t: T) => {
-  if (d < 0.05) return t("nonstop.dialAllYours");
-  if (d > 0.95) return t("nonstop.dialAllNew");
-  const n = Math.round(1 / (d <= 0.5 ? d : 1 - d));
-  return t("nonstop.dialRatioNew", { k: d <= 0.5 ? 1 : n - 1, n });
+const modeLabel = (d: number, t: T) => {
+  const m = dialMode(d);
+  return t(m === "familiar" ? "nonstop.allMine" : m === "new" ? "nonstop.allNew" : "nonstop.mixed");
 };
-const dialYours = (d: number, t: T) => {
-  if (d < 0.05) return t("nonstop.dialAllYours");
-  if (d > 0.95) return t("nonstop.dialNone");
-  const y = 1 - d, n = Math.round(1 / (y <= 0.5 ? y : 1 - y));
-  return t("nonstop.dialRatio", { k: y <= 0.5 ? 1 : n - 1, n });
-};
-const stationTitle = (name: string, t: T) => {
-  const mood = MOODS.find(([id]) => id === name);
-  if (mood) return t(mood[4]);
-  if (name.startsWith("From ")) return t("nonstop.fromTitle", { title: name.slice(5) });
-  return name;
-};
-const stationAbout = (about: string, t: T) => {
-  const mood = MOODS.find(([, sub]) => sub === about);
-  if (mood) return t(mood[5]);
-  if (about.startsWith("Songs like ")) return t("nonstop.songsLike", { title: about.slice(11) });
-  return about;
-};
-const noteLabel = (text: string, short: boolean, t: T) => {
-  if (text === "Dial to more new") return t(short ? "nonstop.noteMoreNew" : "nonstop.noteDialMoreNew");
-  if (text === "Dial to more yours") return t(short ? "nonstop.noteMoreYours" : "nonstop.noteDialMoreYours");
-  if (text.startsWith("More like ")) return t("nonstop.moreLikeTitle", { title: text.slice(10) });
-  return text;
-};
-// Starting one shows on the tile it came from until it plays.
-const useTuning = createStore<{ name?: string }>(() => ({}));
-const tuneTo = (name: string, run: () => Promise<unknown>) => (useTuning.setState({ name }), void run().finally(() => useTuning.setState({ name: undefined })));
-const fromSong = (t: Track) => tuneTo(`From ${t.title}`, () => startStation(`From ${t.title}`, FUN[funAt(t.id)], `Songs like ${t.title}`, [t]));
-export function NonstopPage() {
-  const t = useT(), lang = useLang();
-  const ns = useSettings((s) => s.look) === "nonchalant", { stations, found, dial } = useNonstop(), st = usePlaying(), tuning = useTuning((s) => s.name);
-  const queue = useStore((s) => s.queue), index = useStore((s) => s.index), paused = usePaused(), now = queue[index];
-  const pick = (w: keyof typeof DIALS) => { useNonstop.setState({ dial: DIALS[w] }); if (st) setDial(st.id, DIALS[w]), void restation(st.id); };
-  const removeAction = (s: { id: string; name: string }) => {
-    const label = stationTitle(s.name, t);
-    return [{ text: t("common.play"), icon: Play, action: () => void playStation(s.id) }, { item: "Separator" as const }, { text: t("nonstop.removeStation"), icon: Trash2, action: () => warn(t("nonstop.removeStationAsk", { name: label }), t("nonstop.remove"), () => removeStation(s.id), t("nonstop.removeStationDetail")) }];
-  };
-  // Modern: laid out as Your Mixes, a title then shelves of mix-sized covers; each station's dial lives on its own page.
-  if (ns) return (
-    <div className="@container animate-enter ns-page grid gap-8 px-8 pt-14 pb-10">
-      <div className="ns-hero grid"><h1 className="text-display">{t("nonstop.heroBefore")}<em>{t("nonstop.heroEm")}</em></h1><p>{t("nonstop.heroSub")}</p></div>
-      <section className="grid gap-4">
-        <ShelfTitle title={t("nonstop.moods")} count={MOODS.length + 1} />
-        <div className={FOUR_ALL}>
-          {[...MOODS.map(([id, subEn, colour, q, nameKey, subKey]) => [id, t(nameKey), subEn, t(subKey), colour, q] as const), ["This song", t("nonstop.thisSong"), now ? t("nonstop.startFromTitle", { title: now.title }) : t("nonstop.startFromAnything"), now ? t("nonstop.startFromTitle", { title: now.title }) : t("nonstop.startFromAnything"), now ? FUN[funAt(now.id)] : "lilac", ""] as const].map(([id, label, subEn, subLabel, colour, q], i) => {
-            // This song stands for the song station playing, so opening it goes to that station, not a new one from whatever song it's on now.
-            const on = q ? st?.name === id : !!st?.name.startsWith("From "), seeds = q || (now && [now]);
-            const make = () => (q ? makeStation(id, colour, subEn, q) : makeStation(`From ${now!.title}`, colour, `Songs like ${now!.title}`, [now!]));
-            const onOpen = on ? () => open({ name: "station", id: st!.id }) : seeds ? () => tuneTo(id, () => make().then((sid) => sid && open({ name: "station", id: sid }))) : () => go("search");
-            const onPlay = on ? toggle : q ? () => tuneTo(id, () => startStation(id, colour, subEn, q)) : now ? () => fromSong(now) : () => go("search");
-            return <NsTile key={id} no={i} id={`mood-${id}`} name={label} colour={colour} sub={tuning === id || (!q && !!tuning?.startsWith("From ")) ? t("nonstop.tuningIn") : on ? t("nonstop.playing") : subLabel} here={on} paused={paused} onOpen={onOpen} onPlay={onPlay} />;
-          })}
-        </div>
-      </section>
-      {stations.length > 0 && <Shelf title={t("nonstop.yourStations")} count={stations.length} big>{(grid) => <div className={grid}>{stations.map((s, i) => (
-        <NsTile key={s.id} no={i} id={s.id} from={`nonstop:${s.id}`} name={stationTitle(s.name, t)} colour={s.colour} sub={st?.id === s.id ? t("nonstop.playing") : stationAbout(s.about, t)} here={st?.id === s.id} paused={paused} onOpen={() => open({ name: "station", id: s.id })} onPlay={st?.id === s.id ? toggle : () => void playStation(s.id)}
-          onMenu={() => popup(removeAction(s))} />
-      ))}</div>}</Shelf>}
-      {found.length > 0 && (
-        <section className="grid gap-3">
-          <ShelfTitle title={t("nonstop.foundOnNonstop")} count={found.length} />
-          <div className="grid grid-cols-3 gap-x-4 gap-y-1 @max-[760px]:grid-cols-2">
-            {found.map((f, i) => {
-              const stMatch = stations.find((s) => s.id === f.on);
-              const stationLabel = stMatch ? stationTitle(stMatch.name, t) : t("nonstop.aStation");
-              return (
-                <div key={f.t.id} onDoubleClick={() => play(found.map((x) => x.t), i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(f.t, undefined, [{ text: t("nonstop.removeFromFound"), icon: X, action: () => unfind(f.t.id) }]))} className="group flex items-center gap-3 rounded-lg p-1.5 text-left hover:bg-(--ns-raise)">
-                  <Thumb t={f.t} />
-                  <span className="grid min-w-0 flex-1"><b className="truncate text-[14px] font-semibold"><SongName t={f.t} /></b><span className="truncate text-[13px] text-muted"><Artists list={f.t.artists} /> · {t("nonstop.onStation", { station: stationLabel })}</span></span>
-                  <button onClick={() => unfind(f.t.id)} aria-label={t("nonstop.removeTitleFromFound", { title: f.t.title })} title={t("nonstop.remove")} className="press grid size-8 shrink-0 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink"><X size={16} /></button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+
+const nudgeLabel = (n: StationNudge, t: T) =>
+  t(n === "slower" ? "nonstop.nudgeSlower" : n === "faster" ? "nonstop.nudgeFaster" : "nonstop.nudgeDeep");
+
+function describeNote(note: StationNote, t: T): { icon: ReactNode; label: string } {
+  if (note.kind === "dial") {
+    const mode = note.dial !== undefined ? modeLabel(note.dial, t) : t(note.dir === "yours" ? "nonstop.allMine" : "nonstop.allNew");
+    return { icon: <SlidersHorizontal size={12} />, label: t("nonstop.switchedTo", { mode }) };
+  }
+  if (note.kind === "nudge") {
+    const v = note.nudge;
+    if (!v) return { icon: <RotateCcw size={12} />, label: t("nonstop.noteNudgeClear") };
+    const Icon = v === "slower" ? Moon : v === "faster" ? Flame : Disc3;
+    return { icon: <Icon size={12} />, label: t("nonstop.noteNudge", { vibe: nudgeLabel(v, t) }) };
+  }
+  if (note.kind === "like") return { icon: <Heart size={12} className="fill-current" />, label: t("nonstop.noteLiked") };
+  if (note.kind === "more") {
+    return {
+      icon: note.liked ? <Heart size={12} className="fill-current" /> : <Sparkles size={12} />,
+      label: t(note.liked ? "nonstop.noteLikedAndSteered" : "nonstop.moreLikeTitle", { title: note.title ?? "" }),
+    };
+  }
+  if (note.kind === "skip") return { icon: <SkipForward size={12} />, label: t("nonstop.noteSkipped", { count: note.count ?? 1 }) };
+  if (note.kind === "dismiss") return { icon: <X size={12} />, label: t("nonstop.noteDismissed") };
+  if (note.kind === "seed") return { icon: <Plus size={12} />, label: t("nonstop.noteAdded", { title: note.title ?? "" }) };
+  const text = note.text ?? "";
+  return { icon: <Endless size={12} />, label: text };
+}
+
+function stationThumbs(st: Station): string[] {
+  if (stationMoodId(st)) return [];
+  return uniqueCoverThumbs([...st.seeds, ...(st.trail?.map((p) => p.t) ?? [])], 4);
+}
+
+// Clean cover art for a station: real album artwork (1 or 2×2) for song stations, calm atmospheric icon art for mood stations.
+function StationArt({ station, size = "md", className = "" }: { station: Station; size?: "sm" | "md" | "lg"; className?: string }) {
+  const moodId = stationMoodId(station);
+  const thumbs = stationThumbs(station);
+  const Icon = (moodId && MOOD_ICONS[moodId]) || (station.name === "Rediscover" ? RotateCcw : Endless);
+  const px = size === "sm" ? 160 : size === "lg" ? 600 : 360;
+  const iconSize = size === "sm" ? 22 : size === "lg" ? 48 : 38;
+
+  if (thumbs.length >= 4) {
+    return (
+      <div className={`grid size-full grid-cols-2 grid-rows-2 overflow-hidden bg-disc ${className}`}>
+        {thumbs.map((src, i) => (
+          <img key={src + i} src={art(src, Math.min(300, px))} alt="" className="size-full object-cover" />
+        ))}
+      </div>
+    );
+  }
+  if (thumbs.length >= 1) {
+    return <img src={art(thumbs[0], px)} alt="" className={`size-full bg-disc object-cover ${className}`} />;
+  }
+  return (
+    <div style={{ "--mc": `var(--color-${station.colour})` } as CSSProperties} className={`ns-mood-art grid size-full place-items-center overflow-hidden ${className}`}>
+      <Icon size={iconSize} strokeWidth={1.75} className="opacity-90" />
     </div>
   );
+}
+
+// Clean typographic 3-mode mix selector with a sliding underline indicator: All mine · Mixed · All new
+function MixSwitch({ value, onChange, busy, onMast, ns }: { value: DialMode; onChange: (m: DialMode) => void; busy?: boolean; onMast?: boolean; ns?: boolean }) {
+  const t = useT();
+  const options: [DialMode, string][] = [
+    ["familiar", t("nonstop.allMine")],
+    ["mix", t("nonstop.mixed")],
+    ["new", t("nonstop.allNew")],
+  ];
+  const box = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<{ x: number; w: number }>();
+  const [ready, setReady] = useState(false);
+  const optKey = options.map(([, l]) => l).join("\0");
+
+  useLayoutEffect(() => {
+    const sync = () => {
+      const el = box.current?.querySelector<HTMLElement>("[aria-checked=true]");
+      if (el) setBar({ x: el.offsetLeft, w: el.offsetWidth });
+    };
+    sync();
+    let raf = 0;
+    if (!ready) raf = requestAnimationFrame(() => setReady(true));
+    const ro = box.current ? new ResizeObserver(sync) : undefined;
+    if (ro && box.current) ro.observe(box.current);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+    };
+  }, [value, optKey, busy]);
+
+  const mast = !!onMast && !ns;
   return (
-    <div className={`@container animate-enter grid gap-8 px-8 pt-14 pb-10 ${ns ? "ns-page" : ""}`}>
-      <div className={ns ? "ns-hero grid" : "flex items-end justify-between gap-6"}>
-        {ns ? <h1 className="text-display">{t("nonstop.heroBefore")}<em>{t("nonstop.heroEm")}</em></h1> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">{t("app.nonstop")}</h1>}
-        {ns && <p>{t("nonstop.heroSub")}</p>}
-        <div className={ns ? "ns-acts" : "mb-2"}><Segments label={t("nonstop.howMuchNew")} tabs value={dialWord(st?.dial ?? dial)} options={[["familiar", t("nonstop.familiar")], ["mix", t("nonstop.mix")], ["new", t("nonstop.new")]]} onPick={pick} /></div>
+    <div
+      ref={box}
+      role="radiogroup"
+      aria-label={t("nonstop.howMuchNew")}
+      className={`relative inline-flex items-center gap-6 border-b ${mast ? "border-white/15" : ns ? "border-(--ns-ring)" : "border-ink/10"}`}
+    >
+      {bar && (
+        <span
+          aria-hidden
+          style={{ width: bar.w, transform: `translateX(${bar.x}px)` }}
+          className={`pointer-events-none absolute -bottom-px left-0 h-[2.5px] rounded-full ${ready ? "transition-[transform,width] duration-250 ease-(--ease-out)" : ""} ${mast ? "bg-white" : "bg-(--ns-a,var(--color-accent))"}`}
+        />
+      )}
+      {options.map(([k, label]) => {
+        const active = value === k;
+        return (
+          <button
+            key={k}
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(k)}
+            className={`relative flex items-center gap-1.5 pb-2 text-[14px] font-semibold transition-colors ${
+              active
+                ? mast
+                  ? "text-white"
+                  : "text-ink"
+                : mast
+                  ? "text-white/60 hover:text-white"
+                  : "text-muted hover:text-ink"
+            }`}
+          >
+            <span>{label}</span>
+            {active && busy && <span className="size-1.5 animate-pulse rounded-full bg-current" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Tracks which mood tile or quick starter is currently tuning in.
+const useTuning = createStore<{ name?: string }>(() => ({}));
+const tuneTo = (name: string, run: () => Promise<unknown>) => (useTuning.setState({ name }), void run().finally(() => useTuning.setState({ name: undefined })));
+
+export function NonstopPage() {
+  const t = useT(), lang = useLang();
+  const ns = useSettings((s) => s.look) === "nonchalant";
+  const l = useLibrary();
+  const { stations, found, dial, updating } = useNonstop(), st = usePlaying(), tuning = useTuning((s) => s.name);
+  const queue = useStore((s) => s.queue), index = useStore((s) => s.index), paused = usePaused(), now = queue[index];
+  const [pickingSong, setPickingSong] = useState(false);
+  const [renaming, setRenaming] = useState<Station>();
+
+  const orderedStations = useMemo(() => [...stations].sort((a, b) => b.at - a.at), [stations]);
+  const otherStations = useMemo(() => orderedStations.filter((s) => s.id !== st?.id), [orderedStations, st?.id]);
+
+  // Quick personal starters: Rediscover + up to 3 top artists from the user's library.
+  const hasLibrary = useMemo(() => l.liked.some((x) => !x.file && !x.local) || l.playlists.some((p) => p.tracks.some((x) => !x.file && !x.local)), [l]);
+  const topArtists = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const trk of [...l.liked, ...l.playlists.flatMap((p) => p.tracks)]) {
+      if (trk.file || trk.local) continue;
+      for (const a of trk.artists) counts.set(a.name, (counts.get(a.name) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([name]) => name)
+      .slice(0, 3);
+  }, [l]);
+
+  const pickMode = (w: DialMode) => {
+    const val = NONSTOP_DIALS[w];
+    useNonstop.setState({ dial: val });
+    if (st) setDial(st.id, val), void restation(st.id);
+  };
+
+  const stationMenu = (s: Station) => {
+    const label = stationDisplayName(s.name, lang);
+    const active = st?.id === s.id;
+    return [
+      { text: t(active && !paused ? "common.pause" : "common.play"), icon: active && !paused ? Pause : Play, action: () => (active ? toggle() : void playStation(s.id)) },
+      { text: t("nonstop.openName", { name: label }), icon: Endless, action: () => open({ name: "station", id: s.id }) },
+      {
+        text: t("nonstop.saveAsPlaylist"),
+        icon: ListPlus,
+        action: () => {
+          const tracks = [...(s.trail?.map((x) => x.t) ?? []), ...s.seeds].filter((trk, i, a) => a.findIndex((x) => sameSong(x, trk)) === i);
+          if (tracks.length) newPlaylist(tracks, undefined, label, undefined, undefined, { colour: s.colour });
+        },
+      },
+      { text: t("nonstop.renameStation"), icon: PencilLine, action: () => setRenaming(s) },
+      { item: "Separator" as const },
+      { text: t("nonstop.removeStation"), icon: Trash2, action: () => warn(t("nonstop.removeStationAsk", { name: label }), t("nonstop.remove"), () => removeStation(s.id), t("nonstop.removeStationDetail")) },
+    ];
+  };
+
+  const stName = st ? stationDisplayName(st.name, lang) : "";
+  const activeMood = st ? stationMoodId(st) : undefined;
+
+  return (
+    <div className={`@container animate-enter grid gap-9 px-8 pt-14 pb-12 ${ns ? "ns-page" : ""}`}>
+      {/* Header + 3-mode switch */}
+      <div className={ns ? "ns-hero grid items-end" : "flex flex-wrap items-end justify-between gap-6"}>
+        {ns ? (
+          <>
+            <h1 className="text-display">{t("nonstop.heroBefore")}<em>{t("nonstop.heroEm")}</em></h1>
+            <p>{t("nonstop.heroSub")}</p>
+          </>
+        ) : (
+          <div>
+            <h1 className="text-display text-[clamp(56px,8cqw,80px)]!">{t("app.nonstop")}</h1>
+            <p className="mt-1.5 text-[14px] text-muted">{t("nonstop.heroSub")}</p>
+          </div>
+        )}
+        <div className={ns ? "ns-acts" : "mb-1"}>
+          <MixSwitch
+            value={dialMode(st?.dial ?? dial)}
+            onChange={pickMode}
+            busy={!!st && updating === st.id}
+            ns={ns}
+          />
+        </div>
       </div>
+
+      {/* Compact Active Playing Strip — the one live Now Playing surface on this page */}
       {st && (
-        <div role="link" tabIndex={0} onClick={() => open({ name: "station", id: st.id })} onKeyDown={(e) => e.key === "Enter" && open({ name: "station", id: st.id })} style={ns ? undefined : { background: `var(--color-${st.colour})` }} className={`press group relative isolate grid h-52 cursor-pointer content-between overflow-hidden rounded-2xl px-8 py-6 ${ns ? "text-white shadow-[inset_0_0_0_1px_var(--ns-ring)] [text-shadow:0_1px_16px_rgb(0_0_0/0.5)]" : "text-on-colour"}`}>
-          {ns ? <span className="absolute inset-0 -z-10"><Bars name={st.id} colour={st.colour} from={`nonstop:${st.id}`} /><span className="absolute inset-0 bg-linear-to-r from-black/60 to-transparent" /></span> : <Mark size={220} className="absolute -right-6 -bottom-16 -z-10 rotate-[-14deg] fill-on-colour opacity-15" />}
-          <span className={ns ? "ns-kick text-white/70!" : "text-[13px] font-semibold opacity-70"}>{t("nonstop.playing")}</span>
-          <div className="grid gap-2"><h2 className={`font-display text-[clamp(40px,7cqw,64px)]! leading-[0.9]! font-extrabold ${ns ? "tracking-[-0.04em]!" : "tracking-[-0.03em] [font-stretch:75%]"}`}>{stationTitle(st.name, t)}</h2><p className={ns ? "text-[13px] font-medium text-white/75" : "text-[13px] font-semibold opacity-75"}>{stationAbout(st.about, t)} · {t("nonstop.soFar", { songs: tc("song", index + 1, lang) })} · {dialNew(st.dial, t)}</p></div>
-          <button onClick={(e) => (e.stopPropagation(), toggle())} aria-label={paused ? t("common.play") : t("common.pause")} className={`press absolute bottom-6 right-8 grid size-14 place-items-center rounded-full ${ns ? "bg-(--ns-a) text-(--ns-on-a)" : "bg-on-colour text-white"}`}>{paused ? <Play size={24} className="ml-0.5 fill-current" /> : <Pause size={24} className="fill-current" />}</button>
-          <span className="absolute top-6 right-8 grid justify-items-end gap-2"><span className="flex">{queue.slice(index + 1, index + 4).map((trk, i) => <img key={i} src={art(trk.thumb, 96)} alt="" className={`-ml-3 size-10 rounded-md bg-disc object-cover ${ns ? "shadow-[0_0_0_2px_#0b0b0c]" : "shadow-[0_0_0_2px_var(--color-on-colour)]"}`} />)}</span><span className={`flex items-center ${ns ? "ns-kick text-white/70!" : "text-[13px] font-semibold"}`}>{t("common.upNext")}<ChevronRight size={14} /></span></span>
+        <div
+          role="link"
+          tabIndex={0}
+          onClick={() => open({ name: "station", id: st.id })}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open({ name: "station", id: st.id }))}
+          style={{ "--mc": `var(--color-${st.colour})` } as CSSProperties}
+          className="ns-mood-card press group flex cursor-pointer items-center gap-4 rounded-2xl px-4 py-3.5"
+          data-active="true"
+        >
+          <div className="size-16 shrink-0 overflow-hidden rounded-xl shadow-md">
+            <StationArt station={st} size="sm" />
+          </div>
+          <div className="grid min-w-0 flex-1 gap-1">
+            <h2 className="flex items-center gap-2 font-display text-[22px] leading-tight font-extrabold tracking-[-0.025em]">
+              <Eq paused={paused} />
+              <span className="truncate">{stName}</span>
+            </h2>
+            <p className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
+              {now ? (
+                <>
+                  <span className="truncate font-medium text-ink/85">{now.title}</span>
+                  <span className="truncate">· {now.artists.map((a) => a.name).join(", ")}</span>
+                  {now.fresh && (
+                    <span className="shrink-0 rounded-full bg-(--ns-a,var(--color-accent))/15 px-1.5 py-px text-[10.5px] font-semibold text-(--ns-a,var(--color-accent))">
+                      {t("nonstop.newToYou")}
+                    </span>
+                  )}
+                  <span className="shrink-0">· {tc("song", index + 1, lang)}</span>
+                </>
+              ) : (
+                <span className="truncate">{stationDisplayAbout(st.about, lang)}</span>
+              )}
+            </p>
+          </div>
+          {queue.slice(index + 1, index + 4).length > 0 && (
+            <div className="hidden items-center gap-2.5 sm:flex">
+              <span className="flex -space-x-2">
+                {queue.slice(index + 1, index + 4).map((trk, i) => (
+                  <img
+                    key={trk.id + i}
+                    src={art(trk.thumb, 80)}
+                    alt=""
+                    className="size-8 rounded-md bg-disc object-cover ring-2 ring-paper"
+                  />
+                ))}
+              </span>
+              <span className="flex items-center gap-0.5 text-[12.5px] font-semibold text-muted group-hover:text-ink">
+                {t("common.upNext")}
+                <ChevronRight size={14} />
+              </span>
+            </div>
+          )}
+          <button
+            onClick={(e) => (e.stopPropagation(), toggle())}
+            aria-label={paused ? t("common.play") : t("common.pause")}
+            className={`press grid size-11 shrink-0 place-items-center rounded-full shadow-sm ${ns ? "bg-(--ns-a) text-(--ns-on-a)" : "bg-accent text-paper"}`}
+          >
+            {paused ? <Play size={18} className="ml-0.5 fill-current" /> : <Pause size={18} className="fill-current" />}
+          </button>
         </div>
       )}
-      <div className="grid grid-cols-4 gap-3 @max-[640px]:grid-cols-2">
-        {[...MOODS.map(([id, subEn, colour, q, nameKey, subKey]) => [id, t(nameKey), subEn, t(subKey), colour, q] as const), ["This song", t("nonstop.thisSong"), now ? t("nonstop.startFromTitle", { title: now.title }) : t("nonstop.startFromAnything"), now ? t("nonstop.startFromTitle", { title: now.title }) : t("nonstop.startFromAnything"), "", ""] as const].map(([id, label, subEn, subLabel, colour, q]) => {
-          const on = q ? st?.name === id : !!st?.name.startsWith("From "), busy = tuning === id || (!colour && !!tuning?.startsWith("From "));
-          return (
-            <button key={id} onClick={() => (on ? open({ name: "station", id: st!.id }) : colour ? tuneTo(id, () => startStation(id, colour, subEn, q)) : now ? fromSong(now) : go("search"))} style={colour && !ns ? { background: `var(--color-${colour})` } : undefined} className={`press group relative isolate grid h-24 content-between overflow-hidden rounded-2xl p-4 text-left ${ns ? (colour ? "text-white shadow-[inset_0_0_0_1px_var(--ns-ring)] [text-shadow:0_1px_12px_rgb(0_0_0/0.6)]" : "bg-(--ns-raise) shadow-[inset_0_0_0_1px_var(--ns-ring)]") : colour ? "text-on-colour" : "bg-ink/[0.07]"}`}>
-              {ns ? colour && <span className="absolute inset-0 -z-10"><Bars name={`mood-${id}`} colour={colour} /></span> : <Mark size={112} className={`absolute -right-5 -bottom-6 -z-10 rotate-[-14deg] ${colour ? "fill-on-colour opacity-20" : "fill-ink opacity-10"}`} />}
-              <b className={`flex items-center gap-2 font-display leading-none font-extrabold ${ns ? "text-[22px] tracking-[-0.04em]" : "text-[28px] tracking-[-0.02em] [font-stretch:75%]"}`}>{label}{on && <Eq paused={paused} />}</b>
-              <span className={ns ? `ns-kick truncate ${colour ? "text-white/75!" : ""}` : "truncate text-[12px] font-semibold opacity-70"}>{busy ? t("nonstop.tuningIn") : subLabel}</span>
-            </button>
-          );
-        })}
-      </div>
-      {stations.length > 0 && (
-        <section className="grid gap-3">
-          <div><h2 className="text-[20px] font-bold">{t("nonstop.yourStations")}</h2><p className="text-[13px] text-muted">{t("nonstop.yourStationsSub")}</p></div>
-          <div className="grid grid-cols-4 gap-3 @max-[760px]:grid-cols-2">
-            {stations.map((s) => (
-              <button key={s.id} onClick={() => open({ name: "station", id: s.id })} onContextMenu={(e) => (e.preventDefault(), popup(removeAction(s)))} className={`press group flex items-center gap-3 rounded-xl p-2 text-left ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"}`}>
-                {ns ? <span className="relative size-14 shrink-0 overflow-hidden rounded-md"><Bars name={s.id} colour={s.colour} from={`nonstop:${s.id}`} /></span> : <span style={{ background: `var(--color-${s.colour})` }} className="grid size-14 shrink-0 place-items-center rounded-lg"><Endless size={24} className="text-on-colour" /></span>}
-                <span className="grid min-w-0"><b className="truncate text-[15px] font-semibold">{stationTitle(s.name, t)}</b><span className={`truncate text-[13px] ${ns && st?.id === s.id ? "text-(--ns-a)" : "text-muted"}`}>{st?.id === s.id ? t("nonstop.playing") : dialNew(s.dial, t)}</span></span>
+
+      {/* Calm 4×2 Mood Grid + "From a song…" */}
+      <section className="grid gap-3.5">
+        <ShelfTitle title={t("nonstop.moods")} count={NONSTOP_MOODS.length + 1} />
+        <div className="grid grid-cols-4 gap-3 @max-[760px]:grid-cols-2">
+          {NONSTOP_MOODS.map((m) => {
+            const Icon = MOOD_ICONS[m.id] ?? Endless;
+            const label = t(m.nameKey), subLabel = t(m.subKey);
+            const on = activeMood === m.id;
+            const busy = tuning === m.id;
+            const onClick = () => {
+              if (on && st) return open({ name: "station", id: st.id });
+              tuneTo(m.id, () => startStation(m.id, m.colour, m.subEn, m.query, m.id));
+            };
+            const onContext = (e: React.MouseEvent) => {
+              e.preventDefault();
+              const existing = stations.find((s) => stationMoodId(s) === m.id);
+              popup([
+                { text: t(on && !paused ? "common.pause" : "common.play"), icon: on && !paused ? Pause : Play, action: () => (on ? toggle() : tuneTo(m.id, () => startStation(m.id, m.colour, m.subEn, m.query, m.id))) },
+                ...(existing ? [{ text: t("nonstop.openName", { name: label }), icon: Endless, action: () => open({ name: "station", id: existing.id }) }] : []),
+              ]);
+            };
+            return (
+              <button
+                key={m.id}
+                onClick={onClick}
+                onContextMenu={onContext}
+                data-active={on || undefined}
+                style={{ "--mc": `var(--color-${m.colour})` } as CSSProperties}
+                className="ns-mood-card press group grid h-25 content-between rounded-2xl p-4 text-left hover:-translate-y-0.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: `var(--color-${m.colour})` }} className="grid size-7 place-items-center rounded-lg bg-ink/[0.06]">
+                    <Icon size={16} strokeWidth={2} />
+                  </span>
+                  {on && <span style={{ background: `var(--color-${m.colour})` }} className="size-2 rounded-full" />}
+                </div>
+                <div className="grid min-w-0 gap-0.5">
+                  <b className="truncate font-display text-[19px] leading-tight font-extrabold tracking-[-0.02em]">{label}</b>
+                  <span className="truncate text-[12.5px] font-medium text-muted">
+                    {busy ? t("nonstop.tuningIn") : subLabel}
+                  </span>
+                </div>
               </button>
-            ))}
-          </div>
-        </section>
-      )}
-      {found.length > 0 && (
-        <section className="grid gap-3">
-          <div><h2 className="text-[20px] font-bold">{t("nonstop.foundOnNonstop")}</h2><p className="text-[13px] text-muted">{t("nonstop.foundSub", { count: fmtNumber(found.length, undefined, lang) })}</p></div>
-          <div className="grid grid-cols-3 gap-x-4 gap-y-1 @max-[760px]:grid-cols-2">
-            {found.map((f, i) => {
-              const stMatch = stations.find((s) => s.id === f.on);
-              const stationLabel = stMatch ? stationTitle(stMatch.name, t) : t("nonstop.aStation");
+            );
+          })}
+
+          {/* 8th card: "From a song…" */}
+          <button
+            onClick={() => setPickingSong(true)}
+            style={{ "--mc": "var(--color-accent)" } as CSSProperties}
+            className="ns-mood-card press group grid h-25 content-between rounded-2xl p-4 text-left hover:-translate-y-0.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="grid size-7 place-items-center rounded-lg bg-ink/[0.06] text-muted group-hover:text-ink">
+                <SearchIcon size={15} strokeWidth={2} />
+              </span>
+            </div>
+            <div className="grid min-w-0 gap-0.5">
+              <b className="truncate font-display text-[19px] leading-tight font-extrabold tracking-[-0.02em]">{t("nonstop.fromASong")}</b>
+              <span className="truncate text-[12.5px] font-medium text-muted">
+                {now ? t("nonstop.startFromTitle", { title: now.title }) : t("nonstop.startFromAnything")}
+              </span>
+            </div>
+          </button>
+        </div>
+
+        {/* Quick Personal Starters: Rediscover + Top Library Artists */}
+        {hasLibrary && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="mr-1 text-[12px] font-semibold text-muted">{t("nonstop.fromYourLibrary")}</span>
+            <button
+              onClick={() => (st?.name === "Rediscover" ? open({ name: "station", id: st.id }) : tuneTo("Rediscover", () => startRediscoverStation(false)))}
+              className={`press inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold transition-colors ${
+                st?.name === "Rediscover"
+                  ? "bg-(--ns-a,var(--color-accent))/15 text-(--ns-a,var(--color-accent)) ring-1 ring-(--ns-a,var(--color-accent))/35"
+                  : ns
+                    ? "bg-(--ns-raise) text-ink ring-1 ring-(--ns-ring) hover:bg-ink/[0.09]"
+                    : "bg-ink/[0.06] text-ink hover:bg-ink/[0.11]"
+              }`}
+            >
+              <RotateCcw size={13} />
+              <span>{tuning === "Rediscover" ? t("nonstop.tuningIn") : t("nonstop.rediscover")}</span>
+            </button>
+            {topArtists.map((artist) => {
+              const active = st?.name === `From ${artist}`;
               return (
-                <button key={f.t.id} onDoubleClick={() => play(found.map((x) => x.t), i)} onContextMenu={(e) => (e.preventDefault(), trackMenu(f.t))} className={`flex items-center gap-3 rounded-lg p-1.5 text-left ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"}`}>
-                  <img src={art(f.t.thumb, 96)} alt="" loading="lazy" className="size-10 shrink-0 rounded bg-disc object-cover" />
-                  <span className="grid min-w-0"><b className="truncate text-[14px] font-semibold">{f.t.title}</b><span className="truncate text-[13px] text-muted"><Artists list={f.t.artists} /> · {t("nonstop.onStation", { station: stationLabel })}</span></span>
+                <button
+                  key={artist}
+                  onClick={() => (active && st ? open({ name: "station", id: st.id }) : tuneTo(artist, () => stationFromArtist(artist, true)))}
+                  className={`press inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold transition-colors ${
+                    active
+                      ? "bg-(--ns-a,var(--color-accent))/15 text-(--ns-a,var(--color-accent)) ring-1 ring-(--ns-a,var(--color-accent))/35"
+                      : ns
+                        ? "bg-(--ns-raise) text-muted ring-1 ring-(--ns-ring) hover:text-ink"
+                        : "bg-ink/[0.05] text-muted hover:bg-ink/[0.1] hover:text-ink"
+                  }`}
+                >
+                  <Endless size={12} />
+                  <span>{tuning === artist ? t("nonstop.tuningIn") : artist}</span>
                 </button>
               );
             })}
           </div>
-        </section>
-      )}
-    </div>
-  );
-}
-// A mood or station in Modern, as a mix on Home: its cover opens it, the button in the corner plays it, under it what it is.
-function NsTile({ id, no, name, colour, sub, from, here, paused, onOpen, onPlay, onMenu }: { id: string; no: number; name: string; colour: string; sub: string; from?: string; here: boolean; paused: boolean; onOpen: () => void; onPlay: () => void; onMenu?: () => void }) {
-  const t = useT();
-  return (
-    <div onContextMenu={onMenu && ((e) => (e.preventDefault(), onMenu()))} className="group relative grid content-start gap-2.5">
-      <button onClick={onOpen} aria-label={t("nonstop.openName", { name })} className="hit" />
-      <div className="pointer-events-none relative aspect-square overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
-        <NsCover id={id} name={name} colour={colour} from={from} num={<span className="ns-num">{String(no + 1).padStart(2, "0")}</span>} />
-        <button onClick={onPlay} aria-label={here && !paused ? t("nonstop.pauseName", { name }) : t("nonstop.playName", { name })} style={{ background: `var(--color-${colour})` }} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full text-on-colour shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) ${here ? "" : "translate-y-1 opacity-0"} group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
-          {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
-        </button>
-      </div>
-      <span className={`pointer-events-none flex min-w-0 items-center gap-2 text-[15px] leading-snug font-medium tracking-[-0.005em] ${here ? "text-(--ns-a)" : "text-ink/65"}`}>{here && <Eq paused={paused} />}<span className="truncate">{sub}</span></span>
-    </div>
-  );
-}
-// One station: its dial, what's up next (new to you marked), and the trail of how it got here.
-export function StationPage({ id }: { id: string }) {
-  const t = useT(), lang = useLang();
-  const st = useNonstop((n) => n.stations.find((s) => s.id === id)), found = useNonstop((n) => n.found), key = `nonstop:${id}`, ns = useSettings((s) => s.look) === "nonchalant";
-  const here = useStore((s) => s.source === key && s.index >= 0), queue = useStore((s) => s.queue), index = useStore((s) => s.index), paused = usePaused(), l = useLibrary();
-  const [split, setSplit] = useState(false), [dial, setLocal] = useState<number>(), [over, setOver] = useState(false), [more, setMore] = useState(false), [all, setAll] = useState(false), timer = useRef<ReturnType<typeof setTimeout>>(undefined), trail = useRef<HTMLElement>(null);
-  const recent = useHistory((s) => s.recent);
-  // ponytail: reads up to 2000 recent plays for the trail; keep a per-station log if that gets slow
-  const played = useAsync(() => { const got: PlayRow[] = []; let n = 0; return plays((p) => (p.from === key && got.push(p), ++n < 2000)).then(() => got.reverse()); }, [key, recent]).data ?? [];
-  // Songs from a CSV come without covers: look the ones on screen up (deezer.ts covers).
-  useEffect(() => void (st && coversFor([...(here ? queue.slice(index, index + (all ? 200 : 11)) : st.seeds), ...found.filter((f) => f.on === id).map((f) => f.t)], true)), [st, here, queue, index, all, found, id]);
-  if (!st) return <div className="px-8 pt-14"><Empty title={t("nonstop.stationGone")} text={t("nonstop.stationGoneSub")} action={{ label: t("app.nonstop"), run: () => open({ name: "nonstop" }) }} /></div>;
-  const stLabel = stationTitle(st.name, t);
-  const d = dial ?? st.dial, up = here ? queue.slice(index) : st.seeds, at = here ? index : 0;
-  const who = [...new Map(st.seeds.flatMap((trk) => trk.artists.slice(0, 1)).map((a) => [a.name, a])).values()].slice(0, 2);
-  const artistList = new Intl.ListFormat(lang, { style: "long", type: "conjunction" }).format(who.map((a) => a.name));
-  const turn = (v: number) => { setLocal(v); clearTimeout(timer.current); timer.current = setTimeout(() => (setDial(id, v), void restation(id), setLocal(undefined)), 400); };
-  const keep = (trk: Track) => { if (!likedAs(trk, l.liked)) toggleLike(trk); moreLike(id, trk); };
-  const steps = [...played.map((p) => ({ at: p.at, t: p.t })), ...st.notes.map((n) => ({ at: n.at, text: n.text }))].sort((a, b) => a.at - b.at).slice(-40);
-  const liked = found.filter((f) => f.on === id).map((f) => f.t);
-  // The Trail in legs: a change you made starts a new one, unless no song played since the last change.
-  const legs: { label: string; at: number; songs: { at: number; t: Track }[] }[] = [];
-  for (const s of steps) {
-    if ("t" in s) (legs.at(-1) ?? (legs.push({ label: t("nonstop.noteStarted"), at: s.at, songs: [] }), legs[0])).songs.push({ at: s.at, t: s.t! });
-    else { const label = noteLabel(s.text!, true, t), last = legs.at(-1); if (last && !last.songs.length) Object.assign(last, { label, at: s.at }); else legs.push({ label, at: s.at, songs: [] }); }
-  }
-  if (!legs.at(-1)?.songs.length) legs.pop();
-  legs.reverse();
-  const cap = all ? up.length : 10, clock = (ms: number) => fmtTime(ms, { hour: "2-digit", minute: "2-digit" }, lang);
-  const row = (trk: Track, i: number) => {
-    const cur = here && i === 0, k = at + i, fresh = !knownSong(trk);
-    return (
-      <div key={trk.id + i} draggable={split && fresh} onDragStart={(e) => (e.dataTransfer.setData("text/plain", trk.id), (e.dataTransfer.effectAllowed = "copy"))} onDoubleClick={() => (here ? jump(k) : play(up, i, key))} onContextMenu={(e) => (e.preventDefault(), trackMenu(trk))} className={`group grid h-14 grid-cols-[28px_40px_minmax(0,1fr)_auto_48px_32px] items-center gap-3 rounded-lg px-2 ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"} ${cur ? "text-(--ns-a,var(--color-brand-ink))" : ""}`}>
-        <span className="text-center text-[13px] text-muted tabular-nums">{cur ? <Eq paused={paused} /> : here ? i : i + 1}</span>
-        <Thumb t={trk} />
-        <span className="grid min-w-0"><b className="truncate text-[15px] font-semibold">{trk.title}</b><span className="truncate text-[13px] text-muted"><Artists list={trk.artists} /></span></span>
-        <span className="flex justify-end">
-          {!cur && <button onClick={() => keep(trk)} title={t("nonstop.likeMoreHint")} className={`press hidden h-8 items-center gap-1.5 text-[13px] font-semibold group-hover:flex ${ns ? "px-2 text-(--ns-a)" : "rounded-lg bg-lime px-3 text-on-colour"}`}><Heart size={14} className="fill-current" />{t("nonstop.moreLikeThis")}</button>}
-          {fresh && !split && <span className={`${ns ? "ns-kick text-(--ns-a)!" : "rounded-[3px] bg-lime px-1.5 py-px text-[10px] font-bold text-on-colour"} ${cur ? "" : "group-hover:hidden"}`}>{t("nonstop.newToYou")}</span>}
-        </span>
-        <span className="text-right text-[13px] text-muted tabular-nums">{trk.duration}</span>
-        {here && !cur ? <button onClick={() => removeFromQueue(k)} aria-label={t("nonstop.notForMe")} title={t("nonstop.notForMe")} className="press grid size-8 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 hover:text-ink"><X size={16} /></button> : <span />}
-      </div>
-    );
-  };
-  return (
-    <div className={`@container animate-enter grid gap-8 px-8 pt-14 pb-10 ${ns ? "ns-page" : ""}`}>
-      <header style={ns ? undefined : { background: `linear-gradient(to bottom, color-mix(in oklab, var(--color-${st.colour}) 55%, #000), color-mix(in oklab, var(--color-${st.colour}) 30%, #000))` }} className={`grid gap-6 ${ns ? "" : "overflow-hidden rounded-2xl px-8 pt-14 pb-6 text-white"}`}>
-        <div className="flex items-end gap-6">
-          {ns ? <span className="group relative size-46 shrink-0 overflow-hidden rounded-[10px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_12px_24px_-8px_rgb(0_0_0/0.3),0_40px_80px_-24px_rgb(0_0_0/0.55)] @max-[640px]:size-28"><NsCover id={st.id} name={stLabel} colour={st.colour} from={key} /></span> : <span style={{ background: `var(--color-${st.colour})` }} className="relative isolate grid size-46 shrink-0 place-items-center overflow-hidden rounded-[23%] shadow-[0_24px_48px_-16px_rgb(0_0_0/0.55)] @max-[640px]:size-28"><Mark size={120} className="fill-on-colour opacity-80" /></span>}
-          <div className="grid min-w-0 gap-3 pb-1">
-            <span className={`flex items-center gap-1.5 ${ns ? "ns-kick text-(--ns-a)!" : "text-[13px] font-semibold text-white/75"}`}><Endless size={16} />{t("app.nonstop")}</span>
-            <h1 className={`truncate font-display leading-[0.9] font-extrabold tracking-[-0.04em] ${ns ? "py-1 text-[clamp(44px,6.4cqw,88px)]" : "text-[clamp(48px,9cqw,96px)] [font-stretch:75%]"}`}>{stLabel}</h1>
-            <p className={`text-[13px] ${ns ? "text-muted" : "text-white/75"}`}>{who.length > 0 && <>{t("nonstop.fromPrefix")}<b className={`font-semibold ${ns ? "text-ink" : "text-white"}`}>{artistList}</b> · </>}{here ? t("nonstop.soFar", { songs: tc("song", index + 1, lang) }) : stationAbout(st.about, t)}{ns && <> · {dialNew(d, t)}</>}{!ns && steps.length > 0 && <> · <button onClick={() => trail.current?.scrollIntoView({ behavior: "smooth" })} className={`font-semibold hover:underline ${ns ? "text-(--ns-a)" : "text-white"}`}>{t("nonstop.seeTrail")}</button></>}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          {ns ? <button onClick={() => (here ? toggle() : void playStation(id))} className="ns-go">{here && !paused ? <><Pause size={18} className="fill-current" />{t("common.pause")}</> : <><Play size={18} className="fill-current" />{t("common.play")}</>}</button> : <button onClick={() => (here ? toggle() : void playStation(id))} aria-label={here && !paused ? t("common.pause") : t("common.play")} className="press grid size-14 place-items-center rounded-full bg-white text-black">{here && !paused ? <Pause size={24} className="fill-current" /> : <Play size={24} className="ml-0.5 fill-current" />}</button>}
-          <button onClick={() => popup([{ text: t("nonstop.removeStation"), icon: Trash2, action: () => warn(t("nonstop.removeStationAsk", { name: stLabel }), t("nonstop.remove"), () => (removeStation(id), back()), t("nonstop.removeStationDetail")) }])} aria-label={t("nonstop.more")} className={`press grid size-10 place-items-center ${ns ? "text-muted hover:text-ink" : "text-white/70 hover:text-white"}`}><Ellipsis size={24} /></button>
-          {ns ? <span className="ml-auto"><Segments label={t("nonstop.howMuchNew")} tabs value={dialWord(d)} options={[["familiar", t("nonstop.familiar")], ["mix", t("nonstop.mix")], ["new", t("nonstop.new")]]} onPick={(v) => (setDial(id, DIALS[v]), void restation(id))} /></span> : <label className="ml-auto flex items-center gap-3 text-[12px] text-white/75">
-            {t("nonstop.familiar")}
-            <input type="range" min={0} max={100} value={Math.round(d * 100)} onChange={(e) => turn(+e.target.value / 100)} aria-label={t("nonstop.howMuchNew")} style={{ "--p": `${d * 100}%` } as CSSProperties} className="dial w-60 @max-[640px]:w-36" />
-            {t("nonstop.new")}<b className="min-w-18 text-[13px] font-semibold text-lime">{dialNew(d, t)}</b>
-          </label>}
-        </div>
-      </header>
-      <section className="grid gap-2">
-        <div className="flex items-center justify-between px-2">
-          {ns ? <ShelfTitle title={here ? t("common.upNext") : t("nonstop.seeds")} big /> : <h2 className="text-[20px] font-bold">{here ? t("common.upNext") : t("nonstop.seeds")}</h2>}
-          {here && ns && <Segments label={t("nonstop.view")} tabs value={split ? "split" : "list"} options={[["list", t("nonstop.list")], ["split", t("nonstop.split")]]} onPick={(v) => setSplit(v === "split")} />}
-          {here && !ns && <div className="flex gap-1">{([[false, List, t("nonstop.list")], [true, Split, t("nonstop.splitLabel")]] as const).map(([v, Icon, label]) => <button key={label} onClick={() => setSplit(v)} aria-pressed={split === v} aria-label={label} title={label} className="press grid size-8 place-items-center rounded-lg text-muted hover:text-ink aria-pressed:bg-ink/[0.09] aria-pressed:text-ink"><Icon size={16} /></button>)}</div>}
-        </div>
-        {split && here ? (
-          <div className="grid grid-cols-2 gap-4 @max-[760px]:grid-cols-1">
-            {([[true, t("nonstop.yours")], [false, t("nonstop.newToYou")]] as const).map(([mine, title]) => {
-              const list = up.map((trk, i) => [trk, i] as const).filter(([trk, i]) => i > 0 && knownSong(trk) === mine);
+        )}
+      </section>
+
+      {/* Your Stations shelf (excludes currently featured playing station to avoid repetition) */}
+      {otherStations.length > 0 && (
+        <section className="grid gap-4">
+          <ShelfTitle title={t("nonstop.yourStations")} count={otherStations.length} />
+          <div className="grid grid-cols-4 gap-5 @max-[860px]:grid-cols-2">
+            {otherStations.map((s) => {
+              const label = stationDisplayName(s.name, lang);
               return (
-                <div key={title} onDragOver={mine ? (e) => (e.preventDefault(), setOver(true)) : undefined} onDragLeave={() => setOver(false)} onDrop={mine ? (e) => { setOver(false); const trk = up.find((x) => x.id === e.dataTransfer.getData("text/plain")); if (trk) keep(trk); } : undefined} className={`grid content-start gap-1 rounded-xl p-2 transition-colors ${dropZone(mine && over, ns)}`}>
-                  <div className="flex items-baseline justify-between px-2 pt-1 pb-1"><b className={ns ? "ns-kick text-ink!" : "text-[15px]"}>{title}</b><span className="text-[12px] text-muted">{mine ? (over ? t("nonstop.likeMoreHint") : dialYours(d, t)) : dialNew(d, t)}</span></div>
-                  {list.slice(0, cap / 2).map(([trk, i]) => row(trk, i))}
+                <div
+                  key={s.id}
+                  onContextMenu={(e) => (e.preventDefault(), popup(stationMenu(s)))}
+                  className="group relative grid content-start gap-2.5"
+                >
+                  <button onClick={() => open({ name: "station", id: s.id })} aria-label={t("nonstop.openName", { name: label })} className="hit" />
+                  <div className="pointer-events-none relative aspect-square overflow-hidden rounded-xl shadow-sm transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
+                    <StationArt station={s} size="md" />
+                    <button
+                      onClick={(e) => (e.stopPropagation(), void playStation(s.id))}
+                      aria-label={t("nonstop.playName", { name: label })}
+                      className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 translate-y-1 place-items-center rounded-full opacity-0 shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100 ${ns ? "bg-(--ns-a) text-(--ns-on-a)" : "bg-accent text-paper"}`}
+                    >
+                      <Play size={18} className="ml-0.5 fill-current" />
+                    </button>
+                  </div>
+                  <div className="pointer-events-none grid gap-0.5">
+                    <b className="truncate text-[15px] font-semibold">{label}</b>
+                    <span className="truncate text-[13px] text-muted">{modeLabel(s.dial, t)}</span>
+                  </div>
                 </div>
               );
             })}
           </div>
-        ) : up.slice(0, cap).map((trk, i) => row(trk, i))}
-        {up.length > 10 && <button onClick={() => setAll(!all)} className={`justify-self-start px-2 ${ns ? "ns-ghost" : "text-[13px] font-semibold text-muted hover:text-ink"}`}>{all ? t("nonstop.showLess") : t("nonstop.showAll", { count: fmtNumber(up.length - (here ? 1 : 0), undefined, lang) })}</button>}
-      </section>
-      {ns && legs.length > 0 && (
-        // Modern: the Trail as legs of a journey, newest on top. Each change you made starts a leg, and changes in a row with no songs between count as one.
-        <section className="grid gap-4">
-          <div className="flex items-baseline justify-between gap-4 px-2"><ShelfTitle title={t("nonstop.howItGotHere")} big /><span className="text-[13px] text-muted">{t("nonstop.clickCoverHint")}</span></div>
-          <ol className="grid px-2">
-            {(more ? legs : legs.slice(0, 3)).map((g, i, allLegs) => (
-              <li key={g.at} className="grid grid-cols-[12px_minmax(0,1fr)] gap-x-5">
-                <span className="relative flex justify-center pt-2.5">
-                  <span className={`relative z-1 size-2.5 rounded-full ${i === 0 ? "bg-(--ns-a) shadow-[0_0_0_4px_color-mix(in_oklab,var(--ns-a)_25%,transparent)]" : "bg-(--ns-dim)"}`} />
-                  {i < allLegs.length - 1 && <span className="absolute top-5 -bottom-2.5 w-px bg-(--ns-ring)" />}
-                </span>
-                <div className={`grid min-w-0 gap-3 ${i < allLegs.length - 1 ? "pb-8" : ""}`}>
-                  <div className="flex flex-wrap items-baseline gap-x-3"><b className={`text-[22px] font-bold tracking-[-0.02em] ${i === 0 ? "text-(--ns-a)" : ""}`}>{g.label}</b><span className="text-[13px] text-muted tabular-nums">{tc("song", g.songs.length, lang)} · {(() => { const a = clock(g.songs[0].at), b = clock(g.songs.at(-1)!.at); return a === b ? a : t("nonstop.timeRange", { start: a, end: b }); })()}</span></div>
-                  <div className="flex flex-wrap gap-2">
-                    {g.songs.map((s) => (
-                      <button key={s.at} onClick={() => fromSong(s.t)} title={`${s.t.title} · ${s.t.artists.map((a) => a.name).join(", ")}\n${t("nonstop.newStationFromHere")}`} className="press relative size-14 shrink-0 rounded-md transition-transform duration-150 ease-(--ease-out) hover:-translate-y-0.5">
-                        <img src={art(s.t.thumb, 120)} alt={s.t.title} draggable={false} onError={(e) => s.t.thumb && e.currentTarget.src !== s.t.thumb && (e.currentTarget.src = s.t.thumb)} className="size-full rounded-md bg-disc object-cover" />
-                        {!knownSong(s.t) && <span title={t("nonstop.newToYou")} className="absolute -top-1 -right-1 size-2.5 rounded-full bg-(--ns-a) shadow-[0_0_0_2px_var(--color-paper)]" />}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ol>
-          {legs.length > 3 && <button onClick={() => setMore(!more)} className="ns-ghost justify-self-start px-2">{more ? t("nonstop.showLess") : t("nonstop.showAll", { count: fmtNumber(legs.length, undefined, lang) })}</button>}
         </section>
       )}
-      {!ns && steps.length > 0 && (
-        <section ref={trail} className="grid gap-3">
-          <div><h2 className="text-[20px] font-bold">{t("nonstop.trail")}</h2><p className="text-[13px] text-muted">{t("nonstop.trailSub", { name: stLabel })}</p></div>
-          <div className="flex gap-3 overflow-x-auto pb-2">
-            {steps.map((s, i) => "t" in s ? (
-              <button key={i} onClick={() => fromSong(s.t!)} title={t("nonstop.newStationFromHere")} className="press grid w-28 shrink-0 gap-1.5 text-left">
-                <img src={art(s.t!.thumb, 200)} alt="" loading="lazy" className={`aspect-square w-full rounded-lg bg-disc object-cover ${!knownSong(s.t!) ? "shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--ns-a,var(--color-lime))]" : ""}`} />
-                <b className="truncate text-[13px] font-semibold">{s.t!.title}</b>
-                <span className="text-[12px] text-muted tabular-nums">{clock(s.at)}</span>
-              </button>
-            ) : <span key={i} className="grid w-28 shrink-0 content-center justify-items-center gap-1 text-center text-[12px] font-semibold text-(--ns-a,var(--color-lilac-ink))"><Endless size={16} />{noteLabel(s.text!, false, t)}</span>)}
+
+      {/* Found on Nonstop */}
+      {found.length > 0 && (
+        <section className="grid gap-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <ShelfTitle title={t("nonstop.foundOnNonstop")} count={found.length} />
+              <p className="mt-1 text-[13px] text-muted">{t("nonstop.foundSub", { count: fmtNumber(found.length, undefined, lang) })}</p>
+            </div>
+            <button
+              onClick={() => newPlaylist(found.map((f) => f.t), undefined, t("nonstop.foundOnNonstop"), undefined, undefined, { colour: "lime" })}
+              className={ns ? "ns-ghost" : "press flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.08] px-3.5 text-[13px] font-semibold hover:bg-ink/[0.13]"}
+            >
+              <ListPlus size={15} />
+              {t("nonstop.saveAsPlaylist")}
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-x-4 gap-y-1 @max-[860px]:grid-cols-2">
+            {found.map((f, i) => {
+              const stMatch = stations.find((s) => s.id === f.on);
+              const stationLabel = stMatch ? stationDisplayName(stMatch.name, lang) : t("nonstop.aStation");
+              return (
+                <div
+                  key={f.t.id}
+                  onDoubleClick={() => play(found.map((x) => x.t), i)}
+                  onContextMenu={(e) => (e.preventDefault(), trackMenu(f.t, undefined, [{ text: t("nonstop.removeFromFound"), icon: X, action: () => unfind(f.t.id) }]))}
+                  className={`group flex items-center gap-3 rounded-lg p-1.5 text-left transition-colors ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"}`}
+                >
+                  <button onClick={() => play(found.map((x) => x.t), i)} aria-label={t("np.playSong", { title: f.t.title })} className="relative shrink-0 rounded">
+                    <Thumb t={f.t} />
+                    <CoverPlay />
+                  </button>
+                  <span className="grid min-w-0 flex-1">
+                    <b className="truncate text-[14px] font-semibold"><SongName t={f.t} /></b>
+                    <span className="truncate text-[13px] text-muted"><Artists list={f.t.artists} /> · {t("nonstop.onStation", { station: stationLabel })}</span>
+                  </span>
+                  <button
+                    onClick={() => unfind(f.t.id)}
+                    aria-label={t("nonstop.removeTitleFromFound", { title: f.t.title })}
+                    title={t("nonstop.remove")}
+                    className="press grid size-8 shrink-0 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
-      {liked.length > 0 && <Section title={t("nonstop.likedOnStation")} run={() => open({ name: "nonstop" })}><TrackList tracks={liked} /></Section>}
+
+      {pickingSong && (
+        <TrackSearchModal
+          title={t("nonstop.pickSongTitle")}
+          placeholder={t("nonstop.pickSongPlaceholder")}
+          topAction={now ? { label: t("nonstop.startFromPlaying"), track: now, run: () => void stationFromSong(now, true) } : undefined}
+          onPick={(trk) => {
+            setPickingSong(false);
+            void stationFromSong(trk, true);
+          }}
+          onClose={() => setPickingSong(false)}
+        />
+      )}
+
+      {renaming && (
+        <RenameStationModal
+          station={renaming}
+          label={stationDisplayName(renaming.name, lang)}
+          onSave={(name) => (renameStation(renaming.id, name), setRenaming(undefined))}
+          onClose={() => setRenaming(undefined)}
+        />
+      )}
     </div>
+  );
+}
+
+type TrailRow =
+  | { kind: "note"; key: string; note: StationNote }
+  | { kind: "song"; key: string; moment: TrailMoment };
+
+// One station: clean cover & 3-mode mix, Up Next (List / Split) with Vibe Nudges, and vertical story Trail.
+export function StationPage({ id }: { id: string }) {
+  const t = useT(), lang = useLang();
+  const st = useNonstop((n) => n.stations.find((s) => s.id === id));
+  const found = useNonstop((n) => n.found);
+  const updating = useNonstop((n) => n.updating === id);
+  const key = `nonstop:${id}`;
+  const ns = useSettings((s) => s.look) === "nonchalant";
+  const here = useStore((s) => s.source === key && s.index >= 0);
+  const queue = useStore((s) => s.queue), index = useStore((s) => s.index), paused = usePaused();
+  const recent = useHistory((s) => s.recent);
+
+  const [split, setSplit] = useState(false);
+  const [all, setAll] = useState(false);
+  const [showEarlier, setShowEarlier] = useState(false);
+  const [steering, setSteering] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const [drag, setDrag] = useState<{ trk: Track; x: number; y: number; dx: number; dy: number; w: number; over: boolean }>();
+
+  const yoursRef = useRef<HTMLDivElement>(null);
+  const playWatchRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  const isMoodStation = st ? !!stationMoodId(st) : false;
+  const seedThumb = st && !isMoodStation ? st.seeds.find((x) => x.thumb)?.thumb ?? st.trail?.[0]?.t.thumb : undefined;
+  const hued = usePageHue(seedThumb ? art(seedThumb, 120) : undefined, seedThumb || !st ? undefined : `var(--color-${st.colour})`);
+  const setPageRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      rootRef.current = el;
+      hued(el);
+    },
+    [hued],
+  );
+
+  // Keep the user's scroll position when the active track or trail advances.
+  const scrollSnap = useRef({ top: 0 });
+  const trackSig = `${id}:${index}:${st?.trail?.length ?? 0}`;
+  const lastSig = useRef(trackSig);
+  if (trackSig !== lastSig.current) {
+    const scroller = rootRef.current?.closest<HTMLElement>(".overflow-y-auto");
+    if (scroller) scrollSnap.current = { top: scroller.scrollTop };
+    lastSig.current = trackSig;
+  }
+  useLayoutEffect(() => {
+    const { top } = scrollSnap.current;
+    if (top <= 0) return;
+    const scroller = rootRef.current?.closest<HTMLElement>(".overflow-y-auto");
+    if (!scroller) return;
+    if (Math.abs(scroller.scrollTop - top) > 4) scroller.scrollTop = top;
+    const raf = requestAnimationFrame(() => {
+      if (scroller.scrollTop < 8 && top > 40) scroller.scrollTop = top;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [trackSig]);
+
+  useEffect(() => {
+    if (!ns || !st) return;
+    if (seedThumb) {
+      useRooms.setState({ [st.id]: art(seedThumb, 300)! });
+    } else {
+      useRooms.setState({ [st.id]: undefined as unknown as string });
+    }
+  }, [ns, st?.id, seedThumb]);
+
+  // Fallback for stations with IDB plays logged before st.trail existed
+  const legacyPlayed = useAsync<PlayRow[]>(() => {
+    if (!st || (st.trail && st.trail.length > 0)) return Promise.resolve([] as PlayRow[]);
+    const got: PlayRow[] = [];
+    let n = 0;
+    return plays((p) => (p.from === key && got.push(p), ++n < 1500)).then(() => got.reverse());
+  }, [key, recent, st?.trail?.length]).data ?? [];
+
+  // Look up missing covers for tracks shown on screen
+  useEffect(() => {
+    if (!st) return;
+    const shown = here ? queue.slice(index, index + (all ? 200 : 12)) : st.seeds;
+    const likedHere = found.filter((f) => f.on === id).map((f) => f.t);
+    void coversFor([...shown, ...likedHere], true);
+  }, [st, here, queue, index, all, found, id]);
+
+  const moments = useMemo(() => {
+    if (!st) return [];
+    const base = st.trail?.length ? st.trail : legacyPlayed.map((p) => ({ at: p.at, t: p.t }));
+    const curTrack = here ? queue[index] : undefined;
+    return buildTrailTimeline(base, st.notes, curTrack);
+  }, [st?.trail, st?.notes, legacyPlayed, here, queue, index]);
+
+  if (!st) {
+    return (
+      <div className="px-8 pt-14">
+        <Empty title={t("nonstop.stationGone")} text={t("nonstop.stationGoneSub")} action={{ label: t("app.nonstop"), run: () => open({ name: "nonstop" }) }} />
+      </div>
+    );
+  }
+
+  const stLabel = stationDisplayName(st.name, lang);
+  const mode = dialMode(st.dial);
+  const up = here ? queue.slice(index) : st.seeds;
+  const nowTrack = here ? queue[index] : undefined;
+  const at = here ? index : 0;
+  const who = [...new Map(st.seeds.flatMap((trk) => trk.artists.slice(0, 1)).map((a) => [a.name, a])).values()].slice(0, 3);
+  const artistList = new Intl.ListFormat(lang, { style: "long", type: "conjunction" }).format(who.map((a) => a.name));
+
+  const switchMode = (m: DialMode) => {
+    const val = NONSTOP_DIALS[m];
+    setDial(id, val);
+    void restation(id);
+  };
+
+  const keep = (trk: Track) => keepOnStation(id, trk);
+  const steerFromPlaying = (trk: Track) => {
+    keepOnStation(id, trk);
+    notify({ text: t("nonstop.steerAdded", { title: trk.title }), detail: trk.artists.map((a) => a.name).join(", "), thumb: trk.thumb });
+  };
+  const isFreshTrack = (trk: Track) => !!(trk.fresh || !knownLibrarySong(trk));
+  const liked = found.filter((f) => f.on === id).map((f) => f.t);
+  const cap = all ? up.length : 12;
+  const clock = (ms: number) => fmtTime(ms, { hour: "2-digit", minute: "2-digit" }, lang);
+
+  // Stable occurrence keys so queue index advances never force remaining Up Next rows to remount.
+  const occ = new Map<string, number>();
+  const upWithKeys = up.map((trk, i) => {
+    const n = (occ.get(trk.id) ?? 0) + 1;
+    occ.set(trk.id, n);
+    return { trk, i, rowKey: `${trk.id}#${n}` };
+  });
+
+  // Pointer-based drag & drop for Split view
+  const startDrag = (trk: Track) => (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || e.pointerType === "touch") return;
+    if ((e.target as HTMLElement).closest("button")) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x0 = e.clientX, y0 = e.clientY;
+    let active = false;
+    const checkOver = (cx: number, cy: number) => {
+      const box = yoursRef.current?.getBoundingClientRect();
+      return !!box && cx >= box.left - 16 && cx <= box.right + 16 && cy >= box.top - 16 && cy <= box.bottom + 16;
+    };
+    const move = (ev: PointerEvent) => {
+      if (!active && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      active = true;
+      document.documentElement.classList.add("dragging");
+      setDrag({ trk, x: ev.clientX, y: ev.clientY, dx: x0 - rect.left, dy: y0 - rect.top, w: rect.width, over: checkOver(ev.clientX, ev.clientY) });
+    };
+    const stop = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", upEv);
+      removeEventListener("pointercancel", cancel);
+      document.documentElement.classList.remove("dragging");
+    };
+    // The OS can take the pointer away mid-drag (a system gesture, a dialog): drop the drag without keeping anything.
+    const cancel = () => (stop(), setDrag(undefined));
+    const upEv = (ev: PointerEvent) => {
+      stop();
+      if (active) {
+        const landed = checkOver(ev.clientX, ev.clientY);
+        setDrag(undefined);
+        if (landed) keep(trk);
+        const eat = (clickEv: MouseEvent) => (clickEv.stopPropagation(), clickEv.preventDefault());
+        addEventListener("click", eat, true);
+        setTimeout(() => removeEventListener("click", eat, true));
+      }
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", upEv);
+    addEventListener("pointercancel", cancel);
+  };
+
+  const openTrackMenu = (trk: Track, i: number) => {
+    const cur = here && i === 0, k = at + i;
+    trackMenu(trk, here ? { queue: k } : undefined, [
+      { text: t("nonstop.moreLikeThis"), icon: Heart, action: () => keep(trk) },
+      { text: t("nonstop.newStationFromHere"), icon: Endless, action: () => void stationFromSong(trk, true) },
+      ...(here && !cur ? [{ text: t("nonstop.notForMe"), icon: X, action: () => dismissOnStation(id, k, trk) }] : []),
+    ]);
+  };
+
+  const listRow = (trk: Track, i: number, rowKey: string) => {
+    const cur = here && i === 0, k = at + i, fresh = isFreshTrack(trk), rediscovered = !fresh && isRediscoveredSong(trk);
+    const playRow = () => (here ? jump(k) : play(up, i, key));
+    return (
+      <div
+        key={rowKey}
+        onDoubleClick={playRow}
+        onContextMenu={(e) => (e.preventDefault(), openTrackMenu(trk, i))}
+        className={`group grid h-14 grid-cols-[28px_40px_minmax(0,1fr)_148px_48px_32px] items-center gap-3 rounded-lg px-2 transition-colors ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"} ${cur ? "text-(--ns-a,var(--color-accent))" : ""}`}
+      >
+        <span className="text-center text-[13px] text-muted tabular-nums">{cur ? <Eq paused={paused} /> : here ? i : i + 1}</span>
+        <button onClick={playRow} aria-label={t("np.playSong", { title: trk.title })} className="relative shrink-0 rounded">
+          <Thumb t={trk} />
+          {!cur && <CoverPlay />}
+        </button>
+        <span className="grid min-w-0">
+          <b className="truncate text-[15px] font-semibold"><SongName t={trk} /></b>
+          <span className="truncate text-[13px] text-muted"><Artists list={trk.artists} /></span>
+        </span>
+        <span className="flex items-center justify-end">
+          <button
+            onClick={() => keep(trk)}
+            title={t("nonstop.likeMoreHint")}
+            className={`press hidden h-8 items-center gap-1.5 rounded-full px-3 whitespace-nowrap text-[12.5px] font-semibold group-hover:inline-flex ${ns ? "text-(--ns-a) hover:bg-(--ns-raise)" : "bg-accent/15 text-accent hover:bg-accent/25"}`}
+          >
+            <Heart size={13} className="fill-current" />
+            {t("nonstop.moreLikeThis")}
+          </button>
+          {fresh ? (
+            <span className={`whitespace-nowrap group-hover:hidden ${ns ? "text-[11px] font-semibold text-(--ns-a)" : "rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent"}`}>
+              {t("nonstop.newToYou")}
+            </span>
+          ) : rediscovered && (
+            <span className="whitespace-nowrap text-[11px] font-medium text-muted group-hover:hidden">
+              {t("nonstop.rediscovered")}
+            </span>
+          )}
+        </span>
+        <span className="text-right text-[13px] text-muted tabular-nums">{trk.duration}</span>
+        {here && !cur ? (
+          <button
+            onClick={() => dismissOnStation(id, k, trk)}
+            aria-label={t("nonstop.notForMe")}
+            title={t("nonstop.notForMe")}
+            className="press grid size-8 place-items-center rounded-full text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink"
+          >
+            <X size={16} />
+          </button>
+        ) : (
+          <span />
+        )}
+      </div>
+    );
+  };
+
+  const splitRow = (trk: Track, i: number, freshCol: boolean, rowKey: string) => {
+    const cur = here && i === 0, k = at + i;
+    const isBeingDragged = drag?.trk.id === trk.id;
+    const playRow = () => (here ? jump(k) : play(up, i, key));
+    return (
+      <div
+        key={rowKey}
+        onPointerDown={freshCol && !cur ? startDrag(trk) : undefined}
+        onDoubleClick={playRow}
+        onContextMenu={(e) => (e.preventDefault(), openTrackMenu(trk, i))}
+        className={`group grid h-14 grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-lg px-2 transition-[opacity,background-color] ${freshCol && !cur ? "cursor-grab active:cursor-grabbing" : ""} ${isBeingDragged ? "opacity-30" : ""} ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"} ${cur ? "text-(--ns-a,var(--color-accent))" : ""}`}
+      >
+        <button onClick={playRow} aria-label={t("np.playSong", { title: trk.title })} className="relative shrink-0 rounded">
+          <Thumb t={trk} />
+          {cur ? (
+            <span className="absolute inset-0 grid place-items-center rounded bg-black/45"><Eq paused={paused} /></span>
+          ) : (
+            <CoverPlay />
+          )}
+        </button>
+        <span className="grid min-w-0">
+          <b className="truncate text-[14px] font-semibold"><SongName t={trk} /></b>
+          <span className="truncate text-[12.5px] text-muted"><Artists list={trk.artists} /></span>
+        </span>
+        <span className="flex items-center gap-1">
+          {freshCol && !cur && (
+            <button
+              onClick={() => keep(trk)}
+              aria-label={t("nonstop.likeMoreHint")}
+              title={t("nonstop.likeMoreHint")}
+              className={`press grid size-7 place-items-center rounded-full opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 ${ns ? "text-(--ns-a) hover:bg-(--ns-raise)" : "text-muted hover:bg-accent/15 hover:text-accent"}`}
+            >
+              <Heart size={14} className="fill-current" />
+            </button>
+          )}
+          {here && !cur && (
+            <button
+              onClick={() => dismissOnStation(id, k, trk)}
+              aria-label={t("nonstop.notForMe")}
+              title={t("nonstop.notForMe")}
+              className="press grid size-7 place-items-center rounded-full text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-ink"
+            >
+              <X size={15} />
+            </button>
+          )}
+          <span className="w-10 text-right text-[12.5px] text-muted tabular-nums">{trk.duration}</span>
+          {freshCol && !cur && <GripVertical size={14} aria-hidden className="text-muted/60 opacity-0 group-hover:opacity-100" />}
+        </span>
+      </div>
+    );
+  };
+
+  const playMoment = (trk: Track) => {
+    if (here) {
+      const aheadIdx = queue.findIndex((x, qi) => qi >= index && sameSong(x, trk));
+      if (aheadIdx >= 0) return jump(aheadIdx);
+      const anyIdx = queue.findIndex((x) => sameSong(x, trk));
+      if (anyIdx >= 0) return jump(anyIdx);
+    }
+    void play([trk], 0);
+  };
+
+  const saveStationAsPlaylist = () => {
+    const combined = [...moments.map((x) => x.t), ...up].filter((trk, i, a) => a.findIndex((x) => sameSong(x, trk)) === i);
+    if (combined.length) newPlaylist(combined, undefined, stLabel, undefined, undefined, { colour: st.colour });
+  };
+
+  const commitRename = () => {
+    if (draftName.trim()) renameStation(id, draftName);
+    setRenaming(false);
+  };
+
+  const stationActions = [
+    { text: t("nonstop.renameStation"), icon: PencilLine, action: () => (setDraftName(stLabel), setRenaming(true)) },
+    { text: t("nonstop.refreshStation"), icon: RefreshCw, action: () => void refreshStation(id) },
+    { item: "Separator" as const },
+    { text: t("nonstop.removeStation"), icon: Trash2, action: () => warn(t("nonstop.removeStationAsk", { name: stLabel }), t("nonstop.remove"), () => (removeStation(id), open({ name: "nonstop" })), t("nonstop.removeStationDetail")) },
+  ];
+
+  const visibleMoments = showEarlier ? moments : moments.slice(-6);
+  const earlierCount = Math.max(0, moments.length - visibleMoments.length);
+  const freshPlayedCount = moments.filter((m) => m.fresh ?? !knownLibrarySong(m.t)).length;
+
+  const trailEntries: TrailRow[] = [];
+  const trailKeyCounts = new Map<string, number>();
+  const uniqKey = (raw: string) => {
+    const n = (trailKeyCounts.get(raw) ?? 0) + 1;
+    trailKeyCounts.set(raw, n);
+    return n === 1 ? raw : `${raw}#${n}`;
+  };
+  for (const m of visibleMoments) {
+    for (const note of m.before) {
+      trailEntries.push({ kind: "note", key: uniqKey(`n-${m.t.id}-${m.at}-${note.at}`), note });
+    }
+    trailEntries.push({ kind: "song", key: uniqKey(`s-${m.t.id}-${m.at}`), moment: m });
+  }
+
+  const nudgeButtons: readonly [StationNudge, string, LucideIcon][] = [
+    ["slower", t("nonstop.nudgeSlower"), Moon],
+    ["faster", t("nonstop.nudgeFaster"), Flame],
+    ["deep", t("nonstop.nudgeDeep"), Disc3],
+  ];
+
+  return (
+    <div ref={setPageRef} className={`@container animate-enter grid gap-9 px-8 pt-14 pb-12 ${ns ? "ns-page" : ""}`}>
+      <GlassBar watch={playWatchRef} name={stLabel} tracks={up} from={key} />
+
+      {/* Calm Station Mast */}
+      <header
+        style={ns ? undefined : { background: `linear-gradient(to bottom, color-mix(in oklab, var(--color-${st.colour}) 55%, #000), color-mix(in oklab, var(--color-${st.colour}) 28%, #000))` }}
+        className={`grid gap-6 ${ns ? "" : "overflow-hidden rounded-2xl px-8 pt-10 pb-6 text-white"}`}
+      >
+        <div className="flex items-end gap-6">
+          <div className="size-40 shrink-0 overflow-hidden rounded-2xl shadow-[0_24px_48px_-16px_rgb(0_0_0/0.55)] ring-1 ring-white/10 @max-[640px]:size-28">
+            <StationArt station={st} size="lg" />
+          </div>
+          <div className="grid min-w-0 flex-1 gap-2 pb-1">
+            <span className={`flex items-center gap-1.5 text-[12px] font-semibold ${ns ? "text-(--ns-a)" : "text-white/75"}`}>
+              <Endless size={15} />
+              {t("app.nonstop")}
+            </span>
+            {renaming ? (
+              <input
+                autoFocus
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                onBlur={commitRename}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") commitRename();
+                  else if (e.key === "Escape") setRenaming(false);
+                }}
+                aria-label={t("nonstop.renameStation")}
+                className={`w-full max-w-xl rounded-lg bg-ink/[0.08] px-2 py-1 font-display leading-[0.95] font-extrabold tracking-[-0.04em] outline-none ring-2 ring-(--ns-a,var(--color-accent)) ${ns ? "text-[clamp(36px,5.6cqw,72px)]" : "text-[clamp(40px,7cqw,76px)] text-white [font-stretch:75%]"}`}
+              />
+            ) : (
+              <h1 className={`truncate font-display leading-[0.94] font-extrabold tracking-[-0.04em] ${ns ? "py-0.5 text-[clamp(40px,6cqw,78px)]" : "text-[clamp(44px,7.5cqw,82px)] [font-stretch:75%]"}`}>
+                {stLabel}
+              </h1>
+            )}
+            <p className={`truncate text-[13.5px] ${ns ? "text-muted" : "text-white/75"}`}>
+              {who.length > 0 && <>{artistList} · </>}
+              {here ? t("nonstop.soFar", { songs: tc("song", index + 1, lang) }) : stationDisplayAbout(st.about, lang)}
+            </p>
+          </div>
+        </div>
+
+        {/* One clean action row: Play + Steer + Save + More + underline mix switch */}
+        <div ref={playWatchRef} className="flex flex-wrap items-center gap-3">
+          {ns ? (
+            <button onClick={() => (here ? toggle() : void playStation(id))} className="ns-go">
+              {here && !paused ? <><Pause size={18} className="fill-current" />{t("common.pause")}</> : <><Play size={18} className="fill-current" />{t("common.play")}</>}
+            </button>
+          ) : (
+            <button
+              onClick={() => (here ? toggle() : void playStation(id))}
+              aria-label={here && !paused ? t("common.pause") : t("common.play")}
+              className="press grid size-12 place-items-center rounded-full bg-white text-black shadow-md"
+            >
+              {here && !paused ? <Pause size={22} className="fill-current" /> : <Play size={22} className="ml-0.5 fill-current" />}
+            </button>
+          )}
+
+          <button
+            onClick={() => setSteering(true)}
+            className={ns ? "ns-ghost" : "press flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold text-white/80 hover:bg-white/12 hover:text-white"}
+          >
+            <Plus size={16} />
+            {t("nonstop.steer")}
+          </button>
+
+          <button
+            onClick={saveStationAsPlaylist}
+            className={ns ? "ns-ghost" : "press flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold text-white/80 hover:bg-white/12 hover:text-white"}
+          >
+            <ListPlus size={16} />
+            {t("nonstop.saveAsPlaylist")}
+          </button>
+
+          <button
+            onClick={() => popup(stationActions)}
+            aria-label={t("nonstop.more")}
+            className={`press grid size-9 place-items-center rounded-full ${ns ? "text-muted hover:bg-(--ns-raise) hover:text-ink" : "text-white/75 hover:bg-white/15 hover:text-white"}`}
+          >
+            <Ellipsis size={20} />
+          </button>
+
+          <div className="ml-auto">
+            <MixSwitch value={mode} onChange={switchMode} busy={updating} onMast ns={ns} />
+          </div>
+        </div>
+      </header>
+
+      {/* Up Next / Seeds: List & Split + Live DJ Vibe Nudges */}
+      <section className="grid gap-3 [overflow-anchor:none]">
+        <div className="flex items-center justify-between gap-4 px-2">
+          {ns ? <ShelfTitle title={here ? t("common.upNext") : t("nonstop.seeds")} big /> : <h2 className="text-[20px] font-bold">{here ? t("common.upNext") : t("nonstop.seeds")}</h2>}
+          {here && (
+            ns ? (
+              <Segments label={t("nonstop.view")} tabs value={split ? "split" : "list"} options={[["list", t("nonstop.list")], ["split", t("nonstop.split")]]} onPick={(v) => setSplit(v === "split")} />
+            ) : (
+              <div className="flex gap-1">
+                {([[false, List, t("nonstop.list")], [true, Split, t("nonstop.splitLabel")]] as const).map(([v, Icon, label]) => (
+                  <button
+                    key={label}
+                    onClick={() => setSplit(v)}
+                    aria-pressed={split === v}
+                    aria-label={label}
+                    title={label}
+                    className="press grid size-8 place-items-center rounded-lg text-muted hover:text-ink aria-pressed:bg-ink/[0.09] aria-pressed:text-ink"
+                  >
+                    <Icon size={16} />
+                  </button>
+                ))}
+              </div>
+            )
+          )}
+        </div>
+
+        {/* One-click Live DJ Vibe Nudges */}
+        {here && (
+          <div className="flex flex-wrap items-center gap-2 px-2">
+            {nowTrack && (
+              <button
+                onClick={() => steerFromPlaying(nowTrack)}
+                className={`press inline-flex h-7.5 max-w-[260px] items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold transition-colors ${ns ? "bg-(--ns-raise) text-ink ring-1 ring-(--ns-ring) hover:bg-ink/[0.09]" : "bg-ink/[0.06] text-ink hover:bg-ink/[0.11]"}`}
+              >
+                <Sparkles size={12} className="shrink-0 text-(--ns-a,var(--color-accent))" />
+                <span className="truncate">{t("nonstop.moreLikePlaying", { title: nowTrack.title })}</span>
+              </button>
+            )}
+            {nudgeButtons.map(([vibe, label, Icon]) => {
+              const active = st.nudge === vibe;
+              return (
+                <button
+                  key={vibe}
+                  aria-pressed={active}
+                  onClick={() => setNudge(id, vibe)}
+                  className={`press inline-flex h-7.5 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                    active
+                      ? "bg-(--ns-a,var(--color-accent))/15 text-(--ns-a,var(--color-accent)) ring-1 ring-(--ns-a,var(--color-accent))/40"
+                      : ns
+                        ? "bg-(--ns-raise) text-muted ring-1 ring-(--ns-ring) hover:text-ink"
+                        : "bg-ink/[0.05] text-muted hover:bg-ink/[0.1] hover:text-ink"
+                  }`}
+                >
+                  <Icon size={12} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {split && here ? (
+          <div className="grid grid-cols-2 gap-4 @max-[780px]:grid-cols-1">
+            {([true, false] as const).map((mine) => {
+              const title = mine ? t("nonstop.yours") : t("nonstop.newToYou");
+              const items = upWithKeys.filter(({ trk }) => isFreshTrack(trk) !== mine);
+              const dropping = mine && !!drag?.over;
+              return (
+                <div
+                  key={title}
+                  ref={mine ? yoursRef : undefined}
+                  className={`grid content-start gap-1 rounded-2xl p-2.5 transition-colors ${dropZone(dropping, ns)}`}
+                >
+                  <div className="flex items-baseline justify-between px-2 pt-1 pb-1.5">
+                    <b className="text-[14px] font-semibold">{title}</b>
+                    {mine && drag && !dropping && <span className="text-[12px] text-muted">{t("nonstop.likeMoreHint")}</span>}
+                  </div>
+
+                  {dropping && (
+                    <div className="mx-1 my-1 flex h-14 items-center gap-2.5 rounded-lg bg-(--ns-a,var(--color-accent))/15 px-3 text-[13px] font-semibold text-(--ns-a,var(--color-accent)) shadow-[inset_0_0_0_1.5px_var(--ns-a,var(--color-accent))]">
+                      <Heart size={15} className="fill-current" />
+                      {t("nonstop.likeMoreHint")}
+                    </div>
+                  )}
+
+                  {items.length > 0 ? (
+                    items.slice(0, Math.ceil(cap / 2) + 2).map(({ trk, i, rowKey }) => splitRow(trk, i, !mine, rowKey))
+                  ) : (
+                    <p className="px-2 py-6 text-center text-[13px] text-muted">{t(mine ? "nonstop.emptyYours" : "nonstop.emptyNew")}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="grid">
+            {upWithKeys.slice(0, cap).map(({ trk, i, rowKey }) => listRow(trk, i, rowKey))}
+          </div>
+        )}
+
+        {up.length > 12 && (
+          <button
+            onClick={() => setAll(!all)}
+            className={`justify-self-start px-2 ${ns ? "ns-ghost" : "text-[13px] font-semibold text-muted hover:text-ink"}`}
+          >
+            {all ? t("nonstop.showLess") : t("nonstop.showAll", { count: fmtNumber(up.length - (here ? 1 : 0), undefined, lang) })}
+          </button>
+        )}
+      </section>
+
+      {/* Clean Per-Row Rail Story Trail + Session Recap */}
+      {moments.length > 0 && (
+        <section className="grid gap-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 px-2">
+            <div className="flex flex-wrap items-baseline gap-3">
+              {ns ? <ShelfTitle title={t("nonstop.trail")} count={moments.length} big /> : <h2 className="text-[20px] font-bold">{t("nonstop.trail")}</h2>}
+              {moments.length >= 2 && (
+                <span className="text-[12.5px] font-medium text-muted">
+                  {t(liked.length > 0 ? "nonstop.sessionRecapLiked" : "nonstop.sessionRecap", {
+                    songs: tc("song", moments.length, lang),
+                    fresh: fmtNumber(freshPlayedCount, undefined, lang),
+                    liked: fmtNumber(liked.length, undefined, lang),
+                  })}
+                </span>
+              )}
+            </div>
+            {earlierCount > 0 && (
+              <button onClick={() => setShowEarlier(true)} className="press text-[13px] font-semibold text-muted hover:text-ink">
+                {t("nonstop.showEarlier", { count: fmtNumber(earlierCount, undefined, lang) })}
+              </button>
+            )}
+          </div>
+
+          <ol className="grid px-2">
+            {trailEntries.map((entry, idx) => {
+              const isFirst = idx === 0;
+              const isLast = idx === trailEntries.length - 1;
+              const railCls = ns ? "bg-(--ns-ring)" : "bg-ink/14";
+
+              if (entry.kind === "note") {
+                const info = describeNote(entry.note, t);
+                return (
+                  <li key={entry.key} className="flex items-stretch gap-3">
+                    <div className="flex w-5 shrink-0 flex-col items-center">
+                      <span className={`w-[1.5px] flex-1 ${isFirst ? "bg-transparent" : railCls}`} />
+                      <span className="my-0.5 grid size-4 shrink-0 place-items-center text-muted">{info.icon}</span>
+                      <span className={`w-[1.5px] flex-1 ${isLast ? "bg-transparent" : railCls}`} />
+                    </div>
+                    <div className="flex min-w-0 flex-1 items-center py-1 text-[12.5px] text-muted">
+                      <span className="truncate">{info.label}</span>
+                    </div>
+                  </li>
+                );
+              }
+
+              const m = entry.moment;
+              const fresh = m.fresh ?? !knownLibrarySong(m.t);
+              return (
+                <li key={entry.key} className="flex items-stretch gap-3">
+                  <div className="flex w-5 shrink-0 flex-col items-center">
+                    <span className={`w-[1.5px] flex-1 ${isFirst ? "bg-transparent" : railCls}`} />
+                    <span
+                      className={`my-1 shrink-0 rounded-full ${
+                        m.isNow
+                          ? "size-2.5 bg-(--ns-a,var(--color-accent)) shadow-[0_0_0_4px_color-mix(in_oklab,var(--ns-a,var(--color-accent))_22%,transparent)]"
+                          : "size-2 bg-ink/25"
+                      }`}
+                    />
+                    <span className={`w-[1.5px] flex-1 ${isLast ? "bg-transparent" : railCls}`} />
+                  </div>
+
+                  <div
+                    onDoubleClick={() => playMoment(m.t)}
+                    onContextMenu={(e) => (e.preventDefault(), trackMenu(m.t, undefined, [{ text: t("nonstop.newStationFromHere"), icon: Endless, action: () => void stationFromSong(m.t, true) }]))}
+                    className={`group flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1.5 pr-2 pl-1.5 transition-colors ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.05]"}`}
+                  >
+                    <button onClick={() => playMoment(m.t)} aria-label={t("np.playSong", { title: m.t.title })} className="relative shrink-0 rounded">
+                      <Thumb t={m.t} />
+                      <CoverPlay />
+                      {fresh && !m.isNow && (
+                        <span
+                          title={t("nonstop.newToYou")}
+                          className="absolute -top-1 -right-1 size-2 rounded-full bg-(--ns-a,var(--color-accent)) ring-2 ring-paper"
+                        />
+                      )}
+                    </button>
+
+                    <div className="grid min-w-0 flex-1 gap-0.5">
+                      <div className="flex items-baseline gap-2">
+                        <b className={`truncate text-[14.5px] font-semibold ${m.isNow ? "text-(--ns-a,var(--color-accent))" : ""}`}>{m.t.title}</b>
+                        <span className="truncate text-[13px] text-muted">{m.t.artists.map((a) => a.name).join(", ")}</span>
+                      </div>
+                      {m.during.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-muted">
+                          {m.during.map((note, ni) => {
+                            const info = describeNote(note, t);
+                            return (
+                              <span key={`d-${note.at}-${ni}`} className="inline-flex items-center gap-1 text-(--ns-a,var(--color-accent))">
+                                {info.icon}
+                                <span>{info.label}</span>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      onClick={() => void stationFromSong(m.t, true)}
+                      className="press hidden h-7 shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.07] px-2.5 text-[12px] font-semibold text-ink group-hover:inline-flex hover:bg-ink/[0.13]"
+                    >
+                      <Endless size={12} />
+                      {t("nonstop.startHere")}
+                    </button>
+
+                    <span className={`shrink-0 whitespace-nowrap text-right text-[12px] tabular-nums ${m.isNow ? "font-semibold text-(--ns-a,var(--color-accent))" : "text-muted"}`}>
+                      {m.isNow ? t("nonstop.now") : clock(m.at)}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
+
+      {/* Liked on this station */}
+      {liked.length > 0 && (
+        <section className="grid gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-2">
+            {ns ? <ShelfTitle title={t("nonstop.likedOnStation")} count={liked.length} /> : <h2 className="text-[20px] font-bold">{t("nonstop.likedOnStation")}</h2>}
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => newPlaylist(liked, undefined, stLabel, undefined, undefined, { colour: st.colour })}
+                className="press inline-flex items-center gap-1.5 text-[13px] font-semibold text-muted hover:text-ink"
+              >
+                <ListPlus size={14} />
+                {t("nonstop.saveAsPlaylist")}
+              </button>
+              <button onClick={() => open({ name: "nonstop" })} className="press flex items-center gap-0.5 text-[13px] font-semibold text-muted hover:text-ink">
+                {t("nonstop.alsoInFound")}
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-x-4 gap-y-1 @max-[860px]:grid-cols-2">
+            {liked.map((trk, i) => (
+              <div
+                key={trk.id}
+                onDoubleClick={() => play(liked, i)}
+                onContextMenu={(e) => (e.preventDefault(), trackMenu(trk))}
+                className={`group flex items-center gap-3 rounded-lg p-1.5 text-left transition-colors ${ns ? "hover:bg-(--ns-raise)" : "hover:bg-ink/[0.06]"}`}
+              >
+                <button onClick={() => play(liked, i)} aria-label={t("np.playSong", { title: trk.title })} className="relative shrink-0 rounded">
+                  <Thumb t={trk} />
+                  <CoverPlay />
+                </button>
+                <span className="grid min-w-0 flex-1">
+                  <b className="truncate text-[14px] font-semibold"><SongName t={trk} /></b>
+                  <span className="truncate text-[13px] text-muted"><Artists list={trk.artists} /></span>
+                </span>
+                <span className="text-[12.5px] text-muted tabular-nums">{trk.duration}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Floating dragged row preview */}
+      {drag &&
+        createPortal(
+          <div
+            aria-hidden
+            style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w }}
+            className="pointer-events-none fixed z-[80] flex h-14 -rotate-1.5 items-center gap-3 rounded-xl bg-raised px-3 text-ink shadow-[0_18px_42px_-12px_rgb(0_0_0/0.45)] ring-1 ring-ink/15"
+          >
+            <Thumb t={drag.trk} />
+            <span className="grid min-w-0 flex-1">
+              <b className="truncate text-[14px] font-semibold">{drag.trk.title}</b>
+              <span className="truncate text-[12.5px] text-muted">{drag.trk.artists.map((a) => a.name).join(", ")}</span>
+            </span>
+            <span className="text-[12.5px] text-muted tabular-nums">{drag.trk.duration}</span>
+          </div>,
+          document.body,
+        )}
+
+      {steering && (
+        <TrackSearchModal
+          title={t("nonstop.steerTitle")}
+          placeholder={t("nonstop.steerPlaceholder")}
+          onPick={(trk) => {
+            setSteering(false);
+            addSeed(id, trk);
+            notify({ text: t("nonstop.steerAdded", { title: trk.title }), detail: trk.artists.map((a) => a.name).join(", "), thumb: trk.thumb });
+          }}
+          onClose={() => setSteering(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+// Reusable search-and-pick modal for "From a song…" and "+ Steer".
+function TrackSearchModal({
+  title,
+  placeholder,
+  topAction,
+  onPick,
+  onClose,
+}: {
+  title: string;
+  placeholder: string;
+  topAction?: { label: string; track: Track; run: () => void };
+  onPick: (t: Track) => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const l = useLibrary(), recent = useHistory((s) => s.recent);
+  const [query, setQuery] = useState("");
+  const [remote, setRemote] = useState<Track[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const localPool = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Track[] = [];
+    for (const trk of [...recent, ...l.liked, ...l.playlists.flatMap((p) => p.tracks)]) {
+      if (trk.file || trk.local) continue;
+      if (seen.has(trk.id)) continue;
+      seen.add(trk.id);
+      out.push(trk);
+    }
+    return out;
+  }, [recent, l]);
+
+  const q = query.trim();
+  const localMatches = useMemo(() => (q ? localPool.filter((trk) => matchTrack(trk, q)).slice(0, 8) : localPool.slice(0, 10)), [localPool, q]);
+
+  useEffect(() => {
+    if (q.length < 2) return setRemote([]), setLoading(false);
+    let live = true;
+    setLoading(true);
+    const timer = setTimeout(() => {
+      void searchKind(q, "song")
+        .then((res) => live && setRemote(res.slice(0, 10)))
+        .catch(() => live && setRemote([]))
+        .finally(() => live && setLoading(false));
+    }, 240);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [q]);
+
+  const combined = useMemo(() => {
+    if (!q) return localMatches;
+    const out = [...localMatches];
+    for (const trk of remote) if (!out.some((x) => sameSong(x, trk))) out.push(trk);
+    return out.slice(0, 14);
+  }, [q, localMatches, remote]);
+
+  return (
+    <Modal label={title} onClose={onClose} className="w-full max-w-[480px] p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[19px] font-bold tracking-[-0.02em]">{title}</h2>
+        <button onClick={onClose} aria-label={t("common.close")} className="press grid size-8 place-items-center rounded-full text-muted hover:bg-ink/[0.06] hover:text-ink">
+          <X size={16} />
+        </button>
+      </div>
+
+      {topAction && (
+        <button
+          onClick={() => (onClose(), topAction.run())}
+          className="press mt-3 flex items-center gap-3 rounded-xl bg-ink/[0.06] p-2.5 text-left transition-colors hover:bg-ink/[0.1]"
+        >
+          <Thumb t={topAction.track} />
+          <span className="grid min-w-0 flex-1">
+            <span className="text-[11px] font-bold tracking-wide text-accent uppercase">{topAction.label}</span>
+            <b className="truncate text-[14px] font-semibold">{topAction.track.title}</b>
+          </span>
+          <ChevronRight size={16} className="shrink-0 text-muted" />
+        </button>
+      )}
+
+      <label className="mt-3 flex h-10 items-center gap-2.5 rounded-lg bg-ink/[0.06] px-3 ring-1 ring-ink/10 focus-within:ring-2 focus-within:ring-accent">
+        <SearchIcon size={16} className="shrink-0 text-muted" />
+        <input
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={placeholder}
+          className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted"
+        />
+        {query && (
+          <button onClick={() => setQuery("")} aria-label={t("common.clear")} className="text-muted hover:text-ink">
+            <X size={14} />
+          </button>
+        )}
+      </label>
+
+      {!q && combined.length > 0 && <div className="mt-3 px-1 text-[11px] font-bold tracking-wider text-muted uppercase">{t("nonstop.recentAndLiked")}</div>}
+
+      <div className="mt-2 grid max-h-[320px] gap-0.5 overflow-y-auto pr-1">
+        {combined.map((trk) => (
+          <button
+            key={trk.id}
+            onClick={() => onPick(trk)}
+            className="press flex items-center gap-3 rounded-lg p-1.5 text-left transition-colors hover:bg-ink/[0.06]"
+          >
+            <Thumb t={trk} />
+            <span className="grid min-w-0 flex-1">
+              <b className="truncate text-[14px] font-semibold">{trk.title}</b>
+              <span className="truncate text-[12.5px] text-muted">{trk.artists.map((a) => a.name).join(", ")}</span>
+            </span>
+            {trk.duration && <span className="text-[12px] text-muted tabular-nums">{trk.duration}</span>}
+          </button>
+        ))}
+        {loading && <div className="py-6 text-center text-[13px] text-muted">{t("common.loading")}</div>}
+        {!loading && q.length >= 2 && combined.length === 0 && <div className="py-6 text-center text-[13px] text-muted">{t("core.noMatches")}</div>}
+      </div>
+    </Modal>
+  );
+}
+
+function RenameStationModal({ station, label, onSave, onClose }: { station: Station; label: string; onSave: (name: string) => void; onClose: () => void }) {
+  const t = useT();
+  const [name, setName] = useState(label);
+  return (
+    <Modal label={t("nonstop.renameStation")} onClose={onClose} className="w-full max-w-[380px] p-5">
+      <h2 className="text-[18px] font-bold">{t("nonstop.renameStation")}</h2>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) onSave(name.trim());
+        }}
+        className="mt-4 grid gap-4"
+      >
+        <input
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={station.name}
+          className="h-10 rounded-lg bg-ink/[0.06] px-3 text-[14px] outline-none ring-1 ring-ink/10 focus:ring-2 focus:ring-accent"
+        />
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="press h-9 rounded-full bg-ink/[0.07] px-4 text-[13px] font-semibold hover:bg-ink/[0.12]">
+            {t("common.cancel")}
+          </button>
+          <button type="submit" disabled={!name.trim()} className="press h-9 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper disabled:opacity-40">
+            {t("common.done")}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

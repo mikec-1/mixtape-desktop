@@ -6,29 +6,38 @@ import { hear, soundStart, edges, type StreamOrigin } from "./yt";
 
 export const useNativeAudio = inApp && typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
 
-type DeckState = { time: number; duration: number; paused: boolean; ended: boolean };
+type DeckState = { seq?: number; time: number; duration: number; paused: boolean; ended: boolean };
 type NativeState = { decks: [DeckState, DeckState]; spectrum: number[] };
-type NativeEvent = { slot: number; kind: string; duration?: number; message?: string };
+type NativeEvent = { slot: number; seq?: number; kind: string; duration?: number; message?: string };
 
 const registry: (NativePlayer | undefined)[] = [undefined, undefined];
 let liveSpectrum: number[] = [];
 let lastEqKey = "";
 let lastSpeedKey = "";
-let listenersReady = false;
+let listenersPromise: Promise<void> | undefined;
 
-function ensureListeners() {
-  if (listenersReady || !useNativeAudio) return;
-  listenersReady = true;
-  void listen<NativeState>("native-audio-state", ({ payload }) => {
-    liveSpectrum = payload.spectrum;
-    const now = performance.now();
-    for (let i = 0; i < 2; i++) {
-      registry[i]?._syncState(payload.decks[i], now);
-    }
-  });
-  void listen<NativeEvent>("native-audio-event", ({ payload }) => {
-    registry[payload.slot]?._onEvent(payload);
-  });
+function ensureListeners(): Promise<void> {
+  if (!useNativeAudio) return Promise.resolve();
+  if (!listenersPromise) {
+    listenersPromise = Promise.all([
+      listen<NativeState>("native-audio-state", ({ payload }) => {
+        liveSpectrum = payload.spectrum;
+        const now = performance.now();
+        for (let i = 0; i < 2; i++) {
+          registry[i]?._syncState(payload.decks[i], now);
+        }
+      }),
+      listen<NativeEvent>("native-audio-event", ({ payload }) => {
+        registry[payload.slot]?._onEvent(payload);
+      }),
+    ])
+      .then(() => {})
+      .catch((e) => {
+        listenersPromise = undefined;
+        throw e;
+      });
+  }
+  return listenersPromise;
 }
 
 export const nativeSpectrum = () => (useNativeAudio ? liveSpectrum : []);
@@ -93,6 +102,7 @@ export class NativePlayer extends EventTarget {
   #vol = 1;
   #streamId?: number;
   #seq = 0;
+  #ops: Promise<void> = Promise.resolve();
   #localPauseUntil = 0;
   #localSeekUntil = 0;
 
@@ -100,7 +110,16 @@ export class NativePlayer extends EventTarget {
     super();
     this.slot = slot;
     registry[slot] = this;
-    ensureListeners();
+    void ensureListeners();
+  }
+
+  _enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.#ops.then(fn, fn);
+    this.#ops = run.then(
+      () => {},
+      () => {},
+    );
+    return run;
   }
 
   get src() {
@@ -135,7 +154,7 @@ export class NativePlayer extends EventTarget {
       this.#localPauseUntil = until;
       this.#localSeekUntil = until;
       if (this.#src) {
-        void invoke("audio_seek", { slot: this.slot, secs: this.#duration }).catch((e) => {
+        void this._enqueue(() => invoke("audio_seek", { slot: this.slot, secs: this.#duration })).catch((e) => {
           console.error("[nativeAudio] audio_seek failed:", e);
         });
       }
@@ -145,7 +164,7 @@ export class NativePlayer extends EventTarget {
     this.#syncPerf = performance.now();
     this.#localSeekUntil = this.#syncPerf + 150;
     if (this.#src) {
-      void invoke("audio_seek", { slot: this.slot, secs: next }).catch((e) => {
+      void this._enqueue(() => invoke("audio_seek", { slot: this.slot, secs: next })).catch((e) => {
         console.error("[nativeAudio] audio_seek failed:", e);
       });
       this.dispatchEvent(new Event("timeupdate"));
@@ -186,7 +205,7 @@ export class NativePlayer extends EventTarget {
     this.#paused = false;
     this.#syncPerf = performance.now();
     this.#localPauseUntil = this.#syncPerf + 150;
-    await invoke("audio_play", { slot: this.slot });
+    await this._enqueue(() => invoke("audio_play", { slot: this.slot }));
     this.dispatchEvent(new Event("play"));
     this.dispatchEvent(new Event("playing"));
   }
@@ -197,7 +216,7 @@ export class NativePlayer extends EventTarget {
     this.#paused = true;
     this.#syncPerf = 0;
     this.#localPauseUntil = performance.now() + 150;
-    void invoke("audio_pause", { slot: this.slot }).catch((e) => {
+    void this._enqueue(() => invoke("audio_pause", { slot: this.slot })).catch((e) => {
       console.error("[nativeAudio] audio_pause failed:", e);
     });
     this.dispatchEvent(new Event("pause"));
@@ -205,13 +224,13 @@ export class NativePlayer extends EventTarget {
 
   removeAttribute(name: string) {
     if (name !== "src") return;
-    this._abortStream();
+    this._nextSeq();
     this.#src = "";
     this.#paused = true;
     this.#duration = NaN;
     this.#time = 0;
     this.#syncPerf = 0;
-    void invoke("audio_stop", { slot: this.slot }).catch((e) => {
+    void this._enqueue(() => invoke("audio_stop", { slot: this.slot })).catch((e) => {
       console.error("[nativeAudio] audio_stop failed:", e);
     });
   }
@@ -256,6 +275,7 @@ export class NativePlayer extends EventTarget {
 
   _syncState(s: DeckState, now: number) {
     if (!this.#src) return;
+    if (s.seq !== undefined && s.seq !== this.#seq) return;
     const prevDur = this.#duration;
     if (s.duration > 0) this.#duration = s.duration;
     if (now >= this.#localSeekUntil) {
@@ -271,6 +291,7 @@ export class NativePlayer extends EventTarget {
   }
 
   _onEvent(ev: NativeEvent) {
+    if (ev.seq !== undefined && ev.seq !== this.#seq) return;
     if (ev.kind === "loadedmetadata") {
       if (ev.duration && ev.duration > 0) {
         this.#duration = ev.duration;
@@ -343,6 +364,7 @@ export async function playNativeStream(
   key?: string,
   isStale: () => boolean = () => false,
 ) {
+  await ensureListeners();
   if (isStale()) return;
   const seq = player._nextSeq();
   const stale = () => isStale() || player._seq() !== seq;
@@ -355,20 +377,7 @@ export async function playNativeStream(
   if (!chunks.length) throw new Error(t("nativeAudio.noStream"));
 
   const tokenSrc = `native:${player.slot}:${seq}:${key ?? ""}`;
-  const streamId = await invoke<number>("audio_stream_open", {
-    slot: player.slot,
-    mime: data.mime,
-    size: null,
-    duration: data.duration && data.duration > 0 ? data.duration : null,
-    start,
-    autoplay,
-  });
-  if (stale()) {
-    void invoke("audio_stream_abort", { id: streamId }).catch(() => {});
-    return;
-  }
   player._setMeta(tokenSrc, data.duration, start);
-  player._setStream(streamId);
 
   let rejectStream!: (reason: unknown) => void;
   const streamFailed = new Promise<never>((_, rej) => {
@@ -377,6 +386,31 @@ export async function playNativeStream(
   streamFailed.catch(() => {});
 
   const ready = waitReady(player, stale, streamFailed);
+  let streamId: number;
+  try {
+    streamId = await player._enqueue(() =>
+      invoke<number>("audio_stream_open", {
+        slot: player.slot,
+        mime: data.mime,
+        size: null,
+        duration: data.duration && data.duration > 0 ? data.duration : null,
+        start,
+        autoplay,
+        seq,
+      }),
+    );
+  } catch (e) {
+    rejectStream(e);
+    await ready;
+    return;
+  }
+  if (stale()) {
+    void invoke("audio_stream_abort", { id: streamId }).catch(() => {});
+    await ready;
+    return;
+  }
+  player._setStream(streamId);
+
   const sends = chunks.map((p, i) =>
     p.then(async (buf) => {
       if (stale()) return buf;
@@ -413,6 +447,7 @@ export async function playNativeFile(
   autoplay = true,
   key?: string,
 ) {
+  await ensureListeners();
   if (/^https?:\/\//.test(path)) {
     const buf = globalThis.fetch(path).then((r) => {
       if (!r.ok) throw new Error(t("nativeAudio.loadFailed", { status: r.status }));
@@ -421,22 +456,33 @@ export async function playNativeFile(
     return playNativeStream(player, { chunks: [buf], mime: "", loudness: 0 }, start, autoplay, key);
   }
 
-  player._nextSeq();
+  const seq = player._nextSeq();
   const src = convertFileSrc(path);
+  const stale = () => player._seq() !== seq || player.src !== src;
   player._setMeta(src, undefined, start);
 
   const bytes = fetch(src).then((r) => r.arrayBuffer());
   const opening = !start && key && !(key in edges) ? bytes.then(soundStart).catch(() => 0) : undefined;
   if (opening) {
     start = await Promise.race([opening, new Promise<number>((ok) => setTimeout(ok, 1000, 0))]);
-    if (player.src !== src) return;
+    if (stale()) return;
     if (start && key && !(key in edges)) edges[key] = { from: start, to: 1e9 };
   }
 
-  const ready = waitReady(player, () => player.src !== src);
-  await invoke("audio_load_file", { slot: player.slot, path, start, autoplay });
+  let rejectLoad!: (reason: unknown) => void;
+  const loadFailed = new Promise<never>((_, rej) => {
+    rejectLoad = rej;
+  });
+  loadFailed.catch(() => {});
+  const ready = waitReady(player, stale, loadFailed);
+  try {
+    await player._enqueue(() => invoke("audio_load_file", { slot: player.slot, path, start, autoplay, seq }));
+  } catch (e) {
+    rejectLoad(e);
+  }
   await ready;
-  if (autoplay && player.src === src && player.paused) {
+  if (stale()) return;
+  if (autoplay && player.paused) {
     player._markPlaying();
     player.dispatchEvent(new Event("play"));
   }

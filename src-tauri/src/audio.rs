@@ -692,6 +692,8 @@ struct DeckRing {
     buf: VecDeque<f32>, // interleaved stereo [L, R, ...]
     src_rate: f64,
     phase: f64,
+    prev_l: f32,
+    prev_r: f32,
     last_l: f32,
     last_r: f32,
     curr_l: f32,
@@ -708,6 +710,8 @@ impl DeckRing {
             buf: VecDeque::with_capacity(48000 * 2 * RING_SECS),
             src_rate: 48000.0,
             phase: 0.0,
+            prev_l: 0.0,
+            prev_r: 0.0,
             last_l: 0.0,
             last_r: 0.0,
             curr_l: 0.0,
@@ -723,6 +727,8 @@ impl DeckRing {
         self.buf.clear();
         self.src_rate = src_rate.max(8000.0);
         self.phase = 0.0;
+        self.prev_l = 0.0;
+        self.prev_r = 0.0;
         self.last_l = 0.0;
         self.last_r = 0.0;
         self.curr_l = 0.0;
@@ -737,12 +743,13 @@ struct Deck {
     ring: Mutex<DeckRing>,
     space_cv: Condvar,
     epoch: AtomicU64,
+    client_seq: AtomicU64,
     playing: AtomicBool,
     active: AtomicBool,
     ended: AtomicBool,
     ended_emit: AtomicBool,
     volume: AtomicU32,
-    current_gain: Mutex<f32>,
+    current_gain: AtomicU32,
     seek_req: AtomicU64, // f64 bits, or u64::MAX when none
     active_stream: Mutex<Option<StreamBuffer>>,
     time_bits: AtomicU64,
@@ -755,12 +762,13 @@ impl Deck {
             ring: Mutex::new(DeckRing::new()),
             space_cv: Condvar::new(),
             epoch: AtomicU64::new(0),
+            client_seq: AtomicU64::new(0),
             playing: AtomicBool::new(false),
             active: AtomicBool::new(false),
             ended: AtomicBool::new(false),
             ended_emit: AtomicBool::new(false),
             volume: AtomicU32::new(1.0_f32.to_bits()),
-            current_gain: Mutex::new(1.0),
+            current_gain: AtomicU32::new(1.0_f32.to_bits()),
             seek_req: AtomicU64::new(u64::MAX),
             active_stream: Mutex::new(None),
             time_bits: AtomicU64::new(0.0_f64.to_bits()),
@@ -783,6 +791,7 @@ struct Engine {
     spectrum_tap: Mutex<SpectrumTap>,
     spectrum: [AtomicU32; 6],
     units: Mutex<Option<AudioUnits>>,
+    units_ready: AtomicBool,
     auhal_running: AtomicBool,
     last_playing_ms: AtomicU64,
     next_stream_id: AtomicU64,
@@ -833,6 +842,7 @@ fn engine() -> &'static Arc<Engine> {
             spectrum_tap: Mutex::new(SpectrumTap::new(rate)),
             spectrum: std::array::from_fn(|_| AtomicU32::new(0.0_f32.to_bits())),
             units: Mutex::new(None),
+            units_ready: AtomicBool::new(false),
             auhal_running: AtomicBool::new(false),
             last_playing_ms: AtomicU64::new(0),
             next_stream_id: AtomicU64::new(1),
@@ -889,6 +899,7 @@ fn emit_app<S: serde::Serialize + Clone>(e: &Engine, event: &str, payload: S) {
 #[derive(serde::Serialize, Clone)]
 struct NativeEvent<'a> {
     slot: usize,
+    seq: u64,
     kind: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     duration: Option<f64>,
@@ -898,6 +909,7 @@ struct NativeEvent<'a> {
 
 #[derive(serde::Serialize, Clone)]
 struct DeckState {
+    seq: u64,
     time: f64,
     duration: f64,
     paused: bool,
@@ -917,35 +929,58 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+fn should_stop_idle_auhal(any_playing: bool, auhal_running: bool, now: u64, last_playing: u64) -> bool {
+    !any_playing && auhal_running && now.saturating_sub(last_playing) > 1500
+}
+
 fn state_loop(e: Arc<Engine>) {
     loop {
-        let any_playing = e.decks.iter().any(|d| d.playing.load(Ordering::Relaxed));
+        let any_playing = e.decks.iter().any(|d| d.playing.load(Ordering::Acquire));
         if any_playing {
-            e.last_playing_ms.store(now_ms(), Ordering::Relaxed);
-        } else if e.auhal_running.load(Ordering::Relaxed) && now_ms().saturating_sub(e.last_playing_ms.load(Ordering::Relaxed)) > 1500 {
+            e.last_playing_ms.store(now_ms(), Ordering::Release);
+            if !e.auhal_running.load(Ordering::Acquire) {
+                let _ = ensure_running(&e);
+            }
+        } else if should_stop_idle_auhal(
+            false,
+            e.auhal_running.load(Ordering::Acquire),
+            now_ms(),
+            e.last_playing_ms.load(Ordering::Acquire),
+        ) {
             if let Ok(u) = e.units.try_lock() {
                 if let Some(units) = u.as_ref() {
-                    unsafe { AudioOutputUnitStop(units.auhal) };
-                    e.auhal_running.store(false, Ordering::Relaxed);
+                    let still_idle = should_stop_idle_auhal(
+                        e.decks.iter().any(|d| d.playing.load(Ordering::Acquire)),
+                        e.auhal_running.load(Ordering::Acquire),
+                        now_ms(),
+                        e.last_playing_ms.load(Ordering::Acquire),
+                    );
+                    if still_idle {
+                        unsafe { AudioOutputUnitStop(units.auhal) };
+                        e.auhal_running.store(false, Ordering::Release);
+                    }
                 }
             }
         }
 
         for (slot, d) in e.decks.iter().enumerate() {
             if d.ended_emit.swap(false, Ordering::AcqRel) {
-                emit_app(&e, "native-audio-event", NativeEvent { slot, kind: "ended", duration: None, message: None });
+                let seq = d.client_seq.load(Ordering::Acquire);
+                emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "ended", duration: None, message: None });
             }
         }
 
         if any_playing || e.decks.iter().any(|d| d.active.load(Ordering::Relaxed)) {
             let decks = [
                 DeckState {
+                    seq: e.decks[0].client_seq.load(Ordering::Acquire),
                     time: f64::from_bits(e.decks[0].time_bits.load(Ordering::Relaxed)),
                     duration: f64::from_bits(e.decks[0].dur_bits.load(Ordering::Relaxed)),
                     paused: !e.decks[0].playing.load(Ordering::Relaxed),
                     ended: e.decks[0].ended.load(Ordering::Relaxed),
                 },
                 DeckState {
+                    seq: e.decks[1].client_seq.load(Ordering::Acquire),
                     time: f64::from_bits(e.decks[1].time_bits.load(Ordering::Relaxed)),
                     duration: f64::from_bits(e.decks[1].dur_bits.load(Ordering::Relaxed)),
                     paused: !e.decks[1].playing.load(Ordering::Relaxed),
@@ -1037,9 +1072,10 @@ fn configure_device(e: &Arc<Engine>, device_id: u32) -> Result<(), String> {
 
     let guard = e.units.lock().unwrap();
     let units = guard.as_ref().ok_or("Audio units missing")?;
+    e.units_ready.store(false, Ordering::Release);
     unsafe {
         AudioOutputUnitStop(units.auhal);
-        e.auhal_running.store(false, Ordering::Relaxed);
+        e.auhal_running.store(false, Ordering::Release);
         AudioUnitUninitialize(units.auhal);
         AudioUnitUninitialize(units.time_pitch);
 
@@ -1069,6 +1105,7 @@ fn configure_device(e: &Arc<Engine>, device_id: u32) -> Result<(), String> {
             return Err(format!("AUHAL init failed ({st_au})"));
         }
     }
+    e.units_ready.store(true, Ordering::Release);
 
     e.selected_device.store(device_id, Ordering::Relaxed);
     e.effective_device.store(effective, Ordering::Relaxed);
@@ -1080,32 +1117,51 @@ fn configure_device(e: &Arc<Engine>, device_id: u32) -> Result<(), String> {
         tap.set_sample_rate(rate);
     }
 
-    if was_running {
+    if was_running || e.decks.iter().any(|d| d.playing.load(Ordering::Acquire)) {
         let st = unsafe { AudioOutputUnitStart(units.auhal) };
         if st == 0 {
-            e.auhal_running.store(true, Ordering::Relaxed);
-            e.last_playing_ms.store(now_ms(), Ordering::Relaxed);
+            e.last_playing_ms.store(now_ms(), Ordering::Release);
+            e.auhal_running.store(true, Ordering::Release);
         }
     }
     Ok(())
 }
 
 fn ensure_running(e: &Arc<Engine>) -> Result<(), String> {
-    if e.auhal_running.load(Ordering::Relaxed) {
-        e.last_playing_ms.store(now_ms(), Ordering::Relaxed);
-        return Ok(());
+    e.last_playing_ms.store(now_ms(), Ordering::Release);
+    {
+        let guard = e.units.lock().unwrap();
+        if guard.is_some() && e.units_ready.load(Ordering::Acquire) && e.auhal_running.load(Ordering::Acquire) {
+            e.last_playing_ms.store(now_ms(), Ordering::Release);
+            return Ok(());
+        }
+        if guard.is_none() || !e.units_ready.load(Ordering::Acquire) {
+            drop(guard);
+            let sel = e.selected_device.load(Ordering::Relaxed);
+            if let Err(err) = configure_device(e, sel) {
+                if sel == 0 {
+                    return Err(err);
+                }
+                configure_device(e, 0)?;
+            }
+        }
     }
-    if e.units.lock().unwrap().is_none() {
-        configure_device(e, e.selected_device.load(Ordering::Relaxed))?;
-    }
-    let guard = e.units.lock().unwrap();
+
+    let mut guard = e.units.lock().unwrap();
     let units = guard.as_ref().ok_or("Audio units not initialized")?;
-    let st = unsafe { AudioOutputUnitStart(units.auhal) };
+    let mut st = unsafe { AudioOutputUnitStart(units.auhal) };
     if st != 0 {
-        return Err(format!("AudioOutputUnitStart failed ({st})"));
+        drop(guard);
+        configure_device(e, 0)?;
+        guard = e.units.lock().unwrap();
+        let units = guard.as_ref().ok_or("Audio units not initialized")?;
+        st = unsafe { AudioOutputUnitStart(units.auhal) };
+        if st != 0 {
+            return Err(format!("AudioOutputUnitStart failed ({st})"));
+        }
     }
-    e.auhal_running.store(true, Ordering::Relaxed);
-    e.last_playing_ms.store(now_ms(), Ordering::Relaxed);
+    e.last_playing_ms.store(now_ms(), Ordering::Release);
+    e.auhal_running.store(true, Ordering::Release);
     Ok(())
 }
 
@@ -1129,6 +1185,13 @@ unsafe fn buffer_slices<'a>(io_data: *mut AudioBufferList, frames: usize) -> Opt
     }
 }
 
+fn hermite(p0: f32, p1: f32, p2: f32, p3: f32, t: f32) -> f32 {
+    let c1 = 0.5 * (p2 - p0);
+    let c2 = p0 - 2.5 * p1 + 2.0 * p2 - 0.5 * p3;
+    let c3 = 0.5 * (p3 - p0) + 1.5 * (p1 - p2);
+    ((c3 * t + c2) * t + c1) * t + p1
+}
+
 fn mix_decks(e: &Engine, left: &mut [f32], right: &mut [f32], out_rate: f64, pitch_speed: f32) {
     left.fill(0.0);
     right.fill(0.0);
@@ -1137,10 +1200,11 @@ fn mix_decks(e: &Engine, left: &mut [f32], right: &mut [f32], out_rate: f64, pit
         if !d.playing.load(Ordering::Relaxed) {
             continue;
         }
-        let Ok(mut ring) = d.ring.try_lock() else { continue };
-        let Ok(mut curr_g) = d.current_gain.try_lock() else { continue };
+        // The decoder only holds the ring for a quick copy, so retry briefly instead of dropping this chunk (a click).
+        let Some(mut ring) = (0..200).find_map(|_| d.ring.try_lock().ok().or_else(|| { std::hint::spin_loop(); None })) else { continue };
+        let mut curr_g = f32::from_bits(d.current_gain.load(Ordering::Relaxed));
         let target_g = f32::from_bits(d.volume.load(Ordering::Relaxed));
-        let step_g = if frames > 0 { (target_g - *curr_g) / frames as f32 } else { 0.0 };
+        let step_g = if frames > 0 { (target_g - curr_g) / frames as f32 } else { 0.0 };
         let ratio = (ring.src_rate / out_rate) * pitch_speed as f64;
         let mut drained = false;
 
@@ -1149,6 +1213,7 @@ fn mix_decks(e: &Engine, left: &mut [f32], right: &mut [f32], out_rate: f64, pit
                 if ring.buf.len() >= 2 {
                     ring.last_l = ring.buf.pop_front().unwrap();
                     ring.last_r = ring.buf.pop_front().unwrap();
+                    (ring.prev_l, ring.prev_r) = (ring.last_l, ring.last_r);
                     if ring.buf.len() >= 2 {
                         ring.curr_l = ring.buf.front().copied().unwrap_or(ring.last_l);
                         ring.curr_r = ring.buf.get(1).copied().unwrap_or(ring.last_r);
@@ -1166,18 +1231,22 @@ fn mix_decks(e: &Engine, left: &mut [f32], right: &mut [f32], out_rate: f64, pit
                 }
             }
 
+            // 4-point Hermite between last and curr: cleaner than a straight line when converting 44.1k to 48k.
             let t = ring.phase as f32;
-            let sl = ring.last_l + (ring.curr_l - ring.last_l) * t;
-            let sr = ring.last_r + (ring.curr_r - ring.last_r) * t;
-            *curr_g += step_g;
-            left[i] += sl * *curr_g;
-            right[i] += sr * *curr_g;
+            let next_l = ring.buf.get(2).copied().unwrap_or(ring.curr_l);
+            let next_r = ring.buf.get(3).copied().unwrap_or(ring.curr_r);
+            let sl = hermite(ring.prev_l, ring.last_l, ring.curr_l, next_l, t);
+            let sr = hermite(ring.prev_r, ring.last_r, ring.curr_r, next_r, t);
+            curr_g += step_g;
+            left[i] += sl * curr_g;
+            right[i] += sr * curr_g;
 
             ring.phase += ratio;
             ring.played_src_frames += ratio;
             while ring.phase >= 1.0 {
                 ring.phase -= 1.0;
                 if ring.buf.len() >= 2 {
+                    (ring.prev_l, ring.prev_r) = (ring.last_l, ring.last_r);
                     ring.last_l = ring.buf.pop_front().unwrap();
                     ring.last_r = ring.buf.pop_front().unwrap();
                     ring.curr_l = ring.buf.front().copied().unwrap_or(ring.last_l);
@@ -1193,7 +1262,7 @@ fn mix_decks(e: &Engine, left: &mut [f32], right: &mut [f32], out_rate: f64, pit
                 }
             }
         }
-        *curr_g = target_g;
+        d.current_gain.store(target_g.to_bits(), Ordering::Relaxed);
         let secs = ring.played_src_frames / ring.src_rate;
         d.time_bits.store(secs.to_bits(), Ordering::Relaxed);
         if drained {
@@ -1338,7 +1407,11 @@ enum PacketDecoder {
 impl PacketDecoder {
     fn from_params(params: &CodecParameters) -> Result<Self, String> {
         if params.codec == CODEC_TYPE_OPUS {
-            let ch = params.channels.map(|c| c.count() as u32).unwrap_or(2);
+            let ch = params
+                .channels
+                .or_else(|| params.channel_layout.map(|l| l.into_channels()))
+                .map(|c| c.count() as u32)
+                .unwrap_or(2);
             return OpusDecoder::new(ch).map(PacketDecoder::Opus).map_err(|s| format!("Opus init failed ({s})"));
         }
         symphonia::default::get_codecs()
@@ -1384,6 +1457,7 @@ fn spawn_decoder(
     e: Arc<Engine>,
     slot: usize,
     generation: u64,
+    seq: u64,
     source: Box<dyn MediaSource>,
     hint: Hint,
     hinted_duration: Option<f64>,
@@ -1397,19 +1471,25 @@ fn spawn_decoder(
             let probed = match symphonia::default::get_probe().format(&hint, mss, &FormatOptions { enable_gapless: true, ..Default::default() }, &MetadataOptions::default()) {
                 Ok(p) => p,
                 Err(err) => {
-                    if e.decks[slot].epoch.load(Ordering::Relaxed) == generation {
-                        emit_app(&e, "native-audio-event", NativeEvent { slot, kind: "error", duration: None, message: Some(format!("Format probe failed: {err}")) });
+                    if e.decks[slot].epoch.load(Ordering::Acquire) == generation {
+                        emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "error", duration: None, message: Some(format!("Format probe failed: {err}")) });
                     }
                     return;
                 }
             };
             let mut format = probed.format;
             let Some(track) = format.tracks().iter().find(|t| t.codec_params.codec != symphonia::core::codecs::CODEC_TYPE_NULL).cloned() else {
-                emit_app(&e, "native-audio-event", NativeEvent { slot, kind: "error", duration: None, message: Some("No audio track found".into()) });
+                if e.decks[slot].epoch.load(Ordering::Acquire) == generation {
+                    emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "error", duration: None, message: Some("No audio track found".into()) });
+                }
                 return;
             };
             let track_id = track.id;
-            let src_rate = track.codec_params.sample_rate.unwrap_or(48000) as f64;
+            let src_rate = if track.codec_params.codec == CODEC_TYPE_OPUS {
+                48000.0
+            } else {
+                track.codec_params.sample_rate.unwrap_or(48000) as f64
+            };
             let duration = track
                 .codec_params
                 .n_frames
@@ -1423,13 +1503,15 @@ fn spawn_decoder(
             let mut decoder = match PacketDecoder::from_params(&track.codec_params) {
                 Ok(d) => d,
                 Err(msg) => {
-                    emit_app(&e, "native-audio-event", NativeEvent { slot, kind: "error", duration: None, message: Some(msg) });
+                    if e.decks[slot].epoch.load(Ordering::Acquire) == generation {
+                        emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "error", duration: None, message: Some(msg) });
+                    }
                     return;
                 }
             };
 
             let deck = &e.decks[slot];
-            if deck.epoch.load(Ordering::Relaxed) != generation {
+            if deck.epoch.load(Ordering::Acquire) != generation {
                 return;
             }
             {
@@ -1453,16 +1535,34 @@ fn spawn_decoder(
                 }
             }
 
-            emit_app(&e, "native-audio-event", NativeEvent { slot, kind: "loadedmetadata", duration: (duration > 0.0).then_some(duration), message: None });
-            if autoplay && deck.epoch.load(Ordering::Relaxed) == generation {
-                let _ = ensure_running(&e);
-                deck.playing.store(true, Ordering::Relaxed);
-                emit_app(&e, "native-audio-event", NativeEvent { slot, kind: "playing", duration: None, message: None });
+            if autoplay {
+                if deck.epoch.load(Ordering::Acquire) != generation {
+                    return;
+                }
+                e.last_playing_ms.store(now_ms(), Ordering::Release);
+                deck.playing.store(true, Ordering::Release);
+                if let Err(msg) = ensure_running(&e) {
+                    deck.playing.store(false, Ordering::Release);
+                    if deck.epoch.load(Ordering::Acquire) == generation {
+                        emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "error", duration: None, message: Some(msg) });
+                    }
+                    return;
+                }
+                if deck.epoch.load(Ordering::Acquire) != generation {
+                    deck.playing.store(false, Ordering::Release);
+                    return;
+                }
+                emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "loadedmetadata", duration: (duration > 0.0).then_some(duration), message: None });
+                emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "playing", duration: None, message: None });
+            } else {
+                emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "loadedmetadata", duration: (duration > 0.0).then_some(duration), message: None });
             }
 
             let max_ring_samples = (src_rate as usize) * 2 * RING_SECS;
             let mut scratch = Vec::new();
-            while deck.epoch.load(Ordering::Relaxed) == generation {
+            let mut decoded_any = false;
+            let mut consecutive_decode_errs = 0u32;
+            while deck.epoch.load(Ordering::Acquire) == generation {
                 let req_bits = deck.seek_req.swap(u64::MAX, Ordering::AcqRel);
                 if req_bits != u64::MAX {
                     let target = f64::from_bits(req_bits).max(0.0);
@@ -1480,7 +1580,7 @@ fn spawn_decoder(
                     deck.ended.store(false, Ordering::Relaxed);
                     deck.ended_emit.store(false, Ordering::Relaxed);
                     deck.time_bits.store(actual.to_bits(), Ordering::Relaxed);
-                    emit_app(&e, "native-audio-event", NativeEvent { slot, kind: "seeked", duration: None, message: None });
+                    emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "seeked", duration: None, message: None });
                 }
 
                 let packet = match format.next_packet() {
@@ -1488,7 +1588,7 @@ fn spawn_decoder(
                     Err(SymphoniaError::IoError(ref io)) if io.kind() == std::io::ErrorKind::UnexpectedEof => {
                         deck.ring.lock().unwrap().eof_decoded = true;
                         // Stay alive in case the user seeks backward after decoding reached EOF.
-                        while deck.epoch.load(Ordering::Relaxed) == generation && deck.seek_req.load(Ordering::Relaxed) == u64::MAX {
+                        while deck.epoch.load(Ordering::Acquire) == generation && deck.seek_req.load(Ordering::Relaxed) == u64::MAX {
                             std::thread::sleep(std::time::Duration::from_millis(60));
                         }
                         continue;
@@ -1498,8 +1598,13 @@ fn spawn_decoder(
                         continue;
                     }
                     Err(SymphoniaError::IoError(ref io)) if io.kind() == std::io::ErrorKind::Interrupted => return,
-                    Err(_) => {
-                        deck.ring.lock().unwrap().eof_decoded = true;
+                    Err(err) => {
+                        if !decoded_any && deck.epoch.load(Ordering::Acquire) == generation {
+                            deck.playing.store(false, Ordering::Release);
+                            emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "error", duration: None, message: Some(format!("Stream read failed: {err}")) });
+                        } else {
+                            deck.ring.lock().unwrap().eof_decoded = true;
+                        }
                         break;
                     }
                 };
@@ -1510,21 +1615,51 @@ fn spawn_decoder(
 
                 match &mut decoder {
                     PacketDecoder::Opus(op) => {
-                        if let Ok(samples) = op.decode_packet(packet.buf()) {
-                            scratch = samples;
-                        } else {
-                            continue;
+                        match op.decode_packet(packet.buf()) {
+                            Ok(samples) => {
+                                scratch = samples;
+                                consecutive_decode_errs = 0;
+                            }
+                            Err(status) => {
+                                consecutive_decode_errs += 1;
+                                if !decoded_any && consecutive_decode_errs >= 32 {
+                                    if deck.epoch.load(Ordering::Acquire) == generation {
+                                        deck.playing.store(false, Ordering::Release);
+                                        emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "error", duration: None, message: Some(format!("Opus decode failed ({status})")) });
+                                    }
+                                    break;
+                                }
+                                continue;
+                            }
                         }
                     }
                     PacketDecoder::Symphonia(dec) => match dec.decode(&packet) {
-                        Ok(decoded) => to_interleaved_stereo(&decoded, &mut scratch),
-                        Err(SymphoniaError::DecodeError(_)) => continue,
+                        Ok(decoded) => {
+                            to_interleaved_stereo(&decoded, &mut scratch);
+                            consecutive_decode_errs = 0;
+                        }
+                        Err(SymphoniaError::DecodeError(msg)) => {
+                            consecutive_decode_errs += 1;
+                            if !decoded_any && consecutive_decode_errs >= 32 {
+                                if deck.epoch.load(Ordering::Acquire) == generation {
+                                    deck.playing.store(false, Ordering::Release);
+                                    emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "error", duration: None, message: Some(format!("Audio decode failed: {msg}")) });
+                                }
+                                break;
+                            }
+                            continue;
+                        }
                         Err(SymphoniaError::ResetRequired) => {
                             dec.reset();
                             continue;
                         }
-                        Err(_) => {
-                            deck.ring.lock().unwrap().eof_decoded = true;
+                        Err(err) => {
+                            if !decoded_any && deck.epoch.load(Ordering::Acquire) == generation {
+                                deck.playing.store(false, Ordering::Release);
+                                emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "error", duration: None, message: Some(format!("Audio decode failed: {err}")) });
+                            } else {
+                                deck.ring.lock().unwrap().eof_decoded = true;
+                            }
                             break;
                         }
                     },
@@ -1533,11 +1668,12 @@ fn spawn_decoder(
                 if scratch.is_empty() {
                     continue;
                 }
+                decoded_any = true;
                 let mut ring = deck.ring.lock().unwrap();
-                while ring.buf.len() >= max_ring_samples && deck.epoch.load(Ordering::Relaxed) == generation && deck.seek_req.load(Ordering::Relaxed) == u64::MAX {
+                while ring.buf.len() >= max_ring_samples && deck.epoch.load(Ordering::Acquire) == generation && deck.seek_req.load(Ordering::Relaxed) == u64::MAX {
                     ring = deck.space_cv.wait_timeout(ring, std::time::Duration::from_millis(40)).unwrap().0;
                 }
-                if deck.epoch.load(Ordering::Relaxed) != generation {
+                if deck.epoch.load(Ordering::Acquire) != generation {
                     return;
                 }
                 if deck.seek_req.load(Ordering::Relaxed) == u64::MAX {
@@ -1548,17 +1684,20 @@ fn spawn_decoder(
         .ok();
 }
 
-fn prepare_slot(e: &Engine, slot: usize) -> Result<u64, String> {
+fn prepare_slot(e: &Engine, slot: usize, seq: u64) -> Result<u64, String> {
     if slot >= 2 {
         return Err("Invalid deck slot".into());
     }
     let deck = &e.decks[slot];
     let next_gen = deck.epoch.fetch_add(1, Ordering::AcqRel) + 1;
+    deck.client_seq.store(seq, Ordering::Release);
     deck.playing.store(false, Ordering::Relaxed);
     deck.active.store(true, Ordering::Relaxed);
     deck.ended.store(false, Ordering::Relaxed);
     deck.ended_emit.store(false, Ordering::Relaxed);
     deck.seek_req.store(u64::MAX, Ordering::Relaxed);
+    deck.time_bits.store(0.0_f64.to_bits(), Ordering::Relaxed);
+    deck.dur_bits.store(0.0_f64.to_bits(), Ordering::Relaxed);
     if let Some(prev) = deck.active_stream.lock().unwrap().take() {
         prev.abort();
     }
@@ -1568,15 +1707,16 @@ fn prepare_slot(e: &Engine, slot: usize) -> Result<u64, String> {
 }
 
 #[tauri::command]
-pub fn audio_stream_open(slot: usize, mime: String, size: Option<u64>, duration: Option<f64>, start: f64, autoplay: bool) -> Result<u64, String> {
+pub fn audio_stream_open(slot: usize, mime: String, size: Option<u64>, duration: Option<f64>, start: f64, autoplay: bool, seq: Option<u64>) -> Result<u64, String> {
     let e = engine();
-    let epoch = prepare_slot(e, slot)?;
+    let client_seq = seq.unwrap_or(0);
+    let epoch = prepare_slot(e, slot, client_seq)?;
     let buf = StreamBuffer::new(size);
     *e.decks[slot].active_stream.lock().unwrap() = Some(buf.clone());
     let id = e.next_stream_id.fetch_add(1, Ordering::Relaxed);
     e.streams.lock().unwrap().insert(id, (slot, epoch, buf.clone()));
     let hint = hint_from_mime_or_path(&mime, None);
-    spawn_decoder(Arc::clone(e), slot, epoch, Box::new(buf), hint, duration, start, autoplay);
+    spawn_decoder(Arc::clone(e), slot, epoch, client_seq, Box::new(buf), hint, duration, start, autoplay);
     Ok(id)
 }
 
@@ -1609,16 +1749,17 @@ pub fn audio_stream_abort(id: u64) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn audio_load_file(slot: usize, path: String, start: f64, autoplay: bool) -> Result<f64, String> {
+pub fn audio_load_file(slot: usize, path: String, start: f64, autoplay: bool, seq: Option<u64>) -> Result<f64, String> {
     let p = Path::new(&path);
     if !p.is_file() {
         return Err("Audio file not found".into());
     }
     let file = File::open(p).map_err(|e| e.to_string())?;
     let e = engine();
-    let epoch = prepare_slot(e, slot)?;
+    let client_seq = seq.unwrap_or(0);
+    let epoch = prepare_slot(e, slot, client_seq)?;
     let hint = hint_from_mime_or_path("", Some(p));
-    spawn_decoder(Arc::clone(e), slot, epoch, Box::new(file), hint, None, start, autoplay);
+    spawn_decoder(Arc::clone(e), slot, epoch, client_seq, Box::new(file), hint, None, start, autoplay);
     Ok(0.0)
 }
 
@@ -1628,12 +1769,16 @@ pub fn audio_play(slot: usize) -> Result<(), String> {
         return Err("Invalid deck slot".into());
     }
     let e = engine();
-    ensure_running(e)?;
     let d = &e.decks[slot];
-    if d.ended.swap(false, Ordering::Relaxed) {
+    e.last_playing_ms.store(now_ms(), Ordering::Release);
+    if d.ended.swap(false, Ordering::AcqRel) {
         d.seek_req.store(0.0_f64.to_bits(), Ordering::Release);
     }
-    d.playing.store(true, Ordering::Relaxed);
+    d.playing.store(true, Ordering::Release);
+    if let Err(err) = ensure_running(e) {
+        d.playing.store(false, Ordering::Release);
+        return Err(err);
+    }
     Ok(())
 }
 
@@ -1689,7 +1834,8 @@ pub fn audio_seek(slot: usize, secs: f64) -> Result<(), String> {
         }
         d.space_cv.notify_all();
         if !d.ended.swap(true, Ordering::AcqRel) {
-            emit_app(e, "native-audio-event", NativeEvent { slot, kind: "ended", duration: None, message: None });
+            let seq = d.client_seq.load(Ordering::Acquire);
+            emit_app(e, "native-audio-event", NativeEvent { slot, seq, kind: "ended", duration: None, message: None });
         }
         return Ok(());
     }
@@ -1911,5 +2057,45 @@ mod tests {
         assert!(!d.playing.load(Ordering::Relaxed));
         assert_eq!(d.seek_req.load(Ordering::Acquire), u64::MAX);
         assert_eq!(f64::from_bits(d.time_bits.load(Ordering::Relaxed)), 120.0);
+    }
+
+    #[test]
+    fn should_stop_idle_auhal_respects_playing_and_grace_window() {
+        assert!(!should_stop_idle_auhal(true, true, 10_000, 0));
+        assert!(!should_stop_idle_auhal(false, false, 10_000, 0));
+        assert!(!should_stop_idle_auhal(false, true, 5_000, 4_000));
+        assert!(!should_stop_idle_auhal(false, true, 5_000, 5_500));
+        assert!(should_stop_idle_auhal(false, true, 5_000, 3_000));
+    }
+
+    #[test]
+    fn prepare_slot_updates_client_seq_and_resets_counters() {
+        let e = engine();
+        let d = &e.decks[1];
+        d.time_bits.store(42.5_f64.to_bits(), Ordering::Relaxed);
+        d.dur_bits.store(180.0_f64.to_bits(), Ordering::Relaxed);
+        d.playing.store(true, Ordering::Relaxed);
+        let prev_epoch = d.epoch.load(Ordering::Acquire);
+
+        let next_epoch = prepare_slot(e, 1, 77).unwrap();
+
+        assert_eq!(next_epoch, prev_epoch + 1);
+        assert_eq!(d.client_seq.load(Ordering::Acquire), 77);
+        assert!(!d.playing.load(Ordering::Relaxed));
+        assert!(d.active.load(Ordering::Relaxed));
+        assert_eq!(f64::from_bits(d.time_bits.load(Ordering::Relaxed)), 0.0);
+        assert_eq!(f64::from_bits(d.dur_bits.load(Ordering::Relaxed)), 0.0);
+    }
+
+    #[test]
+    fn opus_decoder_uses_channel_layout_when_channels_missing() {
+        let mut params = CodecParameters::new();
+        params.for_codec(CODEC_TYPE_OPUS);
+        params.with_channel_layout(symphonia::core::audio::Layout::Mono);
+        let dec = PacketDecoder::from_params(&params).expect("Opus from channel_layout failed");
+        match dec {
+            PacketDecoder::Opus(op) => assert_eq!(op.channels, 1),
+            PacketDecoder::Symphonia(_) => panic!("expected Opus decoder"),
+        }
     }
 }

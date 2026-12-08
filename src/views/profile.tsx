@@ -24,36 +24,17 @@ export function Avatar({ profile, className }: { profile?: Profile; className: s
 // playlists, public ones first, and Edit Profile opens Discord's kind of editor: choices on the left, your page live on the right.
 // Before Mixtape 1.0 (22 Dec 2026), everyone here is early.
 const ONE_POINT_OH = Date.UTC(2026, 11, 22);
-// Theme pairs for the banner and animated profile artwork. "Auto" takes the picture's colour.
-export type ThemeScene = "solar" | "nebula" | "aurora" | "cosmos" | "canopy" | "solstice" | "starlight" | "daybreak";
-const THEMES: { key: PlainKey; scene: ThemeScene; colors: [string, string] }[] = [
-  { key: "profile.theme.solar", scene: "solar", colors: ["#e8480c", "#f5a623"] },
-  { key: "profile.theme.nebula", scene: "nebula", colors: ["#d91b74", "#5c2de6"] },
-  { key: "profile.theme.aurora", scene: "aurora", colors: ["#0099e6", "#10c48a"] },
-  { key: "profile.theme.cosmos", scene: "cosmos", colors: ["#6b47ff", "#111233"] },
-  { key: "profile.theme.canopy", scene: "canopy", colors: ["#0ea85a", "#b4e028"] },
-  { key: "profile.theme.solstice", scene: "solstice", colors: ["#f0a830", "#d92b60"] },
-  { key: "profile.theme.starlight", scene: "starlight", colors: ["#141622", "#47506b"] },
-  { key: "profile.theme.daybreak", scene: "daybreak", colors: ["#d9c5a8", "#8f6d48"] },
+// Theme colours, like Discord's profile themes: the first colours the top of your page and the second the bottom, and each brings its own scene. "Auto" takes the picture's colour.
+const THEMES: { key: PlainKey; colors: [string, string] }[] = [
+  { key: "profile.theme.solar", colors: ["#e8480c", "#f5a623"] },
+  { key: "profile.theme.nebula", colors: ["#d91b74", "#5c2de6"] },
+  { key: "profile.theme.aurora", colors: ["#0099e6", "#10c48a"] },
+  { key: "profile.theme.cosmos", colors: ["#6b47ff", "#111233"] },
+  { key: "profile.theme.canopy", colors: ["#0ea85a", "#b4e028"] },
+  { key: "profile.theme.solstice", colors: ["#f0a830", "#d92b60"] },
+  { key: "profile.theme.starlight", colors: ["#141622", "#47506b"] },
+  { key: "profile.theme.daybreak", colors: ["#d9c5a8", "#8f6d48"] },
 ];
-const LEGACY_SCENES: Record<string, ThemeScene> = {
-  "#ff5e1a,#ffc13b": "solar",
-  "#ff2e88,#6f42ff": "nebula",
-  "#00c2ff,#1ee8a8": "aurora",
-  "#7c5cff,#131438": "cosmos",
-  "#10c96e,#d8f948": "canopy",
-  "#ffcf56,#ff477e": "solstice",
-  "#14151c,#4b5166": "starlight",
-  "#f5efe6,#d4b795": "daybreak",
-  "#ff5a1f,#ffb020": "solar",
-  "#ff3d7f,#7a5cff": "nebula",
-  "#2fb5ff,#20e3b2": "aurora",
-  "#7a5cff,#1b1b3a": "cosmos",
-  "#20c46b,#d6f25c": "canopy",
-  "#ffd166,#ef476f": "solstice",
-  "#111114,#4a4a52": "starlight",
-  "#f2efe9,#c9b8a6": "daybreak",
-};
 export function hexToHsv(hex: string): [number, number, number] {
   if (!HEX.test(hex)) return [16, 0.9, 0.9];
   const r = parseInt(hex.slice(1, 3), 16) / 255;
@@ -68,166 +49,6 @@ export function hsvToHex(h: number, s: number, v: number): string {
   const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
   const byte = (n: number) => Math.round((n + m) * 255).toString(16).padStart(2, "0");
   return `#${byte(r)}${byte(g)}${byte(b)}`;
-}
-function hexToHsl(hex: string): [number, number, number] | undefined {
-  if (!HEX.test(hex)) return undefined;
-  const r = parseInt(hex.slice(1, 3), 16) / 255;
-  const g = parseInt(hex.slice(3, 5), 16) / 255;
-  const b = parseInt(hex.slice(5, 7), 16) / 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-  const l = (max + min) / 2;
-  if (!d) return [0, 0, l];
-  const s = d / (1 - Math.abs(2 * l - 1));
-  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [(h * 60) % 360, s, l];
-}
-export function sceneForTheme(colors?: [string, string], hue?: string): ThemeScene {
-  const c0 = colors?.[0]?.toLowerCase(), c1 = colors?.[1]?.toLowerCase();
-  if (c0 && c1) {
-    const exact = THEMES.find((t) => t.colors[0] === c0 && t.colors[1] === c1);
-    if (exact) return exact.scene;
-    const legacy = LEGACY_SCENES[`${c0},${c1}`];
-    if (legacy) return legacy;
-  }
-  const hsl = hexToHsl(c0 ?? hue ?? "");
-  if (!hsl) return "solar";
-  const [h, s, l] = hsl;
-  if (l < 0.24 || (s < 0.14 && l < 0.45)) return "starlight";
-  if (l > 0.78 || (s < 0.2 && l >= 0.72)) return "daybreak";
-  if (h >= 14 && h < 66) return "solar";
-  if (h >= 335 || h < 14) return "solstice";
-  if (h >= 66 && h < 158) return "canopy";
-  if (h >= 158 && h < 222) return "aurora";
-  if (h >= 222 && h < 268) return "cosmos";
-  return "nebula";
-}
-// Deterministic coordinates for living profile theme artworks (parallax starfields, sparkles, embers, fireflies, sun motes).
-const STARS_FAR: readonly [number, number, number, number, number, boolean][] = [
-  [6, 8, 1.5, 4.2, 0.2, false], [14, 19, 1.5, 5.1, 1.1, false], [21, 6, 2, 3.8, 2.4, true], [28, 28, 1.5, 4.9, 0.7, false],
-  [35, 13, 1.5, 4.4, 1.9, false], [42, 23, 2, 3.9, 0.4, true], [48, 7, 1.5, 5.3, 2.8, false], [55, 18, 1.5, 3.6, 1.4, false],
-  [62, 10, 2, 4.7, 0.9, true], [69, 27, 1.5, 5.4, 2.1, false], [74, 6, 1.5, 3.5, 3.1, false], [81, 17, 2, 4.3, 0.6, true],
-  [87, 9, 1.5, 5.0, 1.7, false], [93, 25, 1.5, 4.0, 2.5, false], [11, 43, 1.5, 4.8, 2.2, false], [26, 49, 1.5, 3.9, 0.8, false],
-  [40, 39, 2, 5.2, 1.5, true], [58, 42, 1.5, 4.3, 2.9, false], [76, 47, 2, 3.7, 0.5, true], [90, 41, 1.5, 4.8, 1.8, false],
-  [18, 63, 1.5, 5.0, 1.2, false], [37, 69, 1.5, 4.2, 2.6, false], [64, 66, 1.5, 4.6, 0.9, false], [83, 61, 2, 3.8, 2.0, true],
-];
-const STARS_NEAR: readonly [number, number, number, number, number, boolean][] = [
-  [10, 14, 2.5, 3.1, 0.5, true], [24, 34, 2, 3.8, 1.6, false], [38, 11, 3, 2.9, 2.2, true], [51, 30, 2.5, 3.4, 0.3, true],
-  [65, 20, 2.5, 3.6, 1.9, true], [79, 32, 2, 4.1, 0.8, false], [92, 15, 3, 3.2, 2.7, true], [16, 54, 2.5, 3.7, 1.3, true],
-  [46, 53, 2, 4.0, 2.4, false], [71, 56, 2.5, 3.3, 0.9, true], [31, 74, 2, 3.9, 1.7, false], [86, 72, 2.5, 3.5, 0.4, true],
-];
-const SPARKLES: readonly [number, number, number, number, number][] = [
-  [18, 16, 11, 4.6, 0.4], [52, 12, 13, 5.2, 1.9], [77, 26, 10, 4.1, 2.8], [34, 46, 9, 5.6, 1.1], [67, 58, 11, 4.8, 0.7],
-];
-const EMBERS: readonly [number, number, number, number, number, string][] = [
-  [14, 78, 3, 7.5, 0.3, "18px"], [22, 86, 4, 8.8, 1.9, "-22px"], [31, 72, 2.5, 6.9, 3.2, "14px"], [39, 88, 3.5, 9.4, 0.8, "-16px"],
-  [47, 80, 3, 7.8, 2.5, "24px"], [56, 90, 4, 8.2, 1.1, "-18px"], [64, 74, 3, 6.6, 3.7, "12px"], [71, 84, 4.5, 9.1, 0.5, "-26px"],
-  [78, 76, 3, 7.2, 2.2, "16px"], [85, 88, 3.5, 8.5, 1.4, "-14px"], [91, 79, 2.5, 7.4, 3.0, "20px"], [19, 64, 3, 8.0, 4.1, "-15px"],
-  [43, 62, 3.5, 9.6, 2.8, "19px"], [68, 66, 3, 7.1, 1.6, "-20px"], [82, 60, 4, 8.4, 0.2, "15px"], [53, 68, 2.5, 7.9, 3.5, "-12px"],
-];
-const MOTES: readonly [number, number, number, number, number][] = [
-  [12, 22, 4, 9, 0.4], [24, 38, 3, 11, 2.1], [36, 18, 5, 10, 1.2], [48, 44, 3, 12, 3.5],
-  [58, 28, 4, 8.5, 0.9], [68, 15, 6, 11.5, 2.7], [77, 34, 4, 9.5, 1.8], [86, 22, 5, 10.5, 0.2],
-  [92, 42, 3, 12.5, 3.1], [20, 62, 4, 11, 1.4], [43, 66, 3, 9.8, 2.4], [64, 58, 5, 10.2, 0.6],
-  [81, 68, 4, 12, 2.9], [31, 78, 3, 11.2, 1.7],
-];
-const FIREFLIES: readonly [number, number, number, number, number, string, string][] = [
-  [10, 32, 5, 7.5, 0.3, "34px", "-28px"], [18, 54, 4, 9.2, 1.8, "-28px", "-22px"], [27, 24, 6, 8.4, 3.1, "24px", "26px"],
-  [35, 64, 4, 10.1, 0.9, "-32px", "-24px"], [44, 40, 5, 8.8, 2.4, "30px", "20px"], [53, 72, 4, 9.6, 1.2, "-24px", "-32px"],
-  [61, 26, 6, 7.8, 2.9, "26px", "-18px"], [69, 52, 5, 10.4, 0.5, "-36px", "22px"], [76, 36, 4, 8.2, 1.9, "28px", "-26px"],
-  [84, 62, 6, 9.0, 3.4, "-22px", "-30px"], [91, 28, 4, 9.8, 1.1, "-30px", "18px"], [22, 78, 5, 8.6, 2.2, "32px", "-24px"],
-  [49, 16, 4, 10.6, 0.7, "-20px", "28px"], [79, 80, 5, 9.4, 2.6, "-28px", "-22px"], [14, 70, 5, 8.1, 1.5, "22px", "-20px"],
-  [39, 28, 4, 9.5, 3.0, "-26px", "24px"], [66, 74, 5, 8.7, 0.6, "28px", "-26px"], [88, 46, 4, 10.2, 2.1, "-24px", "-18px"],
-];
-function ProfileScene({ scene }: { scene: ThemeScene }) {
-  const showSky = scene === "starlight" || scene === "cosmos" || scene === "aurora" || scene === "nebula";
-  const farStars = scene === "aurora" || scene === "nebula" ? STARS_FAR.slice(0, 14) : STARS_FAR;
-  const nearStars = scene === "aurora" || scene === "nebula" ? STARS_NEAR.slice(0, 6) : STARS_NEAR;
-  return (
-    <div aria-hidden className="ps-scene">
-      <div className="ps-orb ps-orb-a" />
-      <div className="ps-orb ps-orb-b" />
-      {(scene === "solar" || scene === "solstice" || scene === "daybreak") && (
-        <>
-          {scene === "solar" && <>
-            <div className="ps-rays" />
-            <div className="ps-rays ps-rays-2" />
-          </>}
-          {scene === "solstice" && <div className="ps-horizon" />}
-          {scene === "daybreak" && <>
-            <div className="ps-silk ps-silk-a" />
-            <div className="ps-silk ps-silk-b" />
-          </>}
-          <div className={`ps-sun ${scene === "solstice" ? "ps-sun-low" : scene === "daybreak" ? "ps-sun-soft" : ""}`}>
-            <i className="ps-sun-halo" />
-            {scene !== "daybreak" && <i className="ps-sun-ring" />}
-            <i className="ps-sun-corona" />
-            <i className="ps-sun-core" />
-          </div>
-          {scene === "solar" ? EMBERS.map(([x, y, sz, d, w, dx], i) => (
-            <span key={i} className="ps-ember" style={{ left: `${x}%`, top: `${y}%`, width: sz, height: sz, "--d": `${d}s`, "--w": `${w}s`, "--dx": dx } as CSSProperties} />
-          )) : MOTES.map(([x, y, sz, d, w], i) => (
-            <span key={i} className="ps-mote" style={{ left: `${x}%`, top: `${y}%`, width: sz, height: sz, "--d": `${d}s`, "--w": `${w}s` } as CSSProperties} />
-          ))}
-        </>
-      )}
-      {showSky && (
-        <>
-          {scene === "aurora" && <>
-            <div className="ps-aurora ps-aurora-1" />
-            <div className="ps-aurora ps-aurora-2" />
-            <div className="ps-aurora ps-aurora-3" />
-          </>}
-          {(scene === "cosmos" || scene === "nebula") && <div className="ps-nebula" />}
-          {scene === "starlight" && (
-            <svg className="ps-constellation" viewBox="0 0 1000 420" preserveAspectRatio="xMidYMin slice">
-              <path d="M680 96 L745 138 L818 112 L884 166 L936 128 M745 138 L762 204 M130 144 L198 116 L256 154 L318 124" />
-            </svg>
-          )}
-          {scene === "cosmos" && (
-            <div className="ps-moon">
-              <svg viewBox="0 0 120 120" className="size-full overflow-visible">
-                <defs>
-                  <radialGradient id="ps-moon-glow" cx="35%" cy="35%" r="70%">
-                    <stop offset="0%" stopColor="#fff" stopOpacity="0.95" />
-                    <stop offset="55%" stopColor="var(--profile-tone2)" stopOpacity="0.6" />
-                    <stop offset="100%" stopColor="var(--profile-tone)" stopOpacity="0" />
-                  </radialGradient>
-                </defs>
-                <circle cx="60" cy="60" r="52" fill="url(#ps-moon-glow)" opacity="0.32" />
-                <ellipse cx="60" cy="60" rx="50" ry="18" transform="rotate(-22 60 60)" fill="none" stroke="rgb(255 255 255 / 0.16)" strokeWidth="1" strokeDasharray="3 4" />
-                <path d="M72 26A30 30 0 1 0 92 78A24 24 0 1 1 72 26Z" fill="rgb(255 255 255 / 0.88)" />
-              </svg>
-              <span className="ps-orbit"><i className="ps-orbit-dot" /></span>
-            </div>
-          )}
-          <div className="ps-sky-far">
-            {farStars.map(([x, y, sz, d, w, bright], i) => (
-              <span key={i} data-bright={bright || undefined} className="ps-star" style={{ left: `${x}%`, top: `${y}%`, width: sz, height: sz, "--d": `${d}s`, "--w": `${w}s` } as CSSProperties} />
-            ))}
-          </div>
-          <div className="ps-sky-near">
-            {nearStars.map(([x, y, sz, d, w, bright], i) => (
-              <span key={i} data-bright={bright || undefined} className="ps-star" style={{ left: `${x}%`, top: `${y}%`, width: sz, height: sz, "--d": `${d}s`, "--w": `${w}s` } as CSSProperties} />
-            ))}
-            {(scene === "starlight" || scene === "cosmos" || scene === "nebula") && SPARKLES.map(([x, y, sz, d, w], i) => (
-              <span key={i} className="ps-sparkle" style={{ left: `${x}%`, top: `${y}%`, width: sz, height: sz, "--d": `${d}s`, "--w": `${w}s` } as CSSProperties} />
-            ))}
-          </div>
-          <span className="ps-shoot ps-shoot-1" />
-          {(scene === "starlight" || scene === "cosmos") && <span className="ps-shoot ps-shoot-2" />}
-          {scene === "starlight" && <span className="ps-shoot ps-shoot-3" />}
-        </>
-      )}
-      {scene === "canopy" && (
-        <>
-          <div className="ps-canopy" />
-          {FIREFLIES.map(([x, y, sz, d, w, dx, dy], i) => (
-            <span key={i} className="ps-firefly" style={{ left: `${x}%`, top: `${y}%`, width: sz, height: sz, "--d": `${d}s`, "--w": `${w}s`, "--dx": dx, "--dy": dy } as CSSProperties} />
-          ))}
-        </>
-      )}
-    </div>
-  );
 }
 // Name styles (Discord's Display Name Style), from the app's own display font stretched and squeezed, plus a serif and a mono.
 const FONTS: [string, PlainKey][] = [["", "profile.font.bold"], ["wide", "profile.font.wide"], ["tall", "profile.font.tall"], ["serif", "profile.font.serif"], ["mono", "profile.font.mono"], ["fade", "profile.font.gradient"]];
@@ -364,11 +185,8 @@ export function ProfilePage({ id }: { id: string }) {
       ))}
     </ul>
   );
-  const scene = sceneForTheme(profile.colors, hue);
-  const hasBanner = !!safeBanner(profile.banner);
   return (
-    <div className={`profile-page animate-enter ${ns ? "ns-page" : ""}`} data-scene={scene} data-banner={hasBanner ? "" : undefined} style={toneOf(profile, hue)}>
-      <ProfileScene scene={scene} />
+    <div className={`profile-page animate-enter ${ns ? "ns-page" : ""}`} style={toneOf(profile, hue)}>
       <ProfileFace profile={profile} stats={stats} badges={badges} mine={mine} mutual={mutual} onCounts={me && uid ? setFollows : undefined} onEdit={() => setEditing(true)} now={mine ? <MyNow /> : friendNow && <NowCard t={friendNow} paused={false} />} pinned={pins.length > 0 && (
         // Pinned playlists like Liner's: big covers with the name on them, a card of their own beside the rest.
         <section key="pins" className="profile-card profile-pinned">
@@ -440,7 +258,7 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
   const safeProfileBanner = safeBanner(profile.banner), safeInk = safeColor(profile.ink, true);
   return <>
     {/* The banner: your picture, or your theme's two colours, fading into the page. */}
-    <div className="profile-banner group/banner" style={safeProfileBanner ? { backgroundImage: `url("${safeProfileBanner}")` } : undefined}>
+    <div className="profile-banner group/banner" data-img={safeProfileBanner ? "" : undefined} style={safeProfileBanner ? { backgroundImage: `url("${safeProfileBanner}")` } : undefined}>
       {mine && <>
         <button onClick={() => (profile.banner ? popup([{ text: t("profile.chooseBanner"), icon: ImagePlus, action: chooseBanner }, { text: t("profile.removeBanner"), icon: ImageOff, action: () => setProfile({ banner: undefined }) }]) : chooseBanner())} className="profile-banner-edit"><ImagePlus size={15} />{profile.banner ? t("profile.changeBanner") : t("profile.addBanner")}</button>
         <input ref={banner} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && cropBanner(e.target.files[0]), (e.target.value = ""))} />
@@ -759,12 +577,10 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
   const tone = edit.colors?.[0] ?? hue ?? "var(--color-accent)", tone2 = edit.colors?.[1] ?? tone;
   const setColor = (i: 0 | 1, c: string) => setEdit((e) => { const base = safeColor(hue) ?? "#e8480c"; const pair: [string, string] = [...(e.colors ?? [base, "#f5a623"])] as [string, string]; pair[i] = c; return { ...e, colors: pair }; });
   const toggle = (k: "widgets" | "flair" | "pinned", v: string) => setEdit((e) => ({ ...e, [k]: e[k].includes(v) ? e[k].filter((x) => x !== v) : [...e[k], v] }));
-  const previewScene = sceneForTheme(edit.colors, hue);
-  const previewBanner = !!safeBanner(edit.banner);
   const matchedTheme = edit.colors ? THEMES.find((thm) => thm.colors[0] === edit.colors![0].toLowerCase() && thm.colors[1] === edit.colors![1].toLowerCase()) : undefined;
   const isCustom = !!edit.colors && !matchedTheme;
   const activeTheme = !edit.colors ? t("profile.theme.auto") : matchedTheme ? t(matchedTheme.key) : t("profile.theme.custom");
-  const row = "flex items-center gap-3 px-3.5 focus-within:bg-ink/[0.03]", field = "min-w-0 flex-1 bg-transparent py-2.5 outline-none placeholder:text-muted/60", key = "w-[4.5rem] shrink-0 text-[13px] text-muted";
+  const row = "col-span-2 grid grid-cols-subgrid items-center gap-x-3 px-3.5 focus-within:bg-ink/[0.03]", field = "min-w-0 flex-1 bg-transparent py-2.5 outline-none placeholder:text-muted/60", key = "text-[13px] text-muted whitespace-nowrap";
   return (
     <Modal label={t("profile.editProfileTitle")} onClose={onClose} className="h-[min(820px,100%)] w-[min(1120px,100%)]">
       <div className="flex min-h-0 flex-1" style={{ "--profile-tone": tone, "--profile-tone2": tone2 } as CSSProperties}>
@@ -794,7 +610,7 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
               <p className="pe-hint">{t("profile.themeHint")}</p>
               <div className="flex flex-wrap items-center gap-1.5">
                 <button onClick={() => (set({ colors: undefined }), setCustomTheme(false))} aria-pressed={!edit.colors} className="profile-swatch grid place-items-center text-[10px] font-semibold" style={{ background: hue ?? "var(--color-accent)" }}>{t("profile.theme.auto")}</button>
-                {THEMES.map((thm) => <button key={thm.scene} onClick={() => (set({ colors: thm.colors }), setCustomTheme(false))} aria-pressed={edit.colors?.join().toLowerCase() === thm.colors.join()} title={t(thm.key)} aria-label={t(thm.key)} className="profile-swatch" style={{ background: `linear-gradient(135deg, ${thm.colors[0]} 50%, ${thm.colors[1]} 50%)` }} />)}
+                {THEMES.map((thm) => <button key={thm.key} onClick={() => (set({ colors: thm.colors }), setCustomTheme(false))} aria-pressed={edit.colors?.join().toLowerCase() === thm.colors.join()} title={t(thm.key)} aria-label={t(thm.key)} className="profile-swatch" style={{ background: `linear-gradient(135deg, ${thm.colors[0]} 50%, ${thm.colors[1]} 50%)` }} />)}
                 <button
                   type="button"
                   onClick={() => setCustomTheme((c) => (c === false ? 0 : false))}
@@ -830,16 +646,18 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
             </section>
             <section className="pe-sec">
               <h3><CaseSensitive size={15} />{t("profile.nameAndStyle")}</h3>
-              <div className="mb-3 divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04] text-[14px]">
+              <div className="mb-3 grid grid-cols-[minmax(4.5rem,auto)_minmax(0,1fr)] divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04] text-[14px]">
                 <label className={row}><span className={key}>{t("profile.name")}</span><input value={edit.name} onChange={(e) => set({ name: e.target.value })} maxLength={40} placeholder={t("profile.yourNamePlaceholder")} name="profile-name" autoComplete="off" className={field} /></label>
                 <label className={row}>
                   <span className={key}>{t("profile.username")}</span>
-                  <span className="-mr-2.5 text-muted">@</span>
-                  <input value={edit.handle} onChange={(e) => set({ handle: cleanHandle(e.target.value) })} placeholder={t("profile.usernamePlaceholder")} name="username" autoComplete="off" spellCheck={false} className={field} />
-                  {handleChanged && <span className={`shrink-0 text-[12px] ${bad ? "text-tomato-ink" : "text-muted"}`}>{edit.handle.length < 3 ? t("profile.handleShort") : free === false ? t("profile.handleTaken") : free === true ? t("profile.handleAvailable") : free === "error" ? t("profile.handleTrySaving") : t("signin.checking")}</span>}
+                  <span className="flex min-w-0 items-center">
+                    <span className="text-muted">@</span>
+                    <input value={edit.handle} onChange={(e) => set({ handle: cleanHandle(e.target.value) })} placeholder={t("profile.usernamePlaceholder")} name="username" autoComplete="off" spellCheck={false} className={field} />
+                    {handleChanged && <span className={`ml-2 shrink-0 text-[12px] ${bad ? "text-tomato-ink" : "text-muted"}`}>{edit.handle.length < 3 ? t("profile.handleShort") : free === false ? t("profile.handleTaken") : free === true ? t("profile.handleAvailable") : free === "error" ? t("profile.handleTrySaving") : t("signin.checking")}</span>}
+                  </span>
                 </label>
               </div>
-              <div className="grid grid-cols-3 gap-2">{FONTS.map(([k, labelKey]) => <button key={k} onClick={() => set({ font: k })} aria-pressed={edit.font === k} className="pe-choice"><span className="pe-name" data-font={k || undefined} style={edit.ink ? { "--name-ink": edit.ink } as CSSProperties : undefined}>{(edit.name || profile.name || "Aa").split(" ")[0]}</span><small>{t(labelKey)}</small></button>)}</div>
+              <div className="grid grid-cols-3 gap-2">{FONTS.map(([k, labelKey]) => <button key={k} onClick={() => set({ font: k })} aria-pressed={edit.font === k} title={t(labelKey)} className="pe-choice"><span className="pe-name" data-font={k || undefined} style={edit.ink ? { "--name-ink": edit.ink } as CSSProperties : undefined}>{(edit.name || profile.name || "Aa").split(" ")[0]}</span><small>{t(labelKey)}</small></button>)}</div>
               {/* The name's colour: plain ink, your theme's, a few bright ones, or your own. */}
               <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                 <button onClick={() => (set({ ink: undefined }), setCustomInkOpen(false))} aria-pressed={!edit.ink} aria-label={t("profile.defaultColor")} className="profile-swatch grid place-items-center text-[10px] font-semibold text-paper" style={{ background: "var(--color-ink)" }}>Aa</button>
@@ -864,15 +682,15 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
             </section>
             <section className="pe-sec">
               <h3><Sparkle size={14} />{t("profile.pictureFrame")}</h3>
-              <div className="grid grid-cols-4 gap-2">{FRAMES.map(([k, labelKey]) => <button key={k} onClick={() => set({ frame: k })} aria-pressed={edit.frame === k} className="pe-choice"><span className="profile-avatar block" data-frame={k || undefined}><Avatar profile={{ ...profile, avatar: edit.avatar }} className="size-10" />{k === "wave" && <Beat />}</span><small>{t(labelKey)}</small></button>)}</div>
+              <div className="grid grid-cols-4 gap-2">{FRAMES.map(([k, labelKey]) => <button key={k} onClick={() => set({ frame: k })} aria-pressed={edit.frame === k} title={t(labelKey)} className="pe-choice"><span className="profile-avatar block" data-frame={k || undefined}><Avatar profile={{ ...profile, avatar: edit.avatar }} className="size-10" />{k === "wave" && <Beat />}</span><small>{t(labelKey)}</small></button>)}</div>
             </section>
             <section className="pe-sec">
               <h3><UserRound size={14} />{t("profile.aboutYou")}</h3>
-              <div className="divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04] text-[14px]">
+              <div className="grid grid-cols-[minmax(4.5rem,auto)_minmax(0,1fr)] divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04] text-[14px]">
                 <label className={row}><span className={key}>{t("profile.pronouns")}</span><input value={edit.pronouns} onChange={(e) => set({ pronouns: e.target.value })} maxLength={24} placeholder={t("profile.pronounsPlaceholder")} name="pronouns" autoComplete="off" className={field} /></label>
                 <label className={row}><span className={key}>{t("profile.location")}</span><input value={edit.place} onChange={(e) => set({ place: e.target.value })} maxLength={32} placeholder={t("profile.locationPlaceholder")} name="place" autoComplete="address-level2" className={field} /></label>
                 <label className={row}><span className={key}>{t("profile.status")}</span><input value={edit.status} onChange={(e) => set({ status: e.target.value })} maxLength={60} placeholder={t("profile.statusPlaceholder")} name="status" autoComplete="off" className={field} /></label>
-                <label className="flex items-start gap-3 px-3.5 focus-within:bg-ink/[0.03]">
+                <label className="col-span-2 grid grid-cols-subgrid items-start gap-x-3 px-3.5 focus-within:bg-ink/[0.03]">
                   <span className={`${key} py-2.5`}>{t("profile.bio")}</span>
                   <span className="min-w-0 flex-1">
                     <textarea value={edit.bio} onChange={(e) => set({ bio: e.target.value })} onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && save()} maxLength={190} rows={4} placeholder={t("profile.bioPlaceholder")} name="bio" className={`${field} w-full resize-none`} />
@@ -881,11 +699,13 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
                 </label>
                 <div className={row}>
                   <span className={`${key} py-2.5`}>{t("profile.song")}</span>
-                  {edit.song ? <>
-                    <img src={art(edit.song.thumb, 80)} alt="" className="size-7 shrink-0 rounded bg-disc object-cover" />
-                    <span className="min-w-0 flex-1 truncate py-2.5">{edit.song.title}</span>
-                    <button onClick={() => set({ song: undefined })} aria-label={t("profile.removeProfileSong")} className="press shrink-0 text-muted hover:text-ink"><X size={15} /></button>
-                  </> : <span className="min-w-0 flex-1 py-2.5 text-[13px] text-muted">{t("profile.songHint")}</span>}
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    {edit.song ? <>
+                      <img src={art(edit.song.thumb, 80)} alt="" className="size-7 shrink-0 rounded bg-disc object-cover" />
+                      <span className="min-w-0 flex-1 truncate py-2.5">{edit.song.title}</span>
+                      <button onClick={() => set({ song: undefined })} aria-label={t("profile.removeProfileSong")} className="press shrink-0 text-muted hover:text-ink"><X size={15} /></button>
+                    </> : <span className="min-w-0 flex-1 py-2.5 text-[13px] text-muted">{t("profile.songHint")}</span>}
+                  </span>
                 </div>
               </div>
             </section>
@@ -917,8 +737,7 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
         {/* The live preview: your page as others see it, at this size. */}
         <div className="pe-stage">
           <p className="pe-stage-label">{t("profile.preview")}</p>
-          <div className={`profile-page pe-page ${ns ? "ns-page" : ""}`} data-scene={previewScene} data-banner={previewBanner ? "" : undefined} inert>
-            <ProfileScene scene={previewScene} />
+          <div className={`profile-page pe-page ${ns ? "ns-page" : ""}`} inert>
             <ProfileFace profile={next} stats={stats} badges={badges} />
           </div>
         </div>

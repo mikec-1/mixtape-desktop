@@ -15,7 +15,7 @@ import { rude } from "./rude";
 import { safeImageUrl } from "./avatar";
 import { safeJson, safeLsDel, safeLsGet, safeLsSet } from "./storage";
 import { restore } from "./views";
-import { hexToHsv, hsvToHex, sceneForTheme } from "./views/profile";
+import { hexToHsv, hsvToHex } from "./views/profile";
 import { clearLibrary, files, gate, gone, moveInQueue, unavailable, useLibrary, useStore } from "./store";
 
 describe("import matching and parsers", () => {
@@ -563,19 +563,7 @@ describe("audit regression tests", () => {
     expect(guestSig(modified)).not.toBe(guestSig(guest));
   });
 
-  it("maps preset, legacy, and custom profile theme colours to animated scenes", () => {
-    expect(sceneForTheme(["#e8480c", "#f5a623"])).toBe("solar");
-    expect(sceneForTheme(["#ff5e1a", "#ffc13b"])).toBe("solar");
-    expect(sceneForTheme(["#141622", "#47506b"])).toBe("starlight");
-    expect(sceneForTheme(["#2fb5ff", "#20e3b2"])).toBe("aurora"); // legacy preset
-    expect(sceneForTheme(["#f2efe9", "#c9b8a6"])).toBe("daybreak"); // legacy preset
-    expect(sceneForTheme(["#121216", "#2c2f40"])).toBe("starlight"); // custom dark
-    expect(sceneForTheme(["#f6f0e4", "#d8c8b0"])).toBe("daybreak"); // custom light
-    expect(sceneForTheme(["#ff9922", "#ffd066"])).toBe("solar"); // custom warm orange
-    expect(sceneForTheme(["#1cc99a", "#2b88ff"])).toBe("aurora"); // custom cyan/teal
-    expect(sceneForTheme(["#24b450", "#b8e642"])).toBe("canopy"); // custom green
-    expect(sceneForTheme(undefined, "#4e3eff")).toBe("cosmos"); // auto hue fallback
-
+  it("round-trips profile theme colours through the colour picker", () => {
     expect(hsvToHex(...hexToHsv("#e8480c"))).toBe("#e8480c");
     expect(hsvToHex(...hexToHsv("#6b47ff"))).toBe("#6b47ff");
     expect(hsvToHex(...hexToHsv("#10c48a"))).toBe("#10c48a");

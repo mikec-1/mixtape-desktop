@@ -428,7 +428,7 @@ function UpdateNotes() {
         </div>
         <div className="flex justify-end gap-2">
           {run ? <>
-          <button onClick={done} className={`${btn} text-muted hover:text-ink`}>{t("dialogs.later")}</button>
+          <button onClick={closeDialog} className={`${btn} text-muted hover:text-ink`}>{t("dialogs.later")}</button>
           <button autoFocus onClick={() => (closeDialog(), run())} className={solid}>{t("dialogs.restartToUpdate")}</button>
           </> : <button autoFocus onClick={done} className={solid}>{t("common.done")}</button>}
         </div>

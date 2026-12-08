@@ -2,12 +2,11 @@
 @import "@fontsource-variable/archivo/standard.css";
 @import "@fontsource-variable/roboto-flex/wdth.css";
 
-/* Cyrillic beside Archivo: Roboto Flex matches it at normal widths, but even at its widest it's a fifth narrower than Archivo's 125%,
-   so wide text (Nonchalant) takes Science Gothic's, which is as wide. One family, picked by font-stretch. */
-@font-face { font-family: "Archivo Cyrillic"; font-weight: 100 1000; font-stretch: 25% 112%; font-display: swap; src: url("@fontsource-variable/roboto-flex/files/roboto-flex-cyrillic-wdth-normal.woff2") format("woff2-variations"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-@font-face { font-family: "Archivo Cyrillic"; font-weight: 100 1000; font-stretch: 25% 112%; font-display: swap; src: url("@fontsource-variable/roboto-flex/files/roboto-flex-cyrillic-ext-wdth-normal.woff2") format("woff2-variations"); unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
-@font-face { font-family: "Archivo Cyrillic"; font-weight: 100 900; font-stretch: 112.5% 200%; font-display: swap; src: url("@fontsource-variable/science-gothic/files/science-gothic-cyrillic-wght-normal.woff2") format("woff2-variations"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-@font-face { font-family: "Archivo Cyrillic"; font-weight: 100 900; font-stretch: 112.5% 200%; font-display: swap; src: url("@fontsource-variable/science-gothic/files/science-gothic-cyrillic-ext-wght-normal.woff2") format("woff2-variations"); unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
+/* Latin punctuation fixes for display type: Montserrat's & (clean geometric) and × (avoids fallback diamond). */
+@font-face { font-family: "Mixtape Amp"; font-weight: 100 900; font-stretch: 25% 200%; font-display: swap; src: url("@fontsource-variable/montserrat/files/montserrat-latin-wght-normal.woff2") format("woff2-variations"); unicode-range: U+0026, U+00D7; }
+/* Cyrillic beside Archivo: Montserrat matches Archivo's geometric voice and wide display proportions cleanly across both looks. */
+@font-face { font-family: "Archivo Cyrillic"; font-weight: 100 900; font-stretch: 25% 200%; font-display: swap; src: url("@fontsource-variable/montserrat/files/montserrat-cyrillic-wght-normal.woff2") format("woff2-variations"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Archivo Cyrillic"; font-weight: 100 900; font-stretch: 25% 200%; font-display: swap; src: url("@fontsource-variable/montserrat/files/montserrat-cyrillic-ext-wght-normal.woff2") format("woff2-variations"); unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
 
 /* The fun palette: Home's doors and Browse's tiles. Text on them is always on-colour, in both themes.
    static, since they're picked by name in style={} and Tailwind only emits the colours a class uses. */
@@ -51,7 +50,7 @@
   /* Text is the system's own font (SF Pro on a Mac, Segoe UI on Windows): it reads best small. Archivo, bundled,
      is only for big headings; Archivo Cyrillic (below) and Roboto Flex fill in the letters Archivo hasn't got. Mono is only for keys. */
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  --font-display: "Archivo Variable", "Archivo Cyrillic", "Roboto Flex Variable", var(--font-sans);
+  --font-display: "Mixtape Amp", "Archivo Variable", "Archivo Cyrillic", "Roboto Flex Variable", var(--font-sans);
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   /* Sized to the page card (main is a container), not the window. */
@@ -787,16 +786,6 @@ input[type="range"]:focus-visible::-moz-range-thumb,
 input[type="range"].knob::-moz-range-thumb {
   opacity: 1;
 }
-
-/* Nonstop's Familiar–New dial: lilac to lime up to the thumb, a faint track after. */
-input[type="range"].dial::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--color-lilac), var(--color-lime) var(--p), rgb(255 255 255 / 0.18) var(--p)); }
-input[type="range"].dial::-moz-range-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--color-lilac), var(--color-lime) var(--p), rgb(255 255 255 / 0.18) var(--p)); }
-input[type="range"].dial::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -5px; background: white; opacity: 1; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); }
-input[type="range"].dial::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: white; opacity: 1; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); }
-[data-look="nonchalant"] input[type="range"].dial::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(90deg, var(--ns-b), var(--ns-a) var(--p), color-mix(in oklab, var(--color-ink) 14%, transparent) var(--p)); }
-[data-look="nonchalant"] input[type="range"].dial::-moz-range-track { height: 4px; border-radius: 8px; background: linear-gradient(90deg, var(--ns-b), var(--ns-a) var(--p), color-mix(in oklab, var(--color-ink) 14%, transparent) var(--p)); }
-[data-look="nonchalant"] input[type="range"].dial::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5px; background: var(--ns-a); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ns-a) 25%, transparent); }
-[data-look="nonchalant"] input[type="range"].dial::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--ns-a); opacity: 1; box-shadow: 0 0 0 3px color-mix(in oklab, var(--ns-a) 25%, transparent); }
 
 /* Reduce Motion (Settings → Appearance; store.ts sets data-motion from it, or from the system's on System): things still fade and
    recolour, nothing travels. Not the lyrics, which looked broken without their motion: they have their own switch (Reduce Lyric Motion). */
@@ -1622,11 +1611,16 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] [data-silver] [data-pane]:hover { background: rgb(255 255 255 / 0.24); }
 [data-look="nonchalant"] [data-silver] [data-pane]:active { scale: 0.96; }
 [data-look="nonchalant"] [role="menu"] { padding: 6px; border-radius: 14px; font-family: var(--font-display); font-stretch: 125%; font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; color: var(--ns-txt); }
-[data-look="nonchalant"] [role="menu"] > div > :is(button.flex, form) { height: 38px; gap: 12px; padding-inline: 10px; border-radius: 8px; transition: background-color 0.12s, transform 0.12s var(--ease-out); }
+[data-look="nonchalant"] [role="menu"] > div:not([data-strip]) > :is(button.flex, form) { height: 34px; gap: 12px; padding-inline: 10px; border-radius: 8px; transition: background-color 0.12s, transform 0.12s var(--ease-out); }
+[data-look="nonchalant"] [role="menu"] > [data-strip] > button { height: auto; min-height: 56px; gap: 6px; padding: 8px 6px; border-radius: 9px; color: var(--ns-txt); font-stretch: 100%; font-size: 12px; font-weight: 600; transition: background-color 0.12s, transform 0.12s var(--ease-out); }
+[data-look="nonchalant"] [role="menu"] > [data-strip] > button[aria-pressed="true"],
+[data-look="nonchalant"] [role="menu"] > [data-strip] > button[aria-pressed="true"] > span { color: var(--ns-a); }
 [data-look="nonchalant"] [role="menu"] [role="menuitem"]:is(:hover, :focus-visible):not(:disabled) { background: var(--ns-raise); }
 [data-look="nonchalant"] [role="menu"] [role="menuitem"]:active:not(:disabled) { transform: scale(0.98); }
 [data-look="nonchalant"] [role="menu"] [role="menuitem"] > svg { color: var(--ns-dim); transition: color 0.12s; }
-[data-look="nonchalant"] [role="menu"] [role="menuitem"]:is(:hover, :focus-visible, [aria-checked="true"]) > svg:first-child { color: var(--ns-a); }
+[data-look="nonchalant"] [role="menu"] > [data-strip] > button > svg { color: var(--ns-txt); }
+[data-look="nonchalant"] [role="menu"] [role="menuitem"]:is(:hover, :focus-visible, [aria-checked="true"], [aria-pressed="true"]) > svg:first-child,
+[data-look="nonchalant"] [role="menu"] > [data-strip] > button:is(:hover, :focus-visible, [aria-pressed="true"]) > svg:first-child { color: var(--ns-a); }
 [data-look="nonchalant"] [role="menu"] [role="menuitem"].text-tomato-ink, [data-look="nonchalant"] [role="menu"] [role="menuitem"].text-tomato-ink > svg { color: var(--color-tomato-ink); }
 [data-look="nonchalant"] [role="menu"] [role="menuitem"].text-tomato-ink:hover { background: color-mix(in oklab, var(--color-tomato-ink) 12%, transparent); }
 [data-look="nonchalant"] [role="menu"] > .h-px { margin: 6px 10px; background: var(--ns-ring); }
@@ -2312,7 +2306,8 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 @media (max-width: 767px) {
   div:has(> [data-menu]) { background: rgb(0 0 0 / 0.4); animation: fade-in 0.2s ease-out; }
   [data-menu][role="menu"] { left: 8px !important; right: 8px; top: auto !important; bottom: calc(var(--sab) + 8px); max-height: 75dvh; overflow-y: auto; overscroll-behavior: contain; padding: 8px; border-radius: 20px; animation: sheet-up 0.28s var(--ease-out) backwards; }
-  [data-menu][role="menu"] > div > button[role="menuitem"] { height: 48px; gap: 14px; padding-inline: 12px; border-radius: 12px; font-size: 16px; }
+  [data-menu][role="menu"] > div:not([data-strip]) > button[role="menuitem"] { height: 48px; gap: 14px; padding-inline: 12px; border-radius: 12px; font-size: 16px; }
+  [data-menu][role="menu"] > [data-strip] > button[role="menuitem"] { min-height: 58px; border-radius: 12px; font-size: 12px; }
   [data-menu][role="menu"] [role="menu"] { position: static !important; margin: 0 0 4px 30px; padding: 0; min-width: 0; box-shadow: none; background: none; }
   [data-menu][role="menu"] [role="menu"]::before { display: none; }
   [data-menu][role="menu"] [role="menu"] [role="menuitem"] { height: 44px; font-size: 15px; }
@@ -2320,3 +2315,40 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 @keyframes sheet-up { from { translate: 0 40px; opacity: 0; } }
 @keyframes fade-in { from { opacity: 0; } }
 :root[data-motion="reduce"] :is(div:has(> [data-menu]), [data-menu]) { animation: none; }
+
+/* Nonstop: calm mood tiles, atmospheric mood covers, and vertical story Trail. */
+.ns-mood-card {
+  position: relative;
+  background: radial-gradient(120% 130% at 96% 8%, color-mix(in oklab, var(--mc) 20%, transparent), transparent 64%), color-mix(in oklab, var(--color-ink) 4.5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 8%, transparent);
+  transition: transform 0.2s var(--ease-out), background 0.2s, box-shadow 0.2s;
+}
+.ns-mood-card:hover {
+  background: radial-gradient(120% 130% at 96% 8%, color-mix(in oklab, var(--mc) 28%, transparent), transparent 66%), color-mix(in oklab, var(--color-ink) 7.5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--mc) 38%, transparent);
+}
+.ns-mood-card[data-active="true"] {
+  background: radial-gradient(120% 130% at 96% 8%, color-mix(in oklab, var(--mc) 32%, transparent), transparent 68%), color-mix(in oklab, var(--mc) 10%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--mc) 70%, transparent);
+}
+[data-look="nonchalant"] .ns-mood-card {
+  background: radial-gradient(120% 130% at 96% 8%, color-mix(in oklab, var(--mc) 18%, transparent), transparent 64%), var(--ns-raise);
+  box-shadow: inset 0 0 0 1px var(--ns-ring);
+}
+[data-look="nonchalant"] .ns-mood-card:hover {
+  background: radial-gradient(120% 130% at 96% 8%, color-mix(in oklab, var(--mc) 26%, transparent), transparent 66%), color-mix(in oklab, var(--color-ink) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--mc) 40%, transparent);
+}
+[data-look="nonchalant"] .ns-mood-card[data-active="true"] {
+  background: radial-gradient(120% 130% at 96% 8%, color-mix(in oklab, var(--mc) 30%, transparent), transparent 68%), color-mix(in oklab, var(--mc) 12%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--mc);
+}
+
+.ns-mood-art {
+  background:
+    radial-gradient(90% 90% at 22% 18%, color-mix(in oklab, var(--mc) 55%, #fff) 0%, transparent 58%),
+    radial-gradient(95% 95% at 85% 90%, color-mix(in oklab, var(--mc) 75%, #000) 0%, transparent 65%),
+    color-mix(in oklab, var(--mc) 32%, light-dark(#f2efe9, #101014));
+  color: light-dark(color-mix(in oklab, var(--mc) 55%, #111), #fff);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 10%, transparent);
+}

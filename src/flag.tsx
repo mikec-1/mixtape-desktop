@@ -78,7 +78,7 @@ export function LangMenu({ label, variant = "landing" }: { label: string; varian
         }
       >
         <LangFlag lang={lang} className="h-[14px] w-[21px] rounded-[2.5px]" />
-        <span className="text-[11.5px] font-bold tracking-wide uppercase">{lang}</span>
+        <span className="text-[11.5px] font-bold tracking-wide uppercase max-[440px]:hidden">{lang}</span>
         <ChevronDown size={13} className={`opacity-65 transition-transform duration-150 ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (

@@ -97,7 +97,7 @@ html[data-theme="light"] .lp .glow { opacity: .28; filter: blur(90px) saturate(1
 .lp .off :is(.blob, .spin, .unspin, .fly, .ping, .slide, .bob, .animate-\\[wall_linear_infinite\\]) { animation-play-state: paused !important; }
 .lp .blob { position: absolute; border-radius: 50%; filter: blur(80px); pointer-events: none; will-change: transform; }
 @keyframes lp-drift1 { to { transform: translate(18vw, -8vh) scale(1.15); } } @keyframes lp-drift2 { to { transform: translate(-14vw, 10vh) scale(.9); } }
-.lp nav .sec a { display: flex; height: 32px; align-items: center; padding: 0 11px; border-radius: 6px; font-size: 13.5px; font-weight: 600; white-space: nowrap; color: var(--dim); transition: color .15s, background .15s; } .lp nav .sec a:hover { color: var(--color-ink); } .lp nav .sec a.on { color: var(--color-ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--ring); }
+.lp nav .sec a { display: flex; height: 32px; align-items: center; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--dim); transition: color .15s, background .15s; } .lp nav .sec a:hover { color: var(--color-ink); } .lp nav .sec a.on { color: var(--color-ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--ring); }
 .lp .seg button { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 6px; color: var(--dim); transition: color .15s, background .15s; } .lp .seg button:hover { color: var(--color-ink); } .lp .seg button[aria-pressed="true"] { color: var(--a); background: var(--surface); box-shadow: inset 0 0 0 1px var(--ring); }
 .lp .card { display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--ring), 0 18px 40px -28px rgb(0 0 0 / .35); padding: clamp(20px, 2.4vw, 28px); }
 .lp .grow { transform: scaleX(0); transform-origin: left; transition: transform 1.2s var(--ease-out); } .lp .rise.in .grow { transform: none; }
@@ -488,18 +488,18 @@ function WhySwitch() {
     <section id="why" className="scroll-mt-24">
       <Head title={copy.whyTitle} says={copy.whySays} />
       <Rise className="mt-8 border-y border-(--ring)">
-        <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] items-stretch text-[12.5px] sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.9fr))] sm:text-[14px]">
+        <div className="grid grid-cols-[minmax(0,1.25fr)_repeat(3,minmax(0,1fr))] items-stretch text-[11.5px] sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.9fr))] sm:text-[14px]">
           <span className="py-3.5 pr-2 font-semibold dim" />
-          <span className="disp flex items-center justify-center bg-(--surface) px-2 py-3.5 text-center font-extrabold text-ink sm:px-4">Mixtape</span>
-          <span className="flex items-center justify-center px-2 py-3.5 text-center font-semibold dim sm:px-4">Spotify Free</span>
-          <span className="flex items-center justify-center px-2 py-3.5 text-center font-semibold dim sm:px-4">{copy.colPaidApps}</span>
+          <span className="disp flex items-center justify-center bg-(--surface) px-1.5 py-3.5 text-center font-extrabold text-ink sm:px-4">Mixtape</span>
+          <span className="flex items-center justify-center px-1.5 py-3.5 text-center font-semibold dim sm:px-4">Spotify Free</span>
+          <span className="flex items-center justify-center px-1.5 py-3.5 text-center font-semibold dim sm:px-4">{copy.colPaidApps}</span>
         </div>
         {copy.compare.map(([feat, mt, sp, paid], i) => (
-          <div key={i} className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] items-stretch border-t border-(--ring) text-[12.5px] sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.9fr))] sm:text-[14px]">
-            <span className="flex items-center py-3.5 pr-3 font-medium text-ink">{feat}</span>
-            <span className={`flex items-center justify-center bg-(--surface) px-2 py-3.5 text-center font-semibold sm:px-4 ${i === copy.compare.length - 1 ? "disp text-[15px] font-extrabold text-(--a) sm:text-[17px]" : "text-ink"}`}>{mt}</span>
-            <span className="dim flex items-center justify-center px-2 py-3.5 text-center sm:px-4">{sp}</span>
-            <span className="dim flex items-center justify-center px-2 py-3.5 text-center sm:px-4">{paid}</span>
+          <div key={i} className="grid grid-cols-[minmax(0,1.25fr)_repeat(3,minmax(0,1fr))] items-stretch border-t border-(--ring) text-[11.5px] sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.9fr))] sm:text-[14px]">
+            <span className="flex items-center py-3.5 pr-2 font-medium text-ink sm:pr-3">{feat}</span>
+            <span className={`flex items-center justify-center bg-(--surface) px-1.5 py-3.5 text-center leading-tight font-semibold sm:px-4 ${i === copy.compare.length - 1 ? "disp text-[13px] font-extrabold text-(--a) sm:text-[17px]" : "text-ink"}`}>{mt}</span>
+            <span className="dim flex items-center justify-center px-1.5 py-3.5 text-center leading-tight sm:px-4">{sp}</span>
+            <span className="dim flex items-center justify-center px-1.5 py-3.5 text-center leading-tight sm:px-4">{paid}</span>
           </div>
         ))}
       </Rise>
@@ -729,9 +729,12 @@ function Features({ reduced }: { reduced: boolean }) {
               <span key={n} className="grid w-[23%] justify-items-center gap-1.5 text-center"><img src={dz(h, "artist")} alt="" loading="lazy" className="aspect-square w-full rounded-full bg-(--ring) object-cover" /><span className="line-clamp-2 text-[12px] leading-tight font-semibold"><span className="text-(--a)">{i + 1}</span> {n}</span></span>
             ))}
           </div>
-          <div className="mt-5 grid gap-2">
+          <div className="mt-5 grid grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-[13px] font-semibold">
             {w.genres.map(([g, pct], i) => (
-              <div key={g} className="flex items-center gap-3 text-[13px] font-semibold"><span className="dim w-24 truncate">{copy.genres[g]}</span><span className="h-2 flex-1 rounded-sm bg-(--ring)"><span className="grow block h-full rounded-sm bg-(--fill) transition-[width] duration-500 ease-out" style={{ width: `${pct}%`, transitionDelay: `${i * 50}ms` }} /></span></div>
+              <div key={g} className="contents">
+                <span className="dim whitespace-nowrap">{copy.genres[g]}</span>
+                <span className="h-2 rounded-sm bg-(--ring)"><span className="grow block h-full rounded-sm bg-(--fill) transition-[width] duration-500 ease-out" style={{ width: `${pct}%`, transitionDelay: `${i * 50}ms` }} /></span>
+              </div>
             ))}
           </div>
         </Card>
@@ -904,10 +907,15 @@ function Theme() {
   const [on, setOn] = useState(dark);
   const set = (d: boolean) => { document.documentElement.dataset.theme = d ? "dark" : "light"; try { localStorage.siteTheme = d ? "dark" : "light"; } catch {} setOn(d); };
   return (
-    <div role="group" aria-label={copy.nav.themeAria} className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)]">
-      <button aria-label={copy.nav.lightTheme} aria-pressed={!on} onClick={() => set(false)}><Sun size={16} strokeWidth={1.9} /></button>
-      <button aria-label={copy.nav.darkTheme} aria-pressed={on} onClick={() => set(true)}><Moon size={16} strokeWidth={1.9} /></button>
-    </div>
+    <>
+      <div role="group" aria-label={copy.nav.themeAria} className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)] max-sm:hidden">
+        <button aria-label={copy.nav.lightTheme} aria-pressed={!on} onClick={() => set(false)}><Sun size={16} strokeWidth={1.9} /></button>
+        <button aria-label={copy.nav.darkTheme} aria-pressed={on} onClick={() => set(true)}><Moon size={16} strokeWidth={1.9} /></button>
+      </div>
+      <div className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)] sm:hidden">
+        <button aria-label={on ? copy.nav.lightTheme : copy.nav.darkTheme} onClick={() => set(!on)}>{on ? <Sun size={16} strokeWidth={1.9} /> : <Moon size={16} strokeWidth={1.9} />}</button>
+      </div>
+    </>
   );
 }
 try { if (localStorage.siteTheme) document.documentElement.dataset.theme = localStorage.siteTheme; } catch {}
@@ -924,7 +932,7 @@ try { document.documentElement.dataset.motion = siteCalm() ? "reduce" : ""; } ca
 function Motion({ reduced, onToggle }: { reduced: boolean; onToggle: () => void }) {
   const copy = LANDING[useLang()];
   return (
-    <div role="group" aria-label={copy.nav.animationsAria} className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)]">
+    <div role="group" aria-label={copy.nav.animationsAria} className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)] max-sm:hidden">
       <button aria-label={reduced ? copy.nav.enableAnimations : copy.nav.reduceAnimations} aria-pressed={!reduced} title={reduced ? copy.nav.animationsOffTitle : copy.nav.animationsOnTitle} onClick={onToggle}><Sparkles size={15} strokeWidth={1.9} /></button>
     </div>
   );
@@ -956,20 +964,20 @@ export default function Landing() {
     <main ref={main} onScroll={(e) => { const t = e.currentTarget.scrollTop; setDown(t > 8); setStickyCta(t > 420); if (t < 200) setHere(""); }} className="lp h-dvh overflow-x-clip overflow-y-auto select-text">
       <style>{CSS}</style>
       <nav className={`sticky top-0 z-30 transition-[background,box-shadow] duration-200 ${down ? "bg-[color-mix(in_oklab,var(--win)_82%,transparent)] shadow-[0_1px_var(--ring)] backdrop-blur-xl" : ""}`}>
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-3 px-[clamp(16px,4vw,32px)]">
-          <a href="#" onClick={(e) => (e.preventDefault(), main.current!.scrollTo({ top: 0, behavior: "smooth" }))} className="disp flex items-center gap-2.5 whitespace-nowrap text-[18px] font-extrabold tracking-[-0.02em]"><Logo className="size-7" />Mixtape</a>
-          <div className="sec mx-auto flex gap-0.5 rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)] max-lg:hidden">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-2 px-[clamp(12px,3.5vw,28px)] sm:gap-3">
+          <a href="#" onClick={(e) => (e.preventDefault(), main.current!.scrollTo({ top: 0, behavior: "smooth" }))} className="disp flex shrink-0 items-center gap-2 whitespace-nowrap text-[16px] font-extrabold tracking-[-0.02em] sm:gap-2.5 sm:text-[18px]"><Logo className="size-7" />Mixtape</a>
+          <div className="sec mx-auto flex shrink-0 gap-0.5 rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)] max-lg:hidden">
             {copy.sections.map(([id, t]) => <a key={id} href={`#${id}`} className={here === id ? "on" : ""}>{t}</a>)}
           </div>
-          <div className="flex items-center gap-2 max-lg:ml-auto">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 max-lg:ml-auto">
             <LangMenu label={copy.nav.switchLanguage} variant="landing" />
             <Motion reduced={reduced} onToggle={toggleMotion} />
             <Theme />
-            <button onClick={open} className="ghost inline-flex !h-9 !px-3.5 !text-[13.5px] max-sm:hidden">{copy.nav.openInBrowser}</button>
-            <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper sm:hidden">{copy.nav.openApp}</button>
+            <button onClick={open} className={`ghost inline-flex !h-9 !px-3 !text-[13px] max-sm:hidden ${stickyCta ? "max-[1360px]:hidden" : ""}`}>{copy.nav.openInBrowser}</button>
+            <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-2.5 text-[12.5px] font-bold text-paper sm:hidden">{copy.nav.openApp}</button>
             {stickyCta && (os === "web"
-              ? <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-4 text-[13.5px] font-bold text-paper max-lg:hidden">{copy.nav.openApp}</button>
-              : <a href={file(os)} className="disp inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-ink px-4 text-[13.5px] font-bold text-paper max-lg:hidden">{copy.nav.download}</a>)}
+              ? <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper max-lg:hidden">{copy.nav.openApp}</button>
+              : <a href={file(os)} className="disp inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper max-lg:hidden">{copy.nav.download}</a>)}
           </div>
         </div>
       </nav>

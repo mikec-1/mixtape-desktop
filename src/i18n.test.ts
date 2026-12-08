@@ -77,9 +77,9 @@ describe("i18n dictionaries and plurals", () => {
     expect(tc("song", 1, "en")).toBe("1 song");
     expect(tc("song", 2, "en")).toBe("2 songs");
 
-    expect(tc("song", 0, "de")).toBe("0 Titel");
-    expect(tc("song", 1, "de")).toBe("1 Titel");
-    expect(tc("song", 2, "de")).toBe("2 Titel");
+    expect(tc("song", 0, "de")).toBe("0 Songs");
+    expect(tc("song", 1, "de")).toBe("1 Song");
+    expect(tc("song", 2, "de")).toBe("2 Songs");
     expect(tc("album", 1, "de")).toBe("1 Album");
     expect(tc("album", 2, "de")).toBe("2 Alben");
 
@@ -120,8 +120,8 @@ describe("i18n dictionaries and plurals", () => {
 
     expect(tc("save", 1, "en")).toBe("1 save");
     expect(tc("save", 2, "en")).toBe("2 saves");
-    expect(tc("save", 1, "de")).toBe("1 Speicherung");
-    expect(tc("save", 2, "de")).toBe("2 Speicherungen");
+    expect(tc("save", 1, "de")).toBe("1× gespeichert");
+    expect(tc("save", 2, "de")).toBe("2× gespeichert");
     expect(tc("save", 1, "ru")).toBe("1 сохранение");
     expect(tc("save", 2, "ru")).toBe("2 сохранения");
     expect(tc("save", 5, "ru")).toBe("5 сохранений");
@@ -153,11 +153,11 @@ describe("i18n dictionaries and plurals", () => {
 
     expect(tc("offlineRetry", 1, "en")).toBe("1 song will try again later");
     expect(tc("offlineRetry", 2, "en")).toBe("2 songs will try again later");
-    expect(tc("offlineRetry", 1, "de")).toBe("1 Song wird später erneut versucht");
-    expect(tc("offlineRetry", 2, "de")).toBe("2 Songs werden später erneut versucht");
-    expect(tc("offlineRetry", 1, "ru")).toBe("1 трек попробует загрузиться позже");
-    expect(tc("offlineRetry", 2, "ru")).toBe("2 трека попробуют загрузиться позже");
-    expect(tc("offlineRetry", 5, "ru")).toBe("5 треков попробуют загрузиться позже");
+    expect(tc("offlineRetry", 1, "de")).toBe("1 Song wird später nochmal geladen");
+    expect(tc("offlineRetry", 2, "de")).toBe("2 Songs werden später nochmal geladen");
+    expect(tc("offlineRetry", 1, "ru")).toBe("1 трек попробуем загрузить позже");
+    expect(tc("offlineRetry", 2, "ru")).toBe("2 трека попробуем загрузить позже");
+    expect(tc("offlineRetry", 5, "ru")).toBe("5 треков попробуем загрузить позже");
   });
 
   it("interpolates placeholders and formats numbers and dates", () => {
@@ -219,6 +219,29 @@ describe("i18n dictionaries and plurals", () => {
       for (const path of ["/privacy", "/terms"] as const) {
         expect(LEGAL[l][path].short.length).toBe(LEGAL.en[path].short.length);
         expect(LEGAL[l][path].sections.map(([id]) => id)).toEqual(LEGAL.en[path].sections.map(([id]) => id));
+      }
+    }
+  });
+
+  it("keeps copy within length budgets for fixed-size or tight UI slots", () => {
+    const budgets: Array<[prefixOrKeys: RegExp | readonly (keyof typeof en)[], maxLen: number]> = [
+      [/^profile\.frame\./, 12],
+      [/^profile\.font\./, 12],
+      [["profile.name", "profile.username", "profile.pronouns", "profile.location", "profile.status", "profile.bio", "profile.song"], 18],
+      [/^settings\.pane\.[a-z]+$/, 22],
+      [["app.home", "app.browse", "app.history", "app.nonstop", "app.library"], 14],
+      [["settings.searchPlaceholder"], 16],
+    ];
+    const dicts = { en, de, ru };
+    const allKeys = Object.keys(en) as (keyof typeof en)[];
+    for (const [selector, maxLen] of budgets) {
+      const keys = selector instanceof RegExp ? allKeys.filter((k) => selector.test(k)) : selector;
+      expect(keys.length).toBeGreaterThan(0);
+      for (const l of ["en", "de", "ru"] as const) {
+        for (const k of keys) {
+          const val = dicts[l][k];
+          expect(val.length, `${l}.${k} ("${val}") exceeds ${maxLen} chars`).toBeLessThanOrEqual(maxLen);
+        }
       }
     }
   });

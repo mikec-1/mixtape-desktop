@@ -440,7 +440,7 @@ function UpdateNotes() {
 // edge, and the words at the bottom left. The logo goes when it's too narrow to fit beside them.
 export const Band = ({ colour, className = "", children }: { colour: string; className?: string; children: ReactNode }) => (
   <div style={{ background: `var(--color-${colour})` }} className={`@container relative grid shrink-0 content-end overflow-hidden text-on-colour ${className}`}>
-    <svg viewBox="0 0 100 100" aria-hidden className="absolute top-1/2 right-0 aspect-square h-[110%] -translate-y-1/2 fill-current @max-[300px]:hidden"><path d={BARS} /></svg>
+    <svg viewBox="0 0 100 100" aria-hidden className="absolute top-1/2 right-0 aspect-square h-[110%] -translate-y-1/2 fill-current @max-[460px]:hidden"><path d={BARS} /></svg>
     <div className="relative">{children}</div>
   </div>
 );
@@ -1178,14 +1178,14 @@ function SongImport({ d }: { d: Extract<Dialog, { kind: "songs" }> }) {
             </div>
           </div>
         </div>
-        <div className="mt-4 divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04]">
+        <div className="mt-4 grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04]">
           {rows.map(([key, label, hintText]) => (
-            <label key={key} className="flex items-center gap-4 px-4 focus-within:bg-ink/[0.03]">
-              <span className="w-24 shrink-0 text-muted">{label}</span>
+            <label key={key} className="col-span-2 grid grid-cols-subgrid items-center gap-x-4 px-4 focus-within:bg-ink/[0.03]">
+              <span className="text-muted whitespace-nowrap">{label}</span>
               <input value={edit[key] ?? ""} onChange={(e) => (touched.current.add(key), setEdit({ ...edit, [key]: e.target.value }))} placeholder={hintText ?? "—"} spellCheck={false} inputMode={key === "year" ? "numeric" : undefined} className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-muted/60" />
             </label>
           ))}
-          <div className="flex items-center gap-4 px-4 py-3"><span className="w-24 shrink-0 text-muted">{t("dialogs.fieldFile")}</span><span className="min-w-0 flex-1 truncate text-muted" title={path}>{path.split(/[\\/]/).pop()}</span></div>
+          <div className="col-span-2 grid grid-cols-subgrid items-center gap-x-4 px-4 py-3"><span className="text-muted whitespace-nowrap">{t("dialogs.fieldFile")}</span><span className="min-w-0 flex-1 truncate text-muted" title={path}>{path.split(/[\\/]/).pop()}</span></div>
         </div>
       </div>
       <footer className="flex items-center justify-end gap-2 px-6 pt-3 pb-5">
@@ -1234,10 +1234,10 @@ function SongInfo({ t: trk }: { t: Track }) {
             <div className="mt-1 truncate text-lg font-semibold text-accent">{edit.artist || t("dialogs.unknownArtist")}</div>
           </div>
         </div>
-        <div className="mt-4 divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04]">
+        <div className="mt-4 grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] divide-y divide-ink/10 overflow-hidden rounded-xl bg-ink/[0.04]">
           {([["title", t("dialogs.fieldTitle")], ["artist", t("dialogs.fieldArtist"), t("dialogs.separateArtists")]] as const).map(([key, label, hintText]) => (
-            <label key={key} className="flex items-center gap-4 px-4 focus-within:bg-ink/[0.03]">
-              <span className="w-24 shrink-0 text-muted">{label}</span>
+            <label key={key} className="col-span-2 grid grid-cols-subgrid items-center gap-x-4 px-4 focus-within:bg-ink/[0.03]">
+              <span className="text-muted whitespace-nowrap">{label}</span>
               <input value={edit[key]} onChange={(e) => setEdit({ ...edit, [key]: e.target.value })} placeholder={hintText ?? t("dialogs.untitled")} autoFocus={key === "title"} spellCheck={false} className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-muted/60" />
             </label>
           ))}

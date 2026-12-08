@@ -11,14 +11,14 @@
 <title>{{ if eq .Data.lang "de" }}Dein Mixtape-Code{{ else if eq .Data.lang "ru" }}Твой код для Mixtape{{ else }}Your Mixtape code{{ end }}</title>
 </head>
 <body style="margin:0;padding:0;background:#0b0b0c;" bgcolor="#0b0b0c">
-<div style="display:none;max-height:0;overflow:hidden;">{{ if eq .Data.lang "de" }}Gib ihn in Mixtape ein, um deine E-Mail-Adresse zu bestätigen.{{ else if eq .Data.lang "ru" }}Введи его в Mixtape, чтобы подтвердить почту.{{ else }}Enter it in Mixtape to confirm your email.{{ end }}</div>
+<div style="display:none;max-height:0;overflow:hidden;">{{ if eq .Data.lang "de" }}Gib den Code in Mixtape ein, um deine E-Mail zu bestätigen.{{ else if eq .Data.lang "ru" }}Введи его в Mixtape, чтобы подтвердить почту.{{ else }}Enter it in Mixtape to confirm your email.{{ end }}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0b0b0c" style="background:#0b0b0c;">
 <tr><td align="center" style="padding:72px 24px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:420px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;color:#ffffff;">
     <tr><td style="font-size:15px;font-weight:800;letter-spacing:-0.3px;color:#ffffff;">Mixtape</td></tr>
-    <tr><td style="padding-top:56px;font-size:17px;line-height:1.5;color:#8c8c8e;">{{ if eq .Data.lang "de" }}Dein Code zur Bestätigung deiner E-Mail-Adresse:{{ else if eq .Data.lang "ru" }}Твой код для подтверждения почты:{{ else }}Your code to confirm your email:{{ end }}</td></tr>
+    <tr><td style="padding-top:56px;font-size:17px;line-height:1.5;color:#8c8c8e;">{{ if eq .Data.lang "de" }}Dein Code zum Bestätigen deiner E-Mail:{{ else if eq .Data.lang "ru" }}Твой код для подтверждения почты:{{ else }}Your code to confirm your email:{{ end }}</td></tr>
     <tr><td style="padding-top:8px;font-size:56px;line-height:1;font-weight:900;letter-spacing:-1px;color:#ffffff;">{{ .Token }}</td></tr>
-    <tr><td style="padding-top:40px;font-size:14px;line-height:1.6;color:#6e6e70;">{{ if eq .Data.lang "de" }}Er läuft in 10 Minuten ab. Wenn du dich nicht bei Mixtape angemeldet hast, kannst du diese E-Mail ignorieren.{{ else if eq .Data.lang "ru" }}Он действует 10 минут. Если ты не регистрировался в Mixtape, просто проигнорируй это письмо.{{ else }}It expires in 10 minutes. If you didn’t sign up for Mixtape, ignore this email.{{ end }}</td></tr>
+    <tr><td style="padding-top:40px;font-size:14px;line-height:1.6;color:#6e6e70;">{{ if eq .Data.lang "de" }}Gilt 10 Minuten. Falls du dich nicht bei Mixtape angemeldet hast, ignorier diese Mail einfach.{{ else if eq .Data.lang "ru" }}Он действует 10 минут. Не твоя регистрация? Просто проигнорируй это письмо.{{ else }}It expires in 10 minutes. If you didn’t sign up for Mixtape, ignore this email.{{ end }}</td></tr>
   </table>
 </td></tr>
 </table>

@@ -18,7 +18,7 @@ export const LEGAL_UI: Record<Lang, { updatedPrefix: string; updatedDate: string
   de: {
     updatedPrefix: "Zuletzt aktualisiert am",
     updatedDate: "30. Oktober 2026",
-    shortVersion: "Die Kurzfassung",
+    shortVersion: "Kurzfassung",
     switchLanguage: "Sprache wechseln",
     governingNote: "Diese Übersetzung dient der Orientierung; im Zweifel gilt die englische Fassung.",
   },
@@ -156,116 +156,116 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
       title: "Datenschutzerklärung",
       short: [
         "Mixtape hat keine Werbung, keine Analyse-Tools, kein Tracking und setzt keine Cookies.",
-        "Für Kontofunktionen synchronisiert Mixtape deine Mediathek über Supabase; unter Einstellungen → Konto kannst du alles exportieren oder löschen.",
+        "Für Account-Funktionen synct Mixtape deine Mediathek über Supabase; unter Einstellungen → Account kannst du alles exportieren oder löschen.",
         "Dein Hörverlauf und deine Einstellungen bleiben auf deinem Gerät.",
-        "Um Titel zu finden und abzuspielen, fragt Mixtape Dienste wie YouTube Music und Apple Music direkt an — diese sehen dabei deine IP-Adresse und Suchanfrage.",
+        "Um Songs zu finden und abzuspielen, fragt Mixtape Dienste wie YouTube Music und Apple Music direkt an — diese sehen dabei deine IP-Adresse und Suchanfrage.",
         "Absturzberichte, Scrobbling und Spotify-Verlauf bleiben aus, bis du sie einschaltest.",
       ],
       sections: [
         ["who", "Wer Mixtape betreibt", <>
-          <p>Mixtape ist ein kostenloser Musikplayer, der von einer Privatperson in Österreich entwickelt und betrieben wird, nicht von einem Unternehmen. Diese Person ist im Sinne dieser Erklärung Verantwortlicher. Bei Fragen oder zur Ausübung deiner Rechte schreibe an <Mail />. Du erhältst innerhalb eines Monats eine Antwort.</p>
+          <p>Mixtape ist ein kostenloser Musikplayer, der von einer Privatperson in Österreich entwickelt und betrieben wird, nicht von einem Unternehmen. Diese Person ist im Sinne dieser Erklärung Verantwortlicher. Bei Fragen oder zur Ausübung deiner Rechte schreib an <Mail />. Du bekommst innerhalb eines Monats eine Antwort.</p>
         </>],
         ["what", "Welche Daten Mixtape verarbeitet und warum", <>
           <h3>Auf deinem Gerät</h3>
-          <p>Deine Mediathek (Titel, Playlists, Lieblingstitel, Ordner), dein Hörverlauf, letzte Suchen, Einstellungen, Bearbeitungen an Titelinfos, eigene Songtexte sowie Offline-Downloads (verschlüsselt mit einem Schlüssel, der auf dem Gerät bleibt). Lokale Audiodateien werden direkt von der Festplatte gelesen und nie hochgeladen. Nur die unten beschriebenen Daten verlassen dein Gerät.</p>
-          <h3>Dein Konto</h3>
-          <p>Für Konto- und Sync-Funktionen benötigt Mixtape ein Konto. Bei der Registrierung gibst du E-Mail-Adresse und Passwort an oder meldest dich mit Google an, wodurch Name, E-Mail-Adresse und Profilbild an Mixtape übermittelt werden. Dein Profil startet mit diesem Namen und Bild; beides lässt sich ändern. Mixtape speichert eine Kopie deiner Mediathek, deiner Songtexte und Timing-Anpassungen sowie deines Profils zur Synchronisation zwischen Geräten. Beim Anmelden entstehen beim Kontodienst die üblichen technischen Protokolle (IP-Adresse, Browser- oder App-Version, Anmeldezeitpunkt) zur Absicherung des Kontos.</p>
+          <p>Deine Mediathek (Songs, Playlists, Lieblingssongs, Ordner), dein Hörverlauf, letzte Suchen, Einstellungen, Bearbeitungen an Song-Infos, eigene Lyrics sowie Offline-Downloads (verschlüsselt mit einem Schlüssel, der auf dem Gerät bleibt). Lokale Audiodateien werden direkt von der Festplatte gelesen und nie hochgeladen. Nur die unten beschriebenen Daten verlassen dein Gerät.</p>
+          <h3>Dein Account</h3>
+          <p>Für Account- und Sync-Funktionen braucht Mixtape einen Account. Bei der Registrierung gibst du E-Mail und Passwort an oder meldest dich mit Google an — dabei werden Name, E-Mail-Adresse und Profilbild an Mixtape übermittelt. Dein Profil startet mit diesem Namen und Bild; beides kannst du ändern. Mixtape speichert eine Kopie deiner Mediathek, deiner Lyrics und Timing-Anpassungen sowie deines Profils für den Sync zwischen Geräten. Beim Anmelden entstehen beim Account-Dienst die üblichen technischen Protokolle (IP-Adresse, Browser- oder App-Version, Anmeldezeitpunkt) zur Absicherung des Accounts.</p>
           <h3>Dein @Benutzername und geteilte Inhalte</h3>
-          <p>Dein @Benutzername, Anzeigename und Profilbild sind öffentlich, damit andere dich finden und dir folgen können. Eine geteilte Playlist oder dein öffentliches Profil kann von jedem mit dem Link geöffnet werden. Du entscheidest, was du teilst, und kannst Freigaben jederzeit beenden.</p>
+          <p>Dein @Benutzername, Anzeigename und Profilbild sind öffentlich, damit andere dich finden und dir folgen können. Eine geteilte Playlist oder dein öffentliches Profil kann jeder mit dem Link öffnen. Du entscheidest, was du teilst, und kannst Freigaben jederzeit beenden.</p>
           <h3>Spotify (falls verbunden)</h3>
-          <p>Wenn du Spotify verbindest, kann Mixtape deine Playlists und gespeicherten Titel importieren. Außerdem bewahrt Mixtape einen Spotify-Anmeldetoken auf dem Server auf und ruft halbstündlich deine zuletzt auf Spotify gehörten Titel in deinen Verlauf ab. Melde dich im Spotify-Import von Mixtape ab, um das zu stoppen und den Token zu löschen.</p>
+          <p>Wenn du Spotify verbindest, kann Mixtape deine Playlists und gespeicherten Songs importieren. Außerdem speichert Mixtape einen Spotify-Anmeldetoken auf dem Server und holt alle 30 Minuten deine zuletzt auf Spotify gehörten Songs in deinen Verlauf. Meld dich im Spotify-Import von Mixtape ab, um das zu stoppen und den Token zu löschen.</p>
           <h3>Musik finden und abspielen</h3>
-          <p>Wenn du suchst, einen Titel abspielst oder Songtexte, Cover oder Details öffnest, fragt Mixtape die jeweiligen Dienste direkt von deinem Gerät an: YouTube Music (Titel, Suche, Cover), Apple Music, die iTunes Search API und Deezer (Titelinfos, Cover und Charts), LRCLIB, binimum, lrc.red und NetEase Cloud Music (Songtexte) sowie Google Übersetzer (nur beim Übersetzen von Songtexten). Diese Dienste sehen deine IP-Adresse und deine Anfrage, etwa Suchbegriff oder Titelnamen. Beim Erkennen lokaler Dateien wird ein kurzer Audio-Fingerabdruck aus der Datei an Shazam gesendet, niemals Mikrofonton.</p>
-          <p>In der Web-Version blockieren Browser die meisten dieser Anfragen direkt, weshalb sie über das eigene Relay von Mixtape (eine Supabase Edge Function) laufen, das sie ohne deine Cookies oder Anmeldedaten weiterleitet. Mixtape speichert diese Anfragen nicht; Supabase hält kurzlebige Zugriffsprotokolle vor. Beim Abspielen im Web wird zudem die YouTube-ID — und nichts weiter über dich — an den Resolver von Mixtape gesendet, um einen abspielbaren Stream zu finden.</p>
+          <p>Wenn du suchst, einen Song abspielst oder Lyrics, Cover oder Details öffnest, fragt Mixtape die jeweiligen Dienste direkt von deinem Gerät aus an: YouTube Music (Songs, Suche, Cover), Apple Music, iTunes Search API und Deezer (Song-Infos, Cover und Charts), LRCLIB, binimum, lrc.red und NetEase Cloud Music (Lyrics) sowie Google Übersetzer (nur beim Übersetzen von Lyrics). Diese Dienste sehen deine IP-Adresse und deine Anfrage, etwa Suchbegriff oder Songnamen. Beim Erkennen lokaler Dateien geht ein kurzer Audio-Fingerabdruck aus der Datei an Shazam — niemals Mikrofonton.</p>
+          <p>Im Browser blockieren Browser die meisten dieser Anfragen direkt, weshalb sie über das eigene Relay von Mixtape (eine Supabase Edge Function) laufen, das sie ohne deine Cookies oder Anmeldedaten weiterleitet. Mixtape speichert diese Anfragen nicht; Supabase hält kurzlebige Zugriffsprotokolle vor. Beim Abspielen im Browser geht außerdem die YouTube-ID — und sonst nichts über dich — an den Resolver von Mixtape, um einen abspielbaren Stream zu finden.</p>
           <h3>Funktionen, die du einschaltest</h3>
-          <p><strong>Scrobbling:</strong> Verbindest du Last.fm oder ListenBrainz, meldet Mixtape jeden gespielten Titel dorthin. <strong>Discord:</strong> Aktivierst du den Discord-Status (beides unter Einstellungen → Verknüpfte Konten), zeigt Mixtape den aktuellen Titel über die Discord-App auf deinem Computer in deinem Profil an.</p>
-          <p><strong>Absturzberichte:</strong> Ausgeschaltet, bis du sie unter Einstellungen → Datenschutz aktivierst (Mixtape fragt einmalig nach dem ersten Absturz). Berichte gehen an Sentry, wobei E-Mail, Passwörter, Tokens, Dateipfade sowie Titel- und Playlistnamen entfernt werden. Auch „Feedback senden“ nutzt Sentry, solange Berichte an sind, sonst dein E-Mail-Programm.</p>
-          <p><strong>Anonyme Nutzungszählung:</strong> Aggregierte Tageswerte dazu, welche Funktionen genutzt werden und ob Titel abspielen konnten (plus Plattform und App-Version) — ohne Nutzer-IDs, Cookies oder Titelnamen. Im Web fragt Mixtape vorab in einer Einwilligungsleiste; auf dem Desktop lässt sich dies jederzeit unter Einstellungen → Datenschutz deaktivieren.</p>
+          <p><strong>Scrobbling:</strong> Verbindest du Last.fm oder ListenBrainz, meldet Mixtape jeden gespielten Song dorthin. <strong>Discord:</strong> Machst du den Discord-Status an (beides unter Einstellungen → Verknüpfte Accounts), zeigt Mixtape den aktuellen Song über die Discord-App auf deinem Computer in deinem Profil an.</p>
+          <p><strong>Absturzberichte:</strong> Ausgeschaltet, bis du sie unter Einstellungen → Datenschutz einschaltest (Mixtape fragt einmalig nach dem ersten Absturz). Berichte gehen an Sentry — E-Mail, Passwörter, Tokens, Dateipfade sowie Song- und Playlistnamen werden vorher entfernt. Auch „Feedback schicken“ nutzt Sentry, solange Berichte an sind, sonst dein E-Mail-Programm.</p>
+          <p><strong>Anonyme Nutzungszählung:</strong> Zusammengefasste Tageswerte dazu, welche Features genutzt werden und ob Songs abspielen (plus Plattform und App-Version) — ohne Nutzer-IDs, Cookies oder Songnamen. Im Browser fragt Mixtape vorab in einer Einwilligungsleiste; auf dem Desktop kannst du das jederzeit unter Einstellungen → Datenschutz ausschalten.</p>
           <h3>E-Mail, Website und Updates</h3>
-          <p>Wenn du Mixtape eine E-Mail schreibst, werden Nachricht und Adresse so lange aufbewahrt, wie es zur Beantwortung nötig ist. Die Website wird über Cloudflare bereitgestellt, das kurzlebige Server-Logs (inklusive IP-Adressen) zum Betrieb und Schutz vor Angriffen führt. Die App prüft auf GitHub nach Updates; dabei sieht GitHub deine IP-Adresse.</p>
+          <p>Wenn du Mixtape eine E-Mail schreibst, bleiben Nachricht und Adresse so lange gespeichert, wie es zur Beantwortung nötig ist. Die Website läuft über Cloudflare, das kurzlebige Server-Logs (inklusive IP-Adressen) für Betrieb und Schutz vor Angriffen führt. Die App prüft auf GitHub nach Updates; dabei sieht GitHub deine IP-Adresse.</p>
         </>],
         ["bases", "Rechtsgrundlagen", <>
           <ul>
-            <li><strong>Vertragserfüllung</strong> (DSGVO Art. 6 Abs. 1 lit. b): dein Konto, Synchronisation, Freigaben, Spotify-Import und -Verlauf sowie das Finden und Abspielen von Musik.</li>
-            <li><strong>Deine Einwilligung</strong> (Art. 6 Abs. 1 lit. a): Absturzberichte, optionale anonyme Nutzungszählung im Web, Scrobbling und Discord-Status. Du kannst sie jederzeit durch Ausschalten widerrufen; bereits Übermitteltes bleibt davon unberührt.</li>
-            <li><strong>Berechtigte Interessen</strong> (Art. 6 Abs. 1 lit. f): sicherer und stabiler Betrieb von Website und Konten, Update-Prüfungen sowie Beantwortung deiner E-Mails.</li>
+            <li><strong>Vertragserfüllung</strong> (DSGVO Art. 6 Abs. 1 lit. b): dein Account, Sync, Freigaben, Spotify-Import und -Verlauf sowie das Finden und Abspielen von Musik.</li>
+            <li><strong>Deine Einwilligung</strong> (Art. 6 Abs. 1 lit. a): Absturzberichte, optionale anonyme Nutzungszählung im Browser, Scrobbling und Discord-Status. Du kannst sie jederzeit durch Ausschalten widerrufen; bereits Übermitteltes bleibt davon unberührt.</li>
+            <li><strong>Berechtigte Interessen</strong> (Art. 6 Abs. 1 lit. f): sicherer und stabiler Betrieb von Website und Accounts, Update-Checks sowie Beantwortung deiner Mails.</li>
           </ul>
         </>],
         ["services", "Eingesetzte Dienste", <>
-          <p>Folgende Dienste verarbeiten Daten für Mixtape: <strong>Supabase</strong> (Konten, Sync, Web-Relay), <strong>Cloudflare</strong> (Website und E-Mail), <strong>Sentry</strong> (Absturzberichte, nur bei Aktivierung) und <strong>GitHub</strong> (Updates). Die oben genannten Musikdienste sowie Spotify, Last.fm, ListenBrainz und Discord sind eigenständige Dienste, die du über Mixtape nutzt; für sie gelten deren eigene Datenschutzrichtlinien.</p>
+          <p>Folgende Dienste verarbeiten Daten für Mixtape: <strong>Supabase</strong> (Accounts, Sync, Web-Relay), <strong>Cloudflare</strong> (Website und E-Mail), <strong>Sentry</strong> (Absturzberichte, nur wenn aktiviert) und <strong>GitHub</strong> (Updates). Die oben genannten Musikdienste sowie Spotify, Last.fm, ListenBrainz und Discord sind eigenständige Dienste, die du über Mixtape nutzt; für sie gelten deren eigene Datenschutzrichtlinien.</p>
           <p>Einige dieser Anbieter sitzen in den Vereinigten Staaten. Datenübermittlungen stützen sich auf das EU–US Data Privacy Framework, sofern das Unternehmen zertifiziert ist, oder auf die Standardvertragsklauseln der Europäischen Kommission.</p>
           <p>Mixtape verkauft deine Daten niemals, gibt sie nicht für Werbung weiter und erstellt keine Nutzungsprofile.</p>
         </>],
         ["retention", "Speicherdauer", <>
           <ul>
-            <li>Alles auf deinem Gerät bleibt dort, bis du es löschst: Verlauf leeren, Titel entfernen oder Mixtape deinstallieren (bzw. Websitedaten im Browser löschen).</li>
-            <li>Dein Konto und alle synchronisierten Daten bleiben bestehen, bis du das Konto löschst — dann wird alles endgültig entfernt, inklusive Spotify-Verlauf und -Token.</li>
-            <li>Abgerufene Spotify-Wiedergaben bleiben erhalten, bis du den Verlauf leerst oder dein Konto löschst. Der Spotify-Token wird beim Abmelden von Spotify in Mixtape gelöscht.</li>
+            <li>Alles auf deinem Gerät bleibt dort, bis du es löschst: Verlauf leeren, Songs entfernen oder Mixtape deinstallieren (bzw. Websitedaten im Browser löschen).</li>
+            <li>Dein Account und alle gesyncten Daten bleiben bestehen, bis du den Account löschst — dann wird alles endgültig entfernt, inklusive Spotify-Verlauf und -Token.</li>
+            <li>Abgerufene Spotify-Plays bleiben da, bis du den Verlauf leerst oder deinen Account löschst. Der Spotify-Token wird beim Abmelden von Spotify in Mixtape gelöscht.</li>
             <li>Sentry löscht Absturzberichte innerhalb von 90 Tagen. Server-Logs bei Supabase und Cloudflare bleiben Tage bis Wochen bestehen.</li>
           </ul>
         </>],
         ["storage", "Cookies und Speicher auf deinem Gerät", <>
-          <p>Mixtape setzt keine Cookies und betreibt weder Werbung noch seitenübergreifendes Tracking. Daten werden im Browser- bzw. App-Speicher (Local Storage und IndexedDB) abgelegt: deine Anmeldung, damit du angemeldet bleibst; Mediathek, Verlauf und Einstellungen; deine letzte Position im Titel; zwischengespeicherte Cover und Songtexte für schnelles Laden sowie deine Antwort auf die Web-Nutzungsabfrage. Absturzberichte laden erst nach Aktivierung, und im Web bleiben Nutzungszählungen aus, bis du „Erlauben“ wählst.</p>
+          <p>Mixtape setzt keine Cookies und betreibt weder Werbung noch seitenübergreifendes Tracking. Daten werden im Browser- bzw. App-Speicher (Local Storage und IndexedDB) abgelegt: deine Anmeldung, damit du angemeldet bleibst; Mediathek, Verlauf und Einstellungen; deine letzte Position im Song; zwischengespeicherte Cover und Lyrics für schnelles Laden sowie deine Antwort auf die Web-Nutzungsabfrage. Absturzberichte laden erst nach Aktivierung, und im Browser bleibt die Nutzungszählung aus, bis du „Erlauben“ wählst.</p>
         </>],
         ["rights", "Deine Rechte", <>
           <p>Du kannst Auskunft verlangen, eine Kopie erhalten, Daten berichtigen oder löschen lassen, die Verarbeitung einschränken oder ihr widersprechen sowie Einwilligungen widerrufen. Vieles geht direkt in der App:</p>
           <ul>
-            <li><strong>Datenkopie:</strong> Einstellungen → Konto → Daten exportieren.</li>
-            <li><strong>Alles löschen:</strong> Einstellungen → Konto → Konto löschen.</li>
-            <li><strong>Berichtigen:</strong> Profil, Namen und @Benutzernamen unter Einstellungen → Konto bearbeiten.</li>
-            <li><strong>Einwilligung widerrufen:</strong> Absturzberichte oder Nutzungszählung unter Einstellungen → Datenschutz deaktivieren, Last.fm, ListenBrainz oder Discord unter Einstellungen → Verknüpfte Konten trennen und Spotify im Spotify-Import abmelden.</li>
-            <li><strong>Verlauf:</strong> leeren, abschalten oder unter Einstellungen → Datenschutz eine private Sitzung nutzen.</li>
+            <li><strong>Datenkopie:</strong> Einstellungen → Account → Daten exportieren.</li>
+            <li><strong>Alles löschen:</strong> Einstellungen → Account → Account löschen.</li>
+            <li><strong>Berichtigen:</strong> Profil, Namen und @Benutzernamen unter Einstellungen → Account bearbeiten.</li>
+            <li><strong>Einwilligung widerrufen:</strong> Absturzberichte oder Nutzungszählung unter Einstellungen → Datenschutz ausschalten, Last.fm, ListenBrainz oder Discord unter Einstellungen → Verknüpfte Accounts trennen und Spotify im Spotify-Import abmelden.</li>
+            <li><strong>Verlauf:</strong> leeren, abschalten oder unter Einstellungen → Datenschutz eine Private Session nutzen.</li>
           </ul>
-          <p>Für alles Weitere schreibe an <Mail />. Wenn du meinst, dass deine Daten unrechtmäßig verarbeitet werden, kannst du dich bei einer Datenschutzbehörde beschweren. In Österreich ist das die Datenschutzbehörde (<Out to="https://dsb.gv.at">dsb.gv.at</Out>); du kannst dich auch an die Behörde an deinem Wohnort wenden.</p>
+          <p>Für alles Weitere schreib an <Mail />. Wenn du meinst, dass deine Daten unrechtmäßig verarbeitet werden, kannst du dich bei einer Datenschutzbehörde beschweren. In Österreich ist das die Datenschutzbehörde (<Out to="https://dsb.gv.at">dsb.gv.at</Out>); du kannst dich auch an die Behörde an deinem Wohnort wenden.</p>
         </>],
         ["age", "Mindestalter", <>
-          <p>Um ein Mixtape-Konto zu erstellen, musst du mindestens 14 Jahre alt sein. Mixtape speichert wissentlich keine Konten jüngerer Kinder; schreibe uns und wir löschen ein solches Konto.</p>
+          <p>Um einen Mixtape-Account zu erstellen, musst du mindestens 14 Jahre alt sein. Mixtape speichert wissentlich keine Accounts jüngerer Kinder; schreib uns und wir löschen einen solchen Account.</p>
         </>],
         ["changes", "Änderungen", <>
-          <p>Wenn Mixtape Daten künftig anders verarbeitet, wird zuerst diese Seite aktualisiert und oben mit neuem Datum versehen.</p>
+          <p>Wenn Mixtape Daten künftig anders verarbeitet, aktualisieren wir zuerst diese Seite und setzen oben ein neues Datum.</p>
         </>],
       ],
     },
     "/terms": {
       title: "Nutzungsbedingungen",
       short: [
-        "Mixtape ist kostenlos und in der Beta: Nutze es so, wie es ist, und rechne mit Änderungen.",
-        "Mixtape hostet keine Musik. Titel stammen von YouTube Music und deinen eigenen Dateien und gehören ihren Rechteinhabern.",
-        "Geh respektvoll mit deinem @Benutzernamen und geteilten Inhalten um und missbrauche keine Server von Mixtape.",
-        "Du kannst dein Konto jederzeit löschen.",
+        "Mixtape ist kostenlos und in der Beta: Nutz es so, wie es ist, und rechne damit, dass sich Dinge ändern.",
+        "Mixtape hostet keine Musik. Songs stammen von YouTube Music und deinen eigenen Dateien und gehören ihren Rechteinhabern.",
+        "Geh respektvoll mit deinem @Benutzernamen und geteilten Inhalten um und missbrauch keine Server von Mixtape.",
+        "Du kannst deinen Account jederzeit löschen.",
       ],
       sections: [
         ["agreement", "Diese Bedingungen", <>
-          <p>Diese Bedingungen gelten für die Nutzung von Mixtape — der App sowie der Website unter mixtaped.tech. Mit der Nutzung stimmst du ihnen zu. Wie mit deinen Daten umgegangen wird, steht in der <a href="/privacy">Datenschutzerklärung</a>.</p>
+          <p>Diese Bedingungen gelten für die Nutzung von Mixtape — sowohl der App als auch der Website unter mixtaped.tech. Mit der Nutzung stimmst du ihnen zu. Wie mit deinen Daten umgegangen wird, steht in der <a href="/privacy">Datenschutzerklärung</a>.</p>
         </>],
         ["service", "Was Mixtape ist", <>
-          <p>Mixtape ist ein kostenloser Musikplayer, betrieben von einer Privatperson, nicht von einem Unternehmen. Er spielt Titel von YouTube Music und lokale Audiodateien auf deinem Gerät und kann Mediatheken aus Spotify, Apple Music und Deezer importieren. Die App befindet sich in der Beta: Funktionen können sich ändern, ausfallen oder wegfallen, und es gibt keine Garantie für ständige Verfügbarkeit.</p>
+          <p>Mixtape ist ein kostenloser Musikplayer, betrieben von einer Privatperson, nicht von einem Unternehmen. Er spielt Songs von YouTube Music und lokale Audiodateien auf deinem Gerät ab und kann Mediatheken aus Spotify, Apple Music und Deezer importieren. Die App ist in der Beta: Features können sich ändern, ausfallen oder wegfallen, und es gibt keine Garantie auf ständige Verfügbarkeit.</p>
         </>],
         ["music", "Musik und andere Dienste", <>
-          <p>Mixtape hostet, verkauft und besitzt keine Musik. Titel, Cover und Songtexte stammen von Drittanbietern und bleiben Eigentum ihrer Rechteinhaber. Diese Dienste legen ihre eigenen Regeln fest und können jederzeit nicht mehr mit Mixtape zusammenarbeiten. Du bist für hinzugefügte Dateien und die Nutzung dessen, was du abspielst, selbst verantwortlich.</p>
+          <p>Mixtape hostet, verkauft und besitzt keine Musik. Songs, Cover und Lyrics stammen von Drittanbietern und bleiben Eigentum ihrer Rechteinhaber. Diese Dienste legen ihre eigenen Regeln fest und können jederzeit nicht mehr mit Mixtape funktionieren. Du bist für hinzugefügte Dateien und die Nutzung dessen, was du abspielst, selbst verantwortlich.</p>
         </>],
-        ["account", "Dein Konto", <>
-          <p>Für bestimmte Funktionen benötigst du ein Konto. Halte dein Passwort geheim; du bist verantwortlich für das, was über dein Konto geschieht. Für die Kontoerstellung musst du mindestens 14 Jahre alt sein.</p>
-          <p>Dein @Benutzername und Anzeigename sind öffentlich. Wähle keine Namen, die andere nachahmen, irreführen oder beleidigen. Mixtape kann solche Namen ändern oder einziehen.</p>
+        ["account", "Dein Account", <>
+          <p>Für bestimmte Funktionen brauchst du einen Account. Halt dein Passwort geheim; du bist verantwortlich für das, was über deinen Account läuft. Für die Registrierung musst du mindestens 14 Jahre alt sein.</p>
+          <p>Dein @Benutzername und Anzeigename sind öffentlich. Wähl keine Namen, die andere nachahmen, in die Irre führen oder beleidigen. Mixtape kann solche Namen ändern oder einziehen.</p>
         </>],
         ["sharing", "Geteilte Inhalte", <>
-          <p>Playlists, Namen, Bilder und Beschreibungen, die du teilst, bleiben deine Inhalte. Durch das Teilen erlaubst du Mixtape, sie zu speichern und den Empfängern anzuzeigen, solange du die Freigabe aktiv lässt. Teile nichts, wofür du keine Rechte hast oder das rechtswidrig, hasserfüllt oder belästigend ist.</p>
+          <p>Playlists, Namen, Bilder und Beschreibungen, die du teilst, bleiben deine Inhalte. Durchs Teilen erlaubst du Mixtape, sie zu speichern und den Empfängern anzuzeigen, solange die Freigabe aktiv bleibt. Teil nichts, wofür du keine Rechte hast oder das rechtswidrig, hasserfüllt oder belästigend ist.</p>
         </>],
         ["use", "Faire Nutzung", <>
-          <p>Nutze die Server von Mixtape ausschließlich zur Nutzung von Mixtape: kein Scraping, keine automatisierten Massenabfragen, keine Nutzung von Web-Relay oder Resolver für fremde Apps und keine Versuche, in fremde Konten einzudringen oder Sicherheitsmechanismen zu umgehen.</p>
+          <p>Nutz die Server von Mixtape ausschließlich für Mixtape selbst: kein Scraping, keine automatisierten Massenabfragen, keine Nutzung von Web-Relay oder Resolver für fremde Apps und keine Versuche, in fremde Accounts einzudringen oder Sicherheitsmechanismen zu umgehen.</p>
         </>],
         ["ending", "Beendigung", <>
-          <p>Du kannst Mixtape jederzeit beenden und dein Konto unter Einstellungen → Konto löschen. Mixtape kann Konten sperren oder löschen, die gegen diese Bedingungen verstoßen, und nennt nach Möglichkeit den Grund.</p>
+          <p>Du kannst Mixtape jederzeit beenden und deinen Account unter Einstellungen → Account löschen. Mixtape kann Accounts sperren oder löschen, die gegen diese Bedingungen verstoßen, und nennt nach Möglichkeit den Grund.</p>
         </>],
         ["liability", "Gewährleistung und Haftung", <>
-          <p>Mixtape ist kostenlos und wird wie besehen bereitgestellt, ohne Zusage auf Fehlerfreiheit oder ununterbrochene Verfügbarkeit. Sichere alles, was du nicht verlieren möchtest — über „Daten exportieren“ in den Einstellungen kannst du eine Kopie anlegen.</p>
+          <p>Mixtape ist kostenlos und wird so bereitgestellt, wie es ist — ohne Zusage auf Fehlerfreiheit oder ständige Verfügbarkeit. Sichere alles, was du nicht verlieren willst — über „Daten exportieren“ in den Einstellungen kannst du dir eine Kopie anlegen.</p>
           <p>Mixtape haftet unbeschränkt bei Vorsatz und grober Fahrlässigkeit sowie bei Schäden an Leben, Körper oder Gesundheit. Bei leichter Fahrlässigkeit besteht Haftung nur bei Verletzung wesentlicher Vertragspflichten und begrenzt auf typische, vorhersehbare Schäden. Zwingende gesetzliche Verbraucherrechte bleiben unberührt.</p>
         </>],
         ["law", "Anwendbares Recht", <>
-          <p>Es gilt österreichisches Recht, soweit nicht das Recht deines Wohnsitzstaates dir als Verbraucher unverzichtbare Schutzrechte gewährt. Ansprüche kannst du vor den Gerichten an deinem Wohnort geltend machen.</p>
+          <p>Es gilt österreichisches Recht, soweit nicht das Recht deines Wohnsitzstaates dir als Verbraucher unverzichtbare Schutzrechte gibt. Ansprüche kannst du vor den Gerichten an deinem Wohnort geltend machen.</p>
         </>],
         ["changes", "Änderungen und Kontakt", <>
-          <p>Diese Bedingungen können sich mit Mixtape weiterentwickeln. Das Datum oben zeigt die letzte Änderung. Fragen? Schreibe an <Mail />.</p>
+          <p>Diese Bedingungen können sich mit Mixtape weiterentwickeln. Das Datum oben zeigt die letzte Änderung. Fragen? Schreib an <Mail />.</p>
         </>],
       ],
     },
@@ -297,7 +297,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
           <p>Когда вы ищете музыку, запускаете трек, открываете текст, обложку или сведения о песне, Mixtape запрашивает их напрямую с вашего устройства у соответствующих сервисов: YouTube Music (треки, поиск, обложки), Apple Music, iTunes Search API и Deezer (сведения, обложки и чарты), LRCLIB, binimum, lrc.red и NetEase Cloud Music (тексты песен), а также Google Переводчик (только при переводе текста). Они видят ваш IP-адрес и содержание запроса (поисковую фразу или название трека). Распознавание локального трека отправляет в Shazam короткий аудио-отпечаток из файла, но никогда не звук с микрофона.</p>
           <p>В веб-версии браузеры блокируют большинство прямых запросов, поэтому они идут через ретранслятор Mixtape (Supabase Edge Function), который передаёт их дальше без ваших cookie и данных входа. Mixtape не сохраняет их; Supabase ведёт кратковременные логи запросов. При запуске трека в веб-версии на резолвер Mixtape отправляется только его YouTube ID — без каких-либо иных сведений о вас — для получения аудиопотока.</p>
           <h3>Дополнительные функции</h3>
-          <p><strong>Скробблинг:</strong> подключите Last.fm или ListenBrainz, и Mixtape будет отправлять туда каждый прослушанный трек. <strong>Discord:</strong> включите статус Discord (оба пункта в Настройках → Связанные аккаунты), и текущий трек отобразится в вашем профиле через приложение Discord на компьютере.</p>
+          <p><strong>Скробблинг:</strong> подключите Last.fm или ListenBrainz, и Mixtape будет отправлять туда каждый прослушанный трек. <strong>Discord:</strong> включите статус Discord (оба пункта в Настройках → Связанные сервисы), и текущий трек отобразится в вашем профиле через приложение Discord на компьютере.</p>
           <p><strong>Отчёты о сбоях:</strong> выключены, пока вы не включите их в Настройках → Конфиденциальность (Mixtape спросит один раз после первого сбоя). Отчёты уходят в Sentry без email, паролей, токенов, путей к файлам и названий треков или плейлистов. Отправка отзыва также использует Sentry при включённых отчётах, иначе — ваш почтовый клиент.</p>
           <p><strong>Анонимный подсчёт использования:</strong> ежедневная сводная статистика того, какие функции используются и удаётся ли воспроизвести треки (плюс платформа и версия приложения), без ID пользователей, cookie и названий песен. В веб-версии Mixtape спрашивает согласие один раз перед отправкой; на компьютере это можно отключить в Настройках → Конфиденциальность.</p>
           <h3>Почта, сайт и обновления</h3>
@@ -332,7 +332,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
             <li><strong>Копия данных:</strong> Настройки → Аккаунт → Экспорт данных.</li>
             <li><strong>Удалить всё:</strong> Настройки → Аккаунт → Удалить аккаунт.</li>
             <li><strong>Исправить данные:</strong> измените профиль, имя и @никнейм в Настройках → Аккаунт.</li>
-            <li><strong>Отозвать согласие:</strong> отключите отчёты о сбоях или статистику в Настройках → Конфиденциальность, отключите Last.fm, ListenBrainz или Discord в Настройках → Связанные аккаунты и выйдите из Spotify в окне импорта.</li>
+            <li><strong>Отозвать согласие:</strong> отключите отчёты о сбоях или статистику в Настройках → Конфиденциальность, отключите Last.fm, ListenBrainz или Discord в Настройках → Связанные сервисы и выйдите из Spotify в окне импорта.</li>
             <li><strong>История:</strong> очистите её, отключите запись или включите приватную сессию в Настройках → Конфиденциальность.</li>
           </ul>
           <p>По всем остальным вопросам пишите на <Mail />. Если вы считаете, что ваши данные обрабатываются неправомерно, вы можете подать жалобу в орган по защите данных. В Австрии это Datenschutzbehörde (<Out to="https://dsb.gv.at">dsb.gv.at</Out>); вы также можете обратиться в надзорный орган по месту жительства.</p>
@@ -377,7 +377,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
           <p>Вы можете перестать пользоваться Mixtape и удалить аккаунт в любое время в Настройках → Аккаунт. Mixtape может приостановить или удалить аккаунты, нарушающие эти условия, по возможности указав причину.</p>
         </>],
         ["liability", "Гарантии и ответственность", <>
-          <p>Mixtape предоставляется бесплатно и «как есть», без гарантий отсутствия ошибок или постоянной доступности. Делайте резервные копии важных списков — в Настройках есть «Экспорт данных».</p>
+          <p>Mixtape предоставляется бесплатно и «как есть», без гарантий отсутствия ошибок или постоянной доступности. Делайте резервные копии важных списков — в Настройках есть экспорт данных и резервная копия.</p>
           <p>Mixtape несёт неограниченную ответственность за умышленный вред, грубую неосторожность, а также за вред жизни, телу или здоровью. При лёгкой неосторожности ответственность наступает только за нарушение существенных обязательств и ограничивается типичным предсказуемым ущербом. Ничто здесь не ограничивает ваши законные права как потребителя.</p>
         </>],
         ["law", "Применимое право", <>

@@ -23,12 +23,12 @@ import { importYouTubeMusic, pickPlaylists, importPlaylistFile } from "../import
 import { zoomStep, ZOOMS, setRecording, comboFrom, bind, showCombo, KEYS, comboOf, capsOf, resetKeys, keyLabel, keyGroupLabel } from "../keys";
 import { Mark } from "../mark";
 import { createPortal } from "react-dom";
-import { useOffline, downloadedSize, forgetArt, removeAllDownloads, canDownload, listTracks } from "../offline";
+import { useOffline, downloadedSize, forgetArt, removeAllDownloads, canDownload, listTracks, STORAGE_LIMITS, resumeDownloads } from "../offline";
 import { version } from "../../package.json";
 import { warn, pick, type Crop, pickImage, ago, popup, Cropper, copyLink, useAsync, PlaylistCover, Picker, allowAlerts, watchReleases, unsave, isMac } from "./core";
 import { BUDGET, usePerf, useFrames } from "../perf";
 import { Avatar } from "./profile";
-import { newSheet, Band } from "./dialogs";
+import { newSheet, Band, Modal } from "./dialogs";
 
 // The file comes from anywhere, so check its shape before it replaces the library. Exports from before
 // follows, folders, pins and hiding have none of them.
@@ -86,7 +86,7 @@ const PANES: { id: string; tint: string; labelKey: PlainKey; icon: LucideIcon; a
   { id: "audio", tint: "bubblegum", labelKey: "settings.pane.audio", icon: SlidersHorizontal, aboutKey: "settings.pane.audioAbout", findKey: "settings.pane.audioFind", findEn: "audio quality data saver fetch ahead prefetch preload browsing hover normalise normalize loudness eq equalizer bass treble", view: AudioPane },
   { id: "lyrics", tint: "lilac", labelKey: "settings.pane.lyrics", icon: MicVocal, aboutKey: "settings.pane.lyricsAbout", findKey: "settings.pane.lyricsFind", findEn: "lyrics translate romanise word by word sources player bar", view: LyricsPane },
   { id: "library", tint: "sky", labelKey: "settings.pane.library", icon: ListMusic, aboutKey: "settings.pane.libraryAbout", findKey: "settings.pane.libraryFind", findEn: "library import export restore spotify csv local files folders hidden blocked artists", view: LibraryPane },
-  { id: "storage", tint: "cobalt", labelKey: "settings.pane.storage", icon: HardDrive, aboutKey: "settings.pane.storageAbout", findKey: "settings.pane.storageFind", findEn: "storage cache downloads offline space clear lyrics size disk", view: Storage },
+  { id: "storage", tint: "cobalt", labelKey: "settings.pane.storage", icon: HardDrive, aboutKey: "settings.pane.storageAbout", findKey: "settings.pane.storageFind", findEn: "storage cache downloads offline space clear lyrics size disk limit cap quota", view: Storage },
   { id: "privacy", tint: "bubblegum", labelKey: "settings.pane.privacy", icon: Shield, aboutKey: "settings.pane.privacyAbout", findKey: "settings.pane.privacyFind", findEn: "privacy private session history wrapped clear crash reports", view: Privacy },
   { id: "linked", tint: "lime", labelKey: "settings.pane.linked", icon: Link2, aboutKey: "settings.pane.linkedAbout", findKey: "settings.pane.linkedFind", findEn: "linked accounts spotify youtube music google sync plays history last.fm lastfm listenbrainz discord scrobble", view: LinkedAccountsPane },
   ...(canHaveFiles ? [{ id: "startup", tint: "butter", labelKey: "settings.pane.startup" as PlainKey, icon: Power, aboutKey: "settings.pane.startupAbout" as PlainKey, findKey: "settings.pane.startupFind" as PlainKey, findEn: "startup login tray menu bar background close window size position remember reopen", view: Startup }] : []),
@@ -778,7 +778,7 @@ function Row({ icon: Icon, lead, label, detail, tone = "", children }: RowProps 
     <div className="ns-set flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
       {(Icon || lead) && <span aria-hidden className={`grid min-w-6 shrink-0 place-items-center ${tone || "text-muted"} ${lead ? "" : "ns-ic"}`}>{lead ?? (Icon && <Icon size={16} />)}</span>}
       <div className="ns-t min-w-32 flex-1">
-        <div className={`truncate text-[14px] font-[500] transition-colors ${looking && label.toLowerCase().includes(looking) ? "text-brand-ink" : tone}`}>{label}</div>
+        <div className={`text-[14px] leading-snug font-[500] text-pretty transition-colors ${looking && label.toLowerCase().includes(looking) ? "text-brand-ink" : tone}`}>{label}</div>
         {detail && <div className="mt-px text-xs leading-snug text-muted">{detail}</div>}
       </div>
       {children}
@@ -1067,11 +1067,18 @@ export function Segments<T extends string | number>({ label, value, options, onP
   const r = square ? "rounded-[7px]" : "rounded-full", ri = square ? "rounded-[5px]" : "rounded-full";
   const box = useRef<HTMLDivElement>(null), line = useSettings((s) => s.look) === "nonchalant" && tabs;
   const [thumb, setThumb] = useState<{ x: number; w: number }>();
+  const optKey = options.map(([, text]) => text).join("\0");
   useLayoutEffect(() => {
-    const b = box.current?.querySelector<HTMLElement>("[aria-checked=true]");
-    setThumb(b ? { x: b.offsetLeft, w: b.offsetWidth } : undefined);
+    const sync = () => {
+      const b = box.current?.querySelector<HTMLElement>("[aria-checked=true]");
+      setThumb(b ? { x: b.offsetLeft, w: b.offsetWidth } : undefined);
+    };
+    sync();
     if (line && box.current && !box.current.dataset.ready) requestAnimationFrame(() => box.current && (box.current.dataset.ready = ""));
-  }, [value, line]);
+    const ro = box.current ? new ResizeObserver(sync) : undefined;
+    if (ro && box.current) ro.observe(box.current);
+    return () => ro?.disconnect();
+  }, [value, line, optKey]);
   if (line)
     return (
       <div ref={box} role="radiogroup" aria-label={label} style={{ "--x": `${thumb?.x ?? 0}px`, "--w": thumb?.w ?? 0 } as CSSProperties} className="ns-tabs">
@@ -1672,12 +1679,36 @@ function LibraryPane() {
 }
 // What's kept on this computer, by kind, each with its own Clear.
 // What's kept here, as a ring by kind with the total in the middle. Untick what to keep, then clear the rest.
+// Annular sector path in a 100×100 coordinate space starting at 12 o'clock clockwise.
+function slicePath(startFrac: number, endFrac: number, rIn: number, rOut: number) {
+  const span = endFrac - startFrac;
+  if (span >= 0.9999) {
+    return `M 50 ${50 - rOut} A ${rOut} ${rOut} 0 1 0 50 ${50 + rOut} A ${rOut} ${rOut} 0 1 0 50 ${50 - rOut} Z M 50 ${50 - rIn} A ${rIn} ${rIn} 0 1 0 50 ${50 + rIn} A ${rIn} ${rIn} 0 1 0 50 ${50 - rIn} Z`;
+  }
+  const a0 = (startFrac * 2 - 0.5) * Math.PI, a1 = (endFrac * 2 - 0.5) * Math.PI;
+  const large = span > 0.5 ? 1 : 0;
+  const x0 = 50 + rOut * Math.cos(a0), y0 = 50 + rOut * Math.sin(a0);
+  const x1 = 50 + rOut * Math.cos(a1), y1 = 50 + rOut * Math.sin(a1);
+  const x2 = 50 + rIn * Math.cos(a1), y2 = 50 + rIn * Math.sin(a1);
+  const x3 = 50 + rIn * Math.cos(a0), y3 = 50 + rIn * Math.sin(a0);
+  return `M ${x0.toFixed(3)} ${y0.toFixed(3)} A ${rOut} ${rOut} 0 ${large} 1 ${x1.toFixed(3)} ${y1.toFixed(3)} L ${x2.toFixed(3)} ${y2.toFixed(3)} A ${rIn} ${rIn} 0 ${large} 0 ${x3.toFixed(3)} ${y3.toFixed(3)} Z`;
+}
 function Storage() {
   const t = useT(), lang = useLang();
   const songs = useOffline((s) => s.songs);
   const searches = useRecentSearches((s) => s.items);
+  const limitGb = useSettings((s) => s.storageLimitGb ?? 0);
   const [m, setM] = useState<number[]>();
   const [off, setOff] = useState<string[]>([]);
+  const [hover, setHover] = useState<string | null>(null);
+  const [dwell, setDwell] = useState<string | null>(null);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customVal, setCustomVal] = useState("");
+  useEffect(() => {
+    if (!hover) return void setDwell(null);
+    const id = setTimeout(() => setDwell(hover), dwell ? 100 : 350);
+    return () => clearTimeout(id);
+  }, [hover]);
   const kept = (prefix: string) => idbBytes(prefix).then((n) => Math.max(0, n - 2), () => 0); // an empty list is "[]"
   const measure = () => void Promise.all([downloadedSize().catch(() => [0, 0]), kept("lyrics:"), kept("artist:")]).then(([[dlSongs, artSize], lyrics, artists]) => setM([artSize, dlSongs, lyrics, artists]));
   useEffect(measure, [songs]);
@@ -1688,46 +1719,168 @@ function Storage() {
     { id: "catalog", labelKey: "settings.storageCatalog" as PlainKey, colour: "var(--color-butter)", size: m && m[3] + (searches.length && new Blob([JSON.stringify(searches)]).size), clear: () => (useRecentSearches.setState({ items: [] }), idbDelete("artist:")) },
   ].slice(canDownload ? 0 : 2).map((k) => ({ ...k, label: t(k.labelKey), size: k.size ?? 0, on: !!k.size && !off.includes(k.id) }));
   const total = kinds.reduce((n, k) => n + k.size, 0);
+  const limitBytes = limitGb * 1024 ** 3;
+  const over = limitBytes > 0 && total >= limitBytes;
   const picked = kinds.filter((k) => k.on);
-  const gap = kinds.filter((k) => k.size).length > 1 ? 1.4 : 0;
+  const activeKind = kinds.find((k) => k.id === dwell && k.size > 0);
   const [num, unit] = bytes(total).split(" ");
+  const [hNum, hUnit] = activeKind ? bytes(activeKind.size).split(" ") : ["", ""];
+  // True proportional fill against the chosen limit (0.5% floor only when near zero so 1 GB / 5 GB / 25 GB differ visibly).
+  const usedFrac = total > 0 ? (limitBytes > 0 ? Math.min(1, Math.max(total / limitBytes, 0.005)) : 1) : 0;
+  const nonZero = kinds.filter((k) => k.size > 0);
+  const rawShares = kinds.map((k) => (total && k.size ? k.size / total : 0));
+  const shareSum = rawShares.reduce((n, s) => n + s, 0);
   let at = 0;
+  const arcs = kinds.map((k, idx) => {
+    const span = shareSum && k.size ? (rawShares[idx] / shareSum) * usedFrac : 0;
+    const start = at;
+    const end = at + span;
+    at = end;
+    return { ...k, span, start, end };
+  });
   const clear = () => warn(t("settings.clearItemsAsk", { items: new Intl.ListFormat(lang).format(picked.map((k) => k.label)) }), t("common.clear"), () => void Promise.all(picked.map((k) => k.clear())).then(() => (measure(), notify({ text: tr("settings.cleared") })), report), picked.some((k) => k.clear === removeAllDownloads) ? t("settings.clearDownloadsDetail") : t("settings.clearOtherDetail"));
+  const toggleKind = (id: string) => setOff((o) => (o.includes(id) ? o.filter((l) => l !== id) : [...o, id]));
+  const hasPreset = (STORAGE_LIMITS as readonly number[]).includes(limitGb);
+  const limitOptions = [
+    ...STORAGE_LIMITS.map((g) => [String(g), g ? `${g} GB` : t("settings.storageNoLimit")] as const),
+    ...(!hasPreset && limitGb > 0 ? [[String(limitGb), `${limitGb} GB`] as const] : []),
+    ["custom", t("settings.storageCustom")] as const,
+  ];
+  const applyLimit = (next: number) => {
+    useSettings.setState({ storageLimitGb: next });
+    if (next === 0 || next > limitGb) resumeDownloads();
+  };
+  const customNum = Number(customVal);
+  const customValid = Number.isFinite(customNum) && customNum >= 0.5 && customNum <= 1000;
+  const submitCustom = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customValid) return;
+    applyLimit(Math.round(customNum * 10) / 10);
+    setCustomOpen(false);
+  };
   return (
     <>
       <Group footer={t("settings.storageFooter")}>
-        <div className="flex flex-wrap items-center gap-x-10 gap-y-5 py-5 pl-1">
-          <figure className="relative size-[136px] shrink-0">
-            <svg viewBox="0 0 36 36" aria-hidden className="size-full -rotate-90">
-              <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="3.6" className="stroke-ink/[0.07]" />
-              {kinds.map((k) => {
-                const len = total ? (k.size / total) * 100 : 0;
-                const seg = <circle key={k.id} cx="18" cy="18" r="15.5" fill="none" strokeWidth="3.6" pathLength={100} stroke={k.colour} strokeOpacity={k.on ? 1 : 0.25} strokeDasharray={`${Math.max(0, len - gap)} 100`} strokeDashoffset={-at} className="transition-[stroke-dasharray,stroke-dashoffset,stroke-opacity] duration-500 ease-out" />;
-                at += len;
-                return seg;
+        <div className="flex flex-wrap items-center gap-x-9 gap-y-5 py-5 pl-1">
+          <figure className="relative size-[156px] shrink-0">
+            <svg viewBox="0 0 100 100" aria-hidden className="size-full overflow-visible">
+              <circle cx="50" cy="50" r="38.5" fill="none" strokeWidth="9" className="stroke-ink/[0.08]" />
+              {arcs.map((a) => {
+                if (!a.span) return null;
+                const isHover = hover === a.id;
+                const mid = -Math.PI / 2 + ((a.start + a.end) / 2) * Math.PI * 2;
+                const shift = isHover && a.span < 0.9999 ? `translate(${(Math.cos(mid) * 2.2).toFixed(2)}px, ${(Math.sin(mid) * 2.2).toFixed(2)}px)` : isHover ? "scale(1.025)" : "translate(0px, 0px)";
+                const padEnd = nonZero.length > 1 && a.id !== nonZero.at(-1)?.id && a.end < 0.9999 ? Math.min(1, a.end + 0.001) : a.end;
+                const d = slicePath(a.start, padEnd, 34, 43);
+                return (
+                  <g
+                    key={a.id}
+                    onMouseEnter={() => setHover(a.id)}
+                    onMouseLeave={() => setHover((h) => (h === a.id ? null : h))}
+                    onClick={() => toggleKind(a.id)}
+                    className="cursor-pointer"
+                  >
+                    <path d={d} fill="transparent" fillRule="evenodd" />
+                    <path
+                      d={d}
+                      fill={a.colour}
+                      fillRule="evenodd"
+                      style={{
+                        transform: shift,
+                        transformOrigin: "50px 50px",
+                        opacity: hover ? (isHover ? 1 : 0.62) : a.on ? 1 : 0.28,
+                        transition: "transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out",
+                      }}
+                    />
+                  </g>
+                );
               })}
             </svg>
-            <figcaption className="absolute inset-0 grid place-content-center text-center leading-none">
-              <span className="text-[26px] font-[800] tracking-[-0.03em] tabular-nums">{m ? num : "…"}</span>
-              <span className="mt-1 text-[11px] text-muted">{m ? t("settings.unitUsed", { unit }) : ""}</span>
+            <figcaption className="pointer-events-none absolute inset-0 grid place-content-center px-4 text-center leading-none">
+              <div key={activeKind?.id ?? "total"} className="grid place-content-center animate-[fade_200ms_ease-out]">
+                {activeKind ? (
+                  <>
+                    <span className="text-[26px] font-[800] tracking-[-0.03em] tabular-nums">{hNum}</span>
+                    <span className="mt-1 text-[11px] text-muted tabular-nums">{hUnit} · {total ? `${Math.round((activeKind.size / total) * 100)}%` : ""}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[26px] font-[800] tracking-[-0.03em] tabular-nums">{m ? num : "…"}</span>
+                    <span className="mt-1 text-[11px] text-muted">{m ? (limitGb > 0 ? t("settings.storageOfLimit", { unit, limit: `${limitGb} GB` }) : t("settings.unitUsed", { unit })) : ""}</span>
+                  </>
+                )}
+              </div>
             </figcaption>
           </figure>
           <div className="min-w-52 flex-1">
-            {kinds.map((k) => (
-              <label key={k.id} className={`flex h-9 items-center gap-2.5 transition-opacity duration-150 ${k.on ? "" : "opacity-50"} ${k.size ? "cursor-pointer" : ""}`}>
-                <input type="checkbox" checked={k.on} disabled={!k.size} onChange={() => setOff((o) => (o.includes(k.id) ? o.filter((l) => l !== k.id) : [...o, k.id]))} className="peer sr-only" />
-                <span className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-ink/[0.1] text-paper transition-colors duration-150 peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent">{k.on && <Check size={11} strokeWidth={3.5} />}</span>
-                <i className="size-2 shrink-0 rounded-full" style={{ background: k.colour }} />
-                <span className="truncate text-[14px] font-[500]">{k.label}</span>
-                <span className="ml-auto pl-3 text-[13px] text-muted tabular-nums">{m ? bytes(k.size) : ""}</span>
-                <span className="w-9 text-right text-[11px] text-muted tabular-nums">{total ? `${Math.round((k.size / total) * 100)}%` : ""}</span>
-              </label>
-            ))}
+            {kinds.map((k) => {
+              const isHover = hover === k.id;
+              return (
+                <label
+                  key={k.id}
+                  onMouseEnter={() => k.size && setHover(k.id)}
+                  onMouseLeave={() => setHover((h) => (h === k.id ? null : h))}
+                  className={`-mx-2 flex h-9 items-center gap-2.5 rounded-lg px-2 transition-[opacity,background-color] duration-200 ease-out ${isHover ? "bg-ink/[0.05]" : ""} ${hover && !isHover ? "opacity-70" : k.on ? "" : "opacity-50"} ${k.size ? "cursor-pointer" : ""}`}
+                >
+                  <input type="checkbox" checked={k.on} disabled={!k.size} onChange={() => toggleKind(k.id)} className="peer sr-only" />
+                  <span className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-ink/[0.1] text-paper transition-colors duration-150 peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent">{k.on && <Check size={11} strokeWidth={3.5} />}</span>
+                  <i className="size-2 shrink-0 rounded-full" style={{ background: k.colour }} />
+                  <span className={`truncate text-[14px] ${isHover ? "font-semibold text-ink" : "font-[500]"}`}>{k.label}</span>
+                  <span className={`ml-auto pl-3 text-[13px] tabular-nums ${isHover ? "text-ink" : "text-muted"}`}>{m ? bytes(k.size) : ""}</span>
+                  <span className="w-9 text-right text-[11px] text-muted tabular-nums">{total ? `${Math.round((k.size / total) * 100)}%` : ""}</span>
+                </label>
+              );
+            })}
           </div>
         </div>
+        {canDownload && (
+          <Choose
+            icon={HardDrive}
+            label={t("settings.storageLimit")}
+            detail={over ? <span className="text-tomato-ink">{t("settings.storageOverLimit")}</span> : t("settings.storageLimitDetail")}
+            value={String(limitGb)}
+            options={limitOptions}
+            onPick={(v) => {
+              if (v === "custom") {
+                setCustomVal(limitGb > 0 ? String(limitGb) : "30");
+                setCustomOpen(true);
+              } else {
+                applyLimit(Number(v));
+              }
+            }}
+          />
+        )}
         <Action icon={Trash2} label={t("settings.clearSelected")} disabled={!picked.length} onClick={clear} />
       </Group>
       {canDownload && <Downloads />}
+      {customOpen && (
+        <Modal label={t("settings.storageLimit")} onClose={() => setCustomOpen(false)} className="w-[340px] p-5">
+          <form onSubmit={submitCustom}>
+            <h2 className="text-[16px] font-bold tracking-[-0.01em]">{t("settings.storageLimit")}</h2>
+            <p className="mt-1 text-[13px] text-muted">{t("settings.storageLimitDetail")}</p>
+            <div className="relative mt-4">
+              <input
+                autoFocus
+                onFocus={(e) => e.currentTarget.select()}
+                type="text"
+                inputMode="decimal"
+                value={customVal}
+                onChange={(e) => {
+                  const v = e.target.value.replace(/,/g, ".");
+                  if (/^\d{0,4}(\.\d{0,1})?$/.test(v)) setCustomVal(v);
+                }}
+                aria-label={t("settings.storageLimit")}
+                className="h-10 w-full rounded-[9px] bg-ink/[0.07] pr-11 pl-3.5 text-[15px] font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              />
+              <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-[13px] font-semibold text-muted">GB</span>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setCustomOpen(false)} className={quiet}>{t("common.cancel")}</button>
+              <button type="submit" disabled={!customValid} className={solid}>{t("settings.storageApply")}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }

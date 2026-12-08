@@ -15,6 +15,17 @@ import { artBase, covers, fetchAudio, sizedArt, type Collection, type Track } fr
 // decrypted. A downloaded playlist keeps up: songs added download, songs taken out are deleted. Each
 // song's cover and lyrics are kept too. Only in the app.
 export const canDownload = "__TAURI_INTERNALS__" in window;
+export const STORAGE_LIMITS = [0, 1, 2, 5, 10, 25, 50] as const;
+export const storageLimitBytes = (gb = useSettings.getState().storageLimitGb) => (gb && gb > 0 ? gb * 1024 ** 3 : 0);
+let limitNotified = false;
+const hitLimit = () => {
+  const gb = useSettings.getState().storageLimitGb;
+  set({ waiting: [] });
+  if (!limitNotified) {
+    limitNotified = true;
+    notify({ warn: true, text: t("offline.limitReached"), detail: t("offline.limitReachedDetail", { limit: `${gb} GB` }) });
+  }
+};
 
 type Saved = { mime: string; duration: number; loudness: number; size: number };
 // A downloaded list, by library key. An album keeps its page, to open offline.
@@ -41,7 +52,13 @@ const wanted = () => {
 };
 
 export function download(key: string, about: Omit<List, "at">) {
+  limitNotified = false;
   set((s) => ({ lists: { ...s.lists, [key]: { ...about, at: Date.now() } }, failed: [] }));
+  sync();
+}
+export function resumeDownloads() {
+  limitNotified = false;
+  set({ failed: [] });
   sync();
 }
 export function removeDownload(key: string) {
@@ -95,6 +112,16 @@ async function work() {
     for (let id: string | undefined; (id = get().waiting.find((x) => !busy.has(x))) && navigator.onLine; ) {
       busy.add(id);
       try {
+        const lim = storageLimitBytes();
+        let used = 0;
+        if (lim > 0) {
+          const [sBytes, aBytes] = await downloadedSize().catch(() => [0, 0]);
+          used = sBytes + aBytes;
+          if (used >= lim) {
+            hitLimit();
+            break;
+          }
+        }
         const song = wanted().get(id);
         const { chunks, mime, duration, loudness } = await (song ? youtubeId(song) : Promise.resolve(id)).then((y) => fetchAudio(y, useSettings.getState().quality));
         const parts = await Promise.all(chunks);
@@ -102,6 +129,10 @@ async function work() {
         parts.reduce((at, p) => (plain.set(new Uint8Array(p), at), at + p.byteLength), 0);
         if (!plain.byteLength || !isValidAudio(plain.buffer)) throw new Error("Invalid audio");
         const data = await seal(plain);
+        if (lim > 0 && used > 0 && used + data.byteLength > lim) {
+          hitLimit();
+          break;
+        }
         await invoke("save_download", data, { headers: { "x-name": file(id) } });
         const t = wanted().get(id);
         if (t) set((s) => ({ songs: { ...s.songs, [id!]: { mime, duration: duration ?? 0, loudness, size: data.byteLength } } })), keepExtras([t]);
@@ -129,6 +160,11 @@ const SIZES = [["s", 160], ["l", 1000]] as const;
 const fnv = (s: string) => [...s].reduce((h, c) => Math.imul(h ^ c.codePointAt(0)!, 0x01000193) >>> 0, 0x811c9dc5).toString(16).padStart(8, "0");
 async function keepArt(url?: string) {
   if (!url || !/^https?:/.test(url) || get().art[artBase(url)]) return;
+  const lim = storageLimitBytes();
+  if (lim > 0) {
+    const [sBytes, aBytes] = await downloadedSize().catch(() => [0, 0]);
+    if (sBytes + aBytes >= lim) return;
+  }
   const name = `art-${fnv(artBase(url))}`;
   for (const [x, w] of SIZES) {
     const r = await appFetch(sizedArt(url, w));

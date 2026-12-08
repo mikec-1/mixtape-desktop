@@ -19,6 +19,7 @@ function detectLang(header: string | null): Lang {
       const q = Number(params.find((p) => p.trim().startsWith("q="))?.split("=")[1] ?? 1);
       return { base: tag.split("-")[0], q: Number.isFinite(q) ? q : 0 };
     })
+    .filter((r) => r.q > 0)
     .sort((a, b) => b.q - a.q);
   for (const { base } of ranked) if (base === "de" || base === "ru" || base === "en") return base;
   return "en";
@@ -40,9 +41,9 @@ const WORKER_COPY = {
     ownerFallback: "jemandem auf Mixtape",
     playlistBy: (name: string) => `Playlist von ${name}`,
     profileAbout: (handle: string, playlists: string) => `@${handle} auf Mixtape · ${playlists}`,
-    jamTitle: "Einem Jam beitreten",
-    jamAbout: "Hört gemeinsam in Echtzeit auf Mixtape.",
-    songs: { one: "{n} Titel", other: "{n} Titel" } as Record<string, string>,
+    jamTitle: "Jam beitreten",
+    jamAbout: "Zusammen in Echtzeit Musik hören auf Mixtape.",
+    songs: { one: "{n} Song", other: "{n} Songs" } as Record<string, string>,
     publicPlaylists: { one: "{n} öffentliche Playlist", other: "{n} öffentliche Playlists" } as Record<string, string>,
   },
   ru: {
@@ -50,8 +51,8 @@ const WORKER_COPY = {
     ownerFallback: "пользователя Mixtape",
     playlistBy: (name: string) => `Плейлист от ${name}`,
     profileAbout: (handle: string, playlists: string) => `@${handle} в Mixtape · ${playlists}`,
-    jamTitle: "Присоединиться к джему",
-    jamAbout: "Слушайте музыку вместе в реальном времени в Mixtape.",
+    jamTitle: "Присоединиться к Джему",
+    jamAbout: "Слушай музыку вместе в реальном времени в Mixtape.",
     songs: { one: "{n} трек", few: "{n} трека", many: "{n} треков", other: "{n} треков" } as Record<string, string>,
     publicPlaylists: { one: "{n} публичный плейлист", few: "{n} публичных плейлиста", many: "{n} публичных плейлистов", other: "{n} публичных плейлистов" } as Record<string, string>,
   },

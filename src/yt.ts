@@ -444,6 +444,9 @@ const asSong = new Map<string, Promise<Track>>();
 // Kept, so old plays and mixes show it at once next launch. ponytail: grows with every video played; prune if localStorage fills.
 export const useSwaps = create<Record<string, Track>>(() => safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("swaps") : null, {}));
 useSwaps.subscribe((s) => safeLsSet("swaps", JSON.stringify(s)));
+const COMP_RE = /\b(various artists|now that'?s what i call|ministry of sound|filtr|digster|topsify|rap caviar)\b|^100%\s|\b(party|workout|gym|running|summer|winter|spring|autumn|top|hot|chart|viral|biggest|ultimate|essential|pure|clean|driving|club|throwback|late night|chill|uk rap|hip[- ]?hop|r&b|pop|rock|dance|rap)\s+(hits|bangers|anthems|vibes|jams|mix|classics|playlist)\b|\bfriday night\s+(?!lights\b)\w+|\bsaturday night\s+(hits|party|vibes|bangers|anthems|mix)\b|\b(best of|hits|anthems|bangers)\s+(19|20)\d{2}\b/i;
+export const isCompilationAlbum = (album?: string) => !!album && COMP_RE.test(album);
+
 export const shownAs = (t: Track, s?: Track): Track => (!s || isAlternateVersion(t.title) ? t : { ...t, title: s.title, artists: s.artists, album: s.album, thumb: s.thumb || t.thumb, explicit: s.explicit });
 export function songOf(t: Track): Promise<Track> {
   if (t.albumId || t.file) return Promise.resolve(t);
@@ -461,7 +464,7 @@ export function songOf(t: Track): Promise<Track> {
   if (!asSong.has(t.id)) {
     const [who, name] = / [-–] /.test(t.title) ? t.title.split(/ [-–] (.*)/s) : [t.artists[0]?.name ?? "", t.title];
     const by = [...who.split(SEP), ...t.artists.map((a) => a.name)].map((a) => bare(channel(a))).filter(Boolean);
-    const look = (q: string) => searchKind(q, "song").then((ys) => { const hits = ys.filter((y) => y.albumId && bare(y.title) === bare(name) && y.artists.some((a) => by.some((b) => b === bare(a.name) || b.startsWith(`${bare(a.name)} `)))); return hits.find((y) => y.title.toLowerCase() === name.trim().toLowerCase()) ?? hits[0]; }, () => undefined);
+    const look = (q: string) => searchKind(q, "song").then((ys) => { const hits = ys.filter((y) => y.albumId && bare(y.title) === bare(name) && y.artists.some((a) => by.some((b) => b === bare(a.name) || b.startsWith(`${bare(a.name)} `)))); const officialHits = hits.filter((y) => !isCompilationAlbum(y.album)); const pool = officialHits.length ? officialHits : hits; return pool.find((y) => y.title.toLowerCase() === name.trim().toLowerCase()) ?? pool[0]; }, () => undefined);
     // Without its brackets first, then with its round ones, since a feature can be what finds it ("Keep Up [Clean] (feat. JME)").
     asSong.set(t.id, look(`${who} ${bare(name)}`).then((y) => y ?? look(`${who} ${name.replace(/\s*\[[^\]]*\]/g, "")}`)).then((y) => (y && useSwaps.setState({ [t.id]: y }), y ?? t)));
   }

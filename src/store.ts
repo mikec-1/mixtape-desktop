@@ -9,7 +9,7 @@ import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { art, artBase, asSongs, shownAs, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, useYtMusic, useYtPrefs, ytLike, ytPlayed, recordTrendingPlay, type Album, type Artist, type Quality, type Track } from "./yt";
-import { cleanCopy, findAgain, foundWhenPlayed, known, original, recording, releasedCut, youtubeId } from "./deezer";
+import { cleanCopy, covers, findAgain, foundWhenPlayed, isCompilationAlbum, known, original, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
 import { inApp } from "./http";
 import { isSoundCloud, scAudio } from "./soundcloud";
@@ -526,7 +526,10 @@ async function fillNext() {
   filling++;
   for (let t; (t = toFill.shift()); ) {
     const d = await details(t.id).catch(() => undefined);
-    if (d) patch(t.id, { album: d.album ?? t.album ?? "", ...(d.albumId && { albumId: d.albumId }), ...(!t.duration && d.duration && { duration: d.duration }), ...(d.artists.length && (d.albumId || !t.stranger || d.artists.length > t.artists.length) && { artists: d.artists }) });
+    if (d) {
+      patch(t.id, { album: d.album ?? t.album ?? "", ...(d.albumId && { albumId: d.albumId }), ...(!t.duration && d.duration && { duration: d.duration }), ...(d.artists.length && (d.albumId || !t.stranger || d.artists.length > t.artists.length) && { artists: d.artists }) });
+      if (isCompilationAlbum(d.album) || !t.thumb) covers([{ ...t, album: d.album ?? t.album }], false);
+    }
   }
   filling--;
 }
@@ -540,7 +543,11 @@ export function patchAll(ps: Map<string, Partial<Track>>) {
   const liked = fix(l.liked), hidden = fix(l.hidden), playlists = l.playlists.map((pl) => ((t) => (t === pl.tracks ? pl : { ...pl, tracks: t }))(fix(pl.tracks)));
   if (liked !== l.liked || hidden !== l.hidden || playlists.some((pl, i) => pl !== l.playlists[i])) lib({ liked, hidden, playlists });
   set((s) => ({ queue: fix(s.queue), ...(s.held && ps.has(s.held.id) && { held: { ...s.held, ...ps.get(s.held.id) } }) }));
-  const n = useNonstop.getState(), stations = n.stations.map((st) => ((seeds) => (seeds === st.seeds ? st : { ...st, seeds }))(fix(st.seeds))), found = n.found.some((f) => ps.has(f.t.id)) ? n.found.map((f) => (ps.has(f.t.id) ? { ...f, t: { ...f.t, ...ps.get(f.t.id) } } : f)) : n.found;
+  const n = useNonstop.getState(), stations = n.stations.map((st) => {
+    const seeds = fix(st.seeds);
+    const trail = st.trail?.some((p) => ps.has(p.t.id)) ? st.trail.map((p) => (ps.has(p.t.id) ? { ...p, t: { ...p.t, ...ps.get(p.t.id) } } : p)) : st.trail;
+    return seeds === st.seeds && trail === st.trail ? st : { ...st, seeds, trail };
+  }), found = n.found.some((f) => ps.has(f.t.id)) ? n.found.map((f) => (ps.has(f.t.id) ? { ...f, t: { ...f.t, ...ps.get(f.t.id) } } : f)) : n.found;
   if (found !== n.found || stations.some((st, i) => st !== n.stations[i])) useNonstop.setState({ stations, found });
   useHistory.setState((s) => ({ recent: ((r) => (r === s.recent ? r : r.filter((x, i) => r.findIndex((y) => y.id === x.id) === i)))(fix(s.recent)) })); // two copies linked to one file are one song
   // And in the plays kept for History, Most Played and the mixes. ponytail: reads every play each time; an index on id if that slows.
@@ -1495,7 +1502,7 @@ async function load(index: number, start = 0, fade = 0) {
   setMediaSession(track);
   setAccent(art(track.thumb, 64));
   listened(start);
-  fill([track]), credit(track);
+  fill([track]), covers([track], "now"), credit(track);
   if (!guestControls() && get().repeat === "off" && (useSettings.getState().autoplay || stationOf(get().source))) fillSoon(index); // autoplay; a station always goes on
   try {
     if (buffered) await audio.play();

@@ -11,7 +11,7 @@ import { stretch as stretchTime } from "./stretch";
 import { bucketsFor } from "./genres";
 import { edition, keepWeek, keepWeekCover, shuffled, useWeekly } from "./weekly";
 import { fromCode, toCode } from "./short";
-import { credits, featured, isAlternateVersion, itemAlbum, newName, parseSecs, parseUploadMeta, sanitizeTrendingTrack, shownAs, stripVersion } from "./yt";
+import { credits, featured, isAlternateVersion, isCompilationAlbum, itemAlbum, newName, parseSecs, parseUploadMeta, sanitizeTrendingTrack, shownAs, stripVersion } from "./yt";
 import { isLanding } from "./landing";
 import { rude } from "./rude";
 import { safeImageUrl } from "./avatar";
@@ -20,7 +20,7 @@ import { blendGenreMix, filterArtistSeeds, filterYouTubeEdits, genreExploreTarge
 import { restore } from "./views";
 import { CARD, chunkNear, CORNER, FALLBACK, IDLE, notchFrame, notchShows, splitLyricPieces, STACK } from "./notchLayout";
 import { hexToHsv, hsvToHex } from "./views/profile";
-import { addSeed, back, buildTrailTimeline, canBack, canForward, clearLibrary, deletePlaylist, dismissOnStation, files, forward, gate, go, gone, interleaveStation, isRediscoveredSong, keepOnStation, moveInQueue, newPlaylist, open, renameStation, setDial, setNudge, stationMoodId, toggleLike, unavailable, uniqueCoverThumbs, useHistory, useLibrary, useNonstop, useStore, viewKey } from "./store";
+import { addSeed, back, buildTrailTimeline, canBack, canForward, clearLibrary, deletePlaylist, dismissOnStation, files, forward, gate, go, gone, interleaveStation, isRediscoveredSong, keepOnStation, moveInQueue, newPlaylist, open, patchAll, renameStation, setDial, setNudge, stationMoodId, toggleLike, unavailable, uniqueCoverThumbs, useHistory, useLibrary, useNonstop, useStore, viewKey } from "./store";
 
 describe("import matching and parsers", () => {
   it("passes all built-in import matching assertions", () => {
@@ -1693,5 +1693,29 @@ describe("your genre mixes", () => {
     const offline = blendGenreMix(own, [], [], isKnown, "genre-House", 40, 100);
     expect(offline).toHaveLength(20);
     expect(offline.every((t) => t.id.startsWith("own-"))).toBe(true);
+  });
+});
+
+describe("cover repair and compilation detection", () => {
+  it("detects generic compilation albums without flagging studio albums", () => {
+    for (const album of ["Friday Night UK Rap", "100% UK Rap Hits", "NOW That's What I Call Music! 115", "Workout Bangers 2024", "Various Artists"]) {
+      expect(isCompilationAlbum(album)).toBe(true);
+    }
+    for (const album of ["Split Decision", "Friday Night Lights", "Late Registration", "Take Care", "Psychodrama", undefined]) {
+      expect(isCompilationAlbum(album)).toBe(false);
+    }
+  });
+
+  it("patchAll updates tracks inside Nonstop station trails", () => {
+    const prev = useNonstop.getState().stations;
+    const t = { id: "im-on-one", title: "I'm On One", artists: [{ name: "DJ Khaled" }] };
+    useNonstop.setState({
+      stations: [{ id: "st-cover", name: "Late night", colour: "lilac", about: "", seeds: [], dial: 0.5, at: 1, notes: [], trail: [{ at: 1, t }] }],
+    });
+    patchAll(new Map([["im-on-one", { thumb: "https://example.com/cover.jpg", album: "We The Best Forever" }]]));
+    const updated = useNonstop.getState().stations[0].trail?.[0].t;
+    expect(updated?.thumb).toBe("https://example.com/cover.jpg");
+    expect(updated?.album).toBe("We The Best Forever");
+    useNonstop.setState({ stations: prev });
   });
 });

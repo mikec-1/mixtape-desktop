@@ -691,20 +691,20 @@ export function StationPage({ id }: { id: string }) {
     return plays((p) => (p.from === key && got.push(p), ++n < 1500)).then(() => got.reverse());
   }, [key, recent, st?.trail?.length]).data ?? [];
 
-  // Look up missing covers for tracks shown on screen
-  useEffect(() => {
-    if (!st) return;
-    const shown = here ? queue.slice(index, index + (all ? 200 : 12)) : st.seeds;
-    const likedHere = found.filter((f) => f.on === id).map((f) => f.t);
-    void coversFor([...shown, ...likedHere], true);
-  }, [st, here, queue, index, all, found, id]);
-
   const moments = useMemo(() => {
     if (!st) return [];
     const base = st.trail?.length ? st.trail : legacyPlayed.map((p) => ({ at: p.at, t: p.t }));
     const curTrack = here ? queue[index] : undefined;
     return buildTrailTimeline(base, st.notes, curTrack);
   }, [st?.trail, st?.notes, legacyPlayed, here, queue, index]);
+
+  // Look up missing or compilation covers for tracks shown on screen (including Trail)
+  useEffect(() => {
+    if (!st) return;
+    const shown = here ? queue.slice(index, index + (all ? 200 : 12)) : st.seeds;
+    const likedHere = found.filter((f) => f.on === id).map((f) => f.t);
+    void coversFor([...shown, ...likedHere, ...moments.map((m) => m.t)], true);
+  }, [st, here, queue, index, all, found, id, moments]);
 
   if (!st) {
     return (

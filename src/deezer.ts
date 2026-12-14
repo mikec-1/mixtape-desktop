@@ -7,7 +7,8 @@ import { t as tr } from "./i18n";
 import { heard } from "./recognize";
 import { safeJson, safeLsSet } from "./storage";
 import { notify, patch, patchAll, replay } from "./store";
-import { details, featured, parseSecs, type Artist, type Collection, type Track } from "./yt";
+import { details, featured, isCompilationAlbum, parseSecs, stripVersion, type Artist, type Collection, type Track } from "./yt";
+export { isCompilationAlbum };
 
 // Albums saved from Deezer (when artist pages came from there) still open from it, as in Mixtape. A song
 // from here only goes to YouTube when it's played (youtubeId).
@@ -175,7 +176,7 @@ export const recording = (t: Track) => (t.file ? t.id : (found[t.id] ?? t.id));
 export const foundWhenPlayed = (id: string) => /^(dz|sp|csv|sc):/.test(id);
 // A song from your files is looked up the same way, for its radio.
 export function youtubeId(t: Track): Promise<string> {
-  if (!t.thumb) covers([t], "now");
+  if (!t.thumb || isCompilationAlbum(t.album)) covers([t], "now");
   if (!(foundWhenPlayed(t.id) || t.file) || found[t.id]) return Promise.resolve(found[t.id] ?? t.id);
   if (!finding.has(t.id))
     finding.set(
@@ -286,6 +287,36 @@ const save = (ms: number) => {
   flush = setTimeout(() => (patchAll(new Map(got)), got.clear(), (due = Infinity)), ms);
 };
 const SP_TRACK_ID = /^sp:[A-Za-z0-9]{22}$/;
+const normTitle = (s: string) => bare(stripVersion(s).replace(/\s*[([][^)\]]*[)\]]/g, ""));
+async function itunesCover(t: Track, soon: boolean): Promise<{ thumb: string; album?: string } | undefined> {
+  const cleanTitle = stripVersion(t.title).replace(/\s*[([][^)\]]*[)\]]/g, "").trim() || t.title;
+  const artist = t.artists[0]?.name ?? "";
+  if (!cleanTitle.trim()) return undefined;
+  const results = await itunes("search", { term: `${cleanTitle} ${artist}`.trim(), entity: "song", limit: "10" }, soon);
+  const wantTitle = normTitle(t.title), replacingComp = isCompilationAlbum(t.album), secs = parseSecs(t.duration);
+  const candidates = results.filter((c: any) => {
+    if (!c?.artworkUrl100 || !c?.trackName || !c?.artistName) return false;
+    if (replacingComp && isCompilationAlbum(c.collectionName)) return false;
+    const candTitle = normTitle(c.trackName);
+    if (!wantTitle || candTitle !== wantTitle) return false;
+    const candArtist = bare(c.artistName);
+    return t.artists.some((a) => {
+      const b = bare(a.name);
+      return b.length > 0 && (candArtist.includes(b) || b.includes(candArtist));
+    });
+  });
+  if (!candidates.length) return undefined;
+  const score = (c: any) =>
+    (!isCompilationAlbum(c.collectionName) ? 10 : 0) +
+    (secs && c.trackTimeMillis && Math.abs(c.trackTimeMillis / 1000 - secs) <= 6 ? 4 : 0) +
+    (bare(c.trackName) === bare(t.title) ? 2 : 0) +
+    (c.collectionType !== "Compilation" ? 2 : 0);
+  const best = [...candidates].sort((a, b) => score(b) - score(a))[0];
+  return {
+    thumb: String(best.artworkUrl100).replace("100x100bb", "600x600bb"),
+    ...(best.collectionName && { album: String(best.collectionName) }),
+  };
+}
 async function coverNext() {
   workers++;
   for (;;) {
@@ -296,25 +327,43 @@ async function coverNext() {
     // A call that failed (offline, the quota) is tried again next time the song is on screen.
     // Songs from a Spotify link have no ISRC (and no album, if the link's list didn't say), so their cover and album are
     // Spotify's own, from the song's page: "Artist · Album · Song · Year" (no quota to queue behind).
-    if (!t.isrc) {
-      if (!SP_TRACK_ID.test(t.id)) continue;
+    if (isCompilationAlbum(t.album)) {
+      const hit = await itunesCover(t, soon).catch(() => void tried.delete(t.id));
+      if (hit) got.set(t.id, { thumb: hit.thumb, ...(hit.album && { album: hit.album }) }), save(soon ? 150 : 1500);
+      continue;
+    }
+    if (t.isrc) {
+      const d: DzTrack | undefined = await get(`track/isrc:${t.isrc}`, 0, undefined, soon).catch((e) => {
+        if (!(e instanceof Error && /no data|not found|800|404/i.test(e.message))) tried.delete(t.id);
+        return undefined;
+      });
+      if (d?.album?.cover_xl && !isCompilationAlbum(d.album.title)) {
+        got.set(t.id, { thumb: d.album.cover_xl, ...(!t.duration && d.duration && { duration: length(d.duration) }) });
+        save(soon ? 150 : 5000);
+        continue;
+      }
+      const hit = await itunesCover(t, soon).catch(() => void tried.delete(t.id));
+      if (hit) got.set(t.id, { thumb: hit.thumb, ...(!t.album && hit.album && { album: hit.album }) }), save(soon ? 150 : 1500);
+      continue;
+    }
+    if (SP_TRACK_ID.test(t.id)) {
       const doc = await fetch(`https://open.spotify.com/track/${t.id.slice(3)}`, { headers: { "User-Agent": "Mozilla/5.0" } }).then((r) => (r.ok ? r.text() : undefined)).then((h) => (h ? new DOMParser().parseFromString(h, "text/html") : undefined)).catch(() => void tried.delete(t.id));
       const meta = (p: string) => doc?.querySelector(`meta[property="${p}"]`)?.getAttribute("content") ?? undefined, about = meta("og:description")?.split(" · ");
       const thumb = meta("og:image"), album = about?.length === 4 && about[2] === "Song" ? about[1] : undefined;
-      if (thumb || album) got.set(t.id, { ...(!t.thumb && thumb && { thumb }), ...(!t.album && album && { album }) }), save(soon ? 150 : 1500);
-      continue;
+      if (thumb && !isCompilationAlbum(album)) {
+        got.set(t.id, { ...(!t.thumb && { thumb }), ...(!t.album && album && { album }) });
+        save(soon ? 150 : 1500);
+        continue;
+      }
     }
-    const d: DzTrack | undefined = await get(`track/isrc:${t.isrc}`, 0, undefined, soon).catch((e) => {
-      if (!(e instanceof Error && /no data|not found|800|404/i.test(e.message))) tried.delete(t.id);
-      return undefined;
-    });
-    if (d?.album?.cover_xl) got.set(t.id, { thumb: d.album.cover_xl, ...(!t.duration && d.duration && { duration: length(d.duration) }) }), save(soon ? 150 : 5000);
+    const hit = await itunesCover(t, soon).catch(() => void tried.delete(t.id));
+    if (hit) got.set(t.id, { thumb: hit.thumb, ...(!t.album && hit.album && { album: hit.album }) }), save(soon ? 150 : 1500);
   }
   workers--;
 }
 // now: the song just played, ahead of everything.
 export function covers(tracks: Track[], onScreen: boolean | "now" = false) {
-  const need = tracks.filter((t) => (!t.thumb || (!t.album && SP_TRACK_ID.test(t.id))) && !t.file && (t.isrc || SP_TRACK_ID.test(t.id)) && !tried.has(t.id));
+  const need = tracks.filter((t) => (!t.thumb || isCompilationAlbum(t.album) || (!t.album && SP_TRACK_ID.test(t.id))) && !t.file && !tried.has(t.id));
   if (onScreen === "now") screen.unshift(...need);
   else if (onScreen) screen = need;
   else rest.push(...need);

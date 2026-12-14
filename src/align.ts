@@ -35,17 +35,16 @@ async function load() {
   return ort.InferenceSession.create(new Uint8Array(await got.arrayBuffer()), { executionProviders: ["webgpu", "wasm"] });
 }
 
-async function run(pcm: Float32Array, lines: Line[], alt?: Line[], slideOnly?: boolean, gen?: number, sampleOnly?: boolean): Promise<[number, ([number, number][] | null)[], boolean]> {
+async function open(gen?: number) {
   if (isCancelled(gen)) throw new Error("cancelled");
   const s = await (session ??= load().catch((e) => { session = undefined; throw e; }));
   if (isCancelled(gen)) throw new Error("cancelled");
+  return s;
+}
+// The whole song heard, kept for the last two songs.
+async function song(s: ort.InferenceSession, pcm: Float32Array, gen?: number) {
   const key = hashPcm(pcm);
   let lp = lpCache.find((x) => x.key === key)?.lp;
-  if (!lp && slideOnly && sampleOnly) {
-    const [sampledLines, sampledLp] = await hearSampled(s, pcm, lines, gen);
-    const by = sampledLines.length >= 2 && sampledLp.frames ? slide(sampledLp, sampledLines) : 0;
-    return [by, [], false];
-  }
   if (!lp) {
     lp = await hearAll(s, pcm, gen);
     if (lp.frames) {
@@ -54,9 +53,21 @@ async function run(pcm: Float32Array, lines: Line[], alt?: Line[], slideOnly?: b
     }
   }
   if (isCancelled(gen)) throw new Error("cancelled");
-  let by = slide(lp, lines), other = false;
+  return lp;
+}
+
+async function run(pcm: Float32Array, lines: Line[], alt?: Line[], slideOnly?: boolean, gen?: number, sampleOnly?: boolean, maxSlide?: number): Promise<[number, ([number, number][] | null)[], boolean]> {
+  const s = await open(gen);
+  const limit = maxSlide ?? SLIDE;
+  if (slideOnly && sampleOnly && !lpCache.some((x) => x.key === hashPcm(pcm))) {
+    const [sampledLines, sampledLp] = await hearSampled(s, pcm, lines, gen);
+    const by = sampledLines.length >= 2 && sampledLp.frames ? slide(sampledLp, sampledLines, limit) : 0;
+    return [by, [], false];
+  }
+  const lp = await song(s, pcm, gen);
+  let by = slide(lp, lines, limit), other = false;
   if (slideOnly) return [by, [], false];
-  if (alt) { const altBy = slide(lp, alt); if (perLetter(lp, alt, altBy) - perLetter(lp, lines, by) > BETTER) [lines, by, other] = [alt, altBy, true]; }
+  if (alt) { const altBy = slide(lp, alt, limit); if (perLetter(lp, alt, altBy) - perLetter(lp, lines, by) > BETTER) [lines, by, other] = [alt, altBy, true]; }
   return [by, lines.map((l) => align(lp, l, by)), other];
 }
 
@@ -99,6 +110,7 @@ async function hearAll(s: ort.InferenceSession, pcm: Float32Array, gen?: number)
     if (isCancelled(gen)) throw new Error("cancelled");
     const a = Math.max(c - pad, 0), b = Math.min(c + step + pad, pcm.length);
     const lp = await hear(s, pcm.subarray(a, b));
+    postMessage({ part: ["listen", b / pcm.length] });
     if (!lp.frames) continue;
     if (!data) {
       vocab = lp.vocab;
@@ -162,11 +174,13 @@ function ensureScratch(S: number) {
   }
 }
 
-function slide(lp: LogProbs, lines: Line[]) {
+function slide(lp: LogProbs, lines: Line[], limit = SLIDE) {
+  const maxS = Math.max(0, Math.min(SLIDE, limit));
+  if (maxS < 0.1) return 0;
   const prep = prepareInside(lp, lines);
   if (!prep.length) return 0;
   const coarse: [number, number][] = [];
-  for (let i = -SLIDE * 4; i <= SLIDE * 4; i++) { const s = i / 4; coarse.push([s, fitsPrepared(lp, prep, s)]); }
+  for (let i = -Math.trunc(maxS * 4); i <= Math.trunc(maxS * 4); i++) { const s = i / 4; coarse.push([s, fitsPrepared(lp, prep, s)]); }
   coarse.sort((a, b) => b[1] - a[1]);
   const peaks: number[] = [];
   for (const [s] of coarse) if (peaks.every((p) => Math.abs(p - s) >= 0.75) && (peaks.push(s), peaks.length >= 2)) break;
@@ -175,10 +189,22 @@ function slide(lp: LogProbs, lines: Line[]) {
   for (const center of peaks) {
     for (let i = -7; i <= 7; i++) {
       const s = (Math.round(center * 20) + i) / 20;
-      if (Math.abs(s) <= SLIDE) { const f = fitsPrepared(lp, prep, s); if (f > best) [by, best] = [s, f]; }
+      if (Math.abs(s) <= maxS) { const f = fitsPrepared(lp, prep, s); if (f > best) [by, best] = [s, f]; }
     }
   }
-  return best - fitsPrepared(lp, prep, 0) > 4 ? by : 0;
+  if (by === 0) return 0;
+  const baseScores = prep.map((l) => fitTokens(lp, l.start, l.end, l.tokens, 0));
+  const bestScores = prep.map((l) => fitTokens(lp, l.start, l.end, l.tokens, by));
+  const totalTokens = Math.max(1, prep.reduce((n, l) => n + l.tokens.length, 0));
+  const baseSum = baseScores.reduce((a, b) => a + b, 0);
+  const bestSum = bestScores.reduce((a, b) => a + b, 0);
+  const baseAvg = baseSum / prep.length;
+  const bestAvg = bestSum / prep.length;
+  const basePerLetter = baseSum / totalTokens;
+  const bestPerLetter = bestSum / totalTokens;
+  const improved = baseScores.filter((b, i) => bestScores[i] > b).length;
+  const consensus = prep.length < 4 || improved * 5 >= prep.length * 3;
+  return bestPerLetter > -5.5 && bestPerLetter - basePerLetter > 0.35 && bestAvg - baseAvg > 6 && consensus ? by : 0;
 }
 function fitsPrepared(lp: LogProbs, prep: PreparedLine[], by: number) {
   if (!prep.length) return 0;
@@ -197,8 +223,9 @@ function perLetter(lp: LogProbs, lines: Line[], by: number) {
 }
 function fitTokens(lp: LogProbs, start: number, end: number, tokens: number[], by: number) {
   if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(by) || end <= start) return -Infinity;
-  const a = Math.min(Math.trunc(Math.max(start + by - PAD_FIT, 0) / FRAME), lp.frames);
-  const b = Math.min(Math.trunc(Math.max(end + by + PAD_FIT, 0) / FRAME), lp.frames);
+  const F = Math.fround; // f32 like align.rs, so a window edge lands on the same frame
+  const a = Math.min(Math.trunc(F(Math.max(F(F(F(start) + F(by)) - F(PAD_FIT)), 0) / F(FRAME))), lp.frames);
+  const b = Math.min(Math.trunc(F(Math.max(F(F(F(end) + F(by)) + F(PAD_FIT)), 0) / F(FRAME))), lp.frames);
   if (!tokens.length || b - a < tokens.length) return -1e4;
   const S = 2 * tokens.length + 1, { data, vocab } = lp;
   ensureScratch(S);
@@ -340,7 +367,304 @@ function align(lp: LogProbs, line: Line, by: number): [number, number][] | null 
       else if (nextStart > res[i][0] + 0.05) res[i][1] = Math.min(res[i][1], nextStart);
     }
   }
+  // A first word heard well before its line, with a pause after it, is the end of the line before (or noise): it starts with the line.
+  if (res.length > 1 && res[0][0] < line.start - 0.3 && res[1][0] - res[0][0] > 0.3) res[0] = [Math.max(Math.min(res[1][0] - 0.2, line.start), res[0][0]), res[1][0]];
+  return smoothBunches(res, line.words);
+}
+
+function wordWeight(word: string): number {
+  let n = 0;
+  for (let i = 0; i < word.length; i++) if (LETTERS.includes(word[i])) n++;
+  return Math.max(1, n);
+}
+
+function smoothBunches(res: [number, number][], words: string[]): [number, number][] | null {
+  const n = res.length;
+  if (n < 3 || n !== words.length) return res;
+  const weights = words.map(wordWeight);
+  const dt = res.map((r, i) => (i + 1 < n ? res[i + 1][0] - r[0] : r[1] - r[0]));
+  const collapsed = dt.filter((d) => d < 0.065).length;
+  if (collapsed >= 3 && collapsed * 2 >= n) return null;
+  let i = 0;
+  while (i < n) {
+    if (dt[i] >= 0.065) { i++; continue; }
+    const lo = i;
+    while (i + 1 < n && dt[i + 1] < 0.065) i++;
+    const hi = i++;
+    if (hi - lo + 1 < 2) continue;
+    const preceded = lo > 0 && res[lo][0] - res[lo - 1][0] > 0.45;
+    const followed = hi + 1 < n && res[hi + 1][0] - res[hi][0] > 0.45;
+    let spanStart = 0, spanEnd = 0;
+    if (preceded) {
+      spanStart = res[lo - 1][0] + Math.min(0.35, Math.max(0.14, weights[lo - 1] * 0.055));
+      spanEnd = hi + 1 < n ? res[hi + 1][0] : res[hi][1];
+    } else if (followed) {
+      const runW = weights.slice(lo, hi + 1).reduce((a, b) => a + b, 0);
+      spanStart = res[lo][0];
+      spanEnd = Math.min(res[hi + 1][0], res[lo][0] + runW * 0.09 + 0.15);
+    } else continue;
+    if (spanEnd <= spanStart || spanEnd - spanStart < 0.08 * (hi - lo + 1)) continue;
+    const totalW = Math.max(1, weights.slice(lo, hi + 1).reduce((a, b) => a + b, 0));
+    let cur = spanStart;
+    for (let j = lo; j <= hi; j++) {
+      const dur = (spanEnd - spanStart) * (weights[j] / totalW);
+      res[j] = [cur, j + 1 === n ? Math.max(cur + 0.08, cur + dur) : cur + dur];
+      cur += dur;
+    }
+    if (preceded) res[lo - 1][1] = Math.max(res[lo - 1][0] + 0.05, Math.min(res[lo - 1][1], spanStart));
+  }
   return res;
+}
+
+// align.rs resequence(), line for line: for a remix or edit whose sections are moved, repeated or cut, where each
+// section of the lyrics is sung. Its comments explain each step; the numbers are the same.
+const STRONG = -4, FLOOR = -9, PEAKS = 12, ASKED = 0.25, CUT = 1, JUMP = 0.5, SHIFTS = 4, ECHO = 0.2, MOVED = 3;
+type Section = { id: number; lines: Line[] };
+type Measured = { id: number; first: number; rel: [number, number, number[]][]; letters: number; length: number; lo: number; hi: number; coarse: number[]; median: number };
+type Resequenced = { placed: { section_id: number; offset: number; score: number }[]; reordered: boolean; strong: boolean; rigid: number; score: number; moved: boolean };
+const asc = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
+const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi);
+// The last of the best, as Rust's max_by keeps on ties.
+const top = <T>(xs: T[], by: (x: T) => number) => xs.reduce<T | undefined>((b, x) => (b === undefined || by(x) >= by(b) ? x : b), undefined);
+const tenths = (o: number, r: number) => Array.from({ length: 2 * r + 1 }, (_, i) => o + (i - r) * 0.1);
+function fitAt(lp: LogProbs, m: Measured, o: number) {
+  o = clamp(o, m.lo, m.hi);
+  let sum = 0;
+  for (const [s, e, t] of m.rel) sum += fitTokens(lp, s, e, t, o);
+  return sum / m.letters;
+}
+const curve = (m: Measured, o: number) => (o >= m.lo - 0.25 && o <= m.hi + 0.25 ? m.coarse[Math.min(Math.max(Math.round((o - m.lo) / 0.5), 0), m.coarse.length - 1)] : undefined);
+const tune = (lp: LogProbs, m: Measured, os: number[]) => top(os.map((o) => clamp(o, m.lo, m.hi)).map((o): [number, number] => [o, fitAt(lp, m, o)]), (x) => x[1])!;
+
+function resequence(lp: LogProbs, lines: Line[], sections: Section[], order: [number, number][], force: boolean): Resequenced {
+  const by = slide(lp, lines);
+  let sum = 0, letters = 0;
+  for (const l of lines.filter((l) => l.end > l.start)) {
+    const tokens = spell(l.words)[0];
+    if (tokens.length) (sum += fitTokens(lp, l.start, l.end, tokens, by)), (letters += tokens.length);
+  }
+  const rigid = sum / Math.max(letters, 1);
+  if (!letters) return { placed: [], reordered: false, strong: false, rigid: FLOOR, score: FLOOR, moved: false };
+  if (rigid > STRONG && !force) return { placed: [], reordered: false, strong: true, rigid, score: rigid, moved: false };
+  const songEnd = lp.frames * FRAME, secs: Measured[] = [];
+  for (const sec of sections) {
+    const starts = sec.lines.map((l) => l.start).filter(Number.isFinite);
+    if (!starts.length) continue;
+    const first = Math.min(...starts);
+    const rel = sec.lines.filter((l) => l.end > l.start).map((l): [number, number, number[]] => [l.start - first, l.end - first, spell(l.words)[0]]).filter((x) => x[2].length);
+    const letters = rel.reduce((a, x) => a + x[2].length, 0), length = rel.reduce((a, x) => Math.max(a, x[1]), 0);
+    const lo = PAD_FIT, hi = songEnd - length - PAD_FIT;
+    if (!letters || length <= 0 || hi < lo) continue;
+    const m: Measured = { id: sec.id, first, rel, letters, length, lo, hi, coarse: [], median: 0 };
+    for (let i = 0; i <= Math.trunc((hi - lo) / 0.5); i++) m.coarse.push(fitAt(lp, m, lo + i * 0.5));
+    m.median = [...m.coarse].sort(asc)[m.coarse.length >> 1];
+    secs.push(m);
+  }
+  const allLetters = secs.reduce((a, s) => a + s.letters, 0);
+  let occ = order.flatMap(([id, at]): [number, number][] => { const k = secs.findIndex((s) => s.id === id); return k < 0 ? [] : [[k, at]]; });
+  if (!occ.length) occ = secs.map((s, k) => [k, s.first]);
+  occ.sort((a, b) => asc(a[1], b[1]));
+
+  const votes = (d: number) => occ.reduce((a, [k, w]) => { const f = curve(secs[k], w + d); return a + (f === undefined ? 0 : Math.max(f - secs[k].median, 0) * secs[k].letters); }, 0);
+  const g = Math.trunc(songEnd / 0.5), grid: [number, number][] = [];
+  for (let i = -g; i <= g; i++) grid.push([i * 0.5, votes(i * 0.5)]);
+  const peaks = grid.filter((x, i) => x[1] > 0 && (i === 0 || x[1] >= grid[i - 1][1]) && (i + 1 >= grid.length || x[1] > grid[i + 1][1])).sort((a, b) => asc(b[1], a[1]));
+  const shifts = [by];
+  const exact = (d: number) => occ.reduce((a, [k, w]) => (curve(secs[k], w + d) === undefined ? a : a + Math.max(fitAt(lp, secs[k], w + d) - secs[k].median, 0) * secs[k].letters), 0);
+  for (const [d] of peaks) {
+    if (shifts.length > SHIFTS) break;
+    if (shifts.every((s) => Math.abs(s - d) >= 2)) shifts.push(top(tenths(d, 4).map((d): [number, number] => [d, exact(d)]), (x) => x[1])![0]);
+  }
+
+  const n = occ.length, ks = shifts.length;
+  const z = occ.map(([k, w]) => shifts.map((d) => (curve(secs[k], w + d) === undefined ? undefined : (secs[k].letters * (fitAt(lp, secs[k], w + d) - secs[k].median)))));
+  const cutBefore = [0];
+  for (let i = 0; i < n; i++) cutBefore.push(cutBefore[i] + CUT * secs[occ[i][0]].letters);
+  const best = occ.map(() => shifts.map(() => -Infinity)), from = occ.map(() => shifts.map((): [number, number] | undefined => undefined));
+  for (let i = 0; i < n; i++) {
+    const [k, w] = occ[i];
+    for (let s = 0; s < ks; s++) {
+      const zi = z[i][s];
+      if (zi === undefined) continue;
+      const start = w + shifts[s];
+      let b = -cutBefore[i], f: [number, number] | undefined;
+      for (let j = 0; j < i; j++) {
+        for (let t = 0; t < ks; t++) {
+          if (best[j][t] === -Infinity || occ[j][1] + shifts[t] + secs[occ[j][0]].length > start + 0.25) continue;
+          const v = best[j][t] - (cutBefore[i] - cutBefore[j + 1]) - (t !== s ? JUMP * secs[k].letters : 0);
+          if (v > b) (b = v), (f = [j, t]);
+        }
+      }
+      best[i][s] = b + zi;
+      from[i][s] = f;
+    }
+  }
+  let end: [number, number] | undefined, most = -cutBefore[n];
+  for (let i = 0; i < n; i++) for (let s = 0; s < ks; s++) { const v = best[i][s] - (cutBefore[n] - cutBefore[i + 1]); if (v > most) (most = v), (end = [i, s]); }
+  const chain: [number, number, number, number][] = [], written: number[] = []; // section index, offset, per-letter fit, z
+  while (end) {
+    const [i, s] = end, k = occ[i][0];
+    written.push(i);
+    const [o, f] = tune(lp, secs[k], [3, -3, 2, -2, 1, -1, 0].map((j) => occ[i][1] + shifts[s] + j * 0.1));
+    chain.push([k, o, f, (f - secs[k].median) * secs[k].letters]);
+    end = from[i][s];
+  }
+  chain.reverse();
+  written.reverse();
+
+  const candidates: [number, number, number, number, number][] = [], doubted: number[] = []; // start, end, weight, section index, per-letter fit
+  const pool = 5, step = FRAME * pool, V = lp.vocab, heard: Float32Array[] = [], loud: number[] = [];
+  for (let i = 0; i < Math.trunc(lp.frames / pool); i++) {
+    const v = new Float32Array(V);
+    for (let t = i * pool; t < (i + 1) * pool; t++) for (let c = 0; c < V; c++) if (c !== BLANK) v[c] += Math.exp(lp.data[t * V + c]);
+    let n2 = 0;
+    for (const x of v) n2 += x * x;
+    const norm = Math.sqrt(n2), d = Math.max(norm, 1e-9);
+    for (let c = 0; c < V; c++) v[c] /= d;
+    heard.push(v), loud.push(norm);
+  }
+  const atIndex = (o: number) => Math.round(Math.max(o - PAD_FIT, 0) / step);
+  secs.forEach((m, k) => {
+    const bestCopy = top(chain.filter((c) => c[0] === k && c[3] > 0), (c) => c[3]);
+    if (!bestCopy) {
+      chain.forEach((x, c) => x[0] === k && x[3] <= 0 && doubted.push(c));
+      const gate = force ? Math.max(ASKED, (Math.max(...m.coarse) - m.median) / 2) : BETTER;
+      const spots: [number, number][] = [];
+      m.coarse.forEach((s, i) => { if (s >= (m.coarse[i - 1] ?? -Infinity) && s > (m.coarse[i + 1] ?? -Infinity) && s > FLOOR && s - m.median > gate) spots.push(tune(lp, m, tenths(m.lo + i * 0.5, 4))); });
+      spots.sort((a, b) => asc(b[1], a[1]));
+      const kept: [number, number][] = [];
+      for (const p of spots) if (kept.length < PEAKS && kept.every((q) => Math.abs(q[0] - p[0]) >= Math.max(m.length / 2, 1))) kept.push(p);
+      for (const [o, s] of kept) candidates.push([o, o + m.length, (s - m.median) * m.letters, k, s]);
+      return;
+    }
+    const len = Math.max(Math.trunc((m.length + 2 * PAD_FIT) / step), 1);
+    const likeOf = (at: number) => {
+      const from = atIndex(at);
+      if (from + len > heard.length) return undefined;
+      let weight = 0;
+      for (let j = 0; j < len; j++) weight += loud[from + j];
+      weight = Math.max(weight, 1e-9);
+      const like = new Float64Array(heard.length - len + 1);
+      for (let o = 0; o < like.length; o++) {
+        let sum = 0;
+        for (let j = 0; j < len; j++) {
+          const a = heard[from + j], b = heard[o + j];
+          let dot = 0;
+          for (let c = 0; c < V; c++) dot += a[c] * b[c];
+          sum += loud[from + j] * dot;
+        }
+        like[o] = sum / weight;
+      }
+      const sorted = Float64Array.from(like).sort(), median = sorted[sorted.length >> 1];
+      return { from, like, median, gate: Math.max(ECHO, 3 * (sorted[Math.trunc((sorted.length * 9) / 10)] - median)) };
+    };
+    const first = likeOf(bestCopy[1]);
+    if (!first) return;
+    chain.forEach(([q, o, , zc], c) => {
+      if (q !== k) return;
+      const i = Math.min(atIndex(o), first.like.length - 1);
+      let near = -Infinity;
+      for (let j = Math.max(i - 2, 0); j < Math.min(i + 3, first.like.length); j++) near = Math.max(near, first.like[j]);
+      if (zc <= 0 && near - first.median <= first.gate / 2) doubted.push(c);
+    });
+    const placed = chain.flatMap((x, c) => (x[0] === k && !doubted.includes(c) ? [x[1]] : []));
+    const kept = [...placed];
+    for (const t of placed) {
+      const e = likeOf(t);
+      if (!e) continue;
+      const { like, median, gate } = e, spots: [number, number][] = [];
+      for (let o = 0; o < like.length; o++) if (like[o] - median > gate && (o === 0 || like[o] >= like[o - 1]) && (o + 1 >= like.length || like[o] > like[o + 1])) spots.push([t + (o - e.from) * step, like[o] - median]);
+      spots.sort((a, b) => asc(b[1], a[1]));
+      for (const [o, s] of spots) {
+        if (o >= m.lo && o <= m.hi && kept.every((q) => Math.abs(q - o) >= m.length / 2)) {
+          kept.push(o);
+          const [at, f] = tune(lp, m, tenths(o, 4));
+          candidates.push([at, at + m.length, s * m.letters, k, f]);
+        }
+      }
+    }
+  });
+  const kept = chain.flatMap(([k, o, f], c): [number, number, number, number][] => (doubted.includes(c) ? [] : [[k, o, f, written[c]]]));
+  const base = candidates.length;
+  kept.forEach(([k, o, f], c) => candidates.push([o, Math.min(o + secs[k].length, kept[c + 1]?.[1] ?? Infinity), 1e6, k, f]));
+  const picked = schedule(candidates.map((c): [number, number, number] => [c[0], c[1], c[2]]));
+  const placed = picked.map((i): [number, number, number] => [candidates[i][3], candidates[i][0], candidates[i][4]]);
+  const used = picked.filter((i) => i >= base).map((i) => kept[i - base][3]);
+  const ends = ([q, s]: [number, number, number]) => s + secs[q].length;
+  for (const i of picked) {
+    if (i < base) continue;
+    const [, o, , w] = kept[i - base], kw = occ[w][0];
+    for (const nb of [w - 1, w + 1]) {
+      if (!occ[nb] || used.includes(nb)) continue;
+      const [k, at] = occ[nb], start = o + at - occ[w][1], len = secs[k].length;
+      const free = (a: number) => placed.every((p) => ends(p) <= a + 1 || p[1] >= a + len - 1) && placed.some((p) => Math.abs(ends(p) - a) <= 1.5) && placed.some((p) => Math.abs(p[1] - a - len) <= 1.5);
+      const spot = top(tenths(start, 3).filter((s) => s >= secs[k].lo && s <= secs[k].hi && free(s)).map((s): [number, number] => [s, fitAt(lp, secs[k], s)]), (x) => x[1]);
+      if (spot) placed.push([k, spot[0], spot[1]]);
+    }
+    const much = (o: number) => {
+      const a = Math.max(0, Math.min(Math.trunc(o / step), loud.length)), b = Math.max(0, Math.min(Math.ceil((o + secs[kw].length) / step), loud.length));
+      let c = 0;
+      for (let j = a; j < b; j++) if (loud[j] > 0.5) c++;
+      return c;
+    };
+    for (const nb of [w - 1, w + 1]) {
+      if (!occ[nb] || occ[nb][0] !== kw || used.includes(nb)) continue;
+      const [k, at] = occ[nb], apart = Math.abs(at - occ[w][1]), len = secs[k].length;
+      const fits = (s: number) => s >= secs[k].lo && s <= secs[k].hi && much(s) > 0 && much(s) >= much(o) / 2 && placed.every(([q, p]) => p + secs[q].length <= s + 1 || p >= s + len - 1);
+      const spot = top([o - apart, o - len, o + apart, o + len].filter((s) => Math.abs(apart - len) <= 1.6 && fits(s)).map((s): [number, number] => [s, fitAt(lp, secs[k], s)]), (x) => x[1]);
+      if (spot) placed.push([k, spot[0], spot[1]]);
+    }
+  }
+  for (const p of placed) {
+    const off: number[] = [], frame = (x: number) => Math.min(Math.trunc(Math.max(x, 0) / FRAME), lp.frames);
+    for (const [s, e, t] of secs[p[0]].rel) {
+      const a = frame(p[1] + s - PAD), b = frame(p[1] + e + LEAD), heardAt = path(lp, a, b, t)?.[0]?.[0];
+      if (heardAt !== undefined && heardAt * FRAME > PAD / 2) off.push((a + heardAt) * FRAME - LEAD - p[1] - s);
+    }
+    off.sort(asc);
+    if (off.length >= 2) p[1] = Math.max(p[1] + clamp((off[(off.length - 1) >> 1] + off[off.length >> 1]) / 2, -0.75, 0.75), 0);
+  }
+  placed.sort((a, b) => asc(a[1], b[1]));
+  const out = placed.map(([k, offset, score]) => ({ section_id: secs[k].id, offset, score }));
+  const lettersOf = (id: number) => secs.find((s) => s.id === id)?.letters ?? 0;
+  const placedLetters = out.reduce((a, p) => a + lettersOf(p.section_id), 0);
+  const score = out.reduce((a, p) => a + p.score * lettersOf(p.section_id), 0) / Math.max(placedLetters, 1);
+  const seenIds = new Set(out.filter((p) => p.score > WORST).map((p) => p.section_id));
+  const uniqueLetters = [...seenIds].reduce((a, id) => a + lettersOf(id), 0);
+  const uniqueOk = force || secs.length < 3 || (seenIds.size >= 2 && uniqueLetters * 5 >= allLetters * 2);
+  const writtenFit = (id: number) => {
+    const k = secs.findIndex((s) => s.id === id);
+    if (k < 0) return FLOOR;
+    let best = FLOOR;
+    for (const [ok, w] of occ) {
+      if (ok === k && curve(secs[k], w + by) !== undefined) best = Math.max(best, fitAt(lp, secs[k], w + by));
+    }
+    return best;
+  };
+  const placedRigid = out.reduce((a, p) => a + writtenFit(p.section_id) * lettersOf(p.section_id), 0) / Math.max(placedLetters, 1);
+  const baseline = Math.max(rigid, placedRigid);
+  const addedHook = out.length > occ.length && out.some((p) => p.score > STRONG && order.filter((o) => o[0] === p.section_id).every((o) => Math.abs(o[1] + by - p.offset) > MOVED));
+  const far = out.filter((p) => { const d = Math.min(...order.filter((o) => o[0] === p.section_id).map((o) => Math.abs(o[1] + by - p.offset))); return Number.isFinite(d) && d > MOVED; }).length;
+  const moved = score > WORST && score - baseline > BETTER * 0.6 && out.length > 0 && far * 3 >= out.length * 2;
+  const reordered = out.length > 0 && placedLetters * 2 >= allLetters && uniqueOk && (force || score - baseline > BETTER || moved || addedHook);
+  return { placed: out, reordered, strong: false, rigid, score, moved };
+}
+// The heaviest set of non-overlapping (start, end, weight) intervals, as indices in time order (align.rs schedule).
+function schedule(items: [number, number, number][]) {
+  const order = items.map((_, i) => i).filter((i) => items[i][2] > 0).sort((a, b) => asc(items[a][1], items[b][1]));
+  const ends = order.map((i) => items[i][1]), best = [0], take: boolean[] = [];
+  const prev = order.map((i, k) => { let p = 0; while (p < ends.length && ends[p] <= items[i][0] + 0.25) p++; return Math.min(p, k); });
+  for (let k = 0; k < order.length; k++) {
+    const withIt = items[order[k]][2] + best[prev[k]];
+    take[k] = withIt > best[k];
+    best[k + 1] = take[k] ? withIt : best[k];
+  }
+  const out: number[] = [];
+  for (let k = order.length; k > 0; ) if (take[k - 1]) out.push(order[k - 1]), (k = prev[k - 1]); else k--;
+  return out.reverse();
+}
+async function remix(pcm: Float32Array, { lines, sections, order, force }: { lines: Line[]; sections: Section[]; order: [number, number][]; force: boolean }, gen?: number) {
+  return resequence(await song(await open(gen), pcm, gen), lines, sections, order, force);
 }
 
 // One song at a time, as in the app.
@@ -350,7 +674,7 @@ onmessage = ({ data }: MessageEvent) => {
     latestGen = Math.max(latestGen, data.cancel);
     return;
   }
-  const { id, pcm, lines, alt, slideOnly, gen, sampleOnly } = data;
+  const { id, pcm, lines, alt, slideOnly, gen, sampleOnly, maxSlide, reseq } = data;
   if (typeof gen === "number") latestGen = Math.max(latestGen, gen);
-  queue = queue.then(() => run(pcm, lines, alt, slideOnly, gen, sampleOnly).then((ok) => postMessage({ id, ok }), (e) => postMessage({ id, error: String(e) })));
+  queue = queue.then(() => (reseq ? remix(pcm, reseq, gen) : run(pcm, lines, alt, slideOnly, gen, sampleOnly, maxSlide)).then((ok) => postMessage({ id, ok }), (e) => postMessage({ id, error: String(e) })));
 };

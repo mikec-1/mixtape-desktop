@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-notch-hot"
+description = "Enables the notch_hot command without any pre-configured scope."
+commands.allow = ["notch_hot"]
+
+[[permission]]
+identifier = "deny-notch-hot"
+description = "Denies the notch_hot command without any pre-configured scope."
+commands.deny = ["notch_hot"]

@@ -1,10 +1,11 @@
-// The web build at mixtaped.tech, as Cloudflare deploys it from this repo: the app's files (an unknown
-// path gets the app, which opens what it's for), with worker/index.ts first on shared links for their previews and on the connect sheet's QR (/connect/<code>).
+// The web build at www.mixtaped.tech, as Cloudflare deploys it from this repo: static assets serve directly
+// from ./dist, / and /resolver.json run worker/index.ts first, and unmatched routes fall through to worker/index.ts
+// (handling link previews, legal metadata, noindex headers, and real 404 responses).
 {
   "name": "mixtape-desktop",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/p/*", "/@*", "/jam/*", "/connect/*", "/resolver.json"] },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "none", "run_worker_first": ["/", "/index.html", "/resolver.json"] },
   // Supabase's address and public key are set in Cloudflare (Variables and Secrets), and kept on deploy.
   "keep_vars": true
 }

@@ -4,26 +4,29 @@ import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "./http";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { type LyricsSource, playhead, stopped, idb, idbDel, idbDelete, idbGet, idbKeys, idbPut, notify, setLyricLine, songBytes, subscribeAudio, useOnline, useSettings, useStore } from "./store";
+import { type LyricsSource, canAlign, playhead, stopped, idb, idbDel, idbDelete, idbGet, idbKeys, idbPut, notify, setLyricLine, songBytes, subscribeAudio, useOnline, useSettings, useStore } from "./store";
 import { latin } from "./import";
 import { t as tr } from "./i18n";
 import { recording as heard } from "./deezer";
-import { collection, edges, searchKind, stripVersion, type Track } from "./yt";
+import { collection, credits, edges, searchKind, stripVersion, type Track } from "./yt";
 import { clock as mmss, useLocal } from "./local";
 import { version } from "../package.json";
+import { remixOf } from "./remix";
 
 // A line starts at time (seconds) and, where the source says, ends at end. Text "" is a break (♪).
 // Word-synced lyrics time each word (Apple's, each syllable) too, and the words make up the line's text.
 // bg is backing vocals; roman the source's own romanisation of the line.
 export type Word = { time: number; end?: number; text: string };
 // bgWords times the backing vocals the same way; side "end" puts a duet's other singer on the right.
-export type Line = { time: number; end?: number; text: string; words?: Word[]; bg?: string; bgWords?: Word[]; roman?: string; side?: "end" };
+export type Line = { time: number; end?: number; text: string; words?: Word[]; bg?: string; bgWords?: Word[]; roman?: string; side?: "end"; part?: true };
 // Unsynced lyrics have time 0 on every line, and "" between verses. source "you": your own (useMine).
 // slid: how far (s) the source's times were moved to fit this song (align). alt: another copy LRCLIB's
 // uploads disagreed with, which the song itself picks between (align). borrowed: a streamed slowed or sped-up
 // version's, BORROWED when they're its original's (twin), 0 when it has none; any other number is from an
 // older way of borrowing, and asked again.
-export type Lyrics = { lines: Line[]; synced: boolean; source: string; instrumental?: boolean; writers?: string; slid?: number; alt?: Line[]; borrowed?: number };
+// remix: a remix or edit's sections were looked for in the song (moved, repeated or cut ones put where it sings them).
+export type Lyrics = { lines: Line[]; synced: boolean; source: string; instrumental?: boolean; writers?: string; slid?: number; alt?: Line[]; borrowed?: number; remix?: boolean | number };
+const REMIX_VER = 9;
 export const BORROWED = 2;
 
 // In the app requests go through Rust like YouTube's (yt.ts), so CORS never matters; a browser uses its own.
@@ -63,7 +66,7 @@ function title(t: Track) {
 // matches, and the length is within 20 s. Closest length wins after that.
 const VERSION = /\b(remix|mix|version|edit|live|acoustic|instrumental|demo|reprise|cover|bootleg|dub|radio|extended|sped|slowed|vip|flip|rework|unplugged|session|karaoke)\b/;
 const versionKey = (s: string) => [...s.toLowerCase().matchAll(/[([]([^)\]]*)[)\]]|\s[-–—]\s(.*)$/g)].map((m) => (m[1] ?? m[2]).trim()).filter((g) => g && !/^(feat|ft|with)\b/.test(g) && !g.includes("remaster") && VERSION.test(g)).map((g) => g.replace(/[^\p{L}\p{N}]/gu, "")).sort().join("|");
-const sameVersion = (a: string, b: string) => { const x = versionKey(a), y = versionKey(b); return !x === !y && (!x || x.includes(y) || y.includes(x)); };
+export const sameVersion = (a: string, b: string) => { const x = versionKey(a), y = versionKey(b); return !x === !y && (!x || x.includes(y) || y.includes(x)); };
 const matches = (t: Track, name: string, artists: string[], secs?: number) =>
   alike(name, title(t)) && sameVersion(name, t.title) && (!artists.length || !t.artists.length || artists.some((a) => t.artists.some((b) => alike(a, b.name)))) && (!secs || !seconds(t.duration) || Math.abs(secs - seconds(t.duration)!) <= 20);
 
@@ -183,11 +186,18 @@ const shift = (l: Line, by: number): Line => ({
   bgWords: l.bgWords?.map((w) => shiftWord(w, by)),
 });
 
-const stretched = (l: Lyrics, speed: number, lag: number): Lyrics => {
+export const stretched = (l: Lyrics, speed: number, lag: number): Lyrics => {
   if (!l.synced) return l;
-  const at = (s: number) => lag + s / speed, word = (w: Word) => ({ ...w, time: at(w.time), end: w.end === undefined ? undefined : at(w.end) });
-  const line = (x: Line): Line => ({ ...x, ...word(x), words: x.words?.map(word), bgWords: x.bgWords?.map(word) });
-  return { ...l, lines: l.lines.map(line), alt: l.alt?.map(line) };
+  const at = (s: number) => lag + s / speed;
+  const word = (w: Word) => ({ ...w, time: Math.max(0, at(w.time)), end: w.end === undefined ? undefined : Math.max(0, at(w.end)) });
+  const keep = (xs?: Line[]) =>
+    xs?.flatMap((x): Line[] => {
+      const time = at(x.time);
+      if (time < -0.05) return [];
+      const end = x.end === undefined ? undefined : Math.max(0, at(x.end));
+      return [{ ...x, time: Math.max(0, time), end, words: x.words?.map(word), bgWords: x.bgWords?.map(word) }];
+    });
+  return { ...l, lines: keep(l.lines) ?? [], alt: keep(l.alt) };
 };
 
 // LRCLIB's Lyricsfile: YAML with times in ms. Words carry their own trailing space. The parser loads
@@ -355,7 +365,7 @@ async function apple(t: Track): Promise<Lyrics | undefined> {
       (h): h is AppleHit & { lyricsUrl: string } =>
         typeof h.lyricsUrl === "string" &&
         (!h.timing_type || h.timing_type === "word") &&
-        (!h.track_name || alike(h.track_name, name)) &&
+        (!h.track_name || (alike(h.track_name, name) && sameVersion(h.track_name, t.title))) &&
         (!h.artist_name || alike(h.artist_name, artist)) &&
         (!secs || !h.duration || Math.abs(h.duration - secs) <= 12),
     )
@@ -423,6 +433,7 @@ export function parseTtml(xml: string): Lyrics | undefined {
   const agents = new Map([...doc.getElementsByTagNameNS(NS.ttm, "agent")].map((a) => [attr(a, "xml:id", "http://www.w3.org/XML/1998/namespace") ?? "", a.getAttribute("type") ?? ""]));
   const singers: (string | undefined)[] = [];
   const lines: Line[] = [];
+  let prevDiv: Element | null = null;
   for (const p of doc.getElementsByTagName("p")) {
     const main = syllables(p.childNodes);
     const pEnd = clock(p.getAttribute("end"));
@@ -446,6 +457,9 @@ export function parseTtml(xml: string): Lyrics | undefined {
       bgWords.push(...b.words);
     }
     if (bgWords.length) bgWords[bgWords.length - 1].text = bgWords[bgWords.length - 1].text.trimEnd();
+    const div = p.parentElement?.tagName.toLowerCase() === "div" ? p.parentElement : null;
+    const part = lines.length > 0 && !!div && !!prevDiv && div !== prevDiv;
+    prevDiv = div;
     singers.push(attr(p, "ttm:agent", NS.ttm) ?? undefined);
     lines.push({
       time,
@@ -454,6 +468,7 @@ export function parseTtml(xml: string): Lyrics | undefined {
       ...(main.words.length && { words: main.words }),
       ...(bgText && { bg: bgText, ...(bgWords.length && { bgWords }) }),
       ...(key && roman.has(key) && { roman: roman.get(key) }),
+      ...(part && { part: true as const }),
     });
   }
   sides(singers, agents).forEach((side, i) => side && (lines[i].side = side));
@@ -521,6 +536,20 @@ export function pickSource(t: Track, from?: LyricsSource) {
   useSource.setState((s) => { const songs = { ...s.songs }; if (from) songs[songKey(t)] = from; else delete songs[songKey(t)]; return { songs }; });
   lookAgain(t);
 }
+export type LyricMatch = { id: string; title: string; artists: Track["artists"]; duration?: string; album?: string; thumb?: string };
+export const useLyricMatch = create<{ songs: Record<string, LyricMatch> }>()(
+  persist(() => ({ songs: {} }), { name: "lyrics-match", storage: createJSONStorage(() => idb) }),
+);
+export const useMatchedSong = (t?: Track) => useLyricMatch((s) => (t ? s.songs[heard(t)] : undefined));
+export function matchLyrics(t: Track, target?: Track) {
+  useLyricMatch.setState((s) => {
+    const songs = { ...s.songs };
+    if (target) songs[heard(t)] = { id: target.id, title: target.title, artists: target.artists, duration: target.duration, album: target.album, thumb: target.thumb };
+    else delete songs[heard(t)];
+    return { songs };
+  });
+  lookAgain(t);
+}
 // The Source panel's look at each source on its own, kept for the session (again: ask it afresh). null: it has none.
 const peeks = new Map<string, Promise<Lyrics | null>>();
 export function peek(t: Track, from: LyricsSource, again?: boolean) {
@@ -537,29 +566,96 @@ export function peek(t: Track, from: LyricsSource, again?: boolean) {
 // the top YouTube Music result by that name (by the same artist if there is one, as slowed uploads are often
 // someone else's). A length that's off by more than any slowed or sped-up edit is a different song, and asks as itself.
 const SPEED = /\s*\b(?:(?:super|ultra)\s+)?(?:slowed(?:\s*(?:\+|&|and)\s*reverb)?|sped\s*up|speed\s*up|nightcore)\b/gi;
+const EDIT_TAG = /\b(remix|rmx|tiktok|tik\s*tok|edit|reverb|bass\s*boosted|hardstyle|jersey\s*club|flip|rework|bootleg|vip|mashup|8d|extended|radio\s*edit|club\s*mix|dub|phonk|pitched|slowed|sped\s*up|speed\s*up|nightcore|lyrics?|official|audio|video)\b/i;
 // A local file counts too unless its song info already says its speed (original() stretches those itself).
 const sped = (t: Track) => !(t.file && useLocal.getState().edits[t.file]?.speed) && t.title.search(SPEED) >= 0;
+
+// Extract clean original song title & artists from remixes, speed edits, and fan uploads.
+export function editBaseQuery(t: Track): { title: string; artists: Track["artists"]; speedEdit: boolean } | undefined {
+  const speedEdit = sped(t);
+  if (!speedEdit && !EDIT_TAG.test(t.title) && !(!t.albumId && /\s+[-–—~]\s+/.test(t.title))) return undefined;
+  let plain = t.title.replace(/[ﾉノ∕⁄／⧸]/g, "/");
+  const preEmoji = plain.replace(/\s*[\p{Extended_Pictographic}].*$/u, "").trim();
+  if (preEmoji) plain = preEmoji;
+  plain = plain.replace(/\s*["„“][^"“”]{3,}["“”]?\s*$/, "").trim();
+  const VERSION_WORDS = /\b(?:remix|rmx|edit|mix|version|slowed|sped\s*up|speed\s*up|nightcore|reverb|vip|flip|rework|bootleg|dub|extended|radio|club|acoustic|instrumental|remaster(?:ed)?|mashup|hardstyle|phonk|pitched|jersey\s*club|bass\s*boosted|8d|official|audio|video|lyrics?)\b/gi;
+  let artists: Track["artists"] | undefined;
+  const split = /^(.+?)\s+[-–—~]\s+(.+)$/.exec(plain);
+  if (split) {
+    const lhs = split[1].trim(), rhs = split[2].trim();
+    const hasVersion = EDIT_TAG.test(rhs) || VERSION.test(rhs.toLowerCase()) || SPEED.test(rhs);
+    const rhsRest = rhs.replace(VERSION_WORDS, "").replace(/[+&/|\s\-–—]+/g, " ").trim();
+    const lhsIsArtist = t.artists.some((a) => alike(a.name, lhs));
+    const rhsIsRemixer = !!rhsRest && !/[([/|]/.test(rhs) && t.artists.some((a) => alike(a.name, rhsRest));
+    const rhsIsVersionSuffix = hasVersion && (!rhsRest || (!!t.albumId && !lhsIsArtist) || rhsIsRemixer);
+    if (rhsIsVersionSuffix) {
+      plain = lhs;
+    } else if (lhs.length <= 70 && !/^(official|lyrics?|audio|video|remix|tiktok|tik\s*tok|edit|prod\.?)\b/i.test(lhs)) {
+      const parsedArtists = credits(lhs).map((name) => ({ name }));
+      if (parsedArtists.length) {
+        artists = parsedArtists;
+        plain = rhs;
+      }
+    }
+  }
+  const cleaned = plain
+    .replace(/\s*[([][^)\]]*\b(?:remix|rmx|tiktok|tik\s*tok|edit|slowed|sped\s*up|speed\s*up|nightcore|reverb|bass\s*boosted|hardstyle|jersey\s*club|flip|rework|bootleg|vip|mashup|8d|extended|club\s*mix|radio\s*edit|phonk|pitched|lyrics?|official|audio|video|visuali[sz]er|hd|hq|4k|feat|ft|with|prod)\b[^)\]]*[)\]]/gi, "")
+    .replace(/\s+[-–—]\s+[^-–—]*\b(?:remix|rmx|edit|mix|version|slowed|sped\s*up|speed\s*up|nightcore|reverb|vip|flip|rework|bootleg|dub|extended|radio|club|acoustic|instrumental|remaster(?:ed)?|mashup|hardstyle|phonk|pitched|jersey\s*club|bass\s*boosted|8d)\b.*$/i, "")
+    .replace(SPEED, "")
+    .replace(/(?:^|\s)[/|]\s*(?:slowed|sped\s*up|reverb|remix|rmx|edit|lyrics?|tiktok).*$/i, "")
+    .replace(/\(\s*\)|\[\s*\]/g, "")
+    .replace(/(\s*[-–|/~]\s*)+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return undefined;
+  return { title: cleaned, artists: artists ?? t.artists, speedEdit };
+}
+
 const twins = new Map<string, Promise<Track | undefined>>();
-// An upload named "Artist ~ Song / slowed + reverb /" (the uploader as its artist) looks for Song by Artist, and
-// "Song (Bonus Track)" counts as Song. Slash look-alikes (ﾉ, ∕, ／) are slashes.
+// Find the original catalogue track behind a speed edit, remix, or "Artist - Song (Remix)" upload.
 const twin = (t: Track) => {
-  const plain = t.title.replace(/[ﾉノ∕⁄／⧸]/g, "/").replace(SPEED, "").replace(/\(\s*\)|\[\s*\]/g, "").replace(/(\s*[-–|/~]\s*)+$/, "").replace(/\s+/g, " ").trim();
-  const [, named, song] = /^(.+?)\s+[-–~]\s+(.+)$/.exec(plain) ?? [], who = named ?? t.artists[0]?.name ?? "";
-  const bases = [norm(plain), song && norm(song)], by = norm(who.split(/\s*(?:,|&|\bx\b|\bfeat\.?)\s*/i)[0]);
-  const pick = (ts: Track[]) => ((xs) => xs.find((x) => norm(x.artists[0]?.name ?? "") === by) ?? xs[0])(ts.filter((x) => x.id !== t.id && [x.title, x.title.replace(/\s*[([][^)\]]*[)\]]/g, "")].some((n) => bases.includes(norm(n)))));
-  const k = `${t.albumId}|${bases[0]}|${by}`;
-  if (!twins.has(k)) twins.set(k, (async () => (t.albumId && pick((await collection(t.albumId).catch(() => undefined))?.tracks ?? [])) || pick(await searchKind(`${song ?? plain} ${who}`.trim(), "song")))().catch(() => (twins.delete(k), undefined)));
+  const base = editBaseQuery(t);
+  if (!base) return Promise.resolve(undefined);
+  const baseNorm = norm(base.title);
+  const artistNorms = base.artists.flatMap((a) => credits(a.name)).map((n) => norm(n)).filter(Boolean);
+  const pick = (ts: Track[]) => {
+    const xs = ts.filter((x) => x.id !== t.id && [x.title, x.title.replace(/\s*[([][^)\]]*[)\]]/g, "")].some((n) => norm(n) === baseNorm));
+    return xs.find((x) => x.artists.some((a) => artistNorms.includes(norm(a.name)))) ?? xs[0];
+  };
+  const query = `${base.title} ${base.artists.slice(0, 2).map((a) => a.name).join(" ")}`.trim();
+  const k = `${t.albumId ?? ""}|${baseNorm}|${artistNorms.slice(0, 2).join(",")}`;
+  if (!twins.has(k)) {
+    twins.set(
+      k,
+      (async () => (t.albumId && pick((await collection(t.albumId).catch(() => undefined))?.tracks ?? [])) || pick(await searchKind(query, "song")))().catch(() => {
+        twins.delete(k);
+        return undefined;
+      }),
+    );
+  }
   return twins.get(k)!;
 };
+const fitBorrowed = (t: Track, o: Track, forceStretch = false) => {
+  const speed = (seconds(o.duration) ?? 0) / (seconds(t.duration) ?? 0);
+  const stretch = !!speed && speed >= 0.6 && speed <= 1.6 && (forceStretch || speed < 0.88 || speed > 1.12);
+  return <L extends Lyrics | null | undefined>(l: L) =>
+    (l ? { ...(stretch ? stretched(l, speed, 0) : l), alt: undefined, borrowed: stretch ? BORROWED : 0 } : l) as L;
+};
 async function original(t: Track) {
+  const manual = useLyricMatch.getState().songs[heard(t)];
+  if (manual) return { as: manual, fit: fitBorrowed(t, manual, sped(t)), twin: manual };
   const e = t.file ? useLocal.getState().edits[t.file] : undefined;
   if (e?.speed) {
-    const speed = e.speed, as = { ...t, title: stripVersion(t.title), duration: mmss((seconds(t.duration) ?? 0) * speed) };
-    return { as, fit: <L extends Lyrics | null | undefined>(l: L) => (l ? stretched(l, speed, e.lag ?? edges[t.id]?.from ?? 0) : l) as L };
+    // A song editor edit borrows its original's lyrics as they are (remix.ts); its trim is in the lag.
+    const own = remixOf(t.file!)?.of, speed = e.speed;
+    const as = own ?? { ...t, title: stripVersion(t.title), duration: mmss((seconds(t.duration) ?? 0) * speed) };
+    const fit = <L extends Lyrics | null | undefined>(l: L) =>
+      (l ? { ...stretched(l, speed, e.lag ?? edges[t.id]?.from ?? 0), alt: undefined, borrowed: BORROWED } : l) as L;
+    return { as, fit, ...(own && { twin: own }) };
   }
   const o = sped(t) ? await twin(t) : undefined, speed = o && (seconds(o.duration) ?? 0) / (seconds(t.duration) ?? 0);
   // Borrowed lyrics are already fit to the original's recording, so the edit's own sound never moves them or
-// picks LRCLIB's other copy (useLyrics): a slowed mix is too far from what that hears to judge.
+  // picks LRCLIB's other copy (useLyrics): a slowed mix is too far from what that hears to judge.
   const mark = (borrowed: number) => <L extends Lyrics | null | undefined>(l: L) => (l && sped(t) ? { ...(borrowed ? stretched(l, speed!, 0) : l), alt: undefined, borrowed } : l) as L;
   if (!o || !speed || speed < 0.6 || speed > 1.6) return { as: t, fit: mark(0) };
   return { as: o, fit: mark(BORROWED), twin: o };
@@ -568,18 +664,30 @@ async function original(t: Track) {
 // it, so its slowed or sped-up version is as well timed as it is, and nothing's aligned again on the edit's sound.
 async function shown(o: Track) {
   const l = await stored(o);
-  const kept = l?.synced ? await idbGet<{ words: (Word[] | null)[] }>(`words:v6:${heard(o)}:${hash(l.lines)}`).catch(() => undefined) : undefined;
+  const kept = l?.synced ? await idbGet<{ words: (Word[] | null)[] }>(`words:v13:${heard(o)}:${hash(l.lines)}`).catch(() => undefined) : undefined;
   return withWords(l, kept?.words);
 }
 async function find(t: Track): Promise<Lyrics | null> {
-  const { as, fit, twin } = await original(t);
+  const { as, fit, twin: foundTwin } = await original(t);
+  let res: Lyrics | null = null;
   for (let i = 0; ; i++)
     try {
-      return fit(twin && !pinned(t) ? await shown(twin) : await ask(as, pinned(t)));
+      res = fit(foundTwin && !pinned(t) ? await shown(foundTwin) : await ask(as, pinned(t)));
+      break;
     } catch (e) {
       if (i === 2) throw e;
       await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
     }
+  if (res || foundTwin || pinned(t) || sped(t)) return res;
+  const base = editBaseQuery(t);
+  if (!base) return null;
+  const o = await twin(t).catch(() => undefined);
+  if (o) {
+    const l = await shown(o).catch(() => null);
+    if (l) return fitBorrowed(t, o, false)(l);
+  }
+  const fallback = await ask({ ...t, title: base.title, artists: base.artists.length ? base.artists : t.artists, album: undefined, duration: undefined }).catch(() => null);
+  return fallback ? { ...fallback, alt: undefined, borrowed: 0 } : null;
 }
 async function ask(t: Track, pin?: LyricsSource): Promise<Lyrics | null> {
   let down = false;
@@ -618,7 +726,7 @@ export const forgetLyrics = () => idbDelete("lyrics:");
 export function lookAgain(t: Track) {
   const key = `lyrics:${heard(t)}`;
   put(key, {});
-  idbDel(`lyrics:v6:${heard(t)}`).catch(() => {}).then(() => stored(t)).then((value) => put(key, { value }), () => put(key, { failed: true }));
+  idbDel(`lyrics:v10:${heard(t)}`).catch(() => {}).then(() => stored(t)).then((value) => put(key, { value }), () => put(key, { failed: true }));
 }
 
 export const keepLyrics = (t: Track) => stored(t).then(() => {}, () => {});
@@ -629,18 +737,22 @@ export const keepLyrics = (t: Track) => stored(t).then(() => {}, () => {});
 // carrying that name plays it (missed, read by useLyrics). ponytail: never pruned (a few KB a song); bump
 // the version when a source is added, or what's read from one changes (v2: Apple's backing-vocal timings
 // and duet sides; v3: Mixtape's matching; v4: no copies that can't fit the song;
-// v5: a span holding several words isn't a word; v6: CTC syllable alignment, YRC & word-sync slide).
+// v5: a span holding several words isn't a word; v6: CTC syllable alignment, YRC & word-sync slide;
+// v9: strict version match on remixes so official remix lyrics aren't replaced or resequenced over the studio original;
+// v10: invalidate cached remix outputs after expanding catalogue/specific-remix detection and baseline gating).
 const missed = new Map<string, string>();
-const askedKey = (t: Track) => songKey(t) + (sped(t) ? "~2" : "");
+const askedKey = (t: Track) => songKey(t) + (useLyricMatch.getState().songs[heard(t)]?.id ? `~m:${useLyricMatch.getState().songs[heard(t)]!.id}` : editBaseQuery(t) ? "~3" : "");
 async function stored(t: Track): Promise<Lyrics | null> {
   // A source you picked beats the file's own lyrics; This File (no pick) puts them first.
   const own = t.file && !pinned(t) ? await fromFile(t.file) : undefined;
   if (own) return own;
   // Lyrics found under the song's old name (a video renamed to its song or remix) are asked for again.
-  const key = `lyrics:v6:${heard(t)}`, asked = askedKey(t); // ~2: a miss from before versions borrowed their original's (or read "Artist ~ Song" names) is asked again
+  const key = `lyrics:v10:${heard(t)}`, asked = askedKey(t); // ~2: a miss from before versions borrowed their original's (or read "Artist ~ Song" names) is asked again
   const kept = await idbGet<{ at: number; lyrics: Lyrics | null; asked?: string }>(key).catch(() => undefined);
-  const pin = pinned(t), use = kept && !(sped(t) && kept.lyrics && kept.lyrics.borrowed !== 0 && kept.lyrics.borrowed !== BORROWED) && (kept.lyrics ? (!kept.asked || kept.asked.replace(/~\d*$/, "") === asked.replace(/~\d*$/, "")) && (pin ? kept.lyrics.source === SOURCES[pin] : !off(kept.lyrics.source)) : kept.asked === asked && Date.now() - kept.at < 2 * 86_400_000);
-  const lyrics = use ? kept.lyrics : await find(t);
+  const pin = pinned(t), use = kept && !(kept.lyrics?.remix && kept.lyrics.remix !== REMIX_VER) && !(sped(t) && kept.lyrics && kept.lyrics.borrowed !== 0 && kept.lyrics.borrowed !== BORROWED) && (kept.lyrics ? (!kept.asked || kept.asked.replace(/~\d*$/, "") === asked.replace(/~\d*$/, "")) && (pin ? kept.lyrics.source === SOURCES[pin] : !off(kept.lyrics.source)) : kept.asked === asked && Date.now() - kept.at < 2 * 86_400_000);
+  // A rebuilt remix waiting to be rebuilt again shows as it was while no source answers.
+  const lyrics = use ? kept.lyrics : await find(t).catch((e) => { if (kept?.lyrics?.remix && kept.lyrics.remix !== REMIX_VER && !off(kept.lyrics.source)) return undefined; throw e; });
+  if (lyrics === undefined) return kept!.lyrics;
   if (!use) idbPut(key, { at: Date.now(), lyrics, asked }).catch(() => {});
   if (!lyrics) missed.set(heard(t), asked);
   return lyrics;
@@ -682,7 +794,10 @@ export function removeMine(key: string) {
 }
 
 // Any lyrics as text to edit: LRC when synced, so the times survive.
-export const lrcTime = (t: number) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${(t % 60).toFixed(2).padStart(5, "0")}`;
+export const lrcTime = (t: number) => {
+  const cs = Math.max(0, Math.round(t * 100));
+  return `${String(Math.floor(cs / 6000)).padStart(2, "0")}:${((cs % 6000) / 100).toFixed(2).padStart(5, "0")}`;
+};
 export const asText = (l: Lyrics) => l.lines.map((x) => (l.synced ? `[${lrcTime(x.time)}] ${x.text}` : x.text)).join("\n");
 
 // Each song's lyrics, translation and romanisation, fetched once and shared by every view showing them.
@@ -747,6 +862,142 @@ const CYRILLIC = Object.fromEntries([..."абвгдеёжзийклмнопрс�
 const letters = (w: string) => w.toLowerCase().replace(/[а-яёіїєґ]/g, (c) => CYRILLIC[c]).normalize("NFKD").replace(/\p{M}/gu, "").replace(/[’‘`]/g, "'").toUpperCase().replace(/[^A-Z']/g, "");
 const hash = (lines: Line[]) => [...lines.map((l) => `${l.time}${l.text}`).join("\n")].reduce((h, c) => (h * 31 + c.codePointAt(0)!) | 0, 0) >>> 0;
 
+// A song's lyrics in sections: the blocks between breaks ("" lines) or pauses of 2.5 s or more. A section sung again
+// (a chorus) is the first one's id. all: every one in order, as written; else each once. end: where it stops (the
+// break, the next line, or its last line's end).
+export type Section = { id: number; lines: Line[]; end: number };
+// ponytail: a line without an end is guessed to last 80 ms a letter, at most 6 s; a source's own ends are better.
+const lineEnd = (x: Line) => x.end ?? x.time + Math.min(6, x.text.length * 0.08);
+const cutEnd = (last: Line, next: Line) => (next.time > last.time ? Math.min(next.time, lineEnd(last)) : lineEnd(last));
+function subdivideBlock(block: { lines: Line[]; end: number }): { lines: Line[]; end: number }[] {
+  const n = block.lines.length;
+  if (n <= 8) return [block];
+  let bestK = 4, bestScore = -Infinity;
+  for (let k = 4; k <= n - 4; k++) {
+    const gap = Math.max(0, block.lines[k].time - lineEnd(block.lines[k - 1]));
+    const score = gap + (k % 4 === 0 ? 0.4 : 0) - 0.04 * Math.abs(k - n / 2);
+    if (score > bestScore) (bestScore = score), (bestK = k);
+  }
+  const left = { lines: block.lines.slice(0, bestK), end: cutEnd(block.lines[bestK - 1], block.lines[bestK]) };
+  const right = { lines: block.lines.slice(bestK), end: block.end };
+  return [...subdivideBlock(left), ...subdivideBlock(right)];
+}
+export function splitLyricSections(lines: Line[], all = false): Section[] {
+  const tier1: { lines: Line[]; end: number }[] = [];
+  let cur: Line[] = [];
+  const close = (end: number) => (cur.length && tier1.push({ lines: cur, end }), (cur = []));
+  for (const x of lines) {
+    const prev = cur.at(-1);
+    if (!x.text.trim()) close(prev && x.time <= prev.time ? lineEnd(prev) : x.time);
+    else {
+      if (prev && (x.part || x.time - lineEnd(prev) >= 2.5)) {
+        close(x.part ? cutEnd(prev, x) : Math.min(x.time, lineEnd(prev) + 2.5));
+      }
+      cur.push(x);
+    }
+  }
+  if (cur.length) close(lineEnd(cur.at(-1)!));
+
+  // Tier 2: detect repeated multi-line blocks (choruses/hooks/pre-hooks) inside continuous lyrics.
+  const flat: { b: number; i: number; key: string }[] = [];
+  const blockStart: number[] = [];
+  tier1.forEach((blk, b) => {
+    blockStart.push(flat.length);
+    blk.lines.forEach((line, i) => flat.push({ b, i, key: norm(line.text) }));
+  });
+  const cutBefore = new Set<number>(blockStart);
+  for (let a = 0; a < flat.length; a++) {
+    if (!flat[a].key) continue;
+    for (let b = a + 1; b < flat.length; b++) {
+      if (flat[a].key !== flat[b].key) continue;
+      if (a > 0 && flat[a - 1].key === flat[b - 1].key) continue;
+      let len = 1;
+      while (a + len < b && b + len < flat.length && flat[a + len].key && flat[a + len].key === flat[b + len].key) len++;
+      if (len >= 2) {
+        let chars = 0;
+        for (let k = 0; k < len; k++) chars += flat[a + k].key.length;
+        if (chars >= 16) {
+          cutBefore.add(a);
+          cutBefore.add(a + len);
+          cutBefore.add(b);
+          if (b + len < flat.length) cutBefore.add(b + len);
+        }
+      }
+    }
+  }
+  const tier2: { lines: Line[]; end: number }[] = [];
+  tier1.forEach((blk, b) => {
+    const base = blockStart[b];
+    const cuts = [0];
+    for (let i = 1; i < blk.lines.length; i++) if (cutBefore.has(base + i)) cuts.push(i);
+    cuts.push(blk.lines.length);
+    for (let c = 0; c < cuts.length - 1; c++) {
+      const slice = blk.lines.slice(cuts[c], cuts[c + 1]);
+      const end = c + 1 === cuts.length - 1 ? blk.end : cutEnd(slice.at(-1)!, blk.lines[cuts[c + 1]]);
+      tier2.push(...subdivideBlock({ lines: slice, end }));
+    }
+  });
+
+  const ids = new Map<string, number>();
+  return tier2.flatMap((b) => {
+    const key = b.lines.map((x) => norm(x.text)).join("|"), seen = ids.has(key);
+    if (!seen) ids.set(key, ids.size);
+    return seen && !all ? [] : [{ id: ids.get(key)!, ...b }];
+  });
+}
+// The sections where the song sings them (offset: when each starts), as lines; a break between two further apart than
+// `gap` (7 s, where the lyrics show dots: a shorter break would only be a wider space between two lines).
+export type Placed = { section_id: number; offset: number; score: number };
+export function placeSections(sections: Section[], placed: Placed[], gap = 7): Line[] {
+  const by = new Map(sections.map((s) => [s.id, s])), out: Line[] = [];
+  const ps = [...placed].filter((p) => by.has(p.section_id)).sort((a, b) => a.offset - b.offset);
+  ps.forEach((p, k) => {
+    const s = by.get(p.section_id)!, d = p.offset - s.lines[0].time;
+    const nextOffset = ps[k + 1]?.offset ?? Infinity;
+    const clampTime = (t: number) => (gap >= 0 && Number.isFinite(nextOffset) ? Math.min(t, nextOffset) : t);
+    const move = <W extends Word>(w: W): W => ({ ...w, time: clampTime(w.time + d), end: w.end === undefined ? undefined : clampTime(w.end + d) });
+    const shifted = gap >= 0 && Number.isFinite(nextOffset) ? s.lines.filter((x, idx) => idx === 0 || x.time + d < nextOffset - 0.05) : s.lines;
+    out.push(...shifted.map((x) => ({ ...move(x), words: x.words?.map(move), bgWords: x.bgWords?.map(move) })));
+    if (nextOffset - (s.end + d) >= gap) out.push({ time: clampTime(s.end + d), text: "" });
+  });
+  return out;
+}
+// The editor's sections, and laid out in a new order from `at`: each keeps the time it had until the next began, so ones
+// left beside each other stay where they were. Every break is written, so the sections read back as they are.
+export type Part = Section & { span: number };
+export const lyricParts = (lines: Line[]): Part[] => splitLyricSections(lines, true).map((s, k, ss) => ({ ...s, span: (ss[k + 1]?.lines[0].time ?? s.end) - s.lines[0].time }));
+export const layParts = (ps: Part[], at: number): Line[] => placeSections(ps.map((p, k) => ({ ...p, id: k })), ps.map((_, k) => ({ section_id: k, offset: (at += k ? ps[k - 1].span : 0), score: 0 })), -Infinity);
+// What Whisper heard (transcribe_segments), matched to the sections of the real lyrics by the words and word pairs
+// they share, spelt alike across scripts (Cyrillic and accents as Latin letters). A section starts again where a
+// segment matches an earlier line of it than the last one did (a chorus twice in a row). Only the lyrics are shown.
+export type Segment = { start: number; end: number; text: string };
+const grams = (text: string) => {
+  const w = (text.match(WORDS) ?? []).map((x) => letters(x) || norm(x)).filter(Boolean);
+  return new Set([...w, ...w.slice(1).map((x, i) => `${w[i]} ${x}`)]);
+};
+export function matchTranscriptToSections(segments: Segment[], sections: Section[]): Placed[] {
+  const lines = sections.flatMap((s) => s.lines.map((x, j) => ({ s, j, g: grams(j + 1 < s.lines.length ? `${x.text} ${s.lines[j + 1].text}` : x.text) })));
+  const out: (Placed & { j: number; until: number })[] = [];
+  for (const seg of segments) {
+    const g = grams(seg.text);
+    if (g.size < 3) continue;
+    let best: (typeof lines)[number] | undefined, score = 0, bestN = 0;
+    for (const l of lines) {
+      let n = 0;
+      for (const x of g) if (l.g.has(x)) n++;
+      const sc = n / Math.min(g.size, l.g.size);
+      // A tie within a section goes to the later line: each line's words also count for the one before it.
+      if (sc > score || (sc === score && l.s === best?.s)) (score = sc), (bestN = n), (best = l);
+    }
+    // ponytail: 35% of grams (at least 2) must match to tolerate Whisper misspellings on fast vocals.
+    if (!best || score < 0.35 || bestN < 2) continue;
+    const last = out.at(-1), offset = seg.start - (best.s.lines[best.j].time - best.s.lines[0].time);
+    if (last && last.section_id === best.s.id && best.j > last.j) (last.j = best.j), (last.until = seg.end), (last.score = Math.max(last.score, score));
+    else if (!last || offset >= last.until - 1) out.push({ section_id: best.s.id, offset: Math.max(0, offset), score, j: best.j, until: seg.end });
+  }
+  return out.map(({ section_id, offset, score }) => ({ section_id, offset, score }));
+}
+
 function splitCore(core: string): string[] {
   const vowels: { index: number; end: number }[] = [];
   for (const m of core.matchAll(/[aeiouy]+/gi)) vowels.push({ index: m.index, end: m.index + m[0].length });
@@ -805,14 +1056,24 @@ export function splitSyllables(wordWithSpace: string): string[] {
 
 // On the web the same aligner runs in a worker (align.ts), kept for the next song so the model loads once.
 type Aligned = [number, ([number, number][] | null)[], boolean];
-let worker: Worker | undefined, asked = 0, alignGen = 1;
-const answers = new Map<number, (r: { ok?: Aligned; error?: string }) => void>();
+// alignGen starts at the clock: Rust keeps the highest it has seen, so after a page reload a count from 1 read as cancelled.
+let worker: Worker | undefined, asked = 0, alignGen = Date.now();
+const answers = new Map<number, (r: { ok?: unknown; error?: string }) => void>();
 const cancelPendingAlign = () => {
   const gen = ++alignGen;
   if ("__TAURI_INTERNALS__" in window) void invoke("cancel_align", { generation: gen }).catch(() => {});
   else worker?.postMessage({ cancel: gen });
 };
-const alignHere = (pcm: Float32Array, lines: unknown, alt?: unknown, slideOnly?: boolean, gen?: number, sampleOnly?: boolean) => new Promise<Aligned>((ok, no) => {
+const alignHere = (pcm: Float32Array, lines: unknown, alt?: unknown, slideOnly?: boolean, gen?: number, sampleOnly?: boolean, maxSlide?: number) => inWorker<Aligned>(pcm, { lines, alt, slideOnly, gen, sampleOnly, maxSlide });
+// What's being done to the lyrics of a song (its heard id), for the corner of the lyrics view: the step, and how far a long
+// part of it is (hearing the whole song, downloading the word finder), as align.rs and align.ts report it.
+export type LyricStep = "song" | "sections" | "whisper" | "words" | "sync";
+export const useLyricWork = create<{ song?: string; step?: LyricStep; part?: ["listen" | "model", number] }>(() => ({}));
+const working = (t: Track, step: LyricStep) => useLyricWork.setState({ song: heard(t), step, part: undefined });
+const worked = (t: Track) => useLyricWork.getState().song === heard(t) && useLyricWork.setState({ song: undefined, step: undefined, part: undefined });
+const progress = (part: ["listen" | "model", number]) => useLyricWork.getState().song && useLyricWork.setState({ part });
+if ("__TAURI_INTERNALS__" in window) import("@tauri-apps/api/event").then(({ listen }) => listen<["listen" | "model", number]>("lyric-work", (e) => progress(e.payload)));
+const inWorker = <T>(pcm: Float32Array, msg: object) => new Promise<T>((ok, no) => {
   if (!worker) {
     const w = (worker = new Worker(new URL("./align.ts", import.meta.url), { type: "module" }));
     const fail = (msg: string) => {
@@ -820,16 +1081,20 @@ const alignHere = (pcm: Float32Array, lines: unknown, alt?: unknown, slideOnly?:
       answers.clear();
       if (worker === w) worker = undefined;
     };
-    w.onmessage = ({ data }) => (answers.get(data.id)?.(data), answers.delete(data.id));
+    w.onmessage = ({ data }) => (data.part ? progress(data.part) : (answers.get(data.id)?.(data), answers.delete(data.id)));
     w.onerror = () => fail("Alignment worker failed");
     w.onmessageerror = () => fail("Alignment worker message failed");
   }
-  answers.set(++asked, (r) => (r.ok ? ok(r.ok) : no(new Error(r.error))));
+  answers.set(++asked, (r) => (r.ok ? ok(r.ok as T) : no(new Error(r.error))));
   const copy = pcm.slice();
-  worker.postMessage({ id: asked, pcm: copy, lines, alt, slideOnly, gen, sampleOnly }, [copy.buffer]);
+  worker.postMessage({ ...msg, id: asked, pcm: copy }, [copy.buffer]);
 });
-function packAlign(pcm: Float32Array, lines: unknown, alt?: unknown, slideOnly?: boolean, gen?: number, sampleOnly?: boolean) {
-  const payload = { lines, ...(alt !== undefined && { alt }), ...(slideOnly && { slide_only: true }), ...(sampleOnly && { sample_only: true }), ...(gen !== undefined && { gen }), format: "i16" };
+function packAlign(pcm: Float32Array, lines: unknown, alt?: unknown, slideOnly?: boolean, gen?: number, sampleOnly?: boolean, maxSlide?: number) {
+  return pack(pcm, { lines, ...(alt !== undefined && { alt }), ...(slideOnly && { slide_only: true }), ...(sampleOnly && { sample_only: true }), ...(maxSlide !== undefined && { max_slide: maxSlide }), ...(gen !== undefined && { gen }) });
+}
+// The raw body Rust reads: [u32 length][JSON][the song as 16-bit samples].
+function pack(pcm: Float32Array, json: object) {
+  const payload = { ...json, format: "i16" };
   const meta = new TextEncoder().encode(JSON.stringify(payload));
   const i16 = new Int16Array(pcm.length);
   for (let i = 0; i < pcm.length; i++) {
@@ -843,12 +1108,23 @@ function packAlign(pcm: Float32Array, lines: unknown, alt?: unknown, slideOnly?:
   out.set(pcmBytes, 4 + meta.byteLength);
   return out;
 }
-async function runAlign(pcm: Float32Array, lines: unknown, alt: unknown, slideOnly: boolean, gen: number, sampleOnly: boolean): Promise<Aligned> {
+async function runAlign(pcm: Float32Array, lines: unknown, alt: unknown, slideOnly: boolean, gen: number, sampleOnly: boolean, maxSlide?: number): Promise<Aligned> {
   if (gen !== alignGen) throw new CancelledError();
   try {
     return "__TAURI_INTERNALS__" in window
-      ? await invoke<Aligned>("align_words", packAlign(pcm, lines, alt, slideOnly, gen, sampleOnly))
-      : await alignHere(pcm, lines, alt, slideOnly, gen, sampleOnly);
+      ? await invoke<Aligned>("align_words", packAlign(pcm, lines, alt, slideOnly, gen, sampleOnly, maxSlide))
+      : await alignHere(pcm, lines, alt, slideOnly, gen, sampleOnly, maxSlide);
+  } catch (e) {
+    if (gen !== alignGen || /cancelled/i.test(String(e))) throw new CancelledError();
+    throw e;
+  }
+}
+// Another of align.rs's (or whisper.rs's) commands on the song, cancelled like the word finder; on the web,
+// align.ts's port of resequence_remix.
+async function native<T>(cmd: string, pcm: Float32Array, json: object, gen: number): Promise<T> {
+  if (gen !== alignGen) throw new CancelledError();
+  try {
+    return await ("__TAURI_INTERNALS__" in window ? invoke<T>(cmd, pack(pcm, { ...json, gen })) : inWorker<T>(pcm, { reseq: json, gen }));
   } catch (e) {
     if (gen !== alignGen || /cancelled/i.test(String(e))) throw new CancelledError();
     throw e;
@@ -862,7 +1138,19 @@ function hearable(t: Track): Promise<Float32Array> {
   const hit = pcmCache.get(k);
   if (hit) return hit;
   const run = (async () => {
-    const buf = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await songBytes(t));
+    const raw = await songBytes(t);
+    let buf: AudioBuffer;
+    try {
+      buf = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(raw.slice(0));
+    } catch (e) {
+      if (!("__TAURI_INTERNALS__" in window)) throw e;
+      const pcmBytes = await invoke<ArrayBuffer>("audio_decode_mono16k", raw);
+      const pcm = new Float32Array(pcmBytes);
+      if (!pcm.length) throw e;
+      const tmp = new OfflineAudioContext(1, pcm.length, 16000);
+      buf = tmp.createBuffer(1, pcm.length, 16000);
+      buf.copyToChannel(pcm, 0);
+    }
     const length = Math.max(1, Math.ceil(buf.duration * 16000));
     try {
       const ctx = new OfflineAudioContext(1, length, 16000);
@@ -895,9 +1183,51 @@ function hearable(t: Track): Promise<Float32Array> {
   if (pcmCache.size > 2) pcmCache.delete(pcmCache.keys().next().value!);
   return run;
 }
+const isCatalogueTrack = (t: Track) =>
+  !t.file &&
+  (!!t.albumId ||
+    !!t.isrc ||
+    /^(?:sp|dz):/.test(t.id) ||
+    /lh3\.googleusercontent\.com|cdn-images\.dzcdn\.net|i\.scdn\.co|mzstatic\.com/.test(t.thumb ?? ""));
+const GENERIC_VERSION = /^(?:remix|rmx|edit|mix|version|tiktokremix|tiktokedit|slowed|spedup|speedup|nightcore|reverb|bootleg|flip|mashup)$/;
+const hasSpecificVersion = (s: string) => {
+  const v = versionKey(s);
+  return !!v && !GENERIC_VERSION.test(v);
+};
+export const isOfficialTrack = (t: Track) =>
+  !editBaseQuery(t) && !useLyricMatch.getState().songs[heard(t)] && isCatalogueTrack(t);
+export const shouldResequenceRemix = (t: Track, l: Lyrics, manualMatch = false) => {
+  if (manualMatch || l.borrowed !== undefined || t.file) return true;
+  if (isCatalogueTrack(t) || hasSpecificVersion(t.title)) return false;
+  return true;
+};
+
 const nextTime = (lines: Line[], i: number) => lines[i].end ?? lines.slice(i + 1).find((x) => x.time > lines[i].time)?.time ?? Infinity;
 async function align(t: Track, l: Lyrics, key: string, fetched: boolean): Promise<(Word[] | null)[]> {
   const myGen = alignGen;
+  const manualMatch = !!useLyricMatch.getState().songs[heard(t)];
+  const official = isOfficialTrack(t);
+  const explicitEdit = !!(editBaseQuery(t) || manualMatch);
+  const maxSlide = official ? 2.5 : !shouldResequenceRemix(t, l, manualMatch) ? 5 : 8;
+  // Remixes using borrowed original lyrics, fan uploads, manual matches, and local files run section resequencing;
+  // official catalogue tracks (including official remixes whose fetched lyrics natively match that remix) are kept intact.
+  if (fetched && shouldResequenceRemix(t, l, manualMatch) && l.remix !== REMIX_VER) {
+    const res = await remixed(t, l, myGen, false, !explicitEdit).then(
+      (lines) => ({ lines }),
+      (e) => {
+        if (e instanceof CancelledError) throw e;
+        console.warn("[remix]", e);
+        return undefined;
+      },
+    );
+    if (res) {
+      const use = { ...l, ...(res.lines && { lines: res.lines, alt: undefined, slid: undefined }), remix: REMIX_VER };
+      idbPut(`lyrics:v10:${heard(t)}`, { at: Date.now(), lyrics: use }).catch(() => {});
+      put(`lyrics:${heard(t)}`, { value: use });
+      if (res.lines) return [];
+      l = use;
+    }
+  }
   const kept = await idbGet<{ by: number; words: (Word[] | null)[] }>(key).catch(() => undefined);
   if (kept) return slide(t, l, kept, fetched);
   const job = (lines: Line[]) => {
@@ -919,21 +1249,24 @@ async function align(t: Track, l: Lyrics, key: string, fetched: boolean): Promis
   if (want.length) {
     await new Promise((r) => setTimeout(r, 300));
     if (myGen !== alignGen) throw new CancelledError();
+    working(t, "song");
     const pcm = await hearable(t);
-    const [slid, got, alt] = await runAlign(pcm, shownJob.send, other?.want.length ? other.send : undefined, false, myGen, false);
+    working(t, "words");
+    const [slid, got, alt] = await runAlign(pcm, shownJob.send, other?.want.length ? other.send : undefined, false, myGen, false, maxSlide);
     // The song fit the other copy clearly better: it's what this song shows from now on, its words kept under it.
     if (alt) {
       ({ want, parts } = other!);
       use = { ...l, lines: l.alt!, alt: undefined };
       out = use.lines.map(() => null);
-      key = `words:v6:${heard(t)}:${hash(use.lines)}`;
-      idbPut(`lyrics:v6:${heard(t)}`, { at: Date.now(), lyrics: use }).catch(() => {});
+      key = `words:v13:${heard(t)}:${hash(use.lines)}`;
+      idbPut(`lyrics:v10:${heard(t)}`, { at: Date.now(), lyrics: use }).catch(() => {});
       put(`lyrics:${heard(t)}`, { value: use });
     }
     want.forEach((i, k) => (out[i] = got[k]?.map(([time, end], j) => ({ time, end, text: parts[k][j] })) ?? null));
-    by = slid;
-  } else if (fetched && l.slid === undefined) {
-    // Even pre-timed word/syllable lyrics (Apple TTML, LRCLIB Lyricsfile, NetEase YRC) can be globally offset on YouTube uploads.
+    by = Math.abs(slid) <= maxSlide ? slid : 0;
+  } else if (fetched && l.slid === undefined && !official) {
+    // Unofficial video uploads, local files, and remixes can still carry a global offset on pre-timed word lyrics;
+    // official YouTube Music Art Tracks match the studio master and keep their word timestamps unshifted.
     const timedIdx = l.lines.flatMap((line, i) => (line.text && line.words?.length && SPELLED.test(line.text) ? [i] : []));
     if (timedIdx.length >= 4) {
       await new Promise((r) => setTimeout(r, 300));
@@ -943,28 +1276,82 @@ async function align(t: Track, l: Lyrics, key: string, fetched: boolean): Promis
         end: Math.min(nextTime(l.lines, i), l.lines[i].time + 12),
         words: (l.lines[i].text.match(WORDS) ?? []).map(letters),
       }));
+      working(t, "song");
       const pcm = await hearable(t);
+      working(t, "sync");
       const wantFullLp = l.source === SOURCES.apple && !pinned(t) && !sped(t);
-      const [slid] = await runAlign(pcm, send, undefined, true, myGen, !wantFullLp);
-      by = slid;
+      const [slid] = await runAlign(pcm, send, undefined, true, myGen, !wantFullLp, maxSlide);
+      by = Math.abs(slid) <= maxSlide ? slid : 0;
     }
   }
   idbPut(key, { by, words: out }).catch(() => {});
   const words = await slide(t, use, { by, words: out }, fetched);
   return use === l ? words : []; // the other copy's words reach it under its own key
 }
+// The lines as align.rs takes them: each with where it may be sung and its words in letters (none for other scripts).
+const spoken = (lines: Line[], end: number) => lines.map((x, i) => ({ start: x.time, end: Math.min(lines[i + 1]?.time ?? end, x.time + 12), words: SPELLED.test(x.text) ? (x.text.match(WORDS) ?? []).map(letters).filter(Boolean) : [] }));
+type Resequenced = { placed: Placed[]; reordered: boolean; strong: boolean; rigid: number; score: number; moved: boolean };
+// A remix's lyrics as it sings them, or undefined to keep them as written: someone's shared timing for this upload
+// first, else the sections found by ear (resequence_remix), else, when that's unsure, by what Whisper hears.
+// force: the editor's Auto-Sync, which always places the sections it's given (and shares only if you say so).
+// guess: a song not known to be a remix, changed only when its sections are clearly sung elsewhere (no Whisper).
+async function remixed(t: Track, l: Lyrics, gen: number, force = false, guess = false): Promise<Line[] | undefined> {
+  const video = remixId(t);
+  const shared = video && !force && !guess ? await sharedRemix(video) : undefined;
+  if (shared?.length) return shared;
+  // Every section as written (a hook three times), so the matcher can keep the lyrics' order; each once to place.
+  const all = splitLyricSections(l.lines, true), sections = all.filter((s, i) => all.findIndex((x) => x.id === s.id) === i);
+  if (sections.length < 2) return undefined;
+  await new Promise((r) => setTimeout(r, 300));
+  if (gen !== alignGen) throw new CancelledError();
+  working(t, "song");
+  const pcm = await hearable(t);
+  if (gen !== alignGen) throw new CancelledError();
+  working(t, "sections");
+  const r = await native<Resequenced>("resequence_remix", pcm, { lines: spoken(l.lines.filter((x) => x.text.trim()), Infinity), sections: sections.map((s) => ({ id: s.id, lines: spoken(s.lines, s.end) })), order: all.map((s) => [s.id, s.lines[0].time]), force }, gen);
+  if (r.reordered && (!guess || r.moved)) {
+    const lines = placeSections(sections, r.placed);
+    // ponytail: "sure" = 2 per letter better than as written; shared for everyone signed in to start from.
+    if (video && !force && r.score - r.rigid > 2) void shareRemix(video, lines, t.title);
+    return lines;
+  }
+  if (r.strong || guess || !("__TAURI_INTERNALS__" in window)) return undefined;
+  if (l.borrowed === undefined && r.rigid > -5.5) return undefined;
+  working(t, "whisper");
+  const placed = matchTranscriptToSections(await native<Segment[]>("transcribe_segments", pcm, {}, gen), sections);
+  return hasEnoughSectionCoverage(sections, placed) ? placeSections(sections, placed) : undefined;
+}
+export function hasEnoughSectionCoverage(sections: Section[], placed: Placed[]): boolean {
+  if (placed.length < 2 || !sections.length) return false;
+  const by = new Map(sections.map((s) => [s.id, s]));
+  const totalLines = sections.reduce((n, s) => n + s.lines.length, 0);
+  if (!totalLines) return false;
+  const uniqueIds = new Set(placed.map((p) => p.section_id).filter((id) => by.has(id)));
+  const uniqueLines = [...uniqueIds].reduce((n, id) => n + (by.get(id)?.lines.length ?? 0), 0);
+  const placedLines = placed.reduce((n, p) => n + (by.get(p.section_id)?.lines.length ?? 0), 0);
+  if (placedLines * 2 < totalLines) return false;
+  return sections.length < 3 || (uniqueIds.size >= 2 && uniqueLines * 5 >= totalLines * 2);
+}
+export const autoSync = (t: Track, lines: Line[]) => remixed(t, { lines, synced: true, source: "you" }, alignGen, true).finally(() => worked(t));
+// The YouTube upload a song plays, which shared remix timings are kept by (none for files and songs not found yet).
+export const remixId = (t: Track) => { const id = heard(t); return /^[\w-]{11}$/.test(id) ? id : undefined; };
+// Remix timings people shared (remix_lyrics), by YouTube upload; read and shared signed in, nothing if the table isn't there.
+const sharedRemix = (video: string) =>
+  import("./account").then(({ table, useAccount }) => (useAccount.getState().user ? table<{ lrc: string }[]>(`remix_lyrics?select=lrc&video_id=eq.${video}`) : [])).then(([row]) => (row ? tidy(parseLrc(row.lrc)) : undefined), () => undefined);
+export const shareRemix = (video: string, lines: Line[], title: string) =>
+  import("./account").then(({ table, useAccount }) => useAccount.getState().user && table("remix_lyrics", { method: "POST", headers: { prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ video_id: video, lrc: lines.map((x) => `[${lrcTime(x.time)}] ${x.text}`).join("\n"), source_title: title.slice(0, 300) }) })).catch(() => {});
 // Fetched lyrics the song is `by` later than: kept moved (with their words, under the moved lyrics' key),
 // which shows them everywhere and brings the lyrics view back here for the words.
 async function slide(t: Track, l: Lyrics, { by, words }: { by: number; words: (Word[] | null)[] }, fetched: boolean) {
   if (!by || !fetched) return words;
   const moved = { ...timed(l, by), slid: (l.slid ?? 0) + by, alt: undefined };
   if (words.some(Boolean)) {
-    await idbPut(`words:v6:${heard(t)}:${hash(moved.lines)}`, {
+    await idbPut(`words:v13:${heard(t)}:${hash(moved.lines)}`, {
       by: 0,
       words: words.map((w) => w?.map((x) => ({ ...x, time: x.time + by, end: x.end === undefined ? undefined : x.end + by })) ?? null),
     }).catch(() => {});
   }
-  idbPut(`lyrics:v6:${heard(t)}`, { at: Date.now(), lyrics: moved }).catch(() => {});
+  idbPut(`lyrics:v10:${heard(t)}`, { at: Date.now(), lyrics: moved }).catch(() => {});
   put(`lyrics:${heard(t)}`, { value: moved });
   return words;
 }
@@ -981,12 +1368,15 @@ async function judge(t: Track, a: Lyrics, key: string) {
   if (won === undefined) {
     await new Promise((r) => setTimeout(r, 300));
     if (myGen !== alignGen) throw new CancelledError();
-    const pcm = await hearable(t), [ae, an] = await drift(pcm, a.lines, myGen), [be, bn] = await drift(pcm, b.lines, myGen);
+    working(t, "song");
+    const pcm = await hearable(t);
+    working(t, "sync");
+    const [ae, an] = await drift(pcm, a.lines, myGen), [be, bn] = await drift(pcm, b.lines, myGen);
     // ponytail: a 50 ms margin and 20 words each; tune if close calls flip the wrong way.
     won = an >= 20 && bn >= 20 && be / bn < ae / an - 0.05;
     idbPut(key, won).catch(() => {});
   }
-  if (won) idbPut(`lyrics:v6:${heard(t)}`, { at: Date.now(), lyrics: b }).catch(() => {}), put(`lyrics:${heard(t)}`, { value: b });
+  if (won) idbPut(`lyrics:v10:${heard(t)}`, { at: Date.now(), lyrics: b }).catch(() => {}), put(`lyrics:${heard(t)}`, { value: b });
   return won;
 }
 // How far (s, summed) a copy's word times sit from where the model hears those words in its own lines, and how many
@@ -999,11 +1389,49 @@ async function drift(pcm: Float32Array, lines: Line[], gen: number): Promise<[nu
   ls.forEach(({ x }, k) => got[k]?.forEach(([time], j) => x.words![j] && ((sum += Math.abs(x.words![j].time - time)), n++)));
   return [sum, n];
 }
-const worded = new WeakMap<Lyrics, { words: (Word[] | null)[]; l: Lyrics }>();
+export function syncLineTimes(lines: Line[]): Line[] {
+  let changed = false;
+  let prevTime = -Infinity;
+  let prevLast = -Infinity;
+  const next = lines.map((line) => {
+    let time = line.time;
+    if (line.words?.length && line.words[0].time < time) {
+      time = Math.max(prevTime, Math.min(time, Math.max(0, line.words[0].time, prevTime + 0.05)));
+      if (time !== line.time) changed = true;
+    } else if (line.words?.length && prevLast >= time && line.words[0].time > time) {
+      // The line before is still singing its last word: wait briefly for this line's first (capped so late words can never snowball lines behind).
+      time = Math.min(line.words[0].time, time + 0.75);
+      if (time !== line.time) changed = true;
+    }
+    if (time < prevTime) {
+      time = prevTime;
+      changed = true;
+    }
+    prevTime = time;
+    prevLast = line.words?.length ? line.words[line.words.length - 1].time : -Infinity;
+    return time === line.time ? line : { ...line, time };
+  });
+  return changed ? next : lines;
+}
+const worded = new WeakMap<Lyrics, { words?: (Word[] | null)[]; l: Lyrics }>();
+const normalizedWords = new WeakMap<Lyrics, Lyrics>();
 function withWords<L extends Lyrics | null | undefined>(l: L, words?: (Word[] | null)[]): L {
-  if (!l || !words?.some(Boolean)) return l;
+  if (!l || !l.synced) return l;
+  if (!words?.some(Boolean)) {
+    if (!l.lines.some((x) => x.words?.length)) return l;
+    let hit = normalizedWords.get(l);
+    if (!hit) {
+      const lines = syncLineTimes(l.lines);
+      hit = lines === l.lines ? l : { ...l, lines };
+      normalizedWords.set(l, hit);
+    }
+    return hit as L;
+  }
   let hit = worded.get(l);
-  if (hit?.words !== words) worded.set(l, (hit = { words, l: { ...l, lines: l.lines.map((x, i) => (words[i] ? { ...x, words: words[i]! } : x)) } }));
+  if (hit?.words !== words) {
+    const merged = l.lines.map((x, i) => (words[i] ? { ...x, words: words[i]! } : x));
+    worded.set(l, (hit = { words, l: { ...l, lines: syncLineTimes(merged) } }));
+  }
   return hit.l as L;
 }
 
@@ -1012,11 +1440,12 @@ function withWords<L extends Lyrics | null | undefined>(l: L, words?: (Word[] | 
 export function useLyrics(t?: Track, words = false) {
   const mine = useMine((s) => (t ? s.songs[songKey(t)] : undefined));
   const by = useTiming((s) => (t ? s.songs[songKey(t)] : undefined));
+  const matchId = useMatchedSong(t)?.id;
   const fetched = useResult(t && !mine ? `lyrics:${heard(t)}` : undefined, () => timeLyrics(stored(t!)));
   // None found under the name it had then (renamed to its original title since, or another song playing
   // the same recording): ask again under this one.
   const name = t && askedKey(t);
-  useEffect(() => void (t && !mine && fetched.value === null && missed.get(heard(t)) !== name && lookAgain(t)), [fetched.value, name]);
+  useEffect(() => void (t && !mine && fetched.value === null && missed.get(heard(t)) !== name && lookAgain(t)), [fetched.value, name, matchId]);
   // A source busy for longer than find waits (LRCLIB often is): asked again by itself every 10 s while it's on screen.
   useEffect(() => {
     if (!fetched.failed) return;
@@ -1026,10 +1455,10 @@ export function useLyrics(t?: Track, words = false) {
   const base = mine ? fromMine(mine) : fetched.value;
   // Aligned before the timing nudge, so nudging shifts the found words instead of looking again in the wrong place.
   const want = useSettings((s) => s.lyricsWords) && words && !!t && !!base?.synced && base.borrowed !== BORROWED;
-  const key = want ? `words:v6:${heard(t!)}:${hash(base!.lines)}` : undefined;
-  const aligned = useResult(key, () => align(t!, base!, key!, !mine));
-  const rival = want && !mine && base!.source === SOURCES.apple && !pinned(t!) && !sped(t!) ? `judge:v2:${heard(t!)}` : undefined;
-  useResult(rival, () => judge(t!, base!, rival!));
+  const key = want ? `words:v13:${heard(t!)}:${hash(base!.lines)}` : undefined;
+  const aligned = useResult(key, () => align(t!, base!, key!, !mine).finally(() => worked(t!)));
+  const rival = want && !mine && base!.borrowed === undefined && base!.source === SOURCES.apple && !pinned(t!) && !sped(t!) ? `judge:v2:${heard(t!)}` : undefined;
+  useResult(rival, () => judge(t!, base!, rival!).finally(() => worked(t!)));
   const value = timed(withWords(base, aligned.value), by);
   // timing: the words are still being found (the song has to download first), so nothing guesses at them meanwhile.
   return mine ? { value, loading: false, timing: aligned.loading, retry: () => {} } : { ...fetched, value, timing: aligned.loading };
@@ -1038,7 +1467,11 @@ export function useLyrics(t?: Track, words = false) {
 // raw: without the song's timing nudge (the editor, so saving doesn't bake it in twice).
 export const lyricsNow = (t: Track, raw = false) => {
   const mine = useMine.getState().songs[songKey(t)];
-  const l = mine ? fromMine(mine) : (results.get(`lyrics:${heard(t)}`)?.value as Lyrics | null | undefined);
+  let l = mine ? fromMine(mine) : (results.get(`lyrics:${heard(t)}`)?.value as Lyrics | null | undefined);
+  if (!raw && l?.synced && l.borrowed !== BORROWED && useSettings.getState().lyricsWords) {
+    const aligned = results.get(`words:v13:${heard(t)}:${hash(l.lines)}`)?.value as (Word[] | null)[] | undefined;
+    l = withWords(l, aligned);
+  }
   return raw ? l : timed(l, useTiming.getState().songs[songKey(t)]);
 };
 
@@ -1054,8 +1487,28 @@ useStore.subscribe((s, was) => {
   }
 });
 
-// The mini player and menu bar player show it too (store.ts sends it along).
-setLyricLine(lyricPart);
+// The mini player, menu bar player and notch show it too (store.ts sends it along).
+setLyricLine(lyricPart, lyricNear);
+
+// The line being sung and a few around it, for the notch's stack (store.ts Near).
+function lyricNear() {
+  const { queue, index } = useStore.getState();
+  const l = queue[index] ? lyricsNow(queue[index]) : undefined;
+  if (!l?.synced || !l.lines.length) return undefined;
+  const at = lineAt(l.lines, playhead()), on = useSettings.getState().notch.words; // Settings → Notch, apart from the lyrics sheet's
+  const ks = [at - 1, at, at + 1, at + 2, at + 3].filter((k) => k < l.lines.length);
+  // Each line's words as the lyrics sheet lights them: their own timings, else (Word by Word on) spread by length. Each
+  // ends where wordProgressInto has it end, so the notch only has to count.
+  const words = ks.map((k) => {
+    const line = l.lines[k], ws = !line?.text ? undefined : line.words && (on || !canAlign) ? line.words : on ? estimateWords(l.lines, k, line.text) : undefined;
+    return ws?.map((w, j): [number, number, string] => [w.time, w.end ?? ws[j + 1]?.time ?? line.end ?? Math.min(l.lines[k + 1]?.time ?? Infinity, w.time + 1), w.text]);
+  });
+  const times = ks.map((k): [number, number] | undefined => {
+    const line = l.lines[k];
+    return line ? [line.time, line.end ?? l.lines[k + 1]?.time ?? line.time + 4] : undefined;
+  });
+  return { at, lines: ks.map((k) => (k < 0 ? "" : l.lines[k].text)), words, times };
+}
 
 // The line being sung ("" between lines, undefined without synced lyrics, or with Settings' peek off). Where there's
 // room for only max letters (the menu bar, the mini player), a longer line shows in parts cut between words, each while
@@ -1093,18 +1546,23 @@ export function useLine(lyrics?: Lyrics | null, lead = 0) {
   const [seen, setSeen] = useState<{ lines?: Line[]; at: number }>({ at: -1 });
   useEffect(() => {
     if (!lines) return;
-    let timer = 0;
+    let timer = 0, frame = 0;
     const update = () => {
       clearTimeout(timer);
+      cancelAnimationFrame(frame);
       const now = playhead() + lead;
       const at = lineAt(lines, now);
       setSeen((s) => (s.lines === lines && s.at === at ? s : { lines, at }));
       const next = lines[at + 1];
-      if (next && !stopped()) timer = setTimeout(update, ((next.time - now) / (useSettings.getState().speed || 1)) * 1000 + 5);
+      if (next && !stopped()) {
+        const rem = (next.time - now) / (useSettings.getState().speed || 1);
+        if (rem <= 0.4) frame = requestAnimationFrame(update);
+        else timer = setTimeout(update, Math.max(10, (rem - 0.3) * 1000));
+      }
     };
     update();
     const off = subscribeAudio(update);
-    return () => (off(), clearTimeout(timer));
+    return () => (off(), clearTimeout(timer), cancelAnimationFrame(frame));
   }, [lines, lead]);
   return !lines ? -1 : seen.lines === lines ? seen.at : lineAt(lines, playhead() + lead);
 }

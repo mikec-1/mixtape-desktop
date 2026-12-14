@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, ChevronLeft, Download, Play, Sparkles } from "lucide-react";
+import { ArrowRight, ChevronLeft, Download, Play, Wind } from "lucide-react";
 import { version } from "../package.json";
 import { canSignIn, inApp, useAccount } from "./account";
 import { Logo } from "./done";
@@ -72,7 +72,7 @@ export function Hello({ onSkip, leaving, greetingName }: { onSkip?: () => void; 
                 onClick={() => useSettings.setState({ reduceMotion: reduced ? "off" : "on" })}
                 className={`press grid size-8 place-items-center rounded-lg border transition-colors ${!reduced ? "border-white/25 bg-white/[0.14] text-white" : "border-white/[0.1] bg-white/[0.05] text-white/60 hover:border-white/18 hover:bg-white/[0.1] hover:text-white"}`}
               >
-                <Sparkles size={14} strokeWidth={2} />
+                <Wind size={14} strokeWidth={2} />
               </button>
             </div>
           </header>

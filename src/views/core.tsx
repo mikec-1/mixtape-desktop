@@ -1,18 +1,18 @@
-import { isDeezer, album as deezerAlbum, original, tryAnother, genreOf, youtubeId, known, releaseDates, withGuests, useOriginals, topSongs as dzTop, genreArtists, covers as coversFor } from "../deezer";
-import { useYtMusic, collection as ytCollection, myCollection, myPlaylists, asSongs, type MyList, type Track, charts, trendingQuick, lastTrending, topArtists, lastTopArtists, newReleases, type Hit, search, type Album, type SearchArtist, searchSongs, searchKind, suggestions, art, shownAs, useSwaps, radio, artistByName, type Artist, home, lastHome, useYtPrefs, genre as genrePage, artist, topSongs, useNames, discography, moods, type Mood, moodLists, albumByName, albumBySong, parseSecs } from "../yt";
+import { isDeezer, foundWhenPlayed, album as deezerAlbum, original, tryAnother, genreOf, youtubeId, known, releaseDates, withGuests, useOriginals, topSongs as dzTop, featuringSongs as dzFeaturing, genreArtists, covers as coversFor } from "../deezer";
+import { useYtMusic, collection as ytCollection, myCollection, myPlaylists, asSongs, type MyList, type Track, charts, trendingQuick, lastTrending, topArtists, lastTopArtists, newReleases, type Hit, search, type Album, type SearchArtist, searchSongs, searchKind, searchYouTube, isAlternateVersion, suggestions, art, shownAs, useSwaps, radio, artistByName, type Artist, home, lastHome, useYtPrefs, genre as genrePage, artist, topSongs, useNames, discography, moods, type Mood, moodLists, albumByName, albumBySong, parseSecs } from "../yt";
 import { idbGet, idbPut, report, addRecentSearch, startRadio, stationFromSong, stationFromTracks, stationDisplayName, uniqueCoverThumbs, open, useStore, useRecentSearches, useOnline, useHistory, useSettings, play, likeAll, removeFromPlaylist, useLibrary, newPlaylist, addToPlaylist, enqueue, moveInQueue, removeFromQueue, locate, patch, likedAs, toggleLike, toggleHide, notify, toggleSave, hueOf, easeAccent, radioFrom, shufflePlay, firstPlayable, usePaused, toggle, toggleListShuffle, toggleShuffle, follower, calm, onSysCalm, sysCalm, useRecents, showLibrary, NONSTOP, go, plays, type Library as LibraryData, skipped, subscribeAudio, audio, audioSnapshot, type Playlist, keepUp, useRooms, radioList, type Play as PlayRow, stationOf, useAudio, libraryKey, type TrackSort, fill as fillIn, type LibraryFilter, newFolder, back, type LibrarySort, type LibraryKind, moveToFolder, type View, togglePin, duplicatePlaylist, deletePlaylist, deleteFolder, toggleGenre, toggleFollow, type SortKey, setCover, setTwin, setPublic, renamePlaylist, describePlaylist, sortPlaylist, movePlaylistTrack, copyPlaylist, followSaved, unshared, renameFolder, warm as fetchAhead, toggleBlock, jump, clearQueue, useMissing, unavailable, gone, TRACK_COLS, type Dialog } from "../store";
 import { t as tx, tLang, useT, useLang, getLang, tc, tcWord, fmtNumber, fmtDate, type Lang, type PlainKey } from "../i18n";
 import { useState, useEffect, useMemo, Fragment, useRef, useLayoutEffect, type ReactNode, type CSSProperties, type RefObject, createContext, useContext, useSyncExternalStore, Children, lazy, Suspense } from "react";
-import { isLink, readLink, importLink, songOf, sameSong } from "../import";
+import { isLink, readLink, importLink, songOf, sameSong, spotifyMonthlyListeners } from "../import";
 import { fromLink, jamFromLink, useAccount, setProfile, canSignIn, sharedPlaylist, sharedLink, playlistLink, syncSoon, inApp, type Profile } from "../account";
-import { Search as SearchIcon, X, Play, type LucideIcon, Check, Trash2, ChevronRight, Plus, ListPlus, ListMusic, ListStart, ListEnd, Radio, ArrowUp, ArrowDown, ListX, FileSearch, CirclePlay, RefreshCw, PencilLine, MicVocal, HeartOff, Heart, ListMinus, Eye, EyeOff, Sparkles, UserRound, Disc3, ScanSearch, CircleMinus, CirclePlus, Ellipsis, Pause, Shuffle, Sparkle, ChevronDown, HardDrive, History as HistoryIcon, Infinity as Endless, ArrowLeftRight, Import, FolderPlus, Link, ArrowUpDown, LayoutGrid, List, Pin, Folder as FolderIcon, Maximize2, PinOff, FolderInput, Copy, UserMinus, ArrowUpRight, ImagePlus, ImageOff, Lock, Globe, ZoomOut, ZoomIn, AudioLines, BadgeCheck, UserCheck, UserPlus, CircleCheck, Ban, User, FolderOpen, CircleAlert, GripVertical, RotateCw, ChevronUp, Clock3, Compass } from "lucide-react";
+import { AudioWaveform, Search as SearchIcon, X, Play, type LucideIcon, Check, Trash2, ChevronRight, Plus, ListPlus, ListMusic, ListStart, ListEnd, Radio, ArrowUp, ArrowDown, ListX, FileSearch, CirclePlay, RefreshCw, PencilLine, MicVocal, HeartOff, Heart, ListMinus, Eye, EyeOff, UserRound, Disc3, ScanSearch, CircleMinus, CirclePlus, Ellipsis, Pause, Shuffle, Sparkle, ChevronDown, HardDrive, History as HistoryIcon, Infinity as Endless, ArrowLeftRight, Import, FolderPlus, Link, ArrowUpDown, LayoutGrid, List, Pin, Folder as FolderIcon, Maximize2, PinOff, FolderInput, Copy, UserMinus, ArrowUpRight, ImagePlus, ImageOff, Lock, Globe, ZoomOut, ZoomIn, AudioLines, BadgeCheck, UserCheck, UserPlus, CircleCheck, Ban, User, FolderOpen, CircleAlert, GripVertical, RotateCw, ChevronUp, Clock3, Compass, BarChart3 } from "lucide-react";
 import { useOffline, removeDownload, download, canDownload, progress } from "../offline";
 import { removeFiles, useLocal, fileTrack, canHaveFiles, addFolder, localTracks, useLocalTracks, rescan } from "../local";
 import { useJam, jamAdd, slimTrack, type JamTrack, jamJump, jamMove, jamRemove } from "../jam";
 import { createPortal } from "react-dom";
 import { bars, eqBars, Mark } from "../mark";
 import { genresOf, useGenres, learn } from "../genres";
-import { shuffled, useWeekly, weeklyReady, weekOf, keepWeek } from "../weekly";
+import { shuffled, useWeekly, weeklyReady, weekOf, keepWeek, keepWeekCover } from "../weekly";
 import { Bars, stillOf } from "../bars";
 import type { Card } from "../alert";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -22,6 +22,10 @@ import { canWrite, connect, WRITE, syncLinked, useSpotify } from "../spotify";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { editLyrics } from "./nowPlaying";
+import { dropRemixes } from "../remix";
+import { boostLibraryMatches, looksLikeLyricQuery, mergeLyricMatches, searchByLyrics, type LyricHit } from "../lyricSearch";
+import { artistInGenre, isLiveSet, isSpamTrack, loadExplore, peekExplore, prefetchExplore, profileFor, type Depth } from "../explore";
+import { isSoundCloud } from "../soundcloud";
 import { review, Band, newSheet, Modal, closeDialog } from "./dialogs";
 import { spanStart, replay } from "./history";
 import { solid, Switch, quiet, btn, SoundSide } from "./settings";
@@ -90,6 +94,7 @@ const GENRE_KEYS: Record<string, PlainKey> = {
   Rock: "core.genre.Rock",
   Indie: "core.genre.Indie",
   Electronic: "core.genre.Electronic",
+  House: "core.genre.House",
   "R&B": "core.genre.RnB",
   Jazz: "core.genre.Jazz",
   Classical: "core.genre.Classical",
@@ -134,6 +139,7 @@ export const genres = [
   ["Rock", "#e91429"],
   ["Indie", "#608108"],
   ["Electronic", "#0d73ec"],
+  ["House", "#00a86b"],
   ["R&B", "#8c1932"],
   ["Jazz", "#8d67ab"],
   ["Classical", "#7d4b32"],
@@ -154,8 +160,19 @@ const tileArt = async () => {
   if (Object.keys(art).length) void idbPut("browse-art", { at: Date.now(), art });
   return art as Record<string, string>;
 };
-const TABS: Record<"all" | "songs" | "albums" | "artists" | "playlists", PlainKey> = { all: "core.all", songs: "common.songs", albums: "app.albums", artists: "app.artists", playlists: "app.playlists" };
-const EMPTY_TAB: Record<"songs" | "albums" | "artists" | "playlists", PlainKey> = { songs: "core.noSongsFound", albums: "core.noAlbumsFound", artists: "core.noArtistsFound", playlists: "core.noPlaylistsFound" };
+export const isEditQuery = (q: string) =>
+  /\b(remix|rmx|tiktok|tik\s*tok|edit|slowed|sped\s*up|speed\s*up|nightcore|mashup|bootleg|flip|rework|unreleased|leak|bass\s*boosted|reverb|hardstyle|jersey\s*club|phonk|acoustic|live|cover|karaoke|instrumental|8d|extended|version)\b/i.test(q);
+const OFFICIAL_VIDEO = /\b(?:official(?:\s+music|\s+lyric)?\s*(?:video|audio|visuali[sz]er)|music\s*video|visuali[sz]er)\b/i;
+export function filterYouTubeEdits(ytTracks: Track[], officialSongs: Track[]): Track[] {
+  const ids = new Set(officialSongs.map((t) => t.id));
+  return ytTracks.filter((t) => {
+    if (ids.has(t.id)) return false;
+    if (OFFICIAL_VIDEO.test(t.title) && !isAlternateVersion(t.title)) return false;
+    return true;
+  });
+}
+const TABS: Record<"all" | "songs" | "albums" | "artists" | "playlists" | "youtube", PlainKey> = { all: "core.all", songs: "common.songs", albums: "app.albums", artists: "app.artists", playlists: "app.playlists", youtube: "core.youtube" };
+const EMPTY_TAB: Record<"songs" | "albums" | "artists" | "playlists" | "youtube", PlainKey> = { songs: "core.noSongsFound", albums: "core.noAlbumsFound", artists: "core.noArtistsFound", playlists: "core.noPlaylistsFound", youtube: "core.noYouTubeFound" };
 const RECENT_KIND_KEYS: Record<"query" | "artist" | "album" | "track", PlainKey> = { query: "app.search", artist: "core.kind.Artist", album: "core.kind.Album", track: "core.kind.Song" };
 const KINDS = { songs: "song", albums: "album", artists: "artist", playlists: "playlist" } as const;
 const rememberTrack = (t: Track) => addRecentSearch({ id: t.id, kind: "track", title: t.title, subtitle: t.artists.map((a) => a.name).join(", "), thumb: t.thumb, track: t });
@@ -214,13 +231,28 @@ export function Search() {
                 const val = tab === "songs" ? r.songs : r.found;
                 return { tab: tab === "songs" || tab === "all" ? tab : ("all" as const), v: r.skipCache ? val : keep(key, val) };
               })
-            : (tab === "all" ? search(term) : tab === "songs" ? searchSongs(term) : searchKind(term, KINDS[tab])).then((v) => ({ tab, v: keep(key, v) })))
+            : (tab === "all" ? search(term) : tab === "songs" ? searchSongs(term) : tab === "youtube" ? searchYouTube(term) : searchKind(term, KINDS[tab])).then((v) => ({ tab, v: keep(key, v) })))
         : undefined,
     [key, online],
   );
   const shown = kept.get(key) ?? (data?.tab === tab ? data.v : undefined);
   const all = tab === "all" ? (shown as Found | undefined) : undefined;
   const list = tab !== "all" ? (shown as Items | undefined) : undefined;
+  const editSearch = tab === "all" && !!ok && !linkHit && isEditQuery(term);
+  const ytEdits = useAsync(() => (editSearch ? searchYouTube(term).catch(() => [] as Track[]) : undefined), [editSearch && term, online]).data;
+  const lyricSearch = (tab === "all" || tab === "songs") && !!ok && !linkHit && looksLikeLyricQuery(term);
+  const lyricHits = useAsync(() => (lyricSearch ? searchByLyrics(term).catch(() => [] as LyricHit[]) : undefined), [lyricSearch && term, online]).data;
+  const rawTop = picked.get(term) ?? all?.top;
+  const rawSongs = useMemo(() => all?.songs ?? (tab === "songs" ? ((list as Track[] | undefined) ?? []) : []), [all?.songs, tab, list]);
+  const liked = useLibrary((s) => s.liked);
+  const playlists = useLibrary((s) => s.playlists);
+  const played = useHistory((s) => s.recent);
+  const libraryPool = useMemo(() => [...liked, ...playlists.flatMap((p) => p.tracks), ...played], [liked, playlists, played]);
+  const { top: mergedTop, songs: shownSongs, badges: lyricBadges } = useMemo(() => {
+    const boosted = term ? boostLibraryMatches(term, rawTop, rawSongs, libraryPool) : { top: rawTop, songs: rawSongs };
+    return lyricSearch && lyricHits?.length ? mergeLyricMatches(term, boosted.top, boosted.songs, lyricHits) : { ...boosted, badges: new Map<string, string>() };
+  }, [lyricSearch, lyricHits, term, rawTop, rawSongs, libraryPool]);
+  const top = picked.get(term) ?? mergedTop;
   const sugs = useAsync(() => (typing && query.trim() && !isLink(query) ? suggestions(query) : undefined), [typing && query]).data;
   const options: (Hit | string)[] = typing && sugs ? [...sugs.hits.slice(0, 3), ...sugs.text.slice(0, 6)] : [];
   // A Mixtape link pasted in opens what it's for.
@@ -235,9 +267,12 @@ export function Search() {
   // A song picked from results plays alone, then its radio (Mixtape §9), not the rest of the results.
   const playFrom = (list: Track[]) => (i: number) => (rememberTrack(list[i]), startRadio(list[i]));
   const more = (t: keyof typeof TABS) => () => (document.querySelector("main > div")?.scrollTo({ top: 0 }), setTab(t));
-  const top = picked.get(term) ?? all?.top;
+  const ytEditsShown = useMemo(
+    () => (ytEdits ? filterYouTubeEdits(ytEdits, [top?.track, ...shownSongs].filter((x): x is Track => !!x)) : []),
+    [ytEdits, top?.track, shownSongs],
+  );
   // The top 3 songs start fetching, one after another so the queue's own fetches still get through: almost every pick.
-  const first = (all ? [top?.track, ...all.songs] : tab === "songs" ? (list as Track[] | undefined) ?? [] : []).filter((t): t is Track => !!t).slice(0, 3);
+  const first = (all ? [top?.track, ...shownSongs] : tab === "songs" ? shownSongs : tab === "youtube" ? (list as Track[] | undefined) ?? [] : []).filter((t): t is Track => !!t).slice(0, 3);
   useEffect(() => {
     let gone = false;
     void (async () => { for (const t of first) if (!gone) await browsing(t); })();
@@ -246,11 +281,12 @@ export function Search() {
   // An artist on top fills the rows from their page, as on Spotify: their albums, and their "Fans might also like"
   // rather than strangers who share the name (and it warms the page for the click).
   const byArtist = !!top && !top.track && top.id.startsWith("UC");
-  const page = useAsync(() => (byArtist ? loadArtist(top!.id, top!.title).page : undefined), [byArtist && top!.id]).data;
+  const pageHit = useAsync(() => (byArtist ? loadArtist(top!.id, top!.title).page.then((p) => ({ id: top!.id, p })) : undefined), [byArtist && top!.id]).data;
+  const page = byArtist && pageHit?.id === top!.id ? pageHit.p : undefined;
   const artists = !all ? [] : !byArtist ? all.artists : page?.fans.length ? page.fans : page ? all.artists.filter((a) => a.id !== top!.id) : [];
   const albums = !all ? [] : [...all.albums, ...(byArtist && page ? page.albums.filter((a) => !all.albums.some((b) => b.id === a.id)) : [])];
   // The first songs found get their titles as released (deezer.ts original).
-  useEffect(() => void original((all?.songs ?? (tab === "songs" ? list : undefined) ?? []).slice(0, 10)), [all, list, tab]);
+  useEffect(() => void original(((all || tab === "songs" ? shownSongs : undefined) ?? []).slice(0, 10)), [all, shownSongs, tab]);
   const typed = query.toLowerCase();
   // A typed search that led to a card you opened (typed "drake", opened Drake) shows only as the card.
   const things = recents.filter((r) => r.kind !== "query"), queries = recents.filter((r) => r.kind === "query" && !things.some((x) => x.title.toLowerCase() === r.id));
@@ -258,7 +294,6 @@ export function Search() {
   // A searched link is remembered as the song it found, not as the link.
   useEffect(() => void (isLink(term) && top?.track && recents.some((r) => r.id === term.toLowerCase()) && (forget(term.toLowerCase()), rememberTrack(top.track))), [top]);
   // The albums of the songs you played last, one card each.
-  const played = useHistory((s) => s.recent);
   const playedAlbums = useMemo(() => [...new Map(played.filter((t) => t.albumId).map((t) => [t.albumId!, { id: t.albumId!, title: t.album ?? t.title, by: t.artists.map((a) => a.name).join(", "), thumb: t.thumb }])).values()], [played]);
   // Recently Played and Browse open in place to show the rest.
   const [opened, setOpened] = useState<string[]>([]);
@@ -326,7 +361,7 @@ export function Search() {
       ) : (
         <>
           {recents.length > 0 && (
-            <Section title={tr("core.recentSearches")} action={<button onClick={() => useRecentSearches.setState({ items: [] })} className={soft}>{tr("common.clear")}</button>}>
+            <Section title={tr("core.recentSearches")} big action={<button onClick={() => useRecentSearches.setState({ items: [] })} className={soft}>{tr("common.clear")}</button>}>
               {/* What you typed is a pill; what you opened from the results is a card. */}
               {queries.length > 0 && (
                 <div className={`flex flex-wrap gap-2 ${things.length ? "mb-6" : ""}`}>
@@ -367,12 +402,12 @@ export function Search() {
           )}
           {playedAlbums.length > 0 && (
             <section className="mt-12 grid gap-3">
-              <ShelfTitle id="Recently Played" title={tr("core.recentlyPlayed")} open={opened.includes("played")} run={playedAlbums.length > 6 ? flip("played") : undefined} />
+              <ShelfTitle id="Recently Played" title={tr("core.recentlyPlayed")} big open={opened.includes("played")} run={playedAlbums.length > 6 ? flip("played") : undefined} />
               <Albums items={opened.includes("played") ? playedAlbums : playedAlbums.slice(0, 8)} grid className={opened.includes("played") ? ALL : SIX} />
             </section>
           )}
           <section className="mt-12 grid gap-3">
-            <ShelfTitle id={ns ? "Browse All" : "Browse"} title={ns ? tr("core.browseAll") : tr("app.browse")} open={opened.includes("browse")} run={flip("browse")} />
+            <ShelfTitle id={ns ? "Browse All" : "Browse"} title={ns ? tr("core.browseAll") : tr("app.browse")} big open={opened.includes("browse")} run={flip("browse")} />
             <div className={`grid covers c4 gap-4 ${opened.includes("browse") ? "" : "one"}`}>
               {genres.slice(0, opened.includes("browse") ? undefined : 10).map(([g], i) => (
                 <Tile key={g} name={genreLabel(g, lang)} colour={GENRE_FUN[i]} under="" genre={g} run={() => open({ name: "genre", id: g })} />
@@ -387,24 +422,48 @@ export function Search() {
         <div aria-busy={loading} className={`transition-opacity duration-200 ${loading ? "opacity-40" : ""}`}>
           {all ? (
             <>
-              {/* Spotify's layout: the top result beside the first songs, then a row of each kind. */}
+              {/* Old Mixtape's order: Top Result + Songs, Featuring <Artist>, Albums, Playlists, Fans Also Like / Artists. */}
               <div className={`grid gap-x-6 ${top ? "@3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : ""}`}>
-                {top && <Section title={tr("core.topResult")}><TopResult hit={top} /></Section>}
-                {all.songs.length > 0 && (
-                  <Section title={tr("common.songs")} run={more("songs")}>
-                    <TrackList tracks={all.songs.slice(0, 4)} header={false} noAlbum={!!top} onPlay={playFrom(all.songs)} />
+                {top && <Section title={tr("core.topResult")} big><TopResult hit={top} lyricMatch={top.track ? lyricBadges.get(top.track.id) : undefined} /></Section>}
+                {shownSongs.length > 0 && (
+                  <Section title={tr("common.songs")} run={more("songs")} big>
+                    <TrackList tracks={shownSongs.slice(0, 4)} header={false} noAlbum={!!top} lyricMatches={lyricBadges.size ? lyricBadges : undefined} onPlay={playFrom(shownSongs)} />
                   </Section>
                 )}
               </div>
-              {artists.length > 0 && <Section title={tr("app.artists")} run={more("artists")}><ArtistCards items={artists} remember /></Section>}
-              {albums.length > 0 && <Section title={tr("app.albums")} run={more("albums")}><Albums items={albums} remember /></Section>}
-              {all.playlists.length > 0 && <Section title={tr("app.playlists")} run={more("playlists")}><Albums items={all.playlists} remember /></Section>}
+              {ytEditsShown.length > 0 && (
+                <Section title={tr("core.youtubeEdits")} run={more("youtube")} big>
+                  <TrackList tracks={ytEditsShown.slice(0, 5)} header={false} noAlbum exact onPlay={playFrom(ytEditsShown)} />
+                </Section>
+              )}
+              {(() => {
+                const feat = byArtist
+                  ? { id: top!.id, name: top!.title, tracks: page?.songs.length ? page.songs : all.songs.filter((s) => s.artists.some((a) => sameArtistName(a.name, top!.title))) }
+                  : top?.track?.artists[0]
+                    ? { id: top.track.artists[0].id, name: top.track.artists[0].name, tracks: all.songs.filter((s) => s.artists.some((a) => sameArtistName(a.name, top.track!.artists[0].name))) }
+                    : all.artists[0]?.name.toLowerCase() === term.trim().toLowerCase()
+                      ? { id: all.artists[0].id, name: all.artists[0].name, tracks: all.songs.filter((s) => s.artists.some((a) => sameArtistName(a.name, all.artists[0].name))) }
+                      : undefined;
+                if (!feat) return null;
+                return <ArtistStationsRow key={feat.id || feat.name} artist={{ id: feat.id, name: feat.name }} seedTracks={feat.tracks} title={tr("core.featuringArtist", { name: feat.name })} />;
+              })()}
+              {albums.length > 0 && <Section title={tr("app.albums")} run={more("albums")} big><Albums items={albums} remember /></Section>}
+              {all.playlists.length > 0 && <Section title={tr("app.playlists")} run={more("playlists")} big><Albums items={all.playlists} remember /></Section>}
+              {artists.length > 0 && <Section title={byArtist && page?.fans.length ? tr("core.fansAlsoLike") : tr("app.artists")} run={more("artists")} big><ArtistCards items={artists} remember /></Section>}
             </>
+          ) : tab === "songs" ? (
+            !shownSongs.length ? (
+              <Empty className="mt-8" title={tr(EMPTY_TAB.songs)} text={tr("core.nothingMatches", { term })} />
+            ) : (
+              <div className="mt-6">
+                <TrackList tracks={shownSongs} onPlay={playFrom(shownSongs)} lyricMatches={lyricBadges.size ? lyricBadges : undefined} />
+              </div>
+            )
           ) : !list?.length ? (
             <Empty className="mt-8" title={tr(EMPTY_TAB[tab as Exclude<keyof typeof TABS, "all">])} text={tr("core.nothingMatches", { term })} />
           ) : (
             <div className="mt-6">
-              {tab === "songs" ? <TrackList tracks={list} onPlay={playFrom(list)} /> : tab === "artists" ? <ArtistCards items={list} grid remember /> : <Albums items={list} grid remember />}
+              {tab === "youtube" ? <TrackList tracks={list} onPlay={playFrom(list)} noAlbum exact /> : tab === "artists" ? <ArtistCards items={list} grid remember /> : <Albums items={list} grid remember />}
             </div>
           )}
         </div>
@@ -413,7 +472,7 @@ export function Search() {
   );
 }
 // The big card for the best match: round art for an artist, square for the rest, and a play button for what plays.
-function TopResult({ hit }: { hit: Hit }) {
+function TopResult({ hit, lyricMatch }: { hit: Hit; lyricMatch?: string }) {
   const tr = useT(), lang = useLang();
   const artist = hit.id.startsWith("UC"), [kind, ...rest] = hit.sub.split(" • ");
   const playable = hit.track || !artist, ns = useSettings((s) => s.look) === "nonchalant";
@@ -422,10 +481,12 @@ function TopResult({ hit }: { hit: Hit }) {
       <button onClick={() => openHit(hit)} {...(hit.track ? warmSong(hit.track) : artist ? warm({ id: hit.id, name: hit.title }) : {})} className="press block w-full text-left">
         <img src={art(hit.thumb, 400)} alt="" className={`size-24 bg-disc object-cover shadow-lg shadow-black/20 ${artist ? "rounded-full" : "rounded-lg"}`} />
         <div className="mt-5 line-clamp-2 text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-balance">{hit.title}</div>
-        <div className="mt-1.5 flex min-w-0 items-center gap-2 text-sm text-muted">
+        <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
           <span className="shrink-0 rounded-full bg-ink/[0.09] px-2.5 py-0.5 text-[13px] font-semibold text-ink">{kindLabel(kind, lang) ?? kind}</span>
+          {lyricMatch !== undefined && <span className="shrink-0 rounded-full bg-ink/[0.09] px-2.5 py-0.5 text-[12px] font-semibold text-ink/85">{tr("core.lyricsMatch")}</span>}
           <span className="truncate">{rest.join(" • ")}</span>
         </div>
+        {lyricMatch && <div className="mt-2 truncate text-[13px] italic text-muted">“{lyricMatch}”</div>}
       </button>
       {playable && (
         <button
@@ -452,6 +513,7 @@ type Shown = { items: Entry[]; at: number[]; from?: HTMLElement };
 let pointer = [0, 0];
 const showMenu = (m: Shown) => dispatchEvent(new CustomEvent("menu", { detail: m }));
 addEventListener("pointerdown", (e) => (pointer = [e.clientX, e.clientY]), true);
+addEventListener("contextmenu", (e) => { if (e.clientX || e.clientY) pointer = [e.clientX, e.clientY]; }, true);
 export function WebMenu() {
   const [menu, setMenu] = useState<Shown>();
   useEffect(() => {
@@ -476,7 +538,7 @@ export function WebMenu() {
   if (!menu) return null;
   return (
     // Scrolling outside leaves it open and scrolls whatever's under the pointer, every tick of the gesture.
-    <div className="fixed inset-0 z-[100]" onPointerDown={(e) => e.target === e.currentTarget && close()} onContextMenu={(e) => e.target === e.currentTarget && close()} onWheel={(e) => {
+    <div className="fixed inset-0 z-[140]" onPointerDown={(e) => e.target === e.currentTarget && close()} onContextMenu={(e) => e.target === e.currentTarget && close()} onWheel={(e) => {
       if (e.target !== e.currentTarget) return;
       for (let el = document.elementsFromPoint(e.clientX, e.clientY)[1] as HTMLElement | null; el; el = el.parentElement) if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el.scrollBy({ top: e.deltaY, left: e.deltaX });
     }}>
@@ -484,24 +546,69 @@ export function WebMenu() {
     </div>
   );
 }
-// Kept inside the window: it opens up or left of the pointer, and a submenu to the left, when there's no room.
+export type MenuRect = { left: number; right: number; top: number; bottom: number };
+
+// Places a root menu or picker inside [pad, viewport - pad] on all sides, flipping above/left when near edges.
+export function placeMenu(at: number[], size: { w: number; h: number }, viewport: { w: number; h: number }, pad = 8) {
+  const maxW = Math.max(0, viewport.w - 2 * pad), maxH = Math.max(0, viewport.h - 2 * pad);
+  const w = Math.min(size.w, maxW), h = Math.min(size.h, maxH);
+  const isPicker = at[2] !== undefined, up = at[1] + h > viewport.h - pad;
+  const rawTop = isPicker ? (up ? at[2] - h : at[1]) : up ? (at[1] - h >= pad ? at[1] - h : viewport.h - pad - h) : at[1];
+  const top = Math.max(pad, Math.min(rawTop, Math.max(pad, viewport.h - pad - h)));
+  const endAligned = !!at[4], flipLeft = !endAligned && !isPicker && at[0] + w > viewport.w - pad && at[0] - w >= pad;
+  const rawLeft = endAligned ? at[4] - w : flipLeft ? at[0] - w : at[0];
+  const left = Math.max(pad, Math.min(rawLeft, Math.max(pad, viewport.w - pad - w)));
+  const alignRight = endAligned || flipLeft;
+  return { left, top, maxW, maxH, scrollY: size.h > maxH, origin: `${up ? "bottom" : "top"} ${alignRight ? "right" : "left"}` };
+}
+
+// Places a submenu beside its parent menu, flipping left when near the right edge and shifting vertically into [pad, viewport - pad].
+export function placeSubmenu(trigger: MenuRect, parentMenu: MenuRect, size: { w: number; h: number }, viewport: { w: number; h: number }, pad = 8, gap = 4, padY = 6) {
+  const maxW = Math.max(0, viewport.w - 2 * pad), maxH = Math.max(0, viewport.h - 2 * pad);
+  const w = Math.min(size.w, maxW), h = Math.min(size.h, maxH);
+  const rightX = parentMenu.right + gap, leftX = parentMenu.left - gap - w;
+  const side: "left" | "right" = rightX + w <= viewport.w - pad ? "right" : leftX >= pad ? "left" : viewport.w - pad - rightX >= parentMenu.left - gap - pad ? "right" : "left";
+  const x = Math.max(pad, Math.min(side === "right" ? rightX : leftX, Math.max(pad, viewport.w - pad - w)));
+  const y = Math.max(pad, Math.min(trigger.top - padY, Math.max(pad, viewport.h - pad - h)));
+  return { left: x - trigger.left, top: y - trigger.top, x, y, maxW, maxH, scrollY: size.h > maxH, side };
+}
+
+// Kept inside the window: opens up or left of the pointer, and submenus flip/clamp into the viewport on all edges.
 function MenuList({ items: all, close, at }: { items: Entry[]; close: () => void; at?: number[] }) {
   // A divider only between rows: menus built from parts (itemMenu) can leave one at an end, or two together.
   const items = all.filter((e, i) => e.item !== "Separator" || (i > 0 && i < all.length - 1 && all[i + 1].item !== "Separator" && all.slice(0, i).some((x) => x.item !== "Separator")));
   const [open, setOpen] = useState<number>(), box = useRef<HTMLDivElement>(null);
+  const hasSub = items.some((e) => e.items), long = at && !hasSub, picker = at?.[3] !== undefined, fit = at?.[3], hasStrip = items.some((e) => e.item === "Strip"); // a submenu would be cut off by scrolling; only pickers cap at 26rem
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    if (!at) return void (el.getBoundingClientRect().right > innerWidth - 4 && (el.style.left = "auto", el.style.right = "100%", el.style.margin = "0 4px 0 0"));
-    const up = at[1] + el.offsetHeight > innerHeight - 8; // no room below: above the pointer, or the button
-    const top = at[2] !== undefined ? Math.max(4, up ? at[2] - el.offsetHeight : at[1]) : up ? (at[1] - el.offsetHeight >= 8 ? at[1] - el.offsetHeight : Math.max(8, innerHeight - el.offsetHeight - 8)) : at[1];
-    el.style.left = `${Math.max(4, Math.min(at[4] ? at[4] - el.offsetWidth : at[0], innerWidth - el.offsetWidth - 4))}px`;
-    el.style.top = `${top}px`;
-    el.style.transformOrigin = `${up ? "bottom" : "top"} ${at[4] ? "right" : "left"}`;
-    const on = el.querySelector<HTMLElement>("[aria-checked=true]"); // a long list opens on your choice
-    on?.scrollIntoView({ block: "nearest" }), on?.focus({ preventScroll: true });
-  }, [at]);
-  const long = at && !items.some((e) => e.items), picker = at?.[3] !== undefined, fit = at?.[3], hasStrip = items.some((e) => e.item === "Strip"); // a submenu would be cut off by scrolling; only pickers cap at 26rem
+    const place = () => {
+      if (typeof matchMedia === "function" && matchMedia("(max-width: 767px)").matches) return;
+      if (!at) {
+        if (getComputedStyle(el).position === "static") return;
+        el.style.left = "", el.style.right = "", el.style.top = "", el.style.bottom = "", el.style.margin = "";
+        el.style.maxWidth = "", el.style.maxHeight = "", el.style.overflowY = "", el.style.overscrollBehavior = "";
+        const trigger = el.parentElement!.getBoundingClientRect();
+        const parentMenu = el.parentElement!.closest('[role="menu"]')?.getBoundingClientRect() ?? trigger;
+        const p = placeSubmenu(trigger, parentMenu, { w: el.offsetWidth, h: el.offsetHeight }, { w: innerWidth, h: innerHeight });
+        el.style.left = `${p.left}px`, el.style.right = "auto", el.style.top = `${p.top}px`, el.style.bottom = "auto";
+        el.style.margin = "0", el.style.maxWidth = `${p.maxW}px`;
+        if (p.scrollY && !hasSub) el.style.maxHeight = `${p.maxH}px`, el.style.overflowY = "auto", el.style.overscrollBehavior = "contain";
+        return;
+      }
+      el.style.maxWidth = "";
+      const p = placeMenu(at, { w: el.offsetWidth, h: el.offsetHeight }, { w: innerWidth, h: innerHeight });
+      el.style.left = `${p.left}px`, el.style.top = `${p.top}px`, el.style.maxWidth = `${p.maxW}px`;
+      el.style.transformOrigin = p.origin;
+    };
+    place();
+    if (at) {
+      const on = el.querySelector<HTMLElement>("[aria-checked=true]"); // a long list opens on your choice
+      on?.scrollIntoView({ block: "nearest" }), on?.focus({ preventScroll: true });
+    }
+    addEventListener("resize", place);
+    return () => removeEventListener("resize", place);
+  }, [at, items.length, hasSub]);
   return (
     <div ref={box} role="menu" data-menu={at ? "" : undefined} style={fit ? { minWidth: fit } : undefined} className={`${at ? "fixed animate-menu" : "absolute -top-1.5 left-full ml-1.5"} ${long ? (picker ? "max-h-[min(26rem,calc(100vh-8px))] overflow-y-auto" : "max-h-[calc(100vh-16px)] overflow-y-auto") : ""} ${fit ? "" : hasStrip ? "min-w-[256px]" : "min-w-40"} rounded-[11px] bg-paper p-1.5 text-sm text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10`}>
       {items.map((e, i) => {
@@ -564,7 +671,7 @@ const goneArt = (ts: Track[]) => ts.slice(0, 1).map((t) => <img key={t.id} src={
 const unlike = (ts: Track[]) => warn(ts.length === 1 ? tx("core.unlikeOneAsk", { title: ts[0].title }) : tx("core.unlikeManyAsk", { count: count(ts.length) }), tx("profile.remove"), () => likeAll(ts, false), ts.length === 1 ? tx("core.unlikeOneDetail") : tx("core.unlikeManyDetail"), goneArt(ts));
 const unlist = (id: string, at: number[], ts: Track[]) => { const name = useLibrary.getState().playlists.find((p) => p.id === id)?.name ?? ""; warn(ts.length === 1 ? tx("core.unlistOneAsk", { title: ts[0].title }) : tx("core.unlistManyAsk", { count: count(ts.length) }), tx("profile.remove"), () => removeFromPlaylist(id, at), ts.length === 1 ? tx("core.unlistOneDetail", { name }) : tx("core.unlistManyDetail", { name }), goneArt(ts)); };
 export const unsave = (key: string) => warn(tx("core.unsaveAsk", { title: useOffline.getState().lists[key]?.title ?? "" }), tx("profile.remove"), () => removeDownload(key), tx("core.unsaveDetail"));
-const unfile = (ts: Track[]) => warn(ts.length === 1 ? tx("core.unfileOneAsk", { title: ts[0].title }) : tx("core.unfileManyAsk", { count: count(ts.length) }), tx("profile.remove"), () => removeFiles(ts.map((t) => t.file!)), ts.length === 1 ? tx("core.unfileOneDetail") : tx("core.unfileManyDetail"), goneArt(ts));
+const unfile = (ts: Track[]) => warn(ts.length === 1 ? tx("core.unfileOneAsk", { title: ts[0].title }) : tx("core.unfileManyAsk", { count: count(ts.length) }), tx("profile.remove"), () => (dropRemixes(ts.map((t) => t.file!)), removeFiles(ts.map((t) => t.file!))), ts.length === 1 ? tx("core.unfileOneDetail") : tx("core.unfileManyDetail"), goneArt(ts));
 // Add to Playlist: a new one, or one of yours (not a saved mix or someone's playlist), but the one they're from.
 function toPlaylist(ts: Track[], but?: string): Entry {
   const playlists = useLibrary.getState().playlists.filter((p) => !p.made && !p.saved && p.id !== but);
@@ -597,9 +704,10 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
           { text: tx("core.removeFromMixtape"), icon: Trash2, action: () => unfile([t]) },
         ]
       : [{ text: tx("core.editSongInfoEllipsis"), icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "info", track: t } }) }]),
+    ...(canHaveFiles && (t.file || !t.local) ? [{ text: tx("core.editSongEllipsis"), icon: AudioWaveform, action: () => open({ name: "remix", id: t.id, track: t }) }] : []),
     { text: tx("core.editLyricsEllipsis"), icon: MicVocal, action: () => editLyrics(t) },
     { item: "Separator" as const },
-    ...(useAccount.getState().user && !t.file && !t.local ? [{ text: tx("core.setAsProfileSong"), icon: Sparkles, action: () => (setProfile({ song: slimTrack(t) }), notify({ text: tx("core.profileSongSet"), detail: t.title })) }] : []),
+    ...(useAccount.getState().user && !t.file && !t.local ? [{ text: tx("core.setAsProfileSong"), icon: UserRound, action: () => (setProfile({ song: slimTrack(t) }), notify({ text: tx("core.profileSongSet"), detail: t.title })) }] : []),
     { text: hidden.some((x) => x.id === t.id) ? tx("core.unhideSong") : tx("core.hideSong"), icon: hidden.some((x) => x.id === t.id) ? Eye : EyeOff, action: () => toggleHide(t) },
   ];
   popup([
@@ -906,7 +1014,7 @@ const greeting = (h = new Date().getHours()): { full: PlainKey; before: PlainKey
 // A shelf's heading; with run, it opens the whole list (›), or with open, shows the rest in place (›, ⌄ once open).
 // more: classes that hide the ⌄ where the row already shows everything.
 // A shelf heading; big: display type (all shelves on Home share this size).
-const BIG_TITLE = "text-[clamp(26px,3.2cqw,36px)] leading-[1.05] font-extrabold tracking-[-0.03em]";
+const BIG_TITLE = "text-[clamp(26px,3.2cqw,36px)] leading-[1.05] font-extrabold tracking-[-0.03em] [word-spacing:0.06em]";
 type TitleProps = { id?: string; title: string; run?: () => void; open?: boolean; more?: string; big?: boolean; count?: number };
 // Nonchalant: the last word in the accent, as in the sketch's "Heavy Rotation" (index.css .ns-em).
 const Label = ({ title }: TitleProps) => { const ns = useSettings((s) => s.look) === "nonchalant", i = title.lastIndexOf(" "); return <>{ns && i > 0 ? <>{title.slice(0, i + 1)}<em className="ns-em">{title.slice(i + 1)}</em></> : title}</>; };
@@ -1100,8 +1208,8 @@ export function Home() {
     <div className={`animate-enter relative ${ns ? "ns-home" : ""}`}>
       <div aria-hidden className="home-glow" />
       <Foldable.Provider value>
-      <div onContextMenu={(e) => { if (!e.defaultPrevented && cardMenu.length && top.current && e.clientY < (top.current.nextElementSibling ?? top.current).getBoundingClientRect()[top.current.nextElementSibling ? "top" : "bottom"]) (e.preventDefault(), popup(cardMenu)); }} className="@container relative grid gap-14 px-8 pt-14 pb-8 max-md:gap-8 max-md:px-4 max-md:pt-14">
-        <div className={`grid gap-3 ${ns ? "ns-hero" : ""}`}>
+      <div onContextMenu={(e) => { if (!e.defaultPrevented && cardMenu.length && top.current && e.clientY < (top.current.nextElementSibling ?? top.current).getBoundingClientRect()[top.current.nextElementSibling ? "top" : "bottom"]) (e.preventDefault(), popup(cardMenu)); }} className="@container relative grid gap-14 px-8 pt-[72px] pb-8 max-md:gap-8 max-md:px-4 max-md:pt-14">
+        <div className={`grid gap-3 ${ns ? "ns-hero" : "-mb-6 max-md:mb-0"}`}>
           {ns ? <h1 className="text-display">{tr(greet.before)}<em>{tr(greet.em)}</em></h1> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]! text-balance max-md:text-[40px]!">{tr(greet.full)}{handle && <>, <span className="whitespace-nowrap">{handle}</span></>}</h1>}
           {/* A short week (under five plays) says only how it began; a real one counts it up. */}
           {t?.first && t.weekPlays < 5 && (
@@ -1134,23 +1242,23 @@ export function Home() {
           {quick.length + songs.length > 0 && (
             <ul ref={recentsEl} data-flip className={`grid max-w-[1500px] grid-cols-4 gap-2 @max-4xl:grid-cols-2 ${ns ? "ns-recents" : ""}`}>
               {songs.map((x) => (
-                <li key={x.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [offShelf(x.id, x.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
+                <li key={x.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [offShelf(x.id, x.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.08] text-[14px] font-semibold transition-colors hover:bg-ink/[0.15]">
                   <button onClick={() => play([x], 0)} aria-label={tr("np.playSong", { title: x.title })} className="hit" />
                   <img src={art(x.thumb, 104)} alt="" className="pointer-events-none size-[52px] shrink-0 bg-disc object-cover" />
                   <span className="line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></b><small><Artists list={x.artists} /></small></> : <span className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></span>}</span>
-                  <span aria-hidden className="rp pointer-events-none mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100">
+                  <span aria-hidden className="rp pointer-events-none mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-accent text-paper opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100">
                     <Play size={12} className="ml-px fill-current" />
                   </span>
                 </li>
               ))}
               {quick.map((item) => (
-                <li key={item.key} onContextMenu={(e) => (e.preventDefault(), itemMenu(item, [offShelf(item.key, item.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.05] text-[14px] font-bold transition-colors hover:bg-ink/[0.09]">
+                <li key={item.key} onContextMenu={(e) => (e.preventDefault(), itemMenu(item, [offShelf(item.key, item.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.08] text-[14px] font-semibold transition-colors hover:bg-ink/[0.15]">
                   <button onClick={() => open(itemView(item))} aria-label={tr("profile.openName", { name: item.title })} className="hit" />
                   <div className={`pointer-events-none shrink-0 overflow-hidden bg-disc ${item.kind === "artist" ? "ml-1.5 size-10 rounded-full" : "size-[52px]"}`}><ItemCover item={item} /></div>
                   <span className="pointer-events-none line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b>{item.title}</b><small>{item.sub}</small></> : item.title}</span>
                   {l.pinned.includes(item.key) && <PinMark />}
                   {item.kind !== "folder" && (
-                    <button onClick={() => void itemTracks(item).then((t) => playList(t, item.key), report)} aria-label={tr("np.playSong", { title: item.title })} className="rp press relative mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-brand text-white opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100 focus-visible:opacity-100">
+                    <button onClick={() => void itemTracks(item).then((t) => playList(t, item.key), report)} aria-label={tr("np.playSong", { title: item.title })} className="rp press relative mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-accent text-paper opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100 focus-visible:opacity-100">
                       <Play size={12} className="ml-px fill-current" />
                     </button>
                   )}
@@ -1337,11 +1445,127 @@ function smartMixes(t: Taste, liked: Track[], lang: Lang): Mix[] {
     { id: "deal", name: tLang(lang, "core.mix.dealName"), colour: "tomato", about: tLang(lang, "core.mix.dealAbout"), tracks: t.weekMost },
   ].filter((m) => m.tracks.length >= 10);
 }
-// Home's genre shelf: a mix per genre with 15 or more of your songs, biggest first, in a new order each week.
+const GENRE_EXPLORE_MAP: Record<string, { genreId: string; subgenreId?: string }> = {
+  "Dance/House": { genreId: "House" },
+  "UK Garage": { genreId: "House", subgenreId: "uk-garage" },
+  "Drum & Bass": { genreId: "Electronic", subgenreId: "dnb" },
+  "Hip Hop": { genreId: "Hip-Hop" },
+  Drill: { genreId: "Hip-Hop", subgenreId: "uk-rap" },
+  Grime: { genreId: "Hip-Hop", subgenreId: "uk-rap" },
+  "UK Rap": { genreId: "Hip-Hop", subgenreId: "uk-rap" },
+  "German Rap": { genreId: "Hip-Hop", subgenreId: "deutschrap" },
+  Soul: { genreId: "R&B", subgenreId: "neo-soul" },
+};
+export const genreExploreTarget = (bucket: string): { genreId: string; subgenreId?: string } => GENRE_EXPLORE_MAP[bucket] ?? { genreId: bucket };
+
+export function pickGenreSeeds(tracks: Track[], max = 2): Track[] {
+  const out: Track[] = [], seen = new Set<string>();
+  for (const t of tracks) {
+    if (out.length >= max) break;
+    const k = fold(t.artists[0]?.name);
+    if (k && !seen.has(k)) seen.add(k), out.push(t);
+  }
+  for (const t of tracks) {
+    if (out.length >= max) break;
+    if (!out.includes(t)) out.push(t);
+  }
+  return out;
+}
+
+export function blendGenreMix(own: Track[], similar: Track[], essentials: Track[], isKnown: (t: Track) => boolean, key: string, target = 40, week?: number): Track[] {
+  const uniqueOwn: Track[] = [], ownSeen = new Set<string>();
+  for (const t of shuffled(own, key, week)) {
+    const k = songOf(t);
+    if (!ownSeen.has(k)) ownSeen.add(k), uniqueOwn.push(t);
+  }
+  const ownCap = Math.min(14, uniqueOwn.length), mine: Track[] = [], mineUsed = new Set<string>(), ownArtist = new Map<string, number>();
+  for (const t of uniqueOwn) {
+    if (mine.length >= ownCap) break;
+    const a = fold(t.artists[0]?.name), n = a ? (ownArtist.get(a) ?? 0) : 0;
+    if (a && n >= 3) continue;
+    if (a) ownArtist.set(a, n + 1);
+    mine.push(t), mineUsed.add(songOf(t));
+  }
+  for (const t of uniqueOwn) {
+    if (mine.length >= ownCap) break;
+    const k = songOf(t);
+    if (!mineUsed.has(k)) mine.push(t), mineUsed.add(k);
+  }
+
+  const ess = shuffled(essentials, `${key}:ess`, week), sim = shuffled(similar, `${key}:sim`, week);
+  const interleaved: Track[] = [];
+  for (let i = 0, max = Math.max(ess.length, sim.length); i < max; i++) {
+    if (ess[i]) interleaved.push(ess[i]);
+    if (sim[i]) interleaved.push(sim[i]);
+  }
+  const discSeen = new Set<string>(mine.map(songOf)), uniqueDisc: Track[] = [];
+  for (const t of interleaved) {
+    const k = songOf(t);
+    if (!discSeen.has(k)) discSeen.add(k), uniqueDisc.push(t);
+  }
+  const ordered = [...uniqueDisc.filter((t) => !isKnown(t)), ...uniqueDisc.filter((t) => isKnown(t))];
+  const disc: Track[] = [], discArtist = new Map<string, number>(), discCap = Math.max(0, target - mine.length);
+  for (const t of ordered) {
+    if (disc.length >= discCap) break;
+    const a = fold(t.artists[0]?.name), n = a ? (discArtist.get(a) ?? 0) : 0;
+    if (a && n >= 2) continue;
+    if (a) discArtist.set(a, n + 1);
+    disc.push(t);
+  }
+  if (!disc.length) return uniqueOwn.slice(0, target);
+
+  const out: Track[] = [];
+  let mi = 0, di = 0;
+  while (out.length < target && (mi < mine.length || di < disc.length)) {
+    if (mi < mine.length && out.length < target) out.push(mine[mi++]);
+    for (let k = 0; k < 2 && di < disc.length && out.length < target; k++) out.push(disc[di++]);
+  }
+  return out;
+}
+
+const within4s = <T,>(p: Promise<T>, fb: T) => Promise.race([p, new Promise<T>((ok) => setTimeout(() => ok(fb), 4000))]);
+
+async function fillGenreMix(bucket: string, own: Track[], t: Taste): Promise<Track[]> {
+  const seeds = pickGenreSeeds(own, 2), target = genreExploreTarget(bucket);
+  const prof = profileFor(target.genreId), src = prof?.subgenres.find((s) => s.id === target.subgenreId) ?? prof;
+  const cachedAnthems = peekExplore(target.genreId, target.subgenreId, "anthems")?.tracks;
+  const cachedScene = peekExplore(target.genreId, target.subgenreId, "scene")?.tracks;
+  const plQuery = src?.playlistQuery.anthems ?? `${bucket} essentials`;
+  const songQuery = src?.playlistQuery.scene ?? `${bucket} hits`;
+
+  const [radioLists, anthems, scene] = await Promise.all([
+    Promise.all(seeds.map((s) => within4s(youtubeId(s).then(radio).catch(() => [] as Track[]), []))),
+    cachedAnthems
+      ? Promise.resolve(cachedAnthems)
+      : within4s(searchKind(plQuery, "playlist").then((ps) => (ps[0] ? collection(ps[0].id).then((c) => c.tracks, () => [] as Track[]) : [])).catch(() => [] as Track[]), []),
+    cachedScene
+      ? Promise.resolve(cachedScene)
+      : within4s(searchKind(songQuery, "song").catch(() => [] as Track[]), []),
+  ]);
+  const clean = (x: Track) => !skipped(x) && !upload(x) && !isSpamTrack(x) && !isLiveSet(x) && !x.id.startsWith("sc:");
+  const similar: Track[] = [];
+  for (let i = 0, max = Math.max(0, ...radioLists.map((l) => l.length)); i < max; i++) {
+    for (let k = 0; k < radioLists.length; k++) {
+      const x = radioLists[k][i];
+      if (x && clean(x)) similar.push({ ...x, via: { title: seeds[k].title, by: seeds[k].artists[0]?.name ?? "" } });
+    }
+  }
+  const essentials: Track[] = [];
+  for (let i = 0, max = Math.max(anthems.length, scene.length); i < max; i++) {
+    if (anthems[i] && clean(anthems[i])) essentials.push(anthems[i]);
+    if (scene[i] && clean(scene[i])) essentials.push(scene[i]);
+  }
+  if (!similar.length && !essentials.length) return [];
+  const l = useLibrary.getState(), knownSongs = new Set([...l.liked.map(songOf), ...l.playlists.flatMap((p) => p.tracks.map(songOf))]);
+  const isKnown = (x: Track) => knownSongs.has(songOf(x)) || t.played.has(x.id) || t.played.has(known(x.id) ?? x.id);
+  return blendGenreMix(own, similar, essentials, isKnown, `genre-${bucket}`, 40);
+}
+
+// Home's genre shelf: mixes introducing each of your genres (5+ of your songs), blending your favourites with essentials and similar finds.
 function genreMixes(t: Taste, l: LibraryData, lang: Lang): Mix[] {
   const by = new Map<string, Track[]>();
   for (const a of yourArtists(t, l)) { const g = genresOf(a.name)[0]; if (g) by.set(g, [...(by.get(g) ?? []), ...a.tracks]); }
-  return [...by].filter(([, x]) => x.length >= 15).sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([g, x], i): Mix => ({ id: `genre-${fold(g).replace(/\W+/g, "-")}`, name: genreLabel(g, lang), colour: ["sky", "bubblegum", "lime", "butter", "lilac", "tomato"][i], about: tLang(lang, "core.mix.genreAbout", { genre: genreLabel(g, lang) }), tracks: shuffled(x, `genre-${g}`).slice(0, 50) }));
+  return [...by].filter(([, x]) => x.length >= 5).sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([g, x], i): Mix => ({ id: `genre-${fold(g).replace(/\W+/g, "-")}`, name: genreLabel(g, lang), colour: ["sky", "bubblegum", "lime", "butter", "lilac", "tomato"][i], about: tLang(lang, "core.mix.genreAbout", { genre: genreLabel(g, lang) }), tracks: shuffled(x, `genre-${g}`).slice(0, 40), seeds: pickGenreSeeds(x, 2), fill: () => fillGenreMix(g, x, t) }));
 }
 // The genre you play most, by your top artists' genres, and the songs of yours in it (Radios uses it).
 type Genre = { name: string; tracks: Track[] };
@@ -1371,8 +1595,8 @@ useAccount.subscribe((s, p) => void ((s.user?.id !== p.user?.id || s.swapped !==
 // History cleared (Settings → Danger Zone): the mixes, radios and "This week" made from those plays go at once, not
 // when the ten-minute copy runs out.
 useHistory.subscribe((s, p) => void (!s.recent.length && p.recent.length && ((taste = genre = radar = undefined), filled.clear(), kept.clear())));
-// A mix that came in from another computer replaces this one's.
-useWeekly.subscribe((s, p) => Object.keys(s.mixes).forEach((id) => s.mixes[id] !== p.mixes[id] && filled.delete(id)));
+// A mix that came in from another computer replaces this one's (ignoring cover-only saves).
+useWeekly.subscribe((s, p) => Object.keys(s.mixes).forEach((id) => (s.mixes[id]?.week !== p.mixes[id]?.week || s.mixes[id]?.tracks !== p.mixes[id]?.tracks) && filled.delete(id)));
 // Someone's upload, not a released song: no album, and titled like a video ("Drake - Hotline Bling (Official Audio)" from a
 // fan channel that plays another song). Radio finds like that stay out of mixes.
 const upload = (x: Track) => !x.albumId && /\s[-–]\s|[([]\s*(?:official|lyrics?|audio|video|visuali[sz]er|hd|hq|mv)\b/i.test(x.title);
@@ -1383,7 +1607,7 @@ const withRadio = (m: Mix, t: Taste) => Promise.all(m.seeds!.map((s) => youtubeI
   return m.id === "discover" ? fresh.slice(0, 30) : [...m.tracks.flatMap((x, i) => (fresh[i] ? [x, fresh[i]] : [x])), ...fresh.slice(m.tracks.length)].slice(0, 40);
 });
 function fillMix(m: Mix, t: Taste) {
-  let p = WEEKLY.test(m.id) ? filled.get(m.id) : Promise.resolve(m.tracks); // the others are kept up as you play
+  let p = WEEKLY_CACHE.test(m.id) ? filled.get(m.id) : Promise.resolve(m.tracks); // the others are kept up as you play
   if (!p) filled.set(m.id, (p = weeklyReady.then(() => {
     const week = weekOf(m.id), had = useWeekly.getState().mixes[m.id];
     if (had?.week === week) return had.tracks;
@@ -1400,11 +1624,20 @@ function fillMix(m: Mix, t: Taste) {
   });
 }
 // done: the fill came back (empty, if YouTube Music didn't answer). again: bump it to try again.
-function useMixFill(m?: Mix, t?: Taste, again = 0) {
-  const online = useOnline(), had = useWeekly((s) => m && s.mixes[m.id]), files = useLocal((s) => s.files), edits = useLocal((s) => s.edits), r = useAsync(() => (m && t ? fillMix(m, t) : undefined), [m, t, online, again, had, files, edits]); // an edited song shows at once
-  return { tracks: r.data ?? m?.tracks ?? [], done: !r.loading && (!!r.data || !!r.error) };
+function useMixFill(m?: Mix, t?: Taste, again = 0, lazy = false) {
+  const online = useOnline(), had = useWeekly((s) => m && s.mixes[m.id]), files = useLocal((s) => s.files), edits = useLocal((s) => s.edits);
+  const isWeekly = !!m && WEEKLY_CACHE.test(m.id);
+  const week = m ? weekOf(m.id) : 0;
+  const savedTracks = isWeekly && had?.week === week ? had.tracks : undefined;
+  const mRef = useRef(m);
+  mRef.current = m;
+  const r = useAsync(
+    () => (mRef.current && t && !(lazy && !savedTracks) ? fillMix(mRef.current, t) : undefined),
+    [m?.id, isWeekly ? (savedTracks ?? m?.tracks.length) : m, t, online, again, lazy, files, edits],
+  ); // an edited song shows at once; background genre updates don't reset saved weekly mixes
+  return { tracks: r.data ?? savedTracks ?? m?.tracks ?? [], done: !r.loading && (!!r.data || !!r.error) };
 }
-const useMixTracks = (m?: Mix, t?: Taste) => useMixFill(m, t).tracks;
+const useMixTracks = (m?: Mix, t?: Taste, lazy = false) => useMixFill(m, t, 0, lazy).tracks;
 // What a mix's page says while it's filling, past the first few seconds.
 const MIX_SAY_KEYS: Record<string, PlainKey[]> = {
   radar: ["core.mix.sayRadar1", "core.mix.sayRadar2"],
@@ -1440,24 +1673,56 @@ function Wave({ from, move, children }: { from?: string; move?: string; children
 const MOVES: Record<string, string> = { radar: "sweep", genre: "kick", discover: "spark", forgotten: "fade", capsule: "fade" }, ARTIST_MOVES: Record<string, string> = { lilac: "close", lime: "run", sky: "weave" };
 const SHAPE = [14, 24, 34, 20, 38, 26, 16, 30, 12];
 // The weekly mixes (and playlists saved from them) are Spotify's tiles instead: the mix's top artwork, with its name on a band of its colour.
-const WEEKLY = /^(daily-\d|discover|radar|repeat|capsule)$/, SMART = /^(most|gems|forgotten|deal)$/;
-export function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id), no }: { m: Mix; tracks: Track[]; shape?: number[]; from?: string; no?: number }) {
+const WEEKLY = /^(daily-\d|discover|radar|repeat|capsule)$/, WEEKLY_CACHE = /^(daily-\d|discover|radar|repeat|capsule|genre-)/, SMART = /^(most|gems|forgotten|deal)$/;
+export function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id), no: _no }: { m: Mix; tracks: Track[]; shape?: number[]; from?: string; no?: number }) {
   const tr = useT();
-  const top = WEEKLY.test(m.id) && tracks.find((x) => x.thumb)?.thumb, num = no !== undefined && <span className="ns-num">{String(no + 1).padStart(2, "0")}</span>; // Nonchalant: its place on its shelf (index.css .ns-num)
-  // The mix's lead artist's photo (its first song's artist), for the Lens cover below.
+  const isWeekly = WEEKLY.test(m.id);
+  const week = isWeekly ? weekOf(m.id) : 0;
+  const savedMix = useWeekly((s) => (isWeekly ? s.mixes[m.id] : undefined));
+  const saved = savedMix?.week === week ? savedMix : undefined;
+  const [hydrated, setHydrated] = useState(() => useWeekly.persist.hasHydrated());
+  useEffect(() => (hydrated ? undefined : useWeekly.persist.onFinishHydration(() => setHydrated(true))), [hydrated]);
+
+  const top = isWeekly && tracks.find((x) => x.thumb)?.thumb;
+  // The mix's lead artist's photo (its first song's artist), cached once per week so covers never flicker on launch.
   const lead = top ? tracks.find((x) => x.artists[0])?.artists[0] : undefined, online = useOnline();
-  const photo = useAsync(() => (lead && online ? (lead.id?.startsWith("UC") ? Promise.resolve(lead.id) : artistByName(lead.name)).then((id) => (id ? loadArtist(id, lead.name).page.then((p) => p.banner) : undefined)) : undefined), [lead?.name, online]).data;
-  const x = useAsync(() => (photo ? subjectX(photo) : undefined), [photo]).data;
-  if (useSettings((s) => s.look) === "nonchalant") return <NsCover id={m.id} name={m.name} colour={m.colour} src={top ? art(top, 600) : undefined} from={from} num={num} />;
-  // Lens (the mix covers sketch's B): the face sharp in the middle, melting into blur at the edges, the mix's colour a dot top left.
-  const src = photo ? art(photo, 600) : top && art(top, 600), pos = `${(x ?? 0.5) * 100}% 30%`;
+  const needResolve = hydrated && !!top && (!saved?.cover);
+  const photoReq = useAsync(
+    () =>
+      needResolve && lead && online
+        ? (lead.id?.startsWith("UC") ? Promise.resolve(lead.id) : artistByName(lead.name))
+            .then((id) => (id ? loadArtist(id, lead.name).page.then((p) => ({ url: p.banner })) : { url: undefined }))
+            .catch(() => ({ url: undefined }))
+        : undefined,
+    [needResolve, lead?.name, online],
+  ).data;
+  const xReq = useAsync(() => (needResolve && photoReq?.url ? subjectX(photoReq.url) : undefined), [needResolve, photoReq?.url]).data;
+
+  const settled = !needResolve || !online || !lead || !!photoReq;
+  const waiting = isWeekly && (!hydrated || (!saved?.cover && needResolve && (!settled || (photoReq?.url ? xReq === undefined : false))));
+  const chosenCover = saved?.cover ?? (waiting ? undefined : (photoReq?.url || top || undefined));
+  const chosenX = saved?.cover ? (saved.coverX ?? 0.5) : (photoReq?.url ? (xReq ?? 0.5) : 0.5);
+
+  useEffect(() => {
+    if (isWeekly && hydrated && !saved?.cover && chosenCover && !waiting) {
+      keepWeekCover(m.id, week, chosenCover, chosenX);
+    }
+  }, [isWeekly, hydrated, saved?.cover, m.id, week, chosenCover, chosenX, waiting]);
+
+  if (useSettings((s) => s.look) === "nonchalant") return <NsCover id={m.id} name={m.name} colour={m.colour} src={chosenCover ? art(chosenCover, 600) : undefined} at={chosenCover ? chosenX : undefined} from={from} />;
+  if (waiting) return (
+    <div style={{ "--c": `var(--color-${m.colour})` } as CSSProperties} className="@container relative size-full overflow-hidden bg-disc text-white">
+      <div className="absolute inset-0 bg-linear-to-t from-black/55 to-transparent to-55%" />
+      <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-2 py-[0.15em] font-display text-[13cqw] @max-[80px]:text-[17cqw] leading-[0.9] font-extrabold tracking-[-0.02em] [font-stretch:75%]">{m.name}</span>
+    </div>
+  );
+  // Lens (the mix covers sketch's B): the face sharp in the middle, melting into blur at the edges.
+  const src = chosenCover && art(chosenCover, 600), pos = `${chosenX * 100}% 30%`;
   if (src) return (
     <div style={{ "--c": `var(--color-${m.colour})` } as CSSProperties} className="@container relative size-full overflow-hidden bg-disc text-white">
       <img src={src} alt="" style={{ objectPosition: pos }} className="absolute inset-0 size-full scale-125 object-cover blur-[14px] saturate-[1.6] brightness-90" />
       <img src={src} alt="" style={{ objectPosition: pos }} className="lens absolute inset-0 size-full object-cover" />
       <div className="absolute inset-0 bg-linear-to-t from-black/65 to-transparent to-50%" />
-      <i className="absolute top-[7%] left-[7%] size-[6cqw] rounded-full bg-(--c) shadow-[0_0_0_1.2cqw_rgb(255_255_255/0.2)] @max-[80px]:hidden" />
-      {num}
       <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-2 py-[0.15em] font-display text-[13cqw] @max-[80px]:text-[17cqw] leading-[0.9] font-extrabold tracking-[-0.02em] [font-stretch:75%]">{m.name}</span>
     </div>
   );
@@ -1470,19 +1735,17 @@ export function MixCover({ m, tracks, shape = SHAPE, from = mixFrom(m.id), no }:
         <Wave from={from} move={m.id.startsWith("artist-") ? ARTIST_MOVES[m.colour] : MOVES[m.id.replace(/-.*/, "")]}>{h.map((y, i) => <rect key={i} style={{ "--i": i, "--d": Math.abs(i - (h.length - 1) / 2), "--r": (i * 5 % 9) / 9 } as CSSProperties} x={x0 + i * 8.2} y={36 - y / 2} width={5} height={y} rx={2.5} fill="currentColor" />)}</Wave>
       </svg>
       {/* In the sidebar's small cover the name and the wave grow, so they still read. */}
-      {num}
       {SMART.test(m.id) && <Sparkle aria-label={tr("core.smartPlaylist")} className="ns-spark absolute top-[8%] left-[9%] size-[9cqw] fill-current @max-[80px]:hidden" />}
       <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display [font-size:var(--cw)] @max-[80px]:text-[20cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{m.name}</span>
     </div>
   );
 }
 // Nonchalant's made cover (the sketch's E+ and T2): fine bars from the picture (or the name's cloud of light) in its colour,
-// its number in mono in the corner and its name in wide type fading from white into its colour (index.css .ns-cover).
-export function NsCover({ id, name, colour, src, at, from, num }: { id: string; name: string; colour: string; src?: string; at?: number; from?: string; num?: ReactNode }) {
+// its name in wide type fading from white into its colour (index.css .ns-cover).
+export function NsCover({ id, name, colour, src, at, from }: { id: string; name: string; colour: string; src?: string; at?: number; from?: string }) {
   return (
     <div style={{ "--c": `var(--color-${colour})`, "--n": Math.max(1, ...name.split(" ").map((w) => w.length)) } as CSSProperties} className="ns-cover @container relative size-full">
       <Bars src={src} name={id} colour={colour} from={from} at={at} />
-      {num}
       {name && <span className="cover-name">{name}</span>}
     </div>
   );
@@ -1490,7 +1753,7 @@ export function NsCover({ id, name, colour, src, at, from, num }: { id: string; 
 // A mix on Home: its cover opens it, the orange button plays it (Pause, once it's playing), and under it, who's in it.
 function MixCard({ m, t, no }: { m: Mix; t: Taste; no?: number }) {
   const tr = useT();
-  const tracks = useMixTracks(m, t), from = mixFrom(m.id), ns = useSettings((s) => s.look) === "nonchalant";
+  const tracks = useMixTracks(m, t, m.id.startsWith("genre-")), from = mixFrom(m.id), ns = useSettings((s) => s.look) === "nonchalant";
   const kept = useMade(from), keptFrom = kept ? libraryKey("playlist", kept) : undefined;
   const here = useStore((s) => (s.source === from || (!!keptFrom && s.source === keptFrom)) && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused);
   const who = [...new Set(tracks.map((x) => x.artists[0]?.name).filter(Boolean))];
@@ -1501,7 +1764,7 @@ function MixCard({ m, t, no }: { m: Mix; t: Taste; no?: number }) {
       <button onClick={() => open({ name: "mix", id: m.id })} aria-label={tr("profile.openName", { name: m.name })} className="hit" />
       <div className="pointer-events-none relative aspect-square overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
         <MixCover m={m} tracks={tracks} no={no} />
-        <button onClick={start} aria-label={tr(here && !paused ? "nonstop.pauseName" : "nonstop.playName", { name: m.name })} style={ns ? { background: `var(--color-${m.colour})` } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand ${ns ? "text-on-colour" : "text-white"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
+        <button onClick={start} aria-label={tr(here && !paused ? "nonstop.pauseName" : "nonstop.playName", { name: m.name })} style={ns ? { background: `var(--color-${m.colour})` } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full ${ns ? "bg-brand text-on-colour" : "bg-accent text-paper"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
         {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
         </button>
       </div>
@@ -1789,7 +2052,7 @@ function Radios({ t }: { t: Taste }) {
   return <Shelf id="Radios" title={tr("core.radios")} count={shown.length} big>{(grid) => <div className={grid}>{shown.map(([key, name, tracks, by], i) => <RadioCard key={key} radioKey={key} no={i} name={name} colour={GENRE_FUN[i + 2]} tracks={tracks} by={by} />)}</div>}</Shelf>;
 }
 // The radios Home showed, by their queue key, for their pages. ponytail: kept for this run only, like the history that opens them.
-type RadioInfo = { key: string; name: string; colour: string; tracks: Track[]; by?: { name: string; id?: string } };
+type RadioInfo = { key: string; name: string; colour: string; tracks: Track[]; by?: { name: string; id?: string }; ready?: boolean };
 const radios: Record<string, RadioInfo> = {};
 // Opens a radio's page (Home's own, if it showed one by that name).
 function tuneIn(name: string, tracks: Track[], by?: { name: string; id?: string }) {
@@ -1800,46 +2063,57 @@ function tuneIn(name: string, tracks: Track[], by?: { name: string; id?: string 
 }
 // A radio's cover, as the Design Language's: an artist's is their photo, placed on them, with "<name> Radio" over a dark
 // fade at the bottom (on Home its name stops short of the corner Play comes up in); one with no photo (trending, a genre, an artist without one) is a made cover in its colour. Bare (its own page, its name under it): the cover alone.
-function RadioCover({ r: { key, name, colour, tracks, by }, bare, no, room }: { r: RadioInfo; bare?: boolean; no?: number; room?: string }) {
+function RadioCover({ r: { key, name, colour, tracks, by }, bare, no: _no, room }: { r: RadioInfo; bare?: boolean; no?: number; room?: string }) {
   const photo = useAsync(() => (by ? (by.id?.startsWith("UC") ? Promise.resolve(by.id) : artistByName(by.name)).then((id) => (id ? loadArtist(id, by.name).page.then((p) => p.banner) : undefined)) : undefined), [by?.name]).data;
   const x = useAsync(() => (photo ? subjectX(photo) : undefined), [photo]).data;
-  const ns = useSettings((s) => s.look) === "nonchalant", num = no !== undefined && <span className="ns-num">{String(no + 1).padStart(2, "0")}</span>; // Nonchalant: its place on Home's shelf, like the mixes
+  const ns = useSettings((s) => s.look) === "nonchalant";
   // On the radio's own page, its cover is the room behind it (App.tsx Room), as a mix's is.
   useEffect(() => void (ns && room && !(photo && x === undefined) && stillOf(photo && art(photo, 600), `radio-${key}`, colour, x).then((u) => useRooms.setState({ [room]: u }))), [ns, room, photo, x, key, colour]);
-  if (photo && ns) return <NsCover id={`radio-${key}`} name={bare ? "" : name} colour={colour} src={art(photo, 600)} at={x ?? 0.5} from={`radio:${key}`} num={num} />; // Nonchalant: the photo as bars, like the sketch's Daily Mixes
+  if (photo && ns) return <NsCover id={`radio-${key}`} name={bare ? "" : name} colour={colour} src={art(photo, 600)} at={x ?? 0.5} from={`radio:${key}`} />; // Nonchalant: the photo as bars, like the sketch's Daily Mixes
   return photo ? (
     <div className="@container relative size-full bg-disc text-left text-white">
       <img src={art(photo, 600)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="absolute inset-0 size-full object-cover" />
       {!bare && <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 via-45% to-transparent" />}
       {!bare && <span className="cover-name absolute inset-x-[9%] bottom-[calc(8%_-_0.15em)] line-clamp-3 py-[0.15em] font-display text-[13cqw] leading-[0.9] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%]">{name}</span>}
     </div>
-  ) : <MixCover m={{ id: `radio-${key}`, name: bare ? "" : name, colour, about: "", tracks: [] }} tracks={tracks} no={no} />;
+  ) : <MixCover m={{ id: `radio-${key}`, name: bare ? "" : name, colour, about: "", tracks: [] }} tracks={tracks} />;
 }
-// A radio on Home, like a mix: the cover opens its page, the orange button starts it (Pause, once it's playing).
-function RadioCard({ no, radioKey, ...rest }: Omit<RadioInfo, "key"> & { radioKey: string; no?: number }) {
+// A radio on Home or Artist/Search: the cover opens its page, the orange button starts it (Pause, once it's playing).
+function RadioCard({ no, radioKey, caption, ...rest }: Omit<RadioInfo, "key"> & { radioKey: string; no?: number; caption?: string }) {
   const tr = useT();
   const r: RadioInfo = { key: radioKey, ...rest };
   const from = `radio:${r.key}`; // the queue says "Next from: <name> Radio"
   radios[from] = r;
   const kept = useMade(from), keptFrom = kept ? libraryKey("playlist", kept) : undefined, look = { colour: r.colour, by: r.by };
   const here = useStore((s) => (s.source === from || (!!keptFrom && s.source === keptFrom)) && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused), ns = useSettings((s) => s.look) === "nonchalant";
-  const start = () => (here ? toggle() : void radioFrom(r.tracks, from));
+  const seeds = async () => {
+    if (r.tracks.length) return r.tracks;
+    if (!r.by) return [];
+    const ytId = r.by.id?.startsWith("UC") ? r.by.id : await artistByName(r.by.name);
+    return ytId ? loadArtist(ytId, r.by.name).full.then((p) => p.songs) : [];
+  };
+  const start = () => (here ? toggle() : void seeds().then((ts) => radioFrom(ts, from)));
   const menu = () => popup([
     { text: tr(here && !paused ? "common.pause" : "common.play"), icon: here && !paused ? Pause : Play, action: start },
     ...(r.by ? [{ text: tr("core.goToArtist"), icon: UserRound, action: () => goToArtist(r.by as Artist) }] : []),
-    { text: tr(kept ? "core.openSavedPlaylist" : "core.saveAsPlaylist"), icon: kept ? ListMusic : Plus, action: () => (kept ? keepMade(from, r.name, [], look) : void radioList(r.tracks).then((l) => l.length && keepMade(from, r.name, l, look))) },
-    { item: "Separator" },
-    { text: tr("core.removeFromHome"), icon: EyeOff, action: () => hideFromHome(from, r.name) },
+    { text: tr(kept ? "core.openSavedPlaylist" : "core.saveAsPlaylist"), icon: kept ? ListMusic : Plus, action: () => (kept ? keepMade(from, r.name, [], look) : void seeds().then((ts) => radioList(ts)).then((l) => l.length && keepMade(from, r.name, l, look))) },
+    ...(!caption ? [{ item: "Separator" as const }, { text: tr("core.removeFromHome"), icon: EyeOff, action: () => hideFromHome(from, r.name) }] : []),
   ]);
   return (
-    <div onContextMenu={(e) => (e.preventDefault(), menu())} className="group relative aspect-square">
+    <div onContextMenu={(e) => (e.preventDefault(), menu())} className={`group relative ${caption ? "grid content-start gap-2.5" : "aspect-square"}`}>
       <button onClick={() => open({ name: "radio", id: from })} aria-label={tr("profile.openName", { name: r.name })} className="hit" />
-      <div className="pointer-events-none relative size-full overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
+      <div className={`pointer-events-none relative overflow-hidden rounded-xl [&_.cover-name]:right-[28%] transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)] ${caption ? "aspect-square" : "size-full"}`}>
         <RadioCover r={r} no={no} />
-        <button onClick={start} aria-label={tr(here && !paused ? "nonstop.pauseName" : "nonstop.playName", { name: r.name })} style={ns ? { background: `var(--color-${r.colour})` } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand ${ns ? "text-on-colour" : "text-white"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
+        <button onClick={start} aria-label={tr(here && !paused ? "nonstop.pauseName" : "nonstop.playName", { name: r.name })} style={ns ? { background: `var(--color-${r.colour})` } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full ${ns ? "bg-brand text-on-colour" : "bg-accent text-paper"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
           {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
         </button>
       </div>
+      {caption && (
+        <div className="pointer-events-none min-w-0">
+          <div className="truncate font-semibold">{r.name}</div>
+          <div className="line-clamp-2 text-[13px] leading-snug text-muted">{caption}</div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1850,18 +2124,29 @@ export function RadioPage({ id }: { id: string }) {
   const here = useStore((s) => s.source === id && s.index >= 0), queue = useStore((s) => s.queue), index = useStore((s) => s.index);
   // After a relaunch only the queue knows the radio that's playing.
   const base = id.slice(6), displayBase = base === "Trending" ? tr("core.trending") : base in GENRE_KEYS ? genreLabel(base, lang) : base;
-  const r = radios[id] ?? (here ? (radios[id] = { key: base, name: tr("np.radioOf", { name: displayBase }), colour: GENRE_FUN[id.length % GENRE_FUN.length], tracks: queue }) : undefined);
-  const fresh = useAsync(() => (r && !here ? radioList(r.tracks) : Promise.resolve([])), [id, here]).data;
+  const r = radios[id] ?? (here ? (radios[id] = { key: base, name: tr("np.radioOf", { name: displayBase }), colour: GENRE_FUN[id.length % GENRE_FUN.length], tracks: queue }) : { key: base, name: tr("np.radioOf", { name: displayBase }), colour: GENRE_FUN[id.length % GENRE_FUN.length], tracks: [], by: { name: base } });
+  const fresh = useAsync(async () => {
+    if (here) return [];
+    if (r.ready && r.tracks.length) return r.tracks;
+    let seed = r.tracks;
+    if (!seed.length && r.by) {
+      const fromStation = await loadArtistStations(r.by).catch(() => undefined);
+      if (fromStation?.radio.length) return fromStation.radio;
+      const ytId = r.by.id?.startsWith("UC") ? r.by.id : await artistByName(r.by.name);
+      if (ytId) seed = await loadArtist(ytId, r.by.name).full.then((p) => p.songs).catch(() => []);
+    }
+    return radioList(seed);
+  }, [id, here]).data;
   const [query, setQuery] = useState(""), q = query.trim(), kept = useMade(id), keptFrom = kept ? libraryKey("playlist", kept) : undefined;
   if (!r) return null;
   const displayName = r.key === "Trending" ? tr("np.radioOf", { name: tr("core.trending") }) : r.key in GENRE_KEYS ? tr("np.radioOf", { name: genreLabel(r.key, lang) }) : r.by ? tr("np.radioOf", { name: r.by.name }) : tr("np.radioOf", { name: r.key });
   const info = { ...r, name: displayName };
   const tracks = here ? queue.slice(index) : fresh ?? [], trail = here ? queue.slice(0, index).reverse() : [], all = [...trail.slice().reverse(), ...tracks];
   const find = (list: Track[]) => (q ? list.filter((t) => matches(t, q)) : list), shown = find(tracks), played = find(trail);
-  const who = [...new Map(r.tracks.flatMap((x) => x.artists.slice(0, 1)).map((a) => [a.name, a])).values()].slice(0, 3);
+  const who = [...new Map((all.length ? all : r.tracks).flatMap((x) => x.artists.slice(0, 1)).filter((a) => !r.by || !sameArtistName(a.name, r.by.name)).map((a) => [a.name, a])).values()].slice(0, 3);
   return (
     <Record
-      cover={<RadioCover r={info} bare room={id} />}
+      cover={r.by ? <MixMosaicCover id={id} title={displayName} tracks={all.length ? all : r.tracks} preferOtherThan={r.by.name} bare room={id} /> : <RadioCover r={info} bare room={id} />}
       name={displayName}
       title={<h1 className="rec-title"><Label title={displayName} /></h1>}
       about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{who.length ? <>{tr("core.radioAboutBefore")}<span className="font-semibold text-ink/90 [&_[role=link]]:underline [&_[role=link]]:decoration-ink/30 [&_[role=link]]:underline-offset-2 [&_[role=link]:hover]:decoration-current"><Artists list={who} /></span>{tr("core.radioAboutAfter")}</> : tr("core.radioAboutGeneric")}</p>}
@@ -1882,6 +2167,405 @@ export function RadioPage({ id }: { id: string }) {
     >
       {tracks.length ? (shown.length || played.length ? shown.length > 0 && <TrackList tracks={shown} from={id} /> : <Empty className="mx-3" title={tr("core.noMatches")} text={tr("core.noSongsMatch", { query: q })} />) : fresh ? <Empty className="mx-3" title={tr("core.noRadioTitle")} text={tr("core.noRadioText")} /> : <div className="grid place-items-center py-16"><Waiting size={32} say={[tr("core.tuningInTo", { name: displayName }), tr("core.pickingEnergy")]} /></div>}
       {played.length > 0 && <><h3 className="mt-8 mb-2 px-2 text-[20px] font-bold">{tr("core.played")}</h3><TrackList tracks={played} from={id} onPlay={(i) => play(played, i, id)} header={false} /></>}
+    </Record>
+  );
+}
+// Old Mixtape's MixCoverStyle palette & MixMosaicCard / MixCoverBand: deterministic 8-colour FNV-1a band + 2x2 cover grid.
+const MIX_BAND_COLORS = ["#e84054", "#f27a24", "#339970", "#2970c7", "#8c47bf", "#e35c99", "#1a8c99", "#bf941f"] as const;
+export function mixBandColor(id: string): string {
+  let h = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(id)) {
+    h ^= byte;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return MIX_BAND_COLORS[h % MIX_BAND_COLORS.length];
+}
+const sameArtistName = (a = "", b = "") => fold(a).trim() === fold(b).trim() && !!fold(a).trim();
+export function pickFeaturingTracks(artistName: string, candidates: Track[], cap = 60): Track[] {
+  const seen = new Set<string>();
+  const out: Track[] = [];
+  for (const t of candidates) {
+    if (!t.artists.some((a) => sameArtistName(a.name, artistName))) continue;
+    if (sameArtistName(t.artists[0]?.name, artistName)) continue;
+    const k = songOf(t);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(t);
+    if (out.length >= cap) break;
+  }
+  return out;
+}
+export function radioOtherArtists(tracks: Track[], excludeName: string, limit = 2): string[] {
+  const counts = new Map<string, { name: string; n: number }>();
+  for (const t of tracks) {
+    const primary = t.artists[0]?.name;
+    if (!primary || sameArtistName(primary, excludeName)) continue;
+    const k = fold(primary).trim();
+    const prev = counts.get(k);
+    counts.set(k, { name: prev?.name ?? primary, n: (prev?.n ?? 0) + 1 });
+  }
+  return [...counts.values()].sort((a, b) => b.n - a.n).slice(0, limit).map((x) => x.name);
+}
+export function pickThisIsTracks(artistName: string, primaryPool: Track[], fallbackPool: Track[] = [], cap = 50): Track[] {
+  const seen = new Set<string>();
+  const out: Track[] = [];
+  const add = (t: Track) => {
+    if (skipped(t)) return;
+    const k = songOf(t);
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(t);
+  };
+  for (const t of primaryPool) {
+    if (!sameArtistName(t.artists[0]?.name, artistName)) continue;
+    add(t);
+    if (out.length >= cap) return out;
+  }
+  if (out.length < 15) {
+    for (const t of fallbackPool) {
+      if (!sameArtistName(t.artists[0]?.name, artistName)) continue;
+      add(t);
+      if (out.length >= cap) return out;
+    }
+    for (const t of fallbackPool) {
+      add(t);
+      if (out.length >= cap) return out;
+    }
+  }
+  return out;
+}
+export function orderRadioCoverTracks(tracks: Track[], artistName?: string): Track[] {
+  if (!artistName) return tracks;
+  return [
+    ...tracks.filter((t) => !sameArtistName(t.artists[0]?.name, artistName)),
+    ...tracks.filter((t) => sameArtistName(t.artists[0]?.name, artistName)),
+  ];
+}
+export function filterArtistSeeds(by: { id?: string; name: string }, tracks: Track[]): Track[] {
+  const ytId = by.id?.startsWith("UC") ? by.id : undefined;
+  return tracks.filter((t) =>
+    t.artists.some((a) => (ytId && a.id === ytId) || sameArtistName(a.name, by.name)),
+  );
+}
+function MixMosaicCover({ id, title, tracks, bare, room, preferOtherThan }: { id: string; title: string; tracks: Track[]; bare?: boolean; room?: string; preferOtherThan?: string }) {
+  const ns = useSettings((s) => s.look) === "nonchalant";
+  const band = mixBandColor(id);
+  const thumbs = uniqueCoverThumbs(orderRadioCoverTracks(tracks, preferOtherThan), 4);
+  useEffect(() => void (ns && room && thumbs[0] && useRooms.setState({ [room]: art(thumbs[0], 600) })), [ns, room, thumbs[0]]);
+  return (
+    <div style={{ "--band": band } as CSSProperties} className="@container relative size-full overflow-hidden bg-disc text-left">
+      {thumbs.length >= 4 ? (
+        <div className="grid size-full grid-cols-2 grid-rows-2 gap-[2px]">
+          {thumbs.map((src) => <img key={src} src={art(src, 300)} alt="" className="size-full object-cover" />)}
+        </div>
+      ) : thumbs[0] ? (
+        <img src={art(thumbs[0], 600)} alt="" className="size-full object-cover" />
+      ) : (
+        <div className="size-full opacity-25" style={{ background: band }} />
+      )}
+      {!bare && title && (
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col justify-end px-[6%] pt-[16%] pb-[5.5%]"
+          style={{ background: `linear-gradient(to bottom, transparent 0%, color-mix(in srgb, ${band} 92%, transparent) 55%, ${band} 100%)` }}
+        >
+          <span className="line-clamp-2 font-sans text-[10.5cqw] leading-[1.08] font-extrabold tracking-[-0.02em] text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.25)]">
+            {title}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+function ThisIsCover({ id, name, banner, by, tracks, bare, room }: { id: string; name: string; banner?: string; by?: { id?: string; name: string }; tracks: Track[]; bare?: boolean; room?: string }) {
+  const tr = useT();
+  const ns = useSettings((s) => s.look) === "nonchalant";
+  const fetched = useAsync(() => (banner || !(by?.id || by?.name || name) ? undefined : (by?.id?.startsWith("UC") ? Promise.resolve(by.id) : artistByName(by?.name ?? name)).then((ytId) => (ytId ? loadArtist(ytId, by?.name ?? name).page.then((p) => p.banner) : undefined))), [banner, by?.id, by?.name, name]).data;
+  const photo = banner ?? fetched;
+  const x = useAsync(() => (photo ? subjectX(photo) : undefined), [photo]).data;
+  const band = mixBandColor(id);
+  useEffect(() => void (ns && room && photo && useRooms.setState({ [room]: art(photo, 600) })), [ns, room, photo]);
+  if (!photo) return <MixMosaicCover id={id} title={tr("core.thisIsOf", { name })} tracks={tracks} bare={bare} room={room} />;
+  return (
+    <div className="@container relative size-full overflow-hidden bg-disc text-left text-white">
+      <img src={art(photo, 600)} alt="" style={{ objectPosition: `${(x ?? 0.5) * 100}% 30%` }} className="absolute inset-0 size-full object-cover" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[4px]" style={{ background: band }} />
+      {!bare && <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/85 via-black/30 via-48% to-transparent" />}
+      {!bare && (
+        <div className="pointer-events-none absolute inset-x-[8%] bottom-[8%] flex flex-col gap-[2cqw]">
+          <span className="font-sans text-[6.5cqw] leading-none font-bold tracking-[0.14em] uppercase text-white/80">{tr("core.thisIsKicker")}</span>
+          <span className="line-clamp-2 font-display text-[13.5cqw] leading-[0.92] font-extrabold tracking-[-0.02em] text-balance [font-stretch:75%] text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.35)]">{name}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+type ArtistStations = {
+  artist: { id: string; name: string; banner?: string };
+  thisIs: Track[];
+  radio: Track[];
+  others: string[];
+  featuring: Track[];
+};
+const artistStationsCache = new Map<string, Promise<ArtistStations>>();
+async function fastRadio(seeds: Track[]): Promise<Track[]> {
+  const needsLookup = (t: Track) => foundWhenPlayed(t.id) || !!t.file;
+  const picked = [
+    ...seeds.filter((t) => !needsLookup(t) && !skipped(t)),
+    ...seeds.filter((t) => needsLookup(t) && !skipped(t)),
+  ].slice(0, 2);
+  if (!picked.length) return [];
+  const mixes = await Promise.all(
+    picked.map(async (t) => {
+      const ytId = needsLookup(t) ? await youtubeId(t).catch(() => undefined) : t.id;
+      return ytId ? radio(ytId).catch(() => [] as Track[]) : [];
+    }),
+  );
+  const skip = new Set<string>();
+  return mixes
+    .flatMap((m) => m.map((t, i) => [i, t] as const))
+    .sort((a, b) => a[0] - b[0])
+    .flatMap(([, t]) => (skip.has(t.id) || skip.has(songOf(t)) || skipped(t) ? [] : (skip.add(t.id), skip.add(songOf(t)), [t])))
+    .slice(0, 50);
+}
+async function loadArtistStations(by: { id?: string; name: string }, seedTracks: Track[] = []): Promise<ArtistStations> {
+  const idKey = by.id?.startsWith("UC") ? by.id : undefined;
+  const nameKey = `name:${fold(by.name).trim()}`;
+  const hit = (idKey && artistStationsCache.get(idKey)) || artistStationsCache.get(nameKey);
+  if (hit) return hit;
+  let resolvedIdKey: string | undefined;
+  const p = (async () => {
+    const ytIdP = idKey ? Promise.resolve(idKey) : artistByName(by.name).catch(() => undefined);
+    void ytIdP.then((id) => {
+      if (id && id !== idKey) {
+        resolvedIdKey = id;
+        artistStationsCache.set(id, p);
+      }
+    });
+    const pageP = ytIdP.then((id) => (id ? loadArtist(id, by.name).page.catch(() => undefined) : undefined));
+    const dzP = dzTop(by.name).catch(() => ({ songs: [] as Track[], all: [] as Track[], albums: Promise.resolve([] as Track[]) }));
+    const featP = Promise.all([
+      dzFeaturing(by.name).catch(() => [] as Track[]),
+      searchKind(`feat. ${by.name}`, "song").catch(() => [] as Track[]),
+    ]);
+    const ownSeeds = filterArtistSeeds(by, seedTracks);
+    const immediateYtSeeds = ownSeeds.filter((t) => !(foundWhenPlayed(t.id) || t.file) && !skipped(t));
+    const radioP = immediateYtSeeds.length >= 2
+      ? fastRadio(immediateYtSeeds)
+      : pageP.then((page) => fastRadio(page?.songs.length ? page.songs : ownSeeds));
+    const [ytId, page, dz, [dzFeat, ytFeat], radioTracks] = await Promise.all([ytIdP, pageP, dzP, featP, radioP]);
+    const artistName = page?.name || by.name;
+    let thisIs = pickThisIsTracks(artistName, dz.all, page?.songs ?? [], 50);
+    if (thisIs.length < 15 && page?.more) {
+      const moreTop = await topSongs(page.more, 50).catch(() => [] as Track[]);
+      thisIs = pickThisIsTracks(artistName, dz.all, [...moreTop, ...(page.songs ?? [])], 50);
+    }
+    const featuring = pickFeaturingTracks(
+      artistName,
+      [...dz.all, ...dzFeat, ...ytFeat, ...(page?.songs ?? []), ...seedTracks],
+      60,
+    ).filter((x) => !skipped(x));
+    const othersRaw = radioOtherArtists(radioTracks, artistName, 2);
+    const others = othersRaw.length ? othersRaw : (page?.fans ?? []).slice(0, 2).map((f) => f.name);
+    return { artist: { id: ytId ?? by.id ?? "", name: artistName, banner: page?.banner }, thisIs, radio: radioTracks, others, featuring };
+  })();
+  artistStationsCache.set(nameKey, p);
+  if (idKey) artistStationsCache.set(idKey, p);
+  p.catch(() => {
+    artistStationsCache.delete(nameKey);
+    if (idKey) artistStationsCache.delete(idKey);
+    if (resolvedIdKey) artistStationsCache.delete(resolvedIdKey);
+  });
+  return p;
+}
+function MosaicStationCard({ id, title, subtitle, view, artist: by, tracks, colour, preferOtherThan, cover }: { id: string; title: string; subtitle: string; view: View; artist: { id?: string; name: string }; tracks: Track[]; colour: string; preferOtherThan?: string; cover?: ReactNode }) {
+  const tr = useT();
+  const kept = useMade(id), keptFrom = kept ? libraryKey("playlist", kept) : undefined, look = { colour, by };
+  const here = useStore((s) => (s.source === id || (!!keptFrom && s.source === keptFrom)) && s.index >= 0), paused = useSyncExternalStore(subscribeAudio, () => audio.paused), ns = useSettings((s) => s.look) === "nonchalant";
+  const start = () => (here ? toggle() : void (tracks.length ? playList(tracks, id) : notify({ warn: true, text: tr("core.goOnlineMix") })));
+  const menu = () => popup([
+    { text: tr(here && !paused ? "common.pause" : "common.play"), icon: here && !paused ? Pause : Play, action: start },
+    { text: tr("core.goToArtist"), icon: UserRound, action: () => goToArtist(by as Artist) },
+    { text: tr(kept ? "core.openSavedPlaylist" : "core.saveAsPlaylist"), icon: kept ? ListMusic : Plus, action: () => keepMade(id, title, tracks, look) },
+  ]);
+  return (
+    <div onContextMenu={(e) => (e.preventDefault(), menu())} className="group relative grid content-start gap-2.5">
+      <button onClick={() => open(view)} aria-label={tr("profile.openName", { name: title })} className="hit" />
+      <div className="pointer-events-none relative aspect-square overflow-hidden rounded-xl transition-[translate,box-shadow] duration-300 ease-(--ease-out) group-hover:-translate-y-1 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)]">
+        {cover ?? <MixMosaicCover id={id} title={title} tracks={tracks} preferOtherThan={preferOtherThan} />}
+        <button onClick={start} aria-label={tr(here && !paused ? "nonstop.pauseName" : "nonstop.playName", { name: title })} style={ns ? { background: mixBandColor(id) } : undefined} className={`press pointer-events-auto absolute right-2.5 bottom-2.5 grid size-11 place-items-center rounded-full bg-brand ${ns ? "text-white" : "text-white"} shadow-lg shadow-black/25 transition-[opacity,translate] duration-200 ease-(--ease-out) translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100`}>
+          {here && !paused ? <Pause size={18} className="fill-current" /> : <Play size={18} className="ml-0.5 fill-current" />}
+        </button>
+      </div>
+      <div className="pointer-events-none min-w-0">
+        <div className="truncate font-semibold">{title}</div>
+        <div className="line-clamp-2 text-[13px] leading-snug text-muted">{subtitle}</div>
+      </div>
+    </div>
+  );
+}
+function ArtistStationsRow({ artist: by, seedTracks = [], title }: { artist: { id?: string; name: string }; seedTracks?: Track[]; title: string }) {
+  const tr = useT();
+  const reqKey = by.id?.startsWith("UC") ? by.id : fold(by.name).trim();
+  const hit = useAsync(() => loadArtistStations(by, seedTracks).then((d) => ({ key: reqKey, d })), [reqKey]).data;
+  const data = hit?.key === reqKey ? hit.d : undefined;
+  if (!data) {
+    return (
+      <Section title={title} big>
+        <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {[0, 1, 2].map((i) => <div key={i} className="grid gap-2.5"><Skeleton className="aspect-square w-full rounded-xl" /><Skeleton className="h-4 w-3/4 rounded" /><Skeleton className="h-3 w-full rounded" /></div>)}
+        </div>
+      </Section>
+    );
+  }
+  const ref = { id: data.artist.id || by.id, name: data.artist.name || by.name };
+  const colour = GENRE_FUN[ref.name.length % GENRE_FUN.length];
+  const thisIsId = thisIsKey(ref.id, ref.name);
+  const thisIsTitle = tr("core.thisIsOf", { name: ref.name });
+  thisIsNames[thisIsId] = ref.name;
+  thisIsInfo[thisIsId] = { id: ref.id, name: ref.name, colour, banner: data.artist.banner };
+
+  const radioId = `radio:${ref.name}`;
+  const radioTitle = tr("np.radioOf", { name: ref.name });
+  const radioColour = GENRE_FUN[(ref.name.length + 2) % GENRE_FUN.length];
+  radios[radioId] = { key: ref.name, name: radioTitle, colour: radioColour, tracks: data.radio.length ? data.radio : seedTracks, by: ref, ready: data.radio.length > 0 };
+
+  const featId = featuringKey(ref.id, ref.name);
+  const featTitle = tr("core.featuringArtist", { name: ref.name });
+  const featColour = GENRE_FUN[(ref.name.length + 4) % GENRE_FUN.length];
+  featuringNames[featId] = ref.name;
+  featuringInfo[featId] = { id: ref.id, name: ref.name, colour: featColour, banner: data.artist.banner };
+
+  if (data.thisIs.length < 4 && data.radio.length < 3 && data.featuring.length < 3) return null;
+  return (
+    <Section title={title} big>
+      <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        {data.thisIs.length >= 4 && (
+          <MosaicStationCard
+            id={thisIsId}
+            title={thisIsTitle}
+            subtitle={tr("core.thisIsAbout", { name: ref.name })}
+            view={{ name: "thisis", id: thisIsId, by: ref.name }}
+            artist={ref}
+            tracks={data.thisIs}
+            colour={colour}
+            cover={<ThisIsCover id={thisIsId} name={ref.name} banner={data.artist.banner} by={ref} tracks={data.thisIs} />}
+          />
+        )}
+        {data.radio.length >= 3 && (
+          <MosaicStationCard
+            id={radioId}
+            title={radioTitle}
+            subtitle={data.others.length ? tr("core.radioOfAround", { name: ref.name, others: data.others.join(", ") }) : tr("core.radioOfSub", { name: ref.name })}
+            view={{ name: "radio", id: radioId }}
+            artist={ref}
+            tracks={data.radio}
+            colour={radioColour}
+            preferOtherThan={ref.name}
+          />
+        )}
+        {data.featuring.length >= 3 && (
+          <MosaicStationCard
+            id={featId}
+            title={featTitle}
+            subtitle={tr("core.appearsOnAbout", { name: ref.name })}
+            view={{ name: "featuring", id: featId, by: ref.name }}
+            artist={ref}
+            tracks={data.featuring}
+            colour={featColour}
+          />
+        )}
+      </div>
+    </Section>
+  );
+}
+// "This Is <Artist>": essentials playlist built from the artist's top songs, shown on Artist pages and Search.
+const thisIsNames: Record<string, string> = {};
+const thisIsInfo: Record<string, { id?: string; name: string; colour: string; banner?: string }> = {};
+const thisIsKey = (artistId: string | undefined, name: string) => `thisis:${artistId || name}`;
+const featuringNames: Record<string, string> = {};
+const featuringInfo: Record<string, { id?: string; name: string; colour: string; banner?: string }> = {};
+const featuringKey = (artistId: string | undefined, name: string) => `featuring:${artistId || name}`;
+export function ThisIsPage({ id, by }: { id: string; by?: string }) {
+  const tr = useT();
+  const base = id.slice(7), info = thisIsInfo[id];
+  const [query, setQuery] = useState(""), q = query.trim();
+  const res = useAsync(async () => {
+    const artistName = by ?? info?.name ?? (base.startsWith("UC") ? (await artist(base)).name : base);
+    return loadArtistStations({ id: base.startsWith("UC") ? base : info?.id, name: artistName });
+  }, [id, by]).data;
+  const artistName = res?.artist.name || by || info?.name || (base.startsWith("UC") ? "" : base);
+  if (artistName) thisIsNames[id] = artistName;
+  const colour = info?.colour ?? GENRE_FUN[(artistName || base).length % GENRE_FUN.length];
+  const artistRef = { id: res?.artist.id || (base.startsWith("UC") ? base : info?.id), name: artistName || base };
+  const displayName = tr("core.thisIsOf", { name: artistName || base });
+  const kept = useMade(id), keptFrom = kept ? libraryKey("playlist", kept) : undefined;
+  const tracks = res?.thisIs ?? [];
+  const shown = q ? tracks.filter((t) => matches(t, q)) : tracks;
+  return (
+    <Record
+      cover={<ThisIsCover id={id} name={artistName || base} banner={res?.artist.banner ?? info?.banner} by={artistRef} tracks={tracks} bare room={id} />}
+      hue={mixBandColor(id)}
+      name={displayName}
+      title={<h1 className="rec-title"><Label title={displayName} /></h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{tr("core.thisIsAbout", { name: artistName || base })}</p>}
+      who={<ByMixtape />}
+      meta={<MadeFor tracks={tracks} />}
+      tracks={tracks}
+      from={id}
+      also={keptFrom}
+      actions={
+        <>
+          <ShuffleButton from={id} icon={24} className={shuffleGhost} />
+          <SaveMade from={id} name={displayName} tracks={tracks} look={{ colour, by: artistRef }} />
+          <DownloadButton id={id} about={() => ({ title: displayName, thumb: tracks[0]?.thumb, collection: { title: displayName, by: [], meta: [], tracks } })} tracks={tracks} />
+          <MoreButton menu={() => popup([{ text: tr("profile.playNext"), icon: ListStart, action: () => enqueue(tracks, true) }, { text: tr("profile.addToQueue"), icon: ListEnd, action: () => enqueue(tracks, false) }, { item: "Separator" }, toPlaylist(tracks), { text: tr(kept ? "core.openSavedPlaylist" : "core.saveAsPlaylist"), icon: kept ? ListMusic : Plus, action: () => keepMade(id, displayName, tracks, { colour, by: artistRef }) }])} />
+        </>
+      }
+      tools={tracks.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label={tr("core.searchInPlaylist")} />}
+    >
+      {tracks.length ? (shown.length > 0 ? <TrackList tracks={shown} from={id} /> : <Empty className="mx-3" title={tr("core.noMatches")} text={tr("core.noSongsMatch", { query: q })} />) : <div className="grid place-items-center py-16"><Waiting size={32} say={[displayName, tr("core.pickingEnergy")]} /></div>}
+    </Record>
+  );
+}
+export function FeaturingPage({ id, by }: { id: string; by?: string }) {
+  const tr = useT();
+  const base = id.slice(10), info = featuringInfo[id];
+  const [query, setQuery] = useState(""), q = query.trim();
+  const res = useAsync(async () => {
+    const artistName = by ?? info?.name ?? (base.startsWith("UC") ? (await artist(base)).name : base);
+    return loadArtistStations({ id: base.startsWith("UC") ? base : info?.id, name: artistName });
+  }, [id, by]).data;
+  const artistName = res?.artist.name || by || info?.name || (base.startsWith("UC") ? "" : base);
+  if (artistName) featuringNames[id] = artistName;
+  const colour = info?.colour ?? GENRE_FUN[(artistName || base).length % GENRE_FUN.length];
+  const artistRef = { id: res?.artist.id || (base.startsWith("UC") ? base : info?.id), name: artistName || base };
+  const displayName = tr("core.featuringArtist", { name: artistName || base });
+  const kept = useMade(id), keptFrom = kept ? libraryKey("playlist", kept) : undefined;
+  const tracks = res?.featuring ?? [];
+  const shown = q ? tracks.filter((t) => matches(t, q)) : tracks;
+  return (
+    <Record
+      cover={<MixMosaicCover id={id} title={displayName} tracks={tracks} bare room={id} />}
+      hue={mixBandColor(id)}
+      name={displayName}
+      title={<h1 className="rec-title"><Label title={displayName} /></h1>}
+      about={<p className="text-[13px] leading-[1.45] text-pretty text-muted">{tr("core.appearsOnAbout", { name: artistName || base })}</p>}
+      who={<ByMixtape />}
+      meta={<MadeFor tracks={tracks} />}
+      tracks={tracks}
+      from={id}
+      also={keptFrom}
+      actions={
+        <>
+          <ShuffleButton from={id} icon={24} className={shuffleGhost} />
+          <SaveMade from={id} name={displayName} tracks={tracks} look={{ colour, by: artistRef }} />
+          <DownloadButton id={id} about={() => ({ title: displayName, thumb: tracks[0]?.thumb, collection: { title: displayName, by: [], meta: [], tracks } })} tracks={tracks} />
+          <MoreButton menu={() => popup([{ text: tr("profile.playNext"), icon: ListStart, action: () => enqueue(tracks, true) }, { text: tr("profile.addToQueue"), icon: ListEnd, action: () => enqueue(tracks, false) }, { item: "Separator" }, toPlaylist(tracks), { text: tr(kept ? "core.openSavedPlaylist" : "core.saveAsPlaylist"), icon: kept ? ListMusic : Plus, action: () => keepMade(id, displayName, tracks, { colour, by: artistRef }) }])} />
+        </>
+      }
+      tools={tracks.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label={tr("core.searchInPlaylist")} />}
+    >
+      {tracks.length ? (shown.length > 0 ? <TrackList tracks={shown} from={id} /> : <Empty className="mx-3" title={tr("core.noMatches")} text={tr("core.noSongsMatch", { query: q })} />) : <div className="grid place-items-center py-16"><Waiting size={32} say={[displayName, tr("core.pickingEnergy")]} /></div>}
     </Record>
   );
 }
@@ -1991,7 +2675,9 @@ export const sourceName = (from: string | undefined, queue: Track[], l: LibraryD
   if (from === "added") return tLang(lang, "app.recentlyAdded");
   if (from === "local") return tLang(lang, "welcome.localFiles");
   if (from.startsWith("radio:")) return id === "Trending" ? tLang(lang, "core.trending") : id && id in GENRE_KEYS ? genreLabel(id, lang) : id;
-  if (from.startsWith("genre:")) return id ? genreLabel(id, lang) : undefined;
+  if (from.startsWith("thisis:")) return tLang(lang, "core.thisIsOf", { name: thisIsNames[from] ?? (id?.startsWith("UC") ? mostCredited(queue) ?? id : id) ?? "" });
+  if (from.startsWith("featuring:")) return tLang(lang, "core.featuringArtist", { name: featuringNames[from] ?? (id?.startsWith("UC") ? id : id) ?? "" });
+  if (from.startsWith("genre:")) return id ? genreLabel(id.split(":")[0], lang) : undefined; // genre:house:uk-garage:scene is House
   if (from.startsWith("mix:")) return (id && mixNameById(id, lang)) ?? mixNames[from] ?? id;
   if (from.startsWith("playlist:")) return l.playlists.find((p) => p.id === id)?.name;
   if (from.startsWith("folder:")) return l.folders.find((f) => f.id === id)?.name;
@@ -2009,7 +2695,10 @@ export const sourceView = (from: string | undefined): View | undefined => {
   if (!id) return undefined;
   if (kind === "nonstop") return { name: "station", id };
   if (kind === "radio") return { name: "radio", id: from };
-  if (kind === "mix" || kind === "genre" || kind === "playlist" || kind === "folder" || kind === "artist" || kind === "shared") return { name: kind, id };
+  if (kind === "thisis") return { name: "thisis", id: from, by: thisIsNames[from] };
+  if (kind === "featuring") return { name: "featuring", id: from, by: featuringNames[from] };
+  if (kind === "genre") return { name: kind, id: id.split(":")[0] }; // the style and tab after it are the page's own state
+  if (kind === "mix" || kind === "playlist" || kind === "folder" || kind === "artist" || kind === "shared") return { name: kind, id };
   if (kind === "album") return { name: "collection", id };
   return undefined;
 };
@@ -2098,7 +2787,7 @@ function Resume({ items, extra, hide }: { items: Item[]; extra: Entry[]; hide: (
   );
 }
 // Each genre tile's colour, and its picture's backing three along.
-export const GENRE_FUN = ["bubblegum", "tomato", "lilac", "sky", "cobalt", "butter", "lime", "tomato", "bubblegum", "sky", "lilac", "butter"];
+export const GENRE_FUN = ["bubblegum", "tomato", "lilac", "sky", "cobalt", "lime", "butter", "lime", "tomato", "bubblegum", "sky", "lilac", "butter"];
 // A big coloured tile with its picture tipped into the corner: Charts, New Releases and each genre (its made cover,
 // whose bars kick while hovered).
 function Tile({ id, name, colour, under, thumb, genre, run, className = "aspect-[16/10]" }: { id?: string; name: string; colour: string; under: string; thumb?: string; genre?: string; run: () => void; className?: string }) {
@@ -2356,7 +3045,9 @@ function ReleaseDay({ year, title, by }: { year: string; title: string; by: stri
 }
 function ArtistRow({ a, onOpen }: { a: Track["artists"][number]; onOpen: () => void }) {
   const tr = useT();
-  const { data: p } = useAsync(() => loadArtist(a.id!, a.name).page, [a.id]);
+  const { data: page } = useAsync(() => loadArtist(a.id!, a.name).page, [a.id]);
+  const { data: full } = useAsync(() => loadArtist(a.id!, a.name).full, [a.id]);
+  const p = full ?? page;
   return (
     <button onClick={() => (onOpen(), goToArtist(a))} className="flex w-full items-center gap-3 rounded-xl px-1.5 py-1.5 text-left hover:bg-ink/[0.06]">
       {p?.banner ? <img src={art(p.banner, 96)} alt="" className="size-10 shrink-0 rounded-full object-cover" /> : <span className="size-10 shrink-0 rounded-full ring-1 ring-ink/15 ring-inset" />}
@@ -2456,7 +3147,7 @@ export function Library() {
   const seg = (on: boolean) => `press grid h-[30px] w-9 place-items-center rounded-full transition-colors ${on ? "bg-ink text-paper" : "text-muted hover:text-ink"}`;
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: "Your Library" big, the kinds as words with their counts (index.css .ns-lib)
   const tabs = useTabLine();
-  const tally = (f?: LibraryFilter) => String(f === "songs" ? library.liked.length : libraryItems(library, {}, "added", f, "", local, lists, undefined, 0, lang).length).padStart(2, "0");
+  const tally = (f?: LibraryFilter) => String(f === "songs" ? library.liked.length : libraryItems(library, {}, "added", f, "", local, lists, undefined, 0, lang).length);
   const orderLabel = tr(filter === "songs" ? SONG_SORT_LABEL[sort] : LIBRARY_SORTS.find(([s]) => s === sort)?.[1] ?? "core.sortRecents");
 
   return (
@@ -2483,7 +3174,7 @@ export function Library() {
             <button role="radio" aria-checked={view === "list"} onClick={() => set({ libraryView: "list" })} aria-label={tr("nonstop.list")} title={tr("nonstop.list")} className={seg(view === "list")}><List size={17} /></button>
           </div>
           <button onClick={() => open({ name: "wrapped" })} aria-label={tr("wrapped.title")} title={tr("wrapped.title")} className={round2}>
-            <Sparkle size={18} />
+            <BarChart3 size={18} />
           </button>
           <button onClick={() => open({ name: "history" })} aria-label={tr("app.history")} title={tr("app.history")} className={round2}>
             <HistoryIcon size={18} />
@@ -2805,6 +3496,7 @@ const GENRE_WAVES: Record<string, { h: number[]; w: number; move: string }> = {
   Rock: { h: [8, 8, 4, 9, 9, 4, 8, 8], w: 0.78, move: "chug" }, // power chords, two at a time
   Indie: { h: [5, 7, 4, 8, 6, 9, 5, 7, 3], w: 0.58, move: "" }, // a little lopsided
   Electronic: { h: [8, 8, 8, 8, 8, 8, 8, 8], w: 0.7, move: "pulse" }, // four on the floor
+  House: { h: [10, 4, 7, 4, 10, 4, 7, 4], w: 0.68, move: "pulse" }, // kick-hat groove
   "R&B": { h: [4, 6, 8, 9, 8, 6, 4], w: 0.7, move: "glide" }, // a slow, smooth arch
   Jazz: { h: [6, 2, 8, 3, 1, 9, 4, 2, 7, 5], w: 0.55, move: "spark" }, // off the beat
   Classical: { h: [1, 1, 2, 2, 3, 3, 4, 5, 6, 7, 8, 10, 7, 4], w: 0.5, move: "swell" }, // a crescendo
@@ -2914,7 +3606,7 @@ export function PlaylistCover({ id, tracks, cover, small, name, bare }: { id: st
   const pl = useLibrary((l) => l.playlists.find((p) => p.id === id));
   const made = pl?.made ? pl : undefined, look = made && madeLook(made);
   // A saved mix or radio keeps its made cover unless a custom image is set.
-  if (made && look && !cover) return made.made!.startsWith("radio:") ? <RadioCover r={{ key: made.made!.slice(6), name: made.name, colour: look.colour, tracks, by: look.by }} /> : <MixCover m={{ id: made.made!.slice(4), name: made.name, colour: look.colour, about: "", tracks: [] }} tracks={tracks} />;
+  if (made && look && !cover) return made.made!.startsWith("radio:") ? (look.by && tracks.length >= 4 ? <MixMosaicCover id={made.made!} title={made.name} tracks={tracks} preferOtherThan={look.by.name} bare={bare || small} /> : <RadioCover r={{ key: made.made!.slice(6), name: made.name, colour: look.colour, tracks, by: look.by }} />) : made.made!.startsWith("thisis:") ? <ThisIsCover id={made.made!} name={look.by?.name ?? made.name} banner={thisIsInfo[made.made!]?.banner} by={look.by} tracks={tracks} bare={bare || small} /> : made.made!.startsWith("featuring:") ? <MixMosaicCover id={made.made!} title={made.name} tracks={tracks} bare={bare || small} /> : <MixCover m={{ id: made.made!.slice(4), name: made.name, colour: look.colour, about: "", tracks: [] }} tracks={tracks} />;
   if (id === "liked")
     return (
       <div className={`grid size-full place-items-center ${LIKED}`}>
@@ -3425,11 +4117,21 @@ const artistPages = new Map<string, { page: Promise<ArtistPage>; full: Promise<A
 export function loadArtist(id: string, name?: string) {
   if (!artistPages.has(id)) {
     const page = artist(id);
-    const none = { songs: [] as Track[], albums: Promise.resolve([] as Track[]) };
+    const none = { songs: [] as Track[], all: [] as Track[], albums: Promise.resolve([] as Track[]) };
     const early = name ? dzTop(name).catch(() => none) : undefined;
     const dz = page.then((p) => (early && name!.toLowerCase() === p.name.toLowerCase() ? early : dzTop(p.name).catch(() => none)));
+    const sp = page.then((p) =>
+      Promise.race([
+        spotifyMonthlyListeners(p.name, p.songs.map((s) => s.title)).catch(() => undefined),
+        new Promise<undefined>((ok) => setTimeout(() => ok(undefined), 3500)),
+      ]),
+    );
     // YT Music's own top only when Deezer hasn't five.
-    const full = page.then(async (p) => { const d = await dz; const top = d.songs.length >= 5 ? d.songs : p.more ? await topSongs(p.more).catch(() => []) : []; return top.length ? { ...p, songs: top } : p; });
+    const full = page.then(async (p) => {
+      const [d, listeners] = await Promise.all([dz, sp]);
+      const top = d.songs.length >= 5 ? d.songs : p.more ? await topSongs(p.more).catch(() => []) : [];
+      return { ...p, ...(listeners ? { listeners } : {}), ...(top.length ? { songs: top } : {}) };
+    });
     const covered = full.then(async (f) => { const d = await dz; return d.songs.length >= 5 ? { ...f, songs: await d.albums.catch(() => d.songs) } : f; });
     artistPages.set(id, { page, full, covered });
     covered.catch(() => artistPages.delete(id));
@@ -3484,7 +4186,9 @@ function Banner({ src }: { src: string }) {
       img.dataset.placed = "";
       const shown = nw * Math.max(w / nw, h / nh); // the photo's width once it covers the header
       if (s === undefined || shown - w < 1) return;
-      const box = img.parentElement!.getBoundingClientRect(), name = img.parentElement!.querySelector(".art-name"), songs = img.parentElement!.querySelector(".art-gl")?.getBoundingClientRect();
+      const host = img.closest(".art");
+      if (!host) return;
+      const box = host.getBoundingClientRect(), name = host.querySelector(".art-name"), songs = host.querySelector(".art-gl")?.getBoundingClientRect();
       const range = document.createRange();
       if (name) range.selectNodeContents(name);
       const end = name ? range.getBoundingClientRect().right - box.left : 0, side = songs && songs.left - box.left > w / 2 ? songs.left - box.left : w;
@@ -3500,7 +4204,9 @@ function Banner({ src }: { src: string }) {
   return (
     <>
       <div aria-hidden className="art-bleed" style={{ backgroundImage: `url("${art(src, 2160, 900)}")` }} />
-      <img ref={ref} src={art(src, 2160, 900)} alt="" className="art-banner absolute inset-0 size-full object-cover object-[50%_25%] [mask-image:linear-gradient(to_bottom,black_45%,transparent)]" />
+      <div className="art-banner-wrap pointer-events-none absolute inset-0 overflow-clip [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">
+        <img ref={ref} src={art(src, 2160, 900)} alt="" className="art-banner absolute inset-0 size-full object-cover object-[50%_25%]" />
+      </div>
     </>
   );
 }
@@ -3519,7 +4225,9 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   // A kept copy has covers, so it stays until the fresh one has them too. Its songs stay for this visit (no swap under you); the fresh ones are saved for the next.
   const full = covered && kept?.songs.length ? { ...covered, songs: kept.songs } : covered ?? (kept ? undefined : titled);
   // The name the artist goes by now, once Apple says so (yt.ts checkNames), even on a page already drawn.
-  const shown = full ?? kept ?? page, now = useNames((n) => shown && n[shown.name]);
+  const shown0 = full ?? kept ?? page;
+  const shown = shown0 ? { ...shown0, listeners: (full ?? titled)?.listeners ?? kept?.listeners ?? page?.listeners } : undefined;
+  const now = useNames((n) => shown && n[shown.name]);
   const data = shown && now ? { ...shown, name: now } : shown;
   const [all, setAll] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -3554,6 +4262,11 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   if (!data) return <PageLoader say={tr("core.loadingArtist")} />;
   const me = { id: followed?.id ?? id, name: data.name };
   const from = libraryKey("artist", me.id);
+  const stat = data.listeners
+    ? tr("core.monthlyListeners", { count: data.listeners })
+    : (full || titled || kept) && data.subscribers
+      ? tr("np.subscribers", { count: data.subscribers })
+      : undefined;
 
   const songs = !(full ?? kept) ? (
     <div role="status" className="flex h-[300px] animate-pulse flex-col gap-3 px-3 pt-2"><span className="sr-only">{tr("common.loadingEllipsis")}</span>{[0, 1, 2, 3, 4].map((i) => <div key={i} className="flex items-center gap-3"><div className="size-11 rounded-md bg-disc" /><div className="flex flex-col gap-2"><div className="h-3 w-40 rounded-full bg-white/8" /><div className="h-3 w-24 rounded-full bg-white/5" /></div></div>)}</div>
@@ -3573,25 +4286,33 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
       <header className="art">
         {data.banner ? <Banner src={data.banner} /> : <div className="rec-glow">{data.songs[0]?.thumb ? <img src={art(data.songs[0].thumb, 120)} alt="" /> : <div className={LIKED} />}</div>}
         <div className="art-l">
-          <div className="grid gap-3">
-            {data.verified && (
-              <div className="flex items-center gap-1.5 text-[13px] font-semibold">
-                <BadgeCheck size={20} aria-hidden className="fill-[#3d91ff] text-paper" /> {tr("core.verifiedArtist")}
+          <div className="flex w-full flex-col items-start">
+            {data.verified ? (
+              <div className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold">
+                <span className="grid w-4 shrink-0 place-items-center"><BadgeCheck size={16} aria-hidden className="fill-[#3d91ff] text-paper" /></span>
+                <span>{tr("core.verifiedArtist")}</span>
               </div>
-            )}
-            {ns && <span className="ns-kick">{tr("core.kind.Artist")}</span>}
-            <h1 ref={head} className="art-name">{data.name}</h1>
-            {(data.listeners || data.subscribers) && <p className="sys text-[14px] font-semibold tabular-nums">{[data.listeners && tr("core.monthlyListeners", { count: data.listeners }), data.subscribers && tr("np.subscribers", { count: data.subscribers })].filter(Boolean).join(" · ")}</p>}
-            {/* Old Mixtape's line under the name: a heart and how many of their songs you've liked, opening them. */}
-            <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true })} disabled={!liked.length} className={`press flex w-fit items-center gap-1.5 text-[14px] font-semibold ${liked.length ? "" : "text-ink/80"}`}>
-              <Heart size={14} aria-hidden className="fill-current" /> {liked.length ? tc("likedSong", liked.length, lang) : tr("core.noLikedSongsYet")}{liked.length > 0 && <ChevronRight size={12} aria-hidden strokeWidth={3} />}
-            </button>
-            {/* Under it, how many of their songs are in your playlists, opening them the same way. */}
-            {saved.length > 0 && (
-              <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true, saved: true })} className="press -mt-2 flex w-fit items-center gap-1.5 text-[14px] font-semibold">
-                <ListMusic size={14} aria-hidden /> {tr("core.songsInPlaylists", { songs: count(saved.length, lang) })}<ChevronRight size={12} aria-hidden strokeWidth={3} />
-              </button>
-            )}
+            ) : ns ? (
+              <span className="ns-kick mb-1.5">{tr("core.kind.Artist")}</span>
+            ) : null}
+            <h1 ref={head} className="art-name max-w-full">{data.name}</h1>
+            <div className="mt-3 flex flex-col items-start gap-2.5">
+              {stat && <p className="sys text-[14px] leading-snug font-semibold tabular-nums">{stat}</p>}
+              <div className="art-you flex flex-col items-start gap-1.5">
+                <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true })} disabled={!liked.length} className={`press flex w-fit items-center gap-2 text-[14px] font-semibold transition-colors ${liked.length ? "text-ink/90 hover:text-ink" : "text-ink/70"}`}>
+                  <span className="grid w-4 shrink-0 place-items-center"><Heart size={14} aria-hidden className="fill-current" /></span>
+                  <span>{liked.length ? tc("likedSong", liked.length, lang) : tr("core.noLikedSongsYet")}</span>
+                  {liked.length > 0 && <ChevronRight size={12} aria-hidden strokeWidth={3} className="text-ink/60" />}
+                </button>
+                {saved.length > 0 && (
+                  <button onClick={() => open({ name: "likedBy", id: data.name, thumb: data.banner, old: true, saved: true })} className="press flex w-fit items-center gap-2 text-[14px] font-semibold text-ink/90 transition-colors hover:text-ink">
+                    <span className="grid w-4 shrink-0 place-items-center"><ListMusic size={14} aria-hidden /></span>
+                    <span>{tr("core.songsInPlaylists", { songs: count(saved.length, lang) })}</span>
+                    <ChevronRight size={12} aria-hidden strokeWidth={3} className="text-ink/60" />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
           <div ref={act} className="flex items-center gap-1">
             <PlayButton tracks={data.songs} from={from} />
@@ -3609,7 +4330,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
         {((full ?? kept) ? data.songs.length > 0 : true) && (
           <section className="art-gl">
             <div className="flex items-baseline justify-between px-3 pt-1 pb-2">
-              <h2 className="text-xl font-bold"><Label title={tr("core.popularSongs")} /></h2>
+              <h2 className="text-[26px] leading-[1.05] font-extrabold tracking-[-0.015em] [word-spacing:0.08em]"><Label title={tr("core.popularSongs")} /></h2>
               {(full ?? kept) && data.songs.length > 5 && <button onClick={() => setAll(!all)} className="press text-[13px] text-muted transition-colors hover:text-ink">{tr(all ? "core.showLessTitle" : "history.showMore")}</button>}
             </div>
             {songs}
@@ -3617,32 +4338,38 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
         )}
       </header>
 
-      <div className="px-8 pb-10">
+      <div className="relative z-[1] px-8 pb-10">
+        {data.banner && (
+          <div aria-hidden className="art-wash">
+            <img src={art(data.banner, 360, 180)} alt="" />
+          </div>
+        )}
+        <ArtistStationsRow key={me.id || me.name} artist={me} seedTracks={data.songs} title={tr("core.playlistsWith", { name: data.name })} />
         {yours.length > 0 && (
-          <Section title={tr("core.inYourFiles")}>
+          <Section title={tr("core.inYourFiles")} big>
             <TrackList tracks={yours} header={false} from="local" />
           </Section>
         )}
         {([["app.albums", data.albums, data.albumsMore], ["core.singlesAndEps", data.singles, data.singlesMore], ["core.featuredOn", data.featured], ["core.appearsOn", data.appearsOn]] as const).map(
           ([titleKey, items, more]) =>
             !!items?.length && (
-              <Section key={titleKey} title={tr(titleKey)} action={more && <button onClick={() => open({ name: "discography", id: more.browseId, params: more.params, artist: data.name })} className={LINK}>{tr("core.showAll")}</button>}>
+              <Section key={titleKey} title={tr(titleKey)} big action={more && <button onClick={() => open({ name: "discography", id: more.browseId, params: more.params, artist: data.name })} className={LINK}>{tr("core.showAll")}</button>}>
                 <Albums items={items} />
               </Section>
             ),
         )}
         {!!data.videos?.length && (
-          <Section title={tr("core.videos")}>
+          <Section title={tr("core.videos")} big>
             <TrackGrid tracks={data.videos} />
           </Section>
         )}
         {!!data.fans?.length && (
-          <Section title={tr("core.fansAlsoLike")}>
+          <Section title={tr("core.fansAlsoLike")} big>
             <ArtistCards items={data.fans} />
           </Section>
         )}
         {data.about && (
-          <Section title={tr("settings.pane.about")}>
+          <Section title={tr("settings.pane.about")} big>
             <button onClick={() => setAboutOpen(true)} className="press relative isolate block w-full max-w-2xl overflow-hidden rounded-2xl p-6 text-left text-white">
               {data.banner && <img src={art(data.banner, 1200, 600)} alt="" className="absolute inset-0 -z-10 size-full object-cover object-[50%_25%]" />}
               <div className="absolute inset-0 -z-10 bg-linear-to-t from-black/90 to-black/30" />
@@ -3796,13 +4523,66 @@ export function ChartsPage() {
 const genresKept: Record<string, ReturnType<typeof genrePage>> = {};
 export function GenrePage({ id }: { id: string }) {
   const tr = useT(), lang = useLang();
-  const { data, error } = useAsync(() => (genresKept[id] ??= genrePage(id).catch((e) => (delete genresKept[id], Promise.reject(e)))), [id]);
-  const artists = useAsync(() => genreArtists(id).catch(() => []), [id]).data ?? [];
-  const i = genres.findIndex(([g]) => g === id), colour = GENRE_FUN[i] ?? "sky", from = `genre:${id}`, songs = data?.find((s) => s.tracks.length)?.tracks ?? [];
+  const [depth, setDepth] = useState<Depth>("anthems");
+  const [sub, setSub] = useState<string>();
+  const [showAllTracks, setShowAllTracks] = useState(false);
+  const [by, setBy] = useState<string>(), [q, setQ] = useState(""); // the artist the page is narrowed to, and what's typed in its field
+  const [suggest, setSuggest] = useState(false), [hi, setHi] = useState(-1); // the artist suggestions under the field, and the one the arrow keys are on
+  useEffect(() => (setDepth("anthems"), setSub(undefined), setShowAllTracks(false), setBy(undefined), setQ("")), [id]);
+  useEffect(() => setShowAllTracks(false), [sub, depth]);
+  const depthTabs = useTabLine();
+  const profile = profileFor(id);
+  const activeSub = profile?.subgenres.find((s) => s.id === sub);
+  const byState = useAsync(() => (by ? artistInGenre(by, activeSub?.label ?? id) : undefined), [by, id, sub]);
+  const nativeMode = depth === "anthems" && !sub && id !== "House";
+  const ytmState = useAsync(() => (nativeMode ? (genresKept[id] ??= genrePage(id).catch((e) => (delete genresKept[id], Promise.reject(e)))) : undefined), [id, nativeMode]);
+  const ytmArtists = useAsync(() => (nativeMode ? genreArtists(id).catch(() => []) : undefined), [id, nativeMode]).data ?? [];
+  const useExplore = !nativeMode || (!!ytmState.data && !ytmState.data.length);
+  const cachedExplore = useExplore ? peekExplore(id, sub, depth) : undefined;
+  const exploreState = useAsync(() => (useExplore ? (cachedExplore ? Promise.resolve(cachedExplore) : loadExplore(id, sub, depth)) : undefined), [useExplore, id, sub, depth]);
+  const data = useExplore ? undefined : ytmState.data;
+  const explore = useExplore ? (cachedExplore ?? exploreState.data) : undefined;
+  const switching = useExplore && !cachedExplore && exploreState.loading;
+  const error = useExplore ? exploreState.error : ytmState.error;
+  useEffect(() => {
+    if (!profile || switching || (!explore && !data)) return;
+    const timer = setTimeout(() => {
+      for (const d of ["anthems", "scene", "underground"] as const) {
+        if (d !== depth) prefetchExplore(id, sub, d);
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [id, sub, depth, switching, !!explore, !!data, !!profile]);
+  const i = Math.max(0, genres.findIndex(([g]) => g === id)), colour = GENRE_FUN[i] ?? "sky";
+  const from = `genre:${id}${sub ? `:${sub}` : ""}${by ? `:by:${by}` : depth !== "anthems" ? `:${depth}` : ""}`;
+  const songs = by ? (byState.data ?? []) : useExplore ? (explore?.tracks ?? []) : (data?.find((s) => s.tracks.length)?.tracks ?? []);
   const saved = useLibrary((l) => l.genres.some((g) => g.id === id)), ns = useSettings((s) => s.look) === "nonchalant";
   const here = useStore((s) => s.source === from && s.index >= 0), paused = usePaused(), playing = here && !paused;
   const hued = usePageHue(undefined, `var(--color-${colour})`); // Nonchalant: the page wears its tile's colour
   const label = genreLabel(id, lang);
+  const metaLine = [activeSub?.bpm ?? profile?.bpm, activeSub?.vibe ?? profile?.vibe].filter(Boolean).join(" · ");
+  const tracksTitle = depth === "underground" ? tr("explore.tracksUnderground") : depth === "scene" ? tr("explore.tracksScene") : tr("explore.tracksAnthems");
+  const artistsTitle = depth === "underground" ? tr("explore.artistsUnderground") : depth === "scene" ? tr("explore.artistsScene") : tr("core.popularArtists");
+  const visibleTracks = explore ? (showAllTracks ? explore.tracks : explore.tracks.slice(0, 6)) : [];
+  const style = activeSub?.label ?? genreLabel(id, lang);
+  const pick = (name: string) => (setQ(name), setBy(name.trim() || undefined));
+  const artistNames = [...new Set([...((activeSub ?? profile)?.popularArtists ?? []), ...((activeSub ?? profile)?.sceneArtists ?? []), ...[...(explore?.artists ?? []), ...ytmArtists].map((a) => a.name)])];
+  // Artists that start with what's typed come first, then ones that contain it; the field's own value isn't suggested back.
+  const typed = q.trim().toLowerCase(), hints = artistNames.filter((n) => n.toLowerCase().includes(typed) && n.toLowerCase() !== typed).sort((a, b) => +!a.toLowerCase().startsWith(typed) - +!b.toLowerCase().startsWith(typed)).slice(0, 8);
+  // The genre's styles: picking one renames the page and narrows everything under it, the artist too.
+  const styleChips = profile && profile.subgenres.length > 0 && (
+    <div role="radiogroup" aria-label={tr("explore.subgenresAria")} className="-mx-8 flex items-center gap-1.5 overflow-x-auto px-8 [scrollbar-width:none]">
+      {[undefined, ...profile.subgenres].map((s) => {
+        const on = sub === s?.id;
+        return (
+          <button key={s?.id ?? ""} role="radio" aria-checked={on} title={s?.vibe} onClick={() => setSub(s && !on ? s.id : undefined)} onPointerEnter={() => prefetchExplore(id, s?.id, depth)} onFocus={() => prefetchExplore(id, s?.id, depth)}
+            className={`press h-8 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${on ? "bg-ink text-paper" : "bg-ink/[0.09] text-ink/85 hover:bg-ink/[0.16] hover:text-ink"}`}>
+            {s ? s.label : tr("explore.allSubgenres")}
+          </button>
+        );
+      })}
+    </div>
+  );
   const more = () => popup([...listItems(songs, from), saved ? { text: tr("core.removeFromLibrary"), icon: CircleMinus, action: () => toggleGenre(id) } : { text: tr("core.saveToLibrary"), icon: CirclePlus, action: () => toggleGenre(id) }]);
   return (
     <div ref={hued} className={`animate-enter ${ns ? "ns-page" : ""}`}>
@@ -3811,10 +4591,14 @@ export function GenrePage({ id }: { id: string }) {
         <div className="relative px-8 pb-6">
           <div className="pointer-events-none absolute right-8 -bottom-2 h-[150%] w-[40%] text-(--ns-a) opacity-25 [mask-image:linear-gradient(black_20%,transparent)] @max-[760px]:hidden [&_rect]:fill-current"><GenreCover id={id} bare /></div>
           <div className="ns-hero relative grid">
-            <span className="ns-kick">{tr("core.genre")}</span>
-            <h1 className="text-display"><em>{label}</em></h1>
-            <p className="min-h-lh">{artists.length > 2 && <>{artists.slice(0, 3).map((a, k) => <Fragment key={a.name}>{k > 0 && ", "}<button onClick={() => open({ name: "artist", id: "", by: a.name })} className="hover:underline">{a.name}</button></Fragment>)}{tr("core.andMoreSuffix")}</>}</p>
-            {!(data && !songs.length) && (
+            <span className="ns-kick">{activeSub ? `${label} · ${activeSub.label}` : tr("core.genre")}</span>
+            <h1 className="text-display"><em>{activeSub ? activeSub.label : label}</em></h1>
+            <p className="min-h-lh">
+              {nativeMode && !useExplore && ytmArtists.length > 2 ? (
+                <>{ytmArtists.slice(0, 3).map((a, k) => <Fragment key={a.name}>{k > 0 && ", "}<button onClick={() => open({ name: "artist", id: "", by: a.name })} className="hover:underline">{a.name}</button></Fragment>)}{tr("core.andMoreSuffix")}</>
+              ) : metaLine}
+            </p>
+            {(songs.length > 0 || (!data && !explore)) && (
               <div className="ns-acts">
                 <button onClick={() => (here ? toggle() : playList(songs, from))} disabled={!songs.length} className="ns-go">{playing ? <Pause size={16} className="fill-current" /> : <Play size={16} className="fill-current" />}{tr(playing ? "common.pause" : "common.play")}</button>
                 <button onClick={() => toggleListShuffle(from)} className="ns-ghost"><Shuffle size={17} />{tr("common.shuffle")}</button>
@@ -3831,10 +4615,12 @@ export function GenrePage({ id }: { id: string }) {
       <div style={{ background: `linear-gradient(var(--color-${colour}), transparent)` }} className="group relative overflow-hidden px-8 pt-24 pb-8">
         <div className="absolute right-[5%] bottom-0 h-[85%] w-[44%] [mask-image:linear-gradient(black_30%,transparent)] @max-[760px]:hidden"><GenreCover id={id} bare /></div>
         <div className="relative">
-          <h1 className="text-[clamp(56px,9cqw,120px)] leading-[0.9] font-extrabold tracking-[-0.045em]">{label}</h1>
+          <h1 className="text-[clamp(56px,9cqw,120px)] leading-[0.9] font-extrabold tracking-[-0.045em]">{activeSub ? activeSub.label : label}</h1>
           {/* Its line is kept while the artists load, so the header doesn't grow and push the page down. */}
-          <p className="mt-4 min-h-lh max-w-[46ch] text-[15px] font-medium text-ink/80">{artists.length > 2 && tr("core.artistsAndMore", { artists: artists.slice(0, 3).map((a) => a.name).join(", ") })}</p>
-          {!(data && !songs.length) && (
+          <p className="mt-4 min-h-lh max-w-[54ch] text-[15px] font-medium text-ink/80">
+            {nativeMode && !useExplore && ytmArtists.length > 2 ? tr("core.artistsAndMore", { artists: ytmArtists.slice(0, 3).map((a) => a.name).join(", ") }) : metaLine}
+          </p>
+          {(songs.length > 0 || (!data && !explore)) && (
             <div className="mt-7 flex items-center gap-1">
               <PlayButton tracks={songs} from={from} />
               <ShuffleButton from={from} icon={24} className={shuffleGhost} />
@@ -3844,22 +4630,113 @@ export function GenrePage({ id }: { id: string }) {
               <MoreButton menu={more} />
             </div>
           )}
+          {styleChips && <div className="mt-6">{styleChips}</div>}
         </div>
       </div>
       </>
       )}
-      <div className="px-8">
-        {error ? <div title={error}><Empty className="mt-4" title={tr("core.couldntLoadName", { name: label })} text={tr("profile.loadErrText")} /></div>
-          : !data ? <Skeleton className="mt-4 h-64 rounded-2xl" />
-          : !data.length ? <Empty className="mt-4" title={tr("core.nothingHereRightNow")} text={tr("core.ytmNoGenrePage", { name: label })} />
-          : data.flatMap((shelf, n) => [
-            <Section key={shelf.title} title={shelf.title}>
-              {shelf.tracks.length > 0 && <TrackGrid tracks={shelf.tracks} />}
-              {shelf.albums.length > 0 && <Albums items={shelf.albums} />}
-            </Section>,
-            // Popular artists come after the songs, as on an artist's page.
-            n === 0 && artists.length >= 4 && <Section key="artists" title={tr("core.popularArtists")}><ArtistCards items={artists.map((a) => ({ id: "", ...a }))} /></Section>,
-          ])}
+      <div className="px-8 pb-8">
+        {ns && styleChips && <div className="mt-1 mb-4">{styleChips}</div>}
+        <div className="mt-1 mb-2 flex flex-wrap items-end justify-between gap-x-3 border-b border-ink/[0.08]">
+          {profile ? (
+            <div ref={depthTabs} role="radiogroup" aria-label={tr("explore.depthAria")} style={!ns ? ({ "--tab-accent": `var(--color-${colour})` } as CSSProperties) : undefined} className="ns-tabs -mb-px">
+              {(["anthems", "scene", "underground"] as const).map((d) => (
+                <button key={d} role="radio" aria-checked={depth === d} title={tr(`explore.depthDesc.${d}` as PlainKey)} onClick={() => (setDepth(d), pick(""))} onPointerEnter={() => prefetchExplore(id, sub, d)} onFocus={() => prefetchExplore(id, sub, d)}>
+                  {tr(`explore.depth.${d}` as PlainKey)}
+                </button>
+              ))}
+            </div>
+          ) : <span />}
+          {/* Narrow the genre to one artist: their songs in this style. The genre's own artists are suggested as you type. */}
+          <form onSubmit={(e) => (e.preventDefault(), setSuggest(false), pick(hints[hi] ?? q))} onBlur={() => setSuggest(false)} className="relative mb-2 flex items-center">
+            <span className="pointer-events-none absolute left-3 grid text-muted">{(switching || byState.loading) ? <Loader /> : <SearchIcon size={15} />}</span>
+            <input value={q} onFocus={() => setSuggest(true)} onChange={(e) => { const v = e.target.value; setQ(v); setSuggest(true); setHi(-1); if (!v.trim()) setBy(undefined); }}
+              onKeyDown={(e) => { const n = hints.length; if (n && (e.key === "ArrowDown" || e.key === "ArrowUp")) e.preventDefault(), setSuggest(true), setHi((i) => (i + (e.key === "ArrowDown" ? 1 : n - 1 + (i < 0 ? 1 : 0))) % n); else if (e.key === "Escape" && suggest && n) e.stopPropagation(), setSuggest(false); }}
+              placeholder={tr("explore.artistSearch")} aria-label={tr("explore.artistSearch")} role="combobox" aria-expanded={suggest && hints.length > 0} aria-controls="genre-artists" autoComplete="off" spellCheck={false}
+              className="h-9 w-64 rounded-full bg-ink/[0.07] pr-8 pl-9 text-[13px] font-medium caret-accent outline-none placeholder:text-muted focus:bg-ink/[0.1]" />
+            {q && <button type="button" onClick={() => pick("")} aria-label={tr("explore.clearArtist")} className="press absolute right-2 grid size-6 place-items-center rounded-full text-muted hover:text-ink"><X size={14} /></button>}
+            {/* The genre's own artists, in the app's menu look (not the system's list). */}
+            {suggest && hints.length > 0 && (
+              <div id="genre-artists" role="listbox" className="animate-menu absolute top-full right-0 z-50 mt-1.5 w-64 rounded-[11px] bg-paper p-1.5 text-[13px] text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10">
+                {hints.map((n, i) => (
+                  <button key={n} type="button" role="option" aria-selected={i === hi} onMouseDown={(e) => (e.preventDefault(), setSuggest(false), pick(n))} onMouseEnter={() => setHi(i)} className={`block w-full truncate rounded-[5px] px-2.5 py-2 text-left ${i === hi ? "bg-ink/[0.07]" : ""}`}>
+                    {typed && n.toLowerCase().startsWith(typed) ? <>{n.slice(0, typed.length)}<b className="font-bold">{n.slice(typed.length)}</b></> : <span className="font-semibold">{n}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </form>
+        </div>
+        {by ? (
+          byState.error && !byState.data ? <div title={byState.error}><Empty className="mt-4" title={tr("core.couldntLoadName", { name: by })} text={tr("profile.loadErrText")} /></div>
+            : !byState.data ? <Skeleton className="mt-4 h-64 rounded-2xl" />
+            : (
+              <div className={byState.loading ? "pointer-events-none opacity-45 transition-opacity duration-150" : "transition-opacity duration-150"}>
+                {byState.data.length ? (
+                  <Section title={tr("explore.byArtistTitle", { artist: by, style })} big>
+                    <TrackList tracks={byState.data} header={false} noAlbum showSource onPlay={(idx) => play(byState.data!, idx, from)} />
+                  </Section>
+                ) : <Empty className="mt-4" title={tr("core.nothingHereRightNow")} text={tr("explore.noArtistSongs", { artist: by, style })} />}
+              </div>
+            )
+        ) : useExplore ? (
+          error ? <div title={error}><Empty className="mt-4" title={tr("core.couldntLoadName", { name: label })} text={tr("profile.loadErrText")} /></div>
+            : !explore ? <Skeleton className="mt-4 h-64 rounded-2xl" />
+            : !explore.tracks.length && !explore.playlists.length && !explore.sets.length ? <Empty className="mt-4" title={tr("core.nothingHereRightNow")} text={tr("core.ytmNoGenrePage", { name: activeSub?.label ?? label })} />
+            : (
+              <div className={switching ? "pointer-events-none opacity-45 transition-opacity duration-150" : "transition-opacity duration-150"}>
+                {explore.tracks.length > 0 && (
+                  <Section
+                    title={tracksTitle}
+                    big
+                    action={explore.tracks.length > 6 ? (
+                      <button onClick={() => setShowAllTracks((v) => !v)} className={soft}>
+                        {tr(showAllTracks ? "nonstop.showLess" : "history.showMore")}
+                      </button>
+                    ) : undefined}
+                  >
+                    <TrackList tracks={visibleTracks} header={false} noAlbum showSource onPlay={(idx) => play(explore.tracks, idx, from)} />
+                  </Section>
+                )}
+                {explore.artists.length >= 2 && (
+                  <Section title={artistsTitle} big>
+                    <ArtistCards items={explore.artists} />
+                  </Section>
+                )}
+                {explore.playlists.length > 0 && (
+                  <Section title={tr("explore.playlists")} big>
+                    <Albums items={explore.playlists} />
+                  </Section>
+                )}
+                {explore.sets.length > 0 && (
+                  <Section title={tr("explore.liveSets")} big>
+                    <TrackList tracks={explore.sets.slice(0, 5)} header={false} noAlbum showSource onPlay={(idx) => play(explore.sets, idx, `${from}:sets`)} />
+                  </Section>
+                )}
+              </div>
+            )
+        ) : (
+          error ? <div title={error}><Empty className="mt-4" title={tr("core.couldntLoadName", { name: label })} text={tr("profile.loadErrText")} /></div>
+            : !data ? <Skeleton className="mt-4 h-64 rounded-2xl" />
+            : data.flatMap((shelf, n) => [
+              <Section key={shelf.title} title={shelf.title}>
+                {shelf.tracks.length > 0 && <TrackGrid tracks={shelf.tracks} />}
+                {shelf.albums.length > 0 && <Albums items={shelf.albums} />}
+              </Section>,
+              // Popular artists come after the songs, as on an artist's page.
+              n === 0 && ytmArtists.length >= 4 && <Section key="artists" title={tr("core.popularArtists")}><ArtistCards items={ytmArtists.map((a) => ({ id: "", ...a }))} /></Section>,
+            ])
+        )}
+        {profile && profile.adjacent.length > 0 && (
+          <Section title={tr("explore.whereNext")} big>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {profile.adjacent.map((adj) => {
+                const idx = Math.max(0, genres.findIndex(([g]) => g === adj));
+                return <Tile key={adj} name={genreLabel(adj, lang)} colour={GENRE_FUN[idx] ?? "sky"} under="" genre={adj} run={() => open({ name: "genre", id: adj })} />;
+              })}
+            </div>
+          </Section>
+        )}
       </div>
     </div>
   );
@@ -3929,11 +4806,11 @@ export const isMac = /Mac/.test(navigator.userAgent);
 // Local songs' files, selected in Finder (Explorer on Windows).
 const showFiles = (paths: string[]) => ({ text: tx("settings.showInManagerTitle", { manager: isMac ? "Finder" : "Explorer" }), icon: FolderOpen, action: () => void import("@tauri-apps/plugin-opener").then((o) => o.revealItemInDir(paths)).catch((e) => notify({ text: tx("core.couldntShowFile"), detail: String(e) })) });
 export const mod = isMac ? "⌘" : "Ctrl+";
-export function Section({ title, action, run, children }: { title: string; action?: ReactNode; run?: () => void; children: ReactNode }) {
+export function Section({ title, action, run, big, children }: { title: string; action?: ReactNode; run?: () => void; big?: boolean; children: ReactNode }) {
   return (
     <section className="mt-12">
-      <div className="mb-4 flex items-baseline justify-between gap-4">
-        <ShelfTitle title={title} run={run} />
+      <div className={`${big ? "mb-5" : "mb-4"} flex items-baseline justify-between gap-4`}>
+        <ShelfTitle title={title} run={run} big={big} />
         {action}
       </div>
       {children}
@@ -4106,7 +4983,7 @@ export function QueueSongs({ room }: { room?: boolean }) {
           <ol>{m.map((t, i) => row(t, index + 1 + mine.length - m.length + i))}</ol>
         </>
       )}
-      {(n.length > 0 || (!a.length && !lead && !room)) && <h3 className={`${heading} flex items-baseline text-pretty`}>{title && n.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">{tr("core.nextFrom", { title })}</button> : source?.startsWith("nonstop:") ? <button onClick={() => open({ name: "station", id: source.slice(8) })} className="hover:underline">{tr("core.nextFrom", { title })}</button> : tr("core.nextFrom", { title })) : tr("core.nextUp")}{!m.length && clear}</h3>}
+      {(n.length > 0 || (!a.length && !lead && !room)) && <h3 className={`${heading} flex items-baseline text-pretty`}>{title && n.length ? (source?.startsWith("radio:") ? <button onClick={() => open({ name: "radio", id: source })} className="hover:underline">{tr("core.nextFrom", { title })}</button> : source?.startsWith("thisis:") ? <button onClick={() => open({ name: "thisis", id: source, by: thisIsNames[source] })} className="hover:underline">{tr("core.nextFrom", { title })}</button> : source?.startsWith("featuring:") ? <button onClick={() => open({ name: "featuring", id: source, by: featuringNames[source] })} className="hover:underline">{tr("core.nextFrom", { title })}</button> : source?.startsWith("nonstop:") ? <button onClick={() => open({ name: "station", id: source.slice(8) })} className="hover:underline">{tr("core.nextFrom", { title })}</button> : tr("core.nextFrom", { title })) : tr("core.nextUp")}{!m.length && clear}</h3>}
       {/* The next hundred, so a queue of thousands opens at once. */}
       {n.length ? <ol>{n.slice(0, 100).map((t, i) => row(t, index + 1 + added + next.length - n.length + i))}</ol> : !a.length && !room && <p className={`px-3 text-muted ${room ? "" : "text-sm"}`}>{ends}</p>}
       {next.length > 100 && <p className="px-3 pt-2 text-sm text-muted">{tr("core.moreSongs", { songs: count(next.length - 100, lang) })}</p>}
@@ -4187,7 +5064,7 @@ export function QueuePanel() {
   const sizing = (on: boolean) => (setResizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
 
   return (
-    <aside aria-label={tr(panel === "now" ? "app.nowPlaying" : panel === "sound" ? "app.panelSound" : "app.queue")} data-liquid="1" style={{ width }} className={`relative flex shrink-0 flex-col rounded-(--frame) bg-(--rail) max-md:fixed max-md:inset-0 max-md:z-45 max-md:!w-full max-md:!max-w-none max-md:rounded-none max-md:pt-[var(--sat)] max-md:pb-[var(--sab)] ${ns ? "ns-queue" : ""}`}>{/* Nonchalant: the sidebar's look (index.css .ns-queue) */}
+    <aside aria-label={tr(panel === "now" ? "app.nowPlaying" : panel === "sound" ? "app.panelSound" : "app.queue")} data-liquid="1" style={{ width }} className={`relative flex shrink-0 flex-col max-md:fixed max-md:inset-0 max-md:z-45 max-md:!w-full max-md:!max-w-none max-md:rounded-none max-md:pt-[var(--sat)] max-md:pb-[var(--sab)] ${ns ? "rounded-(--frame) bg-(--rail) ns-queue" : "bg-transparent max-md:bg-paper"}`}>{/* Nonchalant: the sidebar's look (index.css .ns-queue) */}
       {/* Drag its left edge to resize, like the sidebar (App.tsx); arrows work too. */}
       <div
         role="separator"
@@ -4204,7 +5081,7 @@ export function QueuePanel() {
           const by = { ArrowLeft: 16, ArrowRight: -16 }[e.key];
           if (by) resizeQueue(width + by), e.preventDefault();
         }}
-        className={`absolute inset-y-0 -left-2 z-10 w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 max-md:hidden ${resizing ? "before:opacity-100" : "before:opacity-0"}`}
+        className={`absolute inset-y-0 ${ns ? "-left-2 z-10" : "-left-1 z-30"} w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 max-md:hidden ${resizing ? "before:opacity-100" : "before:opacity-0"}`}
       />
       {panel === "now" ? <Suspense fallback={null}><NowPanel /></Suspense> : panel === "sound" ? <SoundSide /> : <>
       {/* Spotify's two tabs: the queue, and the songs you played last (History's). */}
@@ -4226,7 +5103,7 @@ export function QueuePanel() {
           <X size={18} />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-b-2xl px-2 pb-4">
+      <div className={`min-h-0 flex-1 overflow-y-auto px-2 pb-4 ${ns ? "rounded-b-2xl" : ""}`}>
         {panel === "recent" ? <RecentSongs /> : <QueueSongs />}
       </div>
       </>}
@@ -4240,7 +5117,7 @@ export function QueuePanel() {
 // reorder; times: when each was played (History), shown in place of its length; header false: without
 // the header (an artist's few top songs). plain: an album's own songs, numbered, without covers or album.
 // Hidden songs and blocked artists' are dimmed.
-type TrackListProps = { tracks: Track[]; numbered?: boolean; plain?: boolean; playlist?: string; from?: string; origin?: number[]; onMove?: (from: number[], to: number) => void; times?: number[]; added?: boolean; header?: boolean; noAlbum?: boolean; onPlay?: (i: number) => void; order?: TrackSort; onOrder?: (o: TrackSort) => void };
+type TrackListProps = { tracks: Track[]; numbered?: boolean; plain?: boolean; playlist?: string; from?: string; origin?: number[]; onMove?: (from: number[], to: number) => void; times?: number[]; added?: boolean; header?: boolean; noAlbum?: boolean; exact?: boolean; showSource?: boolean; lyricMatches?: Map<string, string>; onPlay?: (i: number) => void; order?: TrackSort; onOrder?: (o: TrackSort) => void };
  // order, onOrder: the headers sort the list
 // Every list with a header is numbered and sorts from it, as Spotify's. A page that keeps its order (a
 // playlist's) passes order and onOrder; any other list sorts here while it's open, and plays in that order.
@@ -4253,9 +5130,17 @@ export function TrackList(p: TrackListProps) {
   const rows = sorted(p.tracks, order), tracks = rows.map((r) => r.t);
   return <TrackRows {...p} numbered={p.numbered ?? header} tracks={tracks} origin={rows.map((r) => p.origin?.[r.i] ?? r.i)} times={p.times && rows.map((r) => p.times![r.i])} onMove={undefined} onPlay={(i) => play(tracks, i, p.from)} order={order} onOrder={onOrder} />;
 }
-function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, times, added, header = true, noAlbum, order, onOrder, onPlay = (i) => play(tracks, i, from) }: TrackListProps) {
+export function visibleTrackRange(total: number, top: number, viewHeight: number, rowHeight: number): [number, number] {
+  if (total <= 60 || rowHeight <= 0) return [0, total];
+  const first = Math.max(0, Math.floor(-top / rowHeight));
+  const last = Math.max(0, Math.ceil((viewHeight - top) / rowHeight));
+  const a = Math.min(total, Math.max(0, Math.floor((first - 20) / 10) * 10));
+  const b = Math.min(total, Math.ceil((last + 20) / 10) * 10);
+  return [a, Math.max(a, b)];
+}
+function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, times, added, header = true, noAlbum, exact, showSource, lyricMatches, order, onOrder, onPlay = (i) => play(tracks, i, from) }: TrackListProps) {
   const tr = useT(), lang = useLang();
-  const current = useStore((s) => s.queue[s.index]), on = (t: Track) => !!current && sameSong(current, t);
+  const current = useStore((s) => s.queue[s.index]), on = (t: Track) => !!current && (exact ? current.id === t.id : sameSong(current, t));
   useLibrary((s) => s.hidden), useLibrary((s) => s.blocked), useOnline(), useMissing((s) => s.songs), useLocal((s) => s.files); // re-dim as they change
   useOffline((s) => s.art); // a cover just kept is drawn from disk
   const cols = useSettings((s) => s.trackCols);
@@ -4298,7 +5183,7 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
       const top = list.current.getBoundingClientRect().top - page.getBoundingClientRect().top;
       const first = Math.max(0, Math.floor(-top / rowH.current)), last = Math.max(0, Math.ceil((page.clientHeight - top) / rowH.current));
       coversFor(now.current.slice(first, last), true);
-      const a = Math.max(0, Math.floor((first - 20) / 10) * 10), b = Math.ceil((last + 20) / 10) * 10;
+      const [a, b] = visibleTrackRange(now.current.length, top, page.clientHeight, rowH.current);
       setShown((s) => (s[0] === a && s[1] === b ? s : [a, b]));
     };
     update();
@@ -4446,13 +5331,16 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
   const album = !plain && !noAlbum && !slim;
   const flex = [0, ...(album ? [1] : []), ...(added ? [2] : [])];
   const grid = { gridTemplateColumns: `${num ? "28px " : ""}${flex.map((c) => `minmax(0,${cols[c]}fr)`).join(" ")} 32px 56px` };
+  const len = tracks.length;
+  const s = len <= 60 ? 0 : Math.min(start, len);
+  const e = len <= 60 ? len : Math.min(Math.max(s, stop), len);
   return (
     <>
       {header && <TrackHeader grid={grid} num={!!num} flex={flex} played={!!times} order={order} onOrder={onOrder} />}
       {boxing && createPortal(<div ref={box} className="pointer-events-none fixed z-50 rounded-[3px] border border-ink/25 bg-ink/[0.08]" />, document.body)}
-      <ol ref={list} data-rows role="listbox" aria-multiselectable aria-label={tr("common.songs")} onPointerEnter={() => (hot.current = true)} onPointerLeave={() => (hot.current = false)} style={{ paddingTop: start * rowH.current, paddingBottom: Math.max(0, tracks.length - stop) * rowH.current }} className="select-none">
-        {tracks.slice(start, stop).map((t, k) => {
-          const i = start + k, off = skipped(t);
+      <ol ref={list} data-rows role="listbox" aria-multiselectable aria-label={tr("common.songs")} onPointerEnter={() => (hot.current = true)} onPointerLeave={() => (hot.current = false)} style={{ paddingTop: s * rowH.current, paddingBottom: Math.max(0, len - e) * rowH.current }} className="select-none">
+        {tracks.slice(s, e).map((t, k) => {
+          const i = s + k, off = skipped(t);
           const dim = off || unavailable(t);
           return (
             <li
@@ -4497,6 +5385,16 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
                   </div>
                   <div className="sys truncate text-[13px] font-medium text-ink/70">
                     {t.rec && <Sparkle size={14} aria-label={tr("social.recommended")} className="mr-1.5 inline -translate-y-px fill-accent text-accent drop-shadow-[0_0_4px_var(--color-accent)]" />}
+                    {lyricMatches?.has(t.id) && (
+                      <span title={lyricMatches.get(t.id) || undefined} className="mr-1.5 inline-flex items-center rounded-full bg-ink/[0.09] px-2 py-px align-middle text-[11px] font-semibold text-ink/80">
+                        {tr("core.lyricsMatch")}
+                      </span>
+                    )}
+                    {showSource && isSoundCloud(t.id) && (
+                      <span className="mr-1.5 inline-flex items-center rounded-full bg-ink/[0.08] px-1.5 py-px align-middle text-[10px] font-semibold text-muted">
+                        SoundCloud
+                      </span>
+                    )}
                     <Badges t={t} />
                     <Artists list={t.artists} tab={-1} />
                   </div>

@@ -112,6 +112,8 @@ export interface LandingCopy {
   lyricCardPresetAria: string;
   faqTitle: string;
   faqPromptBefore: string;
+  faqJoinDiscord: string;
+  faqOr: string;
   faqAskGithub: string;
   faqPromptAfter: string;
   faq: readonly [q: string, a: string][];
@@ -126,7 +128,7 @@ export interface LandingCopy {
 
 export const LANDING: Record<Lang, LandingCopy> = {
   en: {
-    pageTitle: "Mixtape · All your music. Free.",
+    pageTitle: "Mixtape — Free Music Player for Mac, Windows & Web",
     sections: [["lyrics", "Lyrics"], ["import", "All in one"], ["why", "Why switch"], ["features", "Features"], ["profiles", "Profiles"], ["faq", "FAQ"]],
     nav: {
       openInBrowser: "Open in browser",
@@ -142,14 +144,14 @@ export const LANDING: Record<Lang, LandingCopy> = {
       animationsOffTitle: "Animations off — click to turn on",
       animationsOnTitle: "Animations on — click to reduce",
     },
-    heroWords: ["All", "your", "music."],
-    heroAccent: "Free.",
+    heroWords: ["Your", "music,", "all", "in", "one"],
+    heroAccent: "place.",
     heroLead: "Your playlists from anywhere, lyrics timed to the syllable, and a profile that’s actually yours.",
-    heroBold: "No ads, ever.",
+    heroBold: "Free and ad-free.",
     get: {
       picks: {
-        mac: { name: "macOS", label: "macOS · Universal", kind: ".dmg", needs: "macOS 10.15+ · Apple silicon and Intel" },
-        win: { name: "Windows", label: "Windows · 64-bit", kind: ".exe", needs: "Windows 10 or 11 · 64-bit" },
+        mac: { name: "macOS", label: "macOS (Universal)", kind: ".dmg", needs: "macOS 10.15+, Apple silicon and Intel" },
+        win: { name: "Windows", label: "Windows (64-bit)", kind: ".exe", needs: "Windows 10 or 11, 64-bit" },
         web: { name: "Web", label: "Web browser", kind: "instant", needs: "Works in any browser" },
       },
       downloadFor: (name) => `Download for ${name}`,
@@ -283,7 +285,9 @@ export const LANDING: Record<Lang, LandingCopy> = {
     lyricCardPresetAria: "Lyric card song preset",
     faqTitle: "Good questions.",
     faqPromptBefore: "Something else? ",
-    faqAskGithub: "Ask on GitHub",
+    faqJoinDiscord: "Join our Discord",
+    faqOr: " or ",
+    faqAskGithub: "ask on GitHub",
     faqPromptAfter: ".",
     faq: [
       ["Is it really free?", "Yes. No ads, no trial, no card."],
@@ -304,7 +308,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
     footerAllDownloads: "All downloads",
   },
   de: {
-    pageTitle: "Mixtape · All deine Musik. Kostenlos.",
+    pageTitle: "Mixtape — Kostenloser Musikplayer für Mac, Windows & Web",
     sections: [["lyrics", "Lyrics"], ["import", "Alles in einem"], ["why", "Warum wechseln"], ["features", "Features"], ["profiles", "Profile"], ["faq", "FAQ"]],
     nav: {
       openInBrowser: "Im Browser öffnen",
@@ -320,14 +324,14 @@ export const LANDING: Record<Lang, LandingCopy> = {
       animationsOffTitle: "Animationen aus — klicken zum Einschalten",
       animationsOnTitle: "Animationen an — klicken zum Reduzieren",
     },
-    heroWords: ["All", "deine", "Musik."],
-    heroAccent: "Kostenlos.",
+    heroWords: ["Deine", "Musik,", "alles", "an", "einem"],
+    heroAccent: "Ort.",
     heroLead: "Deine Playlists von überall, Lyrics auf die Silbe genau und ein Profil, das wirklich dir gehört.",
-    heroBold: "Keine Werbung, für immer.",
+    heroBold: "Kostenlos und werbefrei.",
     get: {
       picks: {
-        mac: { name: "macOS", label: "macOS · Universal", kind: ".dmg", needs: "macOS 10.15+ · Apple Silicon und Intel" },
-        win: { name: "Windows", label: "Windows · 64-Bit", kind: ".exe", needs: "Windows 10 oder 11 · 64-Bit" },
+        mac: { name: "macOS", label: "macOS (Universal)", kind: ".dmg", needs: "macOS 10.15+, Apple Silicon und Intel" },
+        win: { name: "Windows", label: "Windows (64-Bit)", kind: ".exe", needs: "Windows 10 oder 11, 64-Bit" },
         web: { name: "Browser", label: "Webbrowser", kind: "sofort", needs: "Läuft in jedem Browser" },
       },
       downloadFor: (name) => `Für ${name} herunterladen`,
@@ -461,7 +465,9 @@ export const LANDING: Record<Lang, LandingCopy> = {
     lyricCardPresetAria: "Beispielsong für Lyric-Karte",
     faqTitle: "Gute Fragen.",
     faqPromptBefore: "Noch was offen? ",
-    faqAskGithub: "Frag auf GitHub",
+    faqJoinDiscord: "Komm auf unseren Discord",
+    faqOr: " oder ",
+    faqAskGithub: "frag auf GitHub",
     faqPromptAfter: ".",
     faq: [
       ["Ist es wirklich kostenlos?", "Ja. Keine Werbung, kein Testabo, keine Kreditkarte."],
@@ -482,7 +488,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
     footerAllDownloads: "Alle Downloads",
   },
   ru: {
-    pageTitle: "Mixtape · Вся твоя музыка. Бесплатно.",
+    pageTitle: "Mixtape — Бесплатный музыкальный плеер для Mac, Windows и веба",
     sections: [["lyrics", "Тексты"], ["import", "Всё в одном"], ["why", "Сравнение"], ["features", "Возможности"], ["profiles", "Профили"], ["faq", "Вопросы"]],
     nav: {
       openInBrowser: "Открыть в браузере",
@@ -498,14 +504,14 @@ export const LANDING: Record<Lang, LandingCopy> = {
       animationsOffTitle: "Анимации выкл — нажми, чтобы включить",
       animationsOnTitle: "Анимации вкл — нажми, чтобы уменьшить",
     },
-    heroWords: ["Вся", "твоя", "музыка."],
-    heroAccent: "Бесплатно.",
+    heroWords: ["Вся", "твоя", "музыка", "в", "одном"],
+    heroAccent: "месте.",
     heroLead: "Плейлисты откуда угодно, тексты с точностью до слога и профиль, который действительно твой.",
-    heroBold: "Никакой рекламы.",
+    heroBold: "Бесплатно и без рекламы.",
     get: {
       picks: {
-        mac: { name: "macOS", label: "macOS · Universal", kind: ".dmg", needs: "macOS 10.15+ · Apple Silicon и Intel" },
-        win: { name: "Windows", label: "Windows · 64-bit", kind: ".exe", needs: "Windows 10 или 11 · 64-bit" },
+        mac: { name: "macOS", label: "macOS (Universal)", kind: ".dmg", needs: "macOS 10.15+, Apple Silicon и Intel" },
+        win: { name: "Windows", label: "Windows (64-bit)", kind: ".exe", needs: "Windows 10 или 11, 64-bit" },
         web: { name: "Веб", label: "В браузере", kind: "сразу", needs: "Работает в любом браузере" },
       },
       downloadFor: (name) => `Скачать для ${name}`,
@@ -639,7 +645,9 @@ export const LANDING: Record<Lang, LandingCopy> = {
     lyricCardPresetAria: "Выбор трека для карточки",
     faqTitle: "Частые вопросы.",
     faqPromptBefore: "Остались вопросы? ",
-    faqAskGithub: "Спроси на GitHub",
+    faqJoinDiscord: "Заходи в наш Discord",
+    faqOr: " или ",
+    faqAskGithub: "спроси на GitHub",
     faqPromptAfter: ".",
     faq: [
       ["Это правда бесплатно?", "Да. Без рекламы, пробных периодов и карты."],

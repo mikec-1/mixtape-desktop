@@ -1,14 +1,15 @@
 import { fetch as http } from "./http";
 import { Component, Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { AudioLines, CirclePlay, Download, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Infinity as InfinityIcon, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, SquarePlay, Users, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
+import { AudioLines, CirclePlay, CloudDownload, Download, Gauge, SlidersVertical, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Disc3, EyeOff, Undo2, ZoomIn, ZoomOut, Folder as FolderIcon, HardDrive, Heart, House, Plus, Library as LibraryIcon, ArrowUpDown, ListMusic, Maximize2, MicVocal, Moon, Music, PanelLeftClose, PanelLeftOpen, Pause, PencilLine, PictureInPicture2, Play, Repeat, Repeat1, Infinity as InfinityIcon, Search as SearchIcon, Settings as SettingsIcon, Shuffle, SkipBack, Check, Sparkle, SkipForward, SquarePlay, Users, Volume2, VolumeX, WifiOff, X, type LucideIcon } from "lucide-react";
 import { progress, useOffline } from "./offline";
 import { NONSTOP, shapes, playhead, viewKey, type View, useRooms, audio, back, canBack, canForward, forward, notify, showLibrary, newFolder, open as openView, cycleRepeat, go, next, prev, seekTo, setMuted, setVolume, subscribeAudio, toggle, toggleMini, toggleSheet, toggleShuffle, useAudio, useMuted, usePaused, useVolume, useLibrary, useOnline, useHistory, useRecents, useSettings, useStore, usePlaying, stationDisplayName } from "./store";
+import { safeLsGet } from "./storage";
 import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "./keys";
 import { t, tc, useLang, useT } from "./i18n";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { Mark } from "./mark";
-import { useYtLists, addedTracks, playList, AddedPage, Artist, Artists, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, WebMenu, FolderPage, GenrePage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, PlaylistPage, popup, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, SharedPage, trackMenu, watchReleases } from "./views/core";
+import { useYtLists, addedTracks, playList, AddedPage, Artist, Artists, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, WebMenu, FolderPage, GenrePage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, ThisIsPage, FeaturingPage, PlaylistPage, popup, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, SharedPage, trackMenu, watchReleases } from "./views/core";
 import { boxBlur, newSheet, Dialogs } from "./views/dialogs";
 import { BarPanel, OutputAndStreamPanel, SleepPanel, SoundPanel, SpeedPanel, ProfileButton, restore, Settings } from "./views/settings";
 import { canSignIn, inApp, jamFromLink, legal, publicProfile, skipSignIn, setProfile, useAccount, useOwner } from "./account";
@@ -25,6 +26,7 @@ const HistoryPage = lazy(() => import("./views/history").then((m) => ({ default:
 const WrappedPage = lazy(() => import("./views/history").then((m) => ({ default: m.WrappedPage })));
 const NonstopPage = lazy(() => import("./views/nonstop").then((m) => ({ default: m.NonstopPage })));
 const StationPage = lazy(() => import("./views/nonstop").then((m) => ({ default: m.StationPage })));
+const SongEditor = lazy(() => import("./views/editor").then((m) => ({ default: m.SongEditor })));
 const NowPlaying = lazy(() => import("./views/nowPlaying").then((m) => ({ default: m.NowPlaying })));
 const setSide = (nowSide: "lyrics" | "queue" | "none") => {
   const step = () => flushSync(() => useSettings.setState({ nowSide }));
@@ -121,6 +123,12 @@ export default function App() {
   const signedIn = useAccount((s) => !!s.user), profile = useAccount((s) => s.profile), handoff = useAccount((s) => !!s.handoff);
   const named = useAccount((s) => (s.profile?.handle ? true : s.named)), checkup = useAccount((s) => s.checkup);
   const oauthCode = !inApp && /[?&]code=/.test(location.search);
+  useEffect(() => {
+    const run = () => void import("./genres").then((g) => g.prelearnHistory()).catch(() => {});
+    const t = setTimeout(run, 3000);
+    addEventListener("online", run);
+    return () => (clearTimeout(t), removeEventListener("online", run));
+  }, [signedIn]);
   const locked = useAccount((s) => (s.out && !s.user) || !!s.handoff || (!!s.user && ((!s.profile?.handle && !s.named) || s.checked === false || !!s.checkup))) || (oauthCode && !signedIn);
   const showWelcome = !!welcome && (!locked || (import.meta.env.DEV && (devWelcome || welcome === "preview")));
   useEffect(() => {
@@ -139,6 +147,15 @@ export default function App() {
   const [leaving, setLeaving] = useState<false | "wait" | "hi" | "out">(false);
   const [hiName, setHiName] = useState<string>();
   const needsGreeting = useRef(false);
+  useEffect(() => {
+    if (!NONSTOP || locked || leaving || showWelcome) return;
+    const devPreview = import.meta.env.DEV && new URLSearchParams(location.search).has("nonstop-intro");
+    if (!devPreview && safeLsGet("seenNonstopIntro")) return;
+    const id = setTimeout(() => {
+      if (!useStore.getState().dialog) useStore.setState({ dialog: { kind: "nonstopIntro" } });
+    }, 450);
+    return () => clearTimeout(id);
+  }, [locked, leaving, showWelcome]);
   useEffect(() => {
     if (locked) {
       if (!signedIn || named === false || !!checkup) needsGreeting.current = true;
@@ -331,15 +348,15 @@ export default function App() {
     // The toast sits at the bottom of the page card. The welcome goes over all of it.
     <>
     <div id="gaps" />
-    <div data-tauri-drag-region inert={showWelcome || locked} className={`flex h-full flex-col gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))] max-md:gap-0 max-md:p-0 ${onWindows ? "pt-8" : ""}`}>
-      <div className="flex min-h-0 flex-1 gap-[calc(8px/var(--z))] max-md:gap-0">
+    <div data-tauri-drag-region inert={showWelcome || locked} className={`flex h-full flex-col max-md:gap-0 max-md:p-0 ${look === "nonchalant" ? "gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))]" : "gap-0 bg-paper in-[.liquid]:bg-transparent p-0 max-md:bg-transparent"} ${onWindows ? "pt-8" : ""}`}>
+      <div className={`flex min-h-0 flex-1 max-md:gap-0 ${look === "nonchalant" ? "gap-[calc(8px/var(--z))]" : "gap-0"}`}>
         {look === "nonchalant" ? <NSidebar /> : <Sidebar />}
         {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
-        <Main data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper max-md:m-0 max-md:rounded-none ${look !== "nonchalant" ? "rounded-(--frame)" : `${queue || friends ? "" : "-mr-[calc(8px/var(--z))]"} -mt-[calc(8px/var(--z))]`}`}>
+        <Main data-liquid="3" className={`relative min-h-0 flex-1 overflow-hidden bg-paper max-md:m-0 max-md:border-0 max-md:rounded-none ${look !== "nonchalant" ? "" : `${queue || friends ? "" : "-mr-[calc(8px/var(--z))]"} -mt-[calc(8px/var(--z))]`}`}>
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
           {/* Recently visited pages stay mounted, so going back keeps results and scroll position.
               They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
-          <div data-pages className="absolute inset-0 [container-type:size]">
+          <div data-pages className={`absolute inset-0 [container-type:size] ${look !== "nonchalant" ? `classic-pages ${queue || friends ? "has-right" : ""}` : ""}`}>
           {pages.map(([k, view]) => (
             <div key={k} hidden={k !== activeKey} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
               <ViewGuard label={view.name}>
@@ -352,9 +369,9 @@ export default function App() {
           ))}
           </div>
           {/* Back and Forward at the top left and your picture at the top right, as Spotify's: always there, over every page. */}
-          <div data-nav className="pointer-events-none absolute inset-x-4 top-4 z-30 flex items-center gap-2 max-md:inset-x-3 max-md:top-[max(0.75rem,var(--sat))] [&>*]:pointer-events-auto">
+          <div data-nav className={`pointer-events-none absolute inset-x-4 z-30 flex items-center gap-2 max-md:inset-x-3 max-md:top-[max(0.75rem,var(--sat))] [&>*]:pointer-events-auto ${look !== "nonchalant" ? "top-[18px]" : "top-4"}`}>
             {([[back, backable, ChevronLeft, "back", tr("common.back")], [forward, forwardable, ChevronRight, "forward", tr("common.forward")]] as const).map(([go, can, Icon, dir, label]) => (
-              <button key={dir} onClick={go} disabled={!can} aria-label={label} title={label} className={`press grid size-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition-[background-color,opacity] hover:bg-black/75 disabled:opacity-40 disabled:hover:bg-black/60 ${dir === "forward" ? "max-md:hidden" : ""}`}>
+              <button key={dir} onClick={go} disabled={!can} aria-label={label} title={label} className={`press grid size-9 place-items-center rounded-full ${look === "nonchalant" ? "bg-black/60 text-white backdrop-blur-md transition-[background-color,opacity] hover:bg-black/75 disabled:opacity-40 disabled:hover:bg-black/60" : "nav-pill"} ${dir === "forward" ? "max-md:hidden" : ""}`}>
                 <Icon size={20} strokeWidth={2.4} className={dir === "back" ? "-ml-0.5" : "ml-0.5"} />
               </button>
             ))}
@@ -363,13 +380,13 @@ export default function App() {
               <a
                 href="/?site#download"
                 title={tr("app.downloadDesktopTitle")}
-                className={`press inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-[13.5px] font-semibold backdrop-blur-md transition-colors max-md:hidden ${look === "nonchalant" ? "face text-ink hover:bg-ink/10" : "bg-black/60 text-white hover:bg-black/75"}`}
+                className={`press inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors max-md:hidden ${look === "nonchalant" ? "face backdrop-blur-md text-ink hover:bg-ink/10" : "nav-pill"}`}
               >
                 <Download size={15} strokeWidth={2.2} aria-hidden />
                 <span>{tr("app.getApp")}</span>
               </a>
             )}
-            {canSignIn && signedIn && <NotificationsButton className={`press relative grid size-10 place-items-center rounded-full backdrop-blur-md transition-colors ${look === "nonchalant" ? "face hover:bg-ink/10" : "bg-black/60 text-white hover:bg-black/75"}`} />}
+            {canSignIn && signedIn && <NotificationsButton className={`press relative grid size-10 place-items-center rounded-full transition-colors ${look === "nonchalant" ? "face backdrop-blur-md hover:bg-ink/10" : "nav-pill"}`} />}
             {canSignIn && signedIn && (
               <button
                 data-friend-activity
@@ -377,7 +394,7 @@ export default function App() {
                 aria-label={tr("app.friendActivity")}
                 aria-pressed={friends}
                 title={tr("app.friendActivity")}
-                className={`press grid size-10 place-items-center rounded-full backdrop-blur-md transition-colors ${friends ? "bg-accent text-paper" : look === "nonchalant" ? "face hover:bg-ink/10" : "bg-black/60 text-white hover:bg-black/75"}`}
+                className={`press grid size-10 place-items-center rounded-full transition-colors ${friends ? "bg-accent text-paper" : look === "nonchalant" ? "face backdrop-blur-md hover:bg-ink/10" : "nav-pill"}`}
               >
                 <Users size={18} />
               </button>
@@ -386,7 +403,7 @@ export default function App() {
           </div>
           {/* Files over the window: the card dims and an ink outline shows where they land. */}
           {dragging && (
-            <div className="pointer-events-none absolute inset-0 z-40 grid animate-[fade_0.15s_ease-out] place-items-center rounded-(--frame) bg-paper/70 ring-2 ring-ink ring-inset">
+            <div className="pointer-events-none absolute inset-0 z-40 grid animate-[fade_0.15s_ease-out] place-items-center bg-paper/70 ring-2 ring-ink ring-inset">
               <div className="flex animate-enter items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-[15px] font-semibold text-paper">
                 {dragging.kind === "local" ? <Music size={18} /> : dragging.kind === "unsupported" ? <X size={18} /> : <ListMusic size={18} />}
                 {dragging.kind === "backup" ? tr("app.dragRestoreBackup") : dragging.kind === "spotify" ? tr("app.dragImportSpotify") : dragging.kind === "playlists" ? tr("app.dragImportPlaylists", { count: tc("playlist", dragging.count ?? 0) }) : dragging.kind === "playlist" ? tr("app.dragImportPlaylist") : dragging.kind === "local" ? tr("app.dragAddLocal") : tr("app.dragUnsupported")}
@@ -400,12 +417,12 @@ export default function App() {
       <MobileNav current={activeView.name} />
 
       <ViewGuard label={tr("app.viewNowPlaying")} overlay onReset={() => useStore.setState({ sheet: undefined })}><Suspense fallback={null}><NowPlaying controls={<SheetControls />} /></Suspense></ViewGuard>
-      <Notices />
     </div>
     {/* The welcome sits under the hi as it fades, so the app never shows in between. */}
     {showWelcome && <Suspense fallback={null}><Welcome preview={welcome === "preview"} devMode={devWelcome} onDone={() => setWelcome(false)} /></Suspense>}
     <ViewGuard label={tr("app.viewDialog")} overlay onReset={() => useStore.setState({ dialog: undefined })}><Dialogs /></ViewGuard>
-    {/* Outside the frame, which goes inert under the welcome, so its buttons still answer there. */}
+    {/* Outside the frame, which goes inert under the welcome/login gate, so update banners & toasts still show and answer there. */}
+    <Notices />
     <Toast />
     {!locked && !showWelcome && <ConsentBar />}
     <FollowCard />
@@ -413,8 +430,8 @@ export default function App() {
     <ZoomLevel />
     <WebMenu />
     {!showWelcome && (locked || leaving) && <Hello leaving={leaving} greetingName={hiName} onSkip={handoff || signedIn ? undefined : () => { skipSignIn(); try { if (inApp && !localStorage.onboarded) setWelcome(true); } catch {} }} />}
-    {/* Windows' own buttons in every look; Linux keeps its window manager's title bar. A custom set comes later. */}
-    {onWindows && <WindowButtons />}
+    {/* Windows' own buttons & menu in every look; Linux keeps its window manager's title bar. */}
+    {onWindows && <WindowButtons locked={locked || !!leaving} />}
     </>
   );
 }
@@ -489,12 +506,12 @@ const fit = (v?: number): Record<string, number> => (v ? { "--dim": Math.min(1, 
 // A page, drawn again only when it changes: every tab's pages stay mounted, so without this a tab switch redrew all of them.
 const Page = memo(function Page({ view }: { view: View }) {
   return "id" in view ? (
-    view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "station" ? <StationPage id={view.id} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
+    view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "thisis" ? <ThisIsPage id={view.id} by={view.by} /> : view.name === "featuring" ? <FeaturingPage id={view.id} by={view.by} /> : view.name === "station" ? <StationPage id={view.id} /> : view.name === "remix" ? <SongEditor key={view.id} t={view.track} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
   ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "nonstop" ? <NonstopPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />;
 }, (a, b) => JSON.stringify(a.view) === JSON.stringify(b.view));
 
 function Room({ page }: { page?: View }) {
-  const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" || page?.name === "station" ? s[page.id] : undefined)), hide = !!page && "id" in page && !own;
+  const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" || page?.name === "thisis" || page?.name === "featuring" || page?.name === "station" ? s[page.id] : undefined)), hide = !!page && "id" in page && !own;
   const thumb = useStore((s) => s.queue[s.index]?.thumb), [lays, setLays] = useState<string[]>([]);
   const paused = usePaused(), covered = useStore((s) => !!s.sheet);
   useEffect(() => {
@@ -562,7 +579,7 @@ if ("__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent)) {
   // Should Tauri's double-click ever fire, it would zoom straight back.
   addEventListener("mouseup", (e) => drags(e) && e.detail === 2 && e.stopImmediatePropagation(), true);
 }
-function WindowButtons() {
+function WindowButtons({ locked }: { locked?: boolean }) {
   const tr = useT();
   const [win] = useState(getCurrentWindow);
   const [max, setMax] = useState(false);
@@ -571,19 +588,38 @@ function WindowButtons() {
     const off = win.onResized(() => void win.isMaximized().then(setMax));
     return () => void off.then((f) => f());
   }, [win]);
-  const button = "grid h-8 w-[46px] place-items-center font-['Segoe_Fluent_Icons','Segoe_MDL2_Assets'] text-[10px] text-ink/80 transition-colors";
+  const tone = locked ? "text-white/80 hover:bg-white/10" : "text-ink/80 hover:bg-ink/10";
+  const button = `grid h-8 w-[46px] place-items-center font-['Segoe_Fluent_Icons','Segoe_MDL2_Assets'] text-[10px] transition-colors ${tone}`;
   return (
-    <div className="fixed top-0 right-0 z-[110] flex">
-      <button aria-label={tr("app.minimise")} onClick={() => win.minimize()} className={`${button} hover:bg-ink/10`}>{"\uE921"}</button>
-      <button aria-label={max ? tr("app.restore") : tr("app.maximise")} onClick={() => win.toggleMaximize()} className={`${button} hover:bg-ink/10`}>{max ? "\uE923" : "\uE922"}</button>
-      <button aria-label={tr("common.close")} onClick={() => win.close()} className={`${button} hover:bg-[#c42b1c] hover:text-white`}>{"\uE8BB"}</button>
-    </div>
+    <>
+      <button
+        onClick={(e) => pick([
+          { text: tr("settings.checkUpdates"), icon: CloudDownload, action: () => void import("./update").then((u) => u.checkForUpdateAndNotify()) },
+          { item: "Separator" },
+          { text: tr("menubar.github"), action: () => void import("@tauri-apps/plugin-opener").then((o) => o.openUrl("https://github.com/mikec-1/mixtape-desktop")) },
+          { text: tr("menubar.reportProblem"), action: () => void import("@tauri-apps/plugin-opener").then((o) => o.openUrl("https://github.com/mikec-1/mixtape-desktop/issues/new")) },
+          { item: "Separator" },
+          { text: tr("tray.quitMixtape"), action: () => void win.destroy() },
+        ], e.currentTarget)}
+        aria-label="Mixtape"
+        className={`fixed top-0 left-0 z-[110] flex h-8 items-center gap-1.5 px-2.5 text-[12px] font-semibold transition-colors ${tone}`}
+      >
+        <Mark size={13} className="fill-brand" />
+        <span>Mixtape</span>
+        <ChevronDown size={12} className="opacity-65" />
+      </button>
+      <div className="fixed top-0 right-0 z-[110] flex">
+        <button aria-label={tr("app.minimise")} onClick={() => win.minimize()} className={button}>{"\uE921"}</button>
+        <button aria-label={max ? tr("app.restore") : tr("app.maximise")} onClick={() => win.toggleMaximize()} className={button}>{max ? "\uE923" : "\uE922"}</button>
+        <button aria-label={tr("common.close")} onClick={() => win.close()} className={`grid h-8 w-[46px] place-items-center font-['Segoe_Fluent_Icons','Segoe_MDL2_Assets'] text-[10px] transition-colors hover:bg-[#c42b1c] hover:text-white ${locked ? "text-white/80" : "text-ink/80"}`}>{"\uE8BB"}</button>
+      </div>
+    </>
   );
 }
 
 
-// Wide enough that the traffic lights (lib.rs) sit as far from the card's right edge as from its top and left; the rows' 9px inset centres the icons in it, open or folded, so nothing moves as it folds.
-const RAIL = 82;
+// Wide enough that the traffic lights (lib.rs) sit as far from the divider as from the top and left; the rows' 9px inset centres the icons in it, open or folded, so nothing moves as it folds.
+const RAIL = 90;
 // Widths saved under the old 180, 200 and 220 minimums grow to 240, room for a pinned, downloaded row's song count.
 // It opens up to 30% of the window, from 240 to 420.
 const widest = () => Math.round(Math.min(420, Math.max(240, innerWidth * 0.3)));
@@ -766,10 +802,10 @@ function Sidebar() {
     </button>
   );
   return (
-    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : `max(${RAIL}px, ${RAIL}px / var(--z))` }} className={`relative flex shrink-0 flex-col gap-3 rounded-(--frame) bg-(--rail) pt-[calc(12px/var(--z))] pb-2.5 max-md:hidden ${open ? "px-2.5" : "px-[calc((max(82px,82px/var(--z))-62px)/2)]"} transition-[width,padding] duration-300 ease-drawer in-[.zooming]:transition-none in-[.resizing]:transition-none`}>
+    <nav inert={inert} data-tauri-drag-region data-liquid="0" onContextMenu={sideMenu} style={{ width: open ? width : `max(${RAIL}px, ${RAIL}px / var(--z))` }} className={`relative flex shrink-0 flex-col gap-3 bg-transparent pt-[calc(14px/var(--z))] pb-1 max-md:hidden ${open ? "px-3.5" : "px-[calc((max(90px,90px/var(--z))-62px)/2)]"} transition-[width,padding] duration-300 ease-drawer in-[.zooming]:transition-none in-[.resizing]:transition-none`}>
       {/* On macOS, reserve the traffic lights' row; the Mixtape bars sit top-left in the icon column (open or collapsed) and swap into the fold icon on hover. */}
       <div data-tauri-drag-region className="shrink-0">
-        {onMac && <div data-tauri-drag-region className="h-[calc(28px/var(--z))] shrink-0" />}
+        {onMac && <div data-tauri-drag-region className="h-[calc(34px/var(--z))] shrink-0" />}
         <div data-tauri-drag-region className="flex h-9 shrink-0 items-center gap-1.5 pl-[9px]">
           <span className="grid w-11 shrink-0 place-items-center">
             <button
@@ -813,7 +849,7 @@ function Sidebar() {
         <div className={`group relative shrink-0 ${line} [&>button]:pr-[52px] hover:[&>button]:pr-[96px] focus-within:[&>button]:pr-[96px]`}>
           {editing ? <SideButton move="playlists" icon={ListMusic} label={tr("app.playlists")} open={open} onClick={() => {}} extra={grab("playlists")} /> : open && (finding || q) ? (
             <label className="flex h-9 items-center gap-3 rounded-lg bg-ink/[0.07] pr-2 pl-[9px]">
-              <span className="grid w-11 shrink-0 place-items-center"><SearchIcon size={18} className="text-brand-ink" /></span>
+              <span className="grid w-11 shrink-0 place-items-center"><SearchIcon size={18} className="text-accent" /></span>
               <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => setFinding(false)} onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())} placeholder={tr("app.filterPlaylists")} aria-label={tr("app.filterPlaylists")} className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-muted" />
               {q && <em className="text-[12px] font-semibold text-muted not-italic tabular-nums">{list.length}</em>}
               <button onMouseDown={(e) => e.preventDefault()} onClick={() => (setQ(""), setFinding(false))} aria-label={tr("app.stopFiltering")} className="press grid size-[18px] shrink-0 place-items-center rounded-[5px] text-muted hover:bg-ink/[0.07] hover:text-ink"><X size={14} /></button>
@@ -840,14 +876,14 @@ function Sidebar() {
         {bar !== undefined && <span style={{ top: bar }} className="pointer-events-none absolute inset-x-2 h-0.5 -translate-y-1/2 rounded-full bg-brand" />}
       </div>
       {editing ? <button onClick={() => useEditing.setState({ on: false })} className="press h-9 shrink-0 rounded-full bg-ink text-[14px] font-semibold text-paper">{tr("common.done")}</button> : <div className="shrink-0">{row(SettingsIcon, tr("app.settings"), view.name === "settings", () => go("settings"), "settings")}</div>}
-      <Resizer open={open} width={width} rail={RAIL} />
+      <Resizer open={open} width={width} rail={RAIL} flush />
     </nav>
   );
 }
 
 // The resize handle fills the gap beside the sidebar. Keys follow the window-splitter pattern: arrows resize, Enter collapses.
 // With flick (Nonchalant), a quick throw left or right folds or opens it, however far it moved.
-function Resizer({ open, width, rail, flick }: { open: boolean; width: number; rail: number; flick?: boolean }) {
+function Resizer({ open, width, rail, flick, flush }: { open: boolean; width: number; rail: number; flick?: boolean; flush?: boolean }) {
   const tr = useT();
   const [dragging, setDragging] = useState(false), from = useRef({ x: 0, t: 0 });
   const drag = (on: boolean) => (setDragging(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
@@ -875,7 +911,7 @@ function Resizer({ open, width, rail, flick }: { open: boolean; width: number; r
         else return;
         e.preventDefault();
       }}
-      className={`absolute inset-y-0 -right-2 z-10 w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 ${dragging ? "before:opacity-100" : "before:opacity-0"}`}
+      className={`absolute inset-y-0 ${flush ? "-right-1 z-30" : "-right-2 z-10"} w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 ${dragging ? "before:opacity-100" : "before:opacity-0"}`}
     />
   );
 }
@@ -918,7 +954,7 @@ function NSidebar() {
         {nav(NsHistory, tr("app.history"), at("history"), () => openView({ name: "history" }))}
         {NONSTOP && nav(NsNonstop, tr("app.nonstop"), at("nonstop") || at("station"), () => openView({ name: "nonstop" }), playingStation && <Eq paused={paused} />)}
       </div>
-      <div className={`ns-libhd ${view.name === "library" ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : tr("app.yourLibrary")}><NsLibrary size={24} /><b>{tr("app.yourLibrary")}</b><span>{String(list.length).padStart(2, "0")}</span></button></div>
+      <div className={`ns-libhd ${view.name === "library" ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : tr("app.yourLibrary")}><NsLibrary size={24} /><b>{tr("app.yourLibrary")}</b><span>{String(list.length)}</span></button></div>
       <div role="radiogroup" aria-label={tr("app.showFilterAria")} className="ns-chips">{CHIPS.map(([k, key]) => <button key={k} role="radio" aria-checked={chip === k} onClick={() => setChip(chip === k ? undefined : k)} className={chip === k ? "on" : ""}>{tr(key)}</button>)}</div>
       <div className="ns-lib">
         {list.map((i) => {
@@ -953,7 +989,7 @@ function SideButton({ icon: Icon, label, active, open, onClick, count, tick, mov
   const keys = extra?.onPointerDown ? { role: tick === undefined ? undefined : "checkbox", "aria-checked": tick, tabIndex: tick === undefined ? -1 : 0, onKeyDown: (e: React.KeyboardEvent) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), onClick()) } : { "aria-pressed": tick };
   return (
     <Tag {...extra} {...keys} {...(open && fullName)} onClick={onClick} aria-label={label} title={open ? undefined : label} aria-current={active ? "page" : undefined} className={`side press flex h-9 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg pl-[9px] text-[14px] font-semibold whitespace-nowrap ${extra?.onPointerDown ? "cursor-grab active:cursor-grabbing" : ""} ${open ? "pr-2" : ""} ${active ? "bg-ink/[0.07] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"} ${tick === false ? "opacity-45" : ""}`}>
-      <span className="grid w-11 shrink-0 place-items-center"><Icon size={20} data-move={move} className="text-brand-ink" /></span>
+      <span className="grid w-11 shrink-0 place-items-center"><Icon size={20} data-move={move} className="text-accent" /></span>
       {open && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
       {open && right}
       {open && kbd && <kbd className="font-sans text-[11px] font-semibold text-muted">{kbd}</kbd>}
@@ -1011,12 +1047,15 @@ function BarFill({ open, ns, room, roomTime, roomDuration }: { open: boolean; ns
   const duration = room ? roomDuration : local.duration;
   const time = room ? roomTime : local.time;
   const p = duration ? (time / duration) * 100 : 0;
+  const mask = !ns ? "linear-gradient(to top, rgb(0 0 0 / 0.65) 20%, transparent)" : undefined;
   return (
     <div
       data-fill
-      className="absolute inset-0 -z-10 rounded-(--frame) transition-opacity duration-500"
+      className="absolute inset-0 -z-10 transition-opacity duration-500"
       style={{
         opacity: !open || ns ? 1 : 0,
+        WebkitMaskImage: mask,
+        maskImage: mask,
         background: `linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 22%, transparent) ${p}%, transparent calc(${p}% + 6%)), linear-gradient(to right, color-mix(in oklch, var(--color-accent-vivid) 9%, transparent) ${Math.min(100, p * 2)}%, transparent calc(${Math.min(100, p * 2)}% + 12%))`,
       }}
     />
@@ -1110,15 +1149,15 @@ function PlayerBar() {
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
   // tightens up and lets go of the volume slider (mute and ⌘↑/↓ stay).
   return (
-    <div data-player data-liquid="2" inert={away} className={`@container relative isolate z-40 shrink-0 overflow-hidden rounded-(--frame) max-md:rounded-none max-md:border-t max-md:border-ink/[0.08] transition-opacity duration-300 ${ns ? "ns-bar" : ""} ${away ? "opacity-0" : ""} ${open ? (ns ? "[color-scheme:dark]" : "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.6)] [--color-paper:black]") : ""}`}>
-      {/* Over the sheet the card turns to a faint glass box, so it never vanishes or leaves a cream rim. */}
-      <div className={`absolute inset-0 -z-20 rounded-(--frame) max-md:rounded-none transition-[background-color,box-shadow] duration-300 ease-out ${open ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-(--chrome)"}`} />
-      {/* The artwork's colour washes the bar, strongest behind the artwork. */}
-      <div className="absolute inset-0 -z-10 bg-linear-to-r from-accent/30 via-accent/12 to-accent/5 transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0 }} />
+    <div data-player data-liquid="2" inert={away} className={`@container relative isolate z-40 shrink-0 overflow-hidden ${ns ? "rounded-(--frame) max-md:rounded-none max-md:border-t max-md:border-ink/[0.08]" : `${open ? "" : "max-md:border-t max-md:border-ink/[0.08]"}`} transition-[opacity,color] duration-300 ${ns ? "ns-bar" : ""} ${away ? "opacity-0" : ""} ${open ? (ns ? "[color-scheme:dark]" : "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.72)] [--color-paper:black]") : ""}`}>
+      {/* Borderless open bar in Classic: stays completely transparent over both the app canvas and the lyrics sheet (only controls turn white). */}
+      <div className={`absolute inset-0 -z-20 ${ns ? "rounded-(--frame) max-md:rounded-none" : ""} transition-[background-color,box-shadow] duration-300 ease-out ${open ? (ns ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-transparent") : ns ? "bg-(--chrome)" : "bg-transparent max-md:bg-(--chrome)"}`} />
+      {/* Subtle artwork tint on the bar (faded upward so it has no hard top edge), hidden over lyrics. */}
+      <div className="absolute inset-0 -z-10 bg-linear-to-r from-accent/18 via-accent/6 to-transparent transition-opacity duration-500" style={{ opacity: track && !open ? 1 : 0, WebkitMaskImage: !ns ? "linear-gradient(to top, rgb(0 0 0 / 0.85) 25%, transparent)" : undefined, maskImage: !ns ? "linear-gradient(to top, rgb(0 0 0 / 0.85) 25%, transparent)" : undefined }} />
       {/* And fills it as the song plays: the artwork's colour follows the song, under a lighter trail running ahead at twice the speed. */}
       {!away && track && <BarFill open={open} ns={ns} room={room} roomTime={roomTime} roomDuration={roomDuration} />}
       {/* Both sides are symmetric so Play stays centred: the seek bar stays within 18–38rem and the sides take the rest, letting the title, artists and + reach all the way to the start time and fade smoothly past that, like Spotify's. */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 px-2.5 py-2 max-md:py-1.5 @[48rem]:grid-cols-[minmax(max(14rem,31%),1fr)_minmax(min(18rem,32%),min(38rem,35%))_minmax(max(14rem,31%),1fr)] @[48rem]:gap-3 @[48rem]:py-2.5 @[48rem]:pr-3 @[48rem]:pl-2.5 @[70rem]:gap-4 @[70rem]:pr-4">
+      <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 @[48rem]:grid-cols-[minmax(max(14rem,31%),1fr)_minmax(min(18rem,32%),min(38rem,35%))_minmax(max(14rem,31%),1fr)] @[48rem]:gap-3 @[70rem]:gap-4 ${ns ? "px-2.5 py-2 max-md:py-1.5 @[48rem]:py-2.5 @[48rem]:pr-3 @[48rem]:pl-2.5 @[70rem]:pr-4" : "px-4 py-3 max-md:px-2.5 max-md:py-1.5 @[48rem]:px-4 @[48rem]:py-3 @[70rem]:px-5"}`}>
         <div onContextMenu={(e) => !room && track && (e.preventDefault(), trackMenu(track))} className="flex min-w-0 items-center gap-3">
           <button data-bar-cover onClick={() => toggleSheet("playing")} aria-label={tr("app.nowPlaying")} className={`press size-12 max-md:size-11 shrink-0 overflow-hidden rounded-lg ${track ? "bg-ink/[0.06] shadow-md shadow-black/15" : "ring-1 ring-ink/15 ring-inset"}`}>
             {track && <img src={art(track.thumb, 120)} alt="" className="size-full object-cover" />}
@@ -1161,11 +1200,16 @@ export function SheetControls() {
 function TransportSeek({ show, big, room, roomTime = 0, speed }: { show: Show; big?: boolean; room?: JamState; roomTime?: number; speed: number }) {
   const tr = useT();
   const local = useAudio();
+  const localId = useStore((s) => (s.held ?? s.queue[s.index])?.id);
+  const trackId = room ? jamCurrent(room)?.id : localId;
+  const [scrub, setScrub] = useState<number>();
+  useEffect(() => setScrub(undefined), [trackId, !!room]);
   const time = room ? roomTime : local.time, duration = room ? room.duration : local.duration;
+  const shown = scrub ?? time;
   return (
     <div className={`w-full items-center gap-3 font-medium text-muted tabular-nums ${big ? "flex text-xs" : "hidden @[48rem]:flex text-[11px]"}`}>
-      <span className="w-9 text-right">{fmt(time)}</span>
-      <Wave time={time} duration={duration} room={room} />
+      <span className="w-9 text-right">{fmt(shown)}</span>
+      <Wave time={shown} duration={duration} room={room} scrub={scrub} onScrub={setScrub} />
       <span className="w-9">{fmt(duration)}</span>
       {speed !== 1 && <button onClick={show("speed")} aria-label={tr("app.playbackSpeed")} title={tr("app.playbackSpeed")} className="press -ml-1 rounded-full bg-ink/[0.07] px-1.5 py-px font-semibold text-ink hover:bg-ink/[0.12]">{speed}×</button>}
     </div>
@@ -1292,7 +1336,7 @@ function Tools({ show, sheet }: { show: Show; sheet?: boolean }) {
 // (yt.ts hear, which every song goes through). Flat until it's been heard, then the bars rise. A see-through
 // slider on top does the seeking, dragging and arrow keys.
 // The last songs' wave shapes, so one waiting to play (after a relaunch) shows its wave before it's heard again.
-function Wave({ time, duration, room }: { time: number; duration: number; room?: JamState }) {
+function Wave({ time, duration, room, scrub, onScrub }: { time: number; duration: number; room?: JamState; scrub?: number; onScrub: (t?: number) => void }) {
   const tr = useT();
   const localId = useStore((s) => s.queue[s.index]?.id);
   const id = room ? jamCurrent(room)?.id : localId;
@@ -1317,14 +1361,65 @@ function Wave({ time, duration, room }: { time: number; duration: number; room?:
     delete shapes[id], (shapes[id] = bars);
     try { localStorage.waves = JSON.stringify(Object.fromEntries(Object.entries(shapes).slice(-200))); } catch {} // ponytail: newest 200 songs, ~80 KB
   }, [computed, id, bars]);
+  const dragging = useRef(false);
+  const pending = useRef<number | undefined>(undefined);
+  const cleanupRef = useRef<(() => void) | null>(null);
+  const onScrubRef = useRef(onScrub);
+  onScrubRef.current = onScrub;
+  const finish = (commit: boolean) => {
+    cleanupRef.current?.();
+    cleanupRef.current = null;
+    if (!dragging.current) return;
+    dragging.current = false;
+    const target = pending.current;
+    pending.current = undefined;
+    onScrubRef.current(undefined);
+    if (commit && target !== undefined && !room) seekTo(target);
+  };
+  useEffect(() => () => finish(false), [id, !!room]);
+  const startDrag = () => {
+    if (room || !(duration > 0)) return;
+    finish(false);
+    dragging.current = true;
+    pending.current = undefined;
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    addEventListener("pointerup", onUp);
+    addEventListener("pointercancel", onCancel);
+    cleanupRef.current = () => {
+      removeEventListener("pointerup", onUp);
+      removeEventListener("pointercancel", onCancel);
+    };
+  };
   const at = duration ? (time / duration) * 72 : 0;
   // Hovering shades the bars between the playhead and the pointer: darker grey ahead, faded colour behind.
   const [hover, setHover] = useState<number>();
-  const shade = (i: number) => (hover === undefined ? "" : i < at ? (i >= hover ? "opacity-60" : "") : i < hover ? "!bg-ink/[0.4]" : "");
+  const shade = (i: number) => (hover === undefined || scrub !== undefined ? "" : i < at ? (i >= hover ? "opacity-60" : "") : i < hover ? "!bg-ink/[0.4]" : "");
   return (
     <span onPointerMove={(e) => !room && ((r) => setHover(((e.clientX - r.left) / r.width) * 72))(e.currentTarget.getBoundingClientRect())} onPointerLeave={() => setHover(undefined)} className="group relative flex h-5 min-w-0 flex-1 items-center gap-[min(2px,0.6%)] rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
       {bars.map((p, i) => <i key={i} style={{ height: 3 + p * 15, transition: "height .3s ease-out, scale .12s ease-out", "--i": i } as CSSProperties} className={`min-w-px flex-1 rounded-[2px] group-hover:scale-y-112 ${i < at ? "bg-accent" : "bg-ink/[0.22]"} ${shade(i)}`} />)}
-      <input data-seek type="range" aria-label={room ? tr("app.jamProgress") : tr("common.seek")} disabled={!!room} min={0} max={duration || 0} step={0.1} value={time} onChange={(e) => seekTo(+e.target.value)} style={{ height: "100%" }} className="absolute inset-0 w-full opacity-0" />
+      <input
+        data-seek
+        type="range"
+        aria-label={room ? tr("app.jamProgress") : tr("common.seek")}
+        disabled={!!room}
+        min={0}
+        max={duration || 0}
+        step={0.1}
+        value={time}
+        onPointerDown={startDrag}
+        onChange={(e) => {
+          const v = +e.target.value;
+          if (dragging.current) {
+            pending.current = v;
+            onScrub(v);
+          } else {
+            seekTo(v);
+          }
+        }}
+        style={{ height: "100%" }}
+        className="absolute inset-0 w-full opacity-0"
+      />
     </span>
   );
 }
@@ -1417,7 +1512,7 @@ function ConsentBar() {
 // On a phone the top is the page's title, so it sits over the player instead, as Spotify's offline bar.
 function Notices() {
   return (
-    <div className="fixed top-3 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2 max-md:top-auto max-md:bottom-[calc(122px+var(--sab))] max-md:whitespace-nowrap">
+    <div className="fixed top-3 left-1/2 z-[120] flex -translate-x-1/2 flex-col items-center gap-2 max-md:top-auto max-md:bottom-[calc(122px+var(--sab))] max-md:whitespace-nowrap">
       <Offline />
       <UpdateNotice />
     </div>
@@ -1552,7 +1647,7 @@ function Toast() {
   const text = "press h-8 shrink-0 px-2.5 text-[14px] font-semibold transition-colors duration-160";
 
   return (
-    <div role="status" style={at} className="pointer-events-none fixed z-[60] w-max max-w-[min(480px,calc(100vw-32px))] -translate-x-1/2">
+    <div role="status" style={at} className="pointer-events-none fixed z-[150] w-max max-w-[min(480px,calc(100vw-32px))] -translate-x-1/2">
       {t && (
         <div
           inert={!toast}

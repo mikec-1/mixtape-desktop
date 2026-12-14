@@ -61,7 +61,7 @@ import {
   List,
   Split,
   Plus,
-  Sparkles,
+  AudioLines,
   SlidersHorizontal,
   SkipForward,
   Search as SearchIcon,
@@ -72,31 +72,17 @@ import {
   RotateCcw,
   Disc3,
   Moon,
-  Sun,
-  Headphones,
   Flame,
-  Wind,
-  Volume2,
-  CloudRain,
   type LucideIcon,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, type CSSProperties, type ReactNode } from "react";
 import { covers as coversFor } from "../deezer";
+import { bars } from "../mark";
 import { ShelfTitle, popup, warn, trackMenu, Thumb, Eq, useAsync, Empty, Artists, SongName, dropZone, usePageHue, GlassBar, CoverPlay } from "./core";
 import { Modal } from "./dialogs";
 import { Segments } from "./settings";
 import { fmtNumber, fmtTime, tc, useLang, useT } from "../i18n";
-
-const MOOD_ICONS: Record<string, LucideIcon> = {
-  "Late night": Moon,
-  Morning: Sun,
-  Focus: Headphones,
-  Run: Flame,
-  Sunday: Wind,
-  Loud: Volume2,
-  Rain: CloudRain,
-};
 
 const foldText = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const matchTrack = (t: Track, q: string) => foldText([t.title, t.album, ...(t.artists ?? []).map((a) => a.name)].join(" ")).includes(foldText(q));
@@ -124,7 +110,7 @@ function describeNote(note: StationNote, t: T): { icon: ReactNode; label: string
   if (note.kind === "like") return { icon: <Heart size={12} className="fill-current" />, label: t("nonstop.noteLiked") };
   if (note.kind === "more") {
     return {
-      icon: note.liked ? <Heart size={12} className="fill-current" /> : <Sparkles size={12} />,
+      icon: note.liked ? <Heart size={12} className="fill-current" /> : <AudioLines size={12} />,
       label: t(note.liked ? "nonstop.noteLikedAndSteered" : "nonstop.moreLikeTitle", { title: note.title ?? "" }),
     };
   }
@@ -140,13 +126,27 @@ function stationThumbs(st: Station): string[] {
   return uniqueCoverThumbs([...st.seeds, ...(st.trail?.map((p) => p.t) ?? [])], 4);
 }
 
-// Clean cover art for a station: real album artwork (1 or 2×2) for song stations, calm atmospheric icon art for mood stations.
+// Each mood's mark: the playing bars' six places, standing still in the mood's own shape until it plays and they move.
+// Heights are parts of the bars' full height; Rain's drift off the line, like drops. A shade deeper on light paper, where butter and lime fade.
+const MOOD_SHAPES: Record<string, { h: number[]; y?: number[] }> = {
+  "Late night": { h: [0.62, 0.48, 0.38, 0.3, 0.24, 0.2] },
+  Morning: { h: [0.22, 0.4, 0.54, 0.54, 0.4, 0.22] },
+  Focus: { h: [0.4, 0.4, 0.4, 0.4, 0.4, 0.4] },
+  Run: { h: [0.46, 0.68, 0.56, 0.82, 0.7, 1] },
+  Sunday: { h: [0.4, 0.62, 0.56, 0.34, 0.42, 0.6] },
+  Loud: { h: [0.34, 1, 0.48, 0.9, 0.28, 0.78] },
+  Rain: { h: [0.3, 0.22, 0.34, 0.22, 0.3, 0.2], y: [-3, 2.5, -1, 3.5, -3, 1.5] },
+};
+const MoodMark = ({ id }: { id: string }) => {
+  const { h, y } = MOOD_SHAPES[id];
+  return <svg viewBox="0 0 16 16" width={16} height={16} aria-hidden fill="currentColor">{bars(16).map((b, i) => { const bh = Math.max(b.w, Math.round(h[i] * 14 * 2) / 2); return <rect key={i} x={b.x} y={Math.round(16 - bh + 2 * (y?.[i] ?? 0)) / 2} width={b.w} height={bh} rx={b.w / 2} />; })}</svg>;
+};
+
+// Clean cover art for a station: real album artwork (1 or 2×2) for song stations, flat typographic cover for mood stations.
 function StationArt({ station, size = "md", className = "" }: { station: Station; size?: "sm" | "md" | "lg"; className?: string }) {
-  const moodId = stationMoodId(station);
+  const lang = useLang();
   const thumbs = stationThumbs(station);
-  const Icon = (moodId && MOOD_ICONS[moodId]) || (station.name === "Rediscover" ? RotateCcw : Endless);
   const px = size === "sm" ? 160 : size === "lg" ? 600 : 360;
-  const iconSize = size === "sm" ? 22 : size === "lg" ? 48 : 38;
 
   if (thumbs.length >= 4) {
     return (
@@ -160,9 +160,19 @@ function StationArt({ station, size = "md", className = "" }: { station: Station
   if (thumbs.length >= 1) {
     return <img src={art(thumbs[0], px)} alt="" className={`size-full bg-disc object-cover ${className}`} />;
   }
+  if (size === "sm") {
+    return (
+      <div style={{ "--mc": `var(--color-${station.colour})` } as CSSProperties} className={`ns-mood-art grid size-full place-items-center overflow-hidden ${className}`}>
+        <Endless size={20} strokeWidth={2.2} className="opacity-90" />
+      </div>
+    );
+  }
   return (
-    <div style={{ "--mc": `var(--color-${station.colour})` } as CSSProperties} className={`ns-mood-art grid size-full place-items-center overflow-hidden ${className}`}>
-      <Icon size={iconSize} strokeWidth={1.75} className="opacity-90" />
+    <div style={{ "--mc": `var(--color-${station.colour})` } as CSSProperties} className={`ns-mood-art flex size-full flex-col justify-between overflow-hidden ${size === "lg" ? "p-4" : "p-3"} ${className}`}>
+      <Endless size={size === "lg" ? 20 : 16} strokeWidth={2.2} className="opacity-70" />
+      <span className={`font-display font-extrabold leading-[1.02] tracking-[-0.03em] line-clamp-2 ${size === "lg" ? "text-[22px]" : "text-[16px]"}`}>
+        {stationDisplayName(station.name, lang)}
+      </span>
     </div>
   );
 }
@@ -391,7 +401,6 @@ export function NonstopPage() {
         <ShelfTitle title={t("nonstop.moods")} count={NONSTOP_MOODS.length + 1} />
         <div className="grid grid-cols-4 gap-3 @max-[760px]:grid-cols-2">
           {NONSTOP_MOODS.map((m) => {
-            const Icon = MOOD_ICONS[m.id] ?? Endless;
             const label = t(m.nameKey), subLabel = t(m.subKey);
             const on = activeMood === m.id;
             const busy = tuning === m.id;
@@ -414,16 +423,17 @@ export function NonstopPage() {
                 onContextMenu={onContext}
                 data-active={on || undefined}
                 style={{ "--mc": `var(--color-${m.colour})` } as CSSProperties}
-                className="ns-mood-card press group grid h-25 content-between rounded-2xl p-4 text-left hover:-translate-y-0.5"
+                className="ns-mood-card press flex h-[88px] flex-col justify-between rounded-xl px-4 py-3.5 text-left"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span style={{ color: `var(--color-${m.colour})` }} className="grid size-7 place-items-center rounded-lg bg-ink/[0.06]">
-                    <Icon size={16} strokeWidth={2} />
-                  </span>
-                  {on && <span style={{ background: `var(--color-${m.colour})` }} className="size-2 rounded-full" />}
+                <div className="flex h-5 items-center">
+                  {on ? (
+                    <span style={{ color: `var(--color-${m.colour})` }}><Eq paused={paused} /></span>
+                  ) : (
+                    <span style={{ color: `light-dark(color-mix(in oklab, var(--color-${m.colour}) 78%, #000), var(--color-${m.colour}))` }}><MoodMark id={m.id} /></span>
+                  )}
                 </div>
                 <div className="grid min-w-0 gap-0.5">
-                  <b className="truncate font-display text-[19px] leading-tight font-extrabold tracking-[-0.02em]">{label}</b>
+                  <b className="truncate font-display text-[17.5px] leading-tight font-extrabold tracking-[-0.02em]">{label}</b>
                   <span className="truncate text-[12.5px] font-medium text-muted">
                     {busy ? t("nonstop.tuningIn") : subLabel}
                   </span>
@@ -436,15 +446,17 @@ export function NonstopPage() {
           <button
             onClick={() => setPickingSong(true)}
             style={{ "--mc": "var(--color-accent)" } as CSSProperties}
-            className="ns-mood-card press group grid h-25 content-between rounded-2xl p-4 text-left hover:-translate-y-0.5"
+            className="ns-mood-card press flex h-[88px] flex-col justify-between rounded-xl px-4 py-3.5 text-left"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="grid size-7 place-items-center rounded-lg bg-ink/[0.06] text-muted group-hover:text-ink">
-                <SearchIcon size={15} strokeWidth={2} />
-              </span>
+            <div className="flex h-5 items-center">
+              {now?.thumb ? (
+                <img src={art(now.thumb, 64)} alt="" className="size-5 rounded-[4px] bg-disc object-cover" />
+              ) : (
+                <Plus size={15} className="text-muted" />
+              )}
             </div>
             <div className="grid min-w-0 gap-0.5">
-              <b className="truncate font-display text-[19px] leading-tight font-extrabold tracking-[-0.02em]">{t("nonstop.fromASong")}</b>
+              <b className="truncate font-display text-[17.5px] leading-tight font-extrabold tracking-[-0.02em]">{t("nonstop.fromASong")}</b>
               <span className="truncate text-[12.5px] font-medium text-muted">
                 {now ? t("nonstop.startFromTitle", { title: now.title }) : t("nonstop.startFromAnything")}
               </span>
@@ -1065,7 +1077,7 @@ export function StationPage({ id }: { id: string }) {
                 onClick={() => steerFromPlaying(nowTrack)}
                 className={`press inline-flex h-7.5 max-w-[260px] items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold transition-colors ${ns ? "bg-(--ns-raise) text-ink ring-1 ring-(--ns-ring) hover:bg-ink/[0.09]" : "bg-ink/[0.06] text-ink hover:bg-ink/[0.11]"}`}
               >
-                <Sparkles size={12} className="shrink-0 text-(--ns-a,var(--color-accent))" />
+                <AudioLines size={12} className="shrink-0 text-(--ns-a,var(--color-accent))" />
                 <span className="truncate">{t("nonstop.moreLikePlaying", { title: nowTrack.title })}</span>
               </button>
             )}

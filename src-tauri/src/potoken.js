@@ -43,18 +43,31 @@
   }
 
   let minter;
+  let minterExpires = 0;
   const getMinter = () => {
+    if (minter && minterExpires && Date.now() >= minterExpires) {
+      minter = undefined;
+      minterExpires = 0;
+    }
     if (!minter) {
+      minterExpires = 0;
       minter = createMinter();
-      minter.then((m) => setTimeout(() => (minter = undefined), Math.max(60_000, (Number.isFinite(m.expires) ? m.expires : Date.now() + 60_000) - Date.now())), () => (minter = undefined));
+      minter.then(
+        (m) => {
+          minterExpires = Number.isFinite(m.expires) ? m.expires : Date.now() + 60_000;
+          setTimeout(() => ((minter = undefined), (minterExpires = 0)), Math.max(60_000, minterExpires - Date.now()));
+        },
+        () => ((minter = undefined), (minterExpires = 0)),
+      );
     }
     return minter;
   };
   window.__poMinter = getMinter(); // warm up before the first play
 
   const { listen, emit } = window.__TAURI__.event;
-  listen("po-mint", async ({ payload: { videoId, reply } }) => {
+  listen("po-mint", async ({ payload: { videoId, reply, fresh } }) => {
     try {
+      if (fresh) (minter = undefined), (minterExpires = 0);
       const { mint } = await getMinter();
       emit(reply, { token: toWebsafe(await mint(new TextEncoder().encode(videoId))) });
     } catch (e) {

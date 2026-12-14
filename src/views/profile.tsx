@@ -1,6 +1,6 @@
 import { type Profile, type Snap, useAccount, canSignIn, publicProfile, syncSoon, setProfile, sharedPlaylist, playlistLink, sharedLink, profileLink, claimHandle, cleanHandle } from "../account";
 import { avatarSrc, safeImageUrl } from "../avatar";
-import { type LucideIcon, Moon, Sunrise, Heart, Compass, Flame, Disc3, Music2, Flag, Ban, Sprout, ListMusic, Sparkles, Play, ListStart, ListEnd, Link, PinOff, Pin, Lock, Globe, Copy, Trash2, Pencil, UserCheck, UserPlus, Ellipsis, GripVertical, ChevronRight, ImagePlus, ImageOff, Plus, MapPin, CalendarDays, EyeOff, X, Palette, CaseSensitive, Sparkle, UserRound, LayoutGrid } from "lucide-react";
+import { type LucideIcon, Moon, Sunrise, Heart, Compass, Flame, Disc3, Music2, Flag, Ban, Sprout, ListMusic, Play, ListStart, ListEnd, Link, PinOff, Pin, Lock, Globe, Copy, Trash2, Pencil, UserCheck, UserPlus, Ellipsis, GripVertical, ChevronRight, ImagePlus, ImageOff, Plus, MapPin, CalendarDays, EyeOff, X, Palette, CaseSensitive, UserRound, LayoutGrid, Users, Frame, Award } from "lucide-react";
 import { open, useSettings, plays, useOnline, useLibrary, hueOf, notify, report, libraryKey, enqueue, setPublic, duplicatePlaylist, deletePlaylist, showLibrary, play, useStore, usePaused, toggle } from "../store";
 import { type CSSProperties, useState, useEffect, useId, type ReactNode, useRef, useLayoutEffect } from "react";
 import { type Track, art } from "../yt";
@@ -152,7 +152,7 @@ export function ProfilePage({ id }: { id: string }) {
   const badges = ([
     profile.since && profile.since < ONE_POINT_OH && [t("profile.badge.early"), t("profile.badge.earlyWhy"), Sprout],
     pub.length >= 5 && [t("profile.badge.curator"), t("profile.badge.curatorWhy"), ListMusic],
-    followerCount >= 10 && [t("profile.badge.crowd"), t("profile.badge.crowdWhy"), Sparkles],
+    followerCount >= 10 && [t("profile.badge.crowd"), t("profile.badge.crowdWhy"), Users],
   ].filter(Boolean)) as Badge[];
   const go = (p: { id: string }) => open(mine ? { name: "playlist", id: p.id } : { name: "shared", id: `${uid ?? id}/${p.id}` });
   // Like the playlist's own ⋯ menu, cut down: play it, queue it, share it, and for yours, show or hide it here.
@@ -681,7 +681,7 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
               )}
             </section>
             <section className="pe-sec">
-              <h3><Sparkle size={14} />{t("profile.pictureFrame")}</h3>
+              <h3><Frame size={14} />{t("profile.pictureFrame")}</h3>
               <div className="grid grid-cols-4 gap-2">{FRAMES.map(([k, labelKey]) => <button key={k} onClick={() => set({ frame: k })} aria-pressed={edit.frame === k} title={t(labelKey)} className="pe-choice"><span className="profile-avatar block" data-frame={k || undefined}><Avatar profile={{ ...profile, avatar: edit.avatar }} className="size-10" />{k === "wave" && <Beat />}</span><small>{t(labelKey)}</small></button>)}</div>
             </section>
             <section className="pe-sec">
@@ -710,7 +710,7 @@ function ProfileSheet({ profile, lists, hue, stats, badges, ns, onClose }: { pro
               </div>
             </section>
             <section className="pe-sec">
-              <h3><Sparkles size={14} />{t("profile.flairHeading")}</h3>
+              <h3><Award size={14} />{t("profile.flairHeading")}</h3>
               <p className="pe-hint">{t("profile.flairHint")}</p>
               <ul className="flex flex-wrap gap-1.5">{Object.entries(FLAIR).map(([k, [, whyKey, Icon]]) => {
                 const earned = !!snap?.earned.includes(k), on = edit.flair.includes(k), why = t(whyKey);

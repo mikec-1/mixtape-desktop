@@ -17,10 +17,13 @@ import { audioSnapshot, cycleRepeat, onSysCalm, fillUpNext, next, prev, follower
 const win = getCurrentWindow();
 if (!(await win.isVisible()) && !useSettings.getState().loginHidden) void win.show();
 
-// A new version, looked for once the window is up and every 6 hours after (update.ts). Not in dev, which has no release to compare.
+// A new version, looked for immediately on every launch, when back online, and every 6 hours after (update.ts). Not in dev, which has no release to compare.
 if (!import.meta.env.DEV) {
-  const look = () => void import("./update").then((u) => u.checkForUpdate()).catch(() => {});
-  setTimeout(look, 5000), setInterval(look, 6 * 3600_000);
+  let checked = false;
+  const look = () => void import("./update").then((u) => u.checkForUpdate()).then(() => { checked = true; }, () => {});
+  look();
+  addEventListener("online", () => { if (!checked) void look(); });
+  setInterval(look, 6 * 3600_000);
   void import("./update").then((u) => u.sayUpdated());
 }
 
@@ -56,6 +59,7 @@ function menu({ t: track, liked, shuffle, repeat, paused }: ReturnType<typeof no
       { item: "Separator" },
       { text: t("common.miniPlayer"), action: () => void toggleMini() },
       { text: t("tray.showMixtape"), action: show },
+      { text: t("settings.checkUpdates"), action: () => { show(); void import("./update").then((u) => u.checkForUpdateAndNotify()); } },
       { item: "Separator" },
       { text: t("tray.quitMixtape"), action: () => void win.destroy() }, // lib.rs exits once main is gone
     ],
@@ -82,10 +86,11 @@ const draw = (levels: number[]) => {
   return c;
 };
 
-// What shows beside the icon (Mac only): the song, or the line being sung while it plays (paused, the song).
+// What shows beside the icon (Mac only): the song, or the line being sung while it plays (paused, the song). Nothing while
+// the notch player is on, which already shows both a moment's glance away; the icon still opens the player and search.
 function title(paused: boolean) {
-  const { queue, index } = useStore.getState(), t = queue[index], mode = useSettings.getState().menuBar;
-  if (!isMac || !t || (mode !== "song" && mode !== "lyrics")) return "";
+  const { queue, index } = useStore.getState(), t = queue[index], { menuBar: mode, notchFor } = useSettings.getState();
+  if (!isMac || !t || (mode !== "song" && mode !== "lyrics") || notchFor.includes(useAccount.getState().user?.id ?? "local")) return "";
   const line = mode === "lyrics" && !paused && lyricPart(34); // a long line comes in parts as it's sung, never cut off
   if (line) return line;
   const text = `${t.title} · ${t.artists.map((a) => a.name).join(", ")}`;
@@ -187,6 +192,34 @@ const applyTray = () => {
 applyTray();
 useSettings.subscribe(applyTray);
 useAccount.subscribe(applyTray);
+
+// The notch player (notch.tsx), Mac only: its window lives while the account signed in (or this computer) has it on.
+// It sizes, places and shows itself (lib.rs float_notch), so it's made hidden and never takes focus.
+let notch: Promise<WebviewWindow | null> | undefined;
+let notchGen = 0;
+let notchActive = false;
+const applyNotch = () => {
+  const { notchFor } = useSettings.getState(), want = isMac && notchFor.includes(useAccount.getState().user?.id ?? "local");
+  if (want === notchActive) return;
+  notchActive = want;
+  const gen = ++notchGen;
+  if (want) {
+    notch = WebviewWindow.getByLabel("notch").then(async (existing) => {
+      if (gen !== notchGen) { void existing?.close(); return null; }
+      if (existing) return existing;
+      const created = new WebviewWindow("notch", { title: "Mixtape", url: "/", visible: false, focus: false, width: 300, height: 40, resizable: false, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, shadow: false, acceptFirstMouse: true, visibleOnAllWorkspaces: true });
+      if (gen !== notchGen) { void created.close(); return null; }
+      return created;
+    });
+  } else {
+    void notch?.then((w) => w?.close());
+    notch = undefined;
+    setWindowActive("notch", false);
+  }
+};
+applyNotch();
+useSettings.subscribe(applyNotch);
+useAccount.subscribe(applyNotch);
 
 void win.onCloseRequested((e) => {
   if (!useSettings.getState().closeToTray) return;

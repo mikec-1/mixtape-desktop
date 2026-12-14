@@ -6,7 +6,7 @@
 
 import { md5 } from "npm:js-md5@0.8.3";
 
-const HOSTS = /(^|\.)(youtube\.com|ytimg\.com|deezer\.com|deezer\.page\.link|itunes\.apple\.com|music\.apple\.com|rss\.marketingtools\.apple\.com|lrclib\.net|genius\.com|lrc\.red|music\.163\.com|shazam\.com|listenbrainz\.org|musicbrainz\.org|audioscrobbler\.com|open\.spotify\.com|api-partner\.spotify\.com|spotify\.link|soundcloud\.com|sndcdn\.com)$|^((www|accounts|oauth2|translate)\.googleapis\.com|(www|accounts)\.google\.com|lyrics-api\.binimum\.org)$/;
+const HOSTS = /(^|\.)(youtube\.com|ytimg\.com|deezer\.com|deezer\.page\.link|itunes\.apple\.com|music\.apple\.com|rss\.marketingtools\.apple\.com|lrclib\.net|genius\.com|lrc\.red|music\.163\.com|shazam\.com|listenbrainz\.org|musicbrainz\.org|audioscrobbler\.com|open\.spotify\.com|api\.spotify\.com|api-partner\.spotify\.com|spotify\.link|soundcloud\.com|sndcdn\.com)$|^((www|accounts|oauth2|translate)\.googleapis\.com|(www|accounts)\.google\.com|lyrics-api\.binimum\.org)$/;
 const CF_SUB = Deno.env.get("CF_WORKERS_SUBDOMAIN");
 const ORIGINS = new RegExp(
   `^https:\\/\\/(www\\.)?mixtaped\\.tech$${CF_SUB ? `|^https:\\/\\/[a-z0-9-]+\\.mixtape-desktop\\.${CF_SUB.replace(/[^a-z0-9-]/gi, "")}\\.workers\\.dev$` : ""}|^http:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$|^tauri:\\/\\/localhost$|^https?:\\/\\/tauri\\.localhost$`,
@@ -167,8 +167,8 @@ Deno.serve(async (req) => {
       if (FORWARD_HEADERS.test(k)) headers.set(k, v);
     }
     const own = req.headers.get("x-authorization");
-    if (own && /(^|\.)youtube\.com$|^api-partner\.spotify\.com$|^api\.listenbrainz\.org$/.test(to.hostname)) headers.set("authorization", own);
-    headers.set("user-agent", to.hostname === "www.youtube.com" && to.pathname === "/tv" ? "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version" : to.hostname === "open.spotify.com" && /^\/(?:intl-[\w-]+\/)?user\//.test(to.pathname) ? "Mixtape/1.0" : UA);
+    if (own && /(^|\.)youtube\.com$|^api(?:-partner)?\.spotify\.com$|^api\.listenbrainz\.org$/.test(to.hostname)) headers.set("authorization", own);
+    headers.set("user-agent", to.hostname === "www.youtube.com" && to.pathname === "/tv" ? "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version" : to.hostname === "open.spotify.com" && /^\/(?:intl-[\w-]+\/)?(?:user|artist)\//.test(to.pathname) ? "Mixtape/1.0" : UA);
     const { res, url: finalUrl } = await safeFetch(to, { method: req.method, headers, body: bodyBuf }).catch((e) => ({ res: new Response(String(e), { status: 502 }), url: to.href }));
     const out = new Headers({ ...cors, "x-content-type-options": "nosniff", "x-final-url": finalUrl });
     for (const h of ["content-type", "cache-control"]) res.headers.get(h) && out.set(h, res.headers.get(h)!);

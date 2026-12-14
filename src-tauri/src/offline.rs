@@ -21,7 +21,7 @@ pub fn downloads_dir<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
 /// Saves a download: the bytes are the request's body (no JSON in between), its name the x-name header.
 #[tauri::command]
 pub async fn save_download<R: Runtime>(app: AppHandle<R>, request: Request<'_>) -> Result<(), String> {
-    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).and_then(safe).ok_or("bad name")?.to_string();
+    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).and_then(named).ok_or("bad name")?;
     let InvokeBody::Raw(bytes) = request.body() else { return Err("no bytes".into()) };
     if bytes.len() > MAX_DOWNLOAD_BYTES {
         return Err("download too large".into());
@@ -45,7 +45,7 @@ pub async fn save_download<R: Runtime>(app: AppHandle<R>, request: Request<'_>) 
 pub async fn delete_downloads<R: Runtime>(app: AppHandle<R>, names: Vec<String>) -> Result<(), String> {
     let folder = dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        for name in names.iter().filter_map(|n| safe(n)) {
+        for name in names.iter().filter_map(|n| named(n)) {
             let _ = fs::remove_file(folder.join(name));
         }
     })
@@ -61,7 +61,7 @@ pub async fn downloads_size<R: Runtime>(app: AppHandle<R>) -> Result<(u64, u64),
         Ok(fs::read_dir(folder).map_err(|e| e.to_string())?.flatten().fold((0, 0), |(songs, art), e| {
             let name = e.file_name();
             let name = name.to_string_lossy();
-            if name.contains(".part") {
+            if name.contains(".part") || (name.starts_with("remix-") && name.ends_with(".wav")) {
                 return (songs, art);
             }
             let n = e.metadata().map(|m| m.len()).unwrap_or(0);
@@ -94,15 +94,27 @@ fn safe(name: &str) -> Option<&str> {
     Some(name)
 }
 
+/// A download's name: a safe one, or a safe one with .wav after it (an edit the song editor rendered, remix.ts).
+fn named(name: &str) -> Option<String> {
+    match name.strip_suffix(".wav") {
+        Some(stem) => safe(stem).map(|s| format!("{s}.wav")),
+        None => safe(name).map(str::to_string),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::safe;
+    use super::{named, safe};
 
     #[test]
     fn names_stay_in_the_folder() {
         assert_eq!(safe("dQw4w9WgXcQ"), Some("dQw4w9WgXcQ"));
         for bad in ["", "../x", "a/b", "a\\b", "x.bin", "file:/etc/passwd", "con", "NUL", "COM1", "lpt9", &"a".repeat(65)] {
             assert_eq!(safe(bad), None, "{bad}");
+        }
+        assert_eq!(named("remix-ab12.wav").as_deref(), Some("remix-ab12.wav"));
+        for bad in ["../x.wav", ".wav", "a.wav.wav", "con.wav", "x.mp3"] {
+            assert_eq!(named(bad), None, "{bad}");
         }
     }
 }

@@ -84,6 +84,31 @@ export const playlist = async (p: any) => {
   return { name: full.title as string, cover: (full.artwork_url ?? full.tracks?.[0]?.artwork_url) && big(full.artwork_url ?? full.tracks[0].artwork_url), tracks: await songs(full.tracks ?? []) };
 };
 
+export type ScSearchHit = { track: Track; plays: number; likes: number; followers: number };
+/** Searches public SoundCloud tracks and keeps playable full-length songs with engagement stats. */
+export async function scSearchTracks(query: string, limit = 25): Promise<ScSearchHit[]> {
+  const res = await get("/search/tracks", { q: query, limit: String(limit) });
+  const rows: any[] = res?.collection ?? [];
+  return rows
+    .filter((t) => {
+      const ms = Number(t.full_duration ?? t.duration ?? 0);
+      return (
+        t?.kind === "track" &&
+        t.policy !== "SNIP" &&
+        t.policy !== "BLOCK" &&
+        !(t.full_duration && t.duration < t.full_duration - 5000) &&
+        ms >= 90_000 &&
+        ms <= 15 * 60_000
+      );
+    })
+    .map((t) => ({
+      track: scTrack(t),
+      plays: Number(t.playback_count ?? 0),
+      likes: Number(t.likes_count ?? 0),
+      followers: Number(t.user?.followers_count ?? 0),
+    }));
+}
+
 // What a soundcloud.com link is: a song, a playlist or album (/sets/), or someone's profile.
 export async function resolve(link: string): Promise<{ song: Track } | { name: string; cover?: string; tracks: Track[] } | { user: { id: number; name: string } } | undefined> {
   let url = link.trim().replace(/^https:\/\/m\./, "https://");

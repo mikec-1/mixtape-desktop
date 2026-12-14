@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, ChevronLeft, ClipboardPaste, Disc3, FileJson, FileSpreadsheet, FolderPlus, Heart, Link2, ListVideo, Moon, Sparkles, Sun, Upload, UserRound, type LucideIcon } from "lucide-react";
+import { Check, ChevronLeft, ClipboardPaste, Disc3, FileJson, FileSpreadsheet, FolderPlus, Heart, Link2, ListVideo, Moon, Sun, Upload, UserRound, Wind, type LucideIcon } from "lucide-react";
 import { calm, follow, onSysCalm, useLibrary, useSettings, useStore, type Followed, type Playlist } from "./store";
 import { extractSpotifyTrackLinks, importLink, importPlaylistFile, importSpotifyClipboard, importYouTubeMusic, isLink, pickPlaylists, type PublicSpotifyPlaylist } from "./import";
 import { canSignIn, setProfile, useAccount } from "./account";
@@ -113,7 +113,7 @@ function OnboardingControls({ demo, onToggleDemo }: { demo?: boolean; onToggleDe
         onClick={() => useSettings.setState({ reduceMotion: reduced ? "off" : "on" })}
         className={`press grid size-7 place-items-center rounded-full transition-colors ${!reduced ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}
       >
-        <Sparkles size={14} strokeWidth={2} />
+        <Wind size={14} strokeWidth={2} />
       </button>
       <button
         type="button"

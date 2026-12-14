@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /connect/
+Disallow: /signed-in
+Disallow: /signed-up
+Disallow: /spotify/
+Disallow: /jam/
+Disallow: /resolver.json
+
+Sitemap: https://www.mixtaped.tech/sitemap.xml

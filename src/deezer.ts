@@ -7,7 +7,7 @@ import { t as tr } from "./i18n";
 import { heard } from "./recognize";
 import { safeJson, safeLsSet } from "./storage";
 import { notify, patch, patchAll, replay } from "./store";
-import { details, parseSecs, type Artist, type Collection, type Track } from "./yt";
+import { details, featured, parseSecs, type Artist, type Collection, type Track } from "./yt";
 
 // Albums saved from Deezer (when artist pages came from there) still open from it, as in Mixtape. A song
 // from here only goes to YouTube when it's played (youtubeId).
@@ -80,20 +80,32 @@ function explicitFirst(tracks: DzTrack[]) {
 // ponytail: Russian only; other scripts' originals need Apple Music (it keeps them whatever the country).
 const bare = (s: string) => latin(s).replace(/[^\p{L}\p{N}]+/gu, "");
 // Titles come back as soon as the top is in, and covers (with album lists to read) after, as albums.
-export async function topSongs(name: string): Promise<{ songs: Track[]; albums: Promise<Track[]> }> {
+export async function topSongs(name: string): Promise<{ songs: Track[]; all: Track[]; albums: Promise<Track[]> }> {
   const found = ((await get(`search/artist?q=${encodeURIComponent(name)}&limit=25`)).data ?? []) as (DzArtist & { nb_fan?: number })[];
   const a = found.filter((x) => bare(x.name) === bare(name)).sort((x, y) => (y.nb_fan ?? 0) - (x.nb_fan ?? 0))[0];
-  if (!a) return { songs: [], albums: Promise.resolve([]) };
-  const albumsOf = get(`artist/${a.id}/albums?limit=100`).then((r): DzAlbum[] => (r.data ?? []).filter((x: DzAlbum) => x.record_type === "album").reverse());
-  const top = explicitFirst(((await get(`artist/${a.id}/top?limit=100`, 0, "ru")).data ?? [] as DzTrack[]).sort((x: DzTrack, y: DzTrack) => (y.rank ?? 0) - (x.rank ?? 0))).slice(0, 10) as DzTrack[];
+  if (!a) return { songs: [], all: [], albums: Promise.resolve([]) };
+  const albumsOf = get(`artist/${a.id}/albums?limit=100`).then(
+    (r): DzAlbum[] => (r.data ?? []).filter((x: DzAlbum) => x.record_type === "album").reverse(),
+    () => [] as DzAlbum[],
+  );
+  const ranked = explicitFirst(((await get(`artist/${a.id}/top?limit=100`, 0, "ru")).data ?? [] as DzTrack[]).sort((x: DzTrack, y: DzTrack) => (y.rank ?? 0) - (x.rank ?? 0))) as DzTrack[];
+  const top = ranked.slice(0, 10);
+  const all = ranked.map((t) => featured(toTrack(t)));
   // Like Spotify, a single that later made an album shows that album (its first, if several).
-  const albums = albumsOf.then(async (albums) => {
-    const lists = await Promise.all(albums.map((al) => get(`album/${al.id}/tracks?limit=100`, 0, "ru").then((r): DzTrack[] => r.data ?? [], () => [])));
-    const on = new Map<string, DzAlbum>();
-    lists.forEach((ts, i) => ts.forEach((t) => on.has(t.title.toLowerCase()) || on.set(t.title.toLowerCase(), albums[i])));
-    return top.map((t) => toTrack(t, on.get(t.title.toLowerCase())));
-  });
-  return { songs: top.map((t) => ({ ...toTrack(t), album: "", albumId: undefined, thumb: undefined })), albums };
+  const albums = albumsOf
+    .then(async (albums) => {
+      const lists = await Promise.all(albums.map((al) => get(`album/${al.id}/tracks?limit=100`, 0, "ru").then((r): DzTrack[] => r.data ?? [], () => [])));
+      const on = new Map<string, DzAlbum>();
+      lists.forEach((ts, i) => ts.forEach((t) => on.has(t.title.toLowerCase()) || on.set(t.title.toLowerCase(), albums[i])));
+      return top.map((t) => toTrack(t, on.get(t.title.toLowerCase())));
+    })
+    .catch(() => top.map((t) => toTrack(t)));
+  return { songs: top.map((t) => ({ ...toTrack(t), album: "", albumId: undefined, thumb: undefined })), all, albums };
+}
+
+export async function featuringSongs(name: string): Promise<Track[]> {
+  const rows = await get(`search/track?q=${encodeURIComponent(`feat. ${name}`)}&limit=50`, 0, "ru").then((r): DzTrack[] => r.data ?? [], () => []);
+  return explicitFirst(rows).map((t) => featured(toTrack(t)));
 }
 
 // Its songs name only the lead artist; withGuests adds the rest.

@@ -17,6 +17,7 @@ import { safeJson, safeLsDel, safeLsGet, safeLsSet } from "./storage";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
 import { endSkip, markFound, startSkip, startViewSwitch } from "./perf";
 import { setUsageEnabled, track, type UsageEvent } from "./stats";
+import { NOTCH, type NotchPrefs } from "./notchLayout";
 import { NativePlayer, nativeSpectrum, playNativeFile, playNativeStream, syncNativeEq, syncNativeNowPlaying, useNativeAudio } from "./nativeAudio";
 
 export type Root = "home" | "browse" | "search" | "library" | "settings";
@@ -25,9 +26,10 @@ export const ROOTS: Root[] = ["home", "browse", "search", "library", "settings"]
 // "shared" is someone's public playlist (id "<owner>/<playlist>"), "profile" someone's profile (account.ts).
 export type View =
   | { name: Root | "history" | "recent" | "added" | "local" | "charts" | "releases" | "wrapped" | "mixtape" | "ytmusic" | "nonstop" }
-  | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile" | "mix" | "radio" | "genre" | "station"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
+  | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile" | "mix" | "radio" | "thisis" | "featuring" | "genre" | "station"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
   | { name: "discography"; id: string; params?: string; artist?: string }
-  | { name: "likedBy"; id: string; thumb?: string; old?: boolean; saved?: boolean }; // id: the artist's name; saved: their songs in your playlists instead
+  | { name: "likedBy"; id: string; thumb?: string; old?: boolean; saved?: boolean } // id: the artist's name; saved: their songs in your playlists instead
+  | { name: "remix"; id: string; track: Track }; // the song editor (views/editor.tsx), for the song with this id
 
 export const viewKey = (v: View): string =>
   v.name === "artist"
@@ -88,6 +90,7 @@ export type Dialog =
   | { kind: "jam"; code?: string }
   | { kind: "people" }
   | { kind: "guest"; summary: string; onAdd: () => void; onKeep: () => void; onDiscard: () => void }
+  | { kind: "nonstopIntro" }
   | { kind: "join"; track?: Track }; // track: the song you tried to play, shown on the prompt
 // Feedback for a library change: what happened, to what, and a way back.
 // ms: how long it stays (a card with choices to make stays longer); actions: more than one button, drawn as
@@ -522,7 +525,7 @@ async function fillNext() {
   filling++;
   for (let t; (t = toFill.shift()); ) {
     const d = await details(t.id).catch(() => undefined);
-    if (d) patch(t.id, { album: d.album ?? t.album ?? "", ...(d.albumId && { albumId: d.albumId }), ...(!t.duration && d.duration && { duration: d.duration }), ...(d.artists.length && { artists: d.artists }) });
+    if (d) patch(t.id, { album: d.album ?? t.album ?? "", ...(d.albumId && { albumId: d.albumId }), ...(!t.duration && d.duration && { duration: d.duration }), ...(d.artists.length && (d.albumId || !t.stranger || d.artists.length > t.artists.length) && { artists: d.artists }) });
   }
   filling--;
 }
@@ -629,6 +632,7 @@ function logPlay(t: Track) {
   const { rec: _, at: __, via: ___, ...track } = t;
   void kv("readwrite", (s) => s.add({ t: track, at: Date.now(), from: get().source } satisfies Play), "plays").catch(() => {});
   useHistory.setState((s) => ({ recent: remember(track, s.recent) }));
+  void import("./genres").then((g) => g.learn(track.artists.map((a) => a.name))).catch(() => {});
 }
 // Plays newest first, each handed to each until it returns false; before: a key to carry on from.
 export async function plays(each: (p: Play, key: number) => boolean, before?: number) {
@@ -660,6 +664,10 @@ export async function addPlays(add: Play[]) {
   const seen: Track[] = [];
   for (const p of sorted.reverse()) if (!seen.some((x) => sameSong(x, p.t)) && seen.push(p.t) >= RECENT) break;
   useHistory.setState({ recent: seen });
+  const counts = new Map<string, number>();
+  for (const p of add) for (const a of p.t.artists) counts.set(a.name, (counts.get(a.name) ?? 0) + 1);
+  const topNames = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([n]) => n);
+  if (topNames.length) void import("./genres").then((g) => g.learn(topNames)).catch(() => {});
 }
 export function clearHistory(quiet?: boolean) {
   // Recently Played empties once the plays are gone, so Home (which reads them again then) can't read them mid-clear.
@@ -1509,6 +1517,7 @@ async function load(index: number, start = 0, fade = 0) {
     if (fade) crossfade(old, audio, fade);
   } catch (e) {
     if (me !== latest) return; // cut short by the next load: its audio is still good for going back
+    audio.removeAttribute("src");
     cache.delete(track.id);
     report(e);
     if (guestControls()) {
@@ -1922,6 +1931,7 @@ type Settings = {
   keymap: Record<string, string>; loginHidden: boolean; closeToTray: boolean; country: string;
   menuBar: "off" | "icon" | "song" | "lyrics"; // the menu bar (tray) player, and what shows beside its icon (Mac only)
   menuBarFor: string[]; // the accounts that turned it on; it only shows while one of them is signed in
+  notchFor: string[]; notch: NotchPrefs; // the notch player (notch.tsx, Mac only): the accounts that turned it on, the same way, and how it looks (Settings → Notch)
   listenBrainzToken: string; lastfmSessionKey: string; lastfmUsername: string; discordRpc: boolean;
   resumeQueue: boolean; pauseOnDevice: boolean; dropQueued: boolean; // Settings → Playback
   autoUpdate: boolean; // Settings → About: small updates install as you quit (update.ts)
@@ -1952,14 +1962,14 @@ export const useSettings = create<Settings>()(
       quality: "high", ahead: 1, storageLimitGb: 0, browse: true, normalize: true, crossfade: 0, eq: EQ_BANDS.map(() => 0), eqOn: false,
       lyricsPeek: true, lyricsWords: true, lyricsTranslate: false, lyricsRomanise: false, translateTo: "", lyricsStill: false, lyricsDrift: true, lyricsGenius: true,
       libraryView: globalThis.matchMedia?.("(max-width: 767px)").matches ? "list" : "grid", librarySort: "recents", likedSort: "custom", localSort: "custom", trackCols: TRACK_COLS,
-      autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [],
+      autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [], notchFor: [], notch: NOTCH,
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
       resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, usageStats: inApp, speed: 1, vinyl: false, explicit: "play", releaseAlerts: false, shareActivity: true, friends: false,
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
-    // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off. 4: anonymous usage counts default on on desktop and off until accepted on web. 5: Reduce Motion defaults off so animations show unless turned on.
-    { name: "settings", version: 5, migrate: (s, v) => ({ ...(s as Settings), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), ...(v < 2 && { eq: EQ_BANDS.map(() => 0), eqOn: false }), ...(v < 4 && { usageStats: inApp }), ...(v < 3 && { reduceMotion: (s as { reduceMotion: unknown }).reduceMotion === true ? "on" : "system" }) }) },
+    // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off. 4: anonymous usage counts default on on desktop and off until accepted on web. 5: Reduce Motion defaults off so animations show unless turned on. 6: the notch player, off for everyone. 7: notch lyric lines. 8: Canopy-inspired notch tabs & controls.
+    { name: "settings", version: 8, migrate: (s, v) => ({ ...(s as Settings), ...(v < 6 && { notchFor: [] }), ...(v < 7 && { notch: { ...NOTCH, lines: (s as { notchLyrics?: boolean }).notchLyrics === false ? 0 : 2 } }), ...(v < 8 && { notch: { ...NOTCH, ...(s as Settings).notch } }), ...(v < 1 && { menuBar: "off", menuBarFor: [] }), ...(v < 2 && { eq: EQ_BANDS.map(() => 0), eqOn: false }), ...(v < 4 && { usageStats: inApp }), ...(v < 3 && { reduceMotion: (s as { reduceMotion: unknown }).reduceMotion === true ? "on" : "system" }) }) },
   ),
 );
 // Both players keep your speed from song to song (a new song resets playbackRate to the default), pitch kept
@@ -2224,28 +2234,57 @@ const restore = () => { const t = get().queue[get().index]; if (t && !accentSrc)
 if (useStore.persist.hasHydrated()) restore();
 else useStore.persist.onFinishHydration(restore);
 
-// The mini player (mini.tsx) and the menu bar player (bar.tsx) are windows of their own with no audio:
+// The mini player (mini.tsx), the menu bar player (bar.tsx) and the notch player (notch.tsx) are windows of their own with no audio:
 // this window sends them what's playing and runs the buttons they press (remote).
 // line is the lyric being sung ("" between lines) when the song has synced lyrics (lyrics.ts sets lyricLine).
-export type MiniState = ReturnType<typeof read> & { track?: Track; loading: boolean; accent: string; line?: string; part?: string; calm: boolean; liked: boolean; index: number; next: Track[]; look?: "classic" | "nonchalant" } & Pick<State, "shuffle" | "repeat" | "sleep">;
-let lyricLine: (max?: number) => string | undefined = () => undefined;
+export type MiniState = ReturnType<typeof read> & { track?: Track; loading: boolean; accent: string; line?: string; part?: string; near?: Near; calm: boolean; liked: boolean; index: number; next: Track[]; look?: "classic" | "nonchalant"; notch?: NotchPrefs } & Pick<State, "shuffle" | "repeat" | "sleep">;
+// The lines around the one being sung (at; -1 before the first), from the line before it: the notch stacks them. words
+// times each line's words, [start, end, text], where the lyrics sheet would light them word by word. times gives [start, end] per line.
+export type Near = { at: number; lines: string[]; words: ([number, number, string][] | undefined)[]; times?: ([number, number] | undefined)[] };
+let lyricLine: (max?: number) => string | undefined = () => undefined, lyricNear: () => Near | undefined = () => undefined;
 let miniFit = Infinity; // letters the mini player has room for (its fit), so it gets the line in parts that fit
-let miniOpen = false, barOpen = false;
-export const setLyricLine = (fn: typeof lyricLine) => void (lyricLine = fn);
-export const setWindowActive = (win: "mini" | "bar", active: boolean) => {
+let miniOpen = false, barOpen = false, notchOpen = false;
+export const setLyricLine = (fn: typeof lyricLine, near: typeof lyricNear) => void ((lyricLine = fn), (lyricNear = near));
+export const setWindowActive = (win: "mini" | "bar" | "notch", active: boolean) => {
   if (win === "mini") miniOpen = active;
-  else barOpen = active;
+  else if (win === "bar") barOpen = active;
+  else notchOpen = active;
+  if (win === "notch") notchBars(active);
   if (active) shareEmit();
 };
 const shareEmit = (force = false) => {
-  if (!force && !miniOpen && !barOpen) return;
+  if (!force && !miniOpen && !barOpen && !notchOpen) return;
   const { queue, index, loading, shuffle, repeat, sleep } = get();
   const t = queue[index];
-  const state: MiniState = { ...snapshot, track: t, loading, accent: document.documentElement.style.getPropertyValue("--accent-raw"), line: lyricLine(), part: lyricLine(miniFit), calm: calm(), liked: !!t && !!likedAs(t), index, next: queue.slice(index + 1, index + 6), shuffle, repeat, sleep, look: useSettings.getState().look };
+  const state: MiniState = { ...snapshot, track: t, loading, accent: document.documentElement.style.getPropertyValue("--accent-raw"), line: lyricLine(), part: lyricLine(miniFit), near: notchOpen ? lyricNear() : undefined, calm: calm(), liked: !!t && !!likedAs(t), index, next: queue.slice(index + 1, index + 6), shuffle, repeat, sleep, look: useSettings.getState().look, notch: useSettings.getState().notch };
   if (force || miniOpen) void emitTo("mini", "player", state);
   if (force || barOpen) void emitTo("bar", "player", state);
+  if (force || notchOpen) void emitTo("notch", "player", state);
 };
-const share = () => shareEmit(false);
+const share = () => (syncNotchBars(), shareEmit(false));
+// The notch's bars follow the music like the menu bar's: the levels, 30 times a second while it's up and something plays.
+// Paused (or with Reduce Motion) they settle back into the logo and stop being sent. The playhead goes with them (and
+// on its own while it moves), for the notch to light the lyrics word by word.
+let notchBeat: ReturnType<typeof setInterval> | undefined;
+const followNotch = follower();
+function notchBars(on: boolean) {
+  clearInterval(notchBeat);
+  notchBeat = undefined;
+  if (!on) return;
+  let resting = false, was = -1;
+  const beat = () => {
+    const { levels, still } = followNotch(!snapshot.paused && !calm()), t = playhead();
+    if (!(still && resting) || t !== was) void emitTo("notch", "levels", { levels, t });
+    resting = still, was = t;
+    if (still && resting && snapshot.paused) {
+      clearInterval(notchBeat);
+      notchBeat = undefined;
+    }
+  };
+  beat();
+  if (!snapshot.paused || !resting) notchBeat = setInterval(beat, 1000 / 30);
+}
+const syncNotchBars = () => void (notchOpen && !notchBeat && !snapshot.paused && notchBars(true));
 const main = () => void WebviewWindow.getByLabel("main").then((w) => w?.show().then(() => w.setFocus()));
 // The menu bar player's search: your liked songs at once (more: YouTube Music's are on the way), then theirs.
 async function find(q: string) {
@@ -2259,6 +2298,7 @@ async function find(q: string) {
 const remote = {
   ready: () => shareEmit(true), toggle, next, prev, jump, shuffle: toggleShuffle, repeat: cycleRepeat, mini: () => void toggleMini(), find,
   miniVis: (on: boolean) => setWindowActive("mini", on),
+  notchVis: (on: boolean) => setWindowActive("notch", on),
   like: () => void (get().queue[get().index] && toggleLike(get().queue[get().index])),
   seek: seekTo,
   fit: (n: number) => ((miniFit = n), share()),

@@ -1,12 +1,13 @@
 import { type ReactNode, useRef, useEffect, lazy, Suspense, useMemo, Fragment, useState } from "react";
 import { createPortal } from "react-dom";
 import { version } from "../../package.json";
-import { useStore, type Dialog, meantIt, report, useLibrary, useSettings, type View, open, begin, newPlaylist, describePlaylist, notify, patch, audio } from "../store";
+import { useStore, type Dialog, meantIt, report, useLibrary, useSettings, type View, open, begin, newPlaylist, describePlaylist, notify, patch, audio, NONSTOP_MOODS, startStation, stationDisplayName } from "../store";
 import { fmtNumber, t as tr, tc, useT, type PlainKey } from "../i18n";
 import { useAccount, canSignIn, me, sendCode, enterCode, signInWithPassword, ensureCleared, deleteAccount, exportAll } from "../account";
 import { inApp, onBroadcast } from "../http";
 import { JamDialog, FindPeopleDialog } from "../social";
-import { Megaphone, CornerDownLeft, Lock, Check, Copy, ArrowUpRight, Heart, UserX, Mail, KeyRound, Trash2, Download, ImagePlus, ChevronDown, Disc3, UserCheck, History as HistoryIcon, Ellipsis, X, Music, PencilLine, Clock3, RefreshCw, RotateCcw, ImageDown, ClipboardPaste, FileJson, UserRound } from "lucide-react";
+import { safeLsSet } from "../storage";
+import { Megaphone, CornerDownLeft, Lock, Check, Copy, ArrowUpRight, ArrowRight, Heart, UserX, Mail, KeyRound, Trash2, Download, ImagePlus, ChevronDown, ChevronUp, GripVertical, AudioLines, Disc3, UserCheck, History as HistoryIcon, Ellipsis, X, Music, PencilLine, Clock3, RefreshCw, RotateCcw, ImageDown, ClipboardPaste, FileJson, UserRound, Infinity as Endless, SlidersHorizontal } from "lucide-react";
 import { type Track, art, useYtMusic, ytSignIn, type MyList, myPlaylists, collection as ytCollection, asSongs, aboutVideo, visible, nameVideo } from "../yt";
 import { Mark, bars } from "../mark";
 import qrcode from "qrcode-generator";
@@ -16,7 +17,7 @@ import { canHaveFiles, type SongEdit, useLocal, guessTags, lookUp, identify, fil
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { useSpotify, importSpotify, contents, holds, FOLLOW, HISTORY, connect, disconnect, connectProfile, profilePlaylists, importPublicPlaylists, importSpotifyData, pickSpotifyData, setClientId, type Match, plan, missingLikes, WRITE, canWrite, sendPlaylist, sendLikes, uri } from "../spotify";
 import { findAgain } from "../deezer";
-import { lookAgain, useMine, useLyrics, asText, lyricsNow, saveMine, lrcTime, removeMine } from "../lyrics";
+import { lookAgain, useMine, useLyrics, asText, lyricsNow, saveMine, lrcTime, removeMine, fromMine, lyricParts, layParts, autoSync, remixId, shareRemix, type Part } from "../lyrics";
 import { isSoundCloud, scFresh } from "../soundcloud";
 import { SavedIn, YTMusicLogo, Loader, LIKED, useAsync, TrackList, BARS, pickImage, coverFrom, PlaylistCover, WaveformCover, tint, pick, SOURCE_COLOUR, mod } from "./core";
 import { card, openLink, btn, solid, inline, field, quiet } from "./settings";
@@ -45,7 +46,7 @@ export function Modal({ label, onClose, className, children }: { label: string; 
     };
   }, []);
   return createPortal(
-    <div onPointerDown={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-6 backdrop-blur-[2px]">
+    <div onPointerDown={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-[130] grid place-items-center bg-black/45 p-6 backdrop-blur-[2px]">
       <div
         role="dialog"
         aria-modal="true"
@@ -68,9 +69,132 @@ const SignIns = lazy(() => import("../signins")), Reports = lazy(() => import(".
 export function Dialogs() {
   const dialog = useStore((s) => s.dialog), guest = useAccount((s) => canSignIn && !inApp && !s.user);
   // Importing needs an account, so on the website without one these ask you to sign up instead.
-  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|youtube|export|jam|people)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} jamCode={dialog?.kind === "jam" ? dialog.code : undefined} /> : dialog?.kind === "guest" ? <GuestLibrary d={dialog} /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "info" ? <SongInfo t={dialog.track} /> : dialog?.kind === "notice" ? <Notice d={dialog} /> : dialog?.kind === "signins" ? <Suspense><SignIns /></Suspense> : dialog?.kind === "reports" ? <Suspense><Reports /></Suspense> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : dialog?.kind === "jam" ? <JamDialog initialCode={dialog.code} /> : dialog?.kind === "people" ? <FindPeopleDialog /> : null;
+  return dialog?.kind === "join" || (guest && /^(songs|link|new|spotify|youtube|export|jam|people)$/.test(dialog?.kind ?? "")) ? <Join track={dialog?.kind === "join" ? dialog.track : undefined} jamCode={dialog?.kind === "jam" ? dialog.code : undefined} /> : dialog?.kind === "guest" ? <GuestLibrary d={dialog} /> : dialog?.kind === "nonstopIntro" ? <NonstopIntro /> : dialog?.kind === "edit" ? <LyricsEditor d={dialog} /> : dialog?.kind === "card" ? <LyricCard d={dialog} /> : dialog?.kind === "songs" ? <SongImport key={dialog.paths[0]} d={dialog} /> : dialog?.kind === "info" ? <SongInfo t={dialog.track} /> : dialog?.kind === "notice" ? <Notice d={dialog} /> : dialog?.kind === "signins" ? <Suspense><SignIns /></Suspense> : dialog?.kind === "reports" ? <Suspense><Reports /></Suspense> : dialog?.kind === "warn" ? <Warning d={dialog} /> : dialog?.kind === "link" ? <LinkImport youtube={dialog.youtube} /> : dialog?.kind === "new" ? <NewPlaylist d={dialog} /> : dialog?.kind === "spotify" ? <SpotifyImport /> : dialog?.kind === "youtube" ? <YtConnect /> : dialog?.kind === "export" ? <SpotifyExport id={dialog.id} /> : dialog?.kind === "saved" ? <SavedIn key={dialog.track.id} d={dialog} /> : dialog?.kind === "update" ? <UpdateNotes /> : dialog?.kind === "passed" ? <Passed /> : dialog?.kind === "delete" ? <DeleteAccount /> : dialog?.kind === "jam" ? <JamDialog initialCode={dialog.code} /> : dialog?.kind === "people" ? <FindPeopleDialog /> : null;
 }
 export const closeDialog = () => useStore.setState({ dialog: undefined });
+// First-launch spotlight introducing Nonstop: tailored headers for Classic & Modern, 3 clear highlights, and a 4-mood quick launch row.
+function NonstopIntro() {
+  const t = useT();
+  const ns = useSettings((s) => s.look) === "nonchalant";
+  const dismiss = () => {
+    safeLsSet("seenNonstopIntro", "1");
+    closeDialog();
+  };
+  const explore = () => {
+    dismiss();
+    open({ name: "nonstop" });
+  };
+  const launchMood = (m: (typeof NONSTOP_MOODS)[number]) => {
+    dismiss();
+    open({ name: "nonstop" });
+    void startStation(m.id, m.colour, m.subEn, m.query, m.id);
+  };
+  const feats = [
+    { Icon: Endless, title: t("nonstop.introFeat1Title"), body: t("nonstop.introFeat1Body") },
+    { Icon: SlidersHorizontal, title: t("nonstop.introFeat2Title"), body: t("nonstop.introFeat2Body") },
+    { Icon: Heart, title: t("nonstop.introFeat3Title"), body: t("nonstop.introFeat3Body") },
+  ];
+  const closeBtn = (
+    <button
+      type="button"
+      onClick={dismiss}
+      aria-label={t("common.close")}
+      className={
+        ns
+          ? "press absolute top-5 right-5 z-10 grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-ink/8 hover:text-ink"
+          : "press absolute top-4 right-4 z-10 grid size-8 place-items-center rounded-full bg-black/15 text-current transition-colors hover:bg-black/25"
+      }
+    >
+      <X size={16} strokeWidth={2.2} aria-hidden />
+    </button>
+  );
+  return (
+    <Modal label={`${t("nonstop.introTitleBefore")}${t("nonstop.introTitleEm")}`} onClose={dismiss} className="w-[480px]">
+      {ns ? (
+        <div className="relative overflow-hidden border-b border-ink/8 px-7 pt-7 pb-5">
+          <div aria-hidden className="pointer-events-none absolute -top-16 -right-12 size-52 rounded-full bg-accent/14 blur-3xl" />
+          {closeBtn}
+          <div className="relative flex flex-col gap-2 pr-8">
+            <span className="inline-flex w-fit items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.12em] text-accent uppercase">
+              <Endless size={13} strokeWidth={2.3} aria-hidden />
+              {t("nonstop.introBadge")}
+            </span>
+            <h2 className="font-display text-[34px] leading-[0.96] font-extrabold tracking-[-0.03em]">
+              {t("nonstop.introTitleBefore")}
+              <em className="ns-em">{t("nonstop.introTitleEm")}</em>
+            </h2>
+            <p className="text-[14px] leading-snug text-muted">{t("nonstop.introSub")}</p>
+          </div>
+        </div>
+      ) : (
+        <div className="relative">
+          {closeBtn}
+          <Band colour="lilac" className="min-h-[150px] px-6 pt-6 pb-5">
+            <div className="flex flex-col gap-2 pr-8">
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-black/15 px-2.5 py-0.5 text-[11px] font-bold tracking-[0.06em] uppercase">
+                <Endless size={12} strokeWidth={2.4} aria-hidden />
+                {t("nonstop.introBadge")}
+              </span>
+              <h2 className="font-display text-[32px] leading-[0.98] font-extrabold tracking-[-0.03em]">
+                {t("nonstop.introTitleBefore")}
+                {t("nonstop.introTitleEm")}
+              </h2>
+              <p className="text-[14px] leading-snug opacity-85">{t("nonstop.introSub")}</p>
+            </div>
+          </Band>
+        </div>
+      )}
+      <div className={`grid min-h-0 gap-6 overflow-y-auto pt-6 pb-6 ${ns ? "px-7" : "px-6"}`}>
+        <ul className="grid gap-4.5">
+          {feats.map(({ Icon, title, body }, i) => (
+            <li key={i} className="flex items-start gap-3.5">
+              <span className={`grid size-10 shrink-0 place-items-center rounded-xl text-accent ${ns ? "border border-ink/10 bg-ink/[0.035]" : "bg-accent/12"}`}>
+                <Icon size={18} strokeWidth={2} aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[15.5px] leading-tight font-bold tracking-[-0.015em] text-ink">{title}</p>
+                <p className="mt-1 text-[13.5px] leading-snug text-muted">{body}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <div>
+          <p className={`mb-2.5 text-muted uppercase ${ns ? "font-mono text-[10.5px] tracking-[0.1em]" : "text-[11px] font-bold tracking-[0.06em]"}`}>
+            {t("nonstop.introJumpIn")}
+          </p>
+          <div className="flex items-center gap-2">
+            {NONSTOP_MOODS.slice(0, 4).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => launchMood(m)}
+                className={
+                  ns
+                    ? "press flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-ink/10 bg-ink/[0.03] px-2.5 py-2 text-[12.5px] font-semibold text-ink transition-colors hover:border-ink/25 hover:bg-ink/[0.07]"
+                    : "press flex flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-ink/10 bg-ink/[0.04] px-2.5 py-2 text-[12.5px] font-semibold text-ink transition-colors hover:border-ink/25 hover:bg-ink/[0.08]"
+                }
+              >
+                <span style={{ background: `var(--color-${m.colour})` }} className="size-2 shrink-0 rounded-full" aria-hidden />
+                <span>{stationDisplayName(m.id)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <button type="button" onClick={dismiss} className={`${btn} text-muted hover:text-ink`}>
+            {t("nonstop.introLater")}
+          </button>
+          <button type="button" autoFocus onClick={explore} className={`${solid} inline-flex items-center gap-1.5`}>
+            <span>{t("nonstop.introCta")}</span>
+            <ArrowRight size={14} strokeWidth={2.3} aria-hidden />
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 // A shortcut follows the word, the pair centred by the key's even padding.
 const hint = "flex items-center font-sans";
 // A notice from resolver.json: news everyone should read once, in a box rather than a toast that slips by.
@@ -1267,7 +1391,26 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
   const found = useLyrics(d.text ? undefined : d.track);
   useEffect(() => void (found.value && setText((was) => was || asText(lyricsNow(d.track!, true)!))), [found.value]);
   const playing = useStore((s) => !!d.track && !!s.queue[s.index] && sameSong(s.queue[s.index], d.track));
-  const save = () => (saveMine(d.key, d, text), closeDialog(), notify({ text: tr("dialogs.lyricsSaved") }));
+  const [view, setView] = useState<"text" | "sections">("text");
+  const [share, setShare] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const signedIn = useAccount((s) => !!s.user);
+  const parsed = fromMine({ title: "", artist: "", text, at: 0 });
+  const video = d.track ? remixId(d.track) : undefined;
+  const save = () => {
+    if (share && video && signedIn && parsed.synced) void shareRemix(video, parsed.lines, d.track!.title);
+    saveMine(d.key, d, text), closeDialog(), notify({ text: tr("dialogs.lyricsSaved") });
+  };
+  const sync = async () => {
+    setSyncing(true);
+    const lines = await autoSync(d.track!, parsed.lines).catch((e) => {
+      console.warn("[autoSync]", e);
+      return undefined;
+    });
+    setSyncing(false);
+    if (lines) setText(asText({ lines, synced: true, source: "you" }));
+    else notify({ text: tr("dialogs.autoSyncFailed") });
+  };
   const stampLine = () => {
     const el = area.current!;
     const start = text.lastIndexOf("\n", el.selectionStart - 1) + 1;
@@ -1285,9 +1428,16 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
           <h2 className="text-xl font-display font-extrabold tracking-[-0.02em] [font-stretch:87.5%]">{t("np.editLyrics")}</h2>
           <p className="truncate text-sm text-muted">{d.title} · {d.artist}</p>
         </div>
+        <div role="radiogroup" aria-label={t("dialogs.lyricsView")} className="flex shrink-0 gap-1.5">
+          {(["text", "sections"] as const).map((v) => (
+            <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)} className={`press h-8 rounded-full px-3.5 text-sm font-semibold transition-colors ${view === v ? "bg-ink text-paper" : "bg-ink/[0.07] hover:bg-ink/[0.12]"}`}>
+              {t(v === "text" ? "dialogs.lyricsText" : "dialogs.lyricsSections")}
+            </button>
+          ))}
+        </div>
         {found.loading && <span className="mt-0.5 inline-flex shrink-0 animate-enter items-center gap-1.5 rounded-full bg-accent-vivid [animation-delay:0.8s] px-3 py-1 text-sm font-semibold text-white shadow-sm"><Loader size={14} className="" /> {t("dialogs.findingLyrics")}</span>}
       </header>
-      <textarea
+      {view === "sections" ? <Sections text={text} onChange={setText} /> : <textarea
         ref={area}
         autoFocus
         value={text}
@@ -1301,9 +1451,17 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
         spellCheck={false}
         placeholder={found.loading ? "" : t("dialogs.lyricsPlaceholder")}
         className="mx-6 mt-4 min-h-0 flex-1 resize-none rounded-xl bg-ink/[0.05] p-4 font-mono text-[13px] leading-relaxed outline-none select-text placeholder:font-sans placeholder:text-sm placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent"
-      />
+      />}
       <footer className="flex flex-wrap items-center gap-2 px-6 py-4">
-        {playing && (
+        {view === "sections" && d.track && (
+          <button onClick={sync} disabled={syncing} className={quiet}>{syncing ? <Loader size={15} className="" /> : <AudioLines size={15} />} {t(syncing ? "dialogs.autoSyncing" : "dialogs.autoSync")}</button>
+        )}
+        {video && signedIn && parsed.synced && (
+          <label className="flex items-center gap-2 text-sm text-muted">
+            <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} className="accent-accent" /> {t("dialogs.shareRemix")}
+          </label>
+        )}
+        {view === "text" && playing && (
           <button onClick={stampLine} title={t("dialogs.stampLineTitle", { shortcut: `${mod}↩` })} className={quiet}>
             {t("dialogs.stampLine")} <kbd className="font-sans text-xs text-muted">{mod}↩</kbd>
           </button>
@@ -1315,6 +1473,50 @@ function LyricsEditor({ d }: { d: Extract<Dialog, { kind: "edit" }> }) {
         </div>
       </footer>
     </Modal>
+  );
+}
+// The lyrics as sections to put in the order a remix sings them: moved, repeated or taken out. Synced ones are laid
+// out one after another, each keeping the time it had until the next began (Auto-Sync then puts them where the song has them).
+function Sections({ text, onChange }: { text: string; onChange: (text: string) => void }) {
+  const t = useT();
+  const l = fromMine({ title: "", artist: "", text, at: 0 });
+  const parts = lyricParts(l.lines);
+  const [dragging, setDragging] = useState<number>();
+  useEffect(() => {
+    if (dragging === undefined) return;
+    const up = () => setDragging(undefined);
+    addEventListener("pointerup", up);
+    return () => removeEventListener("pointerup", up);
+  }, [dragging]);
+  const write = (ps: Part[]) => {
+    if (!l.synced) return onChange(ps.map((p) => p.lines.map((x) => x.text).join("\n")).join("\n\n"));
+    onChange(asText({ lines: layParts(ps, parts[0].lines[0].time), synced: true, source: "you" }));
+  };
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= parts.length || from === to) return;
+    const ps = [...parts];
+    ps.splice(to, 0, ps.splice(from, 1)[0]);
+    write(ps);
+  };
+  if (!parts.length) return <p className="mx-6 mt-4 flex min-h-0 flex-1 items-center justify-center rounded-xl bg-ink/[0.05] p-6 text-center text-sm text-muted">{t("dialogs.noSections")}</p>;
+  return (
+    <ol className="mx-6 mt-4 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+      {parts.map((p, k) => (
+        <li key={`${k}:${p.id}`} onPointerEnter={() => dragging !== undefined && dragging !== k && (move(dragging, k), setDragging(k))} className={`flex items-start gap-2 rounded-xl bg-ink/[0.05] p-3 transition-colors ${dragging === k ? "bg-ink/[0.1]" : ""}`}>
+          <button aria-label={t("dialogs.dragSection")} title={t("dialogs.dragSection")} onPointerDown={(e) => (e.preventDefault(), setDragging(k))} className="mt-0.5 cursor-grab touch-none text-muted active:cursor-grabbing"><GripVertical size={16} /></button>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">{t("dialogs.section", { n: p.id + 1 })}{l.synced && <span className="ml-2 font-mono text-xs font-normal text-muted tabular-nums">{lrcTime(p.lines[0].time)}</span>}</p>
+            {p.lines.slice(0, 2).map((x, j) => <p key={j} className="truncate text-sm text-muted">{x.text}</p>)}
+          </div>
+          <div className="flex shrink-0 gap-0.5 text-muted">
+            <button aria-label={t("social.moveUp")} title={t("social.moveUp")} disabled={!k} onClick={() => move(k, k - 1)} className="press grid size-7 place-items-center rounded-full hover:bg-ink/[0.08] hover:text-ink disabled:opacity-30"><ChevronUp size={15} /></button>
+            <button aria-label={t("social.moveDown")} title={t("social.moveDown")} disabled={k === parts.length - 1} onClick={() => move(k, k + 1)} className="press grid size-7 place-items-center rounded-full hover:bg-ink/[0.08] hover:text-ink disabled:opacity-30"><ChevronDown size={15} /></button>
+            <button aria-label={t("profile.duplicate")} title={t("profile.duplicate")} onClick={() => write([...parts.slice(0, k + 1), p, ...parts.slice(k + 1)])} className="press grid size-7 place-items-center rounded-full hover:bg-ink/[0.08] hover:text-ink"><Copy size={14} /></button>
+            <button aria-label={t("dialogs.removeSection")} title={t("dialogs.removeSection")} onClick={() => write(parts.filter((_, j) => j !== k))} className="press grid size-7 place-items-center rounded-full hover:bg-ink/[0.08] hover:text-ink"><X size={15} /></button>
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
 // A lyric card: up to four lines over one of four backdrops, as an image to save or copy.

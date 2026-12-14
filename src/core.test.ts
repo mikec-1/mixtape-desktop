@@ -1,20 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { demo, extractSpotifyTrackLinks, isLink, parseAppleLibrary, parseCsv, parseM3u, parsePlaylistCsv, parsePls, parseSpotifyUser, parseXspf, sameSong } from "./import";
+import { demo, extractSpotifyTrackLinks, isLink, parseAppleLibrary, parseCsv, parseM3u, parsePlaylistCsv, parsePls, parseSpotifyListeners, parseSpotifyUser, parseXspf, pickSpotifyArtist, sameSong } from "./import";
 import { readSpotifyData } from "./spotify";
 import { readZipEntries } from "./zip";
 import { diffGuest, fromLink, guestSig, mergeList, sessionId } from "./account";
-import { parseLrc, parseTtml, parseYrc, splitSyllables } from "./lyrics";
+import { asText, editBaseQuery, fromMine, hasEnoughSectionCoverage, isOfficialTrack, layParts, lrcTime, lyricParts, matchTranscriptToSections, parseLrc, parseTtml, parseYrc, placeSections, sameVersion, shouldResequenceRemix, splitLyricSections, splitSyllables, stretched, syncLineTimes } from "./lyrics";
 import { scrub } from "./crash";
 import { clock, guessTags } from "./local";
+import { fresh, isOriginal, lagOf, lengthOf, moveHandle, peaks, rateOf, remixLabel, remixName, tempoOf, cut, wav, WAVE_BARS, type Recipe } from "./remix";
+import { stretch as stretchTime } from "./stretch";
 import { bucketsFor } from "./genres";
-import { edition, shuffled } from "./weekly";
+import { edition, keepWeek, keepWeekCover, shuffled, useWeekly } from "./weekly";
 import { fromCode, toCode } from "./short";
-import { credits, newName, parseSecs, sanitizeTrendingTrack, stripVersion } from "./yt";
+import { credits, featured, isAlternateVersion, itemAlbum, newName, parseSecs, parseUploadMeta, sanitizeTrendingTrack, shownAs, stripVersion } from "./yt";
 import { isLanding } from "./landing";
 import { rude } from "./rude";
 import { safeImageUrl } from "./avatar";
 import { safeJson, safeLsDel, safeLsGet, safeLsSet } from "./storage";
+import { blendGenreMix, filterArtistSeeds, filterYouTubeEdits, genreExploreTarget, isEditQuery, mixBandColor, orderRadioCoverTracks, pickFeaturingTracks, pickGenreSeeds, pickThisIsTracks, placeMenu, placeSubmenu, radioOtherArtists, visibleTrackRange } from "./views/core";
 import { restore } from "./views";
+import { CARD, chunkNear, CORNER, FALLBACK, IDLE, notchFrame, notchShows, splitLyricPieces, STACK } from "./notchLayout";
 import { hexToHsv, hsvToHex } from "./views/profile";
 import { addSeed, back, buildTrailTimeline, canBack, canForward, clearLibrary, deletePlaylist, dismissOnStation, files, forward, gate, go, gone, interleaveStation, isRediscoveredSong, keepOnStation, moveInQueue, newPlaylist, open, renameStation, setDial, setNudge, stationMoodId, toggleLike, unavailable, uniqueCoverThumbs, useHistory, useLibrary, useNonstop, useStore, viewKey } from "./store";
 
@@ -844,5 +848,850 @@ describe("nonstop engine", () => {
       useStore.setState({ source: undefined, queue: [], index: -1, toast: undefined });
       useLibrary.setState({ liked: [], saved: [], playlists: [], followed: [], folders: [], pinned: ["liked", "local"], hidden: [], blocked: [], genres: [] });
     }
+  });
+
+  it("syncLineTimes pulls late line timestamps earlier to word 1 while staying monotonic", () => {
+    const unchanged = [
+      { time: 1.0, text: "Already synced", words: [{ time: 1.1, end: 1.5, text: "Already " }, { time: 1.5, end: 2.0, text: "synced" }] },
+      { time: 2.5, text: "No words" },
+    ];
+    expect(syncLineTimes(unchanged)).toBe(unchanged);
+
+    const synced = syncLineTimes([
+      { time: 1.0, text: "First bar", words: [{ time: 1.0, end: 1.6, text: "First " }, { time: 1.6, end: 2.0, text: "bar" }] },
+      { time: 2.8, text: "Late bar", words: [{ time: 2.15, end: 2.4, text: "Late " }, { time: 2.4, end: 2.9, text: "bar" }] },
+      { time: 3.1, text: "Squeezed bar", words: [{ time: 1.9, end: 2.3, text: "Squeezed " }, { time: 2.3, end: 3.0, text: "bar" }] },
+    ]);
+    expect(synced[0].time).toBe(1.0);
+    expect(synced[1].time).toBe(2.15);
+    expect(synced[2].time).toBeCloseTo(2.2, 5);
+    expect(synced[2].time).toBeGreaterThan(synced[1].time);
+
+    // A line stamped before the last word of the one before waits briefly for its own first word (capped so late words never snowball).
+    const waited = syncLineTimes([
+      { time: 1.0, text: "Lay low", words: [{ time: 1.0, end: 1.5, text: "Lay " }, { time: 2.2, end: 2.5, text: "low" }] },
+      { time: 2.0, text: "Next", words: [{ time: 2.6, end: 3.0, text: "Next" }] },
+      { time: 2.4, text: "After" },
+    ]);
+    expect(waited[1].time).toBe(2.6);
+    expect(waited[2].time).toBe(2.6);
+
+    const capped = syncLineTimes([
+      { time: 10.0, text: "Repeat", words: [{ time: 10.1, end: 10.5, text: "Re" }, { time: 16.0, end: 16.5, text: "peat" }] },
+      { time: 13.0, text: "Next", words: [{ time: 18.0, end: 18.5, text: "Next" }] },
+      { time: 15.0, text: "Stay there" },
+    ]);
+    expect(capped[1].time).toBe(13.75);
+    expect(capped[2].time).toBe(15.0);
+  });
+
+  it("identifies official Art Tracks by albumId or square art URL while excluding videos, files, and edits", () => {
+    expect(isOfficialTrack({ id: "a", title: "WHEREVER YOU ARE", artists: [{ name: "Chase Atlantic" }], albumId: "MPRE1" })).toBe(true);
+    expect(isOfficialTrack({ id: "b", title: "WHEREVER YOU ARE", artists: [{ name: "Chase Atlantic" }], thumb: "https://lh3.googleusercontent.com/abc=w120" })).toBe(true);
+    expect(isOfficialTrack({ id: "c", title: "WHEREVER YOU ARE", artists: [{ name: "Chase Atlantic" }], thumb: "https://i.ytimg.com/vi/abc/hqdefault.jpg" })).toBe(false);
+    expect(isOfficialTrack({ id: "d", title: "WHEREVER YOU ARE (Slowed)", artists: [{ name: "Chase Atlantic" }], albumId: "MPRE1" })).toBe(false);
+    expect(isOfficialTrack({ id: "e", title: "Local", artists: [{ name: "Me" }], file: "/tmp/song.mp3" })).toBe(false);
+  });
+
+  it("extracts monthly listeners from Spotify artist page HTML", () => {
+    expect(parseSpotifyListeners(`<meta property="og:description" content="Artist · 116.7K monthly listeners."/>`)).toBe("116.7K");
+    expect(parseSpotifyListeners(`<meta content="Artist · 29M monthly listeners." name="description"/>`)).toBe("29M");
+    expect(parseSpotifyListeners(`<meta property="og:description" content="Artist · 4 monthly listeners."/>`)).toBe("4");
+    expect(parseSpotifyListeners(`<span>1,234,567 monthly listeners</span>`)).toBe("1,234,567");
+    expect(parseSpotifyListeners(`<meta property="og:description" content="Artist · 0 monthly listeners."/>`)).toBeUndefined();
+    expect(parseSpotifyListeners(`<html><body>Artist page</body></html>`)).toBeUndefined();
+  });
+
+  it("disambiguates Spotify artists using top tracks and follower count", () => {
+    expect(
+      pickSpotifyArtist(
+        "Dave",
+        ["Sprinter", "Starlight"],
+        [
+          { id: "wrong", name: "Dave", followers: { total: 500 }, popularity: 10 },
+          { id: "uk-dave", name: "Dave", followers: { total: 5_000_000 }, popularity: 80 },
+        ],
+        [
+          { name: "Other Song", artists: [{ id: "wrong", name: "Dave" }] },
+          { name: "Sprinter", artists: [{ id: "uk-dave", name: "Dave" }, { id: "cench", name: "Central Cee" }] },
+        ],
+      ),
+    ).toBe("uk-dave");
+
+    expect(
+      pickSpotifyArtist(
+        "Yun Mufasa",
+        ["DIENSTAG", "AIRBNBs"],
+        [{ id: "muf", name: "YUN MUFASA", followers: { total: 20679 }, popularity: 40 }],
+        [{ name: "DIENSTAG", artists: [{ id: "muf", name: "YUN MUFASA" }] }],
+      ),
+    ).toBe("muf");
+
+    expect(
+      pickSpotifyArtist(
+        "Скриптонит",
+        ["Положение"],
+        [{ id: "skryp", name: "Skryptonite", followers: { total: 3_432_187 }, popularity: 63 }],
+        [{ name: "Положение", artists: [{ id: "skryp", name: "Skryptonite" }] }],
+      ),
+    ).toBe("skryp");
+
+    expect(
+      pickSpotifyArtist(
+        "Mufasa",
+        ["Unknown Track"],
+        [
+          { id: "small", name: "Mufasa", followers: { total: 276 }, popularity: 24 },
+          { id: "big", name: "Mufasa", followers: { total: 5643 }, popularity: 61 },
+        ],
+        [],
+      ),
+    ).toBe("big");
+
+    expect(
+      pickSpotifyArtist(
+        "Completely Different",
+        ["Song"],
+        [{ id: "other", name: "Someone Else", followers: { total: 999999 } }],
+        [{ name: "Song", artists: [{ id: "other", name: "Someone Else" }] }],
+      ),
+    ).toBeUndefined();
+  });
+
+  it("preserves cached weekly cover within the same week and resets on a new week", () => {
+    const prev = useWeekly.getState().mixes;
+    try {
+      useWeekly.setState({ mixes: {} });
+      const tracks = [{ id: "t1", title: "One", artists: [{ name: "Artist" }], duration: "3:00" }];
+      keepWeek("daily-1", 100, tracks);
+      keepWeekCover("daily-1", 100, "https://img.example/banner.jpg", 0.35);
+      expect(useWeekly.getState().mixes["daily-1"]).toEqual({
+        week: 100,
+        tracks,
+        cover: "https://img.example/banner.jpg",
+        coverX: 0.35,
+      });
+
+      // Re-saving same week tracks preserves cover + coverX
+      keepWeek("daily-1", 100, [...tracks]);
+      expect(useWeekly.getState().mixes["daily-1"]?.cover).toBe("https://img.example/banner.jpg");
+      expect(useWeekly.getState().mixes["daily-1"]?.coverX).toBe(0.35);
+
+      // Mismatched week ignores keepWeekCover and resets on keepWeek
+      keepWeekCover("daily-1", 101, "https://img.example/wrong.jpg", 0.9);
+      expect(useWeekly.getState().mixes["daily-1"]?.cover).toBe("https://img.example/banner.jpg");
+      keepWeek("daily-1", 101, tracks);
+      expect(useWeekly.getState().mixes["daily-1"]).toEqual({ week: 101, tracks });
+    } finally {
+      useWeekly.setState({ mixes: prev });
+    }
+  });
+
+  it("assigns deterministic mix band colors and builds featuring/radio metadata like old Mixtape", () => {
+    const bandPalette = new Set([
+      "#e84054",
+      "#f27a24",
+      "#339970",
+      "#2970c7",
+      "#8c47bf",
+      "#e35c99",
+      "#1a8c99",
+      "#bf941f",
+    ]);
+    const drakeColor = mixBandColor("thisis:drake");
+    expect(bandPalette.has(drakeColor)).toBe(true);
+    expect(mixBandColor("thisis:drake")).toBe(drakeColor);
+    expect(bandPalette.has(mixBandColor("thisis:"))).toBe(true);
+
+    const sampleTracks = [
+      { id: "1", title: "Own Song", artists: [{ name: "Drake" }, { name: "21 Savage" }] },
+      { id: "2", title: "Feature One", artists: [{ name: "21 Savage" }, { name: "Drake" }] },
+      { id: "3", title: "Feature One (feat. Drake)", artists: [{ name: "21 Savage" }, { name: "Drake" }] },
+      { id: "4", title: "Feature Two", artists: [{ name: "Travis Scott" }, { name: "drake" }] },
+      { id: "5", title: "Feature Three", artists: [{ name: "Future" }, { name: "Drake" }] },
+      { id: "6", title: "Feature Four", artists: [{ name: "21 Savage" }, { name: "Drake" }] },
+      { id: "7", title: "Unrelated", artists: [{ name: "Future" }, { name: "Metro Boomin" }] },
+    ];
+
+    const featTracks = pickFeaturingTracks("Drake", sampleTracks);
+    expect(featTracks.map((t) => t.id)).toEqual(["2", "4", "5", "6"]);
+    expect(pickFeaturingTracks("Drake", sampleTracks, 2).map((t) => t.id)).toEqual(["2", "4"]);
+
+    expect(radioOtherArtists(sampleTracks, "Drake", 2)).toEqual(["21 Savage", "Future"]);
+    expect(radioOtherArtists([{ id: "8", title: "Solo", artists: [{ name: "Drake" }] }], "Drake", 2)).toEqual([]);
+
+    // pickThisIsTracks prefers primary artist tracks from primaryPool and falls back to fallbackPool when < 15
+    const dzStylePrimary = [
+      { id: "f1", title: "Guest Verse", artists: [{ name: "21 Savage" }, { name: "Drake" }], album: "Her Loss" },
+      { id: "p1", title: "God's Plan", artists: [{ name: "Drake" }], album: "Scorpion" },
+      { id: "p1b", title: "God's Plan (feat. Future)", artists: [{ name: "Drake" }], album: "Scorpion" },
+      { id: "p2", title: "Hotline Bling", artists: [{ name: "Drake" }], album: "Views" },
+    ];
+    const ytFallback = [
+      { id: "fb1", title: "God's Plan", artists: [{ name: "Drake" }] },
+      { id: "fb2", title: "Passionfruit", artists: [{ name: "Drake" }] },
+      { id: "fb3", title: "Other Song", artists: [{ name: "Future" }, { name: "Drake" }] },
+    ];
+    expect(pickThisIsTracks("Drake", dzStylePrimary, ytFallback).map((t) => t.id)).toEqual(["p1", "p2", "fb2", "fb3"]);
+
+    // When primaryPool has >= 15 primary tracks, fallbackPool is not needed
+    const richPrimary = Array.from({ length: 16 }, (_, i) => ({
+      id: `d${i}`,
+      title: `Track ${i}`,
+      artists: [{ name: "Drake" }],
+      album: `Album ${i}`,
+    }));
+    expect(pickThisIsTracks("Drake", richPrimary, ytFallback).map((t) => t.id)).toEqual(richPrimary.map((t) => t.id));
+
+    // orderRadioCoverTracks puts non-seed artists first so 2x2 mosaics don't repeat the artist's own covers
+    const radioMix = [
+      { id: "r1", title: "Drake Song", artists: [{ name: "Drake" }], thumb: "a" },
+      { id: "r2", title: "Partynextdoor Song", artists: [{ name: "PARTYNEXTDOOR" }], thumb: "b" },
+      { id: "r3", title: "Drake Song 2", artists: [{ name: "drake" }], thumb: "c" },
+      { id: "r4", title: "21 Savage Song", artists: [{ name: "21 Savage" }], thumb: "d" },
+    ];
+    expect(orderRadioCoverTracks(radioMix, "Drake").map((t) => t.id)).toEqual(["r2", "r4", "r1", "r3"]);
+    expect(orderRadioCoverTracks(radioMix)).toEqual(radioMix);
+
+    // featured() extracts guest credits from "(feat. Artist)" titles so pickFeaturingTracks matches them
+    const dzRawFeature = featured({
+      id: "dz:99",
+      title: "WAIT FOR U (feat. Drake & Tems)",
+      artists: [{ name: "Future" }],
+      album: "I NEVER LIKED YOU",
+    });
+    expect(dzRawFeature.title).toBe("WAIT FOR U");
+    expect(dzRawFeature.artists.map((a) => a.name)).toEqual(["Future", "Drake", "Tems"]);
+    expect(pickFeaturingTracks("Drake", [dzRawFeature]).map((t) => t.id)).toEqual(["dz:99"]);
+
+    // filterArtistSeeds drops unrelated tracks from another artist's stale page
+    const calvinId = "UCZ0Aezmtk-S2l8A9Ln-2lKw";
+    const mixedSeeds = [
+      { id: "ZlYFFOjTcQA", title: "BLACK", artists: [{ name: "Bantu Nation" }, { name: "Jazeek", id: "UCjazeek" }] },
+      { id: "akon1", title: "AKON", artists: [{ name: "Jazeek" }] },
+      { id: "lMQH_xmx1zE", title: "Outside", artists: [{ name: "Calvin Harris" }] },
+      { id: "n6N1_sxlBU8", title: "We Found Love", artists: [{ name: "Rihanna" }, { name: "calvin harris" }] },
+      { id: "idOnly", title: "Summer", artists: [{ name: "Adam Wiles", id: calvinId }] },
+    ];
+    expect(filterArtistSeeds({ id: calvinId, name: "Calvin Harris" }, mixedSeeds).map((t) => t.id)).toEqual([
+      "lMQH_xmx1zE",
+      "n6N1_sxlBU8",
+      "idOnly",
+    ]);
+
+    // itemAlbum reads shifted MPRE album runs when youtubei.js leaves s.album undefined (e.g. artist Top songs)
+    expect(itemAlbum({ album: { name: "Talk That Talk", id: "MPRE1" } })).toEqual({ name: "Talk That Talk", id: "MPRE1" });
+    expect(
+      itemAlbum({
+        flex_columns: [
+          { title: { runs: [{ text: "Outside" }] } },
+          { title: { runs: [{ text: "Calvin Harris", endpoint: { payload: { browseId: calvinId } } }] } },
+          { title: { runs: [{ text: "1.3B plays" }] } },
+          { title: { runs: [{ text: "Motion", endpoint: { payload: { browseId: "MPREb_ydMukcqI8Jw" } } }] } },
+        ],
+      }),
+    ).toEqual({ name: "Motion", id: "MPREb_ydMukcqI8Jw" });
+    expect(
+      itemAlbum({
+        flex_columns: [
+          { title: { runs: [{ text: "Outside" }] } },
+          { title: { runs: [{ text: "Calvin Harris", endpoint: { payload: { browseId: calvinId } } }] } },
+          { title: { runs: [{ text: "1.3B plays" }] } },
+        ],
+      }),
+    ).toBeUndefined();
+  });
+
+  it("clamps virtualized TrackList ranges and disables virtualization for short lists", () => {
+    expect(visibleTrackRange(4, -3000, 800, 48)).toEqual([0, 4]);
+    expect(visibleTrackRange(10, -3000, 800, 48)).toEqual([0, 10]);
+    expect(visibleTrackRange(60, -5000, 800, 48)).toEqual([0, 60]);
+
+    // Mid-list sliding window for large lists
+    expect(visibleTrackRange(500, -2400, 800, 48)).toEqual([30, 90]);
+    // Far past the bottom of a long list clamps cleanly to [total, total] so paddingTop never grows unbounded
+    expect(visibleTrackRange(500, -40000, 800, 48)).toEqual([500, 500]);
+  });
+
+  it("parses YouTube upload metadata, detects edit queries, and extracts base lyric queries for remixes", () => {
+    expect(parseUploadMeta('Summer Cem, CANEY030 & JURI - DRINNE (TIKTOK REMIX)(Lyrics) 🎧 "Ich hab\' ...', "GermanVibe")).toEqual({
+      title: "DRINNE (TIKTOK REMIX)",
+      artists: [{ name: "Summer Cem" }, { name: "CANEY030" }, { name: "JURI" }],
+    });
+    expect(parseUploadMeta("Chase Atlantic - Swim (Slowed + Reverb) [Official Audio]")).toEqual({
+      title: "Swim (Slowed + Reverb)",
+      artists: [{ name: "Chase Atlantic" }],
+    });
+    expect(parseUploadMeta("Future - WAIT FOR U (feat. Drake) [Official Video]")).toEqual({
+      title: "WAIT FOR U",
+      artists: [{ name: "Future" }, { name: "Drake" }],
+    });
+    expect(parseUploadMeta("Plain Song Without Dash")).toBeUndefined();
+
+    expect(isEditQuery("drinne tiktok remix")).toBe(true);
+    expect(isEditQuery("swim slowed reverb")).toBe(true);
+    expect(isEditQuery("unreleased drake")).toBe(true);
+    expect(isEditQuery("drake")).toBe(false);
+    expect(isEditQuery("gods plan")).toBe(false);
+
+    expect(
+      editBaseQuery({
+        id: "yt:1",
+        title: "DRINNE (TIKTOK REMIX)",
+        artists: [{ name: "Summer Cem" }, { name: "CANEY030" }, { name: "JURI" }],
+      }),
+    ).toEqual({
+      title: "DRINNE",
+      artists: [{ name: "Summer Cem" }, { name: "CANEY030" }, { name: "JURI" }],
+      speedEdit: false,
+    });
+    expect(
+      editBaseQuery({
+        id: "yt:2",
+        title: 'Summer Cem, CANEY030 & JURI - DRINNE (TIKTOK REMIX)(Lyrics) 🎧 "Ich hab\' ...',
+        artists: [{ name: "GermanVibe" }],
+      }),
+    ).toEqual({
+      title: "DRINNE",
+      artists: [{ name: "Summer Cem" }, { name: "CANEY030" }, { name: "JURI" }],
+      speedEdit: false,
+    });
+    expect(
+      editBaseQuery({
+        id: "yt:3",
+        title: "Chase Atlantic ~ Swim / slowed + reverb /",
+        artists: [{ name: "some uploader" }],
+      }),
+    ).toEqual({
+      title: "Swim",
+      artists: [{ name: "Chase Atlantic" }],
+      speedEdit: true,
+    });
+    expect(
+      editBaseQuery({
+        id: "official-remix",
+        title: "Don't Let Me Down - W&W Remix",
+        artists: [{ name: "The Chainsmokers" }, { name: "Daya" }, { name: "W&W" }],
+        albumId: "MPRE456",
+      }),
+    ).toEqual({
+      title: "Don't Let Me Down",
+      artists: [{ name: "The Chainsmokers" }, { name: "Daya" }, { name: "W&W" }],
+      speedEdit: false,
+    });
+    expect(
+      editBaseQuery({
+        id: "yt-remix-suffix",
+        title: "Don't Let Me Down - W&W Remix",
+        artists: [{ name: "The Chainsmokers" }, { name: "W&W" }],
+      }),
+    ).toEqual({
+      title: "Don't Let Me Down",
+      artists: [{ name: "The Chainsmokers" }, { name: "W&W" }],
+      speedEdit: false,
+    });
+    expect(
+      editBaseQuery({
+        id: "yt-slowed-suffix",
+        title: "Don't Let Me Down - Slowed + Reverb",
+        artists: [{ name: "The Chainsmokers" }],
+      }),
+    ).toEqual({
+      title: "Don't Let Me Down",
+      artists: [{ name: "The Chainsmokers" }],
+      speedEdit: true,
+    });
+    expect(
+      editBaseQuery({
+        id: "yt-artist-title-remix",
+        title: "The Chainsmokers - Don't Let Me Down - W&W Remix",
+        artists: [{ name: "The Chainsmokers" }],
+      }),
+    ).toEqual({
+      title: "Don't Let Me Down",
+      artists: [{ name: "The Chainsmokers" }],
+      speedEdit: false,
+    });
+    expect(
+      editBaseQuery({
+        id: "official",
+        title: "God's Plan",
+        artists: [{ name: "Drake" }],
+        albumId: "MPRE123",
+      }),
+    ).toBeUndefined();
+
+    expect(sameVersion("Don't Let Me Down", "Don't Let Me Down - W&W Remix")).toBe(false);
+    expect(sameVersion("Don't Let Me Down (W&W Remix)", "Don't Let Me Down - W&W Remix")).toBe(true);
+    expect(sameVersion("Don't Let Me Down (Illenium Remix)", "Don't Let Me Down - W&W Remix")).toBe(false);
+
+    const officialRemix = { id: "off-remix", title: "Don't Let Me Down - W&W Remix", artists: [{ name: "The Chainsmokers" }], albumId: "MPRE456" };
+    const spotifyRemix = { id: "sp:abc123", title: "Don't Let Me Down - W&W Remix", artists: [{ name: "The Chainsmokers" }], thumb: "https://i.scdn.co/image/xyz" };
+    const ytNamedRemix = { id: "yt-ww", title: "Don't Let Me Down - W&W Remix", artists: [{ name: "The Chainsmokers" }, { name: "W&W" }], thumb: "https://i.ytimg.com/vi/abc/hqdefault.jpg" };
+    const fanRemix = { id: "fan-remix", title: "DRINNE (TIKTOK REMIX)", artists: [{ name: "Uploader" }], thumb: "https://i.ytimg.com/vi/def/hqdefault.jpg" };
+    const baseLyrics = { lines: [{ time: 10, text: "line" }], synced: true, source: "LRCLIB" };
+    expect(shouldResequenceRemix(officialRemix, baseLyrics, false)).toBe(false);
+    expect(shouldResequenceRemix(spotifyRemix, baseLyrics, false)).toBe(false);
+    expect(shouldResequenceRemix(ytNamedRemix, baseLyrics, false)).toBe(false);
+    expect(shouldResequenceRemix(ytNamedRemix, { ...baseLyrics, borrowed: 0 }, false)).toBe(true);
+    expect(shouldResequenceRemix(officialRemix, { ...baseLyrics, borrowed: 0 }, false)).toBe(true);
+    expect(shouldResequenceRemix(fanRemix, baseLyrics, false)).toBe(true);
+    expect(shouldResequenceRemix(officialRemix, baseLyrics, true)).toBe(true);
+
+    // Alternate versions stay protected from swap/shownAs, don't collide in sameSong, and filter out official video clutter
+    const remix = { id: "vid-remix", title: "DRINNE (TIKTOK REMIX)", artists: [{ name: "Summer Cem" }], duration: "2:55" };
+    const official = { id: "off-drinne", title: "DRINNE", artists: [{ name: "Juri" }, { name: "Summer Cem" }], albumId: "MPRE1", duration: "2:46" };
+    expect(isAlternateVersion(remix.title)).toBe(true);
+    expect(shownAs(remix, official)).toBe(remix);
+    expect(sameSong(official, remix)).toBe(false);
+    expect(sameSong({ ...remix, id: "vid-b" }, { id: "vid-c", title: "DRINNE (Remix)", artists: [{ name: "Summer Cem" }], duration: "2:55" })).toBe(false);
+    expect(sameSong(official, { ...official, id: "off-2" })).toBe(true);
+
+    const unfiltered = [
+      { ...official },
+      { id: "v-official", title: "SUMMER CEM - DRINNE (Official Video)", artists: [{ name: "Summer Cem" }], duration: "2:48" },
+      remix,
+      { id: "v-reverb", title: "SUMMER CEM - DRINNE (Official Audio Remix)", artists: [{ name: "Summer Cem" }], duration: "2:58" },
+    ];
+    expect(filterYouTubeEdits(unfiltered, [official]).map((t) => t.id)).toEqual(["vid-remix", "v-reverb"]);
+  });
+});
+
+describe("remix sections", () => {
+  const song = parseLrc(["[00:10.00] Ich will nicht mehr warten", "[00:13.00] Komm zurück zu mir", "[00:16.00] ", "[00:20.00] Я хочу быть с тобой", "[00:23.00] И я буду с тобой", "[00:30.00] Ich will nicht mehr warten", "[00:33.00] Komm zurück zu mir", "[00:40.00] Last words here", "[00:43.00] And done"].join("\n"));
+  it("splits at breaks and long pauses, once per section unless asked for all", () => {
+    const all = splitLyricSections(song, true);
+    expect(all.map((s) => s.id)).toEqual([0, 1, 0, 2]);
+    expect(all[0].end).toBe(16);
+    expect(splitLyricSections(song).map((s) => s.lines[0].text)).toEqual(["Ich will nicht mehr warten", "Я хочу быть с тобой", "Last words here"]);
+    expect(splitLyricSections([])).toEqual([]);
+  });
+  it("lays sections out where they're sung, with a break between ones that don't meet", () => {
+    const [hook, verse] = splitLyricSections(song);
+    const lines = placeSections([hook, verse], [{ section_id: 0, offset: 50, score: 1 }, { section_id: 0, offset: 0, score: 1 }]);
+    expect(lines.map((x) => [x.time, x.text])).toEqual([[0, "Ich will nicht mehr warten"], [3, "Komm zurück zu mir"], [6, ""], [50, "Ich will nicht mehr warten"], [53, "Komm zurück zu mir"], [56, ""]]);
+    expect(verse.lines).toHaveLength(2);
+    // A short pause between two sections is no break, so they sit as close as any two lines.
+    expect(placeSections([hook, verse], [{ section_id: 0, offset: 0, score: 1 }, { section_id: verse.id, offset: 9, score: 1 }]).map((x) => x.text)).toEqual([...hook.lines, ...verse.lines].map((x) => x.text).concat(""));
+    // Overlapping placements stay strictly monotonic and never push lines past the next section's start.
+    const clipped = placeSections([hook, verse], [{ section_id: 0, offset: 0, score: 1 }, { section_id: verse.id, offset: 2, score: 1 }]);
+    expect(clipped.slice(0, 3).map((x) => [x.time, x.text])).toEqual([[0, "Ich will nicht mehr warten"], [2, "Я хочу быть с тобой"], [5, "И я буду с тобой"]]);
+    expect(clipped[3].text).toBe("");
+    expect(clipped[3].time).toBeCloseTo(8.78, 2);
+  });
+  it("requires multi-section coverage before Whisper replaces a whole song", () => {
+    const five = [0, 1, 2, 3, 4].map((id) => ({
+      id,
+      end: id * 10 + 6,
+      lines: [
+        { time: id * 10, text: `Line ${id}a` },
+        { time: id * 10 + 3, text: `Line ${id}b` },
+      ],
+    }));
+    expect(hasEnoughSectionCoverage(five, [{ section_id: 0, offset: 0, score: 1 }, { section_id: 0, offset: 30, score: 1 }, { section_id: 0, offset: 60, score: 1 }])).toBe(false);
+    expect(hasEnoughSectionCoverage(five, [{ section_id: 0, offset: 0, score: 1 }, { section_id: 1, offset: 20, score: 1 }, { section_id: 2, offset: 40, score: 1 }])).toBe(true);
+  });
+  it("moves no section the editor leaves alone, however often it's edited", () => {
+    const read = (text: string) => fromMine({ title: "", artist: "", text, at: 0 }).lines;
+    const sung = (lines: typeof song) => lines.filter((x) => x.text).map((x) => [x.time, x.text]);
+    const text = (ps: ReturnType<typeof lyricParts>) => asText({ lines: layParts(ps, ps[0].lines[0].time), synced: true, source: "you" });
+    // Verse into hook without a pause, split only because the hook comes back.
+    const lines = read("ABCD".split("").map((x, i) => `[00:${10 + i * 3}.00] Verse line ${x}`).concat("[00:22.00] Ich will nicht mehr warten", "[00:25.00] Komm zurück zu mir", "[00:28.00] Second verse goes", "[00:31.00] On for a while", "[00:34.00] Ich will nicht mehr warten", "[00:37.00] Komm zurück zu mir").join("\n"));
+    const parts = lyricParts(lines);
+    expect(parts).toHaveLength(4);
+    let now = lines;
+    for (let i = 0; i < 5; i++) now = read(text(lyricParts(now)));
+    expect(sung(now)).toEqual(sung(lines));
+    // The hook put in twice: what's before it stays, what's after moves by the hook's own length.
+    const twice = read(text([...parts.slice(0, 2), parts[1], ...parts.slice(2)]));
+    expect(sung(twice).map(([time]) => time)).toEqual([10, 13, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43]);
+    expect(lyricParts(twice)).toHaveLength(5);
+  });
+  it("matches what Whisper heard to the lyrics in any script, a hook twice in a row as two", () => {
+    const sections = splitLyricSections(song);
+    const heard = [
+      { start: 1, end: 4, text: "ich will nicht mehr warten komm zurück" },
+      { start: 5, end: 8, text: "ich will nicht mehr warten kommt zurück zu mir" },
+      { start: 9, end: 12, text: "ya hochu byt s toboy" },
+      { start: 12, end: 13, text: "yeah" },
+      { start: 14, end: 16, text: "i ya budu s toboy" },
+      { start: 20, end: 22, text: "something nobody wrote down" },
+    ];
+    expect(matchTranscriptToSections(heard, sections).map((p) => [p.section_id, p.offset])).toEqual([[0, 1], [0, 5], [1, 9]]);
+    expect(matchTranscriptToSections(heard, [])).toEqual([]);
+
+    const jp = parseLrc("[00:10.00] 夢ならばどれほど\n[00:13.00] よかったでしょう");
+    expect(matchTranscriptToSections([{ start: 2, end: 5, text: "夢ならばどれほど" }], splitLyricSections(jp)).map((p) => [p.section_id, p.offset])).toEqual([[0, 2]]);
+    expect(matchTranscriptToSections([{ start: 20, end: 23, text: "ich will nicht essen gestern hier" }], sections)).toEqual([{ section_id: 0, offset: 20, score: expect.any(Number) }]);
+    expect(matchTranscriptToSections([{ start: 30, end: 33, text: "totally unrelated english phrase" }], sections)).toEqual([]);
+    expect(lrcTime(-1)).toBe("00:00.00");
+    expect(lrcTime(59.999)).toBe("01:00.00");
+  });
+  it("splits continuous rap lyrics without pauses by repeated blocks, TTML stanzas, and phrasing", () => {
+    const pre = ["Mach viel weg mach viel weg", "Alle meine Youngins mit Kappen", "Ritz Keycard mattschwarze Class", "Sitz in Dubai schick mir USDT"];
+    const hook = ["Ich hab keine Zeit doch vermiss dich", "Du bist meine Eins und nicht irgendeine Bitch", "Egal was passiert bitte bleib nur bei mir", "Alle meine Akhs sind streetsmart heute hier", "Und die Jungs schicken gute TP", "Kopf bis Fuß in Hermes Bruder push links", "Bricks aus Bogota ich zahl auf hundert K", "Was fuer Gangmember ich mach schnell Bela"];
+    const v1 = Array.from({ length: 8 }, (_, i) => `Verse eins Zeile Nummer ${i + 1} mit Text`);
+    const v2 = Array.from({ length: 8 }, (_, i) => `Verse zwei Zeile Nummer ${i + 1} mit Text`);
+    const allTexts = [...v1, ...pre, ...hook, ...v2, ...pre, ...hook];
+    const continuous = allTexts.map((text, i) => ({ time: 10 + i * 2, end: 11.8 + i * 2, text }));
+    const all = splitLyricSections(continuous, true);
+    expect(all.length).toBeGreaterThanOrEqual(6);
+    expect(splitLyricSections(continuous).length).toBeLessThan(all.length);
+    // Repeated pre+hook sections share section IDs between the two occurrences
+    const preIndex = all.findIndex((s) => s.lines[0].text === pre[0]);
+    const preRepeatIndex = all.findIndex((s, i) => i > preIndex && s.lines[0].text === pre[0]);
+    expect(preIndex).toBeGreaterThan(0);
+    expect(preRepeatIndex).toBeGreaterThan(preIndex);
+    expect(all[preIndex].id).toBe(all[preRepeatIndex].id);
+
+    // TTML <div> boundaries mark part: true and split continuous stanzas cleanly
+    const ttml = `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="Word"><body><div><p begin="10s" end="12s"><span begin="10s" end="12s">Erste Zeile hier</span></p><p begin="12s" end="14s"><span begin="12s" end="14s">Zweite Zeile hier</span></p></div><div><p begin="14.5s" end="16s"><span begin="14.5s" end="16s">Dritte Zeile hier</span></p><p begin="16s" end="18s"><span begin="16s" end="18s">Vierte Zeile hier</span></p></div></body></tt>`;
+    const parsed = parseTtml(ttml)!;
+    expect(parsed.lines.find((l) => l.text.includes("Dritte"))?.part).toBe(true);
+    expect(splitLyricSections(parsed.lines)).toHaveLength(2);
+  });
+});
+
+describe("song editor", () => {
+  const r = (x: Partial<Recipe> = {}): Recipe => ({ ...fresh(200), ...x });
+  it("names an edit the way people search for it", () => {
+    expect(remixLabel(r({ speed: 0.85, reverb: 0.35 }))).toBe("Slowed + Reverb");
+    expect(remixLabel(r({ speed: 0.85 }))).toBe("Slowed");
+    expect(remixLabel(r({ speed: 1.2 }))).toBe("Sped Up");
+    expect(remixLabel(r({ speed: 1.2, reverb: 0.2 }))).toBe("Sped Up + Reverb");
+    expect(remixLabel(r({ speed: 1.35 }))).toBe("Nightcore");
+    expect(remixLabel(r({ reverb: 0.5 }))).toBe("Reverb");
+    expect(remixLabel(r({ speed: 0.8, pitch: -3, bass: 0.4 }))).toBe("Slowed + Pitched Down + Bass Boosted");
+    expect(remixLabel(r({ start: 10 }))).toBe("Edit");
+    expect(remixName("Ivy", r({ speed: 0.85, reverb: 0.35 }))).toBe("Ivy (Slowed + Reverb)");
+  });
+  it("splits speed into resampling and stretching", () => {
+    expect(rateOf(r({ speed: 0.8 }))).toBe(0.8), expect(tempoOf(r({ speed: 0.8 }))).toBe(1); // pitch follows: plain resampling
+    expect(rateOf(r({ speed: 0.8, pitch: 0 }))).toBe(1), expect(tempoOf(r({ speed: 0.8, pitch: 0 }))).toBeCloseTo(0.8); // pitch held: all stretch
+    expect(rateOf(r({ pitch: 12 }))).toBeCloseTo(2), expect(tempoOf(r({ pitch: 12 }))).toBeCloseTo(0.5);
+    expect(lengthOf(r({ start: 20, end: 120, speed: 0.5 }))).toBe(200);
+    expect(lagOf(r({ start: 30, speed: 0.75 }))).toBe(-40); // lyrics move back by the trim, at the edit's speed
+  });
+  it("only saves when something changed", () => {
+    expect(isOriginal(fresh(200), 200)).toBe(true);
+    for (const x of [{ speed: 0.9 }, { pitch: 2 }, { reverb: 0.1 }, { bass: 0.1 }, { start: 1 }, { end: 150 }, { fadeIn: 2 }, { fadeOut: 2 }]) expect(isOriginal(r(x), 200)).toBe(false);
+  });
+  it("draws 500 bars, the loudest full height", () => {
+    const ch = Float32Array.from({ length: 10_000 }, (_, i) => (i < 5000 ? 0.1 : 0.5) * Math.sin(i));
+    const p = peaks([ch]);
+    expect(p).toHaveLength(WAVE_BARS), expect(Math.max(...p)).toBe(1), expect(p[10]).toBeLessThan(p[400]);
+    expect(peaks([new Float32Array(0)])).toEqual(new Array(WAVE_BARS).fill(0));
+  });
+  it("trims and fades", () => {
+    const out = cut([new Float32Array(1000).fill(1)], 100, r({ start: 2, end: 8, fadeIn: 1, fadeOut: 1 }))[0];
+    expect(out).toHaveLength(600);
+    expect(out[0]).toBe(0), expect(out[50]).toBeCloseTo(0.5), expect(out[300]).toBe(1), expect(out[599]).toBe(0), expect(out[549]).toBeCloseTo(0.5);
+    expect(cut([new Float32Array(100)], 100, r({ start: 5, end: 9 }))[0]).toHaveLength(0); // past the end: nothing, not a crash
+  });
+  it("writes a playable WAV", () => {
+    const out = wav([Float32Array.of(0, 1, -1), Float32Array.of(0.5, 2, -2)], 44100), h = new DataView(out);
+    const at = (o: number) => String.fromCharCode(...new Uint8Array(out, o, 4));
+    expect(at(0)).toBe("RIFF"), expect(at(8)).toBe("WAVE"), expect(at(36)).toBe("data");
+    expect(out.byteLength).toBe(44 + 3 * 2 * 2), expect(h.getUint32(4, true)).toBe(out.byteLength - 8);
+    expect(h.getUint16(22, true)).toBe(2), expect(h.getUint32(24, true)).toBe(44100), expect(h.getUint32(40, true)).toBe(12);
+    expect([...new Int16Array(out, 44)]).toEqual([0, 16383, 32767, 32767, -32768, -32768]); // clipped, not wrapped
+  });
+  it("stretches time without changing the length's maths", () => {
+    const tone = Float32Array.from({ length: 48_000 }, (_, i) => Math.sin((2 * Math.PI * 440 * i) / 48_000));
+    for (const tempo of [0.75, 1.25]) expect(stretchTime([tone], tempo)[0].length).toBeCloseTo(48_000 / tempo, -3);
+    const same = stretchTime([tone], 1)[0];
+    expect(Math.abs(same.length - 48_000)).toBeLessThan(2048);
+    expect(Math.max(...same.slice(4096, 40_000).map(Math.abs))).toBeCloseTo(1, 1); // no gain change in the middle
+  });
+  it("clamps trim and fade handles so fadeIn + fadeOut never cross", () => {
+    const base = r({ start: 10, end: 50, fadeIn: 15, fadeOut: 15 });
+    const nextStart = { ...base, ...moveHandle("start", 40, 200, base) };
+    expect(nextStart.start).toBe(40);
+    expect(nextStart.fadeIn + nextStart.fadeOut).toBeLessThanOrEqual(nextStart.end - nextStart.start);
+    const nextEnd = { ...base, ...moveHandle("end", 20, 200, base) };
+    expect(nextEnd.end).toBe(20);
+    expect(nextEnd.fadeIn + nextEnd.fadeOut).toBeLessThanOrEqual(nextEnd.end - nextEnd.start);
+  });
+  it("drops pre-trim lyrics and aligns boundary lines when stretching remixes", () => {
+    const sample = {
+      synced: true,
+      source: "apple",
+      lines: [
+        { time: 5, end: 8, text: "Cut intro" },
+        { time: 19.99, end: 22, text: "Boundary line" },
+        { time: 30, end: 34, text: "Post trim" },
+      ],
+    };
+    const out = stretched(sample, 0.5, lagOf(r({ start: 20, speed: 0.5 }))); // lag = -40s, trims before 20s
+    expect(out.lines.map((l) => [l.text, l.time])).toEqual([
+      ["Boundary line", 0],
+      ["Post trim", 20],
+    ]);
+    const postOnly = stretched(sample, 1, lagOf(r({ start: 22, speed: 1 })));
+    expect(postOnly.lines.map((l) => [l.text, l.time])).toEqual([["Post trim", 8]]);
+  });
+});
+
+describe("the notch player", () => {
+  const mbp = { ...FALLBACK, hasNotch: true, notchWidth: 185, notchHeight: 32, screenWidth: 1512 };
+  it("hugs the notch with an ear either side, opens into compact Canopy island tabs, and never resizes its window", () => {
+    const closed = notchFrame(mbp, false), open = notchFrame(mbp, true), lyrics = notchFrame(mbp, true, 0, "lyrics");
+    expect(closed).toMatchObject({ topGap: 0, band: 32, ear: 36, corner: 6, width: 185 + 72, height: 32 });
+    expect(open).toMatchObject({ topGap: 0, corner: CORNER, width: CARD.width, height: 32 + CARD.playerHeight });
+    expect(lyrics).toMatchObject({ topGap: 0, corner: CORNER, width: CARD.width, height: 32 + CARD.panelHeight });
+    expect(closed.window).toEqual(open.window); // only the shape inside it moves
+    expect(open.window).toEqual({ width: CARD.width + 2 * CORNER, height: 32 + CARD.panelHeight + 12 });
+  });
+  it("stacks synced lines or a new song banner cleanly inside the unified closed notch", () => {
+    expect(notchFrame(mbp, false, 2)).toMatchObject({ width: STACK.width, height: 32 + 2 * STACK.line + 12 });
+    expect(notchFrame(mbp, false, 1).height).toBe(32 + STACK.line + 12);
+    expect(notchFrame(mbp, true, 2, "player").height).toBe(32 + CARD.playerHeight); // open, the card has the room
+    expect(notchFrame(mbp, false, 2, "player", true)).toMatchObject({ width: STACK.width, height: 32 + STACK.peek }); // new song banner replaces closed lyrics
+  });
+  it("clamps closed ears and under-notch width clear of nearby menu bar status icons", () => {
+    const crowded = notchFrame({ ...mbp, leftRoom: 999, rightRoom: 36 }, false, 1);
+    expect(crowded.ear).toBe(26);
+    expect(crowded.ear + crowded.corner).toBeLessThanOrEqual(36 - 4);
+    expect(crowded.width).toBe(185 + 52);
+    expect(crowded.height).toBe(32 + STACK.line + 12);
+
+    const bare = notchFrame({ ...mbp, leftRoom: 999, rightRoom: 12 }, false, 0);
+    expect(bare).toMatchObject({ ear: 0, width: 185 });
+
+    const packed = notchFrame({ ...mbp, leftRoom: 999, rightRoom: 12 }, false, 1);
+    expect(packed.ear).toBe(0);
+    expect((packed.width - 185) / 2 + packed.corner).toBeLessThanOrEqual(12 - 4);
+    expect(packed.height).toBe(32 + STACK.line + 12);
+  });
+  it("breaks long synced lyrics into word-boundary pieces and advances cleanly as words are sung", () => {
+    const line = "Coming with that bullshit, I just put it to the side";
+    const words = line.split(" ").map((w, i, arr): [number, number, string] => [
+      10 + i * 0.4,
+      10 + (i + 1) * 0.4,
+      i + 1 < arr.length ? `${w} ` : w,
+    ]);
+    const pieces = splitLyricPieces(line, words, [10, 14.4], 29);
+    expect(pieces.length).toBe(2);
+    expect(pieces.every((p) => p.text.length <= 29)).toBe(true);
+    expect(pieces.map((p) => p.text).join(" ")).toBe(line);
+
+    // Syllable-timed tokens stay grouped into whole words.
+    const syll: [number, number, string][] = [
+      [1, 1.3, "Su"], [1.3, 1.6, "per"], [1.6, 1.9, "nat"], [1.9, 2.2, "u"], [2.2, 2.5, "ral "],
+      [2.5, 3.0, "night "], [3.0, 3.5, "time"],
+    ];
+    const syllPieces = splitLyricPieces("Supernatural night time", syll, [1, 3.5], 16);
+    expect(syllPieces.map((p) => p.text)).toEqual(["Supernatural", "night time"]);
+
+    const near = {
+      at: 5,
+      lines: ["Before line", line, "After line"],
+      words: [undefined, words, undefined] as ([number, number, string][] | undefined)[],
+      times: [[8, 10], [10, 14.4], [14.4, 17]] as ([number, number] | undefined)[],
+    };
+    const atStart = chunkNear(near, 10.5, 29);
+    expect(atStart.pieceAt).toBe(0);
+    expect(atStart.lines).toEqual(["Before line", pieces[0].text, pieces[1].text]);
+
+    const atSecond = chunkNear(near, pieces[1].start + 0.05, 29);
+    expect(atSecond.pieceAt).toBe(1);
+    expect(atSecond.lines).toEqual([pieces[0].text, pieces[1].text, "After line"]);
+  });
+  it("floats as a slim pill on external notchless screens, and never wider than the screen", () => {
+    const pill = notchFrame({ ...FALLBACK, notchHeight: 24 }, false);
+    expect(pill).toMatchObject({ topGap: 6, band: 24 });
+    expect(pill.width).toBeLessThan(notchFrame(mbp, false).width);
+    expect(notchFrame({ ...FALLBACK, screenWidth: 300 }, true).window.width).toBeLessThanOrEqual(300);
+  });
+  it("shows while playing and for a while after pausing", () => {
+    expect(notchShows(false, false, undefined, 0)).toBe(false); // nothing queued
+    expect(notchShows(true, false, undefined, 0)).toBe(true);
+    expect(notchShows(true, true, undefined, 0)).toBe(false); // paused long ago
+    expect(notchShows(true, true, undefined, 0, 0, true)).toBe(true); // restored at launch: shows until first played, even set to go right away
+    expect(notchShows(true, true, 1000, 1000 + IDLE - 1)).toBe(true);
+    expect(notchShows(true, true, 1000, 1000 + IDLE)).toBe(false);
+    expect(notchShows(true, true, 1000, 1000, 0)).toBe(false); // set to go right away
+    expect(notchShows(true, true, 1000, 1e12, Infinity)).toBe(true); // set to never go
+  });
+});
+
+describe("context menu and submenu positioning", () => {
+  const vp = { w: 1200, h: 800 };
+
+  it("places root context menus inside all four viewport edges and flips cleanly", () => {
+    // 1. Bottom-left (e.g. right-clicking the PlayerBar): opens upward above cursor
+    const bl = placeMenu([120, 760], { w: 260, h: 300 }, vp);
+    expect(bl.left).toBe(120);
+    expect(bl.top).toBe(460);
+    expect(bl.origin).toBe("bottom left");
+    expect(bl.top + 300).toBeLessThanOrEqual(vp.h - 8);
+
+    // 2. Top edge: clamps top to 8px margin
+    const topEdge = placeMenu([200, 2], { w: 260, h: 300 }, vp);
+    expect(topEdge.top).toBe(8);
+    expect(topEdge.origin).toBe("top left");
+
+    // 3. Right edge: flips to left of cursor
+    const rightEdge = placeMenu([1180, 100], { w: 260, h: 300 }, vp);
+    expect(rightEdge.left).toBe(1180 - 260);
+    expect(rightEdge.origin).toBe("top right");
+    expect(rightEdge.left + 260).toBeLessThanOrEqual(vp.w - 8);
+
+    // 4. Left edge: clamps left to 8px margin
+    const leftEdge = placeMenu([2, 100], { w: 260, h: 300 }, vp);
+    expect(leftEdge.left).toBe(8);
+    expect(leftEdge.origin).toBe("top left");
+
+    // 5. Short & narrow viewport: clamps inside 8px margins and marks scrollY when taller
+    const small = placeMenu([150, 180], { w: 280, h: 400 }, { w: 240, h: 200 });
+    expect(small.left).toBe(8);
+    expect(small.top).toBe(8);
+    expect(small.maxW).toBe(224);
+    expect(small.maxH).toBe(184);
+    expect(small.scrollY).toBe(true);
+
+    // 6. Pickers (at[2] = above trigger, at[4] = right-aligned edge)
+    const pickerBottom = placeMenu([400, 770, 730, 180], { w: 180, h: 200 }, vp);
+    expect(pickerBottom.top).toBe(530);
+    expect(pickerBottom.origin).toBe("bottom left");
+
+    const pickerTopFlip = placeMenu([400, 790, 50, 180], { w: 180, h: 200 }, vp);
+    expect(pickerTopFlip.top).toBe(8);
+
+    const pickerRight = placeMenu([1000, 100, 60, 0, 1190], { w: 220, h: 200 }, vp);
+    expect(pickerRight.left).toBe(1190 - 220);
+    expect(pickerRight.origin).toBe("top right");
+  });
+
+  it("shifts and flips submenus so all four edges remain inside the viewport", () => {
+    const subSize = { w: 220, h: 260 };
+
+    // 7. Bottom-left (e.g. More > near bottom of PlayerBar menu): shifts upward to fit
+    const parentBL = { left: 90, right: 350, top: 440, bottom: 760 };
+    const trigBL = { left: 96, right: 344, top: 720, bottom: 754 };
+    const bl = placeSubmenu(trigBL, parentBL, subSize, vp);
+    expect(bl.side).toBe("right");
+    expect(bl.x).toBe(parentBL.right + 4);
+    expect(bl.y).toBe(vp.h - 8 - subSize.h);
+    expect(bl.y + subSize.h).toBeLessThanOrEqual(vp.h - 8);
+    expect(bl.left).toBe(bl.x - trigBL.left);
+    expect(bl.top).toBe(bl.y - trigBL.top);
+
+    // 8. Bottom-right: flips left AND shifts upward
+    const parentBR = { left: 860, right: 1120, top: 440, bottom: 760 };
+    const trigBR = { left: 866, right: 1114, top: 720, bottom: 754 };
+    const br = placeSubmenu(trigBR, parentBR, subSize, vp);
+    expect(br.side).toBe("left");
+    expect(br.x).toBe(parentBR.left - 4 - subSize.w);
+    expect(br.y).toBe(vp.h - 8 - subSize.h);
+    expect(br.x).toBeGreaterThanOrEqual(8);
+    expect(br.x + subSize.w).toBeLessThanOrEqual(vp.w - 8);
+
+    // 9. Top-left and top-right: clamps y >= 8 and flips left on right edge
+    const parentTL = { left: 10, right: 270, top: 8, bottom: 320 };
+    const trigTL = { left: 16, right: 264, top: 10, bottom: 44 };
+    const tl = placeSubmenu(trigTL, parentTL, subSize, vp);
+    expect(tl.y).toBe(8);
+    expect(tl.side).toBe("right");
+
+    const parentTR = { left: 930, right: 1190, top: 8, bottom: 320 };
+    const trigTR = { left: 936, right: 1184, top: 10, bottom: 44 };
+    const tr = placeSubmenu(trigTR, parentTR, subSize, vp);
+    expect(tr.y).toBe(8);
+    expect(tr.side).toBe("left");
+    expect(tr.x).toBe(parentTR.left - 4 - subSize.w);
+
+    // 10. Narrow window: neither side fits outside parent, stays clamped inside [8, vw - 8]
+    const narrowVp = { w: 400, h: 800 };
+    const parentMid = { left: 120, right: 320, top: 100, bottom: 400 };
+    const trigMid = { left: 126, right: 314, top: 180, bottom: 214 };
+    const narrow = placeSubmenu(trigMid, parentMid, subSize, narrowVp);
+    expect(narrow.x).toBeGreaterThanOrEqual(8);
+    expect(narrow.x + subSize.w).toBeLessThanOrEqual(narrowVp.w - 8);
+
+    // 11. Tall submenu (e.g. 40 playlists taller than viewport): clamps y = 8, sets maxH and scrollY
+    const tall = placeSubmenu(trigBL, parentBL, { w: 220, h: 1500 }, vp);
+    expect(tall.y).toBe(8);
+    expect(tall.maxH).toBe(vp.h - 16);
+    expect(tall.scrollY).toBe(true);
+  });
+});
+
+describe("your genre mixes", () => {
+  const trk = (id: string, title: string, artist: string) => ({ id, title, artists: [{ name: artist }], duration: "3:00", thumb: "" });
+
+  it("maps genre buckets to explore profiles and subgenres", () => {
+    expect(genreExploreTarget("Dance/House")).toEqual({ genreId: "House" });
+    expect(genreExploreTarget("UK Garage")).toEqual({ genreId: "House", subgenreId: "uk-garage" });
+    expect(genreExploreTarget("Drum & Bass")).toEqual({ genreId: "Electronic", subgenreId: "dnb" });
+    expect(genreExploreTarget("Hip Hop")).toEqual({ genreId: "Hip-Hop" });
+    expect(genreExploreTarget("Drill")).toEqual({ genreId: "Hip-Hop", subgenreId: "uk-rap" });
+    expect(genreExploreTarget("German Rap")).toEqual({ genreId: "Hip-Hop", subgenreId: "deutschrap" });
+    expect(genreExploreTarget("Soul")).toEqual({ genreId: "R&B", subgenreId: "neo-soul" });
+    expect(genreExploreTarget("Jazz")).toEqual({ genreId: "Jazz" });
+    expect(genreExploreTarget("Pop")).toEqual({ genreId: "Pop" });
+    expect(genreExploreTarget("Afrobeats")).toEqual({ genreId: "Afrobeats" });
+  });
+
+  it("picks seeds from distinct lead artists before repeating", () => {
+    const seeds = pickGenreSeeds([
+      trk("1", "Song 1", "Fred again.."),
+      trk("2", "Song 2", "Fred again.."),
+      trk("3", "Song 3", "Disclosure"),
+      trk("4", "Song 4", "Peggy Gou"),
+    ], 2);
+    expect(seeds.map((s) => s.id)).toEqual(["1", "3"]);
+
+    const sameArtist = pickGenreSeeds([trk("1", "Song 1", "Disclosure"), trk("2", "Song 2", "Disclosure")], 2);
+    expect(sameArtist.map((s) => s.id)).toEqual(["1", "2"]);
+  });
+
+  it("blends ~35% own tracks with ~65% discovery tracks, deduplicates, and prioritizes new songs", () => {
+    const own = Array.from({ length: 20 }, (_, i) => trk(`own-${i}`, `Own Song ${i}`, `Own Artist ${i % 6}`));
+    // Include an already-owned song under a different id (same title + artist via songOf) and some known discovery songs
+    const essentials = [
+      trk("dup-0", "Own Song 0", "Own Artist 0"),
+      ...Array.from({ length: 18 }, (_, i) => trk(`ess-${i}`, `Essential ${i}`, `Ess Artist ${i % 8}`)),
+    ];
+    const similar = [
+      trk("sim-known-1", "Already Played 1", "Played Artist A"),
+      trk("sim-known-2", "Already Played 2", "Played Artist B"),
+      ...Array.from({ length: 20 }, (_, i) => trk(`sim-${i}`, `Similar ${i}`, `Sim Artist ${i % 10}`)),
+    ];
+    const isKnown = (t: { id: string }) => t.id.startsWith("sim-known-");
+
+    const blended = blendGenreMix(own, similar, essentials, isKnown, "genre-House", 40, 100);
+    expect(blended).toHaveLength(40);
+    const ownCount = blended.filter((t) => t.id.startsWith("own-")).length;
+    expect(ownCount).toBe(14);
+    expect(blended.some((t) => t.id === "dup-0")).toBe(false);
+
+    // First 6 tracks follow 1 own : 2 discovery cadence
+    expect(blended[0].id.startsWith("own-")).toBe(true);
+    expect(blended[1].id.startsWith("own-")).toBe(false);
+    expect(blended[2].id.startsWith("own-")).toBe(false);
+    expect(blended[3].id.startsWith("own-")).toBe(true);
+    expect(blended[4].id.startsWith("own-")).toBe(false);
+    expect(blended[5].id.startsWith("own-")).toBe(false);
+
+    // Discovery caps at 2 songs per artist and puts brand-new tracks ahead of already-known ones
+    const disc = blended.filter((t) => !t.id.startsWith("own-"));
+    const byArtist = new Map<string, number>();
+    for (const t of disc) {
+      const a = t.artists[0].name;
+      byArtist.set(a, (byArtist.get(a) ?? 0) + 1);
+    }
+    for (const count of byArtist.values()) expect(count).toBeLessThanOrEqual(2);
+    expect(disc.some(isKnown)).toBe(false); // enough fresh tracks to avoid known ones completely
+
+    // Small own count (5 songs): mixes all 5 own with 35 discovery = 40
+    const starter = blendGenreMix(own.slice(0, 5), similar, essentials, isKnown, "genre-House", 40, 100);
+    expect(starter).toHaveLength(40);
+    expect(starter.filter((t) => t.id.startsWith("own-"))).toHaveLength(5);
+
+    // Offline fallback: empty discovery falls back cleanly to shuffled own tracks
+    const offline = blendGenreMix(own, [], [], isKnown, "genre-House", 40, 100);
+    expect(offline).toHaveLength(20);
+    expect(offline.every((t) => t.id.startsWith("own-"))).toBe(true);
   });
 });

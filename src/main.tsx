@@ -31,7 +31,7 @@ if (/iPhone|iPod/.test(navigator.userAgent) && matchMedia("(display-mode: standa
 let Root: ComponentType;
 try {
   // One page, three windows: the mini player (store.ts toggleMini) is labelled "mini" and draws only
-  // mini.tsx, the menu bar player (startup.ts) "bar" and bar.tsx.
+  // mini.tsx, the menu bar player (startup.ts) "bar" and bar.tsx, the notch player "notch" and notch.tsx.
   const label = "__TAURI_INTERNALS__" in window && (await import("@tauri-apps/api/window")).getCurrentWindow().label;
   // The web's Spotify sign-in popup, back from Spotify: its opener reads the address and closes it.
   if (window.opener && /[?&]state=/.test(location.search)) Root = () => null;
@@ -41,8 +41,11 @@ try {
   else if (label === false && (await import("./legal")).isLegal(location.pathname)) Root = (await import("./legal")).default;
   // The front page, the first time someone opens the site (landing.tsx).
   else if (label === false && (await import("./landing")).isLanding()) Root = (await import("./landing")).default;
+  // Unknown web paths (404): desktop never hits this since label !== false.
+  else if (label === false && (await import("./routes")).classifyPath(location.pathname) === "not-found") Root = (await import("./notFound")).default;
   else if (label === "mini") Root = (await import("./mini")).default;
   else if (label === "bar") Root = (await import("./bar")).default;
+  else if (label === "notch") Root = (await import("./notch")).default; // the notch player (startup.ts), Mac only
   else if (label === "alert") Root = (await import("./alert")).default; // the new-release card (views.tsx tell)
   else {
     if (label !== false && /Mac/.test(navigator.userAgent)) document.documentElement.classList.add("mac"); // the glass window (index.css), set before the store reads it

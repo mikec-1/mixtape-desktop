@@ -21,6 +21,18 @@ export function shuffled<T>(list: T[], key: string, week = edition()) {
 
 // Each mix as it was made for its week. One copy per account: it syncs (mix:<id>), so the first computer to make
 // it this week makes it for all of them, and it stays put till next week. There's no Refresh.
-export const useWeekly = create<{ mixes: Record<string, { week: number; tracks: Track[] }> }>()(persist(() => ({ mixes: {} }), { name: "weekly", storage: createJSONStorage(() => idb) }));
+export type WeeklyMix = { week: number; tracks: Track[]; cover?: string; coverX?: number };
+export const useWeekly = create<{ mixes: Record<string, WeeklyMix> }>()(persist(() => ({ mixes: {} }), { name: "weekly", storage: createJSONStorage(() => idb) }));
 export const weeklyReady = new Promise<void>((r) => (useWeekly.persist.hasHydrated() ? r() : useWeekly.persist.onFinishHydration(() => r())));
-export const keepWeek = (id: string, week: number, tracks: Track[]) => useWeekly.setState((s) => ({ mixes: { ...s.mixes, [id]: { week, tracks } } }));
+export const keepWeek = (id: string, week: number, tracks: Track[]) =>
+  useWeekly.setState((s) => {
+    const prev = s.mixes[id];
+    const extras = prev?.week === week && prev.cover ? { cover: prev.cover, ...(prev.coverX !== undefined && { coverX: prev.coverX }) } : {};
+    return { mixes: { ...s.mixes, [id]: { week, tracks, ...extras } } };
+  });
+export const keepWeekCover = (id: string, week: number, cover: string, coverX?: number) =>
+  useWeekly.setState((s) => {
+    const cur = s.mixes[id];
+    if (!cur || cur.week !== week || (cur.cover === cover && cur.coverX === coverX)) return s;
+    return { mixes: { ...s.mixes, [id]: { ...cur, cover, ...(coverX !== undefined && { coverX }) } } };
+  });

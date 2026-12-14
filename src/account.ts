@@ -8,6 +8,7 @@ import { useMine, useTiming, type Mine } from "./lyrics";
 import { useLocal } from "./local";
 import { removeAllDownloads, useOffline } from "./offline";
 import { useVersions } from "./deezer";
+import { renderMissing, useRemixes, clearRemixes, type Remix } from "./remix";
 import { useWeekly } from "./weekly";
 import { useGenres } from "./genres";
 import { fromCode, toCode } from "./short";
@@ -476,7 +477,7 @@ function start(user: User, was: Account["user"], wasProfile?: Profile) {
   // (park) and gets its own copy back, or starts empty and gets only its own from the server.
   // Waits for any in-flight sign-out/guest transition and disk hydration first, or loading would bring the old one back.
   const loaded = (st: { persist: { hasHydrated: () => boolean; onFinishHydration: (f: () => void) => void } }) => new Promise<void>((r) => (st.persist.hasHydrated() ? r() : st.persist.onFinishHydration(() => r())));
-  const ready = Promise.all([leaving, enteringGuest, ...[useLibrary, useMine, useTiming, useVersions, useRecents, useRecentSearches, useLocal, useOffline, useImports, useNonstop].map(loaded)]).then(async () => {
+  const ready = Promise.all([leaving, enteringGuest, ...[useLibrary, useMine, useTiming, useVersions, useRemixes, useRecents, useRecentSearches, useLocal, useOffline, useImports, useNonstop].map(loaded)]).then(async () => {
     if (useAccount.getState().user?.id !== user.id) return;
     // A copy of the library as it was before libraries were kept per account, in case.
     if (!safeLs("backedUp")) await idbPut("backup", JSON.stringify(useLibrary.getState())), (localStorage.backedUp = 1);
@@ -574,7 +575,7 @@ const dropSpotify = () => void import("./spotify").then((s) => s.useSpotify.setS
 function wipe(keepOnboarded = false) {
   let onboarded: string | undefined;
   if (keepOnboarded) try { onboarded = localStorage.onboarded; } catch {}
-  useLibrary.setState(useLibrary.getInitialState()), useNonstop.setState(useNonstop.getInitialState()), useMine.setState({ songs: {} }), useTiming.setState({ songs: {} }), useVersions.setState({ songs: {} }), useWeekly.setState({ mixes: {} }), useGenres.setState({ artists: {} });
+  useLibrary.setState(useLibrary.getInitialState()), useNonstop.setState(useNonstop.getInitialState()), useMine.setState({ songs: {} }), useTiming.setState({ songs: {} }), useVersions.setState({ songs: {} }), clearRemixes(), useWeekly.setState({ mixes: {} }), useGenres.setState({ artists: {} });
   dropSpotify(), useRecents.setState({}, true), useRecentSearches.setState({ items: [] }), clearHistory(true);
   resetPlayer(), useSettings.setState({ ...useSettings.getInitialState(), lyricsWords: canAlign });
   useLocal.setState({ folders: [], files: {}, edits: {}, skip: [] }), removeAllDownloads();
@@ -587,7 +588,7 @@ function wipe(keepOnboarded = false) {
 // sync, so switching back is instant, works offline and nothing comes down again. Downloads stay with
 // whoever is signed in: switching removes them, as before.
 // ponytail: each switch writes the whole library and history once; fine for tens of thousands of songs.
-const KEPT = { library: useLibrary, nonstop: useNonstop, imports: useImports, mine: useMine, timing: useTiming, versions: useVersions, recents: useRecents, searches: useRecentSearches, local: useLocal, settings: useSettings, weekly: useWeekly, genres: useGenres, ytMusic: useYtMusic, ytPrefs: useYtPrefs, lyricSources: useSource } as unknown as Record<string, { getState: () => object; setState: (s: object) => void }>;
+const KEPT = { library: useLibrary, nonstop: useNonstop, imports: useImports, mine: useMine, timing: useTiming, versions: useVersions, remixes: useRemixes, recents: useRecents, searches: useRecentSearches, local: useLocal, settings: useSettings, weekly: useWeekly, genres: useGenres, ytMusic: useYtMusic, ytPrefs: useYtPrefs, lyricSources: useSource } as unknown as Record<string, { getState: () => object; setState: (s: object) => void }>;
 let switching = false; // no syncing while one library is swapped for another
 async function park(owner: string, profileOverride?: Profile) {
   const all: Play[] = [], sync = meta?.user === owner ? meta : await idbGet<Meta>("sync");
@@ -835,6 +836,7 @@ function items() {
   if (l.pinned.length) m.set("pins:all", l.pinned);
   for (const [k, v] of Object.entries(useMine.getState().songs)) m.set(`lyrics:${k}`, v);
   for (const [k, v] of Object.entries(useVersions.getState().songs)) m.set(`version:${k}`, v);
+  for (const [k, v] of Object.entries(useRemixes.getState().songs)) m.set(`remix:${k}`, v);
   for (const [k, v] of Object.entries(useTiming.getState().songs)) m.set(`timing:${k}`, v);
   for (const [k, v] of Object.entries(useWeekly.getState().mixes)) m.set(`mix:${k}`, v);
   for (const [k, v] of Object.entries(useGenres.getState().artists)) m.set(`tags:${k}`, v);
@@ -995,6 +997,14 @@ function apply(puts: Map<string, unknown>) {
       for (const [k, v] of versions) v ? (songs[k] = v as (typeof songs)[string]) : delete songs[k];
       return { songs };
     });
+  // Song editor recipes: each device renders its own copy from its own original (remix.ts).
+  const remixes = by.get("remix");
+  if (remixes)
+    useRemixes.setState((s) => {
+      const songs = { ...s.songs };
+      for (const [k, v] of remixes) v ? (songs[k] = v as Remix) : delete songs[k];
+      return { songs };
+    }), void renderMissing();
   const timing = by.get("timing");
   if (timing)
     useTiming.setState((s) => {
@@ -1069,7 +1079,7 @@ function watch() {
   const changed = () => useAccount.getState().user && (clearTimeout(look), (look = window.setTimeout(check, 300)));
   useLibrary.subscribe(changed);
   useMine.subscribe(changed);
-  useVersions.subscribe(changed);
+  useVersions.subscribe(changed), useRemixes.subscribe(changed);
   useTiming.subscribe(changed);
   useWeekly.subscribe(changed), useGenres.subscribe(changed);
   useAccount.subscribe((s, was) => s.profile !== was.profile && changed());

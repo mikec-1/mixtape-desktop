@@ -10,6 +10,7 @@ import { notify, useSettings, useStore } from "./store";
 // still ask: they wait at the top of the window (App.tsx), not as a toast, so they never sit on the player.
 let found: Update | undefined;
 let staged = "";
+let checking = false;
 const offer = (u: Update) => useStore.setState({ update: { version: u.version, notes: u.body?.trim(), run: () => install(u) } });
 // Update shows how far the download has got, then that it's installing and restarting, so the click visibly does something.
 const install = (u: Update) => {
@@ -20,15 +21,28 @@ const install = (u: Update) => {
     .then(() => (step("restart"), relaunch()), () => (offer(u), notify({ warn: true, text: t("update.downloadFailed") })));
 };
 const small = (v: string) => v.split(".").slice(0, 2).join() === version.split(".").slice(0, 2).join();
-export async function checkForUpdate(): Promise<string> {
+export async function checkForUpdate(manual = false): Promise<string> {
   found = (await check()) ?? found;
   if (!found) return t("update.upToDate");
   const v = found.version;
+  if (manual) return offer(found), t("update.versionOut", { version: v });
   if (staged === v) return t("update.installsOnQuit", { version: v });
   if (!small(v) || !useSettings.getState().autoUpdate) return offer(found), t("update.versionOut", { version: v });
   await invoke("stage_update", { version: v }).catch(() => (offer(found!), Promise.reject()));
   (staged = v), (localStorage.updateNotes = found.body?.trim() ?? "");
   return t("update.installsOnQuit", { version: v });
+}
+export async function checkForUpdateAndNotify() {
+  if (checking) return;
+  checking = true;
+  try {
+    const text = await checkForUpdate(true);
+    if (!found) notify({ text });
+  } catch {
+    notify({ warn: true, text: t("settings.couldntCheckUpdates") });
+  } finally {
+    checking = false;
+  }
 }
 // The first launch after one went in.
 export function sayUpdated() {

@@ -118,7 +118,7 @@ export function FriendsPanel() {
   };
 
   return (
-    <aside aria-label={t("app.friendActivity")} data-liquid="1" style={{ width }} className={`friends-rail relative flex shrink-0 flex-col rounded-(--frame) bg-(--rail) max-md:fixed max-md:inset-0 max-md:z-45 max-md:!w-full max-md:!max-w-none max-md:rounded-none max-md:pt-[var(--sat)] max-md:pb-[var(--sab)] ${ns ? "ns-queue" : ""}`}>
+    <aside aria-label={t("app.friendActivity")} data-liquid="1" style={{ width }} className={`friends-rail relative flex shrink-0 flex-col max-md:fixed max-md:inset-0 max-md:z-45 max-md:!w-full max-md:!max-w-none max-md:rounded-none max-md:pt-[var(--sat)] max-md:pb-[var(--sab)] ${ns ? "rounded-(--frame) bg-(--rail) ns-queue" : "bg-transparent max-md:bg-paper"}`}>
       <div
         role="separator"
         aria-orientation="vertical"
@@ -133,7 +133,7 @@ export function FriendsPanel() {
           el.style.width = `${live.current}px`;
         }}
         onLostPointerCapture={() => (sizing(false), live.current && useSettings.setState({ queueWidth: live.current }), (live.current = 0))}
-        className={`absolute inset-y-0 -left-2 z-10 w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 max-md:hidden ${resizing ? "before:opacity-100" : "before:opacity-0"}`}
+        className={`absolute inset-y-0 ${ns ? "-left-2 z-10" : "-left-1 z-30"} w-2 cursor-col-resize outline-none before:absolute before:inset-y-6 before:left-[3px] before:w-0.5 before:rounded-full before:bg-accent before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 max-md:hidden ${resizing ? "before:opacity-100" : "before:opacity-0"}`}
       />
 
       <div className="flex items-center gap-1.5 px-5 pt-5">

@@ -179,4 +179,59 @@ describe("nativeAudio IPC serialization and sequence filtering", () => {
     expect(player.duration).toBe(200);
     expect(player.paused).toBe(false);
   });
+
+  it("clears player.src and pauses on pre-ready and post-ready stream failures", async () => {
+    const player = new NativePlayer(0);
+    const chunkGate = defer<ArrayBuffer>();
+    let openedSeq = 0;
+
+    handlers.set("audio_stream_open", async (args) => {
+      openedSeq = (args as { seq?: number })?.seq ?? 0;
+      return 77;
+    });
+
+    // Pre-ready chunk failure
+    const failingStream = playNativeStream(
+      player,
+      { chunks: [chunkGate.promise], mime: "audio/mp4", loudness: 0 },
+      0,
+      true,
+      "track-fail-pre",
+    );
+    await vi.waitFor(() => expect(openedSeq).toBeGreaterThan(0));
+    expect(player.src).not.toBe("");
+    chunkGate.reject(new Error("chunk failed"));
+    await expect(failingStream).rejects.toThrow("chunk failed");
+    expect(player.src).toBe("");
+    expect(player.paused).toBe(true);
+
+    // Post-ready chunk failure
+    const lateGate = defer<ArrayBuffer>();
+    let lateSeq = 0;
+    handlers.set("audio_stream_open", async (args) => {
+      lateSeq = (args as { seq?: number })?.seq ?? 0;
+      return 88;
+    });
+    const postReadyStream = playNativeStream(
+      player,
+      { chunks: [Promise.resolve(new ArrayBuffer(8)), lateGate.promise], mime: "audio/mp4", loudness: 0 },
+      0,
+      true,
+      "track-fail-post",
+    );
+    await vi.waitFor(() => expect(lateSeq).toBeGreaterThan(openedSeq));
+    listeners.get("native-audio-event")?.({
+      payload: { slot: 0, seq: lateSeq, kind: "loadedmetadata", duration: 180 },
+    });
+    await postReadyStream;
+    expect(player.src).not.toBe("");
+    expect(player.paused).toBe(false);
+
+    const errs: string[] = [];
+    player.addEventListener("error", (e) => errs.push(String((e as CustomEvent).detail)));
+    lateGate.reject(new Error("mid-stream abort"));
+    await vi.waitFor(() => expect(errs).toEqual(["mid-stream abort"]));
+    expect(player.src).toBe("");
+    expect(player.paused).toBe(true);
+  });
 });

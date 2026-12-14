@@ -1,15 +1,25 @@
-// Link previews (iMessage, WhatsApp, Discord…): they don't run the app, so a shared playlist's or profile's
-// page gets its name, a line about it and its picture as tags here, from the same public rpcs the app uses.
-// Runs only on /p/*, /@*, /connect/* and /resolver.json (wrangler.jsonc), which are the app's page (it opens what the path is for); everything
-// else is the plain web build, served as it is.
+// Edge router & metadata rewriter for www.mixtaped.tech:
+// - Serves /resolver.json and /connect/<code> QR handoffs.
+// - Injects static landing HTML into / so crawlers see an <h1> and copy without running JS.
+// - Rewrites metadata & canonicals for /privacy, /terms, /p/*, /@*, /u/*, /list/*, /jam/*.
+// - Marks /app, callbacks, /jam/*, and unknown routes as noindex, and returns real HTTP 404s.
+import { CANONICAL_ORIGIN, classifyPath, normalizePath } from "../src/routes";
 import { fromCode } from "../src/short";
 
 type Lang = "en" | "de" | "ru";
 type Env = { VITE_SUPABASE_URL?: string; VITE_SUPABASE_ANON_KEY?: string; RESOLVER?: string; ASSETS: { fetch: (r: Request) => Promise<Response> } };
 type Track = { title?: unknown; thumb?: unknown };
+type MetaDescription = {
+  type: string;
+  title: string;
+  about: string;
+  image?: string;
+};
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const esc = (s: unknown) => str(s).replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
+const DEFAULT_IMAGE = `${CANONICAL_ORIGIN}/site/nowplaying.webp`;
+
 function detectLang(header: string | null): Lang {
   if (!header) return "en";
   const ranked = header
@@ -24,6 +34,7 @@ function detectLang(header: string | null): Lang {
   for (const { base } of ranked) if (base === "de" || base === "ru" || base === "en") return base;
   return "en";
 }
+
 const rules = { en: new Intl.PluralRules("en"), de: new Intl.PluralRules("de"), ru: new Intl.PluralRules("ru") };
 const WORKER_COPY = {
   en: {
@@ -35,6 +46,20 @@ const WORKER_COPY = {
     jamAbout: "Listen together in real time on Mixtape.",
     songs: { one: "{n} song", other: "{n} songs" } as Record<string, string>,
     publicPlaylists: { one: "{n} public playlist", other: "{n} public playlists" } as Record<string, string>,
+    legal: {
+      "/privacy": {
+        title: "Privacy Policy",
+        about: "How Mixtape handles your account, synced library, music services, crash reports, and privacy — no ads and no tracking.",
+      },
+      "/terms": {
+        title: "Terms of Use",
+        about: "Terms of use for Mixtape, the free music player for macOS, Windows, and the web.",
+      },
+    },
+    notFoundPageTitle: "Page not found · Mixtape",
+    notFoundHeading: "This page isn’t here.",
+    notFoundBody: "The link may be outdated, or the address might have a typo.",
+    notFoundBack: "Back to Mixtape",
   },
   de: {
     playlistFallback: "Mixtape-Playlist",
@@ -45,6 +70,20 @@ const WORKER_COPY = {
     jamAbout: "Zusammen in Echtzeit Musik hören auf Mixtape.",
     songs: { one: "{n} Song", other: "{n} Songs" } as Record<string, string>,
     publicPlaylists: { one: "{n} öffentliche Playlist", other: "{n} öffentliche Playlists" } as Record<string, string>,
+    legal: {
+      "/privacy": {
+        title: "Datenschutz",
+        about: "Wie Mixtape mit deinem Account, deiner Mediathek, Musikdiensten und Absturzberichten umgeht — ohne Werbung und ohne Tracking.",
+      },
+      "/terms": {
+        title: "Nutzungsbedingungen",
+        about: "Nutzungsbedingungen für Mixtape, den kostenlosen Musikplayer für macOS, Windows und das Web.",
+      },
+    },
+    notFoundPageTitle: "Seite nicht gefunden · Mixtape",
+    notFoundHeading: "Diese Seite gibt’s nicht.",
+    notFoundBody: "Der Link ist vielleicht veraltet oder die Adresse enthält einen Tippfehler.",
+    notFoundBack: "Zur Startseite",
   },
   ru: {
     playlistFallback: "Плейлист Mixtape",
@@ -55,19 +94,46 @@ const WORKER_COPY = {
     jamAbout: "Слушай музыку вместе в реальном времени в Mixtape.",
     songs: { one: "{n} трек", few: "{n} трека", many: "{n} треков", other: "{n} треков" } as Record<string, string>,
     publicPlaylists: { one: "{n} публичный плейлист", few: "{n} публичных плейлиста", many: "{n} публичных плейлистов", other: "{n} публичных плейлистов" } as Record<string, string>,
+    legal: {
+      "/privacy": {
+        title: "Политика конфиденциальности",
+        about: "Как Mixtape обрабатывает аккаунт, медиатеку, музыкальные сервисы и отчёты о сбоях — без рекламы и трекинга.",
+      },
+      "/terms": {
+        title: "Условия использования",
+        about: "Условия использования Mixtape — бесплатного музыкального плеера для macOS, Windows и веба.",
+      },
+    },
+    notFoundPageTitle: "Страница не найдена · Mixtape",
+    notFoundHeading: "Такой страницы нет.",
+    notFoundBody: "Возможно, ссылка устарела или в адресе есть опечатка.",
+    notFoundBack: "На главную",
   },
 };
+
 const countForm = (lang: Lang, forms: Record<string, string>, n: number) => (forms[rules[lang].select(n)] ?? forms.other).replace("{n}", String(n));
 // Pictures crawlers can fetch (not ones kept in the app), as big as YouTube Music, Deezer and Spotify give them.
 const big = (url?: unknown) => (typeof url === "string" && /^https:/.test(url) ? url.replace(/=(w\d+-h\d+|s\d+)[^/]*$/, "=w1200-h1200-l90-rj").replace(/\/\d+x\d+-/, "/1000x1000-").replace("ab67616d00001e02", "ab67616d0000b273") : undefined);
 
-async function describe(path: string, env: Env, lang: Lang) {
+// Static semantic shell for GET / so non-JS crawlers (Bing, DuckDuckGo, AI search) read real <h1> & links; React replaces #root on mount.
+const LANDING_FALLBACK = `<main style="min-height:100vh;background:#0b0b0c;color:#f5f5f7;font-family:system-ui,-apple-system,sans-serif;padding:56px 24px;line-height:1.6"><div style="max-width:760px;margin:0 auto"><h1 style="font-size:44px;line-height:1.05;margin:0 0 18px;font-weight:800;letter-spacing:-0.03em">Mixtape — All your music. Free.</h1><p style="font-size:18px;color:#b8b8c2;margin:0 0 28px">Free music player for macOS, Windows and the web. Bring your playlists from Spotify, Apple Music, YouTube Music, Deezer or SoundCloud — with syllable-synced lyrics, live Jams and zero ads.</p><nav style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:40px"><a href="/app" style="background:#ff6b00;color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:600">Open Mixtape in browser</a><a href="https://github.com/mikec-1/mixtape-desktop/releases/latest" style="border:1px solid rgba(255,255,255,0.18);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:600">Download for macOS &amp; Windows</a></nav><footer style="display:flex;gap:20px;font-size:14px;color:#8e8e98"><a href="/privacy" style="color:inherit">Privacy Policy</a><a href="/terms" style="color:inherit">Terms of Use</a></footer></div></main>`;
+
+const notFoundFallback = (lang: Lang) => {
+  const c = WORKER_COPY[lang];
+  return `<main style="min-height:100vh;background:#0b0b0c;color:#f5f5f7;font-family:system-ui,-apple-system,sans-serif;padding:64px 24px;line-height:1.6"><div style="max-width:640px;margin:0 auto"><p style="color:#ff6b00;font-family:monospace;font-size:13px;font-weight:700;letter-spacing:0.12em;margin:0 0 12px">404</p><h1 style="font-size:44px;line-height:1.05;margin:0 0 14px;font-weight:800;letter-spacing:-0.03em">${esc(c.notFoundHeading)}</h1><p style="font-size:17px;color:#a0a0ab;margin:0 0 28px">${esc(c.notFoundBody)}</p><a href="/" style="display:inline-block;background:#ff6b00;color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:600">${esc(c.notFoundBack)}</a></div></main>`;
+};
+
+async function describe(path: string, env: Env, lang: Lang): Promise<MetaDescription | undefined> {
   const copy = WORKER_COPY[lang];
+  if (path === "/privacy" || path === "/terms") {
+    const l = copy.legal[path];
+    return { type: "website", title: l.title, about: l.about, image: DEFAULT_IMAGE };
+  }
   const rpc = async (fn: string, args: object) => {
     const r = await fetch(`${env.VITE_SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: env.VITE_SUPABASE_ANON_KEY!, "content-type": "application/json" }, body: JSON.stringify(args) });
     return r.ok ? r.json() : null;
   };
-  const code = /^\/p\/([0-9A-Za-z]{11})\/?$/.exec(path)?.[1], prefix = code && fromCode(code);
+  const code = /^\/p\/([0-9A-Za-z]{11})$/.exec(path)?.[1], prefix = code && fromCode(code);
   if (prefix) {
     const s = await rpc("shared_by_prefix", { prefix });
     if (!s?.playlist || typeof s.playlist !== "object") return;
@@ -75,7 +141,7 @@ async function describe(path: string, env: Env, lang: Lang) {
     const title = str(p.name) || copy.playlistFallback;
     return { type: "music.playlist", title, about: [copy.playlistBy(str(s.owner?.name) || copy.ownerFallback), countForm(lang, copy.songs, tracks.length)].join(" · "), image: big(p.cover) ?? tracks.map((t) => big(t?.thumb)).find(Boolean) };
   }
-  const handle = /^\/@([a-z0-9_.]{3,24})\/?$/i.exec(path)?.[1]?.toLowerCase();
+  const handle = /^\/@([a-z0-9_.]{3,24})$/i.exec(path)?.[1]?.toLowerCase();
   if (handle) {
     const r = await fetch(`${env.VITE_SUPABASE_URL}/rest/v1/handles?select=user_id&handle=eq.${encodeURIComponent(handle)}`, { headers: { apikey: env.VITE_SUPABASE_ANON_KEY! } });
     const owner = r.ok ? (await r.json())[0]?.user_id : undefined, u = owner && (await rpc("public_profile", { owner }));
@@ -85,33 +151,116 @@ async function describe(path: string, env: Env, lang: Lang) {
     const title = str(u.profile?.name) || `@${handle}`;
     return { type: "profile", title, about: copy.profileAbout(handle, countForm(lang, copy.publicPlaylists, n)), image: big(u.profile?.avatar) ?? playlists.map((p: { cover?: unknown; thumbs?: unknown[] }) => big(p?.cover) ?? big(Array.isArray(p?.thumbs) ? p.thumbs[0] : undefined)).find(Boolean) };
   }
-  if (/^\/jam\/([A-Za-z0-9]{6})\/?$/i.test(path)) {
+  if (/^\/jam\/([A-Z0-9]{6})$/i.test(path)) {
     return { type: "website", title: copy.jamTitle, about: copy.jamAbout };
   }
 }
 
-export default { async fetch(request: Request, env: Env) {
-  const url = new URL(request.url);
-  // The desktop app's resolver values (yt.ts tune): the RESOLVER variable in Cloudflare, a JSON object of just the
-  // values to change ({"signedIn": true}), live as soon as it's saved there. Unset, the app keeps its built-in ones.
-  if (url.pathname === "/resolver.json") return new Response(env.RESOLVER || "{}", { headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "max-age=60" } });
-  // /connect/<code>: the YouTube Music connect sheet's QR. Tells the sheet a phone opened it (a Realtime broadcast it
-  // listens for on qr:<code>), then goes on to Google's page for the code.
-  const yt = /^\/connect\/([A-Z0-9-]{4,20})$/i.exec(url.pathname)?.[1];
-  if (yt) {
-    await fetch(`${env.VITE_SUPABASE_URL}/realtime/v1/api/broadcast`, { method: "POST", headers: { apikey: env.VITE_SUPABASE_ANON_KEY!, "content-type": "application/json" }, body: JSON.stringify({ messages: [{ topic: `qr:${yt.toUpperCase()}`, event: "scan", payload: {} }] }) }).catch(() => {});
-    return Response.redirect("https://www.google.com/device", 302);
-  }
-  if (request.method !== "GET" && request.method !== "HEAD") return env.ASSETS.fetch(new Request(new URL("/", url), { method: request.method }));
-  const lang = detectLang(request.headers.get("accept-language"));
-  const [page, about] = await Promise.all([env.ASSETS.fetch(new Request(new URL("/", url), request)), describe(url.pathname, env, lang).catch(() => undefined)]);
-  if (!about || !page.headers.get("content-type")?.includes("text/html")) return page;
-  try {
-    const tags = [["og:site_name", "Mixtape"], ["og:type", about.type], ["og:url", `${url.origin}${url.pathname}`], ["og:title", about.title], ["og:description", about.about], ["og:image", about.image], ["twitter:card", about.image ? "summary_large_image" : "summary"]]
-      .filter(([, v]) => v).map(([k, v]) => `<meta ${k.startsWith("og:") ? "property" : "name"}="${k}" content="${esc(v)}">`).join("");
-    // @ts-expect-error HTMLRewriter is Cloudflare's, not in the app's types
-    return new HTMLRewriter().on("title", { element: (t: any) => t.setInnerContent(`${esc(about.title)} · Mixtape`) }).on('meta[name="description"], meta[property^="og:"], meta[name^="twitter:"]', { element: (m: any) => m.remove() }).on("head", { element: (h: any) => h.append(`<meta name="description" content="${esc(about.about)}">${tags}`, { html: true }) }).transform(page);
-  } catch {
-    return page;
-  }
-} };
+function buildMetaTags(canonicalUrl: string, about: MetaDescription): string {
+  const tags: [string, string | undefined][] = [
+    ["og:site_name", "Mixtape"],
+    ["og:type", about.type],
+    ["og:url", canonicalUrl],
+    ["og:title", about.title],
+    ["og:description", about.about],
+    ["og:image", about.image],
+    ["twitter:card", about.image ? "summary_large_image" : "summary"],
+    ["twitter:title", about.title],
+    ["twitter:description", about.about],
+    ["twitter:image", about.image],
+  ];
+  return `<meta name="description" content="${esc(about.about)}">` + tags.filter(([, v]) => v).map(([k, v]) => `<meta ${k.startsWith("og:") ? "property" : "name"}="${k}" content="${esc(v)}">`).join("");
+}
+
+function finishResponse(source: Response, status: number, method: string, noindex: boolean): Response {
+  const headers = new Headers(source.headers);
+  headers.delete("content-length");
+  if (noindex) headers.set("x-robots-tag", "noindex, nofollow");
+  if (status === 404) headers.set("cache-control", "no-store");
+  return new Response(method === "HEAD" ? null : source.body, { status, headers });
+}
+
+export default {
+  async fetch(request: Request, env: Env) {
+    const url = new URL(request.url);
+    // The desktop app's resolver values (yt.ts tune): the RESOLVER variable in Cloudflare, a JSON object of just the
+    // values to change ({"signedIn": true}), live as soon as it's saved there. Unset, the app keeps its built-in ones.
+    if (url.pathname === "/resolver.json") {
+      return new Response(env.RESOLVER || "{}", { headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "max-age=60" } });
+    }
+    // /connect/<code>: the YouTube Music connect sheet's QR. Tells the sheet a phone opened it (a Realtime broadcast it
+    // listens for on qr:<code>), then goes on to Google's page for the code.
+    const yt = /^\/connect\/([A-Z0-9-]{4,20})$/i.exec(url.pathname)?.[1];
+    if (yt) {
+      await fetch(`${env.VITE_SUPABASE_URL}/realtime/v1/api/broadcast`, { method: "POST", headers: { apikey: env.VITE_SUPABASE_ANON_KEY!, "content-type": "application/json" }, body: JSON.stringify({ messages: [{ topic: `qr:${yt.toUpperCase()}`, event: "scan", payload: {} }] }) }).catch(() => {});
+      return Response.redirect("https://www.google.com/device", 302);
+    }
+    if (url.pathname === "/index.html") {
+      return Response.redirect(`${CANONICAL_ORIGIN}/${url.search}`, 301);
+    }
+    if (url.pathname.startsWith("/assets/")) {
+      return new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex, nofollow" } });
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return env.ASSETS.fetch(new Request(new URL("/", url), { method: request.method }));
+    }
+
+    const clean = normalizePath(url.pathname);
+    const kind = classifyPath(clean);
+    const lang = detectLang(request.headers.get("accept-language"));
+    const needsDescribe = kind === "legal" || kind === "shared" || kind === "profile" || kind === "jam";
+
+    const [page, about] = await Promise.all([
+      env.ASSETS.fetch(new Request(new URL("/", url), { method: "GET" })),
+      needsDescribe ? describe(clean, env, lang).catch(() => undefined) : undefined,
+    ]);
+    if (!page.headers.get("content-type")?.includes("text/html")) return page;
+
+    const noindex = kind === "not-found" || kind === "app" || kind === "done" || kind === "callback" || kind === "jam";
+    const status = kind === "not-found" ? 404 : 200;
+    const canonicalUrl = `${CANONICAL_ORIGIN}${clean}`;
+
+    if (kind === "landing") {
+      try {
+        // @ts-expect-error HTMLRewriter is Cloudflare's global, not in the app's types
+        const out = new HTMLRewriter()
+          .on("#root", { element: (el: any) => el.setInnerContent(LANDING_FALLBACK, { html: true }) })
+          .transform(page);
+        return finishResponse(out, 200, request.method, false);
+      } catch {
+        return finishResponse(page, 200, request.method, false);
+      }
+    }
+
+    try {
+      // @ts-expect-error HTMLRewriter is Cloudflare's global, not in the app's types
+      let rw = new HTMLRewriter();
+      if (kind === "not-found") {
+        rw = rw
+          .on("title", { element: (t: any) => t.setInnerContent(esc(WORKER_COPY[lang].notFoundPageTitle)) })
+          .on('meta[name="description"], meta[property^="og:"], meta[name^="twitter:"], link[rel="canonical"], script[type="application/ld+json"]', { element: (m: any) => m.remove() })
+          .on("head", { element: (h: any) => h.append('<meta name="robots" content="noindex, nofollow">', { html: true }) })
+          .on("#root", { element: (el: any) => el.setInnerContent(notFoundFallback(lang), { html: true }) });
+      } else {
+        // Strip homepage JSON-LD on all non-landing routes; update or remove canonical as appropriate.
+        rw = rw.on('script[type="application/ld+json"]', { element: (s: any) => s.remove() });
+        if (noindex) {
+          rw = rw
+            .on('link[rel="canonical"]', { element: (l: any) => l.remove() })
+            .on("head", { element: (h: any) => h.append('<meta name="robots" content="noindex, nofollow">', { html: true }) });
+        } else {
+          rw = rw.on('link[rel="canonical"]', { element: (l: any) => l.setAttribute("href", canonicalUrl) });
+        }
+        if (about) {
+          rw = rw
+            .on("title", { element: (t: any) => t.setInnerContent(`${esc(about.title)} · Mixtape`) })
+            .on('meta[name="description"], meta[property^="og:"], meta[name^="twitter:"]', { element: (m: any) => m.remove() })
+            .on("head", { element: (h: any) => h.append(buildMetaTags(canonicalUrl, about), { html: true }) });
+        }
+      }
+      return finishResponse(rw.transform(page), status, request.method, noindex);
+    } catch {
+      return finishResponse(page, status, request.method, noindex);
+    }
+  },
+};

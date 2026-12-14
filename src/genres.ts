@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { genreOf } from "./deezer";
 import { fetch } from "./http";
-import { idb } from "./store";
+import { idb, plays } from "./store";
 
 // Old Mixtape's genre buckets (genreBuckets.ts, StationBuilder.swift): a tag's first matching keyword names its
 // bucket, so narrow ones come before the ones they contain ("reggaeton" before "reggae", "dancehall" before "dance").
@@ -60,11 +60,38 @@ async function lookUp(name: string): Promise<Info> {
 // Asks about the ones not known yet, one at a time. One that came back with nothing is asked again after a month.
 let next: Promise<unknown> = Promise.resolve();
 const asking = new Set<string>();
+const ready = () =>
+  useGenres.persist.hasHydrated()
+    ? Promise.resolve()
+    : new Promise<void>((ok) => {
+        const off = useGenres.persist.onFinishHydration(() => {
+          off();
+          ok();
+        });
+      });
 export function learn(names: string[]) {
+  if (import.meta.env.MODE === "test" || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+  if (!useGenres.persist.hasHydrated()) {
+    void ready().then(() => learn(names));
+    return;
+  }
   for (const name of names) {
     const k = artistKey(name), had = useGenres.getState().artists[k];
     if (!k || asking.has(k) || (had && (had.genres.length || Date.now() - had.at < 30 * 864e5))) continue;
     asking.add(k);
     next = next.then(() => lookUp(name)).then((i) => useGenres.setState((s) => ({ artists: { ...s.artists, [k]: i } })), () => {}).then(() => (asking.delete(k), new Promise((r) => setTimeout(r, 1100))));
   }
+}
+export async function prelearnHistory(limit = 80) {
+  if (import.meta.env.MODE === "test" || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+  try {
+    await ready();
+    const counts = new Map<string, number>();
+    await plays((p) => {
+      for (const a of p.t.artists) counts.set(a.name, (counts.get(a.name) ?? 0) + 1);
+      return true;
+    });
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([name]) => name);
+    if (top.length) learn(top);
+  } catch {}
 }

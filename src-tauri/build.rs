@@ -23,6 +23,9 @@ fn main() {
     let attributes = tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "float",
+            "float_notch",
+            "notch_geometry",
+            "notch_hot",
             "liquid",
             "drag",
             "stage_update",
@@ -50,6 +53,11 @@ fn main() {
             "remember_window",
             "square",
             "align_words",
+            "cancel_align",
+            "resequence_remix",
+            "transcribe_segments",
+            "audio_decode_mono16k",
+            "audio_decode_wav",
             "audio_outputs",
             "set_audio_output",
             "audio_stream_open",

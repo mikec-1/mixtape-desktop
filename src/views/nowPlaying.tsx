@@ -5,26 +5,21 @@ import { useFriends } from "../friends";
 import { useAccount, publicProfile, type Snap } from "../account";
 import { avatarSrc } from "../avatar";
 import { memo, type ReactNode, useState, useEffect, useSyncExternalStore, useRef, type CSSProperties, Fragment, useMemo, useLayoutEffect } from "react";
-import { useLyrics, useExtras, type Lyrics, useTiming, songKey, useGenius, BORROWED, nudgeLyrics, lyricsNow, useMine, asText, titleOf, lineNow, type Word, type Group, useLine, type Note, estimateWords, groups, wordProgressInto, lookAgain, isRtl, sampleSpring, springProgress } from "../lyrics";
-import { art, type Track } from "../yt";
-import { Ellipsis, ChevronDown, ChevronLeft, CaseSensitive, Languages, Quote, BookText, PencilLine, Share, Minimize2, Maximize2, BadgeCheck, X, ArrowUpRight, Sparkles } from "lucide-react";
-import { sourceName, sourceView, hasAlbum, goToAlbum, Artists, trackMenu, LikeButton, QueueSongs, Dots, SongName, Badges, loadArtist, useAsync } from "./core";
-import { isDeezer } from "../deezer";
+import { useLyricWork, editBaseQuery, matchLyrics, useLyrics, useMatchedSong, useExtras, type Lyrics, useTiming, songKey, useGenius, BORROWED, nudgeLyrics, lyricsNow, useMine, asText, titleOf, lineNow, type Word, type Group, useLine, type Note, estimateWords, groups, wordProgressInto, lookAgain, isRtl, sampleSpring, springProgress } from "../lyrics";
+import { art, searchKind, type Track } from "../yt";
+import { Ellipsis, ChevronDown, ChevronLeft, CaseSensitive, Languages, Quote, BookText, PencilLine, Share, Minimize2, Maximize2, BadgeCheck, X, ArrowUpRight, Search as SearchIcon } from "lucide-react";
+import { sourceName, sourceView, hasAlbum, goToAlbum, Artists, trackMenu, LikeButton, QueueSongs, Dots, Loader, SongName, Badges, loadArtist, useAsync } from "./core";
+import { isDeezer, recording } from "../deezer";
 import { artistByName } from "../yt";
 import { languageName, BarPanel, TimingPanel, SourcePanel, openLink } from "./settings";
 import { useJam } from "../jam";
 import { fmtDate, fmtNumber, fmtRelative, tcWord, tLang, useLang, useT, type Lang } from "../i18n";
 
 
-// A sheet that rises from the player bar: Now Playing (the artwork, with lyrics or Up Next beside it), or
-// just the lyrics, big, on the artwork's colour. Always mounted so it can slide both ways; transitions,
+// A sheet that rises gently from the bottom: Now Playing (the artwork, with lyrics or Up Next beside it), or
+// just the lyrics, big, on the artwork's colour. Always mounted so it can fade/glide both ways; transitions,
 // not keyframes, so a quick open-close reverses from wherever it is. Its contents go once it's down,
 // so a closed sheet costs nothing.
-// The player bar's outline, which the sheet opens out of and folds back into.
-function from() {
-  const r = document.querySelector("[data-player]")?.getBoundingClientRect();
-  return r ? `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px round 16px)` : "inset(100% 0 0 0)";
-}
 // Lyrics or Up Next beside the song, or neither: the song alone in the middle. Everything glides to its new place (with Reduce Motion, the room fades from one to the other: index.css).
 export function setSide(nowSide: "lyrics" | "queue" | "none") {
   const go = () => flushSync(() => useSettings.setState({ nowSide }));
@@ -94,7 +89,6 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
   const size = (w?: number) => useSettings.setState({ nowWidth: w && Math.round(Math.min(560, Math.max(300, w))) });
   const drag = (on: boolean) => (setSizing(on), (document.documentElement.style.cursor = on ? "col-resize" : ""), document.documentElement.classList.toggle("resizing", on));
   useEffect(() => () => { document.documentElement.style.cursor = ""; document.documentElement.classList.remove("resizing"); }, []);
-  const fromClip = useMemo(() => from(), [open]);
 
   return (
     <div
@@ -105,20 +99,20 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
       aria-label={big ? t("app.lyrics") : t("app.nowPlaying")}
       className={`fixed inset-0 z-30 overflow-clip ${idle ? "cursor-none [&_*]:cursor-none" : ""} ${big && !ns ? "bg-accent-vivid" : "bg-accent-deep"} ${
         open
-          ? "visible [clip-path:inset(0_round_0)] [transition:clip-path_550ms_var(--ease-drawer),background-color_300ms]"
-          : "invisible [clip-path:var(--from)] [transition:clip-path_400ms_var(--ease-drawer),visibility_0s_400ms]"
+          ? "visible opacity-100 [translate:0_0] [transition:opacity_300ms_var(--ease-out),translate_450ms_var(--ease-drawer),background-color_300ms]"
+          : "invisible opacity-0 [translate:0_16px] [transition:opacity_220ms_ease-out,translate_220ms_ease-out,visibility_0s_220ms]"
       }`}
-      style={{ "--from": fromClip } as CSSProperties}
     >
       {/* The blurred cover is the room's light; on Now Playing it turns slowly while the song plays, and stops with it. */}
       {drawn && track && <div data-paused={paused || (big && !ns) || !open || !drift || undefined} className={`room absolute inset-0 transition-opacity duration-300 ${big && !ns ? "opacity-0" : "opacity-45"}`}><img src={art(track.thumb, 120)} alt="" className="size-full object-cover blur-3xl saturate-150" /></div>}
       {drawn && big && !ns && <Drift moving={open && drift} />}
-      <div className={`absolute inset-0 transition-opacity duration-300 ${big ? "bg-linear-to-b from-black/0 to-black/15" : "bg-linear-to-t from-black/45 to-black/5"}`} />
+      <div className={`absolute inset-0 transition-opacity duration-300 ${big ? "bg-linear-to-b from-black/0 via-black/5 to-black/26" : ns ? "bg-linear-to-t from-black/45 to-black/5" : "bg-linear-to-t from-black/55 via-black/30 to-black/20"}`} />
       {/* Everything on the sheet is white: the palette is remapped rather than restyled. */}
       {!drawn ? null : big ? (
         <div key="lyrics" data-tauri-drag-region className="relative flex h-full animate-enter flex-col pb-24 text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.75)]">
           {/* The song and artist are in the player bar under it, so the words have the page to themselves, from the very top: the lyric tools sit in the top row by the close button (it would cover them in a header of their own). */}
           <LyricLines track={track} value={lyrics.value} loading={lyrics.loading} timing={lyrics.timing} translation={extras.translation} romanised={extras.romanised} live={open} size="big" />
+          {track && <LyricWork track={track} className="right-6 bottom-28" />}
         </div>
       ) : (
         <div key="playing" data-tauri-drag-region className={`relative flex h-full animate-enter text-white [--color-accent:white] [--color-ink:white] [--color-paper:black] [--color-muted:rgb(255_255_255/0.68)] ${stage ? "items-center justify-center px-16 pt-24 pb-12 max-sm:px-5 max-sm:pt-16 max-sm:pb-8" : "gap-16 px-16 pt-24 pb-14 max-md:gap-0 max-md:px-5 max-md:pt-16 max-md:pb-8"}`}>
@@ -137,7 +131,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
                 onLostPointerCapture={() => drag(false)}
                 onDoubleClick={() => size()}
                 onKeyDown={(e) => { const by = { ArrowLeft: -16, ArrowRight: 16 }[e.key]; if (by) size(e.currentTarget.parentElement!.offsetWidth + by), e.preventDefault(); }}
-                className={`absolute -inset-y-24 -right-[42px] z-10 w-5 cursor-col-resize outline-none max-md:hidden before:absolute before:top-1/2 before:left-[7.5px] before:h-11 before:w-[5px] before:-translate-y-1/2 before:rounded-full before:bg-white before:transition-opacity hover:before:opacity-55 focus-visible:before:opacity-55 ${sizing ? "before:opacity-55" : `before:opacity-20 ${rest}`}`}
+                className={`absolute -inset-y-24 -right-[42px] z-10 w-5 cursor-col-resize outline-none max-md:hidden before:absolute before:top-1/2 before:left-[7.5px] before:h-11 before:w-[5px] before:-translate-y-1/2 before:rounded-full before:bg-white before:transition-opacity hover:before:opacity-55 focus-visible:before:opacity-55 ${sizing ? "before:opacity-55" : `before:opacity-0 ${rest}`}`}
               />
             )}
             {track ? <Sleeve track={track} paused={paused} /> : <div className="sleeve rounded-2xl ring-1 ring-white/20 ring-inset" />}
@@ -171,6 +165,7 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
               {side === "lyrics" ? (
                 <>
                   <LyricLines track={track} value={lyrics.value} loading={lyrics.loading} timing={lyrics.timing} translation={extras.translation} romanised={extras.romanised} live={sheet === "playing"} />
+                  {track && <LyricWork track={track} className="right-4 bottom-18" />}
                 </>
               ) : (
                 // Up Next as the Queue pane has it (Next in Queue, Next from its list, Autoplay; drag to reorder), bigger, under a title like the song's.
@@ -186,10 +181,10 @@ export function NowPlaying({ controls }: { controls: ReactNode }) {
           )}
         </div>
       )}
-      {/* The top row: the lyric tools beside the close button, and where the queue came from, like Spotify's "Playing from", centred across
-          the window: over the row when the tools show, in it when they don't. */}
+      {/* The top row: the lyric tools beside the close button, and where the queue came from ("Playing from"), centred across
+          the window in the top strip above the controls row on desktop, or inline on narrow screens. */}
       <div data-tauri-drag-region className="@container/lyr absolute inset-x-6 top-12 z-10 grid h-9 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-3 max-md:inset-x-4 max-md:top-[max(0.75rem,var(--sat))]">
-        {drawn && !big && playingFrom && <span data-tauri-drag-region className={`absolute left-1/2 max-w-[40vw] -translate-x-1/2 truncate text-center whitespace-nowrap ${side === "lyrics" ? "bottom-full mb-2.5" : "top-1/2 -translate-y-1/2"} ${!stage ? "max-md:hidden" : ""} ${topRest}`}>{playingFrom}</span>}
+        {drawn && !big && playingFrom && <span data-tauri-drag-region className={`absolute bottom-full left-1/2 mb-2.5 max-w-[40vw] -translate-x-1/2 truncate text-center whitespace-nowrap max-md:top-1/2 max-md:bottom-auto max-md:mb-0 max-md:-translate-y-1/2 ${!stage ? "max-md:hidden" : ""} ${topRest}`}>{playingFrom}</span>}
         {drawn && !big && !stage ? (
           <button onClick={() => setSide("none")} aria-label={t("np.backToPlayer")} data-awake-top className={`glass press hidden size-9 shrink-0 place-items-center rounded-full text-white max-md:grid ${topRest}`}>
             <ChevronLeft size={20} strokeWidth={2.4} className="-ml-0.5" />
@@ -319,16 +314,107 @@ function makeCard(t: Track) {
 const SIZES = {
   big: { ol: "max-w-5xl text-[clamp(30px,3.6vw,58px)] leading-[1.06] font-extrabold tracking-[-0.03em]", note: "text-[clamp(28px,3.2vw,44px)] tracking-tight", bar: "h-10", pad: "px-[max(4rem,7vw)]", top: "pt-[14vh]", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_18%,black_68%,transparent)]" },
   card: { ol: "text-[22px] leading-[1.18] font-extrabold tracking-[-0.02em]", note: "text-lg", bar: "h-5", pad: "px-4", top: "pt-4", fade: "[mask-image:linear-gradient(to_bottom,transparent,black_14%,black_80%,transparent)]" },
-  panel: { ol: "text-[clamp(24px,2.3vw,34px)] leading-[1.12] font-extrabold tracking-[-0.025em]", note: "text-2xl", bar: "h-7", pad: "", top: "pt-36", fade: "[mask-image:linear-gradient(to_bottom,transparent_var(--fade-a),black_var(--fade-b),black_78%,transparent)]" },
+  panel: { ol: "text-[clamp(28px,2.8vw,42px)] leading-[1.16] font-extrabold tracking-[-0.025em]", note: "text-2xl", bar: "h-7", pad: "", top: "pt-36", fade: "[mask-image:linear-gradient(to_bottom,transparent_var(--fade-a),black_var(--fade-b),black_78%,transparent)]" },
 };
 const LEAD = 0.35;
  // the view moves this early (s), so it lands as the line starts (am-lyrics' look-ahead)
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 // How soft a line is, by where it sits from the one in focus (am-lyrics' falloff): the next few barely,
 // the rest a little more. Lines farther than ten away go unblurred: past the visible window, and blur costs.
-const blurAt = (d: number) => (Math.abs(d) > 10 ? undefined : d === -1 ? 0.035 : d === 1 || d === 2 ? 0.028 : d === 3 ? 0.05 : 0.07);
+const blurAt = (d: number) => (Math.abs(d) > 10 ? undefined : d === -1 ? 0.022 : d === 1 ? 0.014 : d === 2 ? 0.026 : d === 3 ? 0.038 : 0.052);
+
+function MatchLyricsPicker({ track, ns }: { track: Track; ns: boolean }) {
+  const t = useT();
+  const matched = useMatchedSong(track);
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState(() => editBaseQuery(track)?.title ?? titleOf(track));
+  const [term, setTerm] = useState(q);
+  useEffect(() => {
+    const clean = editBaseQuery(track)?.title ?? titleOf(track);
+    setQ(clean);
+    setTerm(clean);
+    setOpen(false);
+  }, [track.id]);
+  useEffect(() => {
+    if (!open) return;
+    const id = setTimeout(() => setTerm(q.trim()), 250);
+    return () => clearTimeout(id);
+  }, [q, open]);
+  const { data: hits, loading } = useAsync(() => (open && term ? searchKind(term, "song").catch(() => [] as Track[]) : undefined), [open && term]);
+  const pill = ns ? "ns-ghost" : "press h-8 rounded-full bg-white/15 px-3.5 text-sm font-semibold text-white/85 hover:bg-white/25 hover:text-white";
+  return (
+    <div className="flex w-full max-w-md flex-col items-start gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <button onClick={() => lookAgain(track)} className={pill}>{t("np.lookAgain")}</button>
+        <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className={pill}>{t("np.matchSong")}</button>
+        {matched && (
+          <button onClick={() => matchLyrics(track)} className={pill}>{t("np.clearMatch")}</button>
+        )}
+      </div>
+      {open && (
+        <div className="grid w-full gap-2 rounded-2xl bg-black/25 p-3 ring-1 ring-white/15 backdrop-blur-md">
+          <div className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-1.5">
+            <SearchIcon size={15} className="shrink-0 text-white/60" />
+            <input
+              autoFocus
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setOpen(false))}
+              placeholder={t("np.matchSongPlaceholder")}
+              aria-label={t("np.matchSongPlaceholder")}
+              spellCheck={false}
+              className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/50"
+            />
+            {q && <button onClick={() => setQ("")} aria-label={t("common.clear")} className="press text-white/60 hover:text-white"><X size={14} /></button>}
+          </div>
+          {loading ? (
+            <div className="grid gap-1.5 py-1">
+              {[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-white/10" />)}
+            </div>
+          ) : hits && hits.length > 0 ? (
+            <ul className="grid gap-1">
+              {hits.slice(0, 5).map((s) => (
+                <li key={s.id}>
+                  <button
+                    onClick={() => (matchLyrics(track, s), setOpen(false))}
+                    className="press flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-white/12"
+                  >
+                    <img src={art(s.thumb, 64)} alt="" className="size-9 shrink-0 rounded bg-white/10 object-cover" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-white">{s.title}</span>
+                      <span className="block truncate text-xs text-white/65">{s.artists.map((a) => a.name).join(", ")}</span>
+                    </span>
+                    {s.duration && <span className="shrink-0 text-xs text-white/55 tabular-nums">{s.duration}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : term ? (
+            <p className="px-1 py-2 text-xs text-white/60">{t("core.noSongsFound")}</p>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
 type Words = { words: Word[]; groups: Group[] };
 const fmtP = (v: number) => (v <= 0 ? "0" : v >= 1 ? "1" : v.toFixed(4));
+// What's being done to this song's lyrics (its sections found, each word timed), in the corner while it runs, with how far
+// the song has been heard. Shown after a moment, so a quick step never flashes it.
+const WORK = { song: "np.work.song", sections: "np.work.sections", whisper: "np.work.whisper", words: "np.work.words", sync: "np.work.sync" } as const;
+function LyricWork({ track, className }: { track: Track; className: string }) {
+  const t = useT();
+  const { song, step, part } = useLyricWork();
+  if (!step || song !== recording(track)) return null;
+  const pct = part && part[1] < 1 ? Math.round(part[1] * 100) : undefined;
+  return (
+    <div className={`pointer-events-none absolute z-10 flex h-8 animate-enter items-center gap-2 rounded-full bg-black/30 pr-3.5 pl-3 text-[13px] font-semibold text-white/85 backdrop-blur-md [animation-delay:600ms] ${className}`}>
+      <Loader size={14} className="text-white" />
+      {t(part?.[0] === "model" ? "np.work.model" : WORK[step])}
+      {pct !== undefined && <span className="text-white/60 tabular-nums">{pct}%</span>}
+    </div>
+  );
+}
 // Lyrics that follow the song, moving the way am-lyrics (and Apple Music) does. The line being sung is
 // bright and full size, the rest smaller, dimmer and softer the further they are; as the song moves on,
 // the lines glide up on springs, each a beat after the last. Words lift as they're sung, the fill wipes
@@ -402,31 +488,73 @@ const LyricLines = memo(function LyricLines({ track, value, loading, timing, tra
     const root = box.current;
     if (!live || !root) return;
     // After a seek back, lines still to come lose the lift they had.
+    const keep = Math.max(at, ahead);
     root.querySelectorAll<HTMLElement>(".lw[data-on]").forEach((w) => {
       const l = w.closest<HTMLElement>("[data-line]");
-      if (l && +l.dataset.line! > at) w.removeAttribute("data-on");
+      if (l && +l.dataset.line! > keep) w.removeAttribute("data-on");
     });
     root.querySelectorAll<HTMLElement>(".lc").forEach((c) => {
       const l = c.closest<HTMLElement>("[data-line]");
-      if (l && +l.dataset.line! > at && c.style.transform) (c.style.transform = ""), (c.style.willChange = "");
+      if (l && +l.dataset.line! > keep && c.style.transform) (c.style.transform = ""), (c.style.willChange = "");
     });
     const el = root.querySelector<HTMLElement>(`[data-line="${at}"]`);
     if (!el) return;
-    const set = near.get(at);
     const line = lines[at];
-    const syl = [...el.querySelectorAll<HTMLElement>("[data-s]:not([data-c])")].map((x) => ({ el: x, s: +x.dataset.s!, prev: -1 }));
-    const chars = [...el.querySelectorAll<HTMLElement>("[data-c]")].map((x) => ({ el: x, s: +x.dataset.s!, n: +x.dataset.n!, k: +x.dataset.k!, prev: -1 }));
-    const lifts = [...el.querySelectorAll<HTMLElement>(".lw[data-g]")].map((x) => ({ el: x, start: set?.groups[+x.dataset.g!]?.start ?? 0, on: x.hasAttribute("data-on") }));
-    const letters: LetterItem[] = [...el.querySelectorAll<HTMLElement>(".lc")].map((x) => ({
-      el: x,
-      glyph: x.firstElementChild as HTMLElement,
-      g: +x.dataset.g!,
-      i: +x.dataset.i!,
-      n: +x.dataset.w!,
-      prevT: "",
-      prevG: "",
-      active: false,
-    }));
+    const prepLine = (idx: number) => {
+      const node = idx === at ? el : root.querySelector<HTMLElement>(`[data-line="${idx}"]`);
+      const set = near.get(idx);
+      if (!node || !set) return undefined;
+      return {
+        idx,
+        set,
+        syl: [...node.querySelectorAll<HTMLElement>("[data-s]:not([data-c])")].map((x) => ({ el: x, s: +x.dataset.s!, prev: -1 })),
+        chars: [...node.querySelectorAll<HTMLElement>("[data-c]")].map((x) => ({ el: x, s: +x.dataset.s!, n: +x.dataset.n!, k: +x.dataset.k!, prev: -1 })),
+        lifts: [...node.querySelectorAll<HTMLElement>(".lw[data-g]")].map((x) => ({ el: x, start: set.groups[+x.dataset.g!]?.start ?? 0, on: x.hasAttribute("data-on") })),
+        letters: [...node.querySelectorAll<HTMLElement>(".lc")].map((x): LetterItem => ({
+          el: x,
+          glyph: x.firstElementChild as HTMLElement,
+          g: +x.dataset.g!,
+          i: +x.dataset.i!,
+          n: +x.dataset.w!,
+          prevT: "",
+          prevG: "",
+          active: false,
+        })),
+        prog: new Float32Array(set.words.length),
+      };
+    };
+    const mainLine = prepLine(at);
+    const aheadLine = ahead !== at ? prepLine(ahead) : undefined;
+    const paintLine = (lp: NonNullable<typeof mainLine>, now: number) => {
+      const p = wordProgressInto(lp.set.words, lines, lp.idx, now, lp.prog);
+      for (let idx = 0; idx < lp.syl.length; idx++) {
+        const item = lp.syl[idx], v = p[item.s];
+        if (Math.abs(v - item.prev) > 0.0005 || ((v === 0 || v === 1) && v !== item.prev)) {
+          item.prev = v;
+          item.el.style.setProperty("--p", fmtP(v));
+        }
+      }
+      for (let idx = 0; idx < lp.chars.length; idx++) {
+        const item = lp.chars[idx], v = clamp01(p[item.s] * item.n - item.k);
+        if (Math.abs(v - item.prev) > 0.0005 || ((v === 0 || v === 1) && v !== item.prev)) {
+          item.prev = v;
+          item.el.style.setProperty("--p", fmtP(v));
+        }
+      }
+      for (let idx = 0; idx < lp.lifts.length; idx++) {
+        const item = lp.lifts[idx], on = now >= item.start;
+        if (on !== item.on) {
+          item.on = on;
+          item.el.toggleAttribute("data-on", on);
+        }
+      }
+      if (!still) {
+        for (let idx = 0; idx < lp.letters.length; idx++) {
+          const item = lp.letters[idx];
+          letterFast(item, lp.set.groups[item.g], now);
+        }
+      }
+    };
     const bg = [...el.querySelectorAll<HTMLElement>("[data-b]")].map((x) => ({ el: x, b: +x.dataset.b!, prev: -1 }));
     const prev = lines[at - 1]?.bgWords?.length ? lines[at - 1] : undefined, tailEl = prev && root.querySelector<HTMLElement>(`[data-line="${at - 1}"]`);
     const tail = tailEl ? [...tailEl.querySelectorAll<HTMLElement>("[data-b]")].map((x) => ({ el: x, b: +x.dataset.b!, prev: -1 })) : [];
@@ -435,42 +563,13 @@ const LyricLines = memo(function LyricLines({ track, value, loading, timing, tra
     root.querySelectorAll("[data-tail]").forEach((l) => l !== tailEl && l.removeAttribute("data-tail"));
     const gap = el.classList.contains("lyric-gap") && el.firstElementChild ? (el.firstElementChild as HTMLElement) : undefined;
     const gapDots = gap ? ([...gap.children] as HTMLElement[]) : undefined;
-    const mainProg = set ? new Float32Array(set.words.length) : undefined;
     const bgProg = line?.bgWords ? new Float32Array(line.bgWords.length) : undefined;
     const tailProg = prev?.bgWords ? new Float32Array(prev.bgWords.length) : undefined;
     let frame = 0;
     const paint = () => {
       const now = playhead();
-      if (set && mainProg) {
-        const p = wordProgressInto(set.words, lines, at, now, mainProg);
-        for (let idx = 0; idx < syl.length; idx++) {
-          const item = syl[idx], v = p[item.s];
-          if (Math.abs(v - item.prev) > 0.0005 || ((v === 0 || v === 1) && v !== item.prev)) {
-            item.prev = v;
-            item.el.style.setProperty("--p", fmtP(v));
-          }
-        }
-        for (let idx = 0; idx < chars.length; idx++) {
-          const item = chars[idx], v = clamp01(p[item.s] * item.n - item.k);
-          if (Math.abs(v - item.prev) > 0.0005 || ((v === 0 || v === 1) && v !== item.prev)) {
-            item.prev = v;
-            item.el.style.setProperty("--p", fmtP(v));
-          }
-        }
-        for (let idx = 0; idx < lifts.length; idx++) {
-          const item = lifts[idx], on = now >= item.start;
-          if (on !== item.on) {
-            item.on = on;
-            item.el.toggleAttribute("data-on", on);
-          }
-        }
-        if (!still) {
-          for (let idx = 0; idx < letters.length; idx++) {
-            const item = letters[idx];
-            letterFast(item, set.groups[item.g], now);
-          }
-        }
-      }
+      if (mainLine) paintLine(mainLine, now);
+      if (aheadLine && now >= (aheadLine.set.words[0]?.time ?? Infinity)) paintLine(aheadLine, now);
       if (line?.bgWords && bg.length && bgProg) {
         const p = wordProgressInto(line.bgWords, lines, at, now, bgProg);
         for (let idx = 0; idx < bg.length; idx++) {
@@ -508,9 +607,10 @@ const LyricLines = memo(function LyricLines({ track, value, loading, timing, tra
     return () => {
       off();
       cancelAnimationFrame(frame);
-      if (set) for (let idx = 0; idx < letters.length; idx++) letterFast(letters[idx], set.groups[letters[idx].g], Infinity);
+      if (mainLine) for (let idx = 0; idx < mainLine.letters.length; idx++) letterFast(mainLine.letters[idx], mainLine.set.groups[mainLine.letters[idx].g], Infinity);
+      if (aheadLine) for (let idx = 0; idx < aheadLine.letters.length; idx++) letterFast(aheadLine.letters[idx], aheadLine.set.groups[aheadLine.letters[idx].g], Infinity);
     };
-  }, [live, at, near, still]);
+  }, [live, at, ahead, near, still]);
 
   const quiet = useRef(0);
   const hold = () => {
@@ -542,9 +642,13 @@ const LyricLines = memo(function LyricLines({ track, value, loading, timing, tra
     return (
       <div className={`flex flex-col items-start gap-4 ${sz.top} ${sz.pad}`}>
         <p className={note}>{t("np.noLyricsYet")}</p>
-        <button onClick={() => lookAgain(track)} className={ns ? "ns-ghost" : "press h-8 rounded-full bg-white/15 px-3.5 text-sm font-semibold text-white/80 hover:bg-white/25 hover:text-white"}>
-          {t("np.lookAgain")}
-        </button>
+        {size === "card" ? (
+          <button onClick={() => lookAgain(track)} className={ns ? "ns-ghost" : "press h-8 rounded-full bg-white/15 px-3.5 text-sm font-semibold text-white/80 hover:bg-white/25 hover:text-white"}>
+            {t("np.lookAgain")}
+          </button>
+        ) : (
+          <MatchLyricsPicker track={track} ns={ns} />
+        )}
       </div>
     );
   if (value.instrumental) return <p className={`${sz.top} ${note} ${sz.pad}`}>{t("np.instrumental")}</p>;
@@ -959,7 +1063,10 @@ export function NowPanel() {
   const lyrics = useLyrics(track), extras = useExtras(track, lyrics.value);
   // The first artist's page (a file's, found by name), as the artist link warms it: the photo, monthly audience and about.
   const a = track?.artists[0];
-  const { data: who } = useAsync(() => a && (a.id && !isDeezer(a.id) ? Promise.resolve(a.id) : artistByName(a.name)).then((id) => (id ? loadArtist(id, a.name).page.then((p) => ({ ...p, id })) : undefined)), [a?.id, a?.name]);
+  const { data: whoId } = useAsync(() => a && (a.id && !isDeezer(a.id) ? Promise.resolve(a.id) : artistByName(a.name)), [a?.id, a?.name]);
+  const { data: whoPage } = useAsync(() => whoId && a ? loadArtist(whoId, a.name).page.then((p) => ({ ...p, id: whoId })) : undefined, [whoId, a?.name]);
+  const { data: whoFull } = useAsync(() => whoId && a ? loadArtist(whoId, a.name).full.then((p) => ({ ...p, id: whoId })) : undefined, [whoId, a?.name]);
+  const who = whoFull ?? whoPage;
   const you = useYouAndIt(track), pals = useFriendsOn(track), tinted = useSettings((s) => s.artworkAccent);
   const label = "text-[13px] font-bold";
   const heading = fromName ? (radio ? t("np.radioOf", { name: fromName }) : fromName) : t("app.nowPlaying");
@@ -1016,7 +1123,7 @@ export function NowPanel() {
                     </div>
                   ) : (
                     <div>
-                      <div className="flex items-center gap-1.5 text-[22px] leading-tight font-extrabold tracking-[-0.02em]">{t("np.newToYou")}<Sparkles size={18} className="text-accent" /></div>
+                      <div className="flex items-center gap-1.5 text-[22px] leading-tight font-extrabold tracking-[-0.02em]">{t("np.newToYou")}</div>
                       <div className="text-[13px] text-pretty text-muted">{pals[0] ? t("np.firstFriendHint", { name: pals[0].f.name.split(" ")[0] }) : t("np.play30Hint")}</div>
                     </div>
                   ))}
@@ -1062,7 +1169,7 @@ export function NowPanel() {
               <div className="flex flex-col gap-1 p-4">
                 {!who.banner && <div className={label}>{t("np.aboutArtist")}</div>}
                 <div className="text-lg font-bold group-hover:underline">{who.name}</div>
-                {(who.listeners || who.subscribers) && <div className="text-sm text-muted">{who.listeners ? t("np.monthlyAudience", { count: who.listeners }) : t("np.subscribers", { count: who.subscribers! })}</div>}
+                {(who.listeners || (whoFull && who.subscribers)) && <div className="text-sm text-muted">{who.listeners ? t("core.monthlyListeners", { count: who.listeners }) : t("np.subscribers", { count: who.subscribers! })}</div>}
                 {who.about && <div className="mt-1 line-clamp-3 text-sm text-muted">{who.about}</div>}
               </div>
             </div>

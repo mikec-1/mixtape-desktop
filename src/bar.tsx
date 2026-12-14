@@ -1,5 +1,6 @@
 import { eqBars } from "./mark";
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type WheelEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type WheelEvent } from "react";
+import { Slide } from "./slide";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { currentMonitor, Effect, EffectState, getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
@@ -43,24 +44,6 @@ const fit = (height: number) =>
     await win.setPosition(new PhysicalPosition(p.x, m && p.y > m.position.y + m.size.height / 2 ? p.y + size.height - h : p.y));
   }).catch(() => {}));
 
-// A line too long for its space slides across to show the rest, and back, like the song in Apple Music's
-// mini player. With reduced motion it wraps instead (index.css .slide).
-function Slide({ className = "", children }: { className?: string; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [by, setBy] = useState(0);
-  useEffect(() => {
-    const el = box.current!, text = el.firstElementChild as HTMLElement;
-    const o = new ResizeObserver(() => setBy(Math.max(0, text.offsetWidth - el.clientWidth)));
-    [el, text].forEach((e) => o.observe(e));
-    return () => o.disconnect();
-  }, []);
-  return (
-    <div ref={box} className={`slide -mx-2 overflow-hidden ${by ? "[mask-image:linear-gradient(90deg,transparent,#000_8px,#000_calc(100%-8px),transparent)]" : ""} ${className}`}>
-      <div className="w-fit px-2" style={by ? ({ animation: `marquee ${3 + by / 15}s ease-in-out infinite`, "--by": `-${by}px` } as CSSProperties) : undefined}>{children}</div>
-    </div>
-  );
-}
-
 export default function Bar() {
   const tr = useT();
   const [s, setS] = useState<MiniState>();
@@ -70,7 +53,46 @@ export default function Bar() {
   const [seeking, setSeeking] = useState<number>();
   const [sleepy, setSleepy] = useState(false);
   const [open, setOpen] = useState(() => { try { return localStorage.upNext !== "0"; } catch { return true; } });
-  useEffect(() => setSeeking(undefined), [s?.track?.id]);
+  const drag = useRef<{ on: boolean; pending?: number; off?: () => void; settle?: ReturnType<typeof setTimeout> }>({ on: false });
+  const finishSeek = (commit: boolean) => {
+    drag.current.off?.();
+    drag.current.off = undefined;
+    if (!drag.current.on) return;
+    drag.current.on = false;
+    const target = drag.current.pending;
+    drag.current.pending = undefined;
+    clearTimeout(drag.current.settle);
+    if (commit && target !== undefined) {
+      send("seek", target);
+      drag.current.settle = setTimeout(() => !drag.current.on && setSeeking(undefined), 180);
+    } else {
+      setSeeking(undefined);
+    }
+  };
+  useEffect(() => {
+    finishSeek(false);
+    clearTimeout(drag.current.settle);
+    setSeeking(undefined);
+  }, [s?.track?.id]);
+  useEffect(() => () => {
+    finishSeek(false);
+    clearTimeout(drag.current.settle);
+  }, []);
+  const startSeek = () => {
+    if (!s?.duration) return;
+    finishSeek(false);
+    clearTimeout(drag.current.settle);
+    drag.current.on = true;
+    drag.current.pending = undefined;
+    const onUp = () => finishSeek(true);
+    const onCancel = () => finishSeek(false);
+    addEventListener("pointerup", onUp);
+    addEventListener("pointercancel", onCancel);
+    drag.current.off = () => {
+      removeEventListener("pointerup", onUp);
+      removeEventListener("pointercancel", onCancel);
+    };
+  };
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -185,7 +207,27 @@ export default function Bar() {
 
         <div className="mt-3 flex items-center gap-2 px-4 text-[11px] font-medium text-muted tabular-nums">
           <span className="w-8 text-right">{fmt(time)}</span>
-          <input data-seek type="range" aria-label={tr("common.seek")} min={0} max={s?.duration || 0} step={0.1} value={time} disabled={!s?.duration} onChange={(e) => (setSeeking(+e.target.value), send("seek", +e.target.value))} onPointerUp={() => setSeeking(undefined)} onPointerCancel={() => setSeeking(undefined)} onBlur={() => setSeeking(undefined)} onKeyUp={() => setSeeking(undefined)} style={fill(time, s?.duration ?? 0)} className="flex-1" />
+          <input
+            data-seek
+            type="range"
+            aria-label={tr("common.seek")}
+            min={0}
+            max={s?.duration || 0}
+            step={0.1}
+            value={time}
+            disabled={!s?.duration}
+            onPointerDown={startSeek}
+            onChange={(e) => {
+              const v = +e.target.value;
+              setSeeking(v);
+              if (drag.current.on) drag.current.pending = v;
+              else send("seek", v);
+            }}
+            onBlur={() => !drag.current.on && setSeeking(undefined)}
+            onKeyUp={() => !drag.current.on && setSeeking(undefined)}
+            style={fill(time, s?.duration ?? 0)}
+            className="flex-1"
+          />
           <span className="w-8">{fmt(s?.duration)}</span>
         </div>
 

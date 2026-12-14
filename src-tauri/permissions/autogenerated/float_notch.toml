@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-float-notch"
+description = "Enables the float_notch command without any pre-configured scope."
+commands.allow = ["float_notch"]
+
+[[permission]]
+identifier = "deny-float-notch"
+description = "Denies the float_notch command without any pre-configured scope."
+commands.deny = ["float_notch"]

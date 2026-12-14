@@ -75,7 +75,46 @@ export default function Mini() {
   }, [look]);
   // Dragging or clicking along the bar, or ← and →, move through the song; space plays and pauses.
   const [seeking, setSeeking] = useState<number>();
-  useEffect(() => setSeeking(undefined), [s?.track?.id]);
+  const drag = useRef<{ on: boolean; pending?: number; off?: () => void; settle?: ReturnType<typeof setTimeout> }>({ on: false });
+  const finishSeek = (commit: boolean) => {
+    drag.current.off?.();
+    drag.current.off = undefined;
+    if (!drag.current.on) return;
+    drag.current.on = false;
+    const target = drag.current.pending;
+    drag.current.pending = undefined;
+    clearTimeout(drag.current.settle);
+    if (commit && target !== undefined) {
+      send("seek", target);
+      drag.current.settle = setTimeout(() => !drag.current.on && setSeeking(undefined), 180);
+    } else {
+      setSeeking(undefined);
+    }
+  };
+  useEffect(() => {
+    finishSeek(false);
+    clearTimeout(drag.current.settle);
+    setSeeking(undefined);
+  }, [s?.track?.id]);
+  useEffect(() => () => {
+    finishSeek(false);
+    clearTimeout(drag.current.settle);
+  }, []);
+  const startSeek = () => {
+    if (!s?.duration) return;
+    finishSeek(false);
+    clearTimeout(drag.current.settle);
+    drag.current.on = true;
+    drag.current.pending = undefined;
+    const onUp = () => finishSeek(true);
+    const onCancel = () => finishSeek(false);
+    addEventListener("pointerup", onUp);
+    addEventListener("pointercancel", onCancel);
+    drag.current.off = () => {
+      removeEventListener("pointerup", onUp);
+      removeEventListener("pointercancel", onCancel);
+    };
+  };
   const time = seeking ?? s?.time ?? 0;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -87,7 +126,27 @@ export default function Mini() {
     return () => removeEventListener("keydown", key);
   }, []);
   const scrub = (className: string) => (
-    <input data-seek type="range" aria-label={tr("common.seek")} min={0} max={s?.duration || 0} step={0.1} value={time} disabled={!s?.duration} onChange={(e) => (setSeeking(+e.target.value), send("seek", +e.target.value))} onPointerUp={() => setSeeking(undefined)} onPointerCancel={() => setSeeking(undefined)} onBlur={() => setSeeking(undefined)} onKeyUp={() => setSeeking(undefined)} style={fill(time, s?.duration ?? 0)} className={className} />
+    <input
+      data-seek
+      type="range"
+      aria-label={tr("common.seek")}
+      min={0}
+      max={s?.duration || 0}
+      step={0.1}
+      value={time}
+      disabled={!s?.duration}
+      onPointerDown={startSeek}
+      onChange={(e) => {
+        const v = +e.target.value;
+        setSeeking(v);
+        if (drag.current.on) drag.current.pending = v;
+        else send("seek", v);
+      }}
+      onBlur={() => !drag.current.on && setSeeking(undefined)}
+      onKeyUp={() => !drag.current.on && setSeeking(undefined)}
+      style={fill(time, s?.duration ?? 0)}
+      className={className}
+    />
   );
   const t = s?.track;
   const playing = s?.paused === false;
@@ -114,8 +173,7 @@ export default function Mini() {
     <div
       data-tauri-drag-region
       data-look={ns ? "nonchalant" : undefined}
-      className={`group relative flex h-screen overflow-hidden rounded-[18px] bg-paper text-ink ring-1 ring-ink/10 ring-inset select-none ${ns ? `ns-mini ${look}` : ""}`}
-      style={ns ? undefined : { backgroundImage: "linear-gradient(to right, color-mix(in oklab, var(--color-accent) 30%, transparent), transparent 85%)" }}
+      className={`group relative flex h-screen overflow-hidden rounded-[18px] bg-paper text-ink select-none ${ns ? `ns-mini ${look}` : `classic-mini ${look}`}`}
     >
       <div className={`pointer-events-none aspect-square h-full shrink-0 ${t?.thumb ? "" : "ring-1 ring-ink/15 ring-inset"}`}>
         {t?.thumb && <img src={art(t.thumb, 300)} alt="" className="size-full object-cover" />}

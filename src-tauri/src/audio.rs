@@ -13,12 +13,12 @@ use symphonia::core::audio::{AudioBufferRef, Signal};
 use symphonia::core::codecs::{CodecParameters, DecoderOptions, CODEC_TYPE_OPUS};
 use symphonia::core::conv::FromSample;
 use symphonia::core::errors::Error as SymphoniaError;
-use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo};
+use symphonia::core::formats::{FormatOptions, FormatReader, Packet, SeekMode, SeekTo};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
-use symphonia::core::units::Time;
-use tauri::ipc::{InvokeBody, Request};
+use symphonia::core::units::{Time, TimeBase};
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Emitter};
 
 const fn code(s: &[u8; 4]) -> u32 {
@@ -269,6 +269,11 @@ impl StreamBuffer {
         let mut g = lock.lock().unwrap();
         g.aborted = true;
         cv.notify_all();
+    }
+
+    pub fn is_eof(&self) -> bool {
+        let (lock, _) = &*self.inner;
+        lock.lock().unwrap().eof
     }
 }
 
@@ -1453,12 +1458,69 @@ fn hint_from_mime_or_path(mime: &str, path: Option<&Path>) -> Hint {
     hint
 }
 
+fn ts_secs(tb: Option<TimeBase>, ts: u64) -> Option<f64> {
+    tb.map(|tb| {
+        let t = tb.calc_time(ts);
+        t.seconds as f64 + t.frac
+    })
+}
+
+fn warm_packet(decoder: &mut PacketDecoder, packet: &Packet) {
+    match decoder {
+        PacketDecoder::Opus(op) => {
+            let _ = op.decode_packet(packet.buf());
+        }
+        PacketDecoder::Symphonia(dec) => {
+            if let Err(SymphoniaError::ResetRequired) = dec.decode(packet) {
+                dec.reset();
+            }
+        }
+    }
+}
+
+/// Advances a non-seekable (or keyframe-coarse) demuxer to the first packet at or past `target` seconds,
+/// warming codec state on the final ~120 ms so the first output packet decodes cleanly without clock drift.
+fn fast_forward_to(
+    format: &mut dyn FormatReader,
+    decoder: &mut PacketDecoder,
+    track_id: u32,
+    time_base: Option<TimeBase>,
+    target: f64,
+    should_abort: impl Fn() -> bool,
+) -> Result<Option<(Packet, f64)>, ()> {
+    loop {
+        if should_abort() {
+            return Err(());
+        }
+        match format.next_packet() {
+            Ok(packet) => {
+                if packet.track_id() != track_id {
+                    continue;
+                }
+                match ts_secs(time_base, packet.ts()) {
+                    Some(s) if s + 0.005 >= target => return Ok(Some((packet, s))),
+                    Some(s) => {
+                        if target - s <= 0.12 {
+                            warm_packet(decoder, &packet);
+                        }
+                    }
+                    None => return Ok(Some((packet, 0.0))),
+                }
+            }
+            Err(SymphoniaError::ResetRequired) => decoder.reset(),
+            Err(SymphoniaError::IoError(ref io)) if io.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+            Err(_) => return Err(()),
+        }
+    }
+}
+
 fn spawn_decoder(
     e: Arc<Engine>,
     slot: usize,
     generation: u64,
     seq: u64,
     source: Box<dyn MediaSource>,
+    stream_buf: Option<StreamBuffer>,
     hint: Hint,
     hinted_duration: Option<f64>,
     start: f64,
@@ -1516,22 +1578,60 @@ fn spawn_decoder(
             }
             {
                 let mut ring = deck.ring.lock().unwrap();
-                ring.reset(src_rate, start);
+                ring.reset(src_rate, 0.0);
                 ring.duration_secs = duration;
             }
-            deck.time_bits.store(start.max(0.0).to_bits(), Ordering::Relaxed);
+            deck.time_bits.store(0.0_f64.to_bits(), Ordering::Relaxed);
             deck.dur_bits.store(duration.to_bits(), Ordering::Relaxed);
             deck.ended.store(false, Ordering::Relaxed);
             deck.ended_emit.store(false, Ordering::Relaxed);
 
+            let time_base = track.codec_params.time_base;
+            let mut first_packet: Option<Packet> = None;
+            let mut last_pkt_secs = 0.0_f64;
+            let mut sync_clock = true;
             if start > 0.05 {
-                if let Ok(seeked) = format.seek(SeekMode::Accurate, SeekTo::Time { time: Time::from(start), track_id: Some(track_id) }) {
-                    let exact = track.codec_params.time_base.map(|tb| {
-                        let t = tb.calc_time(seeked.actual_ts);
-                        t.seconds as f64 + t.frac
-                    }).unwrap_or(start);
-                    deck.ring.lock().unwrap().reset(src_rate, exact);
-                    deck.time_bits.store(exact.to_bits(), Ordering::Relaxed);
+                match format.seek(SeekMode::Accurate, SeekTo::Time { time: Time::from(start), track_id: Some(track_id) }) {
+                    Ok(seeked) => {
+                        let mut exact = ts_secs(time_base, seeked.actual_ts).unwrap_or(start);
+                        if start - exact > 0.08 && start - exact <= 15.0 {
+                            match fast_forward_to(&mut *format, &mut decoder, track_id, time_base, start, || deck.epoch.load(Ordering::Acquire) != generation) {
+                                Ok(Some((pkt, s))) => {
+                                    first_packet = Some(pkt);
+                                    exact = s;
+                                    sync_clock = false;
+                                }
+                                Ok(None) => {}
+                                Err(()) => {
+                                    if deck.epoch.load(Ordering::Acquire) != generation {
+                                        return;
+                                    }
+                                }
+                            }
+                        }
+                        last_pkt_secs = exact;
+                        deck.ring.lock().unwrap().reset(src_rate, exact);
+                        deck.time_bits.store(exact.to_bits(), Ordering::Relaxed);
+                    }
+                    Err(_) => {
+                        match fast_forward_to(&mut *format, &mut decoder, track_id, time_base, start, || deck.epoch.load(Ordering::Acquire) != generation) {
+                            Ok(Some((pkt, s))) => {
+                                first_packet = Some(pkt);
+                                last_pkt_secs = s;
+                                sync_clock = false;
+                                deck.ring.lock().unwrap().reset(src_rate, s);
+                                deck.time_bits.store(s.to_bits(), Ordering::Relaxed);
+                            }
+                            Ok(None) => {
+                                deck.ring.lock().unwrap().eof_decoded = true;
+                            }
+                            Err(()) => {
+                                if deck.epoch.load(Ordering::Acquire) != generation {
+                                    return;
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1562,55 +1662,132 @@ fn spawn_decoder(
             let mut scratch = Vec::new();
             let mut decoded_any = false;
             let mut consecutive_decode_errs = 0u32;
+            let mut pending_seek: Option<f64> = None;
             while deck.epoch.load(Ordering::Acquire) == generation {
                 let req_bits = deck.seek_req.swap(u64::MAX, Ordering::AcqRel);
-                if req_bits != u64::MAX {
-                    let target = f64::from_bits(req_bits).max(0.0);
-                    decoder.reset();
-                    let actual = match format.seek(SeekMode::Accurate, SeekTo::Time { time: Time::from(target), track_id: Some(track_id) }) {
-                        Ok(s) => track.codec_params.time_base.map(|tb| {
-                            let t = tb.calc_time(s.actual_ts);
-                            t.seconds as f64 + t.frac
-                        }).unwrap_or(target),
-                        Err(_) => target,
-                    };
-                    let mut ring = deck.ring.lock().unwrap();
-                    ring.reset(src_rate, actual);
-                    drop(ring);
-                    deck.ended.store(false, Ordering::Relaxed);
-                    deck.ended_emit.store(false, Ordering::Relaxed);
-                    deck.time_bits.store(actual.to_bits(), Ordering::Relaxed);
-                    emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "seeked", duration: None, message: None });
+                let target = if req_bits != u64::MAX {
+                    pending_seek = None;
+                    Some(f64::from_bits(req_bits).max(0.0))
+                } else if pending_seek.is_some() && stream_buf.as_ref().is_none_or(|b| b.is_eof()) {
+                    pending_seek.take()
+                } else {
+                    None
+                };
+                if let Some(target) = target {
+                    match format.seek(SeekMode::Accurate, SeekTo::Time { time: Time::from(target), track_id: Some(track_id) }) {
+                        Ok(s) => {
+                            decoder.reset();
+                            first_packet = None;
+                            let mut actual = ts_secs(time_base, s.actual_ts).unwrap_or(target);
+                            sync_clock = true;
+                            if target - actual > 0.08 && target - actual <= 15.0 {
+                                if let Ok(Some((pkt, secs))) = fast_forward_to(
+                                    &mut *format,
+                                    &mut decoder,
+                                    track_id,
+                                    time_base,
+                                    target,
+                                    || deck.epoch.load(Ordering::Acquire) != generation || deck.seek_req.load(Ordering::Relaxed) != u64::MAX,
+                                ) {
+                                    first_packet = Some(pkt);
+                                    actual = secs;
+                                    sync_clock = false;
+                                }
+                            }
+                            last_pkt_secs = actual;
+                            let mut ring = deck.ring.lock().unwrap();
+                            ring.reset(src_rate, actual);
+                            drop(ring);
+                            deck.ended.store(false, Ordering::Relaxed);
+                            deck.ended_emit.store(false, Ordering::Relaxed);
+                            deck.time_bits.store(actual.to_bits(), Ordering::Relaxed);
+                            emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "seeked", duration: None, message: None });
+                        }
+                        Err(_) if target >= last_pkt_secs - 0.05 => {
+                            first_packet = None;
+                            match fast_forward_to(
+                                &mut *format,
+                                &mut decoder,
+                                track_id,
+                                time_base,
+                                target,
+                                || deck.epoch.load(Ordering::Acquire) != generation || deck.seek_req.load(Ordering::Relaxed) != u64::MAX,
+                            ) {
+                                Ok(Some((pkt, secs))) => {
+                                    first_packet = Some(pkt);
+                                    last_pkt_secs = secs;
+                                    sync_clock = false;
+                                    let mut ring = deck.ring.lock().unwrap();
+                                    ring.reset(src_rate, secs);
+                                    drop(ring);
+                                    deck.ended.store(false, Ordering::Relaxed);
+                                    deck.ended_emit.store(false, Ordering::Relaxed);
+                                    deck.time_bits.store(secs.to_bits(), Ordering::Relaxed);
+                                    emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "seeked", duration: None, message: None });
+                                }
+                                Ok(None) => {
+                                    deck.ring.lock().unwrap().eof_decoded = true;
+                                    let cur = {
+                                        let r = deck.ring.lock().unwrap();
+                                        r.played_src_frames / r.src_rate
+                                    };
+                                    deck.time_bits.store(cur.to_bits(), Ordering::Relaxed);
+                                    emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "seeked", duration: None, message: None });
+                                }
+                                Err(()) => continue,
+                            }
+                        }
+                        Err(_) => {
+                            // Stream is not seekable yet for a backward seek; defer until EOF arrives and keep the clock truthful.
+                            pending_seek = Some(target);
+                            let cur = {
+                                let r = deck.ring.lock().unwrap();
+                                r.played_src_frames / r.src_rate
+                            };
+                            deck.time_bits.store(cur.to_bits(), Ordering::Relaxed);
+                        }
+                    }
                 }
 
-                let packet = match format.next_packet() {
-                    Ok(p) => p,
-                    Err(SymphoniaError::IoError(ref io)) if io.kind() == std::io::ErrorKind::UnexpectedEof => {
-                        deck.ring.lock().unwrap().eof_decoded = true;
-                        // Stay alive in case the user seeks backward after decoding reached EOF.
-                        while deck.epoch.load(Ordering::Acquire) == generation && deck.seek_req.load(Ordering::Relaxed) == u64::MAX {
-                            std::thread::sleep(std::time::Duration::from_millis(60));
-                        }
-                        continue;
-                    }
-                    Err(SymphoniaError::ResetRequired) => {
-                        decoder.reset();
-                        continue;
-                    }
-                    Err(SymphoniaError::IoError(ref io)) if io.kind() == std::io::ErrorKind::Interrupted => return,
-                    Err(err) => {
-                        if !decoded_any && deck.epoch.load(Ordering::Acquire) == generation {
-                            deck.playing.store(false, Ordering::Release);
-                            emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "error", duration: None, message: Some(format!("Stream read failed: {err}")) });
-                        } else {
+                let packet = if let Some(pkt) = first_packet.take() {
+                    pkt
+                } else {
+                    match format.next_packet() {
+                        Ok(p) => p,
+                        Err(SymphoniaError::IoError(ref io)) if io.kind() == std::io::ErrorKind::UnexpectedEof => {
                             deck.ring.lock().unwrap().eof_decoded = true;
+                            // Stay alive in case the user seeks backward after decoding reached EOF.
+                            while deck.epoch.load(Ordering::Acquire) == generation
+                                && deck.seek_req.load(Ordering::Relaxed) == u64::MAX
+                                && !(pending_seek.is_some() && stream_buf.as_ref().is_none_or(|b| b.is_eof()))
+                            {
+                                std::thread::sleep(std::time::Duration::from_millis(60));
+                            }
+                            continue;
                         }
-                        break;
+                        Err(SymphoniaError::ResetRequired) => {
+                            decoder.reset();
+                            continue;
+                        }
+                        Err(SymphoniaError::IoError(ref io)) if io.kind() == std::io::ErrorKind::Interrupted => return,
+                        Err(err) => {
+                            if !decoded_any && deck.epoch.load(Ordering::Acquire) == generation {
+                                deck.playing.store(false, Ordering::Release);
+                                emit_app(&e, "native-audio-event", NativeEvent { slot, seq, kind: "error", duration: None, message: Some(format!("Stream read failed: {err}")) });
+                            } else {
+                                deck.ring.lock().unwrap().eof_decoded = true;
+                            }
+                            break;
+                        }
                     }
                 };
 
                 if packet.track_id() != track_id {
                     continue;
+                }
+                let pkt_secs = ts_secs(time_base, packet.ts());
+                if let Some(s) = pkt_secs {
+                    last_pkt_secs = s;
                 }
 
                 match &mut decoder {
@@ -1677,6 +1854,16 @@ fn spawn_decoder(
                     return;
                 }
                 if deck.seek_req.load(Ordering::Relaxed) == u64::MAX {
+                    if sync_clock {
+                        sync_clock = false;
+                        if let Some(s) = pkt_secs {
+                            let cur = ring.played_src_frames / ring.src_rate;
+                            if ring.buf.is_empty() && !ring.have_sample && (s - cur).abs() > 0.05 {
+                                ring.played_src_frames = s.max(0.0) * ring.src_rate;
+                                deck.time_bits.store(s.max(0.0).to_bits(), Ordering::Relaxed);
+                            }
+                        }
+                    }
                     ring.buf.extend(scratch.iter().copied());
                 }
             }
@@ -1716,7 +1903,8 @@ pub fn audio_stream_open(slot: usize, mime: String, size: Option<u64>, duration:
     let id = e.next_stream_id.fetch_add(1, Ordering::Relaxed);
     e.streams.lock().unwrap().insert(id, (slot, epoch, buf.clone()));
     let hint = hint_from_mime_or_path(&mime, None);
-    spawn_decoder(Arc::clone(e), slot, epoch, client_seq, Box::new(buf), hint, duration, start, autoplay);
+    let buf_ref = buf.clone();
+    spawn_decoder(Arc::clone(e), slot, epoch, client_seq, Box::new(buf), Some(buf_ref), hint, duration, start, autoplay);
     Ok(id)
 }
 
@@ -1759,7 +1947,7 @@ pub fn audio_load_file(slot: usize, path: String, start: f64, autoplay: bool, se
     let client_seq = seq.unwrap_or(0);
     let epoch = prepare_slot(e, slot, client_seq)?;
     let hint = hint_from_mime_or_path("", Some(p));
-    spawn_decoder(Arc::clone(e), slot, epoch, client_seq, Box::new(file), hint, None, start, autoplay);
+    spawn_decoder(Arc::clone(e), slot, epoch, client_seq, Box::new(file), None, hint, None, start, autoplay);
     Ok(0.0)
 }
 
@@ -1872,6 +2060,153 @@ pub fn audio_set_speed(speed: f32, vinyl: bool) -> Result<(), String> {
     e.speed.store(speed.clamp(0.5, 2.0).to_bits(), Ordering::Relaxed);
     e.vinyl.store(vinyl, Ordering::Relaxed);
     Ok(())
+}
+
+/// Decodes a song container (WebM/Opus, MP4/AAC, MP3, FLAC, WAV) into interleaved stereo f32 samples and sample rate (up to 20 min).
+fn decode_stereo_frames(bytes: Vec<u8>) -> Result<(u32, Vec<f32>), String> {
+    let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(bytes)), Default::default());
+    let probed = symphonia::default::get_probe()
+        .format(&Hint::new(), mss, &FormatOptions { enable_gapless: true, ..Default::default() }, &MetadataOptions::default())
+        .map_err(|e| format!("Format probe failed: {e}"))?;
+    let mut format = probed.format;
+    let Some(track) = format.tracks().iter().find(|t| t.codec_params.codec != symphonia::core::codecs::CODEC_TYPE_NULL).cloned() else {
+        return Err("No audio track found".into());
+    };
+    let track_id = track.id;
+    let src_rate = if track.codec_params.codec == CODEC_TYPE_OPUS {
+        48_000
+    } else {
+        track.codec_params.sample_rate.unwrap_or(48_000)
+    };
+    let mut decoder = PacketDecoder::from_params(&track.codec_params)?;
+    let max_samples = (src_rate as usize) * 1200 * 2;
+    let mut stereo = Vec::new();
+    let mut scratch = Vec::new();
+    loop {
+        if stereo.len() >= max_samples {
+            break;
+        }
+        let packet = match format.next_packet() {
+            Ok(p) => p,
+            Err(SymphoniaError::IoError(ref io)) if io.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(SymphoniaError::ResetRequired) => {
+                decoder.reset();
+                continue;
+            }
+            Err(_) => break,
+        };
+        if packet.track_id() != track_id {
+            continue;
+        }
+        match &mut decoder {
+            PacketDecoder::Opus(op) => match op.decode_packet(packet.buf()) {
+                Ok(samples) => scratch = samples,
+                Err(_) => continue,
+            },
+            PacketDecoder::Symphonia(dec) => match dec.decode(&packet) {
+                Ok(decoded) => to_interleaved_stereo(&decoded, &mut scratch),
+                Err(SymphoniaError::DecodeError(_)) => continue,
+                Err(SymphoniaError::ResetRequired) => {
+                    dec.reset();
+                    continue;
+                }
+                Err(_) => break,
+            },
+        }
+        let take = scratch.len().min(max_samples - stereo.len()) & !1;
+        stereo.extend_from_slice(&scratch[..take]);
+    }
+    if stereo.is_empty() {
+        return Err("No audio samples decoded".into());
+    }
+    Ok((src_rate, stereo))
+}
+
+/// Decodes a song container (WebM/Opus, MP4/AAC, MP3, FLAC, WAV) into 16 kHz mono f32 samples (up to 20 min).
+fn decode_mono16k(bytes: Vec<u8>) -> Result<Vec<f32>, String> {
+    const TARGET_RATE: f64 = 16_000.0;
+    const MAX_OUT: usize = 16_000 * 1200;
+    let (src_rate_u32, stereo) = decode_stereo_frames(bytes)?;
+    let src_rate = src_rate_u32 as f64;
+    let mut mono: Vec<f32> = stereo.chunks_exact(2).map(|f| 0.5 * (f[0] + f[1])).collect();
+    if (src_rate - TARGET_RATE).abs() < 1.0 {
+        mono.truncate(MAX_OUT);
+        return Ok(mono);
+    }
+    let ratio = src_rate / TARGET_RATE;
+    let out_len = ((mono.len() as f64 / ratio) as usize).min(MAX_OUT).max(1);
+    let mut out = Vec::with_capacity(out_len);
+    if ratio > 1.0 {
+        for i in 0..out_len {
+            let a = (i as f64 * ratio) as usize;
+            let b = (((i + 1) as f64 * ratio) as usize).min(mono.len()).max(a + 1);
+            let sum: f32 = mono[a..b].iter().sum();
+            out.push(sum / (b - a) as f32);
+        }
+    } else {
+        for i in 0..out_len {
+            let pos = i as f64 * ratio;
+            let a = (pos as usize).min(mono.len() - 1);
+            let b = (a + 1).min(mono.len() - 1);
+            let t = (pos - a as f64) as f32;
+            out.push(mono[a] * (1.0 - t) + mono[b] * t);
+        }
+    }
+    Ok(out)
+}
+
+/// Decodes any supported audio container into a 16-bit stereo PCM WAV buffer for Web Audio (WKWebView lacks WebM/Opus decodeAudioData).
+fn decode_stereo_wav(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+    let (rate, stereo) = decode_stereo_frames(bytes)?;
+    let data_bytes = u32::try_from(stereo.len().saturating_mul(2)).map_err(|_| "Audio too large for WAV".to_string())?;
+    let riff_size = data_bytes.checked_add(36).ok_or_else(|| "Audio too large for WAV".to_string())?;
+    let mut wav = Vec::with_capacity(44 + data_bytes as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&riff_size.to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * 4).to_le_bytes());
+    wav.extend_from_slice(&4u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_bytes.to_le_bytes());
+    for s in stereo {
+        let clamped = s.clamp(-1.0, 1.0);
+        let pcm = if clamped < 0.0 { (clamped * 32768.0) as i16 } else { (clamped * 32767.0) as i16 };
+        wav.extend_from_slice(&pcm.to_le_bytes());
+    }
+    Ok(wav)
+}
+
+#[tauri::command]
+pub async fn audio_decode_wav(request: Request<'_>) -> Result<Response, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw audio bytes".into());
+    };
+    let bytes = bytes.clone();
+    let wav = tauri::async_runtime::spawn_blocking(move || decode_stereo_wav(bytes))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(Response::new(wav))
+}
+
+#[tauri::command]
+pub async fn audio_decode_mono16k(request: Request<'_>) -> Result<Response, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw audio bytes".into());
+    };
+    let bytes = bytes.clone();
+    let pcm = tauri::async_runtime::spawn_blocking(move || decode_mono16k(bytes))
+        .await
+        .map_err(|e| e.to_string())??;
+    let mut out = Vec::with_capacity(pcm.len() * 4);
+    for s in pcm {
+        out.extend_from_slice(&s.to_le_bytes());
+    }
+    Ok(Response::new(out))
 }
 
 #[cfg(test)]
@@ -2097,5 +2432,88 @@ mod tests {
             PacketDecoder::Opus(op) => assert_eq!(op.channels, 1),
             PacketDecoder::Symphonia(_) => panic!("expected Opus decoder"),
         }
+    }
+
+    #[test]
+    fn decode_mono16k_decodes_and_resamples_wav() {
+        // 0.25 s 48 kHz 16-bit stereo sine wave -> ~4000 mono samples at 16 kHz
+        let sr = 48_000u32;
+        let frames = (sr / 4) as usize;
+        let data_bytes = (frames * 4) as u32;
+        let mut wav = Vec::with_capacity(44 + data_bytes as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&2u16.to_le_bytes()); // stereo
+        wav.extend_from_slice(&sr.to_le_bytes());
+        wav.extend_from_slice(&(sr * 4).to_le_bytes());
+        wav.extend_from_slice(&4u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_bytes.to_le_bytes());
+        for i in 0..frames {
+            let s = ((std::f32::consts::TAU * 440.0 * i as f32 / sr as f32).sin() * 16000.0) as i16;
+            wav.extend_from_slice(&s.to_le_bytes());
+            wav.extend_from_slice(&s.to_le_bytes());
+        }
+        let pcm = decode_mono16k(wav.clone()).expect("decode_mono16k failed on WAV");
+        assert!((3950..=4050).contains(&pcm.len()), "got len {}", pcm.len());
+        assert!(pcm.iter().any(|&v| v.abs() > 0.1));
+
+        let stereo_wav = decode_stereo_wav(wav).expect("decode_stereo_wav failed on WAV");
+        assert_eq!(&stereo_wav[0..4], b"RIFF");
+        assert_eq!(&stereo_wav[8..12], b"WAVE");
+        assert_eq!(stereo_wav.len(), 44 + frames * 4);
+    }
+
+    #[test]
+    fn fast_forward_advances_unseekable_stream_to_target_start() {
+        let sr = 48_000u32;
+        let frames = (sr * 3) as usize;
+        let data_bytes = (frames * 4) as u32;
+        let mut wav = Vec::with_capacity(44 + data_bytes as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&sr.to_le_bytes());
+        wav.extend_from_slice(&(sr * 4).to_le_bytes());
+        wav.extend_from_slice(&4u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_bytes.to_le_bytes());
+        for i in 0..frames {
+            let s = ((std::f32::consts::TAU * 440.0 * i as f32 / sr as f32).sin() * 12000.0) as i16;
+            wav.extend_from_slice(&s.to_le_bytes());
+            wav.extend_from_slice(&s.to_le_bytes());
+        }
+
+        // Open as an unknown-length stream before finish(), so it is unseekable (just like live YouTube chunks).
+        let buf = StreamBuffer::new(None);
+        buf.push_chunk(0, wav);
+        assert!(!buf.is_seekable());
+        assert!(!buf.is_eof());
+
+        let mss = MediaSourceStream::new(Box::new(buf.clone()), Default::default());
+        let mut hint = Hint::new();
+        hint.with_extension("wav");
+        let probed = symphonia::default::get_probe()
+            .format(&hint, mss, &FormatOptions { enable_gapless: true, ..Default::default() }, &MetadataOptions::default())
+            .expect("probe wav stream");
+        let mut format = probed.format;
+        let track = format.tracks().first().expect("wav track").clone();
+        let track_id = track.id;
+        let time_base = track.codec_params.time_base;
+        let mut decoder = PacketDecoder::from_params(&track.codec_params).expect("wav decoder");
+
+        let (pkt, secs) = fast_forward_to(&mut *format, &mut decoder, track_id, time_base, 1.5, || false)
+            .expect("fast_forward_to ok")
+            .expect("reached target packet");
+        assert_eq!(pkt.track_id(), track_id);
+        assert!((1.49..=1.65).contains(&secs), "expected packet near 1.5s, got {secs}");
     }
 }

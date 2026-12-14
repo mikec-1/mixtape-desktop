@@ -3,6 +3,8 @@ use tauri::{webview::PageLoadEvent, Manager, RunEvent, WebviewUrl, WebviewWindow
 mod account;
 #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
 mod align;
+#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+mod whisper;
 #[cfg(target_os = "macos")]
 mod audio;
 mod discord;
@@ -291,36 +293,45 @@ fn liquid(window: tauri::WebviewWindow, panels: Vec<[f64; 8]>, zoom: f64, width:
     { let _ = (window, panels, zoom, width, back, veil); false }
 }
 
+/// Turns the window into our panel, once (a reloaded page asks again): false if it already was one.
+#[cfg(target_os = "macos")]
+fn panel(win: &tauri::WebviewWindow) -> bool {
+    unsafe {
+        use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
+        use objc2::{sel, ClassType};
+        use objc2_app_kit::{NSPanel, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask};
+        let Ok(ptr) = win.ns_window() else { return false };
+        let mut floated = FLOATED.lock().unwrap_or_else(|e| e.into_inner());
+        if floated.iter().any(|(label, _)| label == win.label()) { return false }
+        let class = AnyClass::get(c"MixtapeMiniPanel").unwrap_or_else(|| {
+            extern "C-unwind" fn yes(_: &AnyObject, _: Sel) -> Bool {
+                Bool::YES
+            }
+            let mut panel = ClassBuilder::new(c"MixtapeMiniPanel", NSPanel::class()).unwrap();
+            panel.add_method(sel!(canBecomeKeyWindow), yes as extern "C-unwind" fn(_, _) -> _);
+            panel.register()
+        });
+        floated.push((win.label().into(), objc2::ffi::object_getClass(ptr.cast()) as usize));
+        objc2::ffi::object_setClass(ptr.cast(), class);
+        let ns = &*ptr.cast::<NSWindow>();
+        ns.setStyleMask(ns.styleMask() | NSWindowStyleMask::NonactivatingPanel);
+        ns.setCollectionBehavior(ns.collectionBehavior() | NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary);
+        ns.setHidesOnDeactivate(false);
+        true
+    }
+}
+
 #[tauri::command]
 fn float(window: tauri::WebviewWindow) {
     #[cfg(target_os = "macos")]
     {
         let win = window.clone();
         let _ = window.run_on_main_thread(move || unsafe {
-            use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
-            use objc2::{sel, ClassType};
-            use objc2_app_kit::{NSPanel, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask};
+            if !panel(&win) { return }
             let Ok(ptr) = win.ns_window() else { return };
-            let mut floated = FLOATED.lock().unwrap_or_else(|e| e.into_inner());
-            if floated.iter().any(|(label, _)| label == win.label()) {
-                return; // already one (the page reloaded)
-            }
-            let class = AnyClass::get(c"MixtapeMiniPanel").unwrap_or_else(|| {
-                extern "C-unwind" fn yes(_: &AnyObject, _: Sel) -> Bool {
-                    Bool::YES
-                }
-                let mut panel = ClassBuilder::new(c"MixtapeMiniPanel", NSPanel::class()).unwrap();
-                panel.add_method(sel!(canBecomeKeyWindow), yes as extern "C-unwind" fn(_, _) -> _);
-                panel.register()
-            });
-            floated.push((win.label().into(), objc2::ffi::object_getClass(ptr.cast()) as usize));
-            objc2::ffi::object_setClass(ptr.cast(), class);
-            let ns = &*ptr.cast::<NSWindow>();
-            ns.setStyleMask(ns.styleMask() | NSWindowStyleMask::NonactivatingPanel);
-            ns.setCollectionBehavior(ns.collectionBehavior() | NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary);
-            ns.setHidesOnDeactivate(false);
+            let ns = &*ptr.cast::<objc2_app_kit::NSWindow>();
             // Clips the window to the page's 18px card, so its shadow follows the rounded corners instead of a square box.
-            use objc2::msg_send;
+            use objc2::{msg_send, runtime::AnyObject};
             let view: *mut AnyObject = msg_send![ns, contentView];
             let _: () = msg_send![view, setWantsLayer: true];
             let layer: *mut AnyObject = msg_send![view, layer];
@@ -335,10 +346,183 @@ fn float(window: tauri::WebviewWindow) {
     let _ = window;
 }
 
+/// Where the notch player sits (notch.tsx), in points: the screen with a camera notch if there is one, else the main
+/// display (where the menu bar is), the notch's size, and free menu-bar room to the nearest status items on each side.
+/// Without a notch the "notch" is the menu bar's height, no width.
+#[derive(serde::Serialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+struct NotchGeometry { has_notch: bool, notch_width: f64, notch_height: f64, screen_x: f64, screen_y: f64, screen_width: f64, scale: f64, left_room: f64, right_room: f64 }
+
+/// Queries CoreGraphics window metadata at kCGStatusWindowLevel (layer 25) to measure horizontal clearance
+/// between the physical camera notch and the nearest menu bar status icons on left/right (no Screen Recording needed).
+#[cfg(target_os = "macos")]
+unsafe fn menu_bar_room(screen_x: f64, screen_y: f64, screen_w: f64, band_h: f64, notch_left: f64, notch_right: f64) -> (f64, f64) {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGWindowListCopyWindowInfo(option: u32, relative_to: u32) -> *mut objc2::runtime::AnyObject;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(cf: *const std::ffi::c_void);
+    }
+    use objc2::{msg_send, runtime::AnyObject};
+    let arr = unsafe { CGWindowListCopyWindowInfo((1 << 0) | (1 << 4), 0) };
+    if arr.is_null() { return (999.0, 999.0); }
+    let mut left_room = 999.0f64;
+    let mut right_room = 999.0f64;
+    let list = unsafe { &*arr };
+    let count: usize = unsafe { msg_send![list, count] };
+    let k_layer = objc2_foundation::NSString::from_str("kCGWindowLayer");
+    let k_bounds = objc2_foundation::NSString::from_str("kCGWindowBounds");
+    let k_x = objc2_foundation::NSString::from_str("X");
+    let k_y = objc2_foundation::NSString::from_str("Y");
+    let k_w = objc2_foundation::NSString::from_str("Width");
+    let k_h = objc2_foundation::NSString::from_str("Height");
+    let center = screen_x + screen_w / 2.0;
+    for i in 0..count {
+        let dict: *mut AnyObject = unsafe { msg_send![list, objectAtIndex: i] };
+        if dict.is_null() { continue; }
+        let d = unsafe { &*dict };
+        let l_obj: *mut AnyObject = unsafe { msg_send![d, objectForKey: &*k_layer] };
+        if l_obj.is_null() { continue; }
+        let layer: isize = unsafe { msg_send![&*l_obj, integerValue] };
+        if layer != 25 { continue; }
+        let b_obj: *mut AnyObject = unsafe { msg_send![d, objectForKey: &*k_bounds] };
+        if b_obj.is_null() { continue; }
+        let b = unsafe { &*b_obj };
+        let num = |k: &objc2_foundation::NSString| -> Option<f64> {
+            let v: *mut AnyObject = unsafe { msg_send![b, objectForKey: k] };
+            (!v.is_null()).then(|| unsafe { msg_send![&*v, doubleValue] })
+        };
+        let (Some(x), Some(y), Some(bw), Some(bh)) = (num(&k_x), num(&k_y), num(&k_w), num(&k_h)) else { continue; };
+        if bw <= 1.0 || bw >= screen_w * 0.5 || bh <= 1.0 || bh > band_h + 16.0 { continue; }
+        if y < screen_y - 4.0 || y > screen_y + band_h + 4.0 { continue; }
+        if x + bw <= screen_x || x >= screen_x + screen_w { continue; }
+        if x >= center {
+            right_room = right_room.min((x - notch_right).max(0.0));
+        } else if x + bw <= center {
+            left_room = left_room.min((notch_left - (x + bw)).max(0.0));
+        }
+    }
+    unsafe { CFRelease(arr.cast()); }
+    (left_room, right_room)
+}
+
+/// The notch screen's Cocoa frame (bottom-left origin) and its geometry, with y from the top of the main display.
+#[cfg(target_os = "macos")]
+unsafe fn notch_screen() -> Option<(objc2_foundation::NSRect, NotchGeometry)> {
+    use objc2::{msg_send, sel, runtime::{AnyClass, AnyObject}};
+    use objc2_foundation::{NSEdgeInsets, NSRect};
+    let screens: &objc2_foundation::NSArray<AnyObject> = msg_send![AnyClass::get(c"NSScreen")?, screens];
+    let list = screens.to_vec();
+    // safeAreaInsets came in macOS 12; its top is the notch's height on a Mac that has one, 0 elsewhere.
+    let notch = |s: &AnyObject| -> f64 { let can: bool = msg_send![s, respondsToSelector: sel!(safeAreaInsets)]; if !can { return 0.0 } let i: NSEdgeInsets = msg_send![s, safeAreaInsets]; i.top };
+    let screen = list.iter().find(|s| notch(s) > 0.0).or(list.first())?;
+    let (frame, visible): (NSRect, NSRect) = (msg_send![&**screen, frame], msg_send![&**screen, visibleFrame]);
+    let main: NSRect = msg_send![&*list[0], frame];
+    let scale: f64 = msg_send![&**screen, backingScaleFactor];
+    let top = notch(screen);
+    let screen_y = main.origin.y + main.size.height - frame.origin.y - frame.size.height;
+    let (notch_width, notch_height, (left_room, right_room)) = if top > 0.0 {
+        // The menu bar's two halves either side of the camera: what's left between them is the notch.
+        let (l, r): (NSRect, NSRect) = (msg_send![&**screen, auxiliaryTopLeftArea], msg_send![&**screen, auxiliaryTopRightArea]);
+        let nl = frame.origin.x + l.size.width;
+        let nr = frame.origin.x + frame.size.width - r.size.width;
+        (frame.size.width - l.size.width - r.size.width, top, unsafe { menu_bar_room(frame.origin.x, screen_y, frame.size.width, top, nl, nr) })
+    } else {
+        let bar = frame.origin.y + frame.size.height - visible.origin.y - visible.size.height;
+        (0.0, if bar > 0.0 { bar } else { 24.0 }, (999.0, 999.0)) // a hidden menu bar gives none
+    };
+    Some((frame, NotchGeometry { has_notch: top > 0.0, notch_width, notch_height, screen_x: frame.origin.x, screen_y, screen_width: frame.size.width, scale, left_room, right_room }))
+}
+
+#[tauri::command]
+fn notch_geometry() -> Option<NotchGeometry> {
+    // A command without async runs on the main thread, which NSScreen wants.
+    #[cfg(target_os = "macos")]
+    return unsafe { notch_screen().map(|(_, g)| g) };
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
+/// The notch player's hover: its window, the black shape's size (notch_hot), and whether the mouse is over the shape.
+#[cfg(target_os = "macos")]
+static NOTCH: std::sync::Mutex<(usize, f64, f64, bool)> = std::sync::Mutex::new((0, 0.0, 0.0, false));
+
+/// Checks the mouse against the notch player's shape, which hangs from the top centre of its window. Over it, the window
+/// takes clicks; anywhere else in it, they go through to what's underneath. The page hears "hover" as that changes. Held
+/// while the button is down, so dragging the progress bar off the shape keeps its drag. Main thread only.
+#[cfg(target_os = "macos")]
+fn notch_hover(app: &tauri::AppHandle, force: bool) {
+    use objc2::{msg_send, runtime::AnyClass};
+    use objc2_foundation::NSPoint;
+    use tauri::Emitter;
+    let mut n = NOTCH.lock().unwrap_or_else(|e| e.into_inner());
+    if n.0 == 0 { return }
+    unsafe {
+        let ns = &*(n.0 as *const objc2_app_kit::NSWindow);
+        let class = AnyClass::get(c"NSEvent").unwrap();
+        let (p, buttons): (NSPoint, usize) = (msg_send![class, mouseLocation], msg_send![class, pressedMouseButtons]);
+        if n.3 && buttons & 1 == 1 && !force { return }
+        let (f, (w, h)) = (ns.frame(), (n.1, n.2));
+        let top = f.origin.y + f.size.height;
+        let inside = ns.isVisible() && (p.x - (f.origin.x + f.size.width / 2.0)).abs() <= w / 2.0 && p.y >= top - h && p.y <= top + 1.0;
+        if inside == n.3 && !force { return }
+        n.3 = inside;
+        ns.setIgnoresMouseEvents(!inside);
+        let _ = app.emit_to("notch", "hover", inside);
+    }
+}
+
+/// The notch player's shape changed size (notch.tsx): where the mouse counts as over it.
+#[tauri::command]
+fn notch_hot(app: tauri::AppHandle, width: f64, height: f64) {
+    // A command without async runs on the main thread, which AppKit wants.
+    #[cfg(target_os = "macos")]
+    {
+        { let mut n = NOTCH.lock().unwrap_or_else(|e| e.into_inner()); (n.1, n.2) = (width, height); }
+        notch_hover(&app, false);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, width, height);
+}
+
+/// The notch player's window (notch.tsx): a panel above the menu bar (status level + 3), on every space and over full-screen
+/// apps, with no shadow or corner clip since the page draws its own black shape. It's sized once for the open shape (the
+/// shape grows inside it, never the window, so opening is only the page's animation), hung from the top centre of the notch
+/// screen, and answers that screen's geometry, so a changed display is caught as it lays out. Shown with orderFrontRegardless,
+/// never made key, so a song starting never takes your typing.
+#[tauri::command]
+async fn float_notch(window: tauri::WebviewWindow, width: f64, height: f64, show: bool) -> Option<NotchGeometry> {
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let win = window.clone();
+        let _ = window.run_on_main_thread(move || unsafe {
+            use objc2_foundation::{NSPoint, NSRect, NSSize};
+            panel(&win);
+            let (Ok(ptr), Some((f, g))) = (win.ns_window(), notch_screen()) else { let _ = tx.send(None); return };
+            let ns = &*ptr.cast::<objc2_app_kit::NSWindow>();
+            ns.setLevel(25 + 3);
+            ns.setHasShadow(false);
+            let (w, h) = (width.min(f.size.width), height.min(f.size.height));
+            ns.setFrame_display(NSRect::new(NSPoint::new((f.origin.x + (f.size.width - w) / 2.0).round(), f.origin.y + f.size.height - h), NSSize::new(w, h)), true);
+            if show { ns.orderFrontRegardless() } else { ns.orderOut(None) }
+            NOTCH.lock().unwrap_or_else(|e| e.into_inner()).0 = ptr as usize;
+            notch_hover(win.app_handle(), true);
+            let _ = tx.send(Some(g));
+        });
+        rx.recv().ok().flatten()
+    }
+    #[cfg(not(target_os = "macos"))]
+    { let _ = (window, width, height, show); None }
+}
+
 /// Undoes float's class change, as the window closes or the app quits.
 fn sink(window: &tauri::Window) {
     #[cfg(target_os = "macos")]
     {
+        if window.label() == "notch" { *NOTCH.lock().unwrap_or_else(|e| e.into_inner()) = (0, 0.0, 0.0, false) }
         let mut floated = FLOATED.lock().unwrap_or_else(|e| e.into_inner());
         let Some(at) = floated.iter().position(|(label, _)| label == window.label()) else { return };
         let (_, own) = floated.remove(at);
@@ -426,7 +610,7 @@ pub fn run() {
                 if msg_send![prefs, respondsToSelector: set] { let _: () = msg_send![prefs, _setPreferPageRenderingUpdatesNear60FPSEnabled: false]; }
             });
         })
-        .invoke_handler(tauri::generate_handler![float, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::read_zip_bytes, local::pick_text_files, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, account::oauth_cancel, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, remember_window, square, #[cfg(target_os = "macos")] output::audio_outputs, #[cfg(target_os = "macos")] output::set_audio_output, #[cfg(target_os = "macos")] audio::audio_stream_open, #[cfg(target_os = "macos")] audio::audio_stream_chunk, #[cfg(target_os = "macos")] audio::audio_stream_end, #[cfg(target_os = "macos")] audio::audio_stream_abort, #[cfg(target_os = "macos")] audio::audio_load_file, #[cfg(target_os = "macos")] audio::audio_play, #[cfg(target_os = "macos")] audio::audio_pause, #[cfg(target_os = "macos")] audio::audio_stop, #[cfg(target_os = "macos")] audio::audio_seek, #[cfg(target_os = "macos")] audio::audio_set_volume, #[cfg(target_os = "macos")] audio::audio_set_eq, #[cfg(target_os = "macos")] audio::audio_set_speed, #[cfg(target_os = "macos")] now_playing::now_playing_set, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::cancel_align])
+        .invoke_handler(tauri::generate_handler![float, float_notch, notch_geometry, notch_hot, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::read_zip_bytes, local::pick_text_files, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, account::oauth_cancel, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, remember_window, square, #[cfg(target_os = "macos")] output::audio_outputs, #[cfg(target_os = "macos")] output::set_audio_output, #[cfg(target_os = "macos")] audio::audio_stream_open, #[cfg(target_os = "macos")] audio::audio_stream_chunk, #[cfg(target_os = "macos")] audio::audio_stream_end, #[cfg(target_os = "macos")] audio::audio_stream_abort, #[cfg(target_os = "macos")] audio::audio_load_file, #[cfg(target_os = "macos")] audio::audio_decode_mono16k, #[cfg(target_os = "macos")] audio::audio_decode_wav, #[cfg(target_os = "macos")] audio::audio_play, #[cfg(target_os = "macos")] audio::audio_pause, #[cfg(target_os = "macos")] audio::audio_stop, #[cfg(target_os = "macos")] audio::audio_seek, #[cfg(target_os = "macos")] audio::audio_set_volume, #[cfg(target_os = "macos")] audio::audio_set_eq, #[cfg(target_os = "macos")] audio::audio_set_speed, #[cfg(target_os = "macos")] now_playing::now_playing_set, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::cancel_align, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::resequence_remix, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] whisper::transcribe_segments])
         .setup(|app| {
             // Built here rather than from config alone so downloads (Settings → Export) save to Downloads;
             // WKWebView cancels them without a handler.
@@ -451,6 +635,40 @@ pub fn run() {
                 audio::init(app.handle().clone());
                 now_playing::init(app.handle().clone());
                 output::watch(app.handle().clone());
+                // Displays added, removed or rearranged: the notch player measures again (notch.tsx).
+                let handle = app.handle().clone();
+                unsafe {
+                    use objc2::{msg_send, runtime::{AnyClass, AnyObject}};
+                    use tauri::Emitter;
+                    let center: *mut AnyObject = msg_send![AnyClass::get(c"NSNotificationCenter").unwrap(), defaultCenter];
+                    let name = objc2_foundation::NSString::from_str("NSApplicationDidChangeScreenParametersNotification");
+                    let block = block2::RcBlock::new(move |_: std::ptr::NonNull<AnyObject>| { let _ = handle.emit_to("notch", "screens", ()); });
+                    let _: *mut AnyObject = msg_send![center, addObserverForName: &*name, object: std::ptr::null::<AnyObject>(), queue: std::ptr::null::<AnyObject>(), usingBlock: &*block];
+                    // Refresh menu bar status item clearance when apps activate, launch or terminate.
+                    if let Some(ws_cls) = AnyClass::get(c"NSWorkspace") {
+                        let ws: *mut AnyObject = msg_send![ws_cls, sharedWorkspace];
+                        let ws_center: *mut AnyObject = msg_send![ws, notificationCenter];
+                        for ev in [
+                            "NSWorkspaceDidActivateApplicationNotification",
+                            "NSWorkspaceDidLaunchApplicationNotification",
+                            "NSWorkspaceDidTerminateApplicationNotification",
+                        ] {
+                            let ws_h = app.handle().clone();
+                            let ws_name = objc2_foundation::NSString::from_str(ev);
+                            let ws_block = block2::RcBlock::new(move |_: std::ptr::NonNull<AnyObject>| { let _ = ws_h.emit_to("notch", "screens", ()); });
+                            let _: *mut AnyObject = msg_send![ws_center, addObserverForName: &*ws_name, object: std::ptr::null::<AnyObject>(), queue: std::ptr::null::<AnyObject>(), usingBlock: &*ws_block];
+                        }
+                    }
+                    // The mouse over the notch player, from any app (global) and over Mixtape's own windows (local): moved,
+                    // dragged and let go. Reading where the mouse is needs no permission, unlike keys.
+                    let mask = (1u64 << 2) | (1 << 5) | (1 << 6);
+                    let (a, b) = (app.handle().clone(), app.handle().clone());
+                    let global = block2::RcBlock::new(move |_: std::ptr::NonNull<AnyObject>| notch_hover(&a, false));
+                    let local = block2::RcBlock::new(move |e: *mut AnyObject| -> *mut AnyObject { notch_hover(&b, false); e });
+                    let event = AnyClass::get(c"NSEvent").unwrap();
+                    let _: *mut AnyObject = msg_send![event, addGlobalMonitorForEventsMatchingMask: mask, handler: &*global];
+                    let _: *mut AnyObject = msg_send![event, addLocalMonitorForEventsMatchingMask: mask, handler: &*local];
+                }
             }
             // WebKit holds a page to 60 frames a second even on a 120 Hz ProMotion screen. Its own switch for that
             // (Safari's "Prefer Page Rendering Updates near 60fps") goes off, so motion runs at the screen's rate.
@@ -525,7 +743,7 @@ pub fn run() {
             if let WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 local::approve_dropped(paths);
             }
-            if let WindowEvent::CloseRequested { .. } = event {
+            if matches!(event, WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed) {
                 sink(window);
             }
             // The hidden window would otherwise keep the app alive after the main one closes.

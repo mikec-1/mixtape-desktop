@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fetch, finalUrl, inApp, itunes } from "./http";
-import { asSongs, aboutVideo, names, nameVideo, visible, collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytOn, details, searchKind, searchYouTube, parseSecs, knob, type MyList, type Track } from "./yt";
-import { addPlays, addToPlaylist, begin, likeAll, patchAll, setTwin, useImports, likedAs, needAccount, newPlaylist, notify, open, play, seeIt, useHistory, useLibrary, useStore, type View } from "./store";
+import { asSongs, aboutVideo, names, nameVideo, visible, collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytOn, details, parseUploadMeta, searchKind, searchYouTube, parseSecs, knob, type MyList, type Track } from "./yt";
+import { addPlays, addToPlaylist, begin, idbGet, idbPut, likeAll, patchAll, setTwin, useImports, likedAs, needAccount, newPlaylist, notify, open, play, seeIt, useHistory, useLibrary, useStore, type View } from "./store";
 import { getLang, t as tr, tc } from "./i18n";
 import { covers, length, playlist as dzPlaylist, profile as dzProfile, trackById as dzTrack } from "./deezer";
 import { playlist as scPlaylist, profile as scProfile, resolve as scResolve } from "./soundcloud";
@@ -111,8 +111,17 @@ export const bareTitle = (t: string) =>
 // One song however it's spelled or wherever it's from: Spotify's "Она не я" is YouTube Music's "Ona ne ya".
 // Guests and version tags don't count, but the length does, so a live cut stays a song of its own.
 const keys = new WeakMap<Track, string>();
+const versionTag = (s: string) =>
+  [...s.toLowerCase().matchAll(/\b(remix|rmx|tiktok|tik\s*tok|edit|slowed|sped\s*up|speed\s*up|nightcore|reverb|bass\s*boosted|hardstyle|jersey\s*club|mashup|bootleg|flip|rework|vip|live|acoustic|unplugged|instrumental|karaoke|cover|8d|extended|pitched|dub|club\s*mix|radio\s*edit|demo)\b/g)]
+    .map((m) => m[0].replace(/\s+/g, ""))
+    .sort()
+    .join("|");
 export const songOf = (t: Track) => keys.get(t) ?? (keys.set(t, `${squash(norm(bareTitle(t.title)))}|${squash(norm(t.artists[0]?.name ?? ""))}`), keys.get(t)!);
-export const sameSong = (a: Track, b: Track) => a.id === b.id || (songOf(a) === songOf(b) && Math.abs((parseSecs(a.duration) ?? 0) - (parseSecs(b.duration) ?? 0)) <= (a.duration && b.duration ? 10 : Infinity));
+export const sameSong = (a: Track, b: Track) =>
+  a.id === b.id ||
+  (versionTag(a.title) === versionTag(b.title) &&
+    songOf(a) === songOf(b) &&
+    Math.abs((parseSecs(a.duration) ?? 0) - (parseSecs(b.duration) ?? 0)) <= (a.duration && b.duration ? 10 : Infinity));
 
 const rowArtists = (s: string) => s.split(/[;/]/).flatMap(credits);
 
@@ -458,6 +467,97 @@ async function spGuestToken(fresh = false): Promise<string> {
   if (!pass?.token) throw new Error(tr("import.couldntReachSpotify"));
   return pass.token;
 }
+export type SpSearchArtist = { id: string; name: string; followers?: { total?: number }; popularity?: number };
+export type SpSearchTrack = { name: string; artists: { id: string; name: string }[] };
+const normArtist = (s: string) => squash(latin(s));
+const nonLatin = (s: string) => /[^\p{Script=Latin}\p{N}\s\p{P}\p{S}]/u.test(s);
+const cleanTrackTitle = (s: string) => s.replace(/\s*[\(\[][^\)\]]*[\)\]]/g, "").trim();
+export function pickSpotifyArtist(name: string, songs: string[], artists: SpSearchArtist[] = [], tracks: SpSearchTrack[] = []): string | undefined {
+  const want = normArtist(name);
+  if (!want) return undefined;
+  const wantNonLatin = nonLatin(name);
+  const wantSongs = songs.map((s) => normArtist(cleanTrackTitle(s))).filter((s) => s.length >= 2);
+  const songMatches = (trackName: string) => {
+    const tn = normArtist(cleanTrackTitle(trackName));
+    return !!tn && wantSongs.some((ws) => tn === ws || (Math.min(tn.length, ws.length) >= 4 && (tn.includes(ws) || ws.includes(tn))));
+  };
+  for (const t of tracks) {
+    if (!songMatches(t.name)) continue;
+    const exact = t.artists.find((a) => normArtist(a.name) === want);
+    if (exact) return exact.id;
+  }
+  for (const t of tracks) {
+    if (!songMatches(t.name)) continue;
+    const primary = t.artists[0];
+    if (primary && wantNonLatin !== nonLatin(primary.name) && artists.some((a) => a.id === primary.id)) return primary.id;
+  }
+  const exactArtists = artists
+    .filter((a) => normArtist(a.name) === want)
+    .sort((a, b) => ((b.followers?.total ?? 0) - (a.followers?.total ?? 0)) || ((b.popularity ?? 0) - (a.popularity ?? 0)));
+  return exactArtists[0]?.id;
+}
+export function parseSpotifyListeners(html: string): string | undefined {
+  const metas = [...html.matchAll(/<meta\b[^>]*>/gi)].map((m) => m[0]);
+  for (const tag of metas) {
+    const prop = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase();
+    if (prop !== "og:description" && prop !== "description" && prop !== "twitter:description") continue;
+    const content = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i)?.[1];
+    const hit = content?.match(/([\d.,]+\s*[KMB]?)\s+monthly\s+listeners/i)?.[1]?.replace(/\s+/g, "");
+    if (hit && !/^[0.,]+$/.test(hit)) return hit;
+  }
+  const hit = html.match(/([\d.,]+\s*[KMB]?)\s+monthly\s+listeners/i)?.[1]?.replace(/\s+/g, "");
+  return hit && !/^[0.,]+$/.test(hit) ? hit : undefined;
+}
+const spListenersMem = new Map<string, Promise<string | undefined>>();
+async function spSearch(params: Record<string, string>, tries = 0): Promise<any> {
+  const token = await spGuestToken(tries > 0);
+  const spFetch = inApp ? fetch : globalThis.fetch;
+  const r = await spFetch(`https://api.spotify.com/v1/search?${new URLSearchParams(params)}`, { headers: { authorization: `Bearer ${token}` } });
+  if (r.status === 401 && tries === 0) {
+    pass = undefined;
+    return spSearch(params, 1);
+  }
+  return r.ok ? r.json().catch(() => undefined) : undefined;
+}
+export function spotifyMonthlyListeners(name: string, songs: string[] = []): Promise<string | undefined> {
+  const key = normArtist(name);
+  if (!key) return Promise.resolve(undefined);
+  const hit = spListenersMem.get(key);
+  if (hit) return hit;
+  if (spListenersMem.size >= 300) spListenersMem.clear();
+  const task = (async () => {
+    const cached = await idbGet<{ v?: string; at: number }>(`sp-listeners:${key}`).catch(() => undefined);
+    if (cached && Date.now() - cached.at < (cached.v ? 86_400_000 : 21_600_000)) return cached.v;
+    let spId: string | undefined;
+    const probeSongs = songs.map(cleanTrackTitle).filter((s) => s.length >= 2).slice(0, 2);
+    for (const s of probeSongs) {
+      const d = await spSearch({ type: "artist,track", limit: "8", q: `${name} ${s}` });
+      spId = pickSpotifyArtist(name, songs, d?.artists?.items, d?.tracks?.items);
+      if (spId) break;
+    }
+    if (!spId) {
+      const d = await spSearch({ type: "artist", limit: "10", q: name });
+      spId = pickSpotifyArtist(name, songs, d?.artists?.items, []);
+    }
+    if (!spId) {
+      await idbPut(`sp-listeners:${key}`, { at: Date.now() }).catch(() => {});
+      return undefined;
+    }
+    const r = await fetch(`https://open.spotify.com/artist/${spId}`, { headers: { "User-Agent": "Mixtape/1.0", "Accept-Language": "en-US,en;q=0.9" } });
+    if (!r.ok) {
+      spListenersMem.delete(key);
+      return undefined;
+    }
+    const v = parseSpotifyListeners(await r.text());
+    await idbPut(`sp-listeners:${key}`, { ...(v && { v }), at: Date.now() }).catch(() => {});
+    return v;
+  })().catch(() => {
+    spListenersMem.delete(key);
+    return undefined;
+  });
+  spListenersMem.set(key, task);
+  return task;
+}
 async function spQuery(op: string, hash: string, variables: object, tries = 0): Promise<any> {
   const token = await spGuestToken(tries > 0);
   const r = await fetch("https://api-partner.spotify.com/pathfinder/v2/query", { method: "POST", headers: { ...UA, authorization: `Bearer ${token}`, "content-type": "application/json", "app-platform": "WebPlayer" }, body: JSON.stringify({ operationName: op, variables, extensions: { persistedQuery: { version: 1, sha256Hash: hash } } }) });
@@ -638,7 +738,8 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     if (list) return { view: { name: "collection", id: list.startsWith("VL") ? list : `VL${list}` } };
     if (kind === "browse" && id) return { view: { name: "collection", id } };
     const d = v ? await details(v) : undefined;
-    if (v && d) return { song: { id: v, ...d, thumb: `https://i.ytimg.com/vi/${v}/hqdefault.jpg` } };
+    const parsed = v && d && !d.albumId ? parseUploadMeta(d.title, d.artists[0]?.name ?? "") : undefined;
+    if (v && d) return { song: { id: v, ...d, ...(parsed ?? {}), thumb: `https://i.ytimg.com/vi/${v}/hqdefault.jpg` } };
   } else if (url.host.endsWith("deezer.com") && kind === "track" && id) {
     const d = await dzTrack(id);
     if (d) return { song: d };

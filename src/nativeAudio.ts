@@ -311,6 +311,8 @@ export class NativePlayer extends EventTarget {
       this.dispatchEvent(new Event("seeked"));
     } else if (ev.kind === "error") {
       this.#paused = true;
+      this.#src = "";
+      this.#syncPerf = 0;
       this.dispatchEvent(new CustomEvent("error", { detail: ev.message }));
     }
   }
@@ -379,6 +381,7 @@ export async function playNativeStream(
   const tokenSrc = `native:${player.slot}:${seq}:${key ?? ""}`;
   player._setMeta(tokenSrc, data.duration, start);
 
+  let isReady = false;
   let rejectStream!: (reason: unknown) => void;
   const streamFailed = new Promise<never>((_, rej) => {
     rejectStream = rej;
@@ -430,10 +433,22 @@ export async function playNativeStream(
     })
     .catch((e) => {
       void invoke("audio_stream_abort", { id: streamId }).catch(() => {});
-      if (!stale()) rejectStream(e);
+      if (!stale()) {
+        if (isReady) {
+          player._onEvent({ slot: player.slot, seq, kind: "error", message: e instanceof Error ? e.message : String(e) });
+        } else {
+          rejectStream(e);
+        }
+      }
     });
 
-  await ready;
+  try {
+    await ready;
+    isReady = true;
+  } catch (e) {
+    if (!stale()) player.removeAttribute("src");
+    throw e;
+  }
   if (autoplay && !stale() && player.paused) {
     player._markPlaying();
     player.dispatchEvent(new Event("play"));
@@ -480,7 +495,12 @@ export async function playNativeFile(
   } catch (e) {
     rejectLoad(e);
   }
-  await ready;
+  try {
+    await ready;
+  } catch (e) {
+    if (!stale()) player.removeAttribute("src");
+    throw e;
+  }
   if (stale()) return;
   if (autoplay && player.paused) {
     player._markPlaying();

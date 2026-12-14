@@ -4,8 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import { notify, type Playlist, restoreLibrary, type Library as LibraryData, useStore, useSettings, report, go, usePrivate, open, useOnline, useLibrary, setPublic, dropImports, useCanLiquid, useImports, EQ_PRESETS, EQ_BANDS, spectrum, usePaused, type LyricsSource, audio, audioElements, subscribeAudio, sleepIn, canAlign, undoRun, toggleHide, toggleBlock, useRecentSearches, idbBytes, idbDelete, resetPlayer, useRecents, clearHistory, clearLibrary, resetSettings, deleteAllPlaylists, streamOf } from "../store";
 import { isSoundCloud } from "../soundcloud";
 import { type Track, art, useYtMusic, type YtWho, ytWho, useYtPrefs } from "../yt";
-import { useMine, type Group, useTiming, songKey, nudgeLyrics, type Lyrics, useSource, peek, fromFile, pickSource, lineNow, translateTarget, removeMine, forgetLyrics } from "../lyrics";
-import { Airplay, Laptop, Monitor, Speaker, type LucideIcon, UserRound, Sun, Play, SlidersHorizontal, MicVocal, ListMusic, HardDrive, Shield, Link2, Power, Command, Info, TriangleAlert, Search as SearchIcon, X, ChevronRight, History as HistoryIcon, EyeOff, Settings as SettingsIcon, LifeBuoy, MessageSquare, CloudDownload, Users, UserPlus, Radio, UserCog, LogOut, LogIn, ImagePlus, ImageOff, Pencil, Link, Cloud, UserX, Mail, KeyRound, ShieldCheck, Globe, AtSign, Heart, Disc3, Clock, Import, Ear, WandSparkles, ZoomIn, ArrowUpRight, AudioLines, Split, RefreshCw, Check, SkipBack, Pause, SkipForward, Wifi, BatteryFull, AudioWaveform, Timer, Infinity as Endless, ListRestart, ListX, Headphones, Bell, Gauge, MousePointer2, SlidersVertical, Sparkles, PanelBottom, Sparkle, Wind, Quote, Languages, ArrowDownToLine, ListVideo, FileSpreadsheet, Download, Upload, Ban, Trash2, CircleArrowDown, Folder as FolderIcon, FolderOpen, CircleMinus, CirclePlus, Music, RotateCw, RotateCcw, Bug, BarChart3, PanelTopClose, Maximize2, AppWindow, CodeXml, FileText, Flag } from "lucide-react";
+import { matchLyrics, useMatchedSong, useMine, type Group, useTiming, songKey, nudgeLyrics, type Lyrics, useSource, peek, fromFile, pickSource, lineNow, translateTarget, removeMine, forgetLyrics } from "../lyrics";
+import { Airplay, PanelTopOpen, Laptop, Monitor, Speaker, type LucideIcon, UserRound, Sun, Play, SlidersHorizontal, MicVocal, ListMusic, HardDrive, Shield, Link2, Power, Command, Info, TriangleAlert, Search as SearchIcon, X, ChevronRight, History as HistoryIcon, EyeOff, Settings as SettingsIcon, LifeBuoy, MessageSquare, CloudDownload, Users, UserPlus, Radio, UserCog, LogOut, LogIn, ImagePlus, ImageOff, Pencil, Link, Cloud, UserX, Mail, KeyRound, ShieldCheck, Globe, AtSign, Heart, Disc3, Clock, Import, Ear, ZoomIn, ArrowUpRight, AudioLines, Split, RefreshCw, Check, SkipBack, Pause, SkipForward, Wifi, BatteryFull, AudioWaveform, Timer, Infinity as Endless, ListRestart, ListX, Headphones, Bell, Gauge, MousePointer2, SlidersVertical, PanelBottom, Wind, Quote, Languages, Layers, ArrowDownToLine, ListVideo, FileSpreadsheet, Download, Upload, Ban, Trash2, CircleArrowDown, Folder as FolderIcon, FolderOpen, CircleMinus, CirclePlus, Music, RotateCw, RotateCcw, Bug, BarChart3, PanelTopClose, Maximize2, AppWindow, CodeXml, FileText, Flag, Volume2, Hand, Shuffle, Repeat } from "lucide-react";
 import { type ReactNode, createContext, useState, useRef, useEffect, useMemo, type CSSProperties, Children, useContext, useId, useLayoutEffect } from "react";
 import { signOut, unsynced, useAccount, canSignIn, setProfile, profileLink, syncNow, me, changeEmail, changePassword, playlistLink, claimHandle, cleanHandle, exportAll, legal, useOwner, linkProvider, unlinkProvider } from "../account";
 import { inApp } from "../http";
@@ -21,7 +21,8 @@ import { useSpotify, whoAmI, holds, HISTORY, syncPlays, disconnect, importSpotif
 import { lastfmAuthFinish, lastfmSignOut, lastfmAuthStart, clearDiscordRpc, importLastfm, importListenBrainz } from "../scrobble";
 import { importYouTubeMusic, pickPlaylists, importPlaylistFile } from "../import";
 import { zoomStep, ZOOMS, setRecording, comboFrom, bind, showCombo, KEYS, comboOf, capsOf, resetKeys, keyLabel, keyGroupLabel } from "../keys";
-import { Mark } from "../mark";
+import { Mark, eqBars } from "../mark";
+import { NOTCH, type NotchPrefs, type NotchTab } from "../notchLayout";
 import { createPortal } from "react-dom";
 import { useOffline, downloadedSize, forgetArt, removeAllDownloads, canDownload, listTracks, STORAGE_LIMITS, resumeDownloads } from "../offline";
 import { version } from "../../package.json";
@@ -29,6 +30,7 @@ import { warn, pick, type Crop, pickImage, ago, popup, Cropper, copyLink, useAsy
 import { BUDGET, usePerf, useFrames } from "../perf";
 import { Avatar } from "./profile";
 import { newSheet, Band, Modal } from "./dialogs";
+import { clearRemixes } from "../remix";
 
 // The file comes from anywhere, so check its shape before it replaces the library. Exports from before
 // follows, folders, pins and hiding have none of them.
@@ -79,9 +81,10 @@ export async function restore(file: File) {
   }
 }
 // In the Design Language's order. tint is the palette colour of the icon's chip (About's is grey); find: extra words the search matches.
-const PANES: { id: string; tint: string; labelKey: PlainKey; icon: LucideIcon; aboutKey: PlainKey; findKey: PlainKey; findEn: string; view: () => ReactNode }[] = [
+const PANES: { id: string; tint: string; labelKey: PlainKey; icon: LucideIcon; aboutKey: PlainKey; findKey: PlainKey; findEn: string; experimental?: boolean; view: () => ReactNode }[] = [
   { id: "account", tint: "lilac", labelKey: "settings.pane.account", icon: UserRound, aboutKey: "settings.pane.accountAbout", findKey: "settings.pane.accountFind", findEn: "account sign in sync profile public delete export", view: AccountPane },
   { id: "appearance", tint: "butter", labelKey: "settings.pane.appearance", icon: Sun, aboutKey: "settings.pane.appearanceAbout", findKey: "settings.pane.appearanceFind", findEn: "appearance theme dark light colour color accent artwork motion zoom size reset menu bar player lyrics icon language sprache язык", view: Appearance },
+  ...(canHaveFiles && /Mac/.test(navigator.userAgent) ? [{ id: "notch", tint: "cobalt", labelKey: "settings.pane.notch" as PlainKey, icon: PanelTopOpen, aboutKey: "settings.pane.notchAbout" as PlainKey, findKey: "settings.pane.notchFind" as PlainKey, findEn: "notch player dynamic island menu bar camera lyrics word by word equaliser equalizer visualizer bars cover glow hover click up next paused hide remaining time swipe skip volume experimental", experimental: true, view: NotchPane }] : []),
   { id: "playback", tint: "lime", labelKey: "settings.pane.playback", icon: Play, aboutKey: "settings.pane.playbackAbout", findKey: "settings.pane.playbackFind", findEn: "playback autoplay queue resume startup crossfade headphones device speed", view: Playback },
   { id: "audio", tint: "bubblegum", labelKey: "settings.pane.audio", icon: SlidersHorizontal, aboutKey: "settings.pane.audioAbout", findKey: "settings.pane.audioFind", findEn: "audio quality data saver fetch ahead prefetch preload browsing hover normalise normalize loudness eq equalizer bass treble", view: AudioPane },
   { id: "lyrics", tint: "lilac", labelKey: "settings.pane.lyrics", icon: MicVocal, aboutKey: "settings.pane.lyricsAbout", findKey: "settings.pane.lyricsFind", findEn: "lyrics translate romanise word by word sources player bar", view: LyricsPane },
@@ -125,22 +128,23 @@ export function Settings() {
   useEffect(() => void (pane && (go(pane), useStore.setState({ pane: undefined }))), [pane]);
   const active = PANES.find((p) => p.id === now) ?? PANES[0];
   const { id, view: View } = active, label = t(active.labelKey), about = t(active.aboutKey);
-  // Solid palette colour with a black glyph; About's is grey with an ink one.
-  const chip = (p: (typeof PANES)[number]) => (
-    <span aria-hidden className={`grid size-[22px] shrink-0 place-items-center rounded-[6px] ${p.tint ? "text-on-colour" : "bg-ink/[0.12] text-ink"}`} style={p.tint ? { background: `var(--color-${p.tint})` } : undefined}><p.icon size={13} strokeWidth={2.25} /></span>
-  );
   const items = !find ? (
-    PANES.map((p, i) => ns ? (
-      <button key={p.id} onClick={() => go(p.id)} aria-current={now === p.id ? "page" : undefined} className={now === p.id ? "on" : p.id === "danger" ? "dz" : ""}><i aria-hidden>{String(i + 1).padStart(2, "0")}</i>{t(p.labelKey)}</button>
+    PANES.map((p) => ns ? (
+      <button key={p.id} onClick={() => go(p.id)} aria-current={now === p.id ? "page" : undefined} className={now === p.id ? "on" : p.id === "danger" ? "dz" : ""}>
+        {t(p.labelKey)}
+        {p.experimental && <span className="ml-1.5 rounded-full bg-ink/[0.08] px-1.5 py-0.5 align-middle font-mono text-[9.5px] font-semibold uppercase tracking-[0.04em] text-muted">{t("settings.experimental")}</span>}
+      </button>
     ) : (
-      <button key={p.id} onClick={() => go(p.id)} aria-current={now === p.id ? "page" : undefined} className={`flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left text-[14px] transition-colors duration-100 max-md:w-auto max-md:px-2.5 ${now === p.id ? "bg-ink/[0.07] font-semibold" : "hover:bg-ink/[0.04]"}`}>
-        {chip(p)} <span className="truncate">{t(p.labelKey)}</span>
+      <button key={p.id} onClick={() => go(p.id)} aria-current={now === p.id ? "page" : undefined} className={`flex h-9 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[14px] transition-colors duration-100 max-md:w-auto max-md:px-2.5 ${now === p.id ? (p.id === "danger" ? "bg-tomato-ink/12 font-semibold text-tomato-ink" : "bg-accent/12 font-semibold text-accent") : (p.id === "danger" ? "text-tomato-ink/80 hover:bg-tomato-ink/[0.07] hover:text-tomato-ink" : "text-ink/80 hover:bg-ink/[0.05] hover:text-ink")}`}>
+        <p.icon size={16} strokeWidth={now === p.id ? 2.2 : 1.85} aria-hidden className={`shrink-0 ${now === p.id ? "" : p.id === "danger" ? "text-tomato-ink/80" : "text-muted"}`} />
+        <span className="truncate">{t(p.labelKey)}</span>
+        {p.experimental && <span className="ml-auto shrink-0 rounded-full bg-ink/[0.07] px-1.5 py-0.5 text-[10px] font-semibold text-muted">{t("settings.experimental")}</span>}
       </button>
     ))
   ) : shown.length ? (
     shown.map((p) => (
-      <button key={p.id} onClick={() => pick(p.id)} className="flex w-full shrink-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-100 max-md:w-auto max-md:px-2.5 hover:bg-ink/[0.04]">
-        {!ns && chip(p)}
+      <button key={p.id} onClick={() => pick(p.id)} className="flex w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-100 max-md:w-auto max-md:px-2.5 hover:bg-ink/[0.05]">
+        {!ns && <p.icon size={16} strokeWidth={1.85} aria-hidden className={`shrink-0 ${p.id === "danger" ? "text-tomato-ink/80" : "text-muted"}`} />}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14px]">{t(p.labelKey)}</span>
           <span className="block truncate text-[11px] text-muted max-md:hidden">{t(p.aboutKey)}</span>
@@ -152,8 +156,8 @@ export function Settings() {
     <p className="px-2 pt-2 text-[13px] text-muted">{t("bar.nothingFound", { query: q.trim() })}</p>
   );
   const nav = (
-      <nav aria-label={t("app.settings")} className={ns ? "ns-setnav" : "flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-ink/[0.08] p-3 pt-16 md:@max-2xl:w-48 max-md:w-full max-md:border-r-0 max-md:border-b max-md:px-4 max-md:pt-14 max-md:pb-2.5"}>
-        <label className={ns ? "ns-setfind" : "mb-2 flex h-8 shrink-0 items-center gap-2 rounded-full bg-ink/[0.07] px-2.5 text-muted transition-colors hover:bg-ink/[0.1] focus-within:bg-ink/[0.1]"}>
+      <nav aria-label={t("app.settings")} className={ns ? "ns-setnav" : "flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-ink/[0.08] py-3 pr-3 pl-3 pt-16 md:@max-2xl:w-48 max-md:w-full max-md:border-r-0 max-md:border-b max-md:px-4 max-md:pt-14 max-md:pb-2.5"}>
+        <label className={ns ? "ns-setfind" : "mb-2.5 flex h-9 shrink-0 items-center gap-2 rounded-[9px] bg-ink/[0.05] px-2.5 text-muted ring-1 ring-ink/[0.08] ring-inset transition-colors hover:bg-ink/[0.08] focus-within:bg-ink/[0.08] focus-within:ring-ink/20"}>
           <SearchIcon size={14} aria-hidden />
           <input
             data-find
@@ -172,7 +176,10 @@ export function Settings() {
   const body = (
         <Looking value={find || lit}>
           <section key={id} aria-labelledby="settings-pane" className={`sys animate-enter ${ns ? "ns-pane" : "max-w-2xl px-8 pt-8 pb-24 @max-2xl:px-6 max-md:px-4 max-md:pt-5"}`}>
-            <h2 id="settings-pane" className={ns ? "text-display" : "font-sans text-[28px] font-extrabold tracking-[-0.02em]"}>{label}{ns && <sup className="ns-count">{String(PANES.findIndex((p) => p.id === id) + 1).padStart(2, "0")}</sup>}</h2>
+            <h2 id="settings-pane" className={`${ns ? "text-display" : "font-sans text-[28px] font-extrabold tracking-[-0.02em]"} ${active.experimental ? "flex flex-wrap items-center gap-2.5" : ""}`}>
+              <span>{label}</span>
+              {active.experimental && <span className={`rounded-full px-2 py-0.5 font-semibold tracking-normal text-muted ${ns ? "bg-ink/[0.08] font-mono text-[10.5px] uppercase tracking-[0.06em]" : "bg-ink/[0.07] font-sans text-[11px]"}`}>{t("settings.experimental")}</span>}
+            </h2>
             <p className="mt-0.5 mb-6 text-[13px] text-muted">{about}</p>
             <View />
           </section>
@@ -223,14 +230,14 @@ export function ProfileButton() {
     { text: t("social.privateSession"), icon: EyeOff, checked: usePrivate.getState().on, action: () => (usePrivate.setState((s) => ({ on: !s.on })), notify(usePrivate.getState().on ? { text: tr("settings.privateSessionOn"), detail: tr("settings.privateSessionDetail") } : { text: tr("settings.privateSessionOff") })) },
     { text: t("app.settings"), icon: SettingsIcon, action: () => go("settings") },
     { text: t("settings.support"), icon: LifeBuoy, items: [{ text: t("menubar.reportProblem"), icon: LifeBuoy, action: () => openLink("https://github.com/mikec-1/mixtape-desktop/issues") }, { text: t("settings.sendFeedbackEllipsis"), icon: MessageSquare, action: () => void import("../crash").then((c) => c.feedback()) }] },
-    ...(canHaveFiles ? [{ text: t("settings.checkUpdates"), icon: CloudDownload, action: () => void import("../update").then((u) => u.checkForUpdate()).then((text) => notify({ text }), () => notify({ text: tr("settings.couldntCheckUpdates") })) }] : []),
+    ...(canHaveFiles ? [{ text: t("settings.checkUpdates"), icon: CloudDownload, action: () => void import("../update").then((u) => u.checkForUpdateAndNotify()) }] : []),
   ];
   const menu = (e: React.MouseEvent<HTMLElement>) => pick(me ? [{ item: "Header", node: who, action: () => open({ name: "profile", id: me }) }, line, { text: t("app.friendActivity"), icon: Users, checked: useSettings.getState().friends, action: () => useSettings.setState((s) => ({ friends: !s.friends, queue: false })) }, { text: t("settings.findPeopleEllipsis"), icon: UserPlus, action: () => useStore.setState({ dialog: { kind: "people" } }) }, { text: useJam.getState().code ? t("settings.openJam") : t("settings.startOrJoinJamEllipsis"), icon: Radio, action: () => useStore.setState({ dialog: { kind: "jam" } }) }, line, { text: t("settings.account"), icon: UserCog, action: toAccount }, ...more(), line, { text: t("dialogs.spSignOut"), icon: LogOut, action: leave }] : [{ text: t("settings.signInEllipsis"), icon: LogIn, action: toAccount }, line, ...more()], e.currentTarget, true);
   // Without an account: a Sign In pill where your picture goes, as Spotify's.
-  if (!me && canSignIn) return <button onClick={() => useAccount.setState({ out: true })} className={`press h-10 rounded-full bg-black/60 px-4 text-[14px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/75 ${ns ? "face" : ""}`}>{t("signin.signIn")}</button>;
+  if (!me && canSignIn) return <button onClick={() => useAccount.setState({ out: true })} className={`press h-10 rounded-full px-4 text-[14px] font-semibold ${ns ? "face backdrop-blur-md text-ink hover:bg-ink/10 transition-colors" : "nav-pill"}`}>{t("signin.signIn")}</button>;
   return (
-    <button onClick={menu} aria-label={profile?.name ? t("settings.profileAccountNamed", { name: profile.name }) : t("settings.profileAccount")} title={profile?.name || t("settings.account")} className={`press relative grid size-10 place-items-center rounded-full ${ns ? (me ? "" : "face") : "bg-black/60 backdrop-blur-md transition-colors hover:bg-black/75"}`}>
-      {me ? <Avatar profile={profile} className={ns ? "size-10 text-[16px]" : "size-[34px] text-[14px]"} /> : <UserRound size={ns ? 19 : 20} className={ns ? "" : "text-white"} />}
+    <button onClick={menu} aria-label={profile?.name ? t("settings.profileAccountNamed", { name: profile.name }) : t("settings.profileAccount")} title={profile?.name || t("settings.account")} className={`press relative grid size-10 place-items-center rounded-full ${ns ? (me ? "" : "face backdrop-blur-md transition-colors hover:bg-ink/10") : "nav-pill"}`}>
+      {me ? <Avatar profile={profile} className={ns ? "size-10 text-[16px]" : "size-[34px] text-[14px]"} /> : <UserRound size={ns ? 19 : 20} />}
       {/* While a Private Session is on, as Spotify's: a badge on your picture, there on every page. */}
       {priv && <span className="absolute -right-0.5 -bottom-0.5 grid size-[18px] place-items-center rounded-full bg-[#0b0b0c] text-white ring-2 ring-paper"><EyeOff size={11} strokeWidth={2.5} /></span>}
     </button>
@@ -684,10 +691,10 @@ function Appearance() {
         <LanguageCards />
       </Group>
       <Group title={t("settings.interface")}>
-        <Pick icon={WandSparkles} label={t("settings.reduceMotion")} detail={t("settings.reduceMotionDetail")} value={reduceMotion} options={[["system", t("settings.themeSystem")], ["on", t("social.on")], ["off", t("common.off")]]} onPick={(reduceMotion) => set({ reduceMotion })} />
+        <Pick icon={Wind} label={t("settings.reduceMotion")} detail={t("settings.reduceMotionDetail")} value={reduceMotion} options={[["system", t("settings.themeSystem")], ["on", t("social.on")], ["off", t("common.off")]]} onPick={(reduceMotion) => set({ reduceMotion })} />
         {canHaveFiles && <Choose icon={ZoomIn} label={t("settings.size")} detail={t("settings.sizeDetail")} value={String(zoomStep(zoom))} options={ZOOMS.map((z) => [String(z), `${Math.round(z * 100)}%`] as const)} onPick={(z) => set({ zoom: Number(z) })} />}
       </Group>
-      {canHaveFiles && /Mac/.test(navigator.userAgent) && <MenuBarPlayer />}
+      {canHaveFiles && isMac && <MenuBarPlayer />}
     </>
   );
 }
@@ -753,9 +760,9 @@ const fill = (v: number, min: number, max: number) => ({ "--p": `${((v - min) / 
 function Group({ title, footer, children }: { title?: string; footer?: ReactNode; children?: ReactNode }) {
   const rows = Children.toArray(children);
   return (
-    <section className="ns-grp mb-[22px]">
+    <section className="ns-grp mb-6">
       {title && <h3 className="mb-2 pl-1 text-[15px] font-semibold tracking-tight">{title}</h3>}
-      {rows.length > 0 && <div className="divide-y divide-ink/[0.08] rounded-[10px] bg-ink/[0.04] px-3.5 shadow-[0_0_0_0.5px_rgb(128_128_128/0.3)]">{rows}</div>}
+      {rows.length > 0 && <div className="divide-y divide-ink/[0.07] rounded-[12px] bg-ink/[0.035] px-4 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-ink)_8%,transparent)]">{rows}</div>}
       {footer && <p className="mt-1.5 max-w-xl pl-1 text-xs leading-relaxed text-muted">{footer}</p>}
     </section>
   );
@@ -775,7 +782,7 @@ export const field = "h-7 rounded-[7px] bg-(--set-field) px-2.5 text-[13px] shad
 function Row({ icon: Icon, lead, label, detail, tone = "", children }: RowProps & { children?: ReactNode }) {
   const looking = useContext(Looking);
   return (
-    <div className="ns-set flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
+    <div className="ns-set flex min-h-[52px] flex-wrap items-center gap-x-3.5 gap-y-1.5 py-2.5">
       {(Icon || lead) && <span aria-hidden className={`grid min-w-6 shrink-0 place-items-center ${tone || "text-muted"} ${lead ? "" : "ns-ic"}`}>{lead ?? (Icon && <Icon size={16} />)}</span>}
       <div className="ns-t min-w-32 flex-1">
         <div className={`text-[14px] leading-snug font-[500] text-pretty transition-colors ${looking && label.toLowerCase().includes(looking) ? "text-brand-ink" : tone}`}>{label}</div>
@@ -861,23 +868,26 @@ function Specimen({ ns }: { ns?: boolean }) {
     </div>
   );
 }
-// Mixtape in miniature: the rail, a playlist with its cover, bold title and Play, and the player bar.
+// Mixtape in miniature: the flush docked sidebar, playlist page, and full-width player bar.
 // Its palette uses CSS variables so color-scheme repaints it across modern and legacy WebKit alike.
 function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(135deg, var(--color-lilac), var(--color-bubblegum))", glass }: { scheme?: "light" | "dark"; tint?: string; cover?: string; glass?: boolean | "liquid" }) {
   // Drawn the way the app draws each window (index.css html.mac.glass). Glass: the whole window frosts the desktop, the
-  // sidebar and player a shade darker, the page solid. Liquid Glass: solid gaps, and the sidebar, page and player are each
-  // a clear pane over the desktop, rimmed with light, the page under a veil so it stays readable.
-  const liquid = glass === "liquid", rail = glass === true ? "bg-(--mini-rail)" : "";
-  const lens = liquid ? "relative isolate [clip-path:inset(0_round_4px)] shadow-[inset_0_0.5px_0_rgb(255_255_255/0.75),inset_0_0_0_0.5px_rgb(255_255_255/0.2)]" : "";
+  // sidebar and player a shade darker, the page solid. Liquid Glass: docked flush panes over the desktop, separated by thin seams.
+  const liquid = glass === "liquid", rail = glass === true ? "bg-(--mini-rail)" : "bg-(--mini-bg)";
+  const lens = liquid ? "relative isolate [clip-path:inset(0)]" : "";
   const see = liquid && <Desktop className="blur-[1.5px] saturate-[1.8] brightness-105" />;
+  const seam = "border-[light-dark(rgb(0_0_0/0.1),rgb(255_255_255/0.12))]";
   const dim = "rounded-full bg-(--mini-dim)", ink = "bg-(--mini-ink)";
   return (
-    <div className={`${scheme === "dark" ? "scheme-dark" : scheme ? "scheme-light" : ""} absolute inset-0 isolate flex [transform:translateZ(0)] flex-col gap-[5px] p-[6px] pt-[5px] ${liquid ? "bg-(--mini-bg-liquid)" : glass ? "" : "bg-(--mini-bg)"}`}>
+    <div className={`${scheme === "dark" ? "scheme-dark" : scheme ? "scheme-light" : ""} absolute inset-0 isolate flex [transform:translateZ(0)] flex-col gap-0 p-0 ${liquid ? "bg-(--mini-bg-liquid)" : glass ? "" : "bg-(--mini-bg)"}`}>
       {glass === true && <><Desktop /><i aria-hidden className="absolute inset-0 -z-10 bg-(--mini-glass) backdrop-blur-[6px] backdrop-saturate-150" /></>}
-      <div className="flex gap-[3px] pl-[1px]">{["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} className="size-[4px] rounded-full" style={{ background: c }} />)}</div>
-      <div className="flex min-h-0 flex-1 gap-[5px]">
-        <div className={`flex w-[7%] flex-col items-center gap-[4px] pt-[2px] ${rail} ${glass ? "w-[9%] rounded-[4px] p-[2px]" : ""} ${lens}`}>{see}{[0, 1, 2].map((i) => <i key={i} className={`aspect-square w-full rounded-[2px] ${i ? "bg-(--mini-dim2)" : ink}`} />)}</div>
-        <div className={`flex min-w-0 flex-1 flex-col gap-[5px] overflow-hidden rounded-[5px] p-[7px] ${liquid ? lens : "bg-(--mini-page)"}`}>
+      <div className="flex min-h-0 flex-1 gap-0">
+        <div className={`flex w-[16%] flex-col gap-[4px] px-[4px] pt-[5px] ${glass === true ? rail : liquid ? "" : "bg-(--mini-bg)"} ${lens}`}>
+          {see}
+          <div className="mb-[1px] flex gap-[2.5px] pl-[1px]">{["#ff5f57", "#febc2e", "#28c840"].map((c) => <i key={c} className="size-[3.5px] rounded-full" style={{ background: c }} />)}</div>
+          <div className="flex flex-col items-center gap-[3.5px] px-[2px]">{[0, 1, 2].map((i) => <i key={i} className={`h-[3px] w-full rounded-[1.5px] ${i ? "bg-(--mini-dim2)" : ink}`} />)}</div>
+        </div>
+        <div className={`flex min-w-0 flex-1 flex-col gap-[5px] overflow-hidden rounded-bl-[4px] border-b border-l p-[7px] ${seam} ${liquid ? lens : "bg-(--mini-page)"}`}>
           {see}{liquid && <i aria-hidden className="absolute inset-0 -z-[5] bg-(--mini-veil)" />}
           <div className="flex items-end gap-[6px]">
             <i className="aspect-square w-[28%] shrink-0 rounded-[3px] shadow-[0_2px_6px_rgb(0_0_0/0.15)]" style={{ background: cover }} />
@@ -890,7 +900,7 @@ function Mini({ scheme, tint = "var(--color-brand)", cover = "linear-gradient(13
           {[68, 50, 60].map((w) => <div key={w} className="flex items-center gap-[4px]"><i className={`size-[6px] shrink-0 rounded-[1.5px] ${dim}`} /><i className={`h-[3px] ${dim}`} style={{ width: `${w}%` }} /></div>)}
         </div>
       </div>
-      <div className={`flex h-[14%] items-center gap-[5px] ${glass ? `${rail} ${lens} rounded-[4px] p-[2px]` : ""}`}>
+      <div className={`flex h-[18%] items-center gap-[5px] px-[5px] py-[2.5px] ${glass === true ? rail : ""} ${lens}`}>
         {see}
         <i className="aspect-square h-full rounded-[2px]" style={{ background: cover }} />
         <div className="flex w-[22%] flex-col gap-[3px]"><i className="h-[3px] rounded-full bg-(--mini-sub)" /><i className={`h-[3px] w-2/3 ${dim}`} /></div>
@@ -1098,7 +1108,7 @@ export function Segments<T extends string | number>({ label, value, options, onP
 }
 export function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`ns-sw relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${on ? "bg-ink" : "bg-ink/[0.12]"}`}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`ns-sw relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${on ? "bg-ink" : "bg-ink/[0.12]"}`}>
       <span className={`absolute top-0.5 left-0.5 size-4 rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.3)] transition-[translate,background-color] duration-150 ease-out ${on ? "translate-x-4 bg-paper" : "bg-white"}`} />
     </button>
   );
@@ -1337,15 +1347,22 @@ export function SourcePanel({ track, lyrics }: { track: Track; lyrics?: Lyrics |
   };
   useEffect(() => look(), [track]);
   useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 100); return () => clearInterval(id); }, []); // the previews follow the song ten times a second, not every frame
+  const matched = useMatchedSong(track);
   const pickSourceRow = (id?: LyricsSource) => pin !== id && pickSource(track, id), now = audio.currentTime;
   const rowCard = (on: boolean) => `press block w-full rounded-xl p-3 text-left transition-[background-color,box-shadow] duration-200 ${on ? "bg-accent/15 ring-1 ring-accent/60" : "bg-ink/[0.04] hover:bg-ink/[0.07]"}`;
   return (
     <>
       <PanelHead title={t("np.lyricsSource")} detail={lyrics === undefined ? t("settings.lookingEllipsis") : lyrics ? t("settings.showingSource", { source: lyrics.source === "you" ? t("settings.yours") : lyrics.source.replace(" Cloud Music", "") }) : t("settings.noneFound")}><button onClick={() => look(true)} className="press h-7 rounded-full px-3 text-[13px] font-semibold text-muted hover:bg-ink/[0.06] hover:text-ink">{t("np.lookAgain")}</button></PanelHead>
+      {matched && (
+        <div className="mb-2 flex items-center gap-2 rounded-xl bg-ink/[0.04] px-3 py-2 text-xs">
+          <span className="min-w-0 flex-1 truncate font-medium text-ink/80">{t("np.matchedTo", { title: matched.title })}</span>
+          <button onClick={() => matchLyrics(track)} className="press shrink-0 font-semibold text-accent hover:underline">{t("np.clearMatch")}</button>
+        </div>
+      )}
       <div role="radiogroup" aria-label={t("np.lyricsSource")} className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {!own && (
           <button role="radio" aria-checked={!pin} onClick={() => pickSourceRow()} className={`${rowCard(!pin)} flex items-center gap-3 py-2.5`}>
-            <Sparkles size={16} className={`shrink-0 ${pin ? "text-muted" : "text-accent"}`} />
+            <AudioLines size={16} className={`shrink-0 ${pin ? "text-muted" : "text-accent"}`} />
             <span className="min-w-0 flex-1 text-sm font-semibold">{t("settings.automatic")}</span>
           </button>
         )}
@@ -1581,9 +1598,9 @@ function LyricsPane() {
     <>
       <Group title={t("settings.display")}>
         <Toggle icon={PanelBottom} label={t("settings.lyricsOnBar")} detail={t("settings.lyricsOnBarDetail")} on={lyricsPeek} onChange={(lyricsPeek) => set({ lyricsPeek })} />
-        {canAlign && <Toggle icon={Sparkle} label={t("np.wordByWord")} detail={lyricsWords ? t("settings.wordByWordOnDetail") : t("settings.wordByWordOffDetail")} on={lyricsWords} onChange={(lyricsWords) => set({ lyricsWords })} />}
+        {canAlign && <Toggle icon={AudioLines} label={t("np.wordByWord")} detail={lyricsWords ? t("settings.wordByWordOnDetail") : t("settings.wordByWordOffDetail")} on={lyricsWords} onChange={(lyricsWords) => set({ lyricsWords })} />}
         <Toggle icon={Wind} label={t("settings.reduceLyricMotion")} detail={t("settings.reduceLyricMotionDetail")} on={lyricsStill} onChange={(lyricsStill) => set({ lyricsStill })} />
-        <Toggle icon={Sparkles} label={t("settings.movingLyricsBg")} detail={t("settings.movingLyricsBgDetail")} on={lyricsDrift} onChange={(lyricsDrift) => set({ lyricsDrift })} />
+        <Toggle icon={Layers} label={t("settings.movingLyricsBg")} detail={t("settings.movingLyricsBgDetail")} on={lyricsDrift} onChange={(lyricsDrift) => set({ lyricsDrift })} />
         <Toggle icon={Quote} label={t("settings.geniusExplanations")} detail={lyricsGenius ? t("settings.geniusOnDetail") : t("settings.geniusOffDetail")} on={lyricsGenius} onChange={(lyricsGenius) => set({ lyricsGenius })} />
       </Group>
       <Group title={t("settings.translation")}>
@@ -1909,7 +1926,7 @@ function Downloads() {
 // The folders Local Files reads, in Settings → Library.
 function LocalFolders() {
   const t = useT();
-  const folders = useLocal((s) => s.folders);
+  const folders = useLocal((s) => s.folders).filter((f) => !/remix-[\w-]+\.wav$/.test(f));
   const scanning = useLocal((s) => s.scanning);
   const songs = useLocal((s) => Object.keys(s.files).length);
   const name = (f: string) => f.split(/[\\/]/).filter(Boolean).at(-1) ?? f;
@@ -1986,7 +2003,7 @@ function Shortcuts() {
 const bytes = (n: number) => (n < 1e3 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1e3)} KB` : n < 1e9 ? `${n < 1e7 ? (n / 1e6).toFixed(1) : Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`);
 // The big resets in one place, each asking first.
 // Everything you've put in Mixtape, in one go: what's playing, the library, local music, recents and history.
-const eraseAll = () => (resetPlayer(), useRecents.setState({}, true), useLocal.setState({ folders: [], files: {}, edits: {}, skip: [] }), clearHistory(), clearLibrary());
+const eraseAll = () => (resetPlayer(), useRecents.setState({}, true), clearRemixes(), useLocal.setState({ folders: [], files: {}, edits: {}, skip: [] }), clearHistory(), clearLibrary());
 function DangerZone() {
   const t = useT();
   const user = useAccount((s) => s.user);
@@ -2069,7 +2086,7 @@ function Privacy() {
         <Toggle icon={EyeOff} label={t("social.privateSession")} detail={t("settings.privateSessionSettingsDetail")} on={priv} onChange={(on) => usePrivate.setState({ on })} />
         <Toggle icon={Users} label={t("settings.shareActivity")} detail={t("settings.shareActivityDetail")} on={shareActivity} onChange={(shareActivity) => useSettings.setState({ shareActivity })} />
         <Toggle icon={HistoryIcon} label={t("settings.listeningHistory")} detail={t("settings.listeningHistoryDetail")} on={history} onChange={(history) => useSettings.setState({ history })} />
-        <Action kind="plain" icon={Sparkles} label={t("settings.yourWrapped")} detail={t("settings.yourWrappedDetail")} go="page" onClick={() => open({ name: "wrapped" })} />
+        <Action kind="plain" icon={BarChart3} label={t("settings.yourWrapped")} detail={t("settings.yourWrappedDetail")} go="page" onClick={() => open({ name: "wrapped" })} />
       </Group>
       {canSignIn && user && <BlockedUsers userId={user.id} />}
       <Group title={t("settings.diagnostics")}>
@@ -2102,6 +2119,283 @@ function MenuBarPlayer() {
       <Pick icon={PanelTopClose} label={t("settings.showInMenuBar")} value={menuBar} options={[["off", t("common.off")], ["icon", t("settings.menuIcon")], ["song", t("settings.menuSong")], ["lyrics", t("app.lyrics")]]} onPick={setMenuBar} />
       <div className="py-3.5"><div className="relative aspect-[16/7] overflow-hidden rounded-[9px] shadow-[0_0_0_1px_rgb(128_128_128/0.25)]"><MenuBarMock mode={menuBar} /></div></div>
     </Group>
+  );
+}
+// Settings → Notch (Mac only): Canopy-inspired Dynamic Island configurator with an interactive stage and visual look tiles.
+function NotchPane() {
+  const t = useT();
+  const { notchFor, notch } = useSettings(), id = useAccount((a) => a.user?.id) ?? "local", on = notchFor.includes(id);
+  const p = { ...NOTCH, ...notch }, set = (v: Partial<NotchPrefs>) => useSettings.setState({ notch: { ...p, ...v } });
+  const hides: [string, string][] = [["0", t("settings.notchRightAway")], ["1", t("profile.minutesShort", { n: 1 })], ["5", t("profile.minutesShort", { n: 5 })], ["15", t("profile.minutesShort", { n: 15 })], ["-1", t("settings.notchNever")]];
+  return (
+    <>
+      <div className="mb-4 rounded-xl border border-ink/10 bg-ink/[0.03] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-muted">
+        {t("settings.notchExperimental")}
+      </div>
+      <Group footer={t("settings.notchFooter")}>
+        <NotchMock p={p} />
+        <Toggle icon={PanelTopOpen} label={t("settings.notchShow")} detail={t("settings.notchShowDetail")} on={on} onChange={(v) => useSettings.setState({ notchFor: v ? [...new Set([...notchFor, id])] : notchFor.filter((u) => u !== id) })} />
+      </Group>
+      <Group title={t("settings.notchAppearance")}>
+        <div className="pt-2.5">
+          <div className="flex items-center gap-3.5 text-[14px] font-[500]">
+            <span aria-hidden className="grid w-6 shrink-0 place-items-center text-muted"><Layers size={16} /></span>
+            <span>{t("settings.notchDefaultTab")}</span>
+          </div>
+          <Looks label={t("settings.notchDefaultTab")} cols="grid-cols-3">
+            <Look label={t("settings.notchTabPlayer")} on={p.tab === "player"} onPick={() => set({ tab: "player" })} shape="aspect-[16/11]"><NotchViewTile view="player" /></Look>
+            <Look label={t("app.lyrics")} on={p.tab === "lyrics"} onPick={() => set({ tab: "lyrics" })} shape="aspect-[16/11]"><NotchViewTile view="lyrics" /></Look>
+            <Look label={t("common.upNext")} on={p.tab === "queue"} onPick={() => set({ tab: "queue" })} shape="aspect-[16/11]"><NotchViewTile view="queue" /></Look>
+          </Looks>
+        </div>
+        <Pick icon={AudioLines} label={t("settings.notchBars")} value={p.bars} options={[["accent", t("settings.accentArtwork")], ["brand", "Mixtape"], ["white", t("settings.notchWhite")], ["off", t("common.off")]]} onPick={(bars) => set({ bars })} />
+        <Toggle icon={ImagePlus} label={t("settings.notchCover")} detail={t("settings.notchCoverDetail")} on={p.cover} onChange={(cover) => set({ cover })} />
+        <Toggle icon={Disc3} label={t("settings.notchGlow")} detail={t("settings.notchGlowDetail")} on={p.glow} onChange={(glow) => set({ glow })} />
+        <Toggle icon={Clock} label={t("settings.notchRemaining")} detail={t("settings.notchRemainingDetail")} on={p.remaining} onChange={(remaining) => set({ remaining })} />
+      </Group>
+      <Group title={t("settings.notchLyricsGroup")} footer={t("settings.notchLyricsDetail")}>
+        <div className="pt-2.5">
+          <div className="flex items-center gap-3.5 text-[14px] font-[500]">
+            <span aria-hidden className="grid w-6 shrink-0 place-items-center text-muted"><Quote size={16} /></span>
+            <span>{t("settings.notchLyrics")}</span>
+          </div>
+          <Looks label={t("settings.notchLyrics")} cols="grid-cols-3">
+            <Look label={t("settings.notchJustNotch")} on={p.lines === 0} onPick={() => set({ lines: 0 })} shape="aspect-[16/11]"><NotchLinesTile lines={0} /></Look>
+            <Look label={t("settings.notchOneLine")} on={p.lines === 1} onPick={() => set({ lines: 1 })} shape="aspect-[16/11]"><NotchLinesTile lines={1} /></Look>
+            <Look label={t("settings.notchTwoLines")} on={p.lines === 2} onPick={() => set({ lines: 2 })} shape="aspect-[16/11]"><NotchLinesTile lines={2} /></Look>
+          </Looks>
+        </div>
+        <Toggle icon={MicVocal} label={t("settings.notchWords")} detail={t("settings.notchWordsDetail")} on={p.words} onChange={(words) => set({ words })} />
+        <Toggle icon={Bell} label={t("settings.notchPeek")} detail={t("settings.notchPeekDetail")} on={p.peek} onChange={(peek) => set({ peek })} />
+      </Group>
+      <Group title={t("settings.notchBehavior")}>
+        <Pick icon={MousePointer2} label={t("settings.notchOpensOn")} value={p.open} options={[["hover", t("settings.notchHover")], ["click", t("settings.notchClick")]]} onPick={(open) => set({ open })} />
+        {p.open === "hover" && <Slide icon={Timer} label={t("settings.notchWait")} value={p.wait / 50} min={0} max={16} show={p.wait ? `${p.wait} ms` : t("settings.notchRightAway")} onChange={(v) => set({ wait: v * 50 })} />}
+        <Choose icon={Timer} label={t("settings.notchHide")} detail={t("settings.notchHideDetail")} value={String(p.hide)} options={hides} onPick={(v) => set({ hide: +v })} />
+        <Toggle icon={Hand} label={t("settings.notchSwipe")} detail={t("settings.notchSwipeDetail")} on={p.swipe} onChange={(swipe) => set({ swipe })} />
+      </Group>
+    </>
+  );
+}
+const NOTCH_WALL = "bg-[radial-gradient(120%_95%_at_12%_115%,#ff7a3d_0%,transparent_52%),radial-gradient(90%_85%_at_92%_5%,#7c5cff_0%,transparent_58%),linear-gradient(165deg,#0f172a,#1e1b4b_55%,#311442)]";
+const NOTCH_COVER = "linear-gradient(135deg,#ffb36b,#ff5e8a)";
+const NOTCH_UP: [string, string, string][] = [["Paper Moons", "Lio", "#7b61ff,#3ee0c5"], ["Slow Static", "June Arcade", "#ffd166,#ef476f"], ["Afterglow", "Kaia Bloom", "#06d6a0,#118ab2"], ["Tidewater", "Mono Lake", "#f72585,#7209b7"]];
+// Miniature visual scene cards for Settings → Notch Default View.
+function NotchViewTile({ view }: { view: NotchTab }) {
+  return (
+    <div aria-hidden className={`absolute inset-0 overflow-hidden ${NOTCH_WALL} text-white`}>
+      <div className="flex h-[13%] items-center justify-between bg-black/25 px-[7%]"><span className="h-[3px] w-[18%] rounded-full bg-white/75" /><span className="h-[3px] w-[14%] rounded-full bg-white/60" /></div>
+      <div className="absolute top-0 left-1/2 flex h-[76%] w-[78%] -translate-x-1/2 flex-col rounded-b-[11px] bg-black px-[7%] pt-[6%] pb-[7%] shadow-[0_6px_16px_rgb(0_0_0/0.6)]">
+        <div className="mb-[7%] flex items-center justify-between">
+          <div className="flex gap-[3px] rounded-full bg-white/10 p-[2px]">
+            {(["player", "lyrics", "queue"] as const).map((k) => (
+              <i key={k} className={`h-[5px] rounded-full ${view === k ? "w-[14px] bg-white/80" : "w-[5px] bg-white/25"}`} />
+            ))}
+          </div>
+          <i className="h-[5px] w-[10px] rounded-full bg-white/35" />
+        </div>
+        {view === "player" && (
+          <div className="flex flex-1 flex-col justify-between">
+            <div className="flex items-center gap-[8%]">
+              <i className="aspect-square w-[28%] shrink-0 rounded-[5px]" style={{ background: NOTCH_COVER }} />
+              <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
+                <i className="h-[5px] w-[78%] rounded-full bg-white/90" />
+                <i className="h-[3.5px] w-[54%] rounded-full bg-white/45" />
+              </div>
+            </div>
+            <i className="h-[2.5px] w-full rounded-full bg-white/20 [background-image:linear-gradient(90deg,#fff_38%,transparent_38%)]" />
+            <div className="flex items-center justify-center gap-[10%]"><i className="size-[5px] rounded-full bg-white/60" /><i className="size-[11px] rounded-full bg-white" /><i className="size-[5px] rounded-full bg-white/60" /></div>
+          </div>
+        )}
+        {view === "lyrics" && (
+          <div className="flex flex-1 flex-col justify-between">
+            <div className="flex flex-1 flex-col items-center justify-center gap-[5px]">
+              <i className="h-[4px] w-[62%] rounded-full bg-white/25" />
+              <i className="h-[5.5px] w-[86%] rounded-full bg-white" />
+              <i className="h-[4px] w-[70%] rounded-full bg-white/35" />
+            </div>
+            <i className="h-[2.5px] w-full rounded-full bg-white/20 [background-image:linear-gradient(90deg,#fff_38%,transparent_38%)]" />
+          </div>
+        )}
+        {view === "queue" && (
+          <div className="flex flex-1 flex-col justify-center gap-[5px]">
+            {NOTCH_UP.slice(0, 3).map(([a, , g]) => (
+              <div key={a} className="flex items-center gap-[6%]">
+                <i className="size-[10px] shrink-0 rounded-[2.5px]" style={{ background: `linear-gradient(135deg,${g})` }} />
+                <div className="flex flex-1 flex-col gap-[2px]"><i className="h-[3.5px] w-[68%] rounded-full bg-white/85" /><i className="h-[2.5px] w-[42%] rounded-full bg-white/35" /></div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+// Miniature visual scene cards for Settings → Lyrics Under the Notch.
+function NotchLinesTile({ lines }: { lines: 0 | 1 | 2 }) {
+  const h = lines === 0 ? "22%" : lines === 1 ? "42%" : "58%";
+  const w = lines === 0 ? "44%" : "58%";
+  return (
+    <div aria-hidden className={`absolute inset-0 overflow-hidden ${NOTCH_WALL} text-white`}>
+      <div className="flex h-[22%] items-center justify-between bg-black/25 px-[6%]">
+        <span className="h-[3px] w-[16%] rounded-full bg-white/75" />
+        <div className="flex items-center gap-[3px] opacity-75">
+          {[0, 1, 2].map((i) => <i key={i} className="size-[4px] rounded-full bg-white" />)}
+        </div>
+      </div>
+      <div
+        className={`absolute top-0 left-1/2 flex -translate-x-1/2 flex-col justify-between bg-black px-[7px] py-[4px] shadow-[0_6px_14px_rgb(0_0_0/0.6)] ${lines ? "rounded-b-[10px]" : "rounded-b-[6px]"}`}
+        style={{ width: w, height: h }}
+      >
+        <div className="flex items-center justify-between">
+          <i className="size-[7px] rounded-[2px]" style={{ background: NOTCH_COVER }} />
+          <i className="h-[5px] w-[7px] rounded-[1px] bg-accent" />
+        </div>
+        {lines > 0 && (
+          <div className="mb-[2px] flex flex-col items-center gap-[3.5px]">
+            <i className="h-[4px] w-[88%] rounded-full bg-white/40 [background-image:linear-gradient(90deg,#fff_58%,transparent_58%)]" />
+            {lines === 2 && <i className="h-[3.5px] w-[68%] rounded-full bg-white/35" />}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+function NotchMock({ p }: { p: NotchPrefs }) {
+  const t = useT();
+  const [hover, setHover] = useState(false), [open, setOpen] = useState(false), [clicked, setClicked] = useState(false), [pinned, setPinned] = useState(false);
+  const [tab, setTab] = useState<NotchTab>(p.tab);
+  useEffect(() => setTab(p.tab), [p.tab]);
+  useEffect(() => {
+    if (pinned) return setOpen(true);
+    if (!hover) return setClicked(false), setOpen(false);
+    if (p.open === "click" && !clicked) return;
+    const id = setTimeout(() => setOpen(true), clicked ? 0 : p.wait);
+    return () => clearTimeout(id);
+  }, [pinned, hover, clicked, p.open, p.wait]);
+  const bar = { brand: "var(--color-brand)", accent: "#ff5e8a", white: "#fff", off: "" }[p.bars];
+  const sung = [t("settings.menuBarMockLine"), t("settings.notchMockNext")];
+  const w = open ? 344 : p.lines ? 196 : 154;
+  const h = 22 + (open ? (tab === "player" ? 132 : 156) : p.lines ? p.lines * 14 + 10 : 0);
+  const lyricLines = (big: boolean) => sung.slice(0, big ? 2 : p.lines).map((l, i) => (
+    <p key={i} className={`truncate ${i ? "text-white/35" : "text-white"}`}>
+      {i === 0 && p.words ? <><span>{l.slice(0, Math.ceil(l.length * 0.55))}</span><span className="text-white/40">{l.slice(Math.ceil(l.length * 0.55))}</span></> : l}
+    </p>
+  ));
+  const tabs: { id: NotchTab; label: string; icon: typeof Disc3 }[] = [
+    { id: "player", label: t("settings.notchTabPlayer"), icon: Disc3 },
+    { id: "lyrics", label: t("app.lyrics"), icon: MicVocal },
+    { id: "queue", label: t("common.upNext"), icon: ListMusic },
+  ];
+  return (
+    <div className="py-3.5">
+      <div onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} className={`relative h-[228px] overflow-hidden rounded-[12px] ${NOTCH_WALL} text-white shadow-[0_0_0_1px_rgb(128_128_128/0.28)]`}>
+        <div className="flex h-[22px] items-center gap-3.5 bg-black/25 px-3 text-[11px] font-medium whitespace-nowrap backdrop-blur-md">
+          <span className="font-bold">Mixtape</span>
+          <span className="ml-auto flex items-center gap-2.5 opacity-85"><span className="flex items-center gap-1.5 opacity-75"><i className="size-1.5 rounded-full bg-white" /><i className="size-1.5 rounded-full bg-white" /></span><Wifi size={12.5} strokeWidth={2.5} /><BatteryFull size={15} /><span>Tue 9:41</span></span>
+        </div>
+        <div
+          onClick={() => hover && setClicked(true)}
+          className="absolute top-0 left-1/2 -translate-x-1/2 overflow-hidden bg-black shadow-[0_0_0_0.5px_rgb(255_255_255/0.12)_inset,0_16px_38px_-8px_rgb(0_0_0/0.7)] transition-[width,height,border-radius] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+          style={{ width: w, height: h, borderRadius: `0 0 ${open ? 22 : p.lines ? 14 : 8}px ${open ? 22 : p.lines ? 14 : 8}px` }}
+        >
+          {open && p.glow && <i aria-hidden className="pointer-events-none absolute top-5 -left-8 size-44 animate-enter rounded-full opacity-30 blur-2xl" style={{ background: NOTCH_COVER }} />}
+          {open ? (
+            <div className="relative flex h-full flex-col px-3.5 pb-2.5">
+              {/* Simulated top notch ears */}
+              <div className="flex h-[22px] items-center justify-between">
+                <div className="flex items-center gap-0.5 rounded-full bg-white/10 p-0.5">
+                  {tabs.map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      title={label}
+                      aria-label={label}
+                      onClick={(e) => (e.stopPropagation(), setTab(id))}
+                      className={`flex h-4 w-5 items-center justify-center rounded-full text-[9.5px] font-semibold transition-colors ${tab === id ? "bg-white/20 text-white" : "text-white/50 hover:text-white"}`}
+                    >
+                      <Icon size={9.5} />
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {bar && <span aria-hidden className="eq loader" style={{ color: bar, width: 10, height: 10 }}>{eqBars(10)}</span>}
+                  <Heart size={10.5} className="fill-accent text-accent" />
+                  <ArrowUpRight size={10.5} className="text-white/55" />
+                </div>
+              </div>
+              {tab === "player" && (
+                <>
+                  <div className="mt-1.5 flex items-center gap-3">
+                    <i className="size-13 shrink-0 rounded-[11px] shadow-md" style={{ background: NOTCH_COVER }} />
+                    <div className="min-w-0 flex-1 text-left">
+                      <b className="block truncate text-[13.5px] leading-tight">Neon Rain</b>
+                      <span className="block truncate text-[11px] text-white/60">Kaia Bloom</span>
+                      <span className="mt-1 flex items-center gap-1 truncate text-[9.5px] text-white/75"><MicVocal size={9} className="shrink-0 text-accent" />{sung[0]}</span>
+                    </div>
+                  </div>
+                  <div className="mt-auto flex items-center gap-2 text-[9px] text-white/55 tabular-nums">
+                    <span>1:14</span>
+                    <span className="h-[3.5px] flex-1 rounded-full bg-white/20 [background-image:linear-gradient(90deg,#fff_36%,transparent_36%)]" />
+                    <span>{p.remaining ? "-2:18" : "3:32"}</span>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-white/45"><Shuffle size={11} /><Repeat size={11} /></div>
+                    <div className="flex items-center gap-3.5"><SkipBack size={13} fill="currentColor" /><span className="grid size-7 place-items-center rounded-full bg-white text-black shadow"><Pause size={12} fill="currentColor" /></span><SkipForward size={13} fill="currentColor" /></div>
+                    <Volume2 size={12} className="text-white/60" />
+                  </div>
+                </>
+              )}
+              {tab === "lyrics" && (
+                <>
+                  <div className="mt-1.5 flex items-center gap-2 border-b border-white/10 pb-1.5 text-left">
+                    <i className="size-5 shrink-0 rounded-[4px]" style={{ background: NOTCH_COVER }} />
+                    <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold">Neon Rain <span className="font-normal text-white/50">· Kaia Bloom</span></span>
+                    <span className="grid size-5 place-items-center rounded-full bg-white text-black"><Pause size={9} fill="currentColor" /></span>
+                  </div>
+                  <div className="my-auto space-y-1 text-center text-[11.5px] leading-snug font-bold">{lyricLines(true)}</div>
+                  <div className="flex items-center gap-2 text-[9px] text-white/45 tabular-nums">
+                    <span>1:14</span>
+                    <span className="h-[3px] flex-1 rounded-full bg-white/20 [background-image:linear-gradient(90deg,#fff_36%,transparent_36%)]" />
+                    <span>{p.remaining ? "-2:18" : "3:32"}</span>
+                  </div>
+                </>
+              )}
+              {tab === "queue" && (
+                <>
+                  <div className="mt-1.5 flex items-center justify-between border-b border-white/10 pb-1 text-[9px] font-bold tracking-[0.08em] text-white/50 uppercase">
+                    <span>{t("common.upNext")}</span>
+                    <span className="grid size-5 place-items-center rounded-full bg-white text-black"><Pause size={9} fill="currentColor" /></span>
+                  </div>
+                  <div className="mt-1.5 space-y-1 text-left">
+                    {NOTCH_UP.map(([a, b, g]) => (
+                      <div key={a} className="flex items-center gap-2">
+                        <i className="size-5 shrink-0 rounded-[4px]" style={{ background: `linear-gradient(135deg,${g})` }} />
+                        <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold">{a} <span className="font-normal text-white/45">· {b}</span></span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              <i className="absolute top-[4px] left-[8px] size-[14px] rounded-[4px] transition-opacity" style={{ background: NOTCH_COVER, opacity: p.cover ? 1 : 0 }} />
+              {bar && <span aria-hidden className="eq loader absolute top-[5px] right-[8px]" style={{ color: bar, width: 12, height: 12 }}>{eqBars(12)}</span>}
+              {p.lines > 0 && <div className="absolute inset-x-3 top-[24px] text-center text-[10px] leading-[14px] font-semibold">{lyricLines(false)}</div>}
+            </>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setPinned((x) => !x)}
+          className="press absolute right-3 bottom-2.5 rounded-full bg-black/45 px-2.5 py-1 text-[10.5px] font-semibold text-white/85 backdrop-blur-md transition-colors hover:bg-black/65 hover:text-white"
+        >
+          {pinned ? t("settings.notchPreviewClosed") : t("settings.notchPreviewOpen")}
+        </button>
+        {!open && <span className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-[11px] font-medium text-white/65">{p.open === "click" ? t("settings.notchTryClick") : t("settings.notchTryHover")}</span>}
+      </div>
+    </div>
   );
 }
 function Startup() {
@@ -2177,7 +2471,7 @@ function About() {
     addEventListener("keydown", down);
     return () => removeEventListener("keydown", down);
   }, []);
-  const look = () => (setChecking(true), setUpdate(undefined), import("../update").then((u) => u.checkForUpdate()).then(setUpdate, () => setUpdate(tr("settings.couldntCheckSimple"))).finally(() => setChecking(false)));
+  const look = () => (setChecking(true), setUpdate(undefined), import("../update").then((u) => u.checkForUpdate(true)).then(setUpdate, () => setUpdate(tr("settings.couldntCheckSimple"))).finally(() => setChecking(false)));
   const platform = inApp ? (/Mac/.test(navigator.userAgent) ? "Mac" : /Win/.test(navigator.userAgent) ? "Windows" : "Linux") : t("settings.platformWeb");
   const budget = (ms: number | undefined, max: number) => (ms === undefined ? <span className={shown}>—</span> : <span className={`${shown} tabular-nums font-semibold ${ms <= max ? "text-green-500" : "text-amber-500"}`}>{t("settings.msValue", { ms: fmtNumber(ms) })}</span>);
   return (
@@ -2207,7 +2501,7 @@ function About() {
         <Action kind="plain" icon={FileText} label={t("signin.termsOfUse")} go="web" onClick={() => openLink(legal("terms"))} />
         {owner && <Action icon={LogIn} label={t("settings.signinLogEllipsis")} onClick={() => useStore.setState({ dialog: { kind: "signins" } })} />}
         {owner && <Action icon={Flag} label={t("settings.reportsEllipsis")} onClick={() => useStore.setState({ dialog: { kind: "reports" } })} />}
-        {owner && <Action icon={Sparkle} label={t("settings.showWelcomeAgain")} onClick={() => ((sessionStorage.welcome = 1), location.reload())} />}
+        {owner && <Action icon={RotateCcw} label={t("settings.showWelcomeAgain")} onClick={() => ((sessionStorage.welcome = 1), location.reload())} />}
       </Group>
       <Group title={t("settings.licences")} footer={t("settings.licencesFooter")}>
         {LICENCES.map(([name, licence]) => <Row key={name} label={name}><span className={shown}>{licence}</span></Row>)}

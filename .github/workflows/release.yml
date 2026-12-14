@@ -55,3 +55,58 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+  notify-discord:
+    needs: build
+    if: success()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Post release to Discord #changelog
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_CHANGELOG_WEBHOOK }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "DISCORD_CHANGELOG_WEBHOOK secret is not set; skipping Discord notification."
+            exit 0
+          fi
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          NOTES="$(git tag -l --format='%(contents)' "$TAG")"
+          export NOTES
+          node - <<'EOF'
+          const webhook = process.env.WEBHOOK_URL;
+          const tag = process.env.TAG;
+          const ver = tag.replace(/^v/, "");
+          const rawNotes = (process.env.NOTES || "").trim();
+          const trimmedNotes = rawNotes.length > 3500 ? `${rawNotes.slice(0, 3497)}...` : rawNotes;
+          const links = [
+            `**Downloads for \`${tag}\`**`,
+            `• [macOS Universal (.dmg)](https://github.com/mikec-1/mixtape-desktop/releases/download/${tag}/Mixtape_${ver}_universal.dmg)`,
+            `• [Windows 64-bit (.exe)](https://github.com/mikec-1/mixtape-desktop/releases/download/${tag}/Mixtape_${ver}_x64-setup.exe)`,
+            `• [Web Player](https://www.mixtaped.tech/app)`,
+            `• [All Release Files](https://github.com/mikec-1/mixtape-desktop/releases/tag/${tag})`,
+          ].join("\n");
+          const description = trimmedNotes ? `${trimmedNotes}\n\n${links}` : links;
+          const res = await fetch(webhook, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              username: "Mixtape",
+              avatar_url: "https://www.mixtaped.tech/icon-512.png",
+              embeds: [{
+                color: 0xff6b00,
+                title: `Mixtape ${tag}`,
+                url: `https://github.com/mikec-1/mixtape-desktop/releases/tag/${tag}`,
+                description,
+                timestamp: new Date().toISOString(),
+              }],
+            }),
+          });
+          if (!res.ok) {
+            console.error(`Discord webhook failed (${res.status}):`, await res.text());
+            process.exit(1);
+          }
+          EOF

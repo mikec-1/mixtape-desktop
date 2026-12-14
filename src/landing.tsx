@@ -1,4 +1,4 @@
-import { AudioLines, Check, Copy, Gauge, Globe, Languages, Moon, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, SlidersVertical, Sparkles, Sun, Volume2 } from "lucide-react";
+import { Check, Copy, Gauge, Globe, Moon, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, SlidersVertical, Sun, Volume2, Wind } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -37,6 +37,7 @@ const open = () => {
 
 const REPO = "https://github.com/mikec-1/mixtape-desktop";
 const REL = `${REPO}/releases`;
+const DISCORD = "https://discord.gg/G8uNegkJc3";
 // An iPad says it's a Mac, but it has a touch screen.
 const os = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2 ? "mac" : /Windows/.test(navigator.userAgent) ? "win" : "web";
 type Pick = "mac" | "win" | "web";
@@ -53,13 +54,14 @@ const GlobeSm = () => <Globe size={15} strokeWidth={1.9} aria-hidden />;
 const AppleIcon = () => <svg viewBox="0 0 24 24" width={15} height={15} fill="currentColor" aria-hidden><path d="M16.36 12.76c-.02-2.1 1.72-3.12 1.8-3.17-.98-1.44-2.51-1.63-3.05-1.66-1.28-.13-2.53.77-3.19.77-.67 0-1.68-.75-2.77-.73-1.41.02-2.73.83-3.45 2.09-1.49 2.58-.38 6.38 1.05 8.47.72 1.02 1.55 2.16 2.65 2.12 1.07-.04 1.48-.68 2.77-.68 1.28 0 1.66.68 2.78.66 1.15-.02 1.88-1.03 2.57-2.06.83-1.19 1.16-2.36 1.18-2.42-.03-.01-2.25-.86-2.27-3.49ZM14.27 6.57c.58-.72.98-1.7.87-2.7-.84.04-1.89.57-2.49 1.27-.53.62-1.01 1.63-.89 2.59.95.07 1.92-.47 2.51-1.16Z" /></svg>;
 const Caret = () => <svg viewBox="0 0 10 10" width={10} height={10} fill="currentColor" aria-hidden><path d="M2 3.5h6L5 7.2Z" /></svg>;
 const GitHubIcon = () => <svg viewBox="0 0 24 24" width={16} height={16} fill="currentColor" aria-hidden><path d="M12 2C6.48 2 2 6.59 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.09.68-.22.68-.49 0-.24-.01-1.04-.01-1.89-2.78.62-3.37-1.21-3.37-1.21-.45-1.19-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.12 2.91.85.09-.66.35-1.12.63-1.37-2.22-.26-4.55-1.14-4.55-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.3 9.3 0 0 1 5 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.81 0 .27.18.59.69.49A10.27 10.27 0 0 0 22 12.25C22 6.59 17.52 2 12 2Z" /></svg>;
+const DiscordIcon = () => <svg viewBox="0 0 24 24" width={16} height={16} fill="currentColor" aria-hidden><path d="M20.32 4.37a19.8 19.8 0 0 0-4.9-1.52.07.07 0 0 0-.08.04c-.21.38-.45.87-.61 1.26a18.3 18.3 0 0 0-5.46 0 12.6 12.6 0 0 0-.62-1.26.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.89 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.05 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.1 13.1 13.1 0 0 1-1.87-.9.08.08 0 0 1-.01-.12c.13-.1.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1 0 .13c-.6.35-1.22.65-1.87.9a.08.08 0 0 0-.04.1c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z" /></svg>;
 const Quote = () => <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden><path d="M10 7H6a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2H5v2h1a4 4 0 0 0 4-4V7Zm10 0h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2h-1v2h1a4 4 0 0 0 4-4V7Z" /></svg>;
 
 // The page's own look: Nonchalant's squarer 8px controls, concentric 14px/6px/8px menus, and clean neutral canvas matching hello.tsx.
 const CSS = `
 .lp { overflow-x: clip; scroll-behavior: smooth; --a: light-dark(#c24e00, #ff7a1a); --fill: #ff6b00; --b: oklch(from #ff6b00 calc(l + 0.08) c calc(h + 40));
-  --dim: light-dark(#5c564e, #a39d96); --win: light-dark(#efe9de, #0b0b0c); --surface: light-dark(#f7f3ea, #141416);
-  --raise: light-dark(rgb(28 25 23 / 0.045), rgb(255 250 245 / 0.055)); --ring: light-dark(rgb(28 25 23 / 0.1), rgb(255 250 245 / 0.1)); --menu: light-dark(rgb(247 243 234 / 0.94), rgb(24 23 21 / 0.88));
+  --dim: light-dark(#585860, #a39d96); --win: light-dark(#f2f2f5, #0b0b0c); --surface: light-dark(#ffffff, #141416);
+  --raise: light-dark(rgb(24 24 27 / 0.045), rgb(255 250 245 / 0.055)); --ring: light-dark(rgb(24 24 27 / 0.1), rgb(255 250 245 / 0.1)); --menu: light-dark(rgb(255 255 255 / 0.94), rgb(24 23 21 / 0.88));
   font-family: var(--font-display); font-stretch: 125%; color: var(--color-ink);
   background: radial-gradient(80% 65% at 0% 100%, color-mix(in oklab, var(--fill) 4%, transparent), transparent 70%) fixed, radial-gradient(45% 45% at 100% 0%, color-mix(in oklab, var(--b) 3%, transparent), transparent 70%) fixed, var(--win); }
 .lp ::selection { background: color-mix(in oklab, var(--fill) 32%, transparent); }
@@ -70,7 +72,6 @@ const CSS = `
 .lp .txt { font-weight: 600; color: var(--dim); transition: color .15s; } .lp .txt:hover { color: var(--color-ink); }
 .lp .ghost { height: 44px; align-items: center; gap: 8px; padding: 0 15px; border-radius: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; background: var(--raise); box-shadow: inset 0 0 0 1px var(--ring); transition: background .15s, color .15s, transform .15s var(--ease-out); }
 .lp .ghost:hover { background: color-mix(in oklab, var(--color-ink) 8%, transparent); } .lp .ghost:active { transform: scale(.98); }
-.lp .rise { opacity: 0; transform: translateY(16px); transition: opacity .5s var(--ease-out), transform .5s var(--ease-out); } .lp .rise.in { opacity: 1; transform: none; }
 .lp .word { display: inline-block; animation: lp-up .85s var(--ease-out) both; } @keyframes lp-up { from { opacity: 0; transform: translateY(.35em); } }
 .lp .hero { min-height: clamp(480px, 74dvh, 720px); display: flex; flex-direction: column; justify-content: center; padding-block: clamp(56px, 9vh, 112px); }
 .lp .dl { display: inline-flex; height: 44px; align-items: stretch; border-radius: 8px; background: var(--color-ink); color: var(--color-paper); font-size: 14.5px; font-weight: 700; white-space: nowrap; box-shadow: 0 1px 2px rgb(0 0 0 / .15), 0 10px 24px -12px rgb(0 0 0 / .35); transition: transform .15s var(--ease-out), opacity .15s; }
@@ -82,7 +83,7 @@ const CSS = `
 .lp .dl > :last-child svg { transition: transform .2s var(--ease-out); }
 .lp .dl > :last-child[aria-expanded="true"] svg { transform: rotate(180deg); }
 .lp-pop { position: fixed; z-index: 9999; width: min(300px, calc(100vw - 32px)); padding: 6px; border-radius: 14px;
-  --a: light-dark(#c24e00, #ff7a1a); --dim: light-dark(#5c564e, #a39d96); --raise: light-dark(rgb(28 25 23 / 0.045), rgb(255 250 245 / 0.055)); --ring: light-dark(rgb(28 25 23 / 0.1), rgb(255 250 245 / 0.1)); --menu: light-dark(rgb(247 243 234 / 0.94), rgb(24 23 21 / 0.92));
+  --a: light-dark(#c24e00, #ff7a1a); --dim: light-dark(#585860, #a39d96); --raise: light-dark(rgb(24 24 27 / 0.045), rgb(255 250 245 / 0.055)); --ring: light-dark(rgb(24 24 27 / 0.1), rgb(255 250 245 / 0.1)); --menu: light-dark(rgb(255 255 255 / 0.94), rgb(24 23 21 / 0.92));
   font-family: var(--font-display); font-stretch: 125%; color: var(--color-ink);
   background: var(--menu); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
   box-shadow: inset 0 0 0 1px var(--ring), inset 0 1px 0 light-dark(rgb(255 255 255 / .7), rgb(255 255 255 / .08)), 0 20px 48px -16px rgb(0 0 0 / .45);
@@ -122,10 +123,9 @@ html[data-theme="light"] .lp .glow { opacity: .28; filter: blur(90px) saturate(1
 .lp details summary i { font-style: normal; color: var(--dim); transition: transform .2s var(--ease-out); } .lp details[open] summary i { transform: rotate(45deg); color: var(--a); }
 :root[data-motion="reduce"] .lp :is(.spin, .unspin, .fly, .ping, .bob, .slide, .blob, .glow, .bar-fill, .row, .fade, .animate-pulse) { animation: none !important; }
 :root[data-motion="reduce"] .lp :is(.fly, .ping) { display: none; }
-:root[data-motion="reduce"] .lp .rise { opacity: 1; transform: none; transition: none; }
 :root[data-motion="reduce"] .lp .word { animation: none; opacity: 1; transform: none; }
 @supports not (color: light-dark(#000, #fff)) {
-  .lp, .lp-pop { --a: #c24e00; --dim: #5c564e; --win: #efe9de; --surface: #f7f3ea; --raise: rgb(28 25 23 / 0.045); --ring: rgb(28 25 23 / 0.1); --menu: rgb(247 243 234 / 0.94); }
+  .lp, .lp-pop { --a: #c24e00; --dim: #585860; --win: #f2f2f5; --surface: #ffffff; --raise: rgb(24 24 27 / 0.045); --ring: rgb(24 24 27 / 0.1); --menu: rgb(255 255 255 / 0.94); }
   html[data-theme="dark"] .lp, html[data-theme="dark"] .lp-pop { --a: #ff7a1a; --dim: #a39d96; --win: #0b0b0c; --surface: #141416; --raise: rgb(255 250 245 / 0.055); --ring: rgb(255 250 245 / 0.1); --menu: rgb(24 23 21 / 0.92); }
   @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]) .lp, html:not([data-theme="light"]) .lp-pop { --a: #ff7a1a; --dim: #a39d96; --win: #0b0b0c; --surface: #141416; --raise: rgb(255 250 245 / 0.055); --ring: rgb(255 250 245 / 0.1); --menu: rgb(24 23 21 / 0.92); }
@@ -151,6 +151,13 @@ const GitHubBtn = () => (
   <a href={REPO} target="_blank" rel="noopener" className="ghost inline-flex">
     <GitHubIcon />
     <span>GitHub</span>
+  </a>
+);
+
+const DiscordBtn = () => (
+  <a href={DISCORD} target="_blank" rel="noopener" className="ghost inline-flex">
+    <DiscordIcon />
+    <span>Discord</span>
   </a>
 );
 
@@ -224,6 +231,7 @@ function Get({ center, extra }: { center?: boolean; extra?: React.ReactNode }) {
           )}
         </div>
         <GitHubBtn />
+        <DiscordBtn />
         {extra}
       </div>
       {got && pick !== "web" ? (
@@ -433,8 +441,6 @@ function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
   );
 }
 
-const HIGHLIGHT_ICONS = [AudioLines, Sparkles, Languages] as const;
-
 function Showcase({ reduced }: { reduced: boolean }) {
   const copy = LANDING[useLang()];
   const [at, setAt] = useState(0);
@@ -464,17 +470,13 @@ function Showcase({ reduced }: { reduced: boolean }) {
               : <img key={name} src={src} alt={alt} width={2400} height={1507} loading="eager" fetchPriority="high" decoding="async" className="fade size-full object-cover object-top" />}
           </div>
         </div>
-        <div className="mt-6 grid gap-4 sm:grid-cols-3">
-          {copy.highlights.map(({ title, desc }, idx) => {
-            const I = HIGHLIGHT_ICONS[idx];
-            return (
-              <div key={idx} className="rounded-[12px] bg-(--surface) p-5 shadow-[inset_0_0_0_1px_var(--ring)]">
-                <I size={20} className="text-(--a)" aria-hidden />
-                <h3 className="mt-3 text-[16px] font-bold tracking-[-0.015em] text-ink">{title}</h3>
-                <p className="dim mt-1.5 text-[14.5px] leading-snug">{desc}</p>
-              </div>
-            );
-          })}
+        <div className="mt-7 grid divide-y divide-(--ring) border-t border-(--ring) pt-6 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {copy.highlights.map(({ title, desc }, idx) => (
+            <div key={idx} className="py-4 first:pt-0 last:pb-0 sm:px-6 sm:py-0 sm:first:pl-0 sm:last:pr-0">
+              <h3 className="text-[16px] font-bold tracking-[-0.015em] text-ink">{title}</h3>
+              <p className="dim mt-1.5 text-[14.5px] leading-snug">{desc}</p>
+            </div>
+          ))}
         </div>
       </Rise>
     </section>
@@ -933,7 +935,7 @@ function Motion({ reduced, onToggle }: { reduced: boolean; onToggle: () => void 
   const copy = LANDING[useLang()];
   return (
     <div role="group" aria-label={copy.nav.animationsAria} className="seg flex rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)] max-sm:hidden">
-      <button aria-label={reduced ? copy.nav.enableAnimations : copy.nav.reduceAnimations} aria-pressed={!reduced} title={reduced ? copy.nav.animationsOffTitle : copy.nav.animationsOnTitle} onClick={onToggle}><Sparkles size={15} strokeWidth={1.9} /></button>
+      <button aria-label={reduced ? copy.nav.enableAnimations : copy.nav.reduceAnimations} aria-pressed={!reduced} title={reduced ? copy.nav.animationsOffTitle : copy.nav.animationsOnTitle} onClick={onToggle}><Wind size={15} strokeWidth={1.9} /></button>
     </div>
   );
 }
@@ -1012,7 +1014,13 @@ export default function Landing() {
           <section id="faq" className="grid scroll-mt-24 gap-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
             <Rise>
               <h2 className="text-[clamp(32px,4.4vw,60px)] text-ink">{copy.faqTitle}</h2>
-              <p className="dim mt-4 text-[clamp(16px,1.25vw,18px)] leading-relaxed">{copy.faqPromptBefore}<a href={`${REPO}/issues`} className="font-semibold text-(--a) hover:underline">{copy.faqAskGithub}</a>{copy.faqPromptAfter}</p>
+              <p className="dim mt-4 text-[clamp(16px,1.25vw,18px)] leading-relaxed">
+                {copy.faqPromptBefore}
+                <a href={DISCORD} target="_blank" rel="noopener" className="font-semibold text-(--a) hover:underline">{copy.faqJoinDiscord}</a>
+                {copy.faqOr}
+                <a href={`${REPO}/issues`} target="_blank" rel="noopener" className="font-semibold text-(--a) hover:underline">{copy.faqAskGithub}</a>
+                {copy.faqPromptAfter}
+              </p>
             </Rise>
             <Rise className="grid content-start gap-1">
               {copy.faq.map(([q, a], idx) => (
@@ -1049,6 +1057,7 @@ export default function Landing() {
           <a href="/privacy" className="txt">{copy.footerPrivacy}</a>
           <a href="/terms" className="txt">{copy.footerTerms}</a>
           <a href={REPO} className="txt">GitHub</a>
+          <a href={DISCORD} target="_blank" rel="noopener" className="txt">Discord</a>
           <a href={REL} className="txt">{copy.footerAllDownloads}</a>
           <span className="mono ml-auto">v{version}</span>
         </div>

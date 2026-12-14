@@ -19,6 +19,7 @@ type MetaDescription = {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const esc = (s: unknown) => str(s).replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
 const DEFAULT_IMAGE = `${CANONICAL_ORIGIN}/site/nowplaying.webp`;
+const BOT_UA = /bot|crawl|spider|slurp|bingpreview|duckduck|applebot|yandex|baidu|google-inspectiontool|facebookexternalhit|twitterbot|discordbot|whatsapp|telegrambot|slackbot|linkedinbot/i;
 
 function detectLang(header: string | null): Lang {
   if (!header) return "en";
@@ -222,9 +223,11 @@ export default {
 
     if (kind === "landing") {
       try {
+        const bot = BOT_UA.test(request.headers.get("user-agent") ?? "");
+        const shell = bot ? LANDING_FALLBACK : `<noscript>${LANDING_FALLBACK}</noscript>`;
         // @ts-expect-error HTMLRewriter is Cloudflare's global, not in the app's types
         const out = new HTMLRewriter()
-          .on("#root", { element: (el: any) => el.setInnerContent(LANDING_FALLBACK, { html: true }) })
+          .on("#root", { element: (el: any) => el.setInnerContent(shell, { html: true }) })
           .transform(page);
         return finishResponse(out, 200, request.method, false);
       } catch {
@@ -240,7 +243,7 @@ export default {
           .on("title", { element: (t: any) => t.setInnerContent(esc(WORKER_COPY[lang].notFoundPageTitle)) })
           .on('meta[name="description"], meta[property^="og:"], meta[name^="twitter:"], link[rel="canonical"], script[type="application/ld+json"]', { element: (m: any) => m.remove() })
           .on("head", { element: (h: any) => h.append('<meta name="robots" content="noindex, nofollow">', { html: true }) })
-          .on("#root", { element: (el: any) => el.setInnerContent(notFoundFallback(lang), { html: true }) });
+          .on("#root", { element: (el: any) => el.setInnerContent(`<noscript>${notFoundFallback(lang)}</noscript>`, { html: true }) });
       } else {
         // Strip homepage JSON-LD on all non-landing routes; update or remove canonical as appropriate.
         rw = rw.on('script[type="application/ld+json"]', { element: (s: any) => s.remove() });

@@ -60,9 +60,11 @@ function loadGtag() {
 
   w.dataLayer = w.dataLayer || [];
   if (typeof w.gtag !== "function") {
-    w.gtag = function (...args: unknown[]) {
-      w.dataLayer!.push(args);
-    };
+    w.gtag = (function () {
+      // gtag.js only processes native Arguments objects in dataLayer (plain Arrays are ignored).
+      // eslint-disable-next-line prefer-rest-params
+      w.dataLayer!.push(arguments);
+    }) as GtagFn;
   }
   w.gtag("js", new Date());
   w.gtag("config", GA_ID, {

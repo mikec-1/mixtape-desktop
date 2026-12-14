@@ -56,6 +56,10 @@ describe("opt-in web analytics (GA4)", () => {
     const before = w.dataLayer!.length;
     trackEvent("download_click", { platform: "mac" });
     expect(w.dataLayer!.length).toBe(before + 1);
+    for (const item of w.dataLayer!) {
+      expect(Object.prototype.toString.call(item)).toBe("[object Arguments]");
+      expect(Array.isArray(item)).toBe(false);
+    }
 
     // Revoking stops subsequent events and flips ga-disable.
     setAnalyticsConsent(false);

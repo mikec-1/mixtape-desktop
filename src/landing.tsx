@@ -673,6 +673,194 @@ const WRAPPED = {
   "All": { artists: [["Post Malone", ART.post], ["Chase Atlantic", ART.chase], ["Drake", ART.drake], ["Dave", ART.dave]] as const, genres: [["hipHop", 91], ["rnb", 64], ["germanRap", 44], ["ukRap", 35]] as const },
 };
 
+const EDITOR_PRESETS = [
+  { speed: 1.0, pitch: 0, reverb: 0, bass: 0, pan: 0, startFrac: 0, endFrac: 1, fadeIn: 0, fadeOut: 0 },
+  { speed: 0.85, pitch: -2.8, reverb: 35, bass: 0, pan: 0, startFrac: 0.08, endFrac: 0.88, fadeIn: 0.08, fadeOut: 0.1 },
+  { speed: 1.35, pitch: 5.2, reverb: 0, bass: 0, pan: 0, startFrac: 0.05, endFrac: 0.92, fadeIn: 0.04, fadeOut: 0.06 },
+  { speed: 1.0, pitch: 0, reverb: 20, bass: 0, pan: 80, startFrac: 0, endFrac: 1, fadeIn: 0.06, fadeOut: 0.08 },
+  { speed: 1.0, pitch: 0, reverb: 0, bass: 60, pan: 0, startFrac: 0.06, endFrac: 0.9, fadeIn: 0.04, fadeOut: 0.06 },
+  { speed: 0.75, pitch: -5.0, reverb: 15, bass: 0, pan: 0, startFrac: 0.1, endFrac: 0.86, fadeIn: 0.09, fadeOut: 0.11 },
+] as const;
+
+const fmtTenth = (s: number) => {
+  const n = Math.max(0, Math.round(s * 10));
+  return `${Math.floor(n / 600)}:${String(Math.floor(n / 10) % 60).padStart(2, "0")}.${n % 10}`;
+};
+
+function EditorSection({ reduced }: { reduced: boolean }) {
+  const copy = LANDING[useLang()];
+  const [at, setAt] = useState(1);
+  const [play, setPlay] = useState(true);
+  const [frac, setFrac] = useState(0.36);
+  const p = EDITOR_PRESETS[at];
+
+  useEffect(() => {
+    if (!play || reduced) return;
+    let last = performance.now();
+    const id = setInterval(() => {
+      const now = performance.now(), dt = (now - last) / 1000;
+      last = now;
+      if (document.getElementById("editor")?.classList.contains("off")) return;
+      setFrac((f) => {
+        const next = f + (dt * p.speed) / LEN;
+        return next > p.endFrac ? p.startFrac : next;
+      });
+    }, 60);
+    return () => clearInterval(id);
+  }, [play, reduced, p.speed, p.startFrac, p.endFrac]);
+
+  const head = Math.min(p.endFrac, Math.max(p.startFrac, frac));
+  const outTitle = at === 0 ? SONG.self[0] : `${SONG.self[0]} (${copy.editor.presets[at]})`;
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowRight") setAt((at + 1) % copy.editor.presets.length);
+    else if (e.key === "ArrowLeft") setAt((at - 1 + copy.editor.presets.length) % copy.editor.presets.length);
+  };
+  const seek = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const q = clamp01((e.clientX - r.left) / r.width);
+    setFrac(Math.min(p.endFrac, Math.max(p.startFrac, q)));
+  };
+
+  const params = [
+    `${copy.editor.speedLabel} ${p.speed.toFixed(2)}×`,
+    `${copy.editor.pitchLabel} ${p.pitch === 0 ? "0 st" : `${p.pitch > 0 ? "+" : "−"}${Math.abs(p.pitch).toFixed(1)} st`}`,
+    p.reverb > 0 ? `${copy.editor.reverbLabel} ${p.reverb}%` : null,
+    p.bass > 0 ? `${copy.editor.bassLabel} +${p.bass}%` : null,
+    p.pan > 0 ? `${copy.editor.panLabel} ${p.pan}%` : null,
+  ].filter(Boolean) as string[];
+
+  const totalLen = Math.round(((p.endFrac - p.startFrac) * LEN) / p.speed);
+  const headSec = head * LEN;
+  const ticks = [0, 60, 120, 180, 240];
+
+  return (
+    <section id="editor" className="scroll-mt-24">
+      <Head title={copy.editor.title} says={copy.editor.says} />
+      <Rise className="mt-[clamp(28px,4vw,44px)]">
+        <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-(--ring)">
+          <div role="tablist" aria-label={copy.editor.presetsAria} onKeyDown={onKey} className="flex w-fit max-w-full flex-wrap gap-x-5 gap-y-1">
+            {copy.editor.presets.map((label, i) => (
+              <button
+                key={label}
+                role="tab"
+                aria-selected={at === i}
+                tabIndex={at === i ? 0 : -1}
+                onClick={() => (setAt(i), setFrac((f) => Math.min(EDITOR_PRESETS[i].endFrac, Math.max(EDITOR_PRESETS[i].startFrac, f))))}
+                className={`-mb-px flex-none whitespace-nowrap pb-2.5 text-[13.5px] font-semibold transition-colors ${at === i ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mono truncate pb-2">{outTitle}</p>
+        </div>
+
+        <div className="overflow-hidden rounded-[12px] bg-(--surface) shadow-[inset_0_0_0_1px_var(--ring),0_28px_64px_-34px_rgb(0_0_0/.45)]">
+          <div className="px-5 pt-5 pb-4 sm:px-7 sm:pt-6">
+            <div aria-hidden className="relative mb-2 h-4 font-mono text-[11px] text-(--dim) tabular-nums">
+              {ticks.map((s) => (
+                <span key={s} className={`absolute top-0 ${s ? "-translate-x-1/2" : ""}`} style={{ left: `${(s / LEN) * 100}%` }}>{mm(s)}</span>
+              ))}
+            </div>
+            <div onClick={seek} className="relative h-32 cursor-pointer select-none sm:h-40">
+              {ticks.map((s) => (
+                <span key={s} aria-hidden className="absolute inset-y-0 w-px bg-ink/[0.06]" style={{ left: `${(s / LEN) * 100}%` }} />
+              ))}
+              {p.startFrac > 0 && <div className="pointer-events-none absolute inset-y-0 left-0 bg-ink/[0.04]" style={{ width: `${p.startFrac * 100}%` }} />}
+              {p.endFrac < 1 && <div className="pointer-events-none absolute inset-y-0 right-0 bg-ink/[0.04]" style={{ width: `${(1 - p.endFrac) * 100}%` }} />}
+
+              <div className="relative flex h-full items-center gap-[3px]" aria-hidden>
+                {WAVE72.map((bar, i) => {
+                  const pos = (i + 0.5) / WAVE72.length;
+                  const inside = pos >= p.startFrac && pos <= p.endFrac;
+                  const lit = inside && pos <= head;
+                  return (
+                    <i
+                      key={i}
+                      className="min-w-px flex-1 rounded-[2px] transition-colors duration-150"
+                      style={{
+                        height: `${14 + bar * 78}%`,
+                        background: lit
+                          ? "var(--fill)"
+                          : inside
+                            ? "color-mix(in oklab, var(--color-ink) 32%, transparent)"
+                            : "var(--ring)",
+                        opacity: inside ? 1 : 0.35,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+
+              {(p.fadeIn > 0 || p.fadeOut > 0) && (
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full overflow-visible text-(--a)" aria-hidden>
+                  <polyline
+                    points={`${p.startFrac * 100},100 ${(p.startFrac + p.fadeIn) * 100},4 ${(p.endFrac - p.fadeOut) * 100},4 ${p.endFrac * 100},100`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.5}
+                    vectorEffect="non-scaling-stroke"
+                    strokeDasharray="4 4"
+                    opacity={0.75}
+                  />
+                </svg>
+              )}
+
+              {[p.startFrac, p.endFrac].map((x, idx) => (
+                <span
+                  key={idx}
+                  aria-hidden
+                  className="pointer-events-none absolute inset-y-0 z-10 grid w-0.5 -translate-x-1/2 place-items-center bg-(--fill) transition-[left] duration-300 ease-out"
+                  style={{ left: `${x * 100}%` }}
+                >
+                  <span className="h-6 w-1.5 rounded-full bg-(--fill) shadow-[0_1px_4px_rgb(0_0_0/.35)]" />
+                </span>
+              ))}
+
+              <span aria-hidden className="pointer-events-none absolute inset-y-0 z-20 w-px bg-ink/85" style={{ left: `${head * 100}%` }} />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-(--ring) px-5 py-3.5 sm:px-7">
+            <div className="flex items-center gap-3">
+              <img src={dz(SONG.self[2], "cover", 120)} alt="" className="size-9 flex-none rounded-[6px] bg-(--ring)" loading="lazy" />
+              <button
+                type="button"
+                onClick={() => setPlay((v) => !v)}
+                aria-label={play ? copy.editor.pauseAria : copy.editor.playAria}
+                className="grid size-8 flex-none place-items-center rounded-full bg-ink text-paper transition-transform active:scale-95"
+              >
+                {play ? <Pause size={14} fill="currentColor" strokeWidth={1.8} /> : <Play size={14} fill="currentColor" strokeWidth={1.8} className="ml-0.5" />}
+              </button>
+              <span className="font-mono text-[12.5px] tabular-nums text-ink">
+                {fmtTenth(headSec)} <span className="dim">/ {mm(totalLen)}</span>
+              </span>
+            </div>
+
+            <div className="mono flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
+              {params.map((item, idx) => (
+                <span key={item} className="inline-flex items-center gap-2.5">
+                  {idx > 0 && <span aria-hidden className="opacity-40">·</span>}
+                  <span>{item}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-7 grid divide-y divide-(--ring) border-t border-(--ring) pt-6 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {copy.editor.highlights.map(([title, desc], idx) => (
+            <div key={idx} className="py-4 first:pt-0 last:pb-0 sm:px-6 sm:py-0 sm:first:pl-0 sm:last:pr-0">
+              <h3 className="text-[16px] font-bold tracking-[-0.015em] text-ink">{title}</h3>
+              <p className="dim mt-1.5 text-[14.5px] leading-snug">{desc}</p>
+            </div>
+          ))}
+        </div>
+      </Rise>
+    </section>
+  );
+}
+
 function Features({ reduced }: { reduced: boolean }) {
   const copy = LANDING[useLang()];
   const [jamPlay, setJamPlay] = useState(true), [jamBar, setJamBar] = useState(11);
@@ -1007,6 +1195,7 @@ export default function Landing() {
 
         <div className="mt-[clamp(88px,12vw,160px)] grid gap-[clamp(88px,12vw,160px)]">
           <Import reduced={reduced} />
+          <EditorSection reduced={reduced} />
           <WhySwitch />
           <Features reduced={reduced} />
           <Profiles />

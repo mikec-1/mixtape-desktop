@@ -69,6 +69,20 @@ export interface LandingCopy {
   compare: readonly [feature: string, mixtape: string, spotifyFree: string, paidApps: string][];
   featuresTitle: string;
   featuresSays: string;
+  editor: {
+    title: string;
+    says: string;
+    presetsAria: string;
+    playAria: string;
+    pauseAria: string;
+    speedLabel: string;
+    pitchLabel: string;
+    reverbLabel: string;
+    bassLabel: string;
+    panLabel: string;
+    presets: readonly string[];
+    highlights: readonly [title: string, desc: string][];
+  };
   madeForYou: string;
   newEveryMonday: string;
   mixes: readonly { title: string; about: string }[];
@@ -128,8 +142,8 @@ export interface LandingCopy {
 
 export const LANDING: Record<Lang, LandingCopy> = {
   en: {
-    pageTitle: "Mixtape — Free Music Player for Mac, Windows & Web",
-    sections: [["lyrics", "Lyrics"], ["import", "All in one"], ["why", "Why switch"], ["features", "Features"], ["profiles", "Profiles"], ["faq", "FAQ"]],
+    pageTitle: "Mixtape — Free music player, syllable-synced lyrics & song editor",
+    sections: [["lyrics", "Lyrics"], ["import", "All in one"], ["editor", "Editor"], ["why", "Why switch"], ["features", "Features"], ["profiles", "Profiles"], ["faq", "FAQ"]],
     nav: {
       openInBrowser: "Open in browser",
       openApp: "Open app",
@@ -219,10 +233,29 @@ export const LANDING: Record<Lang, LandingCopy> = {
       ["Play any song, unlimited skips", "Yes", "No", "Yes"],
       ["Syllable-synced lyrics", "Included", "Paywalled", "Line by line"],
       ["SoundCloud and local FLAC/MP3", "Built in", "No", "Limited"],
+      ["Built-in song editor (slowed, reverb, 8D)", "Included", "No", "No"],
       ["Monthly cost", "Free", "Free", "Paid"],
     ],
     featuresTitle: "Everything you’d miss, built in.",
     featuresSays: "Daily mixes, live Jams, stats any day, and your full play history.",
+    editor: {
+      title: "Edit any song.",
+      says: "Slowed + reverb, nightcore, 8D, pitch and trim — built right into the player.",
+      presetsAria: "Song editor presets",
+      playAria: "Play edit preview",
+      pauseAria: "Pause edit preview",
+      speedLabel: "Speed",
+      pitchLabel: "Pitch",
+      reverbLabel: "Reverb",
+      bassLabel: "Bass",
+      panLabel: "8D Pan",
+      presets: ["Original", "Slowed + Reverb", "Nightcore", "8D Audio", "Bass Boosted", "Daycore"],
+      highlights: [
+        ["Instant A/B", "Flip between your edit and the original with one key."],
+        ["Lyrics stay synced", "Word timing stretches and shifts to match your edit."],
+        ["Saved as a recipe", "Renders locally and syncs your edits across devices."],
+      ],
+    },
     madeForYou: "Made for you",
     newEveryMonday: "New every Monday",
     mixes: [
@@ -308,8 +341,8 @@ export const LANDING: Record<Lang, LandingCopy> = {
     footerAllDownloads: "All downloads",
   },
   de: {
-    pageTitle: "Mixtape — Kostenloser Musikplayer für Mac, Windows & Web",
-    sections: [["lyrics", "Lyrics"], ["import", "Alles in einem"], ["why", "Warum wechseln"], ["features", "Features"], ["profiles", "Profile"], ["faq", "FAQ"]],
+    pageTitle: "Mixtape — Kostenloser Musikplayer, silbengenaue Lyrics & Song-Editor",
+    sections: [["lyrics", "Lyrics"], ["import", "Alles in einem"], ["editor", "Editor"], ["why", "Warum wechseln"], ["features", "Features"], ["profiles", "Profile"], ["faq", "FAQ"]],
     nav: {
       openInBrowser: "Im Browser öffnen",
       openApp: "App öffnen",
@@ -399,10 +432,29 @@ export const LANDING: Record<Lang, LandingCopy> = {
       ["Jeden Song direkt & endlos skippen", "Ja", "Nein", "Ja"],
       ["Silbengenaue Lyrics", "Inklusive", "Paywall", "Zeilenweise"],
       ["SoundCloud & lokales FLAC/MP3", "Integriert", "Nein", "Eingeschränkt"],
+      ["Song-Editor (Slowed, Reverb, 8D)", "Inklusive", "Nein", "Nein"],
       ["Monatliche Kosten", "Kostenlos", "Kostenlos", "Mit Abo"],
     ],
     featuresTitle: "Alles drin, was du sonst vermisst.",
     featuresSays: "Tägliche Mixe, Live-Jams, tägliche Statistiken und dein kompletter Hörverlauf.",
+    editor: {
+      title: "Bearbeite jeden Song.",
+      says: "Slowed + Reverb, Nightcore, 8D, Tonhöhe und Schnitt — direkt im Player.",
+      presetsAria: "Song-Editor-Presets",
+      playAria: "Edit-Vorschau abspielen",
+      pauseAria: "Edit-Vorschau pausieren",
+      speedLabel: "Tempo",
+      pitchLabel: "Tonhöhe",
+      reverbLabel: "Reverb",
+      bassLabel: "Bass",
+      panLabel: "8D-Pan",
+      presets: ["Original", "Slowed + Reverb", "Nightcore", "8D-Audio", "Bass Boosted", "Daycore"],
+      highlights: [
+        ["Sofortiger A/B-Vergleich", "Mit einer Taste zwischen Edit und Original wechseln."],
+        ["Lyrics bleiben synchron", "Das Wort-Timing passt sich deinem Edit automatisch an."],
+        ["Als Rezept gespeichert", "Wird lokal gerendert und synct zwischen deinen Geräten."],
+      ],
+    },
     madeForYou: "Für dich erstellt",
     newEveryMonday: "Jeden Montag neu",
     mixes: [
@@ -488,8 +540,8 @@ export const LANDING: Record<Lang, LandingCopy> = {
     footerAllDownloads: "Alle Downloads",
   },
   ru: {
-    pageTitle: "Mixtape — Бесплатный музыкальный плеер для Mac, Windows и веба",
-    sections: [["lyrics", "Тексты"], ["import", "Всё в одном"], ["why", "Сравнение"], ["features", "Возможности"], ["profiles", "Профили"], ["faq", "Вопросы"]],
+    pageTitle: "Mixtape — Бесплатный плеер с пословными текстами и редактором",
+    sections: [["lyrics", "Тексты"], ["import", "Всё в одном"], ["editor", "Редактор"], ["why", "Сравнение"], ["features", "Возможности"], ["profiles", "Профили"], ["faq", "Вопросы"]],
     nav: {
       openInBrowser: "Открыть в браузере",
       openApp: "Открыть",
@@ -579,10 +631,29 @@ export const LANDING: Record<Lang, LandingCopy> = {
       ["Любой трек и безлимитные пропуски", "Да", "Нет", "Да"],
       ["Пословные тексты", "Включено", "По подписке", "По строкам"],
       ["SoundCloud и локальный FLAC/MP3", "Встроено", "Нет", "Ограничено"],
+      ["Редактор треков (Slowed, Reverb, 8D)", "Включён", "Нет", "Нет"],
       ["Стоимость в месяц", "Бесплатно", "Бесплатно", "Платно"],
     ],
     featuresTitle: "Всё нужное уже внутри.",
     featuresSays: "Миксы дня, совместные джемы, статистика в любой день и полная история.",
+    editor: {
+      title: "Редактируй любой трек.",
+      says: "Slowed + Reverb, Nightcore, 8D, тональность и обрезка — прямо в плеере.",
+      presetsAria: "Пресеты редактора треков",
+      playAria: "Включить предпросмотр эдита",
+      pauseAria: "Пауза предпросмотра эдита",
+      speedLabel: "Скорость",
+      pitchLabel: "Тон",
+      reverbLabel: "Реверб",
+      bassLabel: "Бас",
+      panLabel: "8D-пан",
+      presets: ["Оригинал", "Slowed + Reverb", "Nightcore", "8D-аудио", "Bass Boosted", "Daycore"],
+      highlights: [
+        ["Мгновенный A/B", "Переключайся между оригиналом и ремиксом одной клавишей."],
+        ["Тексты в синхроне", "Пословный тайминг сам подстраивается под твой эдит."],
+        ["Сохраняется рецептом", "Рендерится локально и синхронизируется между устройствами."],
+      ],
+    },
     madeForYou: "Для тебя",
     newEveryMonday: "Обновляется по понедельникам",
     mixes: [

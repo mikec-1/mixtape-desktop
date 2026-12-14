@@ -210,6 +210,8 @@ describe("i18n dictionaries and plurals", () => {
       expect(LANDING[l].compare.length).toBe(LANDING.en.compare.length);
       expect(LANDING[l].sources.length).toBe(LANDING.en.sources.length);
       expect(LANDING[l].mixes.length).toBe(LANDING.en.mixes.length);
+      expect(LANDING[l].editor.presets.length).toBe(LANDING.en.editor.presets.length);
+      expect(LANDING[l].editor.highlights.length).toBe(LANDING.en.editor.highlights.length);
       expect(LANDING[l].builtin.length).toBe(LANDING.en.builtin.length);
       expect(LANDING[l].notes.length).toBe(LANDING.en.notes.length);
       expect(LANDING[l].faq.length).toBe(LANDING.en.faq.length);

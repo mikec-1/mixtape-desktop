@@ -10,6 +10,7 @@ export type RouteKind =
   | "profile"
   | "jam"
   | "connect"
+  | "download"
   | "resolver"
   | "not-found";
 
@@ -34,5 +35,6 @@ export function classifyPath(pathname: string): RouteKind {
   if (/^\/u\/[0-9a-f-]{36}$/i.test(p)) return "profile";
   if (/^\/jam\/[A-Z0-9]{6}$/i.test(p)) return "jam";
   if (/^\/connect\/[A-Z0-9-]{4,20}$/i.test(p)) return "connect";
+  if (/^\/dl\/(?:mac|win)$/i.test(p)) return "download";
   return "not-found";
 }

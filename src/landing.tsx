@@ -48,7 +48,12 @@ const PICK_FILES: Record<Pick, string | undefined> = {
   win: `Mixtape_${version}_x64-setup.exe`,
   web: undefined,
 };
-const file = (p: Pick) => `${REL}/download/v${version}/${PICK_FILES[p]}`;
+const file = (p: Pick) => {
+  if (p === "web") return "/app";
+  if (import.meta.env.DEV) return `${REL}/download/v${version}/${PICK_FILES[p]}`;
+  const utm = new URLSearchParams(location.search).get("utm_source");
+  return `/dl/${p}${utm ? `?utm_source=${encodeURIComponent(utm)}` : ""}`;
+};
 
 const FOLDER = "M3.5 7A1.5 1.5 0 0 1 5 5.5h4.5l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z";
 const WinIcon = () => <svg viewBox="0 0 24 24" width={14} height={14} fill="currentColor" aria-hidden><path d="M3 5.2 10.8 4v7.3H3V5.2Zm8.8-1.4L21 2.4v8.9h-9.2V3.8ZM3 12.7h7.8V20L3 18.8v-6.1Zm8.8 0H21v8.9l-9.2-1.4v-7.5Z" /></svg>;

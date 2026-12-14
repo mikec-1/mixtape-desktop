@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /app
+Disallow: /dl/
 Disallow: /connect/
 Disallow: /signed-in
 Disallow: /signed-up

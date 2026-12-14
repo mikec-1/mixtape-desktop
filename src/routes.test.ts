@@ -27,6 +27,9 @@ describe("web route classification", () => {
     expect(classifyPath("/u/12345678-1234-1234-1234-1234567890ab")).toBe("profile");
     expect(classifyPath("/jam/K4P9QX")).toBe("jam");
     expect(classifyPath("/connect/ABCD-1234")).toBe("connect");
+    expect(classifyPath("/dl/mac")).toBe("download");
+    expect(classifyPath("/dl/win")).toBe("download");
+    expect(classifyPath("/dl/mac/")).toBe("download");
   });
 
   it("marks unknown and malformed routes as not-found", () => {
@@ -36,5 +39,6 @@ describe("web route classification", () => {
     expect(classifyPath("/jam/123")).toBe("not-found");
     expect(classifyPath("/foo/bar")).toBe("not-found");
     expect(classifyPath("/about")).toBe("not-found");
+    expect(classifyPath("/dl/linux")).toBe("not-found");
   });
 });

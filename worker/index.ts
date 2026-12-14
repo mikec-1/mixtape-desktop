@@ -5,6 +5,7 @@
 // - Marks /app, callbacks, /jam/*, and unknown routes as noindex, and returns real HTTP 404s.
 import { CANONICAL_ORIGIN, classifyPath, normalizePath } from "../src/routes";
 import { fromCode } from "../src/short";
+import { version } from "../package.json";
 
 type Lang = "en" | "de" | "ru";
 type Env = { VITE_SUPABASE_URL?: string; VITE_SUPABASE_ANON_KEY?: string; RESOLVER?: string; ASSETS: { fetch: (r: Request) => Promise<Response> } };
@@ -19,7 +20,62 @@ type MetaDescription = {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const esc = (s: unknown) => str(s).replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
 const DEFAULT_IMAGE = `${CANONICAL_ORIGIN}/site/nowplaying.webp`;
+const RELEASE_BASE = "https://github.com/mikec-1/mixtape-desktop/releases";
 const BOT_UA = /bot|crawl|spider|slurp|bingpreview|duckduck|applebot|yandex|baidu|google-inspectiontool|facebookexternalhit|twitterbot|discordbot|whatsapp|telegrambot|slackbot|linkedinbot/i;
+
+function detectOs(ua: string): string {
+  if (/iphone|ipad|ipod/i.test(ua)) return "ios";
+  if (/android/i.test(ua)) return "android";
+  if (/macintosh|mac os x/i.test(ua)) return "mac";
+  if (/windows/i.test(ua)) return "win";
+  if (/linux|x11/i.test(ua)) return "linux";
+  return "other";
+}
+
+function detectSource(url: URL, referer: string | null): string {
+  const utm = url.searchParams.get("utm_source")?.trim().toLowerCase() ?? "";
+  if (/^[a-z0-9._-]{1,32}$/.test(utm)) return utm;
+  if (!referer) return "direct";
+  try {
+    const host = new URL(referer).hostname.toLowerCase().replace(/^www\./, "");
+    if (!host || host === "mixtaped.tech" || host.endsWith(".mixtaped.tech")) return "direct";
+    const clipped = host.slice(0, 32);
+    return /^[a-z0-9._-]{1,32}$/.test(clipped) ? clipped : "direct";
+  } catch {
+    return "direct";
+  }
+}
+
+function detectCountry(request: Request): string {
+  const raw = (request as Request & { cf?: { country?: unknown } }).cf?.country ?? request.headers.get("cf-ipcountry");
+  const cc = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  return /^[A-Z]{2}$/.test(cc) && cc !== "XX" && cc !== "T1" ? cc : "XX";
+}
+
+function isPrefetch(request: Request): boolean {
+  const sec = (request.headers.get("sec-purpose") ?? "").toLowerCase();
+  if (sec.includes("prefetch") || sec.includes("prerender")) return true;
+  if ((request.headers.get("purpose") ?? "").toLowerCase() === "prefetch") return true;
+  return (request.headers.get("x-moz") ?? "").toLowerCase() === "prefetch";
+}
+
+function bumpSite(env: Env, ev: string, request: Request, url: URL): Promise<unknown> {
+  if (!env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY) return Promise.resolve();
+  return fetch(`${env.VITE_SUPABASE_URL}/rest/v1/rpc/bump_site`, {
+    method: "POST",
+    headers: {
+      apikey: env.VITE_SUPABASE_ANON_KEY,
+      authorization: `Bearer ${env.VITE_SUPABASE_ANON_KEY}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      ev,
+      src: detectSource(url, request.headers.get("referer")),
+      os_name: detectOs(request.headers.get("user-agent") ?? ""),
+      cc: detectCountry(request),
+    }),
+  }).catch(() => {});
+}
 
 function detectLang(header: string | null): Lang {
   if (!header) return "en";
@@ -183,7 +239,7 @@ function finishResponse(source: Response, status: number, method: string, noinde
 }
 
 export default {
-  async fetch(request: Request, env: Env) {
+  async fetch(request: Request, env: Env, ctx?: { waitUntil: (p: Promise<unknown>) => void }) {
     const url = new URL(request.url);
     // The desktop app's resolver values (yt.ts tune): the RESOLVER variable in Cloudflare, a JSON object of just the
     // values to change ({"signedIn": true}), live as soon as it's saved there. Unset, the app keeps its built-in ones.
@@ -209,6 +265,29 @@ export default {
 
     const clean = normalizePath(url.pathname);
     const kind = classifyPath(clean);
+    const bot = BOT_UA.test(request.headers.get("user-agent") ?? "");
+    const record = (ev: string) => {
+      if (request.method !== "GET" || bot || isPrefetch(request)) return;
+      const p = bumpSite(env, ev, request, url);
+      if (ctx?.waitUntil) ctx.waitUntil(p);
+      else void p;
+    };
+
+    if (kind === "download") {
+      const platform = clean.toLowerCase().endsWith("/mac") ? "mac" : "win";
+      const file = platform === "mac" ? `Mixtape_${version}_universal.dmg` : `Mixtape_${version}_x64-setup.exe`;
+      const target = `${RELEASE_BASE}/download/v${version}/${file}`;
+      record(platform === "mac" ? "dl_mac" : "dl_win");
+      return new Response(null, {
+        status: 302,
+        headers: {
+          location: target,
+          "cache-control": "no-store",
+          "x-robots-tag": "noindex, nofollow",
+        },
+      });
+    }
+
     const lang = detectLang(request.headers.get("accept-language"));
     const needsDescribe = kind === "legal" || kind === "shared" || kind === "profile" || kind === "jam";
 
@@ -218,13 +297,21 @@ export default {
     ]);
     if (!page.headers.get("content-type")?.includes("text/html")) return page;
 
+    const pageEvent =
+      kind === "landing" ? "landing" :
+      kind === "app" ? "app_open" :
+      kind === "shared" ? "share_playlist" :
+      kind === "profile" ? "share_profile" :
+      kind === "jam" ? "share_jam" :
+      undefined;
+    if (pageEvent) record(pageEvent);
+
     const noindex = kind === "not-found" || kind === "app" || kind === "done" || kind === "callback" || kind === "jam";
     const status = kind === "not-found" ? 404 : 200;
     const canonicalUrl = `${CANONICAL_ORIGIN}${clean}`;
 
     if (kind === "landing") {
       try {
-        const bot = BOT_UA.test(request.headers.get("user-agent") ?? "");
         const shell = bot ? LANDING_FALLBACK : `<noscript>${LANDING_FALLBACK}</noscript>`;
         // @ts-expect-error HTMLRewriter is Cloudflare's global, not in the app's types
         let rw = new HTMLRewriter()

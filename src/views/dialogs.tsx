@@ -56,7 +56,7 @@ export function Modal({ label, onClose, className, children }: { label: string; 
           e.stopPropagation();
           if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); }
         }}
-        className={`flex max-h-full max-w-[calc(100vw-48px)] animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10 ${className}`}
+        className={`flex max-h-full ${/\bmax-w-/.test(className) ? "" : "max-w-[calc(100vw-48px)] "}animate-enter flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl ring-1 shadow-black/30 ring-ink/10 ${className}`}
       >
         {children}
       </div>
@@ -269,9 +269,10 @@ function Join({ track, jamCode }: { track?: Track; jamCode?: string }) {
   const hero = useMemo(() => art(track?.thumb, 400) || wallCovers()[3], [track]);
   const dl = desktopDownload();
   return (
-    <Modal label={t("dialogs.joinAria")} onClose={closeDialog} className="w-full max-w-[380px] !bg-transparent !ring-0">
+    <Modal label={t("dialogs.joinAria")} onClose={closeDialog} className="w-[min(380px,calc(100vw-48px))] !bg-transparent !ring-0">
       <div className={`${card} !mb-0 flex max-h-[90dvh] flex-col !overflow-y-auto`}>
         <img src={hero} alt="" aria-hidden className="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-30 blur-3xl" />
+        <button type="button" onClick={closeDialog} aria-label={t("common.close")} className="press absolute top-4 right-4 z-10 grid size-8 place-items-center rounded-full text-white/50 transition-colors hover:bg-white/10 hover:text-white"><X size={16} /></button>
         <div className="relative p-7 pb-0">
           <span className="flex items-center gap-1.5 text-[17px] font-extrabold tracking-[-0.02em] [font-stretch:87.5%]"><Mark size={20} className="fill-brand" />Mixtape</span>
           <h2 className="mt-5 font-sans text-[32px] leading-[1.02] font-black tracking-[-0.035em] text-balance">{track ? t("dialogs.joinTrackTitle") : jamCode ? t("dialogs.joinJamTitle") : t("hello.allYourMusic")}</h2>

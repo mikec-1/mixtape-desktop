@@ -227,11 +227,19 @@ export default {
         const bot = BOT_UA.test(request.headers.get("user-agent") ?? "");
         const shell = bot ? LANDING_FALLBACK : `<noscript>${LANDING_FALLBACK}</noscript>`;
         // @ts-expect-error HTMLRewriter is Cloudflare's global, not in the app's types
-        const out = new HTMLRewriter()
+        let rw = new HTMLRewriter()
           .on("#root", { element: (el: any) => el.setInnerContent(shell, { html: true }) })
-          .on("body", { element: (b: any) => b.append(CF_BEACON, { html: true }) })
-          .transform(page);
-        return finishResponse(out, 200, request.method, false);
+          .on("body", { element: (b: any) => b.append(CF_BEACON, { html: true }) });
+        if (bot) {
+          rw = rw.on('link[rel="icon"]', {
+            element: (l: any) => {
+              l.setAttribute("type", "image/png");
+              l.setAttribute("sizes", "96x96");
+              l.setAttribute("href", "/favicon-96.png?v=3");
+            },
+          });
+        }
+        return finishResponse(rw.transform(page), 200, request.method, false);
       } catch {
         return finishResponse(page, 200, request.method, false);
       }

@@ -1189,7 +1189,7 @@ export default function Landing() {
     <main ref={main} onScroll={(e) => { const t = e.currentTarget.scrollTop; setDown(t > 8); setStickyCta(t > 420); if (t < 200) setHere(""); }} className="lp h-dvh overflow-x-clip overflow-y-auto select-text">
       <style>{CSS}</style>
       <nav className={`sticky top-0 z-30 transition-[background,box-shadow] duration-200 ${down ? "bg-[color-mix(in_oklab,var(--win)_82%,transparent)] shadow-[0_1px_var(--ring)] backdrop-blur-xl" : ""}`}>
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-2 px-[clamp(12px,3.5vw,28px)] sm:gap-3">
+        <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-2 px-[clamp(12px,3.5vw,28px)] sm:gap-3">
           <a href="#" onClick={(e) => (e.preventDefault(), main.current!.scrollTo({ top: 0, behavior: "smooth" }))} className="disp flex shrink-0 items-center gap-2 whitespace-nowrap text-[16px] font-extrabold tracking-[-0.02em] sm:gap-2.5 sm:text-[18px]"><Logo className="size-7" />Mixtape</a>
           <div className="sec mx-auto flex shrink-0 gap-0.5 rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)] max-lg:hidden">
             {copy.sections.map(([id, t]) => <a key={id} href={`#${id}`} className={here === id ? "on" : ""}>{t}</a>)}
@@ -1198,11 +1198,28 @@ export default function Landing() {
             <LangMenu label={copy.nav.switchLanguage} variant="landing" />
             <Motion reduced={reduced} onToggle={toggleMotion} />
             <Theme />
-            <button onClick={open} className={`ghost inline-flex !h-9 !px-3 !text-[13px] max-sm:hidden ${stickyCta ? "max-[1360px]:hidden" : ""}`}>{copy.nav.openInBrowser}</button>
-            <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-2.5 text-[12.5px] font-bold text-paper sm:hidden">{copy.nav.openApp}</button>
-            {stickyCta && (os === "web"
-              ? <button onClick={() => open("nav")} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper max-lg:hidden">{copy.nav.openApp}</button>
-              : <a href={file(os)} onClick={() => trackEvent("download_click", { platform: os, location: "nav" })} className="disp inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper max-lg:hidden">{copy.nav.download}</a>)}
+            <button onClick={() => open("nav")} className="ghost inline-flex !h-9 !px-3 !text-[13px] max-sm:hidden lg:max-xl:hidden">{copy.nav.openInBrowser}</button>
+            <button onClick={() => open("nav")} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-2.5 text-[12.5px] font-bold text-paper sm:hidden">{copy.nav.openApp}</button>
+            {os === "web" ? (
+              <button
+                onClick={() => open("nav")}
+                aria-hidden={!stickyCta}
+                tabIndex={stickyCta ? 0 : -1}
+                className={`disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper transition-[opacity,transform] duration-200 max-lg:hidden ${stickyCta ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0"}`}
+              >
+                {copy.nav.openApp}
+              </button>
+            ) : (
+              <a
+                href={file(os)}
+                aria-hidden={!stickyCta}
+                tabIndex={stickyCta ? 0 : -1}
+                onClick={() => trackEvent("download_click", { platform: os, location: "nav" })}
+                className={`disp inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper transition-[opacity,transform] duration-200 max-lg:hidden ${stickyCta ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0"}`}
+              >
+                {copy.nav.download}
+              </a>
+            )}
           </div>
         </div>
       </nav>

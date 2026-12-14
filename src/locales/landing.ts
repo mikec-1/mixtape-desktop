@@ -167,10 +167,10 @@ export const LANDING: Record<Lang, LandingCopy> = {
       animationsOffTitle: "Animations off — click to turn on",
       animationsOnTitle: "Animations on — click to reduce",
     },
-    heroWords: ["Your", "music,", "all", "in", "one"],
-    heroAccent: "place.",
+    heroWords: ["All", "your", "music."],
+    heroAccent: "Free.",
     heroLead: "Your playlists from anywhere, lyrics timed to the syllable, and a profile that’s actually yours.",
-    heroBold: "Free and ad-free.",
+    heroBold: "No ads, ever.",
     get: {
       picks: {
         mac: { name: "macOS", label: "macOS (Universal)", kind: ".dmg", needs: "macOS 10.15+, Apple silicon and Intel" },
@@ -375,10 +375,10 @@ export const LANDING: Record<Lang, LandingCopy> = {
       animationsOffTitle: "Animationen aus — klicken zum Einschalten",
       animationsOnTitle: "Animationen an — klicken zum Reduzieren",
     },
-    heroWords: ["Deine", "Musik,", "alles", "an", "einem"],
-    heroAccent: "Ort.",
+    heroWords: ["All", "deine", "Musik."],
+    heroAccent: "Kostenlos.",
     heroLead: "Deine Playlists von überall, Lyrics auf die Silbe genau und ein Profil, das wirklich dir gehört.",
-    heroBold: "Kostenlos und werbefrei.",
+    heroBold: "Keine Werbung, für immer.",
     get: {
       picks: {
         mac: { name: "macOS", label: "macOS (Universal)", kind: ".dmg", needs: "macOS 10.15+, Apple Silicon und Intel" },
@@ -583,10 +583,10 @@ export const LANDING: Record<Lang, LandingCopy> = {
       animationsOffTitle: "Анимации выкл — нажми, чтобы включить",
       animationsOnTitle: "Анимации вкл — нажми, чтобы уменьшить",
     },
-    heroWords: ["Вся", "твоя", "музыка", "в", "одном"],
-    heroAccent: "месте.",
+    heroWords: ["Вся", "твоя", "музыка."],
+    heroAccent: "Бесплатно.",
     heroLead: "Плейлисты откуда угодно, тексты с точностью до слога и профиль, который действительно твой.",
-    heroBold: "Бесплатно и без рекламы.",
+    heroBold: "Никакой рекламы.",
     get: {
       picks: {
         mac: { name: "macOS", label: "macOS (Universal)", kind: ".dmg", needs: "macOS 10.15+, Apple Silicon и Intel" },

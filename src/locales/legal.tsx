@@ -11,20 +11,20 @@ const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={
 export const LEGAL_UI: Record<Lang, { updatedPrefix: string; updatedDate: string; shortVersion: string; switchLanguage: string; governingNote?: string }> = {
   en: {
     updatedPrefix: "Last updated",
-    updatedDate: "30 October 2026",
+    updatedDate: "14 December 2026",
     shortVersion: "The short version",
     switchLanguage: "Switch language",
   },
   de: {
     updatedPrefix: "Zuletzt aktualisiert am",
-    updatedDate: "30. Oktober 2026",
+    updatedDate: "14. Dezember 2026",
     shortVersion: "Kurzfassung",
     switchLanguage: "Sprache wechseln",
     governingNote: "Diese Übersetzung dient der Orientierung; im Zweifel gilt die englische Fassung.",
   },
   ru: {
     updatedPrefix: "Последнее обновление:",
-    updatedDate: "30 октября 2026",
+    updatedDate: "14 декабря 2026",
     shortVersion: "Кратко",
     switchLanguage: "Сменить язык",
     governingNote: "Этот перевод приведён для удобства; при расхождениях приоритет имеет английская версия.",
@@ -36,7 +36,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
     "/privacy": {
       title: "Privacy Policy",
       short: [
-        "Mixtape has no ads, no analytics and no tracking, and sets no cookies.",
+        "Mixtape has no ads and no cross-site tracking; optional web analytics (Google Analytics) stay off unless you allow them.",
         "Mixtape needs an account. Your library syncs with it through Supabase, and you can export or delete it all from Settings → Account.",
         "Your listening history and settings stay on your device.",
         "To find and play songs, Mixtape asks services like YouTube Music and Apple Music directly, so they see your IP address and what you looked up.",
@@ -62,18 +62,19 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
           <p><strong>Scrobbling:</strong> connect Last.fm or ListenBrainz and Mixtape tells them each song you play. <strong>Discord:</strong> turn on Discord status (both in Settings → Linked Accounts) and Mixtape shows the current song on your Discord profile through the Discord app on your computer.</p>
           <p><strong>Crash reports:</strong> off until you turn them on in Settings → Privacy (Mixtape asks once, after its first crash). Reports go to Sentry with your email, passwords, tokens, file paths and song and playlist names removed. Send Feedback uses Sentry too while reports are on, otherwise your email app.</p>
           <p><strong>Anonymous usage counts:</strong> aggregated daily tallies of which features get used and whether songs succeed or fail to play (plus platform and app version), with no user IDs, cookies, or song names. On the web, Mixtape asks once in a consent bar before sending them; on desktop they can be turned off at any time in Settings → Privacy.</p>
+          <p><strong>Google Analytics (optional on the web):</strong> on the website and web player, Google Analytics only loads after you click Allow in the consent bar (it never runs in the desktop app). When enabled, it sets <code>_ga</code> cookies to measure pageviews, referrers and download clicks, with Google Signals and ad personalisation turned off.</p>
           <h3>Email, the website and updates</h3>
-          <p>When you email Mixtape, your message and address are kept as long as needed to answer you. The website is hosted by Cloudflare, which keeps short-lived server logs (including IP addresses) to run it and fend off attacks. The app checks GitHub for updates, so GitHub sees your IP address.</p>
+          <p>When you email Mixtape, your message and address are kept as long as needed to answer you. The website is hosted by Cloudflare, which keeps short-lived server logs (including IP addresses) to run it and fend off attacks, and runs cookie-free Cloudflare Web Analytics to count aggregate pageviews, referrers and page performance. The app checks GitHub for updates, so GitHub sees your IP address.</p>
         </>],
         ["bases", "Legal bases", <>
           <ul>
             <li><strong>Providing what you asked for</strong> (GDPR Art. 6(1)(b)): your account, syncing, sharing, Spotify import and history, and finding and playing music.</li>
-            <li><strong>Your consent</strong> (Art. 6(1)(a)): crash reports, optional anonymous usage counts on the web, scrobbling and Discord status. You can withdraw it at any time by turning them off; that doesn’t undo what was already sent.</li>
-            <li><strong>Legitimate interests</strong> (Art. 6(1)(f)): keeping the website and accounts running and secure, checking for updates, and answering your emails.</li>
+            <li><strong>Your consent</strong> (Art. 6(1)(a)): crash reports, optional Google Analytics and anonymous usage counts on the web, scrobbling and Discord status. You can withdraw it at any time by turning them off; that doesn’t undo what was already sent.</li>
+            <li><strong>Legitimate interests</strong> (Art. 6(1)(f)): keeping the website and accounts running and secure, cookie-free Cloudflare Web Analytics on the website, checking for updates, and answering your emails.</li>
           </ul>
         </>],
         ["services", "Services Mixtape relies on", <>
-          <p>These process data for Mixtape: <strong>Supabase</strong> (accounts, sync, the web relay), <strong>Cloudflare</strong> (website and email), <strong>Sentry</strong> (crash reports, only if on) and <strong>GitHub</strong> (updates). The music services above, plus Spotify, Last.fm, ListenBrainz and Discord, are independent services that you reach through Mixtape. Their own privacy policies apply to what they receive.</p>
+          <p>These process data for Mixtape: <strong>Supabase</strong> (accounts, sync, the web relay), <strong>Cloudflare</strong> (website, cookie-free Web Analytics, and email), <strong>Google Analytics</strong> (web only, and only if you click Allow), <strong>Sentry</strong> (crash reports, only if on) and <strong>GitHub</strong> (updates). The music services above, plus Spotify, Last.fm, ListenBrainz and Discord, are independent services that you reach through Mixtape. Their own privacy policies apply to what they receive.</p>
           <p>Several of these are based in the United States. Transfers there rely on the EU–US Data Privacy Framework where the company is certified, or on the European Commission’s Standard Contractual Clauses.</p>
           <p>Mixtape never sells your data, never shares it for advertising, and doesn’t use it to profile you.</p>
         </>],
@@ -86,7 +87,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
           </ul>
         </>],
         ["storage", "Cookies and storage on your device", <>
-          <p>Mixtape sets no cookies and has no advertising or cross-site tracking. It does keep data in your browser or app storage (local storage and IndexedDB): your sign-in, so you stay signed in; your library, history and settings; where you were in a song; copies of artwork and lyrics so they load quickly; and whether you answered the web usage-counts prompt. Crash reporting loads only after you turn it on, and on the web anonymous usage counts are off until you choose Allow.</p>
+          <p>Mixtape sets no cookies by default and has no advertising or cross-site tracking. If you click Allow on the website or web player, Google Analytics sets <code>_ga</code> cookies (cleared if you later opt out). Mixtape also keeps data in your browser or app storage (local storage and IndexedDB): your sign-in, so you stay signed in; your library, history and settings; where you were in a song; copies of artwork and lyrics so they load quickly; and whether you answered the web analytics and usage-counts prompt. Crash reporting loads only after you turn it on, and on the web Google Analytics and anonymous usage counts stay off until you choose Allow.</p>
         </>],
         ["rights", "Your rights", <>
           <p>You can ask to see your data, get a copy, have it corrected or deleted, restrict or object to how it’s used, and withdraw consent. Most of this is built in:</p>
@@ -94,7 +95,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
             <li><strong>Copy of your data:</strong> Settings → Account → Export Your Data.</li>
             <li><strong>Delete everything:</strong> Settings → Account → Delete Account.</li>
             <li><strong>Correct it:</strong> edit your profile, name and @handle in Settings → Account.</li>
-            <li><strong>Withdraw consent:</strong> turn off crash reports or anonymous usage counts in Settings → Privacy, disconnect Last.fm, ListenBrainz or Discord in Settings → Linked Accounts, and sign out of Spotify in the Spotify import.</li>
+            <li><strong>Withdraw consent:</strong> turn off crash reports or anonymous usage counts / web analytics in Settings → Privacy (or via the Analytics link in the website footer), disconnect Last.fm, ListenBrainz or Discord in Settings → Linked Accounts, and sign out of Spotify in the Spotify import.</li>
             <li><strong>History:</strong> clear it, turn it off, or use a Private Session in Settings → Privacy.</li>
           </ul>
           <p>For anything else, write to <Mail />. If you think your data is mishandled, you can complain to a data protection authority. In Austria that’s the Datenschutzbehörde (<Out to="https://dsb.gv.at">dsb.gv.at</Out>); you can also go to the one where you live.</p>
@@ -155,7 +156,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
     "/privacy": {
       title: "Datenschutzerklärung",
       short: [
-        "Mixtape hat keine Werbung, keine Analyse-Tools, kein Tracking und setzt keine Cookies.",
+        "Mixtape hat keine Werbung und kein seitenübergreifendes Tracking; optionale Web-Analyse (Google Analytics) bleibt aus, bis du sie erlaubst.",
         "Für Account-Funktionen synct Mixtape deine Mediathek über Supabase; unter Einstellungen → Account kannst du alles exportieren oder löschen.",
         "Dein Hörverlauf und deine Einstellungen bleiben auf deinem Gerät.",
         "Um Songs zu finden und abzuspielen, fragt Mixtape Dienste wie YouTube Music und Apple Music direkt an — diese sehen dabei deine IP-Adresse und Suchanfrage.",
@@ -181,18 +182,19 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
           <p><strong>Scrobbling:</strong> Verbindest du Last.fm oder ListenBrainz, meldet Mixtape jeden gespielten Song dorthin. <strong>Discord:</strong> Machst du den Discord-Status an (beides unter Einstellungen → Verknüpfte Accounts), zeigt Mixtape den aktuellen Song über die Discord-App auf deinem Computer in deinem Profil an.</p>
           <p><strong>Absturzberichte:</strong> Ausgeschaltet, bis du sie unter Einstellungen → Datenschutz einschaltest (Mixtape fragt einmalig nach dem ersten Absturz). Berichte gehen an Sentry — E-Mail, Passwörter, Tokens, Dateipfade sowie Song- und Playlistnamen werden vorher entfernt. Auch „Feedback schicken“ nutzt Sentry, solange Berichte an sind, sonst dein E-Mail-Programm.</p>
           <p><strong>Anonyme Nutzungszählung:</strong> Zusammengefasste Tageswerte dazu, welche Features genutzt werden und ob Songs abspielen (plus Plattform und App-Version) — ohne Nutzer-IDs, Cookies oder Songnamen. Im Browser fragt Mixtape vorab in einer Einwilligungsleiste; auf dem Desktop kannst du das jederzeit unter Einstellungen → Datenschutz ausschalten.</p>
+          <p><strong>Google Analytics (optional im Web):</strong> Auf der Website und im Webplayer lädt Google Analytics erst, wenn du in der Einwilligungsleiste auf „Erlauben“ klickst (in der Desktop-App läuft es nie). Wenn aktiviert, setzt es <code>_ga</code>-Cookies zur Messung von Seitenaufrufen, Verweisen und Download-Klicks; Google Signals und Anzeigenpersonalisierung sind deaktiviert.</p>
           <h3>E-Mail, Website und Updates</h3>
-          <p>Wenn du Mixtape eine E-Mail schreibst, bleiben Nachricht und Adresse so lange gespeichert, wie es zur Beantwortung nötig ist. Die Website läuft über Cloudflare, das kurzlebige Server-Logs (inklusive IP-Adressen) für Betrieb und Schutz vor Angriffen führt. Die App prüft auf GitHub nach Updates; dabei sieht GitHub deine IP-Adresse.</p>
+          <p>Wenn du Mixtape eine E-Mail schreibst, bleiben Nachricht und Adresse so lange gespeichert, wie es zur Beantwortung nötig ist. Die Website läuft über Cloudflare, das kurzlebige Server-Logs (inklusive IP-Adressen) für Betrieb und Schutz vor Angriffen führt und cookie-freies Cloudflare Web Analytics für aggregierte Seitenaufrufe, Verweise und Ladezeiten nutzt. Die App prüft auf GitHub nach Updates; dabei sieht GitHub deine IP-Adresse.</p>
         </>],
         ["bases", "Rechtsgrundlagen", <>
           <ul>
             <li><strong>Vertragserfüllung</strong> (DSGVO Art. 6 Abs. 1 lit. b): dein Account, Sync, Freigaben, Spotify-Import und -Verlauf sowie das Finden und Abspielen von Musik.</li>
-            <li><strong>Deine Einwilligung</strong> (Art. 6 Abs. 1 lit. a): Absturzberichte, optionale anonyme Nutzungszählung im Browser, Scrobbling und Discord-Status. Du kannst sie jederzeit durch Ausschalten widerrufen; bereits Übermitteltes bleibt davon unberührt.</li>
-            <li><strong>Berechtigte Interessen</strong> (Art. 6 Abs. 1 lit. f): sicherer und stabiler Betrieb von Website und Accounts, Update-Checks sowie Beantwortung deiner Mails.</li>
+            <li><strong>Deine Einwilligung</strong> (Art. 6 Abs. 1 lit. a): Absturzberichte, optionale Google Analytics und anonyme Nutzungszählung im Browser, Scrobbling und Discord-Status. Du kannst sie jederzeit durch Ausschalten widerrufen; bereits Übermitteltes bleibt davon unberührt.</li>
+            <li><strong>Berechtigte Interessen</strong> (Art. 6 Abs. 1 lit. f): sicherer und stabiler Betrieb von Website und Accounts, cookie-freies Cloudflare Web Analytics auf der Website, Update-Checks sowie Beantwortung deiner Mails.</li>
           </ul>
         </>],
         ["services", "Eingesetzte Dienste", <>
-          <p>Folgende Dienste verarbeiten Daten für Mixtape: <strong>Supabase</strong> (Accounts, Sync, Web-Relay), <strong>Cloudflare</strong> (Website und E-Mail), <strong>Sentry</strong> (Absturzberichte, nur wenn aktiviert) und <strong>GitHub</strong> (Updates). Die oben genannten Musikdienste sowie Spotify, Last.fm, ListenBrainz und Discord sind eigenständige Dienste, die du über Mixtape nutzt; für sie gelten deren eigene Datenschutzrichtlinien.</p>
+          <p>Folgende Dienste verarbeiten Daten für Mixtape: <strong>Supabase</strong> (Accounts, Sync, Web-Relay), <strong>Cloudflare</strong> (Website, cookie-freies Web Analytics und E-Mail), <strong>Google Analytics</strong> (nur im Web und nur mit deiner Einwilligung), <strong>Sentry</strong> (Absturzberichte, nur wenn aktiviert) und <strong>GitHub</strong> (Updates). Die oben genannten Musikdienste sowie Spotify, Last.fm, ListenBrainz und Discord sind eigenständige Dienste, die du über Mixtape nutzt; für sie gelten deren eigene Datenschutzrichtlinien.</p>
           <p>Einige dieser Anbieter sitzen in den Vereinigten Staaten. Datenübermittlungen stützen sich auf das EU–US Data Privacy Framework, sofern das Unternehmen zertifiziert ist, oder auf die Standardvertragsklauseln der Europäischen Kommission.</p>
           <p>Mixtape verkauft deine Daten niemals, gibt sie nicht für Werbung weiter und erstellt keine Nutzungsprofile.</p>
         </>],
@@ -205,7 +207,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
           </ul>
         </>],
         ["storage", "Cookies und Speicher auf deinem Gerät", <>
-          <p>Mixtape setzt keine Cookies und betreibt weder Werbung noch seitenübergreifendes Tracking. Daten werden im Browser- bzw. App-Speicher (Local Storage und IndexedDB) abgelegt: deine Anmeldung, damit du angemeldet bleibst; Mediathek, Verlauf und Einstellungen; deine letzte Position im Song; zwischengespeicherte Cover und Lyrics für schnelles Laden sowie deine Antwort auf die Web-Nutzungsabfrage. Absturzberichte laden erst nach Aktivierung, und im Browser bleibt die Nutzungszählung aus, bis du „Erlauben“ wählst.</p>
+          <p>Mixtape setzt standardmäßig keine Cookies und betreibt weder Werbung noch seitenübergreifendes Tracking. Wenn du auf der Website oder im Webplayer „Erlauben“ wählst, setzt Google Analytics <code>_ga</code>-Cookies (die bei Widerruf gelöscht werden). Daten werden im Browser- bzw. App-Speicher (Local Storage und IndexedDB) abgelegt: deine Anmeldung, damit du angemeldet bleibst; Mediathek, Verlauf und Einstellungen; deine letzte Position im Song; zwischengespeicherte Cover und Lyrics für schnelles Laden sowie deine Antwort auf die Web-Analyse- und Nutzungsabfrage. Absturzberichte laden erst nach Aktivierung, und im Browser bleiben Google Analytics und Nutzungszählung aus, bis du „Erlauben“ wählst.</p>
         </>],
         ["rights", "Deine Rechte", <>
           <p>Du kannst Auskunft verlangen, eine Kopie erhalten, Daten berichtigen oder löschen lassen, die Verarbeitung einschränken oder ihr widersprechen sowie Einwilligungen widerrufen. Vieles geht direkt in der App:</p>
@@ -213,7 +215,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
             <li><strong>Datenkopie:</strong> Einstellungen → Account → Daten exportieren.</li>
             <li><strong>Alles löschen:</strong> Einstellungen → Account → Account löschen.</li>
             <li><strong>Berichtigen:</strong> Profil, Namen und @Benutzernamen unter Einstellungen → Account bearbeiten.</li>
-            <li><strong>Einwilligung widerrufen:</strong> Absturzberichte oder Nutzungszählung unter Einstellungen → Datenschutz ausschalten, Last.fm, ListenBrainz oder Discord unter Einstellungen → Verknüpfte Accounts trennen und Spotify im Spotify-Import abmelden.</li>
+            <li><strong>Einwilligung widerrufen:</strong> Absturzberichte, Nutzungszählung oder Web-Analyse unter Einstellungen → Datenschutz ausschalten (oder über „Analyse“ im Website-Footer), Last.fm, ListenBrainz oder Discord unter Einstellungen → Verknüpfte Accounts trennen und Spotify im Spotify-Import abmelden.</li>
             <li><strong>Verlauf:</strong> leeren, abschalten oder unter Einstellungen → Datenschutz eine Private Session nutzen.</li>
           </ul>
           <p>Für alles Weitere schreib an <Mail />. Wenn du meinst, dass deine Daten unrechtmäßig verarbeitet werden, kannst du dich bei einer Datenschutzbehörde beschweren. In Österreich ist das die Datenschutzbehörde (<Out to="https://dsb.gv.at">dsb.gv.at</Out>); du kannst dich auch an die Behörde an deinem Wohnort wenden.</p>
@@ -274,7 +276,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
     "/privacy": {
       title: "Политика конфиденциальности",
       short: [
-        "В Mixtape нет рекламы, аналитики, трекинга и файлов cookie.",
+        "В Mixtape нет рекламы и межсайтового трекинга; опциональная веб-аналитика (Google Analytics) выключена, пока вы её не разрешите.",
         "Для аккаунта используется Supabase: медиатека синхронизируется там, а экспортировать или удалить её целиком можно в Настройках → Аккаунт.",
         "История прослушиваний и настройки хранятся на вашем устройстве.",
         "Для поиска и воспроизведения Mixtape обращается напрямую к сервисам вроде YouTube Music и Apple Music, поэтому они видят ваш IP-адрес и запрос.",
@@ -300,18 +302,19 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
           <p><strong>Скробблинг:</strong> подключите Last.fm или ListenBrainz, и Mixtape будет отправлять туда каждый прослушанный трек. <strong>Discord:</strong> включите статус Discord (оба пункта в Настройках → Связанные сервисы), и текущий трек отобразится в вашем профиле через приложение Discord на компьютере.</p>
           <p><strong>Отчёты о сбоях:</strong> выключены, пока вы не включите их в Настройках → Конфиденциальность (Mixtape спросит один раз после первого сбоя). Отчёты уходят в Sentry без email, паролей, токенов, путей к файлам и названий треков или плейлистов. Отправка отзыва также использует Sentry при включённых отчётах, иначе — ваш почтовый клиент.</p>
           <p><strong>Анонимный подсчёт использования:</strong> ежедневная сводная статистика того, какие функции используются и удаётся ли воспроизвести треки (плюс платформа и версия приложения), без ID пользователей, cookie и названий песен. В веб-версии Mixtape спрашивает согласие один раз перед отправкой; на компьютере это можно отключить в Настройках → Конфиденциальность.</p>
+          <p><strong>Google Analytics (опционально в вебе):</strong> на сайте и в веб-плеере Google Analytics загружается только после нажатия «Разрешить» (в настольном приложении не запускается никогда). При включении сервис ставит cookie <code>_ga</code> для учёта посещений, переходов и загрузок; Google Signals и персонализация рекламы отключены.</p>
           <h3>Почта, сайт и обновления</h3>
-          <p>Если вы пишете в Mixtape по почте, письмо и адрес хранятся столько, сколько нужно для ответа. Сайт размещён на Cloudflare, который ведёт кратковременные логи сервера (включая IP-адреса) для работы и защиты от атак. Приложение проверяет обновления на GitHub, поэтому GitHub видит ваш IP-адрес.</p>
+          <p>Если вы пишете в Mixtape по почте, письмо и адрес хранятся столько, сколько нужно для ответа. Сайт размещён на Cloudflare, который ведёт кратковременные логи сервера (включая IP-адреса) для работы и защиты от атак, а также использует Cloudflare Web Analytics без cookie для сводного подсчёта посещений и скорости загрузки. Приложение проверяет обновления на GitHub, поэтому GitHub видит ваш IP-адрес.</p>
         </>],
         ["bases", "Правовые основания", <>
           <ul>
             <li><strong>Исполнение договора / предоставление сервиса</strong> (ст. 6(1)(b) GDPR): аккаунт, синхронизация, публикация плейлистов, импорт и история Spotify, поиск и воспроизведение музыки.</li>
-            <li><strong>Ваше согласие</strong> (ст. 6(1)(a)): отчёты о сбоях, необязательный анонимный подсчёт использования в вебе, скробблинг и статус Discord. Вы можете отозвать согласие в любой момент, отключив эти функции; это не отменяет уже переданное.</li>
-            <li><strong>Законные интересы</strong> (ст. 6(1)(f)): поддержание работы и безопасности сайта и аккаунтов, проверка обновлений и ответы на ваши письма.</li>
+            <li><strong>Ваше согласие</strong> (ст. 6(1)(a)): отчёты о сбоях, опциональная Google Analytics и анонимный подсчёт использования в вебе, скробблинг и статус Discord. Вы можете отозвать согласие в любой момент, отключив эти функции; это не отменяет уже переданное.</li>
+            <li><strong>Законные интересы</strong> (ст. 6(1)(f)): поддержание работы и безопасности сайта и аккаунтов, веб-аналитика Cloudflare без cookie на сайте, проверка обновлений и ответы на ваши письма.</li>
           </ul>
         </>],
         ["services", "Сервисы, на которых работает Mixtape", <>
-          <p>Данные для работы Mixtape обрабатывают: <strong>Supabase</strong> (аккаунты, синхронизация, веб-ретранслятор), <strong>Cloudflare</strong> (сайт и почта), <strong>Sentry</strong> (отчёты о сбоях, только если включены) и <strong>GitHub</strong> (обновления). Упомянутые выше музыкальные сервисы, а также Spotify, Last.fm, ListenBrainz и Discord являются независимыми сервисами; к переданным им данным применяются их собственные политики конфиденциальности.</p>
+          <p>Данные для работы Mixtape обрабатывают: <strong>Supabase</strong> (аккаунты, синхронизация, веб-ретранслятор), <strong>Cloudflare</strong> (сайт, Web Analytics без cookie и почта), <strong>Google Analytics</strong> (только в вебе и только с вашего согласия), <strong>Sentry</strong> (отчёты о сбоях, только если включены) и <strong>GitHub</strong> (обновления). Упомянутые выше музыкальные сервисы, а также Spotify, Last.fm, ListenBrainz и Discord являются независимыми сервисами; к переданным им данным применяются их собственные политики конфиденциальности.</p>
           <p>Часть этих провайдеров расположена в США. Передача данных туда опирается на EU–US Data Privacy Framework (если компания сертифицирована) либо на Стандартные договорные положения Европейской комиссии.</p>
           <p>Mixtape никогда не продаёт ваши данные, не передаёт их для рекламы и не строит рекламные профили.</p>
         </>],
@@ -324,7 +327,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
           </ul>
         </>],
         ["storage", "Cookie и хранилище на устройстве", <>
-          <p>Mixtape не устанавливает cookie и не использует рекламу или межсайтовый трекинг. Данные хранятся в локальном хранилище браузера или приложения (localStorage и IndexedDB): сессия входа, медиатека, история, настройки, текущая позиция в треке, кэш обложек и текстов для быстрой загрузки, а также ответ на запрос о статистике в веб-версии. Модуль отчётов о сбоях загружается только после включения, а в вебе подсчёт использования отключён до нажатия «Разрешить».</p>
+          <p>По умолчанию Mixtape не устанавливает cookie и не использует рекламу или межсайтовый трекинг. Если на сайте или в веб-плеере вы нажмёте «Разрешить», Google Analytics установит cookie <code>_ga</code> (они удаляются при отзыве согласия). Данные хранятся в локальном хранилище браузера или приложения (localStorage и IndexedDB): сессия входа, медиатека, история, настройки, текущая позиция в треке, кэш обложек и текстов для быстрой загрузки, а также ответ на запрос о веб-аналитике и статистике. Модуль отчётов о сбоях загружается только после включения, а в вебе Google Analytics и подсчёт использования отключены до нажатия «Разрешить».</p>
         </>],
         ["rights", "Ваши права", <>
           <p>Вы можете запросить доступ к своим данным, получить их копию, исправить или удалить их, ограничить обработку, возразить против неё и отозвать согласие. Большинство действий доступно прямо в приложении:</p>
@@ -332,7 +335,7 @@ export const LEGAL: Record<Lang, Record<LegalPath, LegalPage>> = {
             <li><strong>Копия данных:</strong> Настройки → Аккаунт → Экспорт данных.</li>
             <li><strong>Удалить всё:</strong> Настройки → Аккаунт → Удалить аккаунт.</li>
             <li><strong>Исправить данные:</strong> измените профиль, имя и @никнейм в Настройках → Аккаунт.</li>
-            <li><strong>Отозвать согласие:</strong> отключите отчёты о сбоях или статистику в Настройках → Конфиденциальность, отключите Last.fm, ListenBrainz или Discord в Настройках → Связанные сервисы и выйдите из Spotify в окне импорта.</li>
+            <li><strong>Отозвать согласие:</strong> отключите отчёты о сбоях, статистику или веб-аналитику в Настройках → Конфиденциальность (или по ссылке «Аналитика» в подвале сайта), отключите Last.fm, ListenBrainz или Discord в Настройках → Связанные сервисы и выйдите из Spotify в окне импорта.</li>
             <li><strong>История:</strong> очистите её, отключите запись или включите приватную сессию в Настройках → Конфиденциальность.</li>
           </ul>
           <p>По всем остальным вопросам пишите на <Mail />. Если вы считаете, что ваши данные обрабатываются неправомерно, вы можете подать жалобу в орган по защите данных. В Австрии это Datenschutzbehörde (<Out to="https://dsb.gv.at">dsb.gv.at</Out>); вы также можете обратиться в надзорный орган по месту жительства.</p>

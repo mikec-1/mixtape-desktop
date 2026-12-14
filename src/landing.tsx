@@ -3,6 +3,7 @@ import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { version } from "../package.json";
+import { analyticsConsentPending, setAnalyticsConsent, trackEvent } from "./analytics";
 import { blobAvatar } from "./avatar";
 import { Logo } from "./done";
 import { LangMenu } from "./flag";
@@ -31,7 +32,8 @@ export const isLanding = () => {
   }
 };
 
-const open = () => {
+const open = (where?: unknown) => {
+  trackEvent("open_web_app", { location: typeof where === "string" ? where : "landing" });
   location.assign("/app");
 };
 
@@ -148,14 +150,14 @@ function Rise({ children, className = "" }: { children: React.ReactNode; classNa
 }
 
 const GitHubBtn = () => (
-  <a href={REPO} target="_blank" rel="noopener" className="ghost inline-flex">
+  <a href={REPO} target="_blank" rel="noopener" onClick={() => trackEvent("outbound_click", { target: "github" })} className="ghost inline-flex">
     <GitHubIcon />
     <span>GitHub</span>
   </a>
 );
 
 const DiscordBtn = () => (
-  <a href={DISCORD} target="_blank" rel="noopener" className="ghost inline-flex">
+  <a href={DISCORD} target="_blank" rel="noopener" onClick={() => trackEvent("outbound_click", { target: "discord" })} className="ghost inline-flex">
     <DiscordIcon />
     <span>Discord</span>
   </a>
@@ -196,7 +198,7 @@ function Get({ center, extra }: { center?: boolean; extra?: React.ReactNode }) {
       <div className={`flex flex-wrap items-center gap-2.5 ${center ? "justify-center" : ""}`}>
         <div ref={ref} className="relative">
           <div className="dl">
-            {pick === "web" ? <button onClick={open}>{copy.get.openMixtape}</button> : <a href={file(pick)} onClick={() => setGot(true)}>{copy.get.downloadFor(p.name)}</a>}
+            {pick === "web" ? <button onClick={() => open(center ? "cta" : "hero")}>{copy.get.openMixtape}</button> : <a href={file(pick)} onClick={() => (setGot(true), trackEvent("download_click", { platform: pick, location: center ? "cta" : "hero" }))}>{copy.get.downloadFor(p.name)}</a>}
             <button aria-label={copy.get.choosePlatform} aria-expanded={!!pos} onClick={toggleMenu}><Caret /></button>
           </div>
           {pos && createPortal(
@@ -214,8 +216,8 @@ function Get({ center, extra }: { center?: boolean; extra?: React.ReactNode }) {
                   <div key={k}>
                     {idx > 0 && <div className="my-1 h-px bg-(--ring)" />}
                     {k === "web"
-                      ? <button role="menuitem" className="flex w-full min-h-9 items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13.5px] font-semibold transition-colors hover:bg-(--raise)" onClick={() => (go(), open())}>{body}</button>
-                      : <a role="menuitem" className="flex w-full min-h-9 items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13.5px] font-semibold transition-colors hover:bg-(--raise)" href={file(k)} onClick={go}>{body}</a>}
+                      ? <button role="menuitem" className="flex w-full min-h-9 items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13.5px] font-semibold transition-colors hover:bg-(--raise)" onClick={() => (go(), open(center ? "cta_menu" : "hero_menu"))}>{body}</button>
+                      : <a role="menuitem" className="flex w-full min-h-9 items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13.5px] font-semibold transition-colors hover:bg-(--raise)" href={file(k)} onClick={() => (go(), trackEvent("download_click", { platform: k, location: center ? "cta_menu" : "hero_menu" }))}>{body}</a>}
                   </div>
                 );
               })}
@@ -745,7 +747,7 @@ function EditorSection({ reduced }: { reduced: boolean }) {
                 role="tab"
                 aria-selected={at === i}
                 tabIndex={at === i ? 0 : -1}
-                onClick={() => (setAt(i), setFrac((f) => Math.min(EDITOR_PRESETS[i].endFrac, Math.max(EDITOR_PRESETS[i].startFrac, f))))}
+                onClick={() => (setAt(i), setFrac((f) => Math.min(EDITOR_PRESETS[i].endFrac, Math.max(EDITOR_PRESETS[i].startFrac, f))), trackEvent("editor_preset", { preset: copy.editor.presets[i] }))}
                 className={`-mb-px flex-none whitespace-nowrap pb-2.5 text-[13.5px] font-semibold transition-colors ${at === i ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}
               >
                 {label}
@@ -1128,10 +1130,43 @@ function Motion({ reduced, onToggle }: { reduced: boolean; onToggle: () => void 
   );
 }
 
+function SiteConsentBar({ onDone }: { onDone: () => void }) {
+  const copy = LANDING[useLang()];
+  const pick = (allow: boolean) => {
+    setAnalyticsConsent(allow);
+    onDone();
+  };
+  return (
+    <div
+      role="region"
+      aria-label={copy.consent.aria}
+      className="fixed bottom-4 left-1/2 z-40 flex w-[min(560px,calc(100vw-24px))] -translate-x-1/2 items-center gap-3.5 rounded-[12px] bg-(--surface) py-3 pr-3 pl-4 text-ink shadow-[0_20px_48px_-14px_rgb(0_0_0/.45),inset_0_0_0_1px_var(--ring)] backdrop-blur-xl max-sm:flex-wrap"
+    >
+      <Logo className="size-7 shrink-0" />
+      <div className="grid min-w-0 flex-1 gap-0.5 max-sm:basis-[calc(100%-2.625rem)]">
+        <b className="text-[13.5px] leading-tight font-semibold">{copy.consent.title}</b>
+        <p className="text-[12.5px] leading-snug text-pretty text-(--dim)">
+          {copy.consent.body}{" "}
+          <a href="/privacy" className="font-semibold text-ink/80 hover:text-ink hover:underline">{copy.consent.privacy}</a>
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5 max-sm:ml-auto">
+        <button type="button" onClick={() => pick(false)} className="h-8 rounded-[8px] px-2.5 text-[13px] font-semibold text-(--dim) transition-colors hover:text-ink">
+          {copy.consent.decline}
+        </button>
+        <button type="button" onClick={() => pick(true)} className="disp h-8 rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper transition-opacity hover:opacity-90">
+          {copy.consent.allow}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function Landing() {
   const copy = LANDING[useLang()];
   useEffect(() => { document.title = copy.pageTitle; }, [copy.pageTitle]);
   const main = useRef<HTMLElement>(null), [here, setHere] = useState(""), [down, setDown] = useState(false), [stickyCta, setStickyCta] = useState(false);
+  const [askConsent, setAskConsent] = useState(analyticsConsentPending);
   const [reduced, setReduced] = useState(() => {
     const r = siteCalm();
     document.documentElement.dataset.motion = r ? "reduce" : "";
@@ -1166,8 +1201,8 @@ export default function Landing() {
             <button onClick={open} className={`ghost inline-flex !h-9 !px-3 !text-[13px] max-sm:hidden ${stickyCta ? "max-[1360px]:hidden" : ""}`}>{copy.nav.openInBrowser}</button>
             <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-2.5 text-[12.5px] font-bold text-paper sm:hidden">{copy.nav.openApp}</button>
             {stickyCta && (os === "web"
-              ? <button onClick={open} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper max-lg:hidden">{copy.nav.openApp}</button>
-              : <a href={file(os)} className="disp inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper max-lg:hidden">{copy.nav.download}</a>)}
+              ? <button onClick={() => open("nav")} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper max-lg:hidden">{copy.nav.openApp}</button>
+              : <a href={file(os)} onClick={() => trackEvent("download_click", { platform: os, location: "nav" })} className="disp inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper max-lg:hidden">{copy.nav.download}</a>)}
           </div>
         </div>
       </nav>
@@ -1229,9 +1264,9 @@ export default function Landing() {
               <div className="mt-10">
                 <Get center />
                 <p className="mono mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-                  <button onClick={open} className="font-semibold text-(--a) hover:underline">{copy.nav.openInBrowser}</button><span>·</span>
-                  <a href={file("mac")} className="hover:text-ink">{copy.macDmg}</a><span>·</span>
-                  <a href={file("win")} className="hover:text-ink">{copy.winExe}</a><span>·</span>
+                  <button onClick={() => open("cta_links")} className="font-semibold text-(--a) hover:underline">{copy.nav.openInBrowser}</button><span>·</span>
+                  <a href={file("mac")} onClick={() => trackEvent("download_click", { platform: "mac", location: "cta_links" })} className="hover:text-ink">{copy.macDmg}</a><span>·</span>
+                  <a href={file("win")} onClick={() => trackEvent("download_click", { platform: "win", location: "cta_links" })} className="hover:text-ink">{copy.winExe}</a><span>·</span>
                   <a href={REL} className="hover:text-ink">{copy.get.allReleases}</a>
                 </p>
               </div>
@@ -1245,12 +1280,14 @@ export default function Landing() {
           <span className="disp flex items-center gap-2 font-extrabold"><Logo className="size-5" />Mixtape</span>
           <a href="/privacy" className="txt">{copy.footerPrivacy}</a>
           <a href="/terms" className="txt">{copy.footerTerms}</a>
+          <button type="button" onClick={() => setAskConsent(true)} className="txt">{copy.consent.footerTrigger}</button>
           <a href={REPO} className="txt">GitHub</a>
           <a href={DISCORD} target="_blank" rel="noopener" className="txt">Discord</a>
           <a href={REL} className="txt">{copy.footerAllDownloads}</a>
           <span className="mono ml-auto">v{version}</span>
         </div>
       </footer>
+      {askConsent && <SiteConsentBar onDone={() => setAskConsent(false)} />}
     </main>
   );
 }

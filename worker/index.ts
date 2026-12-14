@@ -117,6 +117,7 @@ const countForm = (lang: Lang, forms: Record<string, string>, n: number) => (for
 const big = (url?: unknown) => (typeof url === "string" && /^https:/.test(url) ? url.replace(/=(w\d+-h\d+|s\d+)[^/]*$/, "=w1200-h1200-l90-rj").replace(/\/\d+x\d+-/, "/1000x1000-").replace("ab67616d00001e02", "ab67616d0000b273") : undefined);
 
 // Static semantic shell for GET / so non-JS crawlers (Bing, DuckDuckGo, AI search) read real <h1> & links; React replaces #root on mount.
+const CF_BEACON = '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon=\'{"token": "4480300a972949489c94e5920e97b07a"}\'></script>';
 const LANDING_FALLBACK = `<main style="min-height:100vh;background:#0b0b0c;color:#f5f5f7;font-family:system-ui,-apple-system,sans-serif;padding:56px 24px;line-height:1.6"><div style="max-width:760px;margin:0 auto"><h1 style="font-size:44px;line-height:1.05;margin:0 0 18px;font-weight:800;letter-spacing:-0.03em">Mixtape — All your music. Free.</h1><p style="font-size:18px;color:#b8b8c2;margin:0 0 28px">Mixtape is a free, ad-free music player for macOS, Windows &amp; Web: syllable-synced lyrics, a built-in song editor (slowed + reverb, nightcore, 8D, pitch, speed, trim &amp; fades), live Jams, and playlist import.</p><nav style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:40px"><a href="/app" style="background:#ff6b00;color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:600">Open Mixtape in browser</a><a href="https://github.com/mikec-1/mixtape-desktop/releases/latest" style="border:1px solid rgba(255,255,255,0.18);color:#fff;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:600">Download for macOS &amp; Windows</a></nav><footer style="display:flex;gap:20px;font-size:14px;color:#8e8e98"><a href="/privacy" style="color:inherit">Privacy Policy</a><a href="/terms" style="color:inherit">Terms of Use</a></footer></div></main>`;
 
 const notFoundFallback = (lang: Lang) => {
@@ -228,6 +229,7 @@ export default {
         // @ts-expect-error HTMLRewriter is Cloudflare's global, not in the app's types
         const out = new HTMLRewriter()
           .on("#root", { element: (el: any) => el.setInnerContent(shell, { html: true }) })
+          .on("body", { element: (b: any) => b.append(CF_BEACON, { html: true }) })
           .transform(page);
         return finishResponse(out, 200, request.method, false);
       } catch {
@@ -247,6 +249,9 @@ export default {
       } else {
         // Strip homepage JSON-LD on all non-landing routes; update or remove canonical as appropriate.
         rw = rw.on('script[type="application/ld+json"]', { element: (s: any) => s.remove() });
+        if (kind !== "callback") {
+          rw = rw.on("body", { element: (b: any) => b.append(CF_BEACON, { html: true }) });
+        }
         if (noindex) {
           rw = rw
             .on('link[rel="canonical"]', { element: (l: any) => l.remove() })

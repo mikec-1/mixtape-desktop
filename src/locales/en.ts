@@ -454,7 +454,7 @@ export const en = {
   "app.jamProgress": "Jam playback progress",
   "app.consentAria": "Usage counts",
   "app.consentTitle": "Help make Mixtape better",
-  "app.consentBody": "Count which features get used and when songs don’t play. No account, song names or cookies.",
+  "app.consentBody": "Allow optional Google Analytics and anonymous feature counts on the web (no account or song names).",
   "app.privacy": "Privacy",
   "app.notNow": "Not Now",
   "app.allow": "Allow",

@@ -446,7 +446,7 @@ export const de: Messages = {
   "app.jamProgress": "Jam-Fortschritt",
   "app.consentAria": "Nutzungsstatistiken",
   "app.consentTitle": "Hilf mit, Mixtape besser zu machen",
-  "app.consentBody": "Zählt anonym, welche Features genutzt werden und ob Songs abspielen. Kein Account, keine Songnamen, keine Cookies.",
+  "app.consentBody": "Optionale Google Analytics und anonyme Funktionszählungen im Browser erlauben (ohne Account oder Songnamen).",
   "app.privacy": "Datenschutz",
   "app.notNow": "Nicht jetzt",
   "app.allow": "Erlauben",

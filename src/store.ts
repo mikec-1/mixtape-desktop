@@ -16,6 +16,7 @@ import { isSoundCloud, scAudio } from "./soundcloud";
 import { safeJson, safeLsDel, safeLsGet, safeLsSet } from "./storage";
 import { clearDiscordRpc, sendNowPlaying, sendScrobble } from "./scrobble";
 import { endSkip, markFound, startSkip, startViewSwitch } from "./perf";
+import { getAnalyticsConsent, setAnalyticsConsent } from "./analytics";
 import { setUsageEnabled, track, type UsageEvent } from "./stats";
 import { NOTCH, type NotchPrefs } from "./notchLayout";
 import { NativePlayer, nativeSpectrum, playNativeFile, playNativeStream, syncNativeEq, syncNativeNowPlaying, useNativeAudio } from "./nativeAudio";
@@ -1965,7 +1966,7 @@ export const useSettings = create<Settings>()(
       autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [], notchFor: [], notch: NOTCH,
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
-      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, usageStats: inApp, speed: 1, vinyl: false, explicit: "play", releaseAlerts: false, shareActivity: true, friends: false,
+      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, usageStats: inApp || getAnalyticsConsent() === "granted", speed: 1, vinyl: false, explicit: "play", releaseAlerts: false, shareActivity: true, friends: false,
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
     // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off. 4: anonymous usage counts default on on desktop and off until accepted on web. 5: Reduce Motion defaults off so animations show unless turned on. 6: the notch player, off for everyone. 7: notch lyric lines. 8: Canopy-inspired notch tabs & controls.
@@ -2022,6 +2023,7 @@ const applySettings = (s: Settings, was?: Settings) => {
     zoomTo = s.zoom;
   }
   if (s.usageStats !== was?.usageStats) setUsageEnabled(s.usageStats);
+  if (was && s.usageStats !== was.usageStats && !inApp) setAnalyticsConsent(s.usageStats);
   if (s.artworkAccent !== was?.artworkAccent) setAccent(accentSrc);
   if (s.normalize !== was?.normalize) players.forEach(level);
   if (was && s.quality !== was.quality) {

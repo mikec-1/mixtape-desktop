@@ -19,6 +19,7 @@ import { hostAt, jamCurrent, jamSkip, jamToggle, useJam, type JamState } from ".
 import { FollowCard, FriendsPanel, JamPill, NotificationsButton } from "./social";
 import { Hello } from "./hello";
 import { endViewSwitch, markColdPaint } from "./perf";
+import { setAnalyticsConsent } from "./analytics";
 import { consentPending, setUsageEnabled, track } from "./stats";
 const Welcome = lazy(() => import("./welcome").then((m) => ({ default: m.Welcome })));
 const ProfilePage = lazy(() => import("./views/profile").then((m) => ({ default: m.ProfilePage })));
@@ -1488,6 +1489,7 @@ function ConsentBar() {
   if (!show) return null;
   const pick = (allow: boolean) => {
     try { localStorage.consentAsked = "1"; } catch {}
+    setAnalyticsConsent(allow);
     useSettings.setState({ usageStats: allow });
     setUsageEnabled(allow);
     if (allow) track("app_open");

@@ -138,6 +138,15 @@ export interface LandingCopy {
   footerPrivacy: string;
   footerTerms: string;
   footerAllDownloads: string;
+  consent: {
+    aria: string;
+    title: string;
+    body: string;
+    privacy: string;
+    decline: string;
+    allow: string;
+    footerTrigger: string;
+  };
 }
 
 export const LANDING: Record<Lang, LandingCopy> = {
@@ -328,7 +337,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
       ["Do I need an account?", "Not on desktop — download it and press play. The web player asks for a free account to stream, which also adds sync, profiles, and Jams."],
       ["Will my playlists come across?", "Yes—from Spotify, Apple Music, YouTube Music, Deezer, SoundCloud, or CSV."],
       ["Where do the lyrics come from?", "Apple Music, LRCLIB, NetEase, and your files, plus Genius notes."],
-      ["Is my data private?", "Yes. No ads, tracking, or cookies, just anonymous feature counts you can switch off. Export or delete anytime."],
+      ["Is my data private?", "Yes. No ads or cross-site tracking. The website uses cookie-free Cloudflare Web Analytics; optional Google Analytics and anonymous feature counts only run if you click Allow, and you can export, delete, or turn them off anytime."],
       ["Is there a phone app?", "Not yet. Use it in your phone’s browser for now—iOS and Android are coming."],
       ["Mac or Windows warned me. Is that normal?", "Yes, for apps outside the app stores. On Mac: System Settings → Privacy & Security → Open Anyway. On Windows: More info → Run anyway."],
     ],
@@ -339,6 +348,15 @@ export const LANDING: Record<Lang, LandingCopy> = {
     footerPrivacy: "Privacy",
     footerTerms: "Terms",
     footerAllDownloads: "All downloads",
+    consent: {
+      aria: "Analytics consent",
+      title: "Help improve Mixtape",
+      body: "Allow optional Google Analytics on the website to help measure downloads and page visits. Cookie-free until you allow.",
+      privacy: "Privacy",
+      decline: "Not now",
+      allow: "Allow",
+      footerTrigger: "Analytics",
+    },
   },
   de: {
     pageTitle: "Mixtape — Kostenloser Musikplayer, silbengenaue Lyrics & Song-Editor",
@@ -527,7 +545,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
       ["Brauche ich einen Account?", "Auf dem Desktop nicht — einfach runterladen und Play drücken. Im Webplayer brauchst du zum Streamen einen kostenlosen Account, der auch Sync, Profile und Jams freischaltet."],
       ["Kommen meine Playlists mit?", "Ja — von Spotify, Apple Music, YouTube Music, Deezer, SoundCloud oder per CSV."],
       ["Woher kommen die Lyrics?", "Von Apple Music, LRCLIB, NetEase und deinen Dateien, plus Genius-Infos."],
-      ["Bleiben meine Daten privat?", "Ja. Keine Werbung, kein Tracking, keine Cookies, nur anonyme Funktionszählungen, die du abschalten kannst. Export oder Löschung jederzeit."],
+      ["Bleiben meine Daten privat?", "Ja. Keine Werbung und kein seitenübergreifendes Tracking. Die Website nutzt cookie-freies Cloudflare Web Analytics; optionale Google Analytics und anonyme Funktionszählungen laufen nur nach deinem Klick auf Erlauben und lassen sich jederzeit abschalten."],
       ["Gibt es eine Handy-App?", "Noch nicht. Nutz bis dahin einfach den Browser am Handy — iOS und Android sind in Arbeit."],
       ["Mac oder Windows hat gewarnt. Ist das normal?", "Ja, bei Apps außerhalb der App Stores. Auf dem Mac: Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen. Unter Windows: Weitere Informationen → Trotzdem ausführen."],
     ],
@@ -538,6 +556,15 @@ export const LANDING: Record<Lang, LandingCopy> = {
     footerPrivacy: "Datenschutz",
     footerTerms: "Nutzungsbedingungen",
     footerAllDownloads: "Alle Downloads",
+    consent: {
+      aria: "Analyse-Einwilligung",
+      title: "Hilf mit, Mixtape zu verbessern",
+      body: "Optionale Google Analytics auf der Website erlauben, um Downloads und Seitenaufrufe zu messen. Bis dahin ohne Cookies.",
+      privacy: "Datenschutz",
+      decline: "Nicht jetzt",
+      allow: "Erlauben",
+      footerTrigger: "Analyse",
+    },
   },
   ru: {
     pageTitle: "Mixtape — Бесплатный плеер с пословными текстами и редактором",
@@ -726,7 +753,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
       ["Нужен ли аккаунт?", "На компьютере нет — просто скачай и слушай. В браузере нужен бесплатный аккаунт для стриминга, а заодно он даёт синхронизацию, профиль и джемы."],
       ["Мои плейлисты перенесутся?", "Да — из Spotify, Apple Music, YouTube Music, Deezer, SoundCloud или CSV."],
       ["Откуда берутся тексты?", "Из Apple Music, LRCLIB, NetEase и твоих файлов, плюс заметки Genius."],
-      ["Как насчёт приватности?", "Никакой рекламы, трекинга и cookie, только анонимный подсчёт функций, который можно выключить. Экспортировать или удалить всё можно в любой момент."],
+      ["Как насчёт приватности?", "Никакой рекламы и межсайтового трекинга. Сайт использует Cloudflare Web Analytics без cookie; опциональная Google Analytics и анонимный подсчёт функций включаются только с твоего согласия и отключаются в любой момент."],
       ["Есть ли мобильное приложение?", "Пока нет. На телефоне можно пользоваться веб-версией — iOS и Android уже в планах."],
       ["Mac или Windows показал предупреждение. Это нормально?", "Да, так бывает с приложениями не из App Store или Microsoft Store. На Mac: Системные настройки → Конфиденциальность и безопасность → Всё равно открыть. На Windows: Подробнее → Выполнить в любом случае."],
     ],
@@ -737,5 +764,14 @@ export const LANDING: Record<Lang, LandingCopy> = {
     footerPrivacy: "Конфиденциальность",
     footerTerms: "Условия",
     footerAllDownloads: "Все загрузки",
+    consent: {
+      aria: "Согласие на аналитику",
+      title: "Помоги улучшить Mixtape",
+      body: "Разреши опциональную Google Analytics на сайте для учёта загрузок и посещений. Без твоего согласия cookie не ставятся.",
+      privacy: "Конфиденциальность",
+      decline: "Не сейчас",
+      allow: "Разрешить",
+      footerTrigger: "Аналитика",
+    },
   },
 };

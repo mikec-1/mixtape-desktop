@@ -33,6 +33,8 @@ try {
   // One page, three windows: the mini player (store.ts toggleMini) is labelled "mini" and draws only
   // mini.tsx, the menu bar player (startup.ts) "bar" and bar.tsx, the notch player "notch" and notch.tsx.
   const label = "__TAURI_INTERNALS__" in window && (await import("@tauri-apps/api/window")).getCurrentWindow().label;
+  // Web-only GA4 (strict opt-in: only loads gtag.js if the user previously clicked Allow).
+  if (label === false) void import("./analytics").then((a) => a.initAnalytics()).catch(() => {});
   // The web's Spotify sign-in popup, back from Spotify: its opener reads the address and closes it.
   if (window.opener && /[?&]state=/.test(location.search)) Root = () => null;
   // Where a sign-in from the app sends the browser (done.tsx): no library, no sign-in wall.

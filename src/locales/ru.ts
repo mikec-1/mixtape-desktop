@@ -446,7 +446,7 @@ export const ru: Messages = {
   "app.jamProgress": "Прогресс совместного прослушивания",
   "app.consentAria": "Статистика использования",
   "app.consentTitle": "Помоги улучшить Mixtape",
-  "app.consentBody": "Подсчёт используемых функций и ошибок воспроизведения. Без аккаунта, названий треков и cookie.",
+  "app.consentBody": "Разрешить опциональную Google Analytics и анонимный подсчёт функций в вебе (без аккаунта и названий треков).",
   "app.privacy": "Конфиденциальность",
   "app.notNow": "Не сейчас",
   "app.allow": "Разрешить",

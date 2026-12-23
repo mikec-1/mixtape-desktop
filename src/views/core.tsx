@@ -4,7 +4,8 @@ import { idbGet, idbPut, report, addRecentSearch, startRadio, stationFromSong, s
 import { t as tx, tLang, useT, useLang, getLang, tc, tcWord, fmtNumber, fmtDate, type Lang, type PlainKey } from "../i18n";
 import { useState, useEffect, useMemo, Fragment, useRef, useLayoutEffect, type ReactNode, type CSSProperties, type RefObject, createContext, useContext, useSyncExternalStore, Children, lazy, Suspense } from "react";
 import { isLink, readLink, importLink, songOf, sameSong, spotifyMonthlyListeners } from "../import";
-import { fromLink, jamFromLink, useAccount, setProfile, canSignIn, sharedPlaylist, sharedLink, playlistLink, syncSoon, inApp, type Profile } from "../account";
+import { fromLink, jamFromLink, useAccount, setProfile, canSignIn, sharedPlaylist, sharedLink, playlistLink, itemLink, shorter, viewLink, syncSoon, inApp, type Profile } from "../account";
+import { itemOf } from "../routes";
 import { AudioWaveform, Search as SearchIcon, X, Play, type LucideIcon, Check, Trash2, ChevronRight, Plus, ListPlus, ListMusic, ListStart, ListEnd, Radio, ArrowUp, ArrowDown, ListX, FileSearch, CirclePlay, RefreshCw, PencilLine, MicVocal, HeartOff, Heart, ListMinus, Eye, EyeOff, UserRound, Disc3, ScanSearch, CircleMinus, CirclePlus, Ellipsis, Pause, Shuffle, Sparkle, ChevronDown, HardDrive, History as HistoryIcon, Infinity as Endless, ArrowLeftRight, Import, FolderPlus, Link, ArrowUpDown, LayoutGrid, List, Pin, Folder as FolderIcon, Maximize2, PinOff, FolderInput, Copy, UserMinus, ArrowUpRight, ImagePlus, ImageOff, Lock, Globe, ZoomOut, ZoomIn, AudioLines, BadgeCheck, UserCheck, UserPlus, CircleCheck, Ban, User, FolderOpen, CircleAlert, GripVertical, RotateCw, ChevronUp, Clock3, Compass, BarChart3 } from "lucide-react";
 import { useOffline, removeDownload, download, canDownload, progress } from "../offline";
 import { removeFiles, useLocal, fileTrack, canHaveFiles, addFolder, localTracks, useLocalTracks, rescan } from "../local";
@@ -287,6 +288,8 @@ export function Search() {
   const albums = !all ? [] : [...all.albums, ...(byArtist && page ? page.albums.filter((a) => !all.albums.some((b) => b.id === a.id)) : [])];
   // The first songs found get their titles as released (deezer.ts original).
   useEffect(() => void original(((all || tab === "songs" ? shownSongs : undefined) ?? []).slice(0, 10)), [all, shownSongs, tab]);
+  // A song's Mixtape link shows as the song's title once it's found, not as the address.
+  const shownQuery = itemOf(query)?.kind !== "song" ? query : (term === query.trim() && !loading && top?.track?.title) || (query.startsWith("mixtape:") ? "" : query);
   const typed = query.toLowerCase();
   // A typed search that led to a card you opened (typed "drake", opened Drake) shows only as the card.
   const things = recents.filter((r) => r.kind !== "query"), queries = recents.filter((r) => r.kind === "query" && !things.some((x) => x.title.toLowerCase() === r.id));
@@ -306,7 +309,7 @@ export function Search() {
         {/* The placeholder doubles as the page title. */}
         <input
           autoFocus
-          value={query}
+          value={shownQuery}
           onChange={(e) => (useStore.setState({ query: e.target.value }), setTyping(true), setPick(-1))}
           onKeyDown={(e) => {
             const n = options.length;
@@ -725,6 +728,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
     ...(!t.file && !t.local ? [NONSTOP ? { text: tx("nonstop.startFromSong"), icon: Endless, action: () => void stationFromSong(t, true) } : { text: tx("core.startRadio"), icon: Radio, action: () => startRadio(t, tuneIn(t.title, [t], t.artists[0])) }] : []),
     ...(by.length === 1 ? [{ text: tx("core.goToName", { name: by[0].name }), icon: UserRound, action: () => goToArtist(by[0]) }] : by.length ? [{ text: tx("core.goToArtist"), icon: UserRound, items: by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []),
     ...(hasAlbum(t) ? [{ text: tx("core.goToAlbum"), icon: Disc3, action: () => goToAlbum(t) }] : []),
+    ...linkItem(songLink(t)),
     { item: "Separator" as const },
     { text: tx("core.more"), icon: Ellipsis, items: moreItems },
     ...(from && "playlist" in from ? [{ text: tx("core.removeFromThisPlaylist"), icon: ListMinus, action: () => unlist(from.playlist, [from.index], [t]) }] : []),
@@ -753,6 +757,7 @@ const albumMenu = (a: Album) =>
     { text: tx("profile.playNext"), icon: ListStart, action: () => collection(a.id).then((c) => enqueue(c.tracks, true), report) },
     { text: tx("profile.addToQueue"), icon: ListEnd, action: () => collection(a.id).then((c) => enqueue(c.tracks, false), report) },
     useLibrary.getState().saved.some((x) => x.id === a.id) ? { text: tx("core.removeFromLibrary"), icon: CircleMinus, action: () => warn(tx("core.removeFromLibraryAsk", { title: a.title }), tx("profile.remove"), () => toggleSave(a), tx("core.removeFromLibraryDetail")) } : { text: tx("core.addToLibrary"), icon: CirclePlus, action: () => toggleSave(a) },
+    ...linkItem(viewLink({ name: "collection", id: a.id })),
   ]);
 export const LIKED = "ns-liked bg-linear-to-br from-[#ff375f] to-[#b80f3c]";
 // A playlist with no artwork yet still gets its own colour, picked from its id.
@@ -905,8 +910,9 @@ const radioItem = (tracks: Track[], from?: string) => ({ text: tx("core.startRad
 const nonstopItem = (tracks: Track[], from?: string) => ({ text: tx("nonstop.startNonstop"), icon: Endless, action: () => void stationFromTracks(sourceName(from, tracks, useLibrary.getState()) ?? tracks[0]?.title ?? tx("app.nonstop"), tracks, true) });
 // What every list's ⋯ menu starts with, as in Spotify and Apple Music. but: a playlist of yours, left out of Add to Playlist.
 export const listItems = (tracks: Track[], from?: string, but?: string): Entry[] => (tracks.length ? [{ text: tx("profile.playNext"), icon: ListStart, action: () => enqueue(tracks, true) }, { text: tx("profile.addToQueue"), icon: ListEnd, action: () => enqueue(tracks, false) }, radioItem(tracks, from), ...(NONSTOP ? [nonstopItem(tracks, from)] : []), { item: "Separator" }, toPlaylist(tracks, but)] : []);
-// Its page on YouTube Music (an artist, an album or a playlist there), for Copy Link.
-const ytLink = (id: string) => (!id || isDeezer(id) ? undefined : /^(MPRE|UC)/.test(id) ? `https://music.youtube.com/browse/${id}` : `https://music.youtube.com/playlist?list=${id.replace(/^VL/, "")}`);
+// Copy Link for a song, album, artist or YouTube playlist: its own Mixtape address (routes.ts), left out when it has none.
+const linkItem = (link?: string): Entry[] => (link ? [{ text: tx("profile.copyLink"), icon: Link, action: () => copySoon(shorter(link)) }] : []);
+const songLink = (t: Track) => (t.file || t.local ? undefined : (itemLink("song", t.id) ?? itemLink("song", known(t.id) ?? "")));
 // Play turns to Pause only on the list that started the queue, not on every list holding the song.
 // Shuffle is a switch, as in Spotify (Off, On, Smart), and each list has its own; with it on, Play starts on a random song.
 export const playList = (tracks: Track[], from?: string) => ((from ? useStore.getState().shuffles[from] : useStore.getState().shuffle) ? shufflePlay(tracks, from) : play(tracks, firstPlayable(tracks), from));
@@ -3110,7 +3116,7 @@ export function CollectionPage({ id }: { id: string }) {
             <Ring on={saved}>{saved ? <Check size={16} strokeWidth={3} /> : <Plus size={16} strokeWidth={2.6} />}</Ring>
           </button>
           <DownloadButton id={from} about={() => (!saved && save(), { title: data.title, thumb: data.thumb, collection: data })} tracks={data.tracks} />
-          <MoreButton menu={() => popup([...listItems(shown, from), saved ? { text: tr("core.removeFromLibrary"), icon: CircleMinus, action: () => warn(tr("core.removeFromLibraryAsk", { title: data.title }), tr("profile.remove"), save, tr("core.removeFromLibraryDetail")) } : { text: tr("core.addToLibrary"), icon: CirclePlus, action: save }, { item: "Separator" }, ...(data.by.length === 1 ? [{ text: tr("core.goToName", { name: data.by[0].name }), icon: UserRound, action: () => goToArtist(data.by[0]) }] : data.by.length ? [{ text: tr("core.goToArtist"), icon: UserRound, items: data.by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []), ...(ytLink(id) ? [{ text: tr("profile.copyLink"), icon: Link, action: () => copyLink(ytLink(id)!) }] : [])])} />
+          <MoreButton menu={() => popup([...listItems(shown, from), saved ? { text: tr("core.removeFromLibrary"), icon: CircleMinus, action: () => warn(tr("core.removeFromLibraryAsk", { title: data.title }), tr("profile.remove"), save, tr("core.removeFromLibraryDetail")) } : { text: tr("core.addToLibrary"), icon: CirclePlus, action: save }, { item: "Separator" }, ...(data.by.length === 1 ? [{ text: tr("core.goToName", { name: data.by[0].name }), icon: UserRound, action: () => goToArtist(data.by[0]) }] : data.by.length ? [{ text: tr("core.goToArtist"), icon: UserRound, items: data.by.map((a) => ({ text: a.name, icon: UserRound, action: () => goToArtist(a) })) }] : []), ...linkItem(viewLink({ name: "collection", id }))])} />
         </>
       }
       tools={data.tracks.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label={tr(album ? "core.searchInAlbum" : "core.searchInPlaylist")} />}
@@ -3572,6 +3578,7 @@ export function itemMenu(i: Item, extra: Entry[] = [], side = false) {
         ]
       : []),
     ...(i.kind === "folder" ? [{ text: tx("core.deleteFolder"), icon: Trash2, action: () => warn(tx("core.deleteFolderAsk", { name: i.title }), tx("profile.delete"), () => deleteFolder(i.id), tx("core.deleteFolderDetail"), [<ItemCover key="c" item={i} small />]) }] : []),
+    ...linkItem(i.kind === "artist" ? viewLink({ name: "artist", id: i.id }) : i.kind === "album" ? viewLink({ name: "collection", id: i.id }) : undefined),
     ...(i.kind === "album" && !i.key.startsWith("yt:") ? [{ text: tx("core.removeFromLibrary"), icon: CircleMinus, action: () => warn(tx("core.removeFromLibraryAsk", { title: i.title }), tx("profile.remove"), () => toggleSave({ id: i.id, title: i.title }), tx("core.removeFromLibraryDetail"), [<ItemCover key="c" item={i} small />]) }] : []),
     ...(i.kind === "genre" ? [{ text: tx("core.removeFromLibrary"), icon: CircleMinus, action: () => toggleGenre(i.id) }] : []),
     ...(i.kind === "artist" ? [{ text: tx("core.unfollow"), icon: UserMinus, action: () => toggleFollow({ id: i.id, name: i.title }) }] : []),
@@ -3901,6 +3908,8 @@ export function Cropper({ image, wide, size, use, onClose }: Crop & { onClose: (
     </div>
   </Modal>;
 }
+// A link still being made: the clipboard is handed the promise, as Safari only lets a click copy at once.
+const copySoon = (link: Promise<string>) => navigator.clipboard.write([new ClipboardItem({ "text/plain": link.then((l) => new Blob([l], { type: "text/plain" })) })]).then(async () => notify({ text: tx("core.linkCopied"), detail: await link }), report);
 export const copyLink = (link: string, detail = link) => navigator.clipboard.writeText(link).then(() => notify({ text: tx("core.linkCopied"), detail }), report);
 // Someone's public playlist, from its link: play it, or save a copy to your library.
 export function SharedPage({ id }: { id: string }) {
@@ -4323,7 +4332,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
             <button onClick={() => tuneIn(data.name, data.songs, me)} disabled={!data.songs.length} aria-label={tr("core.artistRadio")} title={tr("core.artistRadio")} className={ghost}>
               <Radio size={24} />
             </button>
-            <MoreButton menu={() => popup([...(data.songs.length ? [{ text: tr("profile.playNext"), icon: ListStart, action: () => enqueue(data.songs, true) }, { text: tr("profile.addToQueue"), icon: ListEnd, action: () => enqueue(data.songs, false) }, { text: tr("core.goToArtistRadio"), icon: Radio, action: () => tuneIn(data.name, data.songs, me) }, { item: "Separator" as const }] : []), { text: tr(followed ? "core.unfollow" : "social.follow"), icon: followed ? UserMinus : UserPlus, action: () => toggleFollow(followed ?? { ...me, thumb: data.banner }) }, ...(followed ? [{ text: tr(useLibrary.getState().pinned.includes(from) ? "core.unpin" : "core.pinToTop"), icon: useLibrary.getState().pinned.includes(from) ? PinOff : Pin, action: () => togglePin(from) }] : []), { text: tr(blocked ? "core.allowThisArtist" : "core.dontPlayThisArtist"), icon: blocked ? CircleCheck : Ban, action: () => toggleBlock(blocked ?? me) }, ...(ytLink(me.id) ? [{ item: "Separator" as const }, { text: tr("profile.copyLink"), icon: Link, action: () => copyLink(ytLink(me.id)!) }] : [])])} />
+            <MoreButton menu={() => popup([...(data.songs.length ? [{ text: tr("profile.playNext"), icon: ListStart, action: () => enqueue(data.songs, true) }, { text: tr("profile.addToQueue"), icon: ListEnd, action: () => enqueue(data.songs, false) }, { text: tr("core.goToArtistRadio"), icon: Radio, action: () => tuneIn(data.name, data.songs, me) }, { item: "Separator" as const }] : []), { text: tr(followed ? "core.unfollow" : "social.follow"), icon: followed ? UserMinus : UserPlus, action: () => toggleFollow(followed ?? { ...me, thumb: data.banner }) }, ...(followed ? [{ text: tr(useLibrary.getState().pinned.includes(from) ? "core.unpin" : "core.pinToTop"), icon: useLibrary.getState().pinned.includes(from) ? PinOff : Pin, action: () => togglePin(from) }] : []), { text: tr(blocked ? "core.allowThisArtist" : "core.dontPlayThisArtist"), icon: blocked ? CircleCheck : Ban, action: () => toggleBlock(blocked ?? me) }, ...(itemLink("artist", me.id) ? [{ item: "Separator" as const }, ...linkItem(itemLink("artist", me.id))] : [])])} />
           </div>
           {blocked && <p className="text-sm font-semibold text-muted">{tr("core.blockedArtistNotice", { name: data.name })}</p>}
         </div>

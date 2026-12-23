@@ -9,8 +9,9 @@ const PAGES: Record<string, [PlainKey, PlainKey, PlainKey, PlainKey]> = {
   "/signed-up": ["done.signedUpTitle", "done.signedUpBody", "done.signedUpErrTitle", "done.signedUpErrBody"],
   "/spotify/connected": ["done.spotifyTitle", "done.spotifyBody", "done.spotifyErrTitle", "done.spotifyErrBody"],
 };
+export const MARK = "M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z";
 // Mixtape's waveform, in its orange (the landing page uses it too).
-export const Logo = ({ className = "" }: { className?: string }) => <svg viewBox="18 18 64 64" role="img" aria-label="Mixtape" className={`fill-[#ff6b00] ${className}`}><path d="M21.32 45.57a3.05 3.05 0 0 1 6.1 0v8.85a3.05 3.05 0 0 1 -6.1 0ZM31.57 36.94a3.05 3.05 0 0 1 6.1 0v26.11a3.05 3.05 0 0 1 -6.1 0ZM41.82 25.09a3.05 3.05 0 0 1 6.1 0v49.83a3.05 3.05 0 0 1 -6.1 0ZM52.07 41.55a3.05 3.05 0 0 1 6.1 0v16.89a3.05 3.05 0 0 1 -6.1 0ZM62.32 32.12a3.05 3.05 0 0 1 6.1 0v35.76a3.05 3.05 0 0 1 -6.1 0ZM72.57 43.54a3.05 3.05 0 0 1 6.1 0v12.92a3.05 3.05 0 0 1 -6.1 0Z" /></svg>;
+export const Logo = ({ className = "" }: { className?: string }) => <svg viewBox="18 18 64 64" role="img" aria-label="Mixtape" className={`fill-[#ff6b00] ${className}`}><path d={MARK} /></svg>;
 
 export const isDone = (path: string) => path.replace(/\/$/, "") in PAGES;
 

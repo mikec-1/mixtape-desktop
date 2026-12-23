@@ -4,7 +4,8 @@ import { asSongs, aboutVideo, names, nameVideo, visible, collection, credits, my
 import { addPlays, addToPlaylist, begin, idbGet, idbPut, likeAll, patchAll, setTwin, useImports, likedAs, needAccount, newPlaylist, notify, open, play, seeIt, useHistory, useLibrary, useStore, type View } from "./store";
 import { getLang, t as tr, tc } from "./i18n";
 import { covers, length, playlist as dzPlaylist, profile as dzProfile, trackById as dzTrack } from "./deezer";
-import { playlist as scPlaylist, profile as scProfile, resolve as scResolve } from "./soundcloud";
+import { playlist as scPlaylist, profile as scProfile, resolve as scResolve, scFresh } from "./soundcloud";
+import { itemOf } from "./routes";
 
 // id: Spotify's (sp:…) when the list has it, so it's the same song as one brought over by signing in.
 export type CsvTrack = { title: string; artist: string; album?: string; secs?: number; isrc?: string; id?: string; thumb?: string; explicit?: boolean; local?: boolean };
@@ -435,7 +436,7 @@ export const pickPlaylists = () => invoke<string[]>("pick_text_files", { title: 
 
 // Playlists and albums from a link. Spotify's and Apple Music's own pages list the songs (Spotify's embed the first 100,
 // its web player the rest), which are then matched like a CSV; Deezer's come as they are, and YouTube Music's just open.
-export const isLink = (text: string) => /^https:\/\/(open\.spotify\.com|spotify\.link|music\.apple\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link|((music|www|m)\.)?youtube\.com|youtu\.be|((m|on)\.)?soundcloud\.com|(www\.)?listenbrainz\.org)\//.test(text.trim());
+export const isLink = (text: string) => !!itemOf(text) || /^https:\/\/(open\.spotify\.com|spotify\.link|music\.apple\.com|(www\.)?deezer\.com|link\.deezer\.com|deezer\.page\.link|((music|www|m)\.)?youtube\.com|youtu\.be|((m|on)\.)?soundcloud\.com|(www\.)?listenbrainz\.org)\//.test(text.trim());
 const UA = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" };
 const page = (url: string) => fetch(url, { headers: UA }).then((r) => {
   if (r.ok) return r.text();
@@ -724,7 +725,11 @@ export async function readLink(text: string): Promise<Linked | undefined> {
     const r = await scResolve(text);
     return r && !("user" in r) ? r : undefined;
   }
-  let url = new URL(text.trim());
+  // Mixtape's own (routes.ts): a page opens, a song is read from where it came from.
+  const own = itemOf(text);
+  if (own && own.kind !== "song") return { view: { name: own.kind === "artist" ? "artist" : "collection", id: await (await import("./account")).fullId(own.id) } };
+  if (own?.id.startsWith("sc:")) return { song: await scFresh(own.id) };
+  let url = new URL(own ? (own.id.startsWith("dz:") ? `https://www.deezer.com/track/${own.id.slice(3)}` : own.id.startsWith("sp:") ? `https://open.spotify.com/track/${own.id.slice(3)}` : `https://music.youtube.com/watch?v=${own.id}`) : text.trim());
   // Share links (spotify.link, link.deezer.com, deezer.page.link) go to the real page, by a redirect or from the page itself.
   if (/^(spotify\.link|link\.deezer\.com|deezer\.page\.link)$/.test(url.host)) {
     const r = await fetch(url, { headers: UA });

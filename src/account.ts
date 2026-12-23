@@ -12,6 +12,7 @@ import { renderMissing, useRemixes, clearRemixes, type Remix } from "./remix";
 import { useWeekly } from "./weekly";
 import { useGenres } from "./genres";
 import { fromCode, toCode } from "./short";
+import { itemOf, itemPath, type Item } from "./routes";
 import { rude } from "./rude";
 import { getLang, t, tc } from "./i18n";
 import { useYtMusic, useYtPrefs, ytPrefsAtFirst } from "./yt";
@@ -1028,6 +1029,19 @@ function apply(puts: Map<string, unknown>) {
 // seconds after you change something. One at a time; one asked for meanwhile runs after.
 let running: Promise<void> | undefined;
 let again = false, soon = 0, look = 0, watching = false;
+// Your profile link's preview card (card.ts), drawn again when your picture or name changes. Kept once the profile itself is up,
+// since the server only shows a card drawn from the profile as it is now (supabase profile_cards).
+let carded: Profile | undefined;
+async function keepCard(id: string, bearer: string) {
+  const { profile: p } = useAccount.getState();
+  if (!p || p === carded) return;
+  carded = p;
+  const { cardOf, drawProfileCard } = await import("./card");
+  const of = await cardOf(p), mark = `${id}:${of}`;
+  if (localStorage.profileCard === mark || (!of && !localStorage.profileCard?.startsWith(id))) return;
+  const card = of ? await drawProfileCard(p) : null; // null takes the old one down with your picture
+  if (await rpc<boolean>("save_card", { card, made_of: of || null }, bearer)) localStorage.profileCard = mark;
+}
 export const syncSoon = (ms = 2000) => (clearTimeout(soon), (soon = window.setTimeout(() => void syncNow(), ms)));
 export function syncNow(): Promise<void> {
   if (running) return (again = true), running;
@@ -1041,6 +1055,7 @@ export function syncNow(): Promise<void> {
       const bearer = await token();
       for (let i = 0; i < 20 && m === meta && (await round(m, bearer)); i++);
       if (m === meta) useAccount.setState({ state: "idle", synced: Date.now(), error: undefined });
+      if (m === meta) void keepCard(user.id, bearer).catch(() => {});
       // A new account starts with an empty profile (no OAuth full name or avatar):
       // NameYourself asks for a display name and @handle, and avatars default to the @handle blob until you upload one.
       const p0 = useAccount.getState().profile;
@@ -1100,6 +1115,32 @@ export const sharedLink = (id: string) => (id.startsWith("~") ? linkTo(`p/${id.s
 export const playlistLink = (id: string) => sharedLink(`${useAccount.getState().user?.id}/${id}`);
 export const profileLink = (user?: string, handle = user ? undefined : useAccount.getState().profile?.handle) => linkTo(handle ? `@${handle}` : user?.startsWith("@") ? user : `u/${user ?? useAccount.getState().user?.id}`);
 export const jamLink = (code: string) => linkTo(`jam/${code.toUpperCase()}`);
+// A song's, album's, artist's or YouTube playlist's (routes.ts); none for what only you have (your files).
+export const itemLink = (kind: Item["kind"], id: string) => { const path = itemPath(kind, id); return path && linkTo(path); };
+// The shorter one of a YouTube artist's, album's or playlist's link: a code made from its id, which the server keeps the id for. Signed
+// out, or before the server has it, the link stays as it was.
+const short = new Map<string, string>(); // id → "~<code>"
+export async function shorter(link: string): Promise<string> {
+  const it = itemOf(link);
+  if (!it || !/^(UC|VL|MPRE)/.test(it.id)) return link;
+  if (!short.has(it.id)) {
+    const bearer = await maybeToken();
+    if (!bearer) return link;
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(it.id)));
+    const kept = await rpc<boolean>("save_link", { target: it.id }, bearer).catch(() => false);
+    if (!kept) return link;
+    short.set(it.id, `~${toCode([...hash.slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join(""))}`);
+  }
+  return itemLink(it.kind, short.get(it.id)!) ?? link;
+}
+// The id behind a short link's "~<code>"; any other id as it is.
+export async function fullId(id: string): Promise<string> {
+  if (!id.startsWith("~")) return id;
+  const full = await rpc<string | null>("link_target", { prefix: fromCode(id.slice(1)) ?? "" });
+  if (!full) throw new Error(t("notFound.body"));
+  return short.set(full, id), full;
+}
+export const viewLink = (v?: View) => (v?.name === "artist" ? itemLink("artist", short.get(v.id) ?? v.id) : v?.name === "collection" ? itemLink(/^(MPRE|dz:album:)/.test(v.id) ? "album" : "playlist", short.get(v.id) ?? v.id) : undefined);
 // Only Mixtape's own links: a YouTube channel's /@name isn't someone here.
 const HOSTS = [...new Set(["mixtaped.tech", ...(SHARE ? [new URL(SHARE).host.replace(/^www\./, "")] : [])])].map((h) => `(?:https?://(?:www\\.)?|^)${h.replace(/\./g, "\\.")}/`).join("|");
 const OURS = new RegExp(`(?:^/|#/|mixtape:|${HOSTS})(?:list/([0-9a-f-]{36})/([\\w-]+)|u/([0-9a-f-]{36})|p/([0-9A-Za-z]{11})(?![\\w-])|@([a-z0-9_.]{3,24})(?![\\w.-]))`, "i");
@@ -1111,6 +1152,8 @@ export function fromLink(text: string): View | undefined {
   if (m?.[3]) return { name: "profile", id: m[3] };
   if (m?.[4]) return { name: "shared", id: `~${m[4]}` };
   if (m?.[5]) return { name: "profile", id: `@${m[5].toLowerCase()}` };
+  const it = itemOf(text);
+  if (it && it.kind !== "song" && !it.id.startsWith("~")) return { name: it.kind === "artist" ? "artist" : "collection", id: it.id };
 }
 export type Shared = { playlist: Playlist; owner: Profile; at?: string; savers?: (Profile & { id: string })[] }; // at: its full id; savers: who saved a copy, newest first
 export type PublicProfile = { id?: string; profile: Profile; followers?: number; following?: number; is_following?: boolean; blocked?: boolean; mutuals?: { names: string[]; count: number } | null; playlists: { id: string; name: string; about?: string; cover?: string; count: number; thumbs: (string | null)[] }[] };
@@ -1163,13 +1206,16 @@ const openLinked = () => {
     if (inApp) history.replaceState(null, "", "/" + location.search);
     return;
   }
+  // A song has no page of its own: its link finds it in Search, one click from playing (a browser won't play before one). Search also looks up a short link and opens its page.
+  const it = inApp ? undefined : itemOf(location.pathname);
+  if (it?.kind === "song" || it?.id.startsWith("~")) return useStore.setState({ query: location.origin === SHARE ? location.href : `mixtape:${location.pathname.slice(1)}` }), open({ name: "search" });
   const view = fromLink(location.hash) ?? (inApp ? undefined : fromLink(location.pathname));
   if (view) open(view), inApp && history.replaceState(null, "", "/" + location.search);
 };
-// On the web the address follows the page, so a shared playlist or a profile can be copied straight from the address bar; any other page stays on /app.
-if (!inApp) useStore.subscribe(({ stack, dialog }) => {
+// On the web the address follows the page, so a playlist, album, artist or profile can be copied straight from the address bar; any other page stays on /app.
+if (!inApp) useStore.subscribe(({ stack, dialog, query }) => {
   if (dialog?.kind === "jam") return;
-  const v = stack.at(-1), link = v?.name === "shared" ? new URL(sharedLink(v.id)) : v?.name === "profile" ? new URL(profileLink(v.id)) : undefined;
+  const v = stack.at(-1), link = v?.name === "shared" ? new URL(sharedLink(v.id)) : v?.name === "profile" ? new URL(profileLink(v.id)) : v?.name === "search" && itemOf(query)?.kind === "song" ? new URL(linkTo(itemPath("song", itemOf(query)!.id)!)) : viewLink(v) ? new URL(viewLink(v)!) : undefined;
   const fallback = location.pathname.startsWith("/app") || !!useAccount.getState().user ? "/app" : "/";
   const to = (link?.pathname ?? fallback) + location.search + (link?.hash ?? "");
   if (to !== location.pathname + location.search + location.hash) history.replaceState(null, "", to);

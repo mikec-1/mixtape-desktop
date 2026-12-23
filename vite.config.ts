@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 // @ts-expect-error type error without @types/node package
@@ -10,9 +10,12 @@ const host = process.env.TAURI_DEV_HOST;
 const env = process.env, sha = env.WORKERS_CI_COMMIT_SHA || env.CF_PAGES_COMMIT_SHA || env.GITHUB_SHA || (() => { try { return execSync("git rev-parse HEAD").toString(); } catch { return "dev"; } })();
 
 // https://vite.dev/config/
-export default defineConfig(() => ({
+export default defineConfig(({ mode }) => ({
   // onnxruntime's own copy of its runtime isn't shipped: align.ts loads it from the CDN.
-  plugins: [react(), tailwindcss(), { name: "no-ort-wasm", generateBundle: (_: unknown, out: Record<string, unknown>) => { for (const f in out) if (/ort-wasm.*\.wasm$/.test(f)) delete out[f]; } }],
+  plugins: [react(), tailwindcss(), { name: "no-ort-wasm", generateBundle: (_: unknown, out: Record<string, unknown>) => { for (const f in out) if (/ort-wasm.*\.wasm$/.test(f)) delete out[f]; } },
+    // The website's Worker (worker/index.ts) reads the account server's address and public key from here, the same two this build has in it,
+    // so link previews can't lose them to how Cloudflare is set up. Both are public: every visitor's app has them.
+    { name: "worker-env", apply: "build" as const, generateBundle(this: { emitFile: (f: { type: "asset"; fileName: string; source: string }) => void }) { const e = loadEnv(mode, ".", "VITE_SUPABASE_"); this.emitFile({ type: "asset", fileName: "worker-env.json", source: JSON.stringify({ url: e.VITE_SUPABASE_URL, key: e.VITE_SUPABASE_ANON_KEY }) }); } }],
   define: { __BUILD__: JSON.stringify(sha.trim().slice(0, 7)) },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

@@ -1,6 +1,6 @@
-import { Check, Copy, Gauge, Globe, Moon, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, SlidersVertical, Sun, Volume2, Wind } from "lucide-react";
+import { Check, Copy, Gauge, Globe, Moon, Pause, Play, Radio, Repeat, Shuffle, SkipBack, SkipForward, SlidersVertical, Sun, Volume2, Wind } from "lucide-react";
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { version } from "../package.json";
 import { analyticsConsentPending, setAnalyticsConsent, trackEvent } from "./analytics";
@@ -70,7 +70,7 @@ const CSS = `
   --dim: light-dark(#585860, #a39d96); --win: light-dark(#f2f2f5, #0b0b0c); --surface: light-dark(#ffffff, #141416);
   --raise: light-dark(rgb(24 24 27 / 0.045), rgb(255 250 245 / 0.055)); --ring: light-dark(rgb(24 24 27 / 0.1), rgb(255 250 245 / 0.1)); --menu: light-dark(rgb(255 255 255 / 0.94), rgb(24 23 21 / 0.88));
   font-family: var(--font-display); font-stretch: 125%; color: var(--color-ink);
-  background: radial-gradient(80% 65% at 0% 100%, color-mix(in oklab, var(--fill) 4%, transparent), transparent 70%) fixed, radial-gradient(45% 45% at 100% 0%, color-mix(in oklab, var(--b) 3%, transparent), transparent 70%) fixed, var(--win); }
+  background: var(--win); }
 .lp ::selection { background: color-mix(in oklab, var(--fill) 32%, transparent); }
 .lp :is(.font-bold, .font-extrabold, .font-black) { font-stretch: 125%; }
 .lp h1, .lp h2 { font-weight: 800; letter-spacing: -0.03em; line-height: 0.92; text-wrap: balance; }
@@ -98,13 +98,15 @@ const CSS = `
 .lp-pop .dim { color: var(--dim); }
 .lp-pop .mono { font: 600 12px/1.4 var(--font-mono); font-variant-numeric: tabular-nums; font-stretch: 100%; color: var(--dim); }
 .lp .shot { position: relative; } .lp .shot > img { position: relative; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--ring), 0 40px 80px -32px rgb(0 0 0 / .55); }
-.lp .glow { position: absolute; inset: 8% 6% -4%; background: var(--img) center / cover; filter: blur(90px) saturate(1.9); opacity: .55; pointer-events: none; transition: background-image .5s ease; }
-html[data-theme="light"] .lp .glow { opacity: .28; filter: blur(90px) saturate(1.5) brightness(1.3); }
-@media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .lp .glow { opacity: .28; filter: blur(90px) saturate(1.5) brightness(1.3); } }
+/* A picture's light on the page behind it: the picture a few pixels small, stretched. A real blur this size is redrawn on every scrolled frame. */
+.lp .shot > .glow { position: absolute; inset: -9% -8% -13%; width: 116%; max-width: none; height: 122%; opacity: .42; pointer-events: none; mask-image: radial-gradient(closest-side, #000 45%, transparent); }
+html[data-theme="light"] .lp .glow { opacity: .3; }
+@media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .lp .glow { opacity: .3; } }
 /* Off screen (Landing's observer), the endless loops stop; one-off entrances still play, so nothing waits to appear. */
-.lp .off :is(.blob, .spin, .unspin, .fly, .ping, .slide, .bob, .animate-\\[wall_linear_infinite\\]) { animation-play-state: paused !important; }
-.lp .blob { position: absolute; border-radius: 50%; filter: blur(80px); pointer-events: none; will-change: transform; }
-@keyframes lp-drift1 { to { transform: translate(18vw, -8vh) scale(1.15); } } @keyframes lp-drift2 { to { transform: translate(-14vw, 10vh) scale(.9); } }
+.lp .off :is(.room, .record > i, .spin, .unspin, .fly, .ping, .slide, .bob, .animate-\\[wall_linear_infinite\\]) { animation-play-state: paused !important; }
+/* The room a cover lights: the cover 8 pixels small, stretched past the edges and drifting. */
+.lp .room { position: absolute; inset: -30%; width: 160%; max-width: none; height: 160%; pointer-events: none; animation: lp-drift 16s ease-in-out infinite alternate; }
+@keyframes lp-drift { from { transform: translate(-7%, -5%); } to { transform: translate(7%, 6%); } }
 .lp nav .sec a { display: flex; height: 32px; align-items: center; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--dim); transition: color .15s, background .15s; } .lp nav .sec a:hover { color: var(--color-ink); } .lp nav .sec a.on { color: var(--color-ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--ring); }
 .lp .seg button { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 6px; color: var(--dim); transition: color .15s, background .15s; } .lp .seg button:hover { color: var(--color-ink); } .lp .seg button[aria-pressed="true"] { color: var(--a); background: var(--surface); box-shadow: inset 0 0 0 1px var(--ring); }
 .lp .card { display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--ring), 0 18px 40px -28px rgb(0 0 0 / .35); padding: clamp(20px, 2.4vw, 28px); }
@@ -122,13 +124,13 @@ html[data-theme="light"] .lp .glow { opacity: .28; filter: blur(90px) saturate(1
 @keyframes lp-fly { from { translate: 33cqw 0; opacity: 0; scale: .6; } 18% { opacity: 1; scale: 1; } to { translate: 9cqw 0; opacity: 1; scale: .55; } }
 .lp .ping { position: absolute; inset: -6%; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--c); animation: lp-ping 2.7s var(--ease-out) infinite; } @keyframes lp-ping { from { opacity: .7; } to { scale: 1.9; opacity: 0; } }
 .lp .bar-fill { animation: lp-fill 5.5s linear forwards; transform-origin: left; } @keyframes lp-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.lp .lyr { transition: transform .7s var(--ease-out); } .lp .lyr p { transition: opacity .5s, filter .5s; }
+.lp .lyr { transition: transform .7s var(--ease-out); } .lp .lyr p { transition: opacity .5s; }
 .lp .slide { animation: lp-slide 40s linear infinite; } .lp .slide:hover { animation-play-state: paused; } @keyframes lp-slide { to { translate: -50% 0; } }
 .lp .bob { animation: lp-bob 3.6s ease-in-out infinite alternate; } @keyframes lp-bob { to { translate: 0 -6px; } }
 .lp details summary { list-style: none; cursor: pointer; display: flex; min-height: 56px; align-items: center; justify-content: space-between; gap: 16px; padding: 0 14px; border-radius: 8px; font-family: var(--font-display); font-stretch: 125%; font-size: 16px; font-weight: 700; transition: background .15s; }
 .lp details summary::-webkit-details-marker { display: none; } .lp details summary:hover { background: var(--raise); }
 .lp details summary i { font-style: normal; color: var(--dim); transition: transform .2s var(--ease-out); } .lp details[open] summary i { transform: rotate(45deg); color: var(--a); }
-:root[data-motion="reduce"] .lp :is(.spin, .unspin, .fly, .ping, .bob, .slide, .blob, .glow, .bar-fill, .row, .fade, .animate-pulse) { animation: none !important; }
+:root[data-motion="reduce"] .lp :is(.spin, .unspin, .fly, .ping, .bob, .slide, .room, .bar-fill, .row, .fade, .animate-pulse) { animation: none !important; }
 :root[data-motion="reduce"] .lp :is(.fly, .ping) { display: none; }
 :root[data-motion="reduce"] .lp .word { animation: none; opacity: 1; transform: none; }
 @supports not (color: light-dark(#000, #fff)) {
@@ -155,14 +157,14 @@ function Rise({ children, className = "" }: { children: React.ReactNode; classNa
 }
 
 const GitHubBtn = () => (
-  <a href={REPO} target="_blank" rel="noopener" onClick={() => trackEvent("outbound_click", { target: "github" })} className="ghost inline-flex">
+  <a href={REPO} target="_blank" rel="noopener" onClick={() => trackEvent("outbound_click", { target: "github" })} className="txt inline-flex h-11 items-center gap-2 px-2 text-[14px]">
     <GitHubIcon />
     <span>GitHub</span>
   </a>
 );
 
 const DiscordBtn = () => (
-  <a href={DISCORD} target="_blank" rel="noopener" onClick={() => trackEvent("outbound_click", { target: "discord" })} className="ghost inline-flex">
+  <a href={DISCORD} target="_blank" rel="noopener" onClick={() => trackEvent("outbound_click", { target: "discord" })} className="txt inline-flex h-11 items-center gap-2 px-2 text-[14px]">
     <DiscordIcon />
     <span>Discord</span>
   </a>
@@ -237,9 +239,8 @@ function Get({ center, extra }: { center?: boolean; extra?: React.ReactNode }) {
             document.body,
           )}
         </div>
-        <GitHubBtn />
-        <DiscordBtn />
         {extra}
+        <div className={`flex ${center ? "" : "max-sm:-ml-2 max-sm:basis-full lg:max-xl:-ml-2 lg:max-xl:basis-full"}`}><GitHubBtn /><DiscordBtn /></div>
       </div>
       {got && pick !== "web" ? (
         <p className={`dim mt-4 max-w-[52ch] text-[14px] leading-relaxed ${center ? "text-center" : ""}`} role="status">
@@ -259,64 +260,42 @@ function Head({ title, says }: { title: React.ReactNode; says: string }) {
   );
 }
 
-// 72 deterministic waveform bars matching Mixtape's real player bar (App.tsx Wave).
-const WAVE72 = Array.from({ length: 72 }, (_, i) => 0.12 + 0.88 * Math.abs(Math.sin(i * 0.43 + 0.5) * Math.cos(i * 0.17 + 0.2)));
-const WAVE48 = Array.from({ length: 48 }, (_, i) => 0.15 + 0.85 * Math.abs(Math.sin(i * 0.55 + 0.3) * Math.cos(i * 0.21)));
-
-function WaveBar({ frac, onSeek, seekLabel }: { frac: number; onSeek?: (q: number) => void; seekLabel: string }) {
-  const [hover, setHover] = useState<number>();
-  const at = frac * 72;
-  const pick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!onSeek) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    onSeek(clamp01((e.clientX - r.left) / r.width));
-  };
+// A real song's shape (150 levels in base 36, measured by the app), for every waveform on the page.
+const WAVE = [..."899aaaaa8cccfcc9bkljhlkljnlklljknmkjkmmmopqwuuuvuuvutuuutuutvxvuxwsgqyxzyxxzzl65445555deekjgkggiggekifeommljkommojlnmoqqrpoomqookmkjjjkjkornqnnqqqa444"].map((c) => parseInt(c, 36) / 35);
+const Bars = memo(({ n, w = 2, className = "" }: { n: number; w?: number; className?: string }) => (
+  <svg viewBox={`0 0 ${n} 100`} preserveAspectRatio="none" aria-hidden className={`absolute inset-0 size-full ${className}`}>
+    <path fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" vectorEffect="non-scaling-stroke" d={Array.from({ length: n }, (_, i) => { const h = Math.max(3, WAVE[Math.floor(((i + 0.5) * 150) / n)] * 84); return `M${i + 0.5} ${50 - h / 2}v${h}`; }).join("")} />
+  </svg>
+));
+// A waveform you can seek. The playing part moves by setBar, straight on the page: a clock that re-rendered React 60 times a second is what made scrolling stutter.
+function WaveBar({ at, n, label, onSeek, className = "", lit = "text-[#e9b663]" }: { at: React.RefObject<HTMLDivElement | null>; n: number; label: string; onSeek: (q: number) => void; className?: string; lit?: string }) {
   return (
-    <div
-      role="slider"
-      aria-label={seekLabel}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(frac * 100)}
-      tabIndex={0}
-      onClick={pick}
-      onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(((e.clientX - r.left) / r.width) * 72); }}
-      onPointerLeave={() => setHover(undefined)}
-      className="group relative flex h-5 min-w-0 flex-1 cursor-pointer items-center gap-[min(2px,0.6%)]"
-    >
-      {WAVE72.map((p, i) => {
-        const lit = i < at;
-        const preview = hover !== undefined && (lit ? i >= hover : i < hover);
-        return (
-          <i
-            key={i}
-            style={{
-              height: 3 + p * 14,
-              background: lit
-                ? "linear-gradient(90deg, #e3a756, #f0c975)"
-                : preview ? "rgb(255 255 255 / 0.42)" : "rgb(255 255 255 / 0.22)",
-              boxShadow: lit ? "0 0 8px -1px rgb(227 167 86 / 0.45)" : undefined,
-              opacity: lit && preview ? 0.55 : 1,
-            }}
-            className="min-w-px flex-1 rounded-[2px] transition-transform duration-150 group-hover:scale-y-110"
-          />
-        );
-      })}
+    <div ref={at} className={`relative min-w-0 flex-1 rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-current ${className}`}>
+      <Bars n={n} className="opacity-25" />
+      <div className={`absolute inset-0 ${lit}`} style={{ clipPath: "inset(0 100% 0 0)" }}><Bars n={n} /></div>
+      <input type="range" min={0} max={1000} defaultValue={0} aria-label={label} onChange={(e) => onSeek(+e.target.value / 1000)} className="absolute inset-0 m-0 h-full! w-full cursor-pointer opacity-0" />
     </div>
   );
+}
+function setBar(el: HTMLDivElement | null, q: number, says: string) {
+  if (!el) return;
+  (el.children[1] as HTMLElement).style.clipPath = `inset(0 ${(1 - clamp01(q)) * 100}% 0 0)`;
+  const input = el.children[2] as HTMLInputElement;
+  input.value = String(Math.round(q * 1000));
+  input.setAttribute("aria-valuetext", says);
 }
 
 function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
   const copy = LANDING[useLang()];
-  const box = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), clock = useRef(0);
-  const [seen, setSeen] = useState(true), [play, setPlay] = useState(() => !reduced), [t, setT] = useState(0);
+  const box = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), time = useRef<HTMLSpanElement>(null), clock = useRef(0), now = useRef(-1);
+  const [seen, setSeen] = useState(false), [play, setPlay] = useState(() => !reduced), [at, setAt] = useState(0);
   useEffect(() => { setPlay(!reduced); }, [reduced]);
   const [lines, setLines] = useState<L[]>(), [failed, setFailed] = useState(false), [story, setStory] = useState(false);
   const [mode, setMode] = useState<"word" | "line">("word");
   const load = (retry?: boolean) => {
     if (retry) got = undefined;
     setFailed(false);
-    verse().then((ls) => ls.length ? (setLines(ls), setT((clock.current = ls[0].s - 1.5))) : setFailed(true)).catch(() => setFailed(true));
+    verse().then((ls) => ls.length ? (setLines(ls), (clock.current = ls[0].s - 1.5)) : setFailed(true)).catch(() => setFailed(true));
   };
   useEffect(() => {
     load();
@@ -324,37 +303,51 @@ function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
     io.observe(box.current!);
     return () => io.disconnect();
   }, []);
+  const a0 = lines ? lines[0].s - 1.5 : 0, b0 = lines ? lines.at(-1)!.w.at(-1)!.e + 2 : LEN;
+  // Everything that moves with the clock: the words of the line being sung (and the one before, whose last note may still ring), the time and the waveform.
+  const draw = () => {
+    if (!lines) return;
+    const t = clock.current;
+    let k = 0;
+    lines.forEach((l, i) => l.s - 0.35 <= t && (k = i));
+    const turned = k !== now.current;
+    if (turned) setAt((now.current = k));
+    lines.forEach((l, i) => (turned || i === k || i === k - 1) && list.current!.children[i]?.querySelectorAll<HTMLElement>("[data-w]").forEach((el, j) => {
+      const { s, e } = l.w[j], p = i < k ? 1 : i > k ? 0 : clamp01((t - s) / Math.max(0.05, e - s)), n = el.children.length;
+      if (n) [...el.children].forEach((c, m) => Object.assign((c as HTMLElement).style, fill(clamp01(p * n - m)), i === k || i === k - 1 ? swell(m, n, s, e, t) : { transform: "", filter: "" }));
+      else Object.assign(el.style, fill(p), { transform: i === k && t >= s ? "translateY(-3px)" : "" });
+    }));
+    time.current!.textContent = mm(Math.max(0, t));
+    setBar(bar.current, (t - a0) / Math.max(1, b0 - a0), mm(t));
+  };
+  useLayoutEffect(() => { now.current = -1; draw(); }, [lines, mode]);
   useEffect(() => {
     if (!seen || !play || !lines) return;
-    const a = lines[0].s - 1.5, b = lines.at(-1)!.w.at(-1)!.e + 2;
     let f = 0, last = performance.now();
-    const step = (now: number) => { f = requestAnimationFrame(step); if (now - last < 15) return; // 60 a second is smooth enough for the fill, and halves the work on 120 Hz screens
-      clock.current += (now - last) / 1000; if (clock.current > b || clock.current < a) clock.current = a; last = now; setT(clock.current); };
+    const step = (t: number) => {
+      f = requestAnimationFrame(step);
+      if (t - last < 15) return; // 60 a second is smooth enough for the fill, and halves the work on 120 Hz screens
+      clock.current += (t - last) / 1000; last = t;
+      if (clock.current > b0 || clock.current < a0) clock.current = a0;
+      draw();
+    };
     f = requestAnimationFrame(step);
     return () => cancelAnimationFrame(f);
   }, [seen, play, lines]);
-  let at = 0;
-  lines?.forEach((l, k) => l.s - 0.35 <= t && (at = k));
+  const seek = (k: number) => { if (lines) { clock.current = lines[Math.max(0, Math.min(lines.length - 1, k))].s - 0.3; draw(); } };
   const y = (list.current?.children[at] as HTMLElement | undefined)?.offsetTop ?? 0;
-  const seek = (k: number) => lines && setT((clock.current = lines[Math.max(0, Math.min(lines.length - 1, k))].s - 0.3));
-  const art = dz(SONG.self[2], "cover", 500);
-  const a0 = lines ? lines[0].s - 1.5 : 0, b0 = lines ? lines.at(-1)!.w.at(-1)!.e + 2 : LEN;
-  const frac = lines ? clamp01((t - a0) / Math.max(1, b0 - a0)) : 0;
   return (
     <div ref={box} className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[10px] bg-[#16120e] text-white shadow-[inset_0_0_0_1px_var(--ring),0_40px_80px_-32px_rgb(0_0_0/.55)]">
-      {/* Blurred cover room matching Mixtape's Lyrics view */}
-      <img src={art} alt="" className="blob -top-1/4 -left-1/4 size-[90%] object-cover opacity-85 saturate-150" style={{ animation: "lp-drift1 12s ease-in-out infinite alternate" }} />
-      <img src={art} alt="" className="blob -right-1/4 -bottom-1/3 size-[90%] rotate-180 object-cover opacity-75 saturate-150" style={{ animation: "lp-drift2 14s ease-in-out infinite alternate" }} />
-      <div className="absolute inset-0 bg-black/32" />
+      <img src={dz(SONG.self[2], "cover", 8)} alt="" className="room" />
+      <div className="absolute inset-0 bg-black/45" />
 
-      {/* macOS traffic lights + Nonchalant smoked glass lyric tools */}
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-4 pt-3.5 sm:px-5 sm:pt-4">
         <div className="flex items-center gap-2" aria-hidden>
           <span className="size-3 rounded-full bg-[#ff5f57]" />
           <span className="size-3 rounded-full bg-[#febc2e]" />
           <span className="size-3 rounded-full bg-[#28c840]" />
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 rounded-[8px] bg-black/38 p-1 shadow-[inset_0_0_0_1px_rgb(255_255_255/.18)] backdrop-blur-md">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-[8px] bg-black/45 p-1 shadow-[inset_0_0_0_1px_rgb(255_255_255/.18)]">
           {(["word", "line"] as const).map((m) => (
             <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={`h-7 rounded-[4px] px-2.5 text-[11.5px] font-semibold transition-colors ${mode === m ? "bg-white/16 text-white" : "text-white/60 hover:text-white"}`}>{m === "word" ? copy.live.wordByWord : copy.live.lineByLine}</button>
           ))}
@@ -366,7 +359,7 @@ function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
       </div>
 
       {story && (
-        <div role="note" className="fade absolute top-14 right-4 z-20 w-[min(320px,calc(100%-32px))] rounded-[18px] bg-[rgb(32_32_36/0.92)] p-4 text-[13.5px] leading-[1.5] text-white/90 shadow-[inset_0_0_0_1px_rgb(255_255_255/.12),0_18px_50px_-12px_rgb(0_0_0/.6)] backdrop-blur-xl sm:right-5">
+        <div role="note" className="fade absolute top-14 right-4 z-20 w-[min(320px,calc(100%-32px))] rounded-[18px] bg-[rgb(32_32_36/0.97)] p-4 text-[13.5px] leading-[1.5] text-white/90 shadow-[inset_0_0_0_1px_rgb(255_255_255/.12),0_18px_50px_-12px_rgb(0_0_0/.6)] sm:right-5">
           <p className="mb-2 flex items-center gap-2 text-[11px] font-bold tracking-[0.05em] text-white/60 uppercase">
             <span className="grid size-5 flex-none place-items-center rounded-[50%_50%_50%_14%] bg-[linear-gradient(135deg,#fff27a,#ffb35c)] text-[#1a1a1a] [&_svg]:size-2.5" aria-hidden><Quote /></span>
             {copy.live.aboutThisSong}
@@ -376,19 +369,18 @@ function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
         </div>
       )}
 
-      {/* Synced lyrics stage */}
+      {/* The lyrics, as the app sets them: wide and heavy, dim until they're sung. */}
       <div className="relative flex-1 overflow-hidden [mask-image:linear-gradient(transparent_4%,#000_18%,#000_78%,transparent_98%)]">
-        <div ref={list} className="lyr absolute inset-x-[clamp(24px,10%,110px)] top-[24%]" style={{ transform: `translateY(${-y}px)` }}>
+        <div ref={list} className="lyr absolute inset-x-[clamp(24px,8%,96px)] top-[22%]" style={{ transform: `translateY(${-y}px)` }}>
           {lines ? lines.map((l, k) => (
-            <p key={k} onClick={() => seek(k)} className="cursor-pointer pb-[.5em] text-[clamp(22px,3vw,42px)] leading-[1.12] font-extrabold tracking-[-0.02em] text-balance" style={{ opacity: k === at ? 1 : 0.38, filter: k === at ? "none" : `blur(${Math.min(Math.abs(k - at), 3) * 0.45}px)` }}>
-              {mode === "line" ? (
-                <span className={k === at ? "text-white" : "text-white/55"}>{l.w.map((w) => w.x).join(" ")}</span>
-              ) : l.w.map(({ x, s, e }, j) => {
-                const p = k < at ? 1 : k > at ? 0 : clamp01((t - s) / Math.max(0.05, e - s)), cs = [...x], held = e - s >= 1 && cs.length <= 7;
-                return <span key={j}>{j > 0 && " "}{held && (k === at || k === at - 1)
-                  ? <span className="inline-block whitespace-nowrap">{cs.map((c, i) => <span key={i} className="inline-block origin-[50%_80%] bg-clip-text text-transparent" style={{ ...fill(clamp01(p * cs.length - i)), ...swell(i, cs.length, s, e, t) }}>{c}</span>)}</span>
-                  : <span className="inline-block bg-clip-text text-transparent transition-transform duration-1000" style={{ ...fill(p), transform: k === at && t >= s ? "translateY(-3px)" : "" }}>{x}</span>}</span>;
-              })}
+            <p key={k} onClick={() => seek(k)} className="disp cursor-pointer pb-[.42em] text-[clamp(25px,3.9vw,54px)] leading-[1.06] font-extrabold tracking-[-0.03em] text-balance" style={{ opacity: k === at ? 1 : 0.38 }}>
+              {mode === "line"
+                ? <span className={k === at ? "text-white" : "text-white/55"}>{l.w.map((w) => w.x).join(" ")}</span>
+                : l.w.map(({ x, s, e }, j) => (
+                  <span key={`${mode}${j}`}>{j > 0 && " "}{e - s >= 1 && [...x].length <= 7
+                    ? <span data-w className="inline-block whitespace-nowrap">{[...x].map((c, i) => <span key={i} className="inline-block origin-[50%_80%] bg-clip-text text-transparent">{c}</span>)}</span>
+                    : <span data-w className="inline-block bg-clip-text text-transparent transition-transform duration-1000">{x}</span>}</span>
+                ))}
             </p>
           )) : failed ? (
             <div className="space-y-3">
@@ -403,56 +395,54 @@ function LiveLyricsWindow({ reduced }: { reduced: boolean }) {
         </div>
       </div>
 
-      {/* Authentic 3-column Nonchalant player bar (App.tsx PlayerBar) */}
-      <div className="relative z-10 bg-linear-to-t from-black/40 to-transparent px-3.5 pt-2 pb-2.5 sm:px-5 sm:pb-3">
-        <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)_minmax(0,1fr)] md:gap-4">
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <img src={dz(SONG.self[2], "cover", 120)} alt="" className="size-11 flex-none rounded-[6px] shadow-md shadow-black/40" />
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-[14px] font-semibold text-white">{SONG.self[0]}</p>
-              <p className="truncate text-[12.5px] font-medium text-[#e3a756]">{SONG.self[1]}</p>
-            </div>
-            <span className="ml-1 grid size-4.5 flex-none place-items-center rounded-full bg-[#e3a756] text-[#0d0d0f]" aria-hidden><Check size={11} strokeWidth={3} /></span>
+      {/* The player bar. On a phone the waveform gets a row of its own. */}
+      <div className="relative z-10 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 bg-linear-to-t from-black/45 to-transparent px-3.5 pt-3 pb-3 [grid-template-areas:'song_ctl''wave_wave'] sm:px-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)_minmax(0,1fr)] md:[grid-template-areas:'song_ctl_more''song_wave_more']">
+        <div className="flex min-w-0 items-center gap-3 [grid-area:song]">
+          <img src={dz(SONG.self[2], "cover", 120)} alt="" className="size-12 flex-none rounded-[6px] shadow-md shadow-black/40" />
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-[14.5px] font-bold text-white">{SONG.self[0]}</p>
+            <p className="truncate text-[12.5px] font-medium text-white/65">{SONG.self[1]}</p>
           </div>
-
-          <div className="flex flex-col items-center gap-1">
-            <div className="flex items-center gap-2.5 sm:gap-3.5">
-              <span className="text-white/50 max-sm:hidden" aria-hidden><Shuffle size={15} /></span>
-              <button onClick={() => seek(at - 1)} aria-label={copy.live.prevLine} className="text-white/80 transition-colors hover:text-white"><SkipBack size={16} className="fill-current" /></button>
-              <button onClick={() => setPlay(!play)} aria-label={play ? copy.live.pause : copy.live.play} className="grid size-9 flex-none place-items-center rounded-full bg-[linear-gradient(135deg,#e3a756,#f0c975)] text-[#0d0d0f] shadow-md transition-transform active:scale-95">{play ? <Pause size={15} fill="currentColor" strokeWidth={1.8} /> : <Play size={15} fill="currentColor" strokeWidth={1.8} className="ml-0.5" />}</button>
-              <button onClick={() => seek(at + 1)} aria-label={copy.live.nextLine} className="text-white/80 transition-colors hover:text-white"><SkipForward size={16} className="fill-current" /></button>
-              <span className="text-white/50 max-sm:hidden" aria-hidden><Repeat size={15} /></span>
-            </div>
-            <div className="hidden w-full items-center gap-2.5 md:flex">
-              <span className="mono w-9 text-right !text-[11px] !text-white/60">{mm(Math.max(0, t))}</span>
-              <WaveBar frac={frac} seekLabel={copy.live.seek} onSeek={(q) => lines && setT((clock.current = a0 + q * (b0 - a0)))} />
-              <span className="mono w-9 !text-[11px] !text-white/60">{mm(LEN)}</span>
-            </div>
-          </div>
-
-          <div className="hidden items-center justify-end gap-3 text-white/55 md:flex" aria-hidden>
-            <SlidersVertical size={15} />
-            <Gauge size={15} />
-            <Moon size={15} />
-            <Volume2 size={15} />
-            <span className="h-[3px] w-16 rounded-full bg-white/85" />
-          </div>
+          <span className="ml-1 grid size-4.5 flex-none place-items-center rounded-full bg-[#e9b663] text-[#0d0d0f]" aria-hidden><Check size={11} strokeWidth={3} /></span>
         </div>
-        <div className="relative mt-2.5 flex items-center gap-2 md:hidden">
-          <span className="mono w-8 text-right !text-[10.5px] !text-white/60">{mm(Math.max(0, t))}</span>
-          <WaveBar frac={frac} seekLabel={copy.live.seek} onSeek={(q) => lines && setT((clock.current = a0 + q * (b0 - a0)))} />
-          <span className="mono w-8 !text-[10.5px] !text-white/60">{mm(LEN)}</span>
+        <div className="flex items-center justify-center gap-3.5 [grid-area:ctl]">
+          <span className="text-white/50 max-sm:hidden" aria-hidden><Shuffle size={15} /></span>
+          <button onClick={() => seek(at - 1)} aria-label={copy.live.prevLine} className="text-white/80 transition-colors hover:text-white"><SkipBack size={16} className="fill-current" /></button>
+          <button onClick={() => setPlay(!play)} aria-label={play ? copy.live.pause : copy.live.play} className="grid size-9 flex-none place-items-center rounded-full bg-[#e9b663] text-[#0d0d0f] transition-transform active:scale-95">{play ? <Pause size={15} fill="currentColor" strokeWidth={1.8} /> : <Play size={15} fill="currentColor" strokeWidth={1.8} className="ml-0.5" />}</button>
+          <button onClick={() => seek(at + 1)} aria-label={copy.live.nextLine} className="text-white/80 transition-colors hover:text-white"><SkipForward size={16} className="fill-current" /></button>
+          <span className="text-white/50 max-sm:hidden" aria-hidden><Repeat size={15} /></span>
+        </div>
+        <div className="flex items-center gap-2.5 [grid-area:wave]">
+          <span ref={time} className="mono w-9 text-right !text-[11px] !text-white/60">{mm(Math.max(0, a0))}</span>
+          <WaveBar at={bar} n={90} label={copy.live.seek} onSeek={(q) => { if (lines) { clock.current = a0 + q * (b0 - a0); draw(); } }} className="h-6" />
+          <span className="mono w-9 !text-[11px] !text-white/60">{mm(LEN)}</span>
+        </div>
+        <div className="hidden items-center justify-end gap-3 text-white/55 [grid-area:more] md:flex" aria-hidden>
+          <SlidersVertical size={15} />
+          <Gauge size={15} />
+          <Moon size={15} />
+          <Volume2 size={15} />
+          <span className="h-[3px] w-16 rounded-full bg-white/85" />
         </div>
       </div>
     </div>
   );
 }
 
+// The screenshots, 12 pixels wide, for the light behind them.
+const GLOW: Record<string, string> = Object.fromEntries(Object.entries({
+  home: "UklGRn4AAABXRUJQVlA4WAoAAAAQAAAACwAABwAAQUxQSBQAAAABD3D//4iIICQgaP6PtiGi/2msAVZQOCBEAAAA8AEAnQEqDAAIAAKAQiUAToAekdBTofYAAP76mZEDTV32AWZHj4bbuTUwkpPxUBGfknX9zHmVv33sR62pPTT9SZmAAAA=",
+  album: "UklGRmoAAABXRUJQVlA4WAoAAAAQAAAACwAABwAAQUxQSBIAAAABD9D/iAgICQia/6NtiOh/GmtWUDggMgAAANABAJ0BKgwACAACgEIllAJ0AQtkXF7AAP77GIGqyHfuT507qqOPWd/bB0INtXeIoAAA",
+  nowplaying: "UklGRnwAAABXRUJQVlA4WAoAAAAQAAAACwAABwAAQUxQSBIAAAABD9D/iAgICQia/6NtiOh/GmtWUDggRAAAAPABAJ0BKgwACAACgEIliAJ0AMd0q9ERAAD++m3wWVuewxl6V575C3+VnlMHagxkzgo/dOF3F7g1v1Yuv/x8YL9NkeAA",
+  queue: "UklGRmoAAABXRUJQVlA4WAoAAAAQAAAACwAABwAAQUxQSBIAAAABD9D/iAgICQia/6NtiOh/GmtWUDggMgAAABACAJ0BKgwACAACgEIllAJ0AR9x+r/1YoAA/vqSntbGJFNvZQTulPnrI/U29e6zspAA",
+  profile: "UklGRnYAAABXRUJQVlA4WAoAAAAQAAAACwAABwAAQUxQSBIAAAABD9D/iAgICQia/6NtiOh/GmtWUDggPgAAAPABAJ0BKgwACAACgEIllAJ0AR+F6AHAAAD+76wrRcy8euPMTYcfRY/qD6MkPutvC+epGCDBG3LTJ1F2PAAA",
+}).map(([k, v]) => [k, `data:image/webp;base64,${v}`]));
+
 function Showcase({ reduced }: { reduced: boolean }) {
   const copy = LANDING[useLang()];
   const [at, setAt] = useState(0);
   const { id: name, cap, alt } = copy.views[at];
-  const src = name === "lyrics" ? dz(SONG.self[2], "cover", 500) : `${import.meta.env.BASE_URL}site/${name}.webp`;
+  const src = `${import.meta.env.BASE_URL}site/${name}.webp`;
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowRight") setAt((at + 1) % copy.views.length);
     else if (e.key === "ArrowLeft") setAt((at - 1 + copy.views.length) % copy.views.length);
@@ -470,7 +460,7 @@ function Showcase({ reduced }: { reduced: boolean }) {
           <p className="dim pb-2 text-[13px]">{cap}</p>
         </div>
         <div className="shot">
-          <div className="glow" style={{ "--img": `url(${src})` } as React.CSSProperties} />
+          <img src={GLOW[name] ?? dz(SONG.self[2], "cover", 8)} alt="" className="glow" />
           <div className={`relative w-full overflow-hidden rounded-[10px] ${name === "lyrics" ? "max-md:h-[480px] md:aspect-[2400/1507]" : "aspect-[2400/1507] bg-[#141210] shadow-[inset_0_0_0_1px_var(--ring),0_40px_80px_-32px_rgb(0_0_0/.55)]"}`}>
             {name === "lyrics"
               ? <LiveLyricsWindow reduced={reduced} />
@@ -490,27 +480,34 @@ function Showcase({ reduced }: { reduced: boolean }) {
   );
 }
 
-// Why switch: clean editorial comparison table right under the Showcase.
+// Why switch: Mixtape's column is one solid orange block. Phones show it against one rival at a time.
 function WhySwitch() {
   const copy = LANDING[useLang()];
+  const [vs, setVs] = useState(0);
+  const row = "grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] items-stretch text-[13px] sm:grid-cols-[minmax(0,1.5fr)_repeat(4,minmax(0,1fr))] sm:text-[14.5px]";
+  const cell = "flex items-center justify-center px-2 py-4 text-center leading-tight text-balance sm:px-3";
+  const us = `${cell} bg-(--fill) font-bold text-black`;
   return (
     <section id="why" className="scroll-mt-24">
       <Head title={copy.whyTitle} says={copy.whySays} />
-      <Rise className="mt-8 border-y border-(--ring)">
-        <div className="grid grid-cols-[minmax(0,1.25fr)_repeat(3,minmax(0,1fr))] items-stretch text-[11.5px] sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.9fr))] sm:text-[14px]">
-          <span className="py-3.5 pr-2 font-semibold dim" />
-          <span className="disp flex items-center justify-center bg-(--surface) px-1.5 py-3.5 text-center font-extrabold text-ink sm:px-4">Mixtape</span>
-          <span className="flex items-center justify-center px-1.5 py-3.5 text-center font-semibold dim sm:px-4">Spotify Free</span>
-          <span className="flex items-center justify-center px-1.5 py-3.5 text-center font-semibold dim sm:px-4">{copy.colPaidApps}</span>
+      <Rise className="mt-8">
+        <div role="group" aria-label={copy.compareWith} className="mb-5 flex flex-wrap gap-x-3 gap-y-1 sm:hidden">
+          {copy.rivals.map((t, i) => <button key={t} onClick={() => setVs(i)} aria-pressed={vs === i} className={`disp -mb-px pb-2 text-[12px] font-semibold transition-colors ${vs === i ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}>{t}</button>)}
         </div>
-        {copy.compare.map(([feat, mt, sp, paid], i) => (
-          <div key={i} className="grid grid-cols-[minmax(0,1.25fr)_repeat(3,minmax(0,1fr))] items-stretch border-t border-(--ring) text-[11.5px] sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.9fr))] sm:text-[14px]">
-            <span className="flex items-center py-3.5 pr-2 font-medium text-ink sm:pr-3">{feat}</span>
-            <span className={`flex items-center justify-center bg-(--surface) px-1.5 py-3.5 text-center leading-tight font-semibold sm:px-4 ${i === copy.compare.length - 1 ? "disp text-[13px] font-extrabold text-(--a) sm:text-[17px]" : "text-ink"}`}>{mt}</span>
-            <span className="dim flex items-center justify-center px-1.5 py-3.5 text-center leading-tight sm:px-4">{sp}</span>
-            <span className="dim flex items-center justify-center px-1.5 py-3.5 text-center leading-tight sm:px-4">{paid}</span>
+        <div role="table" aria-label={copy.whyTitle}>
+          <div role="row" className={row}>
+            <span role="columnheader" />
+            <span role="columnheader" className={`${us} disp gap-1.5 rounded-t-[14px] text-[15px] font-extrabold sm:text-[18px]`}>Mixtape</span>
+            {copy.rivals.map((t, i) => <span key={t} role="columnheader" className={`${cell} font-semibold text-ink ${vs === i ? "" : "max-sm:hidden"}`}>{t}</span>)}
           </div>
-        ))}
+          {copy.compare.map(([feat, mt, ...them], n) => (
+            <div key={feat} role="row" className={row}>
+              <span role="rowheader" className="flex items-center border-t border-(--ring) py-4 pr-3 font-semibold text-ink">{feat}</span>
+              <span role="cell" className={`${us} border-t border-black/12 ${n === copy.compare.length - 1 ? "rounded-b-[14px]" : ""}`}>{mt}</span>
+              {them.map((t, i) => <span key={i} role="cell" className={`${cell} dim border-t border-(--ring) ${vs === i ? "" : "max-sm:hidden"}`}>{t}</span>)}
+            </div>
+          ))}
+        </div>
       </Rise>
     </section>
   );
@@ -631,7 +628,7 @@ function Import({ reduced }: { reduced: boolean }) {
       </div>
       <Rise>
         <div className="orbit relative mx-auto aspect-square w-full max-w-[560px]" role="tablist" aria-label={copy.sourcesAria}>
-          <div className="pointer-events-none absolute inset-[26%] rounded-full opacity-20 blur-[60px] transition-[background] duration-700" style={{ background: s.c }} />
+          <div className="pointer-events-none absolute inset-[8%] rounded-full opacity-25" style={{ background: `radial-gradient(closest-side, ${s.c}, transparent)` }} />
           <span className="track size-[80%]" />
           <div className="spin">
             {/* Every service has its lane of covers, all running in step with the spin; the picked one shows. */}
@@ -680,203 +677,202 @@ const WRAPPED = {
   "All": { artists: [["Post Malone", ART.post], ["Chase Atlantic", ART.chase], ["Drake", ART.drake], ["Dave", ART.dave]] as const, genres: [["hipHop", 91], ["rnb", 64], ["germanRap", 44], ["ukRap", 35]] as const },
 };
 
-const EDITOR_PRESETS = [
-  { speed: 1.0, pitch: 0, reverb: 0, bass: 0, pan: 0, startFrac: 0, endFrac: 1, fadeIn: 0, fadeOut: 0 },
-  { speed: 0.85, pitch: -2.8, reverb: 35, bass: 0, pan: 0, startFrac: 0.08, endFrac: 0.88, fadeIn: 0.08, fadeOut: 0.1 },
-  { speed: 1.35, pitch: 5.2, reverb: 0, bass: 0, pan: 0, startFrac: 0.05, endFrac: 0.92, fadeIn: 0.04, fadeOut: 0.06 },
-  { speed: 1.0, pitch: 0, reverb: 20, bass: 0, pan: 80, startFrac: 0, endFrac: 1, fadeIn: 0.06, fadeOut: 0.08 },
-  { speed: 1.0, pitch: 0, reverb: 0, bass: 60, pan: 0, startFrac: 0.06, endFrac: 0.9, fadeIn: 0.04, fadeOut: 0.06 },
-  { speed: 0.75, pitch: -5.0, reverb: 15, bass: 0, pan: 0, startFrac: 0.1, endFrac: 0.86, fadeIn: 0.09, fadeOut: 0.11 },
-] as const;
+// The app's own presets (src/remix.ts). No pitch means it follows the speed, like a record does.
+type Edit = { speed: number; pitch: number | null; reverb: number; bass: number; muffle: number; pan: number };
+const PLAIN: Edit = { speed: 1, pitch: null, reverb: 0, bass: 0, muffle: 0, pan: 0 };
+const EDITS: { sound: Edit; cut: [number, number]; fade: [number, number] }[] = [
+  { sound: PLAIN, cut: [0, 1], fade: [0, 0] },
+  { sound: { ...PLAIN, speed: 0.85, reverb: 35 }, cut: [0.08, 0.9], fade: [0.05, 0.1] },
+  { sound: { ...PLAIN, speed: 1.35 }, cut: [0.05, 0.93], fade: [0.02, 0.05] },
+  { sound: { ...PLAIN, reverb: 20, pan: 80 }, cut: [0, 1], fade: [0.04, 0.06] },
+  { sound: { ...PLAIN, bass: 60 }, cut: [0.06, 0.9], fade: [0.02, 0.05] },
+  { sound: { ...PLAIN, speed: 0.75 }, cut: [0.1, 0.86], fade: [0.06, 0.1] },
+];
+const tenths = (s: number) => { const n = Math.max(0, Math.round(s * 10)); return `${Math.floor(n / 600)}:${String(Math.floor(n / 10) % 60).padStart(2, "0")}.${n % 10}`; };
 
-const fmtTenth = (s: number) => {
-  const n = Math.max(0, Math.round(s * 10));
-  return `${Math.floor(n / 600)}:${String(Math.floor(n / 10) % 60).padStart(2, "0")}.${n % 10}`;
-};
+function Knob({ label, says, min, max, step, value, onChange }: { label: string; says: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void }) {
+  return (
+    <label className="grid grid-cols-[7.25rem_minmax(0,1fr)_4rem] items-center gap-3 text-[14px]">
+      <span className="truncate font-semibold">{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={says} onChange={(e) => onChange(+e.target.value)} className="w-full min-w-0" style={{ "--p": `${((value - min) / (max - min)) * 100}%` } as React.CSSProperties} />
+      <span className="text-right font-mono text-[12.5px] text-(--dim) tabular-nums">{says}</span>
+    </label>
+  );
+}
 
+// The song editor as it is in the app, and it works: presets, sliders, trim handles and Hear Original. The record turns at the speed you set.
 function EditorSection({ reduced }: { reduced: boolean }) {
-  const copy = LANDING[useLang()];
-  const [at, setAt] = useState(1);
-  const [play, setPlay] = useState(true);
-  const [frac, setFrac] = useState(0.36);
-  const p = EDITOR_PRESETS[at];
-
+  const copy = LANDING[useLang()], t = copy.editor;
+  const [at, setAt] = useState(1), [snd, setSnd] = useState(EDITS[1].sound), [cut, setCut] = useState(EDITS[1].cut), [fade, setFade] = useState(EDITS[1].fade);
+  const [play, setPlay] = useState(true), [original, setOriginal] = useState(false);
+  const pos = useRef(0.34), wave = useRef<HTMLDivElement>(null), lit = useRef<HTMLDivElement>(null), head = useRef<HTMLSpanElement>(null), clock = useRef<HTMLSpanElement>(null), seek = useRef<HTMLInputElement>(null);
+  const speed = original ? 1 : snd.speed, [from, to] = original ? [0, 1] : cut, pitch = snd.pitch ?? 12 * Math.log2(snd.speed);
+  const draw = () => {
+    const q = (pos.current = Math.min(to, Math.max(from, pos.current)));
+    if (!lit.current || !head.current || !clock.current || !seek.current) return;
+    lit.current.style.clipPath = `inset(0 ${(1 - q) * 100}% 0 ${from * 100}%)`;
+    head.current.style.left = `${q * 100}%`;
+    clock.current.textContent = tenths(((q - from) * LEN) / speed);
+    seek.current.value = String(Math.round(q * 1000));
+  };
+  useLayoutEffect(draw);
   useEffect(() => {
     if (!play || reduced) return;
-    let last = performance.now();
-    const id = setInterval(() => {
-      const now = performance.now(), dt = (now - last) / 1000;
+    let id = 0, last = performance.now();
+    const tick = (now: number) => {
+      if (!document.getElementById("editor")?.classList.contains("off")) {
+        pos.current += ((now - last) / 1000) * (speed / LEN);
+        if (pos.current >= to) pos.current = from;
+        draw();
+      }
       last = now;
-      if (document.getElementById("editor")?.classList.contains("off")) return;
-      setFrac((f) => {
-        const next = f + (dt * p.speed) / LEN;
-        return next > p.endFrac ? p.startFrac : next;
-      });
-    }, 60);
-    return () => clearInterval(id);
-  }, [play, reduced, p.speed, p.startFrac, p.endFrac]);
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [play, reduced, speed, from, to]);
 
-  const head = Math.min(p.endFrac, Math.max(p.startFrac, frac));
-  const outTitle = at === 0 ? SONG.self[0] : `${SONG.self[0]} (${copy.editor.presets[at]})`;
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowRight") setAt((at + 1) % copy.editor.presets.length);
-    else if (e.key === "ArrowLeft") setAt((at - 1 + copy.editor.presets.length) % copy.editor.presets.length);
-  };
-  const seek = (e: React.MouseEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const q = clamp01((e.clientX - r.left) / r.width);
-    setFrac(Math.min(p.endFrac, Math.max(p.startFrac, q)));
-  };
-
-  const params = [
-    `${copy.editor.speedLabel} ${p.speed.toFixed(2)}×`,
-    `${copy.editor.pitchLabel} ${p.pitch === 0 ? "0 st" : `${p.pitch > 0 ? "+" : "−"}${Math.abs(p.pitch).toFixed(1)} st`}`,
-    p.reverb > 0 ? `${copy.editor.reverbLabel} ${p.reverb}%` : null,
-    p.bass > 0 ? `${copy.editor.bassLabel} +${p.bass}%` : null,
-    p.pan > 0 ? `${copy.editor.panLabel} ${p.pan}%` : null,
-  ].filter(Boolean) as string[];
-
-  const totalLen = Math.round(((p.endFrac - p.startFrac) * LEN) / p.speed);
-  const headSec = head * LEN;
-  const ticks = [0, 60, 120, 180, 240];
-
+  const pick = (i: number) => { setAt(i); setSnd(EDITS[i].sound); setCut(EDITS[i].cut); setFade(EDITS[i].fade); setOriginal(false); trackEvent("editor_preset", { preset: t.presets[i] }); };
+  const set = (p: Partial<Edit>) => { setSnd((s) => ({ ...s, ...p })); setAt(-1); setOriginal(false); };
+  const trim = (i: number, q: number) => { setCut(([a, b]) => (i ? [a, Math.min(1, Math.max(a + 0.12, q))] : [Math.max(0, Math.min(b - 0.12, q)), b])); setOriginal(false); };
+  const name = original ? t.presets[0] : at < 0 ? t.yours : t.presets[at];
+  const pct = (v: number) => `${v}%`;
   return (
     <section id="editor" className="scroll-mt-24">
-      <Head title={copy.editor.title} says={copy.editor.says} />
+      <Head title={t.title} says={t.says} />
       <Rise className="mt-[clamp(28px,4vw,44px)]">
-        <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-(--ring)">
-          <div role="tablist" aria-label={copy.editor.presetsAria} onKeyDown={onKey} className="flex w-fit max-w-full flex-wrap gap-x-5 gap-y-1">
-            {copy.editor.presets.map((label, i) => (
-              <button
-                key={label}
-                role="tab"
-                aria-selected={at === i}
-                tabIndex={at === i ? 0 : -1}
-                onClick={() => (setAt(i), setFrac((f) => Math.min(EDITOR_PRESETS[i].endFrac, Math.max(EDITOR_PRESETS[i].startFrac, f))), trackEvent("editor_preset", { preset: copy.editor.presets[i] }))}
-                className={`-mb-px flex-none whitespace-nowrap pb-2.5 text-[13.5px] font-semibold transition-colors ${at === i ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="mono truncate pb-2">{outTitle}</p>
-        </div>
-
-        <div className="overflow-hidden rounded-[12px] bg-(--surface) shadow-[inset_0_0_0_1px_var(--ring),0_28px_64px_-34px_rgb(0_0_0/.45)]">
-          <div className="px-5 pt-5 pb-4 sm:px-7 sm:pt-6">
-            <div aria-hidden className="relative mb-2 h-4 font-mono text-[11px] text-(--dim) tabular-nums">
-              {ticks.map((s) => (
-                <span key={s} className={`absolute top-0 ${s ? "-translate-x-1/2" : ""}`} style={{ left: `${(s / LEN) * 100}%` }}>{mm(s)}</span>
-              ))}
+        <div className="overflow-hidden rounded-[22px] bg-[#ff6b00] p-2.5 text-[#160b02]">
+          <div className="flex flex-col gap-6 px-[clamp(14px,3vw,38px)] pt-[clamp(24px,3.4vw,44px)] pb-[clamp(26px,3.4vw,44px)] sm:flex-row sm:items-center sm:gap-[clamp(70px,9vw,124px)]">
+            <div className="sleeve -rotate-6" data-paused={play && !reduced ? undefined : ""} style={{ "--accent-raw": "#1c1410", "--w": "clamp(116px, 15vw, 190px)" } as React.CSSProperties}>
+              <span className="record" aria-hidden><i style={{ animationDuration: `${3 / speed}s` }}><img src={dz(SONG.self[2], "cover", 120)} alt="" /></i></span>
+              <img src={dz(SONG.self[2], "cover", 500)} alt="" loading="lazy" className="relative size-full rounded-[10px] object-cover shadow-[0_22px_40px_-18px_rgb(60_20_0/.75)]" />
             </div>
-            <div onClick={seek} className="relative h-32 cursor-pointer select-none sm:h-40">
-              {ticks.map((s) => (
-                <span key={s} aria-hidden className="absolute inset-y-0 w-px bg-ink/[0.06]" style={{ left: `${(s / LEN) * 100}%` }} />
-              ))}
-              {p.startFrac > 0 && <div className="pointer-events-none absolute inset-y-0 left-0 bg-ink/[0.04]" style={{ width: `${p.startFrac * 100}%` }} />}
-              {p.endFrac < 1 && <div className="pointer-events-none absolute inset-y-0 right-0 bg-ink/[0.04]" style={{ width: `${(1 - p.endFrac) * 100}%` }} />}
+            <div className="min-w-0">
+              <p className="disp text-[clamp(32px,5.6vw,76px)] leading-[.95] font-extrabold tracking-[-0.04em] text-balance">{SONG.self[0]}</p>
+              <p key={name} className="fade disp mt-1.5 text-[clamp(22px,3.5vw,46px)] leading-[1.05] font-extrabold tracking-[-0.035em] opacity-60">{name}</p>
+            </div>
+          </div>
 
-              <div className="relative flex h-full items-center gap-[3px]" aria-hidden>
-                {WAVE72.map((bar, i) => {
-                  const pos = (i + 0.5) / WAVE72.length;
-                  const inside = pos >= p.startFrac && pos <= p.endFrac;
-                  const lit = inside && pos <= head;
-                  return (
-                    <i
-                      key={i}
-                      className="min-w-px flex-1 rounded-[2px] transition-colors duration-150"
-                      style={{
-                        height: `${14 + bar * 78}%`,
-                        background: lit
-                          ? "var(--fill)"
-                          : inside
-                            ? "color-mix(in oklab, var(--color-ink) 32%, transparent)"
-                            : "var(--ring)",
-                        opacity: inside ? 1 : 0.35,
-                      }}
-                    />
-                  );
-                })}
+          <div className="rounded-[12px] bg-(--surface) text-ink">
+            <div className="px-4 pt-5 pb-4 sm:px-6">
+              <div aria-hidden className="relative mb-2 h-4 font-mono text-[11px] text-(--dim) tabular-nums">
+                {[0, 60, 120, 180, 240].map((s) => <span key={s} className={`absolute top-0 ${s ? "-translate-x-1/2" : ""}`} style={{ left: `${(s / LEN) * 100}%` }}>{mm(s)}</span>)}
               </div>
-
-              {(p.fadeIn > 0 || p.fadeOut > 0) && (
-                <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full overflow-visible text-(--a)" aria-hidden>
-                  <polyline
-                    points={`${p.startFrac * 100},100 ${(p.startFrac + p.fadeIn) * 100},4 ${(p.endFrac - p.fadeOut) * 100},4 ${p.endFrac * 100},100`}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.5}
-                    vectorEffect="non-scaling-stroke"
-                    strokeDasharray="4 4"
-                    opacity={0.75}
-                  />
-                </svg>
-              )}
-
-              {[p.startFrac, p.endFrac].map((x, idx) => (
-                <span
-                  key={idx}
-                  aria-hidden
-                  className="pointer-events-none absolute inset-y-0 z-10 grid w-0.5 -translate-x-1/2 place-items-center bg-(--fill) transition-[left] duration-300 ease-out"
-                  style={{ left: `${x * 100}%` }}
-                >
-                  <span className="h-6 w-1.5 rounded-full bg-(--fill) shadow-[0_1px_4px_rgb(0_0_0/.35)]" />
-                </span>
-              ))}
-
-              <span aria-hidden className="pointer-events-none absolute inset-y-0 z-20 w-px bg-ink/85" style={{ left: `${head * 100}%` }} />
+              <div ref={wave} className="relative h-28 rounded-sm select-none has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-(--a) sm:h-40">
+                <Bars n={150} w={3} className="text-ink/15" />
+                <div className="absolute inset-0 text-ink/45" style={{ clipPath: `inset(0 ${(1 - to) * 100}% 0 ${from * 100}%)` }}><Bars n={150} w={3} /></div>
+                <div ref={lit} className="absolute inset-0 text-(--fill)"><Bars n={150} w={3} /></div>
+                {!original && <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="absolute inset-0 size-full text-(--a)"><polyline points={`${from * 100},100 ${(from + fade[0]) * 100},2 ${(to - fade[1]) * 100},2 ${to * 100},100`} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeDasharray="4 4" opacity={0.7} /></svg>}
+                <span ref={head} aria-hidden className="absolute inset-y-0 w-px bg-ink" />
+                <input ref={seek} type="range" min={0} max={1000} defaultValue={340} aria-label={t.seek} onChange={(e) => { pos.current = +e.target.value / 1000; draw(); }} className="absolute inset-0 m-0 h-full! w-full opacity-0" />
+                {!original && cut.map((x, i) => (
+                  <button key={i} type="button" role="slider" aria-label={i ? t.end : t.start} aria-valuemin={0} aria-valuemax={LEN} aria-valuenow={Math.round(x * LEN)} aria-valuetext={tenths(x * LEN)} style={{ left: `${x * 100}%` }}
+                    onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+                    onPointerMove={(e) => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const r = wave.current!.getBoundingClientRect(); trim(i, (e.clientX - r.left) / r.width); }}
+                    onKeyDown={(e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { e.preventDefault(); trim(i, x + d / LEN); } }}
+                    className="absolute inset-y-0 grid w-6 -translate-x-1/2 cursor-ew-resize touch-none place-items-center before:absolute before:inset-y-0 before:w-0.5 before:bg-(--fill)"><span className="relative h-7 w-2 rounded-full bg-(--fill) shadow-[0_1px_4px_rgb(0_0_0/.35)]" /></button>
+                ))}
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <button type="button" onClick={() => setPlay(!play)} aria-label={play ? t.pauseAria : t.playAria} className="grid size-10 flex-none place-items-center rounded-full bg-ink text-paper transition-transform active:scale-95">{play ? <Pause size={16} fill="currentColor" strokeWidth={1.8} /> : <Play size={16} fill="currentColor" strokeWidth={1.8} className="ml-0.5" />}</button>
+                <span className="font-mono text-[13px] tabular-nums"><span ref={clock} /> <span className="dim">/ {tenths(((to - from) * LEN) / speed)}</span></span>
+                <button type="button" aria-pressed={original} onClick={() => setOriginal(!original)} className={`ml-auto h-10 text-[14px] font-semibold transition-colors ${original ? "text-(--a)" : "dim hover:text-ink"}`}>{t.hear}</button>
+              </div>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-(--ring) px-5 py-3.5 sm:px-7">
-            <div className="flex items-center gap-3">
-              <img src={dz(SONG.self[2], "cover", 120)} alt="" className="size-9 flex-none rounded-[6px] bg-(--ring)" loading="lazy" />
-              <button
-                type="button"
-                onClick={() => setPlay((v) => !v)}
-                aria-label={play ? copy.editor.pauseAria : copy.editor.playAria}
-                className="grid size-8 flex-none place-items-center rounded-full bg-ink text-paper transition-transform active:scale-95"
-              >
-                {play ? <Pause size={14} fill="currentColor" strokeWidth={1.8} /> : <Play size={14} fill="currentColor" strokeWidth={1.8} className="ml-0.5" />}
-              </button>
-              <span className="font-mono text-[12.5px] tabular-nums text-ink">
-                {fmtTenth(headSec)} <span className="dim">/ {mm(totalLen)}</span>
-              </span>
-            </div>
-
-            <div className="mono flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
-              {params.map((item, idx) => (
-                <span key={item} className="inline-flex items-center gap-2.5">
-                  {idx > 0 && <span aria-hidden className="opacity-40">·</span>}
-                  <span>{item}</span>
-                </span>
-              ))}
+            <div className="grid border-t border-(--ring) md:grid-cols-[15rem_minmax(0,1fr)]">
+              <div className="border-b border-(--ring) p-3 sm:px-4 md:border-r md:border-b-0">
+                <p className="dim px-2 pt-1 pb-2 text-[13px] font-semibold">{t.presetsHead}</p>
+                <div role="group" aria-label={t.presetsAria} className="grid grid-cols-2 gap-0.5 md:grid-cols-1">
+                  {t.presets.map((label, i) => (
+                    <button key={label} type="button" aria-pressed={at === i} onClick={() => pick(i)} className={`flex min-h-10 min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[14px] font-semibold transition-colors hover:bg-(--raise) md:min-h-9 ${at === i ? "text-(--a)" : ""}`}>
+                      <span className="min-w-0 flex-1 truncate">{label}</span><span className="hidden font-mono text-[12px] text-(--dim) tabular-nums sm:inline">{EDITS[i].sound.speed.toFixed(2)}×</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className={`grid gap-x-10 gap-y-7 p-5 transition-opacity sm:px-6 lg:grid-cols-2 ${original ? "opacity-40" : ""}`}>
+                <div className="grid content-start gap-3">
+                  <p className="dim text-[13px] font-semibold">{t.speedPitch}</p>
+                  <Knob label={t.speedLabel} says={`${snd.speed.toFixed(2)}×`} min={0.5} max={2} step={0.05} value={snd.speed} onChange={(v) => set({ speed: v })} />
+                  <Knob label={t.pitchLabel} says={`${pitch > 0.05 ? "+" : pitch < -0.05 ? "−" : ""}${Math.abs(pitch).toFixed(1)} ${t.st}`} min={-12} max={12} step={0.5} value={pitch} onChange={(v) => set({ pitch: v })} />
+                  <button type="button" role="switch" aria-checked={snd.pitch == null} onClick={() => set({ pitch: snd.pitch == null ? Math.round(pitch * 2) / 2 : null })} className="flex min-h-9 items-center justify-between text-left text-[14px] font-semibold">{t.follows}<span className={`flex h-[22px] w-9 items-center rounded-full p-0.5 transition-colors ${snd.pitch == null ? "bg-(--fill)" : "bg-ink/20"}`}><span className={`size-[18px] rounded-full bg-white shadow-sm transition-transform ${snd.pitch == null ? "translate-x-3.5" : ""}`} /></span></button>
+                </div>
+                <div className="grid content-start gap-3">
+                  <p className="dim text-[13px] font-semibold">{t.spaceTone}</p>
+                  <Knob label={t.reverbLabel} says={pct(snd.reverb)} min={0} max={100} step={5} value={snd.reverb} onChange={(v) => set({ reverb: v })} />
+                  <Knob label={t.bassLabel} says={pct(snd.bass)} min={0} max={100} step={5} value={snd.bass} onChange={(v) => set({ bass: v })} />
+                  <Knob label={t.muffleLabel} says={pct(snd.muffle)} min={0} max={100} step={5} value={snd.muffle} onChange={(v) => set({ muffle: v })} />
+                  <Knob label="8D" says={pct(snd.pan)} min={0} max={100} step={5} value={snd.pan} onChange={(v) => set({ pan: v })} />
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="mt-7 grid divide-y divide-(--ring) border-t border-(--ring) pt-6 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          {copy.editor.highlights.map(([title, desc], idx) => (
-            <div key={idx} className="py-4 first:pt-0 last:pb-0 sm:px-6 sm:py-0 sm:first:pl-0 sm:last:pr-0">
-              <h3 className="text-[16px] font-bold tracking-[-0.015em] text-ink">{title}</h3>
-              <p className="dim mt-1.5 text-[14.5px] leading-snug">{desc}</p>
-            </div>
-          ))}
+        <div className="mt-8 grid gap-6 sm:grid-cols-3 sm:gap-8">
+          {t.highlights.map(([title, desc]) => <div key={title}><h3 className="text-[16px] font-bold tracking-[-0.015em]">{title}</h3><p className="dim mt-1.5 text-[14.5px] leading-snug">{desc}</p></div>)}
         </div>
       </Rise>
     </section>
   );
 }
 
+// The Jam popover from the app: what's on, the wave everyone shares, the room and the queue. Skip, seek or pick a song and it moves.
+const JAM: [s: S, len: number, by: string][] = [[SONG.thiago, 201, "Ade"], [SONG.fein, 191, "Sasha"], [SONG.swim, 228, "Mikey"]];
+function JamCard({ reduced }: { reduced: boolean }) {
+  const copy = LANDING[useLang()], t = copy.jam;
+  const [cur, setCur] = useState(0), [play, setPlay] = useState(true);
+  const pos = useRef(74), bar = useRef<HTMLDivElement>(null), time = useRef<HTMLSpanElement>(null);
+  const [s, len, by] = JAM[cur];
+  const draw = () => { setBar(bar.current, pos.current / len, mm(pos.current)); if (time.current) time.current.textContent = mm(pos.current); };
+  const go = (i: number) => { pos.current = 0; setCur((i + JAM.length) % JAM.length); };
+  useLayoutEffect(draw);
+  useEffect(() => {
+    if (!play || reduced) return;
+    const id = setInterval(() => {
+      if (document.getElementById("features")?.classList.contains("off")) return;
+      pos.current += 0.25;
+      if (pos.current >= len) go(cur + 1); else draw();
+    }, 250);
+    return () => clearInterval(id);
+  }, [play, reduced, cur]);
+  const icon = "grid size-8 flex-none place-items-center rounded-full transition-transform active:scale-90";
+  return (
+    <Card title={copy.jamTitle} says={copy.jamSays}>
+      <div className="overflow-hidden rounded-[14px] bg-(--raise) shadow-[inset_0_0_0_1px_var(--ring)]">
+        <div className="flex h-11 items-center gap-2 px-3.5"><Radio size={16} className="text-(--a)" aria-hidden /><span className="text-[15px] font-bold">Jam</span><span className="dim text-[12px]">{t.host}</span><span className="ml-auto flex items-center gap-1.5 text-[12px] font-bold text-(--a)"><i className="size-1.5 animate-pulse rounded-full bg-(--fill)" />{copy.jamListening}</span></div>
+        <div className="px-3.5 pt-1 pb-3">
+          <div className="flex items-center gap-3">
+            <img src={dz(s[2])} alt="" loading="lazy" className="size-14 flex-none rounded-[10px] bg-(--ring)" />
+            <span className="min-w-0 flex-1 leading-tight"><span className="disp block truncate text-[18px] font-extrabold tracking-[-0.02em]">{s[0]}</span><span className="dim block truncate text-[13px]">{s[1]}</span><span className="dim block truncate text-[12px]">{t.by.replace("{name}", by)}</span></span>
+          </div>
+          <div className="mt-2.5 flex items-center gap-1">
+            <button type="button" onClick={() => go(cur - 1)} aria-label={t.prev} className={`${icon} -ml-2`}><SkipBack size={15} fill="currentColor" strokeWidth={1.8} /></button>
+            <button type="button" onClick={() => setPlay(!play)} aria-label={play ? copy.jamPauseAria : copy.jamPlayAria} className={icon}>{play ? <Pause size={17} fill="currentColor" strokeWidth={1.8} /> : <Play size={17} fill="currentColor" strokeWidth={1.8} />}</button>
+            <button type="button" onClick={() => go(cur + 1)} aria-label={t.next} className={icon}><SkipForward size={15} fill="currentColor" strokeWidth={1.8} /></button>
+            <span ref={time} className="dim ml-1 w-8 text-[11.5px] tabular-nums" />
+            <WaveBar at={bar} n={34} label={copy.editor.seek} onSeek={(q) => { pos.current = q * len; draw(); }} className="h-6" lit="text-(--fill)" />
+            <span className="dim w-8 text-right text-[11.5px] tabular-nums">{mm(len)}</span>
+          </div>
+        </div>
+        <div className="flex h-11 items-center gap-2 border-t border-(--ring) px-3.5"><span className="dim text-[12px]">{t.code}</span><span className="font-mono text-[13px] font-bold tracking-widest">K4P9QX</span><span className="ml-auto flex">{[`${import.meta.env.BASE_URL}site/mikey.jpg`, blobAvatar("sasha"), blobAvatar("ade")].map((src) => <img key={src} src={src} alt="" className="-ml-1.5 size-6 rounded-full object-cover shadow-[0_0_0_2px_var(--surface)]" />)}</span></div>
+        <div className="border-t border-(--ring) p-1.5">
+          <p className="dim px-2 pt-1.5 pb-1 text-[12px] font-bold">{t.queue}</p>
+          {JAM.map(([q, , who], i) => (
+            <button key={q[0]} type="button" onClick={() => go(i)} aria-current={i === cur || undefined} className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors ${i === cur ? "bg-(--fill)/10" : "hover:bg-(--raise)"}`}>
+              <img src={dz(q[2])} alt="" loading="lazy" className="size-9 flex-none rounded-md bg-(--ring)" />
+              <span className="min-w-0 flex-1 leading-tight"><span className={`block truncate text-[13.5px] font-semibold ${i === cur ? "text-(--a)" : ""}`}>{q[0]}</span><span className="dim block truncate text-[12px]">{q[1]} · {t.by.replace("{name}", who)}</span></span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function Features({ reduced }: { reduced: boolean }) {
   const copy = LANDING[useLang()];
-  const [jamPlay, setJamPlay] = useState(true), [jamBar, setJamBar] = useState(11);
   const [span, setSpan] = useState<keyof typeof WRAPPED>("7d");
-  useEffect(() => {
-    if (!jamPlay || reduced) return;
-    const id = setInterval(() => !document.getElementById("features")?.classList.contains("off") && setJamBar((b) => (b + 1) % 48), 300);
-    return () => clearInterval(id);
-  }, [jamPlay, reduced]);
   const w = WRAPPED[span], mixes = [...copy.mixes, ...copy.mixes];
   return (
     <section id="features" className="min-w-0 scroll-mt-24">
@@ -890,7 +886,7 @@ function Features({ reduced }: { reduced: boolean }) {
                 <div className="relative aspect-square overflow-hidden rounded-xl bg-(--ring)">
                   <img src={img} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.05]" />
                   <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-3 pt-10 pb-3 text-[17px] leading-none font-extrabold tracking-[-0.01em] text-white disp">{mixes[i].title}</span>
-                  <span className="absolute right-2.5 bottom-3 grid size-9 translate-y-2 place-items-center rounded-full bg-black/55 text-white opacity-0 shadow-lg backdrop-blur-md transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100" aria-hidden><Play size={16} fill="currentColor" strokeWidth={1.8} /></span>
+                  <span className="absolute right-2.5 bottom-3 grid size-9 translate-y-2 place-items-center rounded-full bg-black/60 text-white opacity-0 shadow-lg transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100" aria-hidden><Play size={16} fill="currentColor" strokeWidth={1.8} /></span>
                   <span className="absolute inset-x-0 bottom-0 h-1" style={{ background: c }} />
                 </div>
                 <p className="dim mt-2 line-clamp-2 text-[13px] leading-snug">{mixes[i].about}</p>
@@ -900,27 +896,14 @@ function Features({ reduced }: { reduced: boolean }) {
         </div>
       </Rise>
       <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <Card title={copy.jamTitle} says={copy.jamSays}>
-          <div className="flex items-center gap-3">
-            <div className="flex -space-x-2">{[`${import.meta.env.BASE_URL}site/mikey.jpg`, blobAvatar("sasha"), blobAvatar("ade")].map((src) => <img key={src} src={src} alt="" className="size-9 rounded-full object-cover shadow-[0_0_0_2px_var(--surface)]" />)}</div>
-            <span className="flex items-center gap-2 text-[14px] font-semibold text-(--a)"><i className="size-2 animate-pulse rounded-full bg-(--fill)" />{copy.jamListening}</span>
-          </div>
-          <div className="mt-4 rounded-xl bg-(--raise) p-3 shadow-[inset_0_0_0_1px_var(--ring)]">
-            <Song s={SONG.thiago}>
-              <button onClick={() => setJamPlay(!jamPlay)} aria-label={jamPlay ? copy.jamPauseAria : copy.jamPlayAria} className="grid size-8 flex-none place-items-center rounded-full bg-ink text-paper transition-transform active:scale-95">{jamPlay ? <Pause size={14} fill="currentColor" strokeWidth={1.8} /> : <Play size={14} fill="currentColor" strokeWidth={1.8} />}</button>
-            </Song>
-            <div className="mt-3 flex h-5 items-center gap-[2px]" aria-hidden>
-              {WAVE48.map((p, i) => <i key={i} className="min-w-px flex-1 rounded-[2px] transition-colors duration-150" style={{ height: 3 + p * 13, background: i <= jamBar ? "linear-gradient(90deg, var(--fill), var(--b))" : "var(--ring)" }} />)}
-            </div>
-          </div>
-        </Card>
+        <JamCard reduced={reduced} />
         <Card title={copy.wrappedTitle} says={copy.wrappedSays}>
           <div className="mb-4 flex items-end justify-between border-b border-(--ring)">
             <div role="group" aria-label={copy.timeframeAria} className="flex gap-4">
               {(["7d", "90d", "All"] as const).map((k) => <button key={k} onClick={() => setSpan(k)} aria-pressed={span === k} className={`disp -mb-px pb-2 text-[13px] font-semibold transition-colors ${span === k ? "text-ink shadow-[inset_0_-2px_0_var(--fill)]" : "dim hover:text-ink"}`}>{copy.spans[k].label}</button>)}
             </div>
-            <div className="flex items-baseline gap-1.5 pb-1.5"><span className="disp text-[20px] leading-none font-extrabold text-(--a)">{copy.spans[span].hours}</span><span className="dim text-[12px]">{copy.listened}</span></div>
           </div>
+          <p className="mb-5 flex flex-wrap items-baseline gap-x-2.5"><span key={span} className="fade disp text-[clamp(48px,4.6vw,64px)] leading-none font-extrabold whitespace-nowrap tracking-[-0.045em]">{copy.spans[span].hours}</span><span className="dim text-[15px] font-semibold">{copy.listened}</span></p>
           <div className="flex justify-between">
             {w.artists.map(([n, h], i) => (
               <span key={n} className="grid w-[23%] justify-items-center gap-1.5 text-center"><img src={dz(h, "artist")} alt="" loading="lazy" className="aspect-square w-full rounded-full bg-(--ring) object-cover" /><span className="line-clamp-2 text-[12px] leading-tight font-semibold"><span className="text-(--a)">{i + 1}</span> {n}</span></span>
@@ -937,7 +920,7 @@ function Features({ reduced }: { reduced: boolean }) {
         </Card>
         <Card title={copy.diaryTitle} says={copy.diarySays} className="md:col-span-2 lg:col-span-1">
           <div className="grid gap-3">
-            {([[copy.today, [["21:14", SONG.better], ["20:31", SONG.thiago]]], [copy.yesterday, [["23:02", SONG.she], ["22:48", SONG.swim]]]] as const).map(([day, rows], idx) => (
+            {([[copy.today, [["21:14", SONG.better], ["20:31", SONG.thiago], ["20:28", SONG.fein]]], [copy.yesterday, [["23:02", SONG.she], ["22:48", SONG.swim], ["22:44", SONG.self]]]] as const).map(([day, rows], idx) => (
               <div key={idx}>
                 <p className="dim text-[13px] font-semibold">{day}</p>
                 <div className="mt-1.5 grid gap-1.5 border-l-2 border-(--ring) pl-3">
@@ -1006,11 +989,9 @@ function LyricCard({ pick }: { pick: number }) {
     else fetchSnippet(preset.s[0], preset.s[1]).then((txt) => !dead && setLine(txt)).catch(() => {});
     return () => { dead = true; };
   }, [pick]);
-  const art = dz(preset.s[2], "cover", 500);
   return (
     <div className="bob relative aspect-[4/5] w-[clamp(180px,22vw,230px)] flex-none overflow-hidden rounded-xl text-white shadow-[0_24px_48px_-20px_rgb(0_0_0/.55)] transition-colors duration-500 [rotate:3deg]" style={{ background: preset.bg }}>
-      <img src={art} alt="" className="blob -top-1/4 -left-1/4 size-full object-cover opacity-90 saturate-150" />
-      <img src={art} alt="" className="blob -right-1/4 -bottom-1/4 size-full rotate-180 object-cover opacity-80 saturate-150" />
+      <img src={dz(preset.s[2], "cover", 8)} alt="" className="room" />
       <div className="absolute inset-0 grid grid-rows-[1fr_auto] bg-black/28 p-4">
         <p className="disp self-center text-[clamp(18px,1.8vw,22px)] leading-[1.12] font-extrabold tracking-[-0.02em] text-balance">{line ?? "♪"}</p>
         <div className="flex items-center gap-2"><img src={dz(preset.s[2], "cover", 120)} alt="" className="size-8 rounded-md" /><span className="min-w-0 flex-1 leading-tight"><span className="block truncate text-[13px] font-semibold">{preset.s[0]}</span><span className="block truncate text-[11px] text-white/65">{preset.s[1]}</span></span><Logo className="size-4 !fill-white" /></div>
@@ -1035,12 +1016,12 @@ function Profiles() {
       <Head title={copy.profilesTitle} says={copy.profilesSays} />
       <Rise className="relative mt-[clamp(28px,4vw,48px)]">
         <div className="shot relative">
-          <div className="glow" style={{ "--img": `url(${src})` } as React.CSSProperties} />
+          <img src={GLOW.profile} alt="" className="glow" />
           <img src={src} alt={copy.profileAlt} width={2400} height={1506} loading="lazy" decoding="async" className="w-full" />
           {copy.notes.map(([t], i) => {
             const [x, y] = NOTE_COORDS[i];
             return (
-              <button key={i} onMouseEnter={() => setPin(i)} onClick={() => setPin(i)} className={`absolute flex items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-all max-md:hidden ${pin === i ? "z-10 bg-(--surface) text-ink shadow-[inset_0_0_0_1.5px_var(--color-ink),0_12px_28px_-10px_rgb(0_0_0/.5)]" : "bg-[color-mix(in_oklab,var(--menu)_88%,transparent)] text-ink shadow-[inset_0_0_0_1px_var(--ring),0_10px_24px_-12px_rgb(0_0_0/.45)] backdrop-blur"}`} style={{ left: x, top: y }}>
+              <button key={i} onMouseEnter={() => setPin(i)} onClick={() => setPin(i)} className={`absolute flex items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-all max-md:hidden ${pin === i ? "z-10 bg-(--surface) text-ink shadow-[inset_0_0_0_1.5px_var(--color-ink),0_12px_28px_-10px_rgb(0_0_0/.5)]" : "bg-[color-mix(in_oklab,var(--menu)_96%,transparent)] text-ink shadow-[inset_0_0_0_1px_var(--ring),0_10px_24px_-12px_rgb(0_0_0/.45)]"}`} style={{ left: x, top: y }}>
                 <i className={`size-1.5 flex-none rounded-full ${pin === i ? "bg-(--fill)" : "bg-(--dim)"}`} />
                 <span className="mono !text-(--color-ink)">{t}</span>
               </button>
@@ -1145,21 +1126,17 @@ function SiteConsentBar({ onDone }: { onDone: () => void }) {
     <div
       role="region"
       aria-label={copy.consent.aria}
-      className="fixed bottom-4 left-1/2 z-40 flex w-[min(560px,calc(100vw-24px))] -translate-x-1/2 items-center gap-3.5 rounded-[12px] bg-(--surface) py-3 pr-3 pl-4 text-ink shadow-[0_20px_48px_-14px_rgb(0_0_0/.45),inset_0_0_0_1px_var(--ring)] backdrop-blur-xl max-sm:flex-wrap"
+      className="fixed bottom-3 left-1/2 z-40 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-3 rounded-[12px] bg-(--surface) py-1.5 pr-1.5 pl-4 max-sm:gap-1 max-sm:pl-3 text-ink shadow-[0_20px_48px_-14px_rgb(0_0_0/.45),inset_0_0_0_1px_var(--ring)]"
     >
-      <Logo className="size-7 shrink-0" />
-      <div className="grid min-w-0 flex-1 gap-0.5 max-sm:basis-[calc(100%-2.625rem)]">
-        <b className="text-[13.5px] leading-tight font-semibold">{copy.consent.title}</b>
-        <p className="text-[12.5px] leading-snug text-pretty text-(--dim)">
-          {copy.consent.body}{" "}
-          <a href="/privacy" className="font-semibold text-ink/80 hover:text-ink hover:underline">{copy.consent.privacy}</a>
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5 max-sm:ml-auto">
-        <button type="button" onClick={() => pick(false)} className="h-8 rounded-[8px] px-2.5 text-[13px] font-semibold text-(--dim) transition-colors hover:text-ink">
+      <p className="min-w-0 text-[13px] leading-snug text-(--dim) max-sm:text-[12.5px]">
+        {copy.consent.body}{" "}
+        <a href="/privacy" className="font-semibold text-ink/80 hover:text-ink hover:underline">{copy.consent.privacy}</a>
+      </p>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <button type="button" onClick={() => pick(false)} className="h-8 rounded-[6px] px-2.5 text-[13px] font-semibold text-(--dim) transition-colors hover:text-ink">
           {copy.consent.decline}
         </button>
-        <button type="button" onClick={() => pick(true)} className="disp h-8 rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper transition-opacity hover:opacity-90">
+        <button type="button" onClick={() => pick(true)} className="disp h-8 rounded-[6px] bg-ink px-3.5 text-[13px] font-bold text-paper transition-opacity hover:opacity-90">
           {copy.consent.allow}
         </button>
       </div>
@@ -1167,10 +1144,60 @@ function SiteConsentBar({ onDone }: { onDone: () => void }) {
   );
 }
 
+// The bar on top keeps its own state, so scrolling only ever redraws the bar.
+function Nav({ main, reduced, toggleMotion }: { main: React.RefObject<HTMLElement | null>; reduced: boolean; toggleMotion: () => void }) {
+  const copy = LANDING[useLang()];
+  const [here, setHere] = useState(""), [down, setDown] = useState(false), [stickyCta, setStickyCta] = useState(false);
+  useEffect(() => {
+    const el = main.current!, on = () => { const t = el.scrollTop; setDown(t > 8); setStickyCta(t > 420); if (t < 200) setHere(""); };
+    el.addEventListener("scroll", on, { passive: true });
+    // It lights the section you're in.
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setHere(e.target.id)), { root: el, rootMargin: "-45% 0px -50% 0px" });
+    copy.sections.forEach(([id]) => { const s = document.getElementById(id); if (s) io.observe(s); });
+    return () => (el.removeEventListener("scroll", on), io.disconnect());
+  }, []);
+  return (
+    <nav className={`sticky top-0 z-30 transition-[background,box-shadow] duration-200 ${down ? "bg-[color-mix(in_oklab,var(--win)_96%,transparent)] shadow-[0_1px_var(--ring)]" : ""}`}>
+      <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-2 px-[clamp(12px,3.5vw,28px)] sm:gap-3">
+        <a href="#" onClick={(e) => (e.preventDefault(), main.current!.scrollTo({ top: 0, behavior: "smooth" }))} className="disp flex shrink-0 items-center gap-2 whitespace-nowrap text-[16px] font-extrabold tracking-[-0.02em] sm:gap-2.5 sm:text-[18px]"><Logo className="size-7" />Mixtape</a>
+        <div className="sec mx-auto flex shrink-0 gap-0.5 rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)] max-lg:hidden">
+          {copy.sections.map(([id, t]) => <a key={id} href={`#${id}`} className={here === id ? "on" : ""}>{t}</a>)}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 max-lg:ml-auto">
+          <LangMenu label={copy.nav.switchLanguage} variant="landing" />
+          <Motion reduced={reduced} onToggle={toggleMotion} />
+          <Theme />
+          <button onClick={() => open("nav")} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-2.5 text-[12.5px] font-bold text-paper sm:hidden">{copy.nav.openApp}</button>
+          {os === "web" ? (
+            <button
+              onClick={() => open("nav")}
+              aria-hidden={!stickyCta}
+              tabIndex={stickyCta ? 0 : -1}
+              className={`disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper transition-[opacity,transform] duration-200 max-lg:hidden ${stickyCta ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0"}`}
+            >
+              {copy.nav.openApp}
+            </button>
+          ) : (
+            <a
+              href={file(os)}
+              aria-hidden={!stickyCta}
+              tabIndex={stickyCta ? 0 : -1}
+              onClick={() => trackEvent("download_click", { platform: os, location: "nav" })}
+              className={`disp inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper transition-[opacity,transform] duration-200 max-lg:hidden ${stickyCta ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0"}`}
+            >
+              {copy.nav.download}
+            </a>
+          )}
+        </div>
+      </div>
+    </nav>
+  );
+}
+
 export default function Landing() {
   const copy = LANDING[useLang()];
   useEffect(() => { document.title = copy.pageTitle; }, [copy.pageTitle]);
-  const main = useRef<HTMLElement>(null), [here, setHere] = useState(""), [down, setDown] = useState(false), [stickyCta, setStickyCta] = useState(false);
+  const main = useRef<HTMLElement>(null);
   const [askConsent, setAskConsent] = useState(analyticsConsentPending);
   const [reduced, setReduced] = useState(() => {
     const r = siteCalm();
@@ -1183,51 +1210,15 @@ export default function Landing() {
     try { localStorage.siteMotion = next ? "reduce" : "full"; } catch {}
     setReduced(next);
   };
-  useEffect(() => { // the nav lights the section you're in
-    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setHere(e.target.id)), { root: main.current, rootMargin: "-45% 0px -50% 0px" });
-    copy.sections.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el); });
+  useEffect(() => { // what moves rests while it's off screen
     const off = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("off", !e.isIntersecting)), { root: main.current, rootMargin: "100px 0px" });
     main.current!.querySelectorAll(".lp-top, section").forEach((el) => off.observe(el));
-    return () => (io.disconnect(), off.disconnect());
+    return () => off.disconnect();
   }, []);
   return (
-    <main ref={main} onScroll={(e) => { const t = e.currentTarget.scrollTop; setDown(t > 8); setStickyCta(t > 420); if (t < 200) setHere(""); }} className="lp h-dvh overflow-x-clip overflow-y-auto select-text">
+    <main ref={main} className="lp h-dvh overflow-x-clip overflow-y-auto select-text">
       <style>{CSS}</style>
-      <nav className={`sticky top-0 z-30 transition-[background,box-shadow] duration-200 ${down ? "bg-[color-mix(in_oklab,var(--win)_82%,transparent)] shadow-[0_1px_var(--ring)] backdrop-blur-xl" : ""}`}>
-        <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-2 px-[clamp(12px,3.5vw,28px)] sm:gap-3">
-          <a href="#" onClick={(e) => (e.preventDefault(), main.current!.scrollTo({ top: 0, behavior: "smooth" }))} className="disp flex shrink-0 items-center gap-2 whitespace-nowrap text-[16px] font-extrabold tracking-[-0.02em] sm:gap-2.5 sm:text-[18px]"><Logo className="size-7" />Mixtape</a>
-          <div className="sec mx-auto flex shrink-0 gap-0.5 rounded-lg bg-(--raise) p-0.5 shadow-[inset_0_0_0_1px_var(--ring)] max-lg:hidden">
-            {copy.sections.map(([id, t]) => <a key={id} href={`#${id}`} className={here === id ? "on" : ""}>{t}</a>)}
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 max-lg:ml-auto">
-            <LangMenu label={copy.nav.switchLanguage} variant="landing" />
-            <Motion reduced={reduced} onToggle={toggleMotion} />
-            <Theme />
-            <button onClick={() => open("nav")} className="ghost inline-flex !h-9 !px-3 !text-[13px] max-sm:hidden lg:max-xl:hidden">{copy.nav.openInBrowser}</button>
-            <button onClick={() => open("nav")} className="disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-2.5 text-[12.5px] font-bold text-paper sm:hidden">{copy.nav.openApp}</button>
-            {os === "web" ? (
-              <button
-                onClick={() => open("nav")}
-                aria-hidden={!stickyCta}
-                tabIndex={stickyCta ? 0 : -1}
-                className={`disp h-9 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper transition-[opacity,transform] duration-200 max-lg:hidden ${stickyCta ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0"}`}
-              >
-                {copy.nav.openApp}
-              </button>
-            ) : (
-              <a
-                href={file(os)}
-                aria-hidden={!stickyCta}
-                tabIndex={stickyCta ? 0 : -1}
-                onClick={() => trackEvent("download_click", { platform: os, location: "nav" })}
-                className={`disp inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-ink px-3.5 text-[13px] font-bold text-paper transition-[opacity,transform] duration-200 max-lg:hidden ${stickyCta ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0"}`}
-              >
-                {copy.nav.download}
-              </a>
-            )}
-          </div>
-        </div>
-      </nav>
+      <Nav main={main} reduced={reduced} toggleMotion={toggleMotion} />
 
       <div className="lp-top relative z-20 -mt-16 pt-16">
         <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-90 max-lg:opacity-30">
@@ -1236,13 +1227,14 @@ export default function Landing() {
           <div aria-hidden className="absolute inset-0 bg-linear-to-t from-(--win) via-(--win)/40 via-20% to-transparent" />
         </div>
         <header className="hero relative mx-auto w-full max-w-[1200px] px-[clamp(16px,4vw,32px)]">
-          <h1 className="text-[clamp(44px,7.2vw,104px)]">
+          <div className="shot rise in absolute! top-1/2 left-[60%] w-[clamp(760px,62vw,980px)] -translate-y-1/2 max-lg:hidden"><img src={`${import.meta.env.BASE_URL}site/album.webp`} width={2400} height={1507} alt={copy.views[3].alt} fetchPriority="high" /></div>
+          <h1 className="text-[clamp(44px,7.2vw,104px)] lg:max-w-[58%]">
             {copy.heroWords.map((w, i) => <span key={i} className="word" style={{ animationDelay: `${i * 70}ms` }}>{w}&nbsp;</span>)}<br />
             <span className="word text-(--a)" style={{ animationDelay: "240ms" }}>{copy.heroAccent}</span>
           </h1>
-          <p className="dim mt-6 max-w-[46ch] text-[clamp(17px,1.45vw,20px)] leading-snug">{copy.heroLead} <b className="font-semibold text-ink">{copy.heroBold}</b></p>
-          <div className="mt-8">
-            <Get extra={os !== "web" && <button onClick={open} className="ghost inline-flex">{copy.nav.openInBrowser}</button>} />
+          <p className="dim mt-6 max-w-[46ch] text-[clamp(17px,1.45vw,20px)] lg:max-w-[min(38ch,56%)] leading-snug">{copy.heroLead} <b className="font-semibold whitespace-nowrap text-ink">{copy.heroBold}</b></p>
+          <div className="mt-8 lg:max-w-[58%]">
+            <Get extra={os !== "web" && <button onClick={() => open("hero")} className="inline-flex h-11 items-center px-2 text-[14px] font-semibold text-ink hover:underline">{copy.nav.openInBrowser}</button>} />
           </div>
         </header>
       </div>
@@ -1286,7 +1278,6 @@ export default function Landing() {
               <div className="mt-10">
                 <Get center />
                 <p className="mono mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-                  <button onClick={() => open("cta_links")} className="font-semibold text-(--a) hover:underline">{copy.nav.openInBrowser}</button><span>·</span>
                   <a href={file("mac")} onClick={() => trackEvent("download_click", { platform: "mac", location: "cta_links" })} className="hover:text-ink">{copy.macDmg}</a><span>·</span>
                   <a href={file("win")} onClick={() => trackEvent("download_click", { platform: "win", location: "cta_links" })} className="hover:text-ink">{copy.winExe}</a><span>·</span>
                   <a href={REL} className="hover:text-ink">{copy.get.allReleases}</a>

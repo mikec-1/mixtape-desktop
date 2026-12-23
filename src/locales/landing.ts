@@ -65,8 +65,9 @@ export interface LandingCopy {
   localFlacTag: string;
   whyTitle: string;
   whySays: string;
-  colPaidApps: string;
-  compare: readonly [feature: string, mixtape: string, spotifyFree: string, paidApps: string][];
+  compareWith: string;
+  rivals: readonly [spotifyFree: string, paidApps: string, otherClients: string];
+  compare: readonly [feature: string, mixtape: string, spotifyFree: string, paidApps: string, otherClients: string][];
   featuresTitle: string;
   featuresSays: string;
   editor: {
@@ -79,7 +80,17 @@ export interface LandingCopy {
     pitchLabel: string;
     reverbLabel: string;
     bassLabel: string;
-    panLabel: string;
+    muffleLabel: string;
+    presetsHead: string;
+    speedPitch: string;
+    spaceTone: string;
+    follows: string;
+    hear: string;
+    yours: string;
+    start: string;
+    end: string;
+    seek: string;
+    st: string;
     presets: readonly string[];
     highlights: readonly [title: string, desc: string][];
   };
@@ -91,6 +102,7 @@ export interface LandingCopy {
   jamListening: string;
   jamPauseAria: string;
   jamPlayAria: string;
+  jam: Record<"host" | "by" | "code" | "queue" | "prev" | "next", string>;
   wrappedTitle: string;
   wrappedSays: string;
   timeframeAria: string;
@@ -140,7 +152,6 @@ export interface LandingCopy {
   footerAllDownloads: string;
   consent: {
     aria: string;
-    title: string;
     body: string;
     privacy: string;
     decline: string;
@@ -234,16 +245,19 @@ export const LANDING: Record<Lang, LandingCopy> = {
       { name: "Your files", how: "Drag in a folder" },
     ],
     localFlacTag: "Local FLAC",
-    whyTitle: "No subscription.",
-    whySays: "No ads, no shuffle lock, no paywalled lyrics.",
-    colPaidApps: "Paid apps",
+    whyTitle: "Everyone else has a catch.",
+    whySays: "Ads, a monthly bill, or an app only its developer could love.",
+    compareWith: "Compare with",
+    rivals: ["Spotify Free", "Paid apps", "Other music clients"],
     compare: [
-      ["Ads between songs", "None", "Every few tracks", "None"],
-      ["Play any song, unlimited skips", "Yes", "No", "Yes"],
-      ["Syllable-synced lyrics", "Included", "Paywalled", "Line by line"],
-      ["SoundCloud and local FLAC/MP3", "Built in", "No", "Limited"],
-      ["Built-in song editor (slowed, reverb, 8D)", "Included", "No", "No"],
-      ["Monthly cost", "Free", "Free", "Paid"],
+      ["Slowed, reverb and 8D editor", "Built in", "No", "No", "Speed, if you’re lucky"],
+      ["Lyrics", "To the syllable", "Line by line", "By the word, in some", "Line by line, usually"],
+      ["YouTube, SoundCloud and your files in one queue", "Yes", "No", "No", "Find a plugin first"],
+      ["A profile you design", "Yes", "Photo and a name", "Photo and a name", "What profile?"],
+      ["Unlimited songs and skips", "Yes", "Not on phones", "Yes", "Yes"],
+      ["Ads", "Never", "Plenty", "None", "None, usually"],
+      ["Looks", "Like this page", "Nice, between ads", "Nice", "Like a spreadsheet"],
+      ["Price", "Free", "Free, plus the ads", "Every month, forever", "Free, and it shows"],
     ],
     featuresTitle: "Everything you’d miss, built in.",
     featuresSays: "Daily mixes, live Jams, stats any day, and your full play history.",
@@ -257,7 +271,17 @@ export const LANDING: Record<Lang, LandingCopy> = {
       pitchLabel: "Pitch",
       reverbLabel: "Reverb",
       bassLabel: "Bass",
-      panLabel: "8D Pan",
+      muffleLabel: "Muffle",
+      presetsHead: "Presets",
+      speedPitch: "Speed & Pitch",
+      spaceTone: "Space & Tone",
+      follows: "Follows speed",
+      hear: "Hear Original",
+      yours: "Your edit",
+      start: "Start",
+      end: "End",
+      seek: "Position",
+      st: "st",
       presets: ["Original", "Slowed + Reverb", "Nightcore", "8D Audio", "Bass Boosted", "Daycore"],
       highlights: [
         ["Instant A/B", "Flip between your edit and the original with one key."],
@@ -280,6 +304,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
     jamListening: "3 listening",
     jamPauseAria: "Pause Jam preview",
     jamPlayAria: "Play Jam preview",
+    jam: { host: "You’re the host", by: "Added by {name}", code: "Room code", queue: "Shared queue", prev: "Previous song", next: "Next song" },
     wrappedTitle: "Wrapped, any day",
     wrappedSays: "Live top artists and genres. Not just December.",
     timeframeAria: "Timeframe",
@@ -350,8 +375,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
     footerAllDownloads: "All downloads",
     consent: {
       aria: "Analytics consent",
-      title: "Help improve Mixtape",
-      body: "Allow optional Google Analytics on the website to help measure downloads and page visits. Cookie-free until you allow.",
+      body: "Allow Google Analytics? No cookies until you do.",
       privacy: "Privacy",
       decline: "Not now",
       allow: "Allow",
@@ -442,16 +466,19 @@ export const LANDING: Record<Lang, LandingCopy> = {
       { name: "Deine Dateien", how: "Ordner reinziehen" },
     ],
     localFlacTag: "Lokales FLAC",
-    whyTitle: "Kein Abo.",
-    whySays: "Keine Werbung, kein Shuffle-Zwang, keine Paywall für Lyrics.",
-    colPaidApps: "Bezahl-Apps",
+    whyTitle: "Bei allen anderen gibt’s einen Haken.",
+    whySays: "Werbung, ein Abo oder eine App, die nur ihr Entwickler schön findet.",
+    compareWith: "Vergleichen mit",
+    rivals: ["Spotify Free", "Bezahl-Apps", "Andere Musik-Clients"],
     compare: [
-      ["Werbung zwischen Songs", "Keine", "Alle paar Songs", "Keine"],
-      ["Jeden Song direkt & endlos skippen", "Ja", "Nein", "Ja"],
-      ["Silbengenaue Lyrics", "Inklusive", "Paywall", "Zeilenweise"],
-      ["SoundCloud & lokales FLAC/MP3", "Integriert", "Nein", "Eingeschränkt"],
-      ["Song-Editor (Slowed, Reverb, 8D)", "Inklusive", "Nein", "Nein"],
-      ["Monatliche Kosten", "Kostenlos", "Kostenlos", "Mit Abo"],
+      ["Editor für Slowed, Reverb und 8D", "Eingebaut", "Nein", "Nein", "Tempo, mit Glück"],
+      ["Lyrics", "Auf die Silbe genau", "Zeilenweise", "Teils Wort für Wort", "Meist zeilenweise"],
+      ["YouTube, SoundCloud und deine Dateien in einer Warteschlange", "Ja", "Nein", "Nein", "Erst Plugin suchen"],
+      ["Ein Profil, das du gestaltest", "Ja", "Foto und Name", "Foto und Name", "Welches Profil?"],
+      ["Unbegrenzt Songs und Skips", "Ja", "Nicht am Handy", "Ja", "Ja"],
+      ["Werbung", "Nie", "Reichlich", "Keine", "Meist keine"],
+      ["Aussehen", "Wie diese Seite", "Schön, zwischen der Werbung", "Schön", "Wie eine Excel-Tabelle"],
+      ["Preis", "Kostenlos", "Kostenlos, plus Werbung", "Jeden Monat, für immer", "Kostenlos, und das sieht man"],
     ],
     featuresTitle: "Alles drin, was du sonst vermisst.",
     featuresSays: "Tägliche Mixe, Live-Jams, tägliche Statistiken und dein kompletter Hörverlauf.",
@@ -465,7 +492,17 @@ export const LANDING: Record<Lang, LandingCopy> = {
       pitchLabel: "Tonhöhe",
       reverbLabel: "Reverb",
       bassLabel: "Bass",
-      panLabel: "8D-Pan",
+      muffleLabel: "Dumpf",
+      presetsHead: "Presets",
+      speedPitch: "Tempo & Tonhöhe",
+      spaceTone: "Raum & Klang",
+      follows: "Folgt dem Tempo",
+      hear: "Original hören",
+      yours: "Dein Edit",
+      start: "Anfang",
+      end: "Ende",
+      seek: "Position",
+      st: "HT",
       presets: ["Original", "Slowed + Reverb", "Nightcore", "8D-Audio", "Bass Boosted", "Daycore"],
       highlights: [
         ["Sofortiger A/B-Vergleich", "Mit einer Taste zwischen Edit und Original wechseln."],
@@ -488,11 +525,12 @@ export const LANDING: Record<Lang, LandingCopy> = {
     jamListening: "3 hören mit",
     jamPauseAria: "Jam-Vorschau pausieren",
     jamPlayAria: "Jam-Vorschau abspielen",
+    jam: { host: "Du bist Host", by: "Von {name}", code: "Raumcode", queue: "Gemeinsame Warteschlange", prev: "Vorheriger Song", next: "Nächster Song" },
     wrappedTitle: "Wrapped, jeden Tag",
     wrappedSays: "Live-Top-Künstler und Genres. Nicht erst im Dezember.",
     timeframeAria: "Zeitraum",
     listened: "gehört",
-    spans: { "7d": { label: "7 T.", hours: "14 Std." }, "90d": { label: "90 T.", hours: "142 Std." }, All: { label: "Alle", hours: "816 Std." } },
+    spans: { "7d": { label: "7 T.", hours: "14 h" }, "90d": { label: "90 T.", hours: "142 h" }, All: { label: "Alle", hours: "816 h" } },
     genres: { hipHop: "Hip-Hop", germanRap: "Deutschrap", ukRap: "UK Rap", rnb: "R&B" },
     diaryTitle: "Dein kompletter Hörverlauf",
     diarySays: "Jeder gespielte Song — inklusive importiertem Verlauf von Spotify und Last.fm.",
@@ -558,8 +596,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
     footerAllDownloads: "Alle Downloads",
     consent: {
       aria: "Analyse-Einwilligung",
-      title: "Hilf mit, Mixtape zu verbessern",
-      body: "Optionale Google Analytics auf der Website erlauben, um Downloads und Seitenaufrufe zu messen. Bis dahin ohne Cookies.",
+      body: "Google Analytics erlauben? Bis dahin keine Cookies.",
       privacy: "Datenschutz",
       decline: "Nicht jetzt",
       allow: "Erlauben",
@@ -650,16 +687,19 @@ export const LANDING: Record<Lang, LandingCopy> = {
       { name: "Твои файлы", how: "Перетащи папку" },
     ],
     localFlacTag: "Локальный FLAC",
-    whyTitle: "Без подписки.",
-    whySays: "Без рекламы, без принудительного шаффла и без платных текстов.",
-    colPaidApps: "Платные",
+    whyTitle: "У всех остальных есть подвох.",
+    whySays: "Реклама, ежемесячный счёт или приложение, которое нравится только его автору.",
+    compareWith: "Сравнить с",
+    rivals: ["Spotify Free", "Платные", "Другие клиенты"],
     compare: [
-      ["Реклама между треками", "Нет", "Каждые несколько треков", "Нет"],
-      ["Любой трек и безлимитные пропуски", "Да", "Нет", "Да"],
-      ["Пословные тексты", "Включено", "По подписке", "По строкам"],
-      ["SoundCloud и локальный FLAC/MP3", "Встроено", "Нет", "Ограничено"],
-      ["Редактор треков (Slowed, Reverb, 8D)", "Включён", "Нет", "Нет"],
-      ["Стоимость в месяц", "Бесплатно", "Бесплатно", "Платно"],
+      ["Редактор: Slowed, Reverb и 8D", "Встроен", "Нет", "Нет", "Скорость, если повезёт"],
+      ["Тексты", "До слога", "По строкам", "Кое-где по словам", "Обычно по строкам"],
+      ["YouTube, SoundCloud и твои файлы в одной очереди", "Да", "Нет", "Нет", "Сначала найди плагин"],
+      ["Профиль, который оформляешь ты", "Да", "Фото и имя", "Фото и имя", "Какой профиль?"],
+      ["Треки и пропуски без лимита", "Да", "Не на телефоне", "Да", "Да"],
+      ["Реклама", "Никогда", "Полно", "Нет", "Обычно нет"],
+      ["Внешний вид", "Как эта страница", "Красиво, между рекламой", "Красиво", "Как таблица Excel"],
+      ["Цена", "Бесплатно", "Бесплатно, плюс реклама", "Каждый месяц, всегда", "Бесплатно, и это видно"],
     ],
     featuresTitle: "Всё нужное уже внутри.",
     featuresSays: "Миксы дня, совместные джемы, статистика в любой день и полная история.",
@@ -673,7 +713,17 @@ export const LANDING: Record<Lang, LandingCopy> = {
       pitchLabel: "Тон",
       reverbLabel: "Реверб",
       bassLabel: "Бас",
-      panLabel: "8D-пан",
+      muffleLabel: "Приглушение",
+      presetsHead: "Пресеты",
+      speedPitch: "Скорость и тон",
+      spaceTone: "Пространство и тембр",
+      follows: "Следует за скоростью",
+      hear: "Слушать оригинал",
+      yours: "Твой эдит",
+      start: "Начало",
+      end: "Конец",
+      seek: "Позиция",
+      st: "пт",
       presets: ["Оригинал", "Slowed + Reverb", "Nightcore", "8D-аудио", "Bass Boosted", "Daycore"],
       highlights: [
         ["Мгновенный A/B", "Переключайся между оригиналом и ремиксом одной клавишей."],
@@ -696,6 +746,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
     jamListening: "Слушают 3",
     jamPauseAria: "Пауза предпросмотра джема",
     jamPlayAria: "Включить предпросмотр джема",
+    jam: { host: "Ты — хост", by: "От {name}", code: "Код комнаты", queue: "Общая очередь", prev: "Предыдущий трек", next: "Следующий трек" },
     wrappedTitle: "Итоги в любой день",
     wrappedSays: "Живой топ исполнителей и жанров. Не только в декабре.",
     timeframeAria: "Период",
@@ -766,8 +817,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
     footerAllDownloads: "Все загрузки",
     consent: {
       aria: "Согласие на аналитику",
-      title: "Помоги улучшить Mixtape",
-      body: "Разреши опциональную Google Analytics на сайте для учёта загрузок и посещений. Без твоего согласия cookie не ставятся.",
+      body: "Разрешить Google Analytics? До этого никаких cookie.",
       privacy: "Конфиденциальность",
       decline: "Не сейчас",
       allow: "Разрешить",

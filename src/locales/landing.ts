@@ -162,7 +162,7 @@ export interface LandingCopy {
 
 export const LANDING: Record<Lang, LandingCopy> = {
   en: {
-    pageTitle: "Mixtape — Free music player, syllable-synced lyrics & song editor",
+    pageTitle: "Mixtape · All your music. Free.",
     sections: [["lyrics", "Lyrics"], ["import", "All in one"], ["editor", "Editor"], ["why", "Why switch"], ["features", "Features"], ["profiles", "Profiles"], ["faq", "FAQ"]],
     nav: {
       openInBrowser: "Open in browser",
@@ -383,7 +383,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
     },
   },
   de: {
-    pageTitle: "Mixtape — Kostenloser Musikplayer, silbengenaue Lyrics & Song-Editor",
+    pageTitle: "Mixtape · All deine Musik. Kostenlos.",
     sections: [["lyrics", "Lyrics"], ["import", "Alles in einem"], ["editor", "Editor"], ["why", "Warum wechseln"], ["features", "Features"], ["profiles", "Profile"], ["faq", "FAQ"]],
     nav: {
       openInBrowser: "Im Browser öffnen",
@@ -604,7 +604,7 @@ export const LANDING: Record<Lang, LandingCopy> = {
     },
   },
   ru: {
-    pageTitle: "Mixtape — Бесплатный плеер с пословными текстами и редактором",
+    pageTitle: "Mixtape · Вся твоя музыка. Бесплатно.",
     sections: [["lyrics", "Тексты"], ["import", "Всё в одном"], ["editor", "Редактор"], ["why", "Сравнение"], ["features", "Возможности"], ["profiles", "Профили"], ["faq", "Вопросы"]],
     nav: {
       openInBrowser: "Открыть в браузере",

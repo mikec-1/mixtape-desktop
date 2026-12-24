@@ -393,13 +393,8 @@ export default {
           .on("#root", { element: (el: any) => el.setInnerContent(shell, { html: true }) })
           .on("body", { element: (b: any) => b.append(CF_BEACON, { html: true }) });
         if (bot) {
-          rw = rw.on('link[rel="icon"]', {
-            element: (l: any) => {
-              l.setAttribute("type", "image/jpeg");
-              l.setAttribute("sizes", "96x96");
-              l.setAttribute("href", "/favicon-96.png?v=3");
-            },
-          });
+          // Search engines may pick the home-screen tile as the site's icon; without it they show the same bars as the tab.
+          rw = rw.on('link[rel="apple-touch-icon"]', { element: (l: any) => l.remove() });
         }
         return finishResponse(rw.transform(page), 200, request.method, false);
       } catch {

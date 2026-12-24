@@ -32,6 +32,12 @@ const flying = new Map<string, Promise<Response>>();
 const hex = async (b: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest("SHA-1", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
 const waitFor = (p: Promise<Response>, signal: AbortSignal) => (signal.throwIfAborted(), new Promise<Response>((ok, no) => { signal.addEventListener("abort", () => no(signal.reason), { once: true }); p.then((r) => ok(r.clone()), no); }));
 
+// YouTube turns away whole server addresses (403 "Sorry…"), Frankfurt's among them, which is where the function
+// runs for much of Europe. So its calls name a region, and a refused one is asked again from the next, which then sticks.
+// ponytail: three regions known to work; add more here if YouTube turns these away too.
+const REGIONS = ["eu-west-2", "eu-west-1", "eu-west-3"];
+let region = 0;
+
 export const fetch: typeof globalThis.fetch = inApp ? tauriFetch : async (input, init) => {
   const req = new Request(input, init);
   const own = req.headers.get("authorization");
@@ -45,7 +51,16 @@ export const fetch: typeof globalThis.fetch = inApp ? tauriFetch : async (input,
   if (own) headers.set("x-authorization", own);
   for (const [k, v] of Object.entries(webHeaders())) headers.set(k, v);
   const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
-  const send = (signal?: AbortSignal) => globalThis.fetch(`${web}?u=${encodeURIComponent(req.url)}`, { method: req.method, headers, body, signal });
+  const go = (signal?: AbortSignal) => globalThis.fetch(`${web}?u=${encodeURIComponent(req.url)}`, { method: req.method, headers, body, signal });
+  const send = !/^https:\/\/([\w-]+\.)*youtube\.com\//.test(req.url) ? go : async (signal?: AbortSignal) => {
+    for (let tries = 1; ; tries++) {
+      const at = region;
+      headers.set("x-region", REGIONS[at]);
+      const r = await go(signal);
+      if (r.status !== 403 || tries === REGIONS.length) return r;
+      if (region === at) region = (at + 1) % REGIONS.length;
+    }
+  };
   if (own || req.method === "HEAD" || /youtube\.com\/(youtubei\/v1\/player|tv)/.test(req.url)) return send(req.signal);
   const key = `https://kept.invalid/${req.method}?${encodeURIComponent(req.url)}&${body ? await hex(body) : ""}`;
   const box = await kept;

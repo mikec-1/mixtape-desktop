@@ -6,15 +6,19 @@ import * as ort from "onnxruntime-web/webgpu";
 // vite.config.ts leaves it out of the build.
 ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ort.env.versions.web}/dist/`;
 
-// The 8-bit model the desktop uses (95 MB) is no faster on a graphics card than on the browser's single CPU thread, over
-// a minute a song. The 16-bit one (189 MB) takes seconds on a card with 16-bit maths, and hears closer to the full model.
-// ponytail: phones stay on the 8-bit one, as the bigger one may not fit in a phone tab's memory; untested on one.
-const MODELS = "https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/main/onnx/";
-const pickModel = async () => {
+// Two word finders. Where the graphics card does 16-bit maths, the desktop's, for any language spelt in Latin letters
+// (197 MB here, seconds a song). It would take minutes on the browser's single CPU thread, so everything else gets the one
+// that only knows English (95 MB), and hears other languages poorly.
+// ponytail: phones stay on the small one, as the bigger one may not fit in a phone tab's memory; untested on one.
+type Finder = { url: string; letters: string; first: number; space?: number }; // its letters from id first on, and "|" between words if it has one
+const ANY: Finder = { url: "https://huggingface.co/onnx-community/mms-300m-1130-forced-aligner-ONNX/resolve/main/onnx/model_q4f16.onnx", letters: "AIENOUTSRMKLDGHYBPWCVJZF'QX", first: 4 };
+const ENGLISH: Finder = { url: "https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/main/onnx/model_quantized.onnx", letters: "ETAONIHSRDLUMWCFGYPBVK'XJQZ", first: 5, space: 4 };
+let finder = ENGLISH; // the one loaded
+const pickFinder = async () => {
   const card = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) ? null : await (navigator as any).gpu?.requestAdapter().catch(() => null);
-  return MODELS + (card?.features.has("shader-f16") ? "model_fp16.onnx" : "model_quantized.onnx");
+  return card?.features.has("shader-f16") ? ANY : ENGLISH;
 };
-const RATE = 16000, BLANK = 0, SPACE = 4, LETTERS = "ETAONIHSRDLUMWCFGYPBVK'XJQZ", WORST = -6, LEAD = 0.18, PAUSE = 0.5, AFTER_PAUSE = 0.10, MAX_SPACE_TAIL = 0.35, GAP = 0.85, PAD = 0.6, PAD_FIT = 0.3, FRAME = 0.02, SLIDE = 8, BETTER = 1, MAX_PATH_CELLS = 1_000_000;
+const RATE = 16000, BLANK = 0, WORST = -6, LEAD = 0.18, PAUSE = 0.5, AFTER_PAUSE = 0.10, MAX_TAIL = 0.35, GAP = 0.85, PAD = 0.6, PAD_FIT = 0.3, FRAME = 0.02, SLIDE = 8, BETTER = 1, MAX_PATH_CELLS = 1_000_000;
 type Line = { start: number; end: number; words: string[] };
 type LogProbs = { data: Float32Array; frames: number; vocab: number };
 type PreparedLine = { start: number; end: number; tokens: number[] };
@@ -34,15 +38,17 @@ function hashPcm(pcm: Float32Array): number {
   return h;
 }
 
-async function load() {
-  const model = await pickModel(), cache = await caches.open("models"), got = await cache.match(model);
+async function load(use?: Finder): Promise<ort.InferenceSession> {
+  finder = use ?? await pickFinder();
+  const model = finder.url, cache = await caches.open("models"), got = await cache.match(model);
   const res = got ?? await fetch(model);
   if (!res.ok) throw new Error(`model ${res.status}`);
   // Kept only once it's all here, so a download cut off midway is never taken for the model.
   const bytes = new Uint8Array(await res.arrayBuffer());
   // No room to keep it still times this song. The other model, from before, is let go.
   if (!got) try { for (const k of await cache.keys()) if (k.url !== model) await cache.delete(k); await cache.put(model, new Response(bytes)); } catch (e) { console.warn("model not kept", e); }
-  return ort.InferenceSession.create(bytes, { executionProviders: ["webgpu", "wasm"] });
+  if (finder === ENGLISH) return ort.InferenceSession.create(bytes, { executionProviders: ["webgpu", "wasm"] });
+  return ort.InferenceSession.create(bytes, { executionProviders: ["webgpu"] }).catch((e) => (console.warn("word finder didn't fit the graphics card", e), load(ENGLISH)));
 }
 
 async function open(gen?: number) {
@@ -71,13 +77,16 @@ async function run(pcm: Float32Array, lines: Line[], alt?: Line[], slideOnly?: b
   const limit = maxSlide ?? SLIDE;
   if (slideOnly && sampleOnly && !lpCache.some((x) => x.key === hashPcm(pcm))) {
     const [sampledLines, sampledLp] = await hearSampled(s, pcm, lines, gen);
-    const by = sampledLines.length >= 2 && sampledLp.frames ? slide(sampledLp, sampledLines, limit) : 0;
+    const by = sampledLines.length >= 2 && sampledLp.frames ? slide(sampledLp, sampledLines, limit, finder.space ? 0 : PAD_FIT) : 0;
     return [by, [], false];
   }
   const lp = await song(s, pcm, gen);
-  let by = slide(lp, lines, limit), other = false;
+  // The any-language one isn't listened to past a line's end, where the next line's first word would count as its own and
+  // slide the lyrics early (align.rs slide_within).
+  const trim = finder.space ? 0 : PAD_FIT;
+  let by = slide(lp, lines, limit, trim), other = false;
   if (slideOnly) return [by, [], false];
-  if (alt) { const altBy = slide(lp, alt, limit); if (perLetter(lp, alt, altBy) - perLetter(lp, lines, by) > BETTER) [lines, by, other] = [alt, altBy, true]; }
+  if (alt) { const altBy = slide(lp, alt, limit, trim); if (perLetter(lp, alt, altBy) - perLetter(lp, lines, by) > BETTER) [lines, by, other] = [alt, altBy, true]; }
   return [by, lines.map((l) => align(lp, l, by)), other];
 }
 
@@ -169,11 +178,11 @@ async function hearSampled(s: ort.InferenceSession, pcm: Float32Array, lines: Li
   return [sampled, { data: data ?? new Float32Array(0), frames: data ? n : 0, vocab }];
 }
 
-function prepareInside(lp: LogProbs, lines: Line[]): PreparedLine[] {
+function prepareInside(lp: LogProbs, lines: Line[], trim = 0): PreparedLine[] {
   const end = lp.frames * FRAME;
   return lines
     .filter((l) => Number.isFinite(l.start) && Number.isFinite(l.end) && l.end > l.start && l.start - SLIDE - PAD_FIT >= 0 && l.end + SLIDE + PAD_FIT <= end)
-    .map((l) => ({ start: l.start, end: l.end, tokens: spell(l.words)[0] }));
+    .map((l) => ({ start: l.start, end: trim ? Math.max(l.end - trim, l.start + FRAME) : l.end, tokens: spell(l.words)[0] }));
 }
 
 let scratchPrev = new Float32Array(0), scratchCurr = new Float32Array(0);
@@ -184,10 +193,10 @@ function ensureScratch(S: number) {
   }
 }
 
-function slide(lp: LogProbs, lines: Line[], limit = SLIDE) {
+function slide(lp: LogProbs, lines: Line[], limit = SLIDE, trim = 0) {
   const maxS = Math.max(0, Math.min(SLIDE, limit));
   if (maxS < 0.1) return 0;
-  const prep = prepareInside(lp, lines);
+  const prep = prepareInside(lp, lines, trim);
   if (!prep.length) return 0;
   const coarse: [number, number][] = [];
   for (let i = -Math.trunc(maxS * 4); i <= Math.trunc(maxS * 4); i++) { const s = i / 4; coarse.push([s, fitsPrepared(lp, prep, s)]); }
@@ -271,14 +280,14 @@ function spell(words: string[]): [number[], (number | null)[], boolean] {
     const start = tokens.length;
     let saw = false;
     for (let i = 0; i < word.length; i++) {
-      const idx = LETTERS.indexOf(word[i]);
+      const idx = finder.letters.indexOf(word[i]);
       if (idx >= 0) {
-        if (!saw && tokens.length && (!hasSpaces || prevSpace)) {
-          tokens.push(SPACE);
+        if (finder.space && !saw && tokens.length && (!hasSpaces || prevSpace)) {
+          tokens.push(finder.space);
           owner.push(null);
         }
         saw = true;
-        tokens.push(idx + 5);
+        tokens.push(idx + finder.first);
         owner.push(w);
       }
     }
@@ -325,7 +334,7 @@ function path(lp: LogProbs, a: number, b: number, tokens: number[]): [number, nu
       const k = (s - 1) >> 1, span = spans[k];
       if (!span) spans[k] = [t, t + 1];
       else span[0] = Math.min(span[0], t), span[1] = Math.max(span[1], t + 1);
-      if (tokens[k] !== SPACE) heardSum += data[(a + t) * vocab + tokens[k]], heardFrames++;
+      if (tokens[k] !== finder.space) heardSum += data[(a + t) * vocab + tokens[k]], heardFrames++;
     }
     if (t > 0) s -= back[t * S + s];
   }
@@ -336,7 +345,7 @@ function path(lp: LogProbs, a: number, b: number, tokens: number[]): [number, nu
 function align(lp: LogProbs, line: Line, by: number): [number, number][] | null {
   if (!Number.isFinite(line.start) || !Number.isFinite(line.end) || !Number.isFinite(by) || line.end <= line.start) return null;
   const a = Math.min(Math.trunc(Math.max(line.start + by - PAD, 0) / FRAME), lp.frames);
-  const b = Math.min(Math.trunc(Math.max(line.end + by + PAD, 0) / FRAME), lp.frames);
+  const b = Math.min(Math.trunc(Math.max(line.end + by + (finder.space ? PAD : LEAD), 0) / FRAME), lp.frames);
   if (b - a < 12) return null;
   const at = (f: number) => (a + f) * FRAME, [tokens, owner, hasSpaces] = spell(line.words), spans = path(lp, a, b, tokens);
   if (!spans) return null;
@@ -348,7 +357,7 @@ function align(lp: LogProbs, line: Line, by: number): [number, number][] | null 
       if (prevW !== null) {
         const span = out[prevW];
         if (span) {
-          const capped = at(eF) - at(sung[prevW]) <= MAX_SPACE_TAIL ? eF : Math.min(sung[prevW] + 6, eF);
+          const capped = at(eF) - at(sung[prevW]) <= MAX_TAIL ? eF : Math.min(sung[prevW] + 6, eF);
           span[1] = Math.max(span[1], capped);
         }
       }
@@ -360,6 +369,13 @@ function align(lp: LogProbs, line: Line, by: number): [number, number][] | null 
     span[1] = Math.max(span[1], eF);
     sung[w] = Math.max(sung[w], eF);
   });
+  // Without a "|" to stretch to, only where letters start is marked, not how long they're held: a word stays lit to the next.
+  if (!finder.space) for (let i = out.length - 1, next: number | undefined; i >= 0; i--) {
+    const span = out[i];
+    if (!span) continue;
+    span[1] = Math.max(span[1], next !== undefined && at(next) - at(span[1]) <= MAX_TAIL ? next : span[1] + 6);
+    next = span[0];
+  }
   let last = 0, heard = 0, floor = 0, wordLead = LEAD;
   const res: [number, number][] = out.map((s, i) => {
     const [st, e] = s ?? [last, last];
@@ -384,7 +400,7 @@ function align(lp: LogProbs, line: Line, by: number): [number, number][] | null 
 
 function wordWeight(word: string): number {
   let n = 0;
-  for (let i = 0; i < word.length; i++) if (LETTERS.includes(word[i])) n++;
+  for (let i = 0; i < word.length; i++) if (finder.letters.includes(word[i])) n++;
   return Math.max(1, n);
 }
 

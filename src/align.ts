@@ -1,12 +1,19 @@
 // Word timings from the song itself on the web: align.rs ported line for line, the same model run by onnxruntime-web
-// in a worker (lyrics.ts alignHere), so the music and the page never wait on it. It runs on the graphics card where
-// there is one, about 4x faster than the browser's single CPU thread. The model is fetched the first time and cached.
+// in a worker (lyrics.ts alignHere), so the music and the page never wait on it. The model is fetched the first time
+// and cached.
 import * as ort from "onnxruntime-web/webgpu";
 // Its runtime (a 25 MB file, over what Cloudflare will host) comes from the CDN too, at the version installed;
 // vite.config.ts leaves it out of the build.
 ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ort.env.versions.web}/dist/`;
 
-const MODEL = "https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/main/onnx/model_quantized.onnx";
+// The 8-bit model the desktop uses (95 MB) is no faster on a graphics card than on the browser's single CPU thread, over
+// a minute a song. The 16-bit one (189 MB) takes seconds on a card with 16-bit maths, and hears closer to the full model.
+// ponytail: phones stay on the 8-bit one, as the bigger one may not fit in a phone tab's memory; untested on one.
+const MODELS = "https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/main/onnx/";
+const pickModel = async () => {
+  const card = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) ? null : await (navigator as any).gpu?.requestAdapter().catch(() => null);
+  return MODELS + (card?.features.has("shader-f16") ? "model_fp16.onnx" : "model_quantized.onnx");
+};
 const RATE = 16000, BLANK = 0, SPACE = 4, LETTERS = "ETAONIHSRDLUMWCFGYPBVK'XJQZ", WORST = -6, LEAD = 0.18, PAUSE = 0.5, AFTER_PAUSE = 0.10, MAX_SPACE_TAIL = 0.35, GAP = 0.85, PAD = 0.6, PAD_FIT = 0.3, FRAME = 0.02, SLIDE = 8, BETTER = 1, MAX_PATH_CELLS = 1_000_000;
 type Line = { start: number; end: number; words: string[] };
 type LogProbs = { data: Float32Array; frames: number; vocab: number };
@@ -28,11 +35,14 @@ function hashPcm(pcm: Float32Array): number {
 }
 
 async function load() {
-  const cache = await caches.open("models");
-  let got = await cache.match(MODEL);
+  const model = await pickModel(), cache = await caches.open("models"), got = await cache.match(model);
+  const res = got ?? await fetch(model);
+  if (!res.ok) throw new Error(`model ${res.status}`);
   // Kept only once it's all here, so a download cut off midway is never taken for the model.
-  if (!got) { const res = await fetch(MODEL); if (!res.ok) throw new Error(`model ${res.status}`); await cache.put(MODEL, res.clone()); got = res; }
-  return ort.InferenceSession.create(new Uint8Array(await got.arrayBuffer()), { executionProviders: ["webgpu", "wasm"] });
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  // No room to keep it still times this song. The other model, from before, is let go.
+  if (!got) try { for (const k of await cache.keys()) if (k.url !== model) await cache.delete(k); await cache.put(model, new Response(bytes)); } catch (e) { console.warn("model not kept", e); }
+  return ort.InferenceSession.create(bytes, { executionProviders: ["webgpu", "wasm"] });
 }
 
 async function open(gen?: number) {

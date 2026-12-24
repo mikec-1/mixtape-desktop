@@ -1,6 +1,6 @@
 //! Word timings from the song itself (lyrics.ts useAligned): each line's words are pinned to the audio
 //! inside the line's own time by forced alignment, which finds where a speech model hears each letter
-//! when it already knows the words. The model (wav2vec2, English letters, 95 MB) is fetched the first
+//! when it already knows the words. The model (Meta's MMS aligner: any language spelt in Latin letters, 317 MB) is fetched the first
 //! time it's needed and kept in the app's data folder. The whole song is heard once, and the lyrics are
 //! first slid as one to where they fit (they're often timed to another upload).
 
@@ -16,20 +16,19 @@ use std::sync::{Arc, LazyLock, Mutex};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-const MODEL: &str = "https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/main/onnx/model_quantized.onnx";
+const MODEL: &str = "https://huggingface.co/onnx-community/mms-300m-1130-forced-aligner-ONNX/resolve/main/onnx/model_int8.onnx";
 const RATE: f32 = 16_000.0;
 const MAX_META_BYTES: usize = 4_000_000;
 const MAX_PCM_SAMPLES: usize = 16_000 * 1200; // 20 minutes
 const MAX_PATH_CELLS: usize = 1_000_000;
 const BLANK: usize = 0;
-const SPACE: usize = 4; // "|", between words
-// The model's letters, in its vocabulary's order from id 5.
-const LETTERS: &[u8] = b"ETAONIHSRDLUMWCFGYPBVK'XJQZ";
+// The model's letters, in its vocabulary's order from id 4. It has none for the gap between words.
+const LETTERS: &[u8] = b"AIENOUTSRMKLDGHYBPWCVJZF'QX";
 const LETTER_LUT: [u8; 256] = {
     let mut t = [0u8; 256];
     let mut i = 0usize;
     while i < LETTERS.len() {
-        t[LETTERS[i] as usize] = (i + 5) as u8;
+        t[LETTERS[i] as usize] = (i + 4) as u8;
         i += 1;
     }
     t
@@ -41,11 +40,11 @@ const LEAD: f32 = 0.18;
 // After a pause this long (s), a word uses AFTER_PAUSE instead of LEAD so it doesn't light early during silence.
 const PAUSE: f32 = 0.5;
 const AFTER_PAUSE: f32 = 0.10;
-// Maximum distance after a word's last letter that a trailing space token may extend its end (prevents hanging words across pauses).
-const MAX_SPACE_TAIL: f32 = 0.35;
+// A word stays lit until the next one if that starts within this long (s) of its last letter, so it doesn't hang across a pause.
+const MAX_TAIL: f32 = 0.35;
 // The most a word's letters can sit apart (s) before earlier noise is trimmed.
 const GAP: f32 = 0.85;
-// Extra padding (s) either side of a line's timestamps when aligning its words vs scoring global slide.
+// Extra padding (s) before a line's own time when aligning its words, and either side of it when scoring where it fits.
 const PAD: f32 = 0.6;
 const PAD_FIT: f32 = 0.3;
 // One frame of the model's output (s): it hears 320 samples at a time.
@@ -341,7 +340,7 @@ pub struct Resequenced {
 }
 
 /// Per letter, a fit this good means the lyrics as written are sung as written.
-/// ponytail: fixed threshold from real songs (good lines ~-3.5, wrong ones ~-11); only a shortcut, the real test is BETTER.
+/// ponytail: fixed threshold (three languages under music: right lines ~-1, wrong ones ~-7); only a shortcut, the real test is BETTER.
 const STRONG: f32 = -4.0;
 /// How far (s) from anywhere it's written, after the usual slide, a section is sung to count as moved.
 /// ponytail: from 9 songs: a remix's sections sat 9–28 s off, normal songs' ≤ 0.8 s (a hook 2.8 s); tune with more.
@@ -770,7 +769,9 @@ fn schedule(items: &[(f32, f32, f32)]) -> Vec<usize> {
 }
 
 async fn model<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
-    fetch(app, MODEL, "wav2vec2-base-960h-int8.onnx").await
+    let path = fetch(app, MODEL, "mms-300m-aligner-int8.onnx").await?;
+    let _ = std::fs::remove_file(path.with_file_name("wav2vec2-base-960h-int8.onnx")); // the English-only model before it
+    Ok(path)
 }
 
 /// A model file in the app's data folder, downloaded the first time.
@@ -842,29 +843,20 @@ fn align_after(lp: &LogProbs, line: &Line, by: f32, after: f32) -> Option<Vec<(f
     let spans = path(lp, a, b, &tokens)?;
     let mut out = vec![None::<(usize, usize)>; line.words.len()];
     let mut sung = vec![0; line.words.len()];
-    let mut prev_w: Option<usize> = None;
-    for (k, &(s_f, e_f)) in spans.iter().enumerate() {
-        match owner[k] {
-            Some(w) => {
-                prev_w = Some(w);
-                let span = out[w].get_or_insert((s_f, e_f));
-                // Trim leading noise if earlier letter landed more than GAP seconds before subsequent letters of this unit.
-                if at(s_f) - at(span.1.saturating_sub(1)) > GAP {
-                    span.0 = s_f;
-                }
-                span.1 = span.1.max(e_f);
-                sung[w] = sung[w].max(e_f);
-            }
-            None => {
-                if let Some(w) = prev_w {
-                    if let Some(span) = out[w].as_mut() {
-                        // Extend only slightly into trailing SPACE; never stretch across a mid-line pause.
-                        let capped = if at(e_f) - at(sung[w]) <= MAX_SPACE_TAIL { e_f } else { (sung[w] + 6).min(e_f) };
-                        span.1 = span.1.max(capped);
-                    }
-                }
-            }
+    for (&w, &(s_f, e_f)) in owner.iter().zip(&spans) {
+        let span = out[w].get_or_insert((s_f, e_f));
+        // Trim leading noise if earlier letter landed more than GAP seconds before subsequent letters of this unit.
+        if at(s_f) - at(span.1.saturating_sub(1)) > GAP {
+            span.0 = s_f;
         }
+        span.1 = span.1.max(e_f);
+        sung[w] = sung[w].max(e_f);
+    }
+    // The model marks where letters start, not how long they're held.
+    let mut next = None;
+    for span in out.iter_mut().rev().flatten() {
+        span.1 = span.1.max(next.filter(|&n| at(n) - at(span.1) <= MAX_TAIL).unwrap_or(span.1 + 6));
+        next = Some(span.0);
     }
     // Convert frames to seconds using a single consistent lead per word so short post-pause words keep their duration.
     let (mut last, mut heard, mut floor, mut word_lead) = (0, 0, after, LEAD);
@@ -1105,12 +1097,12 @@ fn hear_sampled(session: &mut Session, pcm: &[f32], lines: &[Line], generation: 
     Ok((sampled, LogProbs { data, frames: if vocab > 0 { n } else { 0 }, vocab }))
 }
 
-fn prepare_inside(lp: &LogProbs, lines: &[Line]) -> Vec<PreparedLine> {
+fn prepare_inside(lp: &LogProbs, lines: &[Line], trim: f32) -> Vec<PreparedLine> {
     let end = lp.frames as f32 * FRAME;
     lines
         .iter()
         .filter(|l| l.start.is_finite() && l.end.is_finite() && l.end > l.start && l.start - SLIDE - PAD_FIT >= 0.0 && l.end + SLIDE + PAD_FIT <= end)
-        .map(|l| PreparedLine { start: l.start, end: l.end, tokens: spell(&l.words).0 })
+        .map(|l| PreparedLine { start: l.start, end: (l.end - trim).max(l.start + FRAME), tokens: spell(&l.words).0 })
         .collect()
 }
 
@@ -1118,15 +1110,21 @@ fn prepare_inside(lp: &LogProbs, lines: &[Line]) -> Vec<PreparedLine> {
 /// Requires strong audibility, a solid per-letter & per-line margin, and majority line consensus
 /// so reverby/noisy songs never get falsely shifted away from accurate synced timestamps.
 fn slide(lp: &LogProbs, lines: &[Line]) -> f32 {
-    slide_within(lp, lines, SLIDE)
+    slide_by(lp, lines, SLIDE, 0.0)
 }
 
+/// The same for lyrics whose words are timed next: a line isn't listened for past its end, where the next line's
+/// first word would count as its own and slide the lyrics early.
 fn slide_within(lp: &LogProbs, lines: &[Line], limit: f32) -> f32 {
+    slide_by(lp, lines, limit, PAD_FIT)
+}
+
+fn slide_by(lp: &LogProbs, lines: &[Line], limit: f32, trim: f32) -> f32 {
     let limit = limit.clamp(0.0, SLIDE);
     if limit < 0.1 {
         return 0.0;
     }
-    let prep = prepare_inside(lp, lines);
+    let prep = prepare_inside(lp, lines, trim);
     if prep.is_empty() {
         return 0.0;
     }
@@ -1195,7 +1193,7 @@ fn fits_prepared(lp: &LogProbs, lines: &[PreparedLine], by: f32, scratch: &mut F
 /// The same, a letter: so two copies of the lyrics compare fairly however long their lines are, and lines
 /// that aren't sung (a skit, another version's verse) drag a copy down.
 fn per_letter(lp: &LogProbs, lines: &[Line], by: f32) -> f32 {
-    let prep = prepare_inside(lp, lines);
+    let prep = prepare_inside(lp, lines, 0.0);
     let mut scratch = FitScratch::default();
     let (mut sum, mut letters) = (0.0f32, 0usize);
     for l in &prep {
@@ -1257,7 +1255,7 @@ fn hear(session: &mut Session, clip: &[f32]) -> ort::Result<LogProbs> {
     let input: Vec<f32> = clip.iter().map(|x| (x - mean) / sd).collect();
     let out = session.run(ort::inputs![Tensor::from_array(([1usize, input.len()], input.into_boxed_slice()))?])?;
     let (shape, logits) = out[0].try_extract_tensor::<f32>()?;
-    if shape.len() != 3 || shape[2] < 32 {
+    if shape.len() != 3 || (shape[2] as usize) < LETTERS.len() + 4 {
         return Err(ort::Error::new("unexpected model output shape"));
     }
     let frames = shape[1] as usize;
@@ -1273,30 +1271,14 @@ fn hear(session: &mut Session, clip: &[f32]) -> ort::Result<LogProbs> {
     Ok(LogProbs { data, frames, vocab: v })
 }
 
-/// The words/syllables as the model's tokens, with "|" between words (only after entries ending with space when spaces are supplied), and which entry each token belongs to.
-fn spell(words: &[String]) -> (Vec<usize>, Vec<Option<usize>>, bool) {
+/// The words/syllables as the model's tokens, which entry each token belongs to, and whether entries mark where words end with a space.
+fn spell(words: &[String]) -> (Vec<usize>, Vec<usize>, bool) {
     let has_spaces = words.iter().any(|w| w.ends_with(' '));
     let (mut tokens, mut owner) = (Vec::with_capacity(words.len() * 5), Vec::with_capacity(words.len() * 5));
-    let mut prev_space = false;
     for (w, word) in words.iter().enumerate() {
-        let start = tokens.len();
-        let mut saw = false;
-        for b in word.bytes() {
-            let tok = LETTER_LUT[b as usize];
-            if tok != 0 {
-                if !saw && !tokens.is_empty() && (!has_spaces || prev_space) {
-                    tokens.push(SPACE);
-                    owner.push(None);
-                }
-                saw = true;
-                tokens.push(tok as usize);
-                owner.push(Some(w));
-            }
-        }
-        if !saw && word.ends_with(' ') && !tokens.is_empty() {
-            prev_space = true;
-        } else if tokens.len() > start {
-            prev_space = word.ends_with(' ');
+        for tok in word.bytes().map(|b| LETTER_LUT[b as usize] as usize).filter(|&t| t != 0) {
+            tokens.push(tok);
+            owner.push(w);
         }
     }
     (tokens, owner, has_spaces)
@@ -1364,10 +1346,8 @@ fn path(lp: &LogProbs, a: usize, b: usize, tokens: &[usize]) -> Option<Vec<(usiz
             let span = spans[k].get_or_insert((t, t + 1));
             span.0 = span.0.min(t);
             span.1 = span.1.max(t + 1);
-            if tokens[k] != SPACE {
-                heard_sum += lp.frame(a + t)[tokens[k]];
-                heard_frames += 1;
-            }
+            heard_sum += lp.frame(a + t)[tokens[k]];
+            heard_frames += 1;
         }
         if t > 0 {
             s -= back[t * s_len + s] as usize;
@@ -1392,6 +1372,9 @@ mod tests {
         LogProbs { data, frames: frames.len(), vocab }
     }
 
+    const A: usize = LETTER_LUT[b'A' as usize] as usize;
+    const B: usize = LETTER_LUT[b'B' as usize] as usize;
+
     fn hot_frame(hot: usize) -> Vec<f32> {
         (0..32).map(|i| if i == hot { -0.1 } else { -5.0 }).collect()
     }
@@ -1415,40 +1398,31 @@ mod tests {
     }
 
     #[test]
-    fn spells_words_with_gaps() {
+    fn spells_words() {
         let (tokens, owner, has_spaces) = spell(&["HI".into(), "—".into(), "YO".into()]);
         assert!(!has_spaces);
-        assert_eq!(tokens, vec![11, 10, SPACE, 22, 8]);
-        assert_eq!(owner, vec![Some(0), Some(0), None, Some(2), Some(2)]);
-    }
-
-    #[test]
-    fn syllables_within_word_omit_internal_space() {
-        let (tokens, owner, has_spaces) = spell(&["BEAU".into(), "TI".into(), "FUL ".into(), "DAY".into()]);
-        assert!(has_spaces);
-        assert!(owner.iter().enumerate().all(|(k, o)| *o != None || (k > 0 && owner[k - 1] == Some(2) && owner[k + 1] == Some(3))));
-        assert_eq!(tokens.iter().filter(|&&t| t == SPACE).count(), 1);
+        assert_eq!(tokens, vec![18, 5, 19, 8]);
+        assert_eq!(owner, vec![0, 0, 2, 2]);
     }
 
     #[test]
     fn finds_tokens_in_order() {
         // Blank, held A over two frames, blank, B. Path keeps full span for held token.
-        let lp = mk_lp(&[hot_frame(BLANK), hot_frame(7), hot_frame(7), hot_frame(BLANK), hot_frame(24)]);
-        assert_eq!(path(&lp, 0, lp.frames, &[7, 24]), Some(vec![(1, 3), (4, 5)]));
-        assert_eq!(path(&lp, 0, lp.frames, &[7, 24, 7, 24, 7, 24]), None);
+        let lp = mk_lp(&[hot_frame(BLANK), hot_frame(A), hot_frame(A), hot_frame(BLANK), hot_frame(B)]);
+        assert_eq!(path(&lp, 0, lp.frames, &[A, B]), Some(vec![(1, 3), (4, 5)]));
+        assert_eq!(path(&lp, 0, lp.frames, &[A, B, A, B, A, B]), None);
     }
 
     #[test]
-    fn space_does_not_stretch_word_across_pause() {
+    fn words_stay_lit_to_the_next_but_not_across_a_pause() {
         // Word "A" at 0.6s, 2.0s pause, word "B" at 2.6s..2.8s.
         let mut frames = vec![hot_frame(BLANK); 200];
-        for f in 30..35 { frames[f] = hot_frame(7); } // A at 0.60..0.70s
-        for f in 128..130 { frames[f] = hot_frame(SPACE); } // SPACE right before B at 2.56s
-        for f in 130..140 { frames[f] = hot_frame(24); } // B at 2.60..2.80s
+        for f in 30..35 { frames[f] = hot_frame(A); } // A at 0.60..0.70s
+        for f in 130..140 { frames[f] = hot_frame(B); } // B at 2.60..2.80s
         let lp = mk_lp(&frames);
         let line = Line { start: 0.5, end: 3.0, words: vec!["A ".into(), "B".into()] };
         let res = align(&lp, &line, 0.0).unwrap();
-        // Word 0 must not stretch past ~1.1s (never near 2.5s where SPACE sits)
+        // Word 0 must not stretch past ~1.1s (never near B at 2.6s)
         assert!(res[0].1 < 1.1, "word 0 hung across pause: {:?}", res[0]);
         // Word 1 after pause must keep positive duration despite shorter span + AFTER_PAUSE
         assert!(res[1].1 - res[1].0 >= 0.08, "word 1 collapsed: {:?}", res[1]);
@@ -1458,7 +1432,7 @@ mod tests {
     fn slides_lyrics_to_the_song() {
         // 30 s of nothing, with "AB" said at 12 s and 16 s; the lyrics have those lines at 10 s and 14 s.
         let mut frames = vec![hot_frame(BLANK); 1500];
-        for (f, token) in [(600, 7), (605, 24), (800, 7), (805, 24)] {
+        for (f, token) in [(600, A), (605, B), (800, A), (805, B)] {
             frames[f] = hot_frame(token);
         }
         let lp = mk_lp(&frames);
@@ -1742,7 +1716,7 @@ mod tests {
         let at = std::time::Instant::now();
         let lp = hear_all(&mut session, &pcm, None, &|_| {}).unwrap();
         println!("heard in {:?}", at.elapsed());
-        let by = slide(&lp, &lines);
+        let by = slide_within(&lp, &lines, SLIDE);
         println!("\nslid {by} in {:?}", at.elapsed());
         let got: Vec<_> = lines.iter().map(|l| align(&lp, l, by)).collect();
         println!("{} of {} lines in {:?}", got.iter().flatten().count(), lines.len(), at.elapsed());

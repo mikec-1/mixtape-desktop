@@ -664,7 +664,7 @@ async function original(t: Track) {
 // it, so its slowed or sped-up version is as well timed as it is, and nothing's aligned again on the edit's sound.
 async function shown(o: Track) {
   const l = await stored(o);
-  const kept = l?.synced ? await idbGet<{ words: (Word[] | null)[] }>(`words:v13:${heard(o)}:${hash(l.lines)}`).catch(() => undefined) : undefined;
+  const kept = l?.synced ? await idbGet<{ words: (Word[] | null)[] }>(`words:v14:${heard(o)}:${hash(l.lines)}`).catch(() => undefined) : undefined;
   return withWords(l, kept?.words);
 }
 async function find(t: Track): Promise<Lyrics | null> {
@@ -853,7 +853,7 @@ function timed<L extends Lyrics | null | undefined>(l: L, by = 0): L {
 
 // Word timings from the song itself (align.rs), for synced lines that only time themselves, worked out
 // once a lyrics view shows the song and kept on disk by song and lyrics, so fixing them times them again.
-// The model knows English letters, so only lines in Latin script (accents dropped) or Cyrillic (spelt out
+// The model knows Latin letters, in any language, so only lines in Latin script (accents dropped) or Cyrillic (spelt out
 // in Latin) go; the rest, and any line it can't find, keep the estimate. Each line's index gets its words,
 // or null. Fetched lyrics found to be off from the song as a whole (timed to another upload) are kept
 // moved, so every view has them right; your own stay where you put them.
@@ -1258,7 +1258,7 @@ async function align(t: Track, l: Lyrics, key: string, fetched: boolean): Promis
       ({ want, parts } = other!);
       use = { ...l, lines: l.alt!, alt: undefined };
       out = use.lines.map(() => null);
-      key = `words:v13:${heard(t)}:${hash(use.lines)}`;
+      key = `words:v14:${heard(t)}:${hash(use.lines)}`;
       idbPut(`lyrics:v10:${heard(t)}`, { at: Date.now(), lyrics: use }).catch(() => {});
       put(`lyrics:${heard(t)}`, { value: use });
     }
@@ -1346,7 +1346,7 @@ async function slide(t: Track, l: Lyrics, { by, words }: { by: number; words: (W
   if (!by || !fetched) return words;
   const moved = { ...timed(l, by), slid: (l.slid ?? 0) + by, alt: undefined };
   if (words.some(Boolean)) {
-    await idbPut(`words:v13:${heard(t)}:${hash(moved.lines)}`, {
+    await idbPut(`words:v14:${heard(t)}:${hash(moved.lines)}`, {
       by: 0,
       words: words.map((w) => w?.map((x) => ({ ...x, time: x.time + by, end: x.end === undefined ? undefined : x.end + by })) ?? null),
     }).catch(() => {});
@@ -1455,7 +1455,7 @@ export function useLyrics(t?: Track, words = false) {
   const base = mine ? fromMine(mine) : fetched.value;
   // Aligned before the timing nudge, so nudging shifts the found words instead of looking again in the wrong place.
   const want = useSettings((s) => s.lyricsWords) && words && !!t && !!base?.synced && base.borrowed !== BORROWED;
-  const key = want ? `words:v13:${heard(t!)}:${hash(base!.lines)}` : undefined;
+  const key = want ? `words:v14:${heard(t!)}:${hash(base!.lines)}` : undefined;
   const aligned = useResult(key, () => align(t!, base!, key!, !mine).finally(() => worked(t!)));
   const rival = want && !mine && base!.borrowed === undefined && base!.source === SOURCES.apple && !pinned(t!) && !sped(t!) ? `judge:v2:${heard(t!)}` : undefined;
   useResult(rival, () => judge(t!, base!, rival!).finally(() => worked(t!)));
@@ -1469,7 +1469,7 @@ export const lyricsNow = (t: Track, raw = false) => {
   const mine = useMine.getState().songs[songKey(t)];
   let l = mine ? fromMine(mine) : (results.get(`lyrics:${heard(t)}`)?.value as Lyrics | null | undefined);
   if (!raw && l?.synced && l.borrowed !== BORROWED && useSettings.getState().lyricsWords) {
-    const aligned = results.get(`words:v13:${heard(t)}:${hash(l.lines)}`)?.value as (Word[] | null)[] | undefined;
+    const aligned = results.get(`words:v14:${heard(t)}:${hash(l.lines)}`)?.value as (Word[] | null)[] | undefined;
     l = withWords(l, aligned);
   }
   return raw ? l : timed(l, useTiming.getState().songs[songKey(t)]);

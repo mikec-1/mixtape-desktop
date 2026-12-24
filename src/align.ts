@@ -17,6 +17,8 @@ const pickModel = async () => {
 const RATE = 16000, BLANK = 0, SPACE = 4, LETTERS = "ETAONIHSRDLUMWCFGYPBVK'XJQZ", WORST = -6, LEAD = 0.18, PAUSE = 0.5, AFTER_PAUSE = 0.10, MAX_SPACE_TAIL = 0.35, GAP = 0.85, PAD = 0.6, PAD_FIT = 0.3, FRAME = 0.02, SLIDE = 8, BETTER = 1, MAX_PATH_CELLS = 1_000_000;
 type Line = { start: number; end: number; words: string[] };
 type LogProbs = { data: Float32Array; frames: number; vocab: number };
+type Early = [number, [number, number][] | null][]; // a line's place in the list, and its words
+type Each = (lp: LogProbs, has: (from: number, to: number) => boolean) => void;
 type PreparedLine = { start: number; end: number; tokens: number[] };
 
 let session: Promise<ort.InferenceSession> | undefined;
@@ -52,11 +54,11 @@ async function open(gen?: number) {
   return s;
 }
 // The whole song heard, kept for the last two songs.
-async function song(s: ort.InferenceSession, pcm: Float32Array, gen?: number) {
+async function song(s: ort.InferenceSession, pcm: Float32Array, gen?: number, now?: () => number, each?: Each) {
   const key = hashPcm(pcm);
   let lp = lpCache.find((x) => x.key === key)?.lp;
   if (!lp) {
-    lp = await hearAll(s, pcm, gen);
+    lp = await hearAll(s, pcm, gen, now, each);
     if (lp.frames) {
       if (lpCache.length >= 2) lpCache.shift();
       lpCache.push({ key, lp });
@@ -66,7 +68,7 @@ async function song(s: ort.InferenceSession, pcm: Float32Array, gen?: number) {
   return lp;
 }
 
-async function run(pcm: Float32Array, lines: Line[], alt?: Line[], slideOnly?: boolean, gen?: number, sampleOnly?: boolean, maxSlide?: number): Promise<[number, ([number, number][] | null)[], boolean]> {
+async function run(pcm: Float32Array, lines: Line[], alt?: Line[], slideOnly?: boolean, gen?: number, sampleOnly?: boolean, maxSlide?: number, now?: () => number, early?: (got: Early) => void): Promise<[number, ([number, number][] | null)[], boolean]> {
   const s = await open(gen);
   const limit = maxSlide ?? SLIDE;
   if (slideOnly && sampleOnly && !lpCache.some((x) => x.key === hashPcm(pcm))) {
@@ -74,7 +76,18 @@ async function run(pcm: Float32Array, lines: Line[], alt?: Line[], slideOnly?: b
     const by = sampledLines.length >= 2 && sampledLp.frames ? slide(sampledLp, sampledLines, limit) : 0;
     return [by, [], false];
   }
-  const lp = await song(s, pcm, gen);
+  // Each line's words as soon as the song around it is heard, once two lines or more fit best where the lyrics put them:
+  // lyrics that may belong elsewhere in the song wait for all of it. The answer at the end replaces them all.
+  const told = new Set<number>();
+  const lp = await song(s, pcm, gen, now, early && !slideOnly ? (lp, has) => {
+    const prep = prepareInside(lp, lines.filter((l) => has(l.start - limit - PAD_FIT, l.end + limit + PAD_FIT)));
+    if (prep.length < 2) return;
+    let best = -Infinity, at = 0;
+    for (let by = -limit; by <= limit; by += 0.25) { const f = fitsPrepared(lp, prep, by); if (f > best) [best, at] = [f, by]; }
+    if (Math.abs(at) > PAD) return;
+    const got = lines.flatMap((l, k): Early => (!told.has(k) && has(l.start - PAD, l.end + PAD) ? (told.add(k), [[k, align(lp, l, 0)]]) : []));
+    if (got.length) early(got);
+  } : undefined);
   let by = slide(lp, lines, limit), other = false;
   if (slideOnly) return [by, [], false];
   if (alt) { const altBy = slide(lp, alt, limit); if (perLetter(lp, alt, altBy) - perLetter(lp, lines, by) > BETTER) [lines, by, other] = [alt, altBy, true]; }
@@ -112,28 +125,40 @@ async function hear(s: ort.InferenceSession, clip: Float32Array): Promise<LogPro
   }
 }
 
-async function hearAll(s: ort.InferenceSession, pcm: Float32Array, gen?: number): Promise<LogProbs> {
+// Which 20 s of the song to hear next: what's playing at that second, then what follows it, then what came before.
+export function nextChunk(done: boolean[], at: number) {
+  const k = done.indexOf(false, Math.min(Math.max(Math.trunc(at / 20), 0), done.length - 1));
+  return k < 0 ? done.indexOf(false) : k;
+}
+// now: where the song is playing (s). each: called with what's heard so far, and whether that takes in all of a stretch (s).
+async function hearAll(s: ort.InferenceSession, pcm: Float32Array, gen?: number, now = () => 0, each?: Each): Promise<LogProbs> {
   const step = 20 * RATE, pad = RATE, n = Math.trunc(pcm.length / RATE / FRAME);
+  const done: boolean[] = new Array(Math.ceil(pcm.length / step)).fill(false);
+  const has = (from: number, to: number) => done.slice(Math.max(Math.trunc(from / 20), 0), Math.trunc(to / 20) + 1).every(Boolean);
   let data: Float32Array | undefined;
-  let vocab = 0, frames = 0;
-  for (let c = 0; c < pcm.length; c += step) {
+  let vocab = 0, took = 0;
+  for (let heard = 1; heard <= done.length; heard++) {
     if (isCancelled(gen)) throw new Error("cancelled");
+    // Where it'll be playing once this part is heard, as slow computers take most of a part's length to hear it.
+    const t = performance.now(), k = nextChunk(done, now() + took), c = k * step;
     const a = Math.max(c - pad, 0), b = Math.min(c + step + pad, pcm.length);
     const lp = await hear(s, pcm.subarray(a, b));
-    postMessage({ part: ["listen", b / pcm.length] });
+    postMessage({ part: ["listen", heard / done.length] });
+    done[k] = true;
     if (!lp.frames) continue;
     if (!data) {
       vocab = lp.vocab;
-      data = new Float32Array(n * vocab);
+      data = new Float32Array(n * vocab).fill(-10);
     }
     const per = (b - a) / lp.frames;
-    while (frames < n && frames * FRAME * RATE < c + step) {
-      const i = Math.min(Math.max(Math.trunc((frames * FRAME * RATE - a) / per), 0), lp.frames - 1);
-      data.set(lp.data.subarray(i * vocab, (i + 1) * vocab), frames * vocab);
-      frames++;
+    for (let f = Math.ceil(c / RATE / FRAME); f < Math.min((c + step) / RATE / FRAME, n); f++) {
+      const i = Math.min(Math.max(Math.trunc((f * FRAME * RATE - a) / per), 0), lp.frames - 1);
+      data.set(lp.data.subarray(i * vocab, (i + 1) * vocab), f * vocab);
     }
+    took = (performance.now() - t) / 1000;
+    if (heard < done.length) each?.({ data, frames: n, vocab }, has);
   }
-  return { data: data ?? new Float32Array(0), frames, vocab };
+  return { data: data ?? new Float32Array(0), frames: data ? n : 0, vocab };
 }
 
 async function hearSampled(s: ort.InferenceSession, pcm: Float32Array, lines: Line[], gen?: number): Promise<[Line[], LogProbs]> {
@@ -684,7 +709,9 @@ onmessage = ({ data }: MessageEvent) => {
     latestGen = Math.max(latestGen, data.cancel);
     return;
   }
-  const { id, pcm, lines, alt, slideOnly, gen, sampleOnly, maxSlide, reseq } = data;
+  const { id, pcm, lines, alt, slideOnly, gen, sampleOnly, maxSlide, reseq, at, since } = data;
+  // ponytail: a seek while it's listening isn't followed; send the new place over if slow computers need it.
+  const now = () => (at ?? 0) + (since ? (Date.now() - since) / 1000 : 0);
   if (typeof gen === "number") latestGen = Math.max(latestGen, gen);
-  queue = queue.then(() => (reseq ? remix(pcm, reseq, gen) : run(pcm, lines, alt, slideOnly, gen, sampleOnly, maxSlide)).then((ok) => postMessage({ id, ok }), (e) => postMessage({ id, error: String(e) })));
+  queue = queue.then(() => (reseq ? remix(pcm, reseq, gen) : run(pcm, lines, alt, slideOnly, gen, sampleOnly, maxSlide, now, (early) => postMessage({ id, early }))).then((ok) => postMessage({ id, ok }), (e) => postMessage({ id, error: String(e) })));
 };

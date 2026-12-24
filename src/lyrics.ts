@@ -801,8 +801,8 @@ export const lrcTime = (t: number) => {
 export const asText = (l: Lyrics) => l.lines.map((x) => (l.synced ? `[${lrcTime(x.time)}] ${x.text}` : x.text)).join("\n");
 
 // Each song's lyrics, translation and romanisation, fetched once and shared by every view showing them.
-// A result with neither value nor failed is still loading.
-type Result<T> = { value?: T; failed?: true };
+// A result with neither value nor failed is still loading, and so is an early one: part of the value, with more to come.
+type Result<T> = { value?: T; failed?: true; early?: true };
 const results = new Map<string, Result<unknown>>();
 class CancelledError extends Error {}
 const listeners = new Set<() => void>();
@@ -830,7 +830,7 @@ function useResult<T>(key: string | undefined, fn: () => Promise<T>) {
   const online = useOnline(); // what failed offline goes again on reconnect
   useEffect(() => void (key && fetchOnce(key, fn)), [key, online]);
   const r = useSyncExternalStore(subscribe, () => (key ? results.get(key) : undefined)) as Result<T> | undefined;
-  return { ...r, loading: !!key && !r?.failed && r?.value === undefined, retry: () => key && fetchOnce(key, fn) };
+  return { ...r, loading: !!key && !r?.failed && (r?.value === undefined || !!r.early), retry: () => key && fetchOnce(key, fn) };
 }
 
 // Each song's own timing nudge (s; positive shows the lyrics later), kept by song like your lyrics.
@@ -1056,15 +1056,18 @@ export function splitSyllables(wordWithSpace: string): string[] {
 
 // On the web the same aligner runs in a worker (align.ts), kept for the next song so the model loads once.
 type Aligned = [number, ([number, number][] | null)[], boolean];
+type Early = [number, [number, number][] | null][]; // the words of the lines heard so far, by their place in the list
 // alignGen starts at the clock: Rust keeps the highest it has seen, so after a page reload a count from 1 read as cancelled.
 let worker: Worker | undefined, asked = 0, alignGen = Date.now();
-const answers = new Map<number, (r: { ok?: unknown; error?: string }) => void>();
+const answers = new Map<number, (r: { ok?: unknown; error?: string; early?: Early }) => void>();
 const cancelPendingAlign = () => {
   const gen = ++alignGen;
   if ("__TAURI_INTERNALS__" in window) void invoke("cancel_align", { generation: gen }).catch(() => {});
   else worker?.postMessage({ cancel: gen });
 };
-const alignHere = (pcm: Float32Array, lines: unknown, alt?: unknown, slideOnly?: boolean, gen?: number, sampleOnly?: boolean, maxSlide?: number) => inWorker<Aligned>(pcm, { lines, alt, slideOnly, gen, sampleOnly, maxSlide });
+const alignHere = (pcm: Float32Array, lines: unknown, alt?: unknown, slideOnly?: boolean, gen?: number, sampleOnly?: boolean, maxSlide?: number, early?: (got: Early) => void) =>
+  // at, since: where the song is playing, and since when if it's going, so the part being sung is heard first.
+  inWorker<Aligned>(pcm, { lines, alt, slideOnly, gen, sampleOnly, maxSlide, at: playhead(), since: stopped() ? undefined : Date.now() }, early);
 // What's being done to the lyrics of a song (its heard id), for the corner of the lyrics view: the step, and how far a long
 // part of it is (hearing the whole song, downloading the word finder), as align.rs and align.ts report it.
 export type LyricStep = "song" | "sections" | "whisper" | "words" | "sync";
@@ -1073,7 +1076,7 @@ const working = (t: Track, step: LyricStep) => useLyricWork.setState({ song: hea
 const worked = (t: Track) => useLyricWork.getState().song === heard(t) && useLyricWork.setState({ song: undefined, step: undefined, part: undefined });
 const progress = (part: ["listen" | "model", number]) => useLyricWork.getState().song && useLyricWork.setState({ part });
 if ("__TAURI_INTERNALS__" in window) import("@tauri-apps/api/event").then(({ listen }) => listen<["listen" | "model", number]>("lyric-work", (e) => progress(e.payload)));
-const inWorker = <T>(pcm: Float32Array, msg: object) => new Promise<T>((ok, no) => {
+const inWorker = <T>(pcm: Float32Array, msg: object, early?: (got: Early) => void) => new Promise<T>((ok, no) => {
   if (!worker) {
     const w = (worker = new Worker(new URL("./align.ts", import.meta.url), { type: "module" }));
     const fail = (msg: string) => {
@@ -1081,11 +1084,11 @@ const inWorker = <T>(pcm: Float32Array, msg: object) => new Promise<T>((ok, no) 
       answers.clear();
       if (worker === w) worker = undefined;
     };
-    w.onmessage = ({ data }) => (data.part ? progress(data.part) : (answers.get(data.id)?.(data), answers.delete(data.id)));
+    w.onmessage = ({ data }) => (data.part ? progress(data.part) : (answers.get(data.id)?.(data), data.early || answers.delete(data.id)));
     w.onerror = () => fail("Alignment worker failed");
     w.onmessageerror = () => fail("Alignment worker message failed");
   }
-  answers.set(++asked, (r) => (r.ok ? ok(r.ok as T) : no(new Error(r.error))));
+  answers.set(++asked, (r) => (r.early ? early?.(r.early) : r.ok ? ok(r.ok as T) : no(new Error(r.error))));
   const copy = pcm.slice();
   worker.postMessage({ ...msg, id: asked, pcm: copy }, [copy.buffer]);
 });
@@ -1108,12 +1111,12 @@ function pack(pcm: Float32Array, json: object) {
   out.set(pcmBytes, 4 + meta.byteLength);
   return out;
 }
-async function runAlign(pcm: Float32Array, lines: unknown, alt: unknown, slideOnly: boolean, gen: number, sampleOnly: boolean, maxSlide?: number): Promise<Aligned> {
+async function runAlign(pcm: Float32Array, lines: unknown, alt: unknown, slideOnly: boolean, gen: number, sampleOnly: boolean, maxSlide?: number, early?: (got: Early) => void): Promise<Aligned> {
   if (gen !== alignGen) throw new CancelledError();
   try {
     return "__TAURI_INTERNALS__" in window
       ? await invoke<Aligned>("align_words", packAlign(pcm, lines, alt, slideOnly, gen, sampleOnly, maxSlide))
-      : await alignHere(pcm, lines, alt, slideOnly, gen, sampleOnly, maxSlide);
+      : await alignHere(pcm, lines, alt, slideOnly, gen, sampleOnly, maxSlide, early);
   } catch (e) {
     if (gen !== alignGen || /cancelled/i.test(String(e))) throw new CancelledError();
     throw e;
@@ -1252,7 +1255,11 @@ async function align(t: Track, l: Lyrics, key: string, fetched: boolean): Promis
     working(t, "song");
     const pcm = await hearable(t);
     working(t, "words");
-    const [slid, got, alt] = await runAlign(pcm, shownJob.send, other?.want.length ? other.send : undefined, false, myGen, false, maxSlide);
+    const line = (k: number, got: [number, number][] | null | undefined) => got?.map(([time, end], j) => ({ time, end, text: parts[k][j] })) ?? null;
+    // On the web, lines show their words as they're found, the ones being sung first; only the full answer is kept.
+    const soon = [...out];
+    const early = (got: Early) => myGen === alignGen && (got.forEach(([k, x]) => (soon[want[k]] = line(k, x))), put(key, { value: [...soon], early: true }));
+    const [slid, got, alt] = await runAlign(pcm, shownJob.send, other?.want.length ? other.send : undefined, false, myGen, false, maxSlide, early);
     // The song fit the other copy clearly better: it's what this song shows from now on, its words kept under it.
     if (alt) {
       ({ want, parts } = other!);
@@ -1262,7 +1269,7 @@ async function align(t: Track, l: Lyrics, key: string, fetched: boolean): Promis
       idbPut(`lyrics:v10:${heard(t)}`, { at: Date.now(), lyrics: use }).catch(() => {});
       put(`lyrics:${heard(t)}`, { value: use });
     }
-    want.forEach((i, k) => (out[i] = got[k]?.map(([time, end], j) => ({ time, end, text: parts[k][j] })) ?? null));
+    want.forEach((i, k) => (out[i] = line(k, got[k])));
     by = Math.abs(slid) <= maxSlide ? slid : 0;
   } else if (fetched && l.slid === undefined && !official) {
     // Unofficial video uploads, local files, and remixes can still carry a global offset on pre-timed word lyrics;

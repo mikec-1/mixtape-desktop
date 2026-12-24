@@ -317,6 +317,7 @@ async function itunesCover(t: Track, soon: boolean): Promise<{ thumb: string; al
     ...(best.collectionName && { album: String(best.collectionName) }),
   };
 }
+const put = (t: Track, p: Partial<Track>, ms: number) => (got.set(t.id, { ...got.get(t.id), ...p }), save(ms));
 async function coverNext() {
   workers++;
   for (;;) {
@@ -327,43 +328,41 @@ async function coverNext() {
     // A call that failed (offline, the quota) is tried again next time the song is on screen.
     // Songs from a Spotify link have no ISRC (and no album, if the link's list didn't say), so their cover and album are
     // Spotify's own, from the song's page: "Artist · Album · Song · Year" (no quota to queue behind).
-    if (isCompilationAlbum(t.album)) {
-      const hit = await itunesCover(t, soon).catch(() => void tried.delete(t.id));
-      if (hit) got.set(t.id, { thumb: hit.thumb, ...(hit.album && { album: hit.album }) }), save(soon ? 150 : 1500);
-      continue;
-    }
-    if (t.isrc) {
+    let { thumb, album } = t;
+    if (t.isrc && !thumb) {
       const d: DzTrack | undefined = await get(`track/isrc:${t.isrc}`, 0, undefined, soon).catch((e) => {
         if (!(e instanceof Error && /no data|not found|800|404/i.test(e.message))) tried.delete(t.id);
         return undefined;
       });
-      if (d?.album?.cover_xl && !isCompilationAlbum(d.album.title)) {
-        got.set(t.id, { thumb: d.album.cover_xl, ...(!t.duration && d.duration && { duration: length(d.duration) }) });
-        save(soon ? 150 : 5000);
-        continue;
-      }
-      const hit = await itunesCover(t, soon).catch(() => void tried.delete(t.id));
-      if (hit) got.set(t.id, { thumb: hit.thumb, ...(!t.album && hit.album && { album: hit.album }) }), save(soon ? 150 : 1500);
-      continue;
-    }
-    if (SP_TRACK_ID.test(t.id)) {
+      if (d?.album?.cover_xl) (thumb = d.album.cover_xl), (album = d.album.title), put(t, { thumb, ...(!t.duration && d.duration && { duration: length(d.duration) }) }, soon ? 150 : 5000);
+    } else if (SP_TRACK_ID.test(t.id) && (!thumb || !album)) {
       const doc = await fetch(`https://open.spotify.com/track/${t.id.slice(3)}`, { headers: { "User-Agent": "Mozilla/5.0" } }).then((r) => (r.ok ? r.text() : undefined)).then((h) => (h ? new DOMParser().parseFromString(h, "text/html") : undefined)).catch(() => void tried.delete(t.id));
       const meta = (p: string) => doc?.querySelector(`meta[property="${p}"]`)?.getAttribute("content") ?? undefined, about = meta("og:description")?.split(" · ");
-      const thumb = meta("og:image"), album = about?.length === 4 && about[2] === "Song" ? about[1] : undefined;
-      if (thumb && !isCompilationAlbum(album)) {
-        got.set(t.id, { ...(!t.thumb && { thumb }), ...(!t.album && album && { album }) });
-        save(soon ? 150 : 1500);
-        continue;
-      }
+      thumb ??= meta("og:image"), album ||= about?.length === 4 && about[2] === "Song" ? about[1] : undefined;
+      if (thumb || album) put(t, { ...(!t.thumb && thumb && { thumb }), ...(!t.album && album && { album }) }, soon ? 150 : 1500);
     }
-    const hit = await itunesCover(t, soon).catch(() => void tried.delete(t.id));
-    if (hit) got.set(t.id, { thumb: hit.thumb, ...(!t.album && hit.album && { album: hit.album }) }), save(soon ? 150 : 1500);
+    // No cover, or a compilation's: Apple may have the song's own. What there is shows meanwhile, and stays if Apple has none.
+    if (tried.has(t.id) && (!thumb || isCompilationAlbum(album))) soon ? apple.unshift({ ...t, thumb }) : apple.push({ ...t, thumb }), void appleNext();
   }
   workers--;
+}
+// Apple is asked for one song at a time, away from the lookups above: it allows few calls a minute, and refuses them
+// all after a burst. Songs with no cover at all go straight away (the first 15, then every 3 s); the rest wait their turn.
+let apple: Track[] = [], asking = false, straight = 0;
+async function appleNext() {
+  if (asking) return;
+  asking = true;
+  for (let t; (t = apple.shift()); ) {
+    const { id, thumb, album } = t, hit = await itunesCover(t, !thumb).catch(() => void tried.delete(id));
+    if (hit) put(t, { thumb: hit.thumb, ...((!album || isCompilationAlbum(album)) && hit.album && { album: hit.album }) }, 150);
+    if (!thumb && ++straight > 15) await sleep(3000);
+  }
+  asking = false;
 }
 // now: the song just played, ahead of everything.
 export function covers(tracks: Track[], onScreen: boolean | "now" = false) {
   const need = tracks.filter((t) => (!t.thumb || isCompilationAlbum(t.album) || (!t.album && SP_TRACK_ID.test(t.id))) && !t.file && !tried.has(t.id));
+  if (onScreen && apple.length) { const on = new Set(tracks.map((t) => t.id)); apple = [...apple.filter((t) => on.has(t.id)), ...apple.filter((t) => !on.has(t.id))]; }
   if (onScreen === "now") screen.unshift(...need);
   else if (onScreen) screen = need;
   else rest.push(...need);

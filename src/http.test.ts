@@ -22,3 +22,10 @@ it("gives up after every region has refused", async () => {
   expect((await fetch("https://music.youtube.com/d")).status).toBe(403);
   expect(refuse).toHaveBeenCalledTimes(3);
 });
+
+it("asks again for the same address in another language", async () => {
+  const asked: (string | null)[] = [];
+  vi.stubGlobal("fetch", async (_: string, init: RequestInit) => (asked.push(new Headers(init.headers).get("accept-language")), new Response("")));
+  await Promise.all(["*", "ru", "ru"].map((l) => fetch("https://api.deezer.com/e", { headers: { "accept-language": l } })));
+  expect(asked.sort()).toEqual(["*", "ru"]);
+});

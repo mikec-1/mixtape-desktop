@@ -62,7 +62,7 @@ export const fetch: typeof globalThis.fetch = inApp ? tauriFetch : async (input,
     }
   };
   if (own || req.method === "HEAD" || /youtube\.com\/(youtubei\/v1\/player|tv)/.test(req.url)) return send(req.signal);
-  const key = `https://kept.invalid/${req.method}?${encodeURIComponent(req.url)}&${body ? await hex(body) : ""}`;
+  const key = `https://kept.invalid/${req.method}?${encodeURIComponent(req.url)}&${body ? await hex(body) : ""}&${req.headers.get("accept-language") ?? ""}`; // Deezer answers by language
   const box = await kept;
   const hit = await box?.match(key).catch(() => undefined);
   if (hit && Date.now() - Number(hit.headers.get("x-kept")) < KEEP) return hit;

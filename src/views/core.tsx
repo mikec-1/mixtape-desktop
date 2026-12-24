@@ -1,5 +1,5 @@
 import { isDeezer, foundWhenPlayed, album as deezerAlbum, original, tryAnother, genreOf, youtubeId, known, releaseDates, withGuests, useOriginals, topSongs as dzTop, featuringSongs as dzFeaturing, genreArtists, covers as coversFor } from "../deezer";
-import { useYtMusic, collection as ytCollection, myCollection, myPlaylists, asSongs, type MyList, type Track, charts, trendingQuick, lastTrending, topArtists, lastTopArtists, newReleases, type Hit, search, type Album, type SearchArtist, searchSongs, searchKind, searchYouTube, isAlternateVersion, suggestions, art, shownAs, useSwaps, radio, artistByName, type Artist, home, lastHome, useYtPrefs, genre as genrePage, artist, topSongs, useNames, discography, moods, type Mood, moodLists, albumByName, albumBySong, parseSecs } from "../yt";
+import { useYtMusic, collection as ytCollection, myCollection, myPlaylists, asSongs, type MyList, type Track, charts, trendingQuick, lastTrending, topArtists, lastTopArtists, newReleases, type Hit, search, type Album, type SearchArtist, searchSongs, searchKind, searchYouTube, isAlternateVersion, suggestions, art, shownAs, useSwaps, radio, artistByName, type Artist, home, lastHome, useYtPrefs, genre as genrePage, artist, topSongs, useNames, nameOf, discography, moods, type Mood, moodLists, albumByName, albumBySong, parseSecs } from "../yt";
 import { idbGet, idbPut, report, addRecentSearch, startRadio, stationFromSong, stationFromTracks, stationDisplayName, uniqueCoverThumbs, open, useStore, useRecentSearches, useOnline, useHistory, useSettings, play, likeAll, removeFromPlaylist, useLibrary, newPlaylist, addToPlaylist, enqueue, moveInQueue, removeFromQueue, locate, patch, likedAs, toggleLike, toggleHide, notify, toggleSave, hueOf, easeAccent, radioFrom, shufflePlay, firstPlayable, usePaused, toggle, toggleListShuffle, toggleShuffle, follower, calm, onSysCalm, sysCalm, useRecents, showLibrary, NONSTOP, go, plays, type Library as LibraryData, skipped, subscribeAudio, audio, audioSnapshot, type Playlist, keepUp, useRooms, radioList, type Play as PlayRow, stationOf, useAudio, libraryKey, type TrackSort, fill as fillIn, type LibraryFilter, newFolder, back, type LibrarySort, type LibraryKind, moveToFolder, type View, togglePin, duplicatePlaylist, deletePlaylist, deleteFolder, toggleGenre, toggleFollow, type SortKey, setCover, setTwin, setPublic, renamePlaylist, describePlaylist, sortPlaylist, movePlaylistTrack, copyPlaylist, followSaved, unshared, renameFolder, warm as fetchAhead, toggleBlock, jump, clearQueue, useMissing, unavailable, gone, TRACK_COLS, type Dialog } from "../store";
 import { t as tx, tLang, useT, useLang, getLang, tc, tcWord, fmtNumber, fmtDate, type Lang, type PlainKey } from "../i18n";
 import { useState, useEffect, useMemo, Fragment, useRef, useLayoutEffect, type ReactNode, type CSSProperties, type RefObject, createContext, useContext, useSyncExternalStore, Children, lazy, Suspense } from "react";
@@ -4866,11 +4866,12 @@ export function Badges({ t }: { t: Track }) {
 // tab: -1 inside a song list, which is one Tab stop (its rows' menus reach the same places).
 // Spans, not buttons: a button can't be cut short, so a name that didn't fit vanished whole behind the "…".
 export function Artists({ list, tab }: { list: Track["artists"]; tab?: number }) {
+  useNames(); // a name found out while it's on screen
   return list.map((a, i) => (
     <Fragment key={i}>
       {i > 0 && ", "}
       <span role="link" onClick={(e) => (e.stopPropagation(), goToArtist(a))} onKeyDown={(e) => e.key === "Enter" && (e.stopPropagation(), goToArtist(a))} {...warm(a)} tabIndex={tab ?? 0} className="relative cursor-default hover:text-ink hover:underline">
-        {a.name}
+        {nameOf(a.name, a.id)}
       </span>
     </Fragment>
   ));

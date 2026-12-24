@@ -69,7 +69,9 @@ export type Artist = { id?: string; name: string };
 // artist Apple doesn't know stays as it is. Only names of two words or more are asked, each once ever (kept).
 // ponytail: renames that aren't a shorter form ("Kanye West" to "Ye") stay old; a list could cover those.
 export const useNames = create<Record<string, string>>(() => safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("names") : null, {}));
-export const nameOf = (name: string) => useNames.getState()[name] || name;
+// An artist from Deezer is kept by id instead, spelled as they spell it themselves (deezer.ts original).
+export const nameOf = (name: string, id = "") => useNames.getState()[id] || useNames.getState()[name] || name;
+export const keepNames = (found: Record<string, string>) => (useNames.setState(found), safeLsSet("names", JSON.stringify(useNames.getState())));
 const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
 export function newName(name: string, apple: string[]) {
   const w = words(name), t = words(apple[0] ?? ""), n = t.length;
@@ -82,8 +84,7 @@ export const checkNames = (names: string[]) =>
   Promise.all([...new Set(names)].filter((n) => !(n in useNames.getState()) && words(n).length > 1).map((n) => {
     if (!asked.has(n)) asked.set(n, itunes("search", { term: n, entity: "musicArtist", limit: "5" }, true).then((r) => {
       const now = newName(n, r.map((a) => a.artistName));
-      useNames.setState({ [n]: now === n ? "" : now });
-      safeLsSet("names", JSON.stringify(useNames.getState()));
+      keepNames({ [n]: now === n ? "" : now });
     }, () => void asked.delete(n)));
     return asked.get(n);
   })).then(() => {});
@@ -208,7 +209,7 @@ const toAlbums = (items: Item[] = []): Album[] =>
     const parts = a.subtitle?.toString().split(" • ") ?? [];
     const kind = parts.find((p) => KIND.test(p));
     const title = a.is(YTNodes.MusicTwoRowItem) ? a.title.toString() : (a.title ?? "");
-    const by = (a.artists ?? (a.author && [a.author]))?.map((x) => nameOf(x.name)).join(", ") || parts.map(nameOf).find((p) => !KIND.test(p) && !/^\d{4}$/.test(p));
+    const by = (a.artists ?? (a.author && [a.author]))?.map((x) => nameOf(x.name)).join(", ") || parts.map((n) => nameOf(n)).find((p) => !KIND.test(p) && !/^\d{4}$/.test(p));
     return [{ id: a.id, title, year: a.year, by, thumb: thumbOf(a), kind }];
   });
 
@@ -274,7 +275,7 @@ export async function search(query: string) {
   const yts = toTracks(searchItems(songs)).map((t, i) => (more[i]?.length ? { ...t, artists: [...t.artists, ...more[i]] } : t)), found = ranked(query, [...hits, ...yts]);
   // The "top result" card: an artist or album opens, a song or video plays. Its subtitle reads "Song • Drake • Views • 2:53".
   const { browseId, videoId } = (card?.on_tap?.payload ?? {}) as { browseId?: string; videoId?: string };
-  const sub = card?.subtitle.toString().split(" • ").map(nameOf).join(" • ") ?? "";
+  const sub = card?.subtitle.toString().split(" • ").map((n) => nameOf(n)).join(" • ") ?? "";
   const thumb = card?.thumbnail?.contents?.[0]?.url;
   // A video on top gives way to its released song from the songs list: the song's title in the video's, and its lead artist in the title or channel.
   // A song on top gives way to the most played match when that has ten times its plays ("friends": 502K against 308M).

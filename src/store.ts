@@ -9,7 +9,7 @@ import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { art, artBase, asSongs, shownAs, beats, decoded, details, releaseArtists, edges, fetchAudio, hear, parseSecs, soundStart, playAudio, wav, radio, searchKind, credits, checkNames, nameOf, useNames, useYtMusic, useYtPrefs, ytLike, ytPlayed, recordTrendingPlay, type Album, type Artist, type Quality, type Track } from "./yt";
-import { cleanCopy, covers, findAgain, foundWhenPlayed, isCompilationAlbum, known, original, recording, releasedCut, youtubeId } from "./deezer";
+import { cleanCopy, covers, findAgain, foundWhenPlayed, isCompilationAlbum, known, original, ownNames, recording, releasedCut, youtubeId } from "./deezer";
 import { sameSong, songOf } from "./import";
 import { inApp } from "./http";
 import { isSoundCloud, scAudio } from "./soundcloud";
@@ -555,13 +555,15 @@ export function patchAll(ps: Map<string, Partial<Track>>) {
 }
 
 // An artist found renamed (yt.ts checkNames) is renamed in every song you keep, and in the artists you follow.
-useNames.subscribe((now, was) => {
-  const fresh = new Set(Object.keys(now).filter((n) => now[n] && !was[n]));
-  if (!fresh.size) return;
-  const l = useLibrary.getState(), old = (t: Track) => t.artists.some((a) => fresh.has(a.name));
-  const kept = [...l.liked, ...l.hidden, ...l.playlists.flatMap((pl) => pl.tracks), ...get().queue, ...useHistory.getState().recent].filter(old);
-  patchAll(new Map(kept.map((t) => [t.id, { artists: t.artists.map((a) => ({ ...a, name: nameOf(a.name) })) }])));
-  if (l.followed.some((a) => fresh.has(a.name))) lib((s) => ({ followed: s.followed.map((a) => ({ ...a, name: nameOf(a.name) })) }));
+useNames.subscribe(async (now, was) => {
+  if (!Object.keys(now).some((n) => now[n] && !was[n])) return;
+  const old = (a: { id?: string; name: string }) => nameOf(a.name, a.id) !== a.name, kept: Track[] = [];
+  await plays((p) => (kept.push(p.t), true)).catch(() => {});
+  const l = useLibrary.getState();
+  kept.push(...l.liked, ...l.hidden, ...l.playlists.flatMap((pl) => pl.tracks), ...get().queue, ...useHistory.getState().recent);
+  const fixed = new Map(kept.filter((t) => t.artists.some(old)).map((t) => [t.id, { artists: t.artists.map((a) => ({ ...a, name: nameOf(a.name, a.id) })) }]));
+  if (fixed.size) patchAll(fixed);
+  if (l.followed.some(old)) lib((s) => ({ followed: s.followed.map((a) => ({ ...a, name: nameOf(a.name, a.id) })) }));
 });
 
 // Takes songs out of everywhere they're kept (a file removed from Mixtape). One playing stops, and the
@@ -618,15 +620,18 @@ void (async () => {
   useHistory.setState((s) => ({ recent: [...s.recent, ...seen.filter((t) => !s.recent.some((x) => sameSong(x, t)))].slice(0, RECENT) }));
   // Plays kept before songs were kept up to date in them: each music video becomes its song, and a file's "X - Topic"
   // just X. Once; after that only plays newer than the last sweep, since patchAll keeps them up to date.
+  // (swept2: everyone's whole history is read once more, for artists' names in your language, see ownNames.)
   let sweptRaw: string | null = null;
-  try { sweptRaw = localStorage.swept ?? null; } catch {}
+  try { sweptRaw = localStorage.swept2 ?? null; } catch {}
   const from = Number(sweptRaw ?? -1), olds = new Map<string, Track>();
   let last = from;
   await plays((p, key) => (last = Math.max(last, key), olds.set(p.t.id, p.t), key > from)).catch(() => {});
   const vids = [...olds.values()].filter((t) => !t.albumId && !t.file && /^[\w-]{11}$/.test(t.id)), songs = await asSongs(vids);
   const topic = [...olds.values()].filter((t) => t.artists.some((a) => / - topic$/i.test(a.name)));
   patchAll(new Map([...topic.map((t) => [t.id, { artists: t.artists.map((a) => ({ ...a, name: a.name.replace(/\s*-\s*topic$/i, "") })) }] as const), ...vids.flatMap((t, i) => (songs[i].id !== t.id ? [[t.id, shownAs(t, songs[i])] as const] : []))]));
-  safeLsSet("swept", String(last));
+  safeLsSet("swept2", String(last));
+  const own = (l = useLibrary.getState()) => void ownNames([...olds.values(), ...l.liked, ...l.hidden, ...l.playlists.flatMap((p) => p.tracks), ...get().queue]);
+  useLibrary.persist.hasHydrated() ? own() : useLibrary.persist.onFinishHydration(own);
 })();
 // A private session (Settings → Privacy, until Mixtape quits or 6 hours pass) or history switched off: plays aren't kept.
 export const usePrivate = create<{ on: boolean }>()(() => ({ on: false }));

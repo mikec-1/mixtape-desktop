@@ -7,7 +7,7 @@ import { t as tr } from "./i18n";
 import { heard } from "./recognize";
 import { safeJson, safeLsSet } from "./storage";
 import { notify, patch, patchAll, replay } from "./store";
-import { details, featured, isCompilationAlbum, parseSecs, stripVersion, type Artist, type Collection, type Track } from "./yt";
+import { credits, details, featured, isCompilationAlbum, keepNames, nameOf, parseSecs, stripVersion, useNames, type Artist, type Collection, type Track } from "./yt";
 export { isCompilationAlbum };
 
 // Albums saved from Deezer (when artist pages came from there) still open from it, as in Mixtape. A song
@@ -17,18 +17,20 @@ export { isCompilationAlbum };
 let slot = 0;
 const cache = new Map<string, { at: number; body: Promise<any> }>();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-// lang: the language to ask in; Deezer titles a song in it where the label gave one (see topSongs).
+// lang: the language to ask in; Deezer titles a song in it where the label gave one (see released). It puts
+// some artists' names in it too ("Калвин Харрис"), so by default no language is asked for: left out, a
+// browser would send its own.
 // soon: a cover on screen, which goes in its own line rather than behind an artist page's album lists
 // (a burst over the quota is turned away and goes again).
 let soonSlot = 0;
-async function get(path: string, tries = 0, lang?: string, soon = false): Promise<any> {
-  const key = `${lang ?? ""}${path}`, hit = cache.get(key);
+async function get(path: string, tries = 0, lang = "*", soon = false): Promise<any> {
+  const key = `${lang} ${path}`, hit = cache.get(key);
   if (!hit || Date.now() - hit.at > 60_000) {
     if (cache.size >= 240) cache.clear();
     const wait = Math.max(0, (soon ? soonSlot : slot) - Date.now());
     if (soon) soonSlot = Date.now() + wait + 110;
     else slot = Date.now() + wait + 110;
-    cache.set(key, { at: Date.now(), body: sleep(wait).then(() => fetch(`https://api.deezer.com/${path}`, lang ? { headers: { "accept-language": lang } } : undefined)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Deezer ${r.status}`)))) });
+    cache.set(key, { at: Date.now(), body: sleep(wait).then(() => fetch(`https://api.deezer.com/${path}`, { headers: { "accept-language": lang } })).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Deezer ${r.status}`)))) });
   }
   const data = await cache.get(key)!.body.catch((e) => (cache.delete(key), Promise.reject(e)));
   if (!data?.error) return data;
@@ -44,7 +46,7 @@ type DzAlbum = { id: number; title: string; cover_xl?: string; release_date?: st
 type DzTrack = { id: number; title: string; duration?: number; rank?: number; explicit_lyrics?: boolean; isrc?: string; artist: DzArtist; album?: DzAlbum; contributors?: DzArtist[] };
 
 export const isDeezer = (id: string) => id.startsWith("dz:");
-const who = (a: DzArtist): Artist => ({ id: `dz:artist:${a.id}`, name: a.name });
+const who = (a: DzArtist): Artist => ({ id: `dz:artist:${a.id}`, name: nameOf(a.name, `dz:artist:${a.id}`) });
 export const length = (s = 0) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const toTrack = (t: DzTrack, album = t.album): Track => ({
   id: `dz:${t.id}`,
@@ -80,6 +82,12 @@ function explicitFirst(tracks: DzTrack[]) {
 // "Lampochki"); other songs read the same either way.
 // ponytail: Russian only; other scripts' originals need Apple Music (it keeps them whatever the country).
 const bare = (s: string) => latin(s).replace(/[^\p{L}\p{N}]+/gu, "");
+// A list of songs titled as released, by artists named as they name themselves.
+async function released(path: string): Promise<DzTrack[]> {
+  const [rows, ru] = await Promise.all([get(path), get(path, 0, "ru").catch(() => undefined)]);
+  const titles = new Map<number, DzTrack>((ru?.data ?? []).map((t: DzTrack) => [t.id, t]));
+  return ((rows.data ?? []) as DzTrack[]).map((t) => ({ ...t, title: titles.get(t.id)?.title ?? t.title, album: titles.get(t.id)?.album ?? t.album }));
+}
 // Titles come back as soon as the top is in, and covers (with album lists to read) after, as albums.
 export async function topSongs(name: string): Promise<{ songs: Track[]; all: Track[]; albums: Promise<Track[]> }> {
   const found = ((await get(`search/artist?q=${encodeURIComponent(name)}&limit=25`)).data ?? []) as (DzArtist & { nb_fan?: number })[];
@@ -89,7 +97,7 @@ export async function topSongs(name: string): Promise<{ songs: Track[]; all: Tra
     (r): DzAlbum[] => (r.data ?? []).filter((x: DzAlbum) => x.record_type === "album").reverse(),
     () => [] as DzAlbum[],
   );
-  const ranked = explicitFirst(((await get(`artist/${a.id}/top?limit=100`, 0, "ru")).data ?? [] as DzTrack[]).sort((x: DzTrack, y: DzTrack) => (y.rank ?? 0) - (x.rank ?? 0))) as DzTrack[];
+  const ranked = explicitFirst((await released(`artist/${a.id}/top?limit=100`)).sort((x, y) => (y.rank ?? 0) - (x.rank ?? 0)));
   const top = ranked.slice(0, 10);
   const all = ranked.map((t) => featured(toTrack(t)));
   // Like Spotify, a single that later made an album shows that album (its first, if several).
@@ -105,7 +113,7 @@ export async function topSongs(name: string): Promise<{ songs: Track[]; all: Tra
 }
 
 export async function featuringSongs(name: string): Promise<Track[]> {
-  const rows = await get(`search/track?q=${encodeURIComponent(`feat. ${name}`)}&limit=50`, 0, "ru").then((r): DzTrack[] => r.data ?? [], () => []);
+  const rows = await released(`search/track?q=${encodeURIComponent(`feat. ${name}`)}&limit=50`).catch((): DzTrack[] => []);
   return explicitFirst(rows).map((t) => featured(toTrack(t)));
 }
 
@@ -384,12 +392,17 @@ export const genreOf = (name: string): Promise<string | undefined> =>
     safeLsSet("genres", JSON.stringify(genres));
     return genres[bare(name)] || undefined;
   }, () => undefined);
-type AppleSong = { wrapperType?: string; trackName: string; trackTimeMillis?: number };
+type AppleSong = { wrapperType?: string; artistName: string; trackName: string; trackTimeMillis?: number };
+// The same name, whatever its capitals or script ("Rem Digga" and "Рем Дигга").
+const alike = (a: string, b: string) => bare(a) === bare(b) || (!!sound(a) && sound(a) === sound(b));
+// An artist as Apple credits them on a song, lead or guest: "MACAN" for Deezer's "Macan".
+export const spelled = (name: string, x: { artistName: string; trackName: string }) =>
+  credits(`${x.artistName}, ${/[([](?:feat|ft)\.?\s+([^)\]]+)/i.exec(x.trackName)?.[1] ?? ""}`).find((n) => alike(n, name));
 const catalogues = new Map<string, Promise<AppleSong[]>>();
 function songsBy(name: string) {
   const k = bare(name);
   if (!catalogues.has(k)) {
-    const p = itunes("search", { term: name, entity: "musicArtist", limit: "5" }).then((as) => as.find((a) => bare(a.artistName) === k)).then((a) => (a ? itunes("lookup", { id: String(a.artistId), entity: "song", limit: "200" }) : [])).then((r: AppleSong[]) => r.filter((x) => x.wrapperType === "track"));
+    const p = itunes("search", { term: name, entity: "musicArtist", limit: "5" }).then((as) => as.find((a) => alike(a.artistName, name))).then((a) => (a ? itunes("lookup", { id: String(a.artistId), entity: "song", limit: "200" }) : [])).then((r: AppleSong[]) => r.filter((x) => x.wrapperType === "track"));
     catalogues.set(k, p);
     p.catch(() => catalogues.delete(k));
   }
@@ -398,21 +411,43 @@ function songsBy(name: string) {
 const OTHER = /(?!\p{Script=Latin})\p{L}/u;
 // What lists show a song as, whether or not it's in your library (search results, albums).
 export const useOriginals = create<Record<string, string>>(() => safeJson(typeof localStorage !== "undefined" ? localStorage.getItem("originals") : null, {}));
+// The same song there also says how its artists spell their names, which Deezer doesn't always ("Macan", "Rem Digga").
 export async function original(ts: Track[]) {
   for (const t of ts) {
-    if (t.file || /^(sp|csv):/.test(t.id) || OTHER.test(t.title) || !t.artists[0]) continue;
-    const had = useOriginals.getState()[t.id];
-    if (had !== undefined) {
-      if (had) patch(t.id, { title: had });
-      continue;
-    }
-    const songs = await songsBy(t.artists[0].name).catch(() => undefined), secs = parseSecs(t.duration), heard = sound(t.title);
+    if (t.file || /^(sp|csv):/.test(t.id) || !t.artists[0]) continue;
+    const had = useOriginals.getState()[t.id], titled = had !== undefined || OTHER.test(t.title);
+    const unsure = t.artists.filter((a) => isDeezer(a.id ?? "") && !OTHER.test(a.name) && !(a.id! in useNames.getState()));
+    if (had) patch(t.id, { title: had });
+    if (titled && !unsure.length) continue;
+    const songs = await songsBy(nameOf(t.artists[0].name, t.artists[0].id)).catch(() => undefined), secs = parseSecs(t.duration), heard = sound(t.title);
     if (!songs) continue;
-    const x = songs.find((x) => OTHER.test(x.trackName) && sound(x.trackName) === heard && (!secs || !x.trackTimeMillis || Math.abs(x.trackTimeMillis / 1000 - secs) <= 3));
+    const long = songs.filter((x) => !secs || !x.trackTimeMillis || Math.abs(x.trackTimeMillis / 1000 - secs) <= 3);
+    const plain = (s: string) => sound(s.replace(/\s*[([].*/, "")), same = unsure.length && plain(t.title) ? long.find((x) => plain(x.trackName) === plain(t.title)) : undefined;
+    const found = same ? unsure.flatMap((a) => { const n = spelled(a.name, same); return n ? [[a.id!, n === a.name ? "" : n]] : []; }) : [];
+    if (found.length) keepNames(Object.fromEntries(found));
+    if (titled) continue;
+    const x = long.find((x) => OTHER.test(x.trackName) && sound(x.trackName) === heard);
     useOriginals.setState({ [t.id]: x?.trackName ?? "" });
     safeLsSet("originals", JSON.stringify(useOriginals.getState()));
     if (x) patch(t.id, { title: x.trackName });
   }
+}
+
+// Songs saved while Deezer still put artists' names in your language ("Калвин Харрис") get the artist's own name back,
+// each artist asked once. One that only changes script could be either way round ("Мадонна", "Рем Дигга"), so Apple says.
+export async function ownNames(ts: Track[]) {
+  const of = new Map<string, Track>(), found: Record<string, string> = {}, unsure: Track[] = [];
+  for (const t of ts) for (const a of t.artists) if (isDeezer(a.id ?? "") && OTHER.test(a.name) && !useNames.getState()[a.id!]) of.set(a.id!, t);
+  await Promise.all([...of].map(async ([id, t]) => {
+    const name: string | undefined = (await get(`artist/${id.slice(10)}`).catch(() => undefined))?.name;
+    if (!name) return;
+    if (useNames.getState()[id] === "" || OTHER.test(name) || !alike(name, t.artists.find((a) => a.id === id)!.name)) found[id] = name;
+    else unsure.push({ ...t, artists: t.artists.map((a) => (a.id === id ? { ...a, name } : a)) });
+  }));
+  if (Object.keys(found).length) keepNames(found);
+  await original(unsure);
+  const right = unsure.flatMap((t) => t.artists).filter((a) => of.has(a.id ?? "") && useNames.getState()[a.id!] === ""); // Deezer's own spelling
+  if (right.length) keepNames(Object.fromEntries(right.map((a) => [a.id!, a.name])));
 }
 
 // When an artist's records came out, from Deezer (YouTube Music only says the year). Of the artists with
@@ -428,5 +463,5 @@ const GENRE_IDS: Record<string, number> = { Pop: 132, "Hip-Hop": 116, Rock: 152,
 export const genreArtists = async (genre: string): Promise<{ name: string; thumb?: string }[]> => {
   if (!GENRE_IDS[genre]) return [];
   const rows: { artist: DzArtist & { picture_xl?: string } }[] = (await get(`chart/${GENRE_IDS[genre]}/tracks?limit=100`)).data ?? [];
-  return [...new Map(rows.map(({ artist: a }) => [a.id, { name: a.name, thumb: a.picture_xl }])).values()].slice(0, 20);
+  return [...new Map(rows.map(({ artist: a }) => [a.id, { name: who(a).name, thumb: a.picture_xl }])).values()].slice(0, 20);
 };

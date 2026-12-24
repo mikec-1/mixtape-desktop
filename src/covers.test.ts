@@ -6,7 +6,7 @@ beforeEach(() => {
   vi.resetModules(), vi.useFakeTimers();
   vi.stubGlobal("fetch", async (u: string) => (await new Promise((r) => setTimeout(r, 400)), u.includes("itunes") ? apple() : Response.json({ id: 1, title: "x", album: { title: album, cover_xl: "deezer.jpg" } })));
 });
-const load = async () => ({ ...(await import("./deezer")), ...(await import("./store")) });
+const load = async () => ({ ...(await import("./store")), ...(await import("./deezer")) });
 
 it("draws the covers on screen without waiting for Apple's slow line", async () => {
   const { covers, genreOf, useStore } = await load(), shown = Array.from({ length: 12 }, (_, i) => song(`s${i}`, { isrc: `I${i}` }));

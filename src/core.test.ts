@@ -11,6 +11,7 @@ import { stretch as stretchTime } from "./stretch";
 import { bucketsFor } from "./genres";
 import { edition, keepWeek, keepWeekCover, shuffled, useWeekly } from "./weekly";
 import { fromCode, toCode } from "./short";
+import { spelled } from "./deezer";
 import { credits, featured, isAlternateVersion, isCompilationAlbum, itemAlbum, newName, parseSecs, parseUploadMeta, sanitizeTrendingTrack, shownAs, stripVersion } from "./yt";
 import { isLanding } from "./landing";
 import { rude } from "./rude";
@@ -139,6 +140,11 @@ describe("lyrics, crash scrubbing, local, genres, weekly, yt helpers", () => {
   it("handles artist renames, credit splitting, duration parsing, and version stripping", () => {
     expect(newName("Santan Dave", ["Dave", "Santan Dave"])).toBe("Dave");
     expect(newName("Lanco Da Cartel", ["Lanco"])).toBe("Lanco Da Cartel");
+    expect(spelled("Macan", { artistName: "MACAN", trackName: "Как же (feat. Kiliana)" })).toBe("MACAN");
+    expect(spelled("Rem Digga", { artistName: "Рем Дигга", trackName: "Шмарина" })).toBe("Рем Дигга");
+    expect(spelled("Ruki Vverh", { artistName: "Artik & Asti", trackName: "Песня (feat. Руки Вверх)" })).toBe("Руки Вверх");
+    expect(spelled("Calvin Harris", { artistName: "Rihanna", trackName: "We Found Love (feat. Calvin Harris)" })).toBe("Calvin Harris");
+    expect(spelled("Kino", { artistName: "KINOTEATR", trackName: "Song" })).toBeUndefined();
     expect(credits("Tyler, The Creator, Drake & 21 Savage")).toEqual(["Tyler, The Creator", "Drake", "21 Savage"]);
     expect(credits("Justice, SZA & King Gizzard & the Lizard Wizard")).toEqual(["Justice", "SZA", "King Gizzard & the Lizard Wizard"]);
     expect(credits("Daft Punk & The Weeknd")).toEqual(["Daft Punk", "The Weeknd"]);

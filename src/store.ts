@@ -591,6 +591,7 @@ export function forget(ids: string[]) {
 }
 // Another account (or none): nothing plays, and the queue, pages and sheets are a new install's. A new version's banner stays.
 export function resetPlayer() {
+  stopPreview(false);
   latest++, pause(), players.forEach((p) => (p.removeAttribute("src"), p.load())), (resume.time = 0);
   set({ ...useStore.getInitialState(), update: get().update });
 }
@@ -1464,6 +1465,7 @@ let ready: { id: string; el: AudioPlayer } | undefined; // the next track, buffe
 async function load(index: number, start = 0, fade = 0) {
   const track = get().queue[index];
   if ((guestControls() && !along) || !track || needAccount(track) || notHere(track)) return; // a queue left over from before you signed out resumes, skips and jumps here
+  stopPreview(false);
   startSkip();
   const me = ++latest;
   void original([track]);
@@ -1776,6 +1778,55 @@ function unpause() {
   (pausing = false), audio.play().catch(() => {}), glide(audio, 1);
 }
 export const toggle = () => (guestControls() ? guestControls()!.toggle() : get().error && jamPlayback === "host" ? load(get().index) : !audio.src && !get().loading ? load(get().index, resume.time) : audio.paused || pausing ? unpause() : pause());
+// First listen (Home): the best 15 seconds of a song you've never played, in a player of its own, so your queue, history
+// and lyrics never see it. Your own song waits, and carries on where it was after.
+export const PREVIEW = 15;
+export const usePreview = create<{ id?: string; left: number; loading?: boolean }>()(() => ({ left: PREVIEW }));
+const taster = new Audio();
+if (!inApp) taster.crossOrigin = "anonymous";
+let tasting = 0, tasteFrom = 0, waiting = false; // waiting: your own song was playing
+export function stopPreview(carryOn = true) {
+  if (!usePreview.getState().id) return;
+  tasting++;
+  const go = carryOn && waiting;
+  waiting = false;
+  usePreview.setState({ id: undefined, left: PREVIEW, loading: false });
+  taster.pause(), URL.revokeObjectURL(taster.src), taster.removeAttribute("src"), taster.load();
+  if (go) unpause();
+}
+const wordsOf = (t: Track) => import("./lyrics").then((l) => l.lyricsOf(t).then((x) => (length: number) => l.bestPart(x?.synced ? x.lines : [], length, PREVIEW)));
+export const warmPreview = (t: Track) => (warm(t), void wordsOf(t));
+export async function preview(t: Track) {
+  if (jamPlayback || needAccount(t)) return; // a Jam's song is everyone's: it isn't yours to pause
+  const me = ++tasting, stale = () => me !== tasting;
+  if (!audio.paused && !pausing) (waiting = true), pause();
+  taster.pause();
+  usePreview.setState({ id: t.id, left: PREVIEW, loading: true });
+  try {
+    // The words say where the chorus is; slow to come, it starts a third in instead. A song that never comes gives up, so yours isn't left paused.
+    const [data, best] = await Promise.all([Promise.race([fetchCached(t), new Promise<never>((_, no) => setTimeout(no, 12_000, new Error("too slow")))]), Promise.race([wordsOf(t), new Promise<undefined>((r) => setTimeout(r, 1500))])]);
+    // The Mac app's web view can't be counted on for Opus: it's decoded whole there, as with the EQ on (wav).
+    const w = useNativeAudio && data.chunks.length && !/mp4|mpeg/.test(data.mime) ? await wav(data.chunks) : undefined;
+    if (stale()) return w && URL.revokeObjectURL(w.url);
+    const length = data.duration || parseSecs(t.duration) || 180;
+    tasteFrom = best ? Math.min(lead(t) + best(length), Math.max(0, length - PREVIEW)) : length / 3;
+    loudness.set(taster, data.loudness), level(taster);
+    await playAudio(taster, data, tasteFrom, true, undefined, w, stale);
+  } catch (e) {
+    if (stale()) return;
+    console.warn("First listen:", e), stopPreview();
+    notify({ warn: true, text: tr("store.couldntStream", { title: t.title }) });
+  }
+}
+taster.addEventListener("playing", () => usePreview.setState({ loading: false }));
+taster.addEventListener("ended", () => stopPreview());
+taster.addEventListener("timeupdate", () => {
+  if (!usePreview.getState().id || usePreview.getState().loading) return;
+  level(taster); // the volume and mute are yours
+  const left = Math.min(PREVIEW, PREVIEW - taster.currentTime + tasteFrom);
+  left > 0 ? usePreview.setState({ left }) : stopPreview();
+});
+on("playing", () => pausing || stopPreview(false)); // your own song started some other way (the Play key, the menu bar)
 let saved = 0;
 const save = () => {
   saved = audio.currentTime;
@@ -1939,7 +1990,7 @@ type Settings = {
   theme: "system" | "light" | "dark"; look?: "classic" | "nonchalant"; artworkAccent: boolean; sidebar: boolean; sidebarWidth: number; folded?: ("library" | "playlists")[]; openFolders?: string[]; sidebarHidden?: string[]; sidebarOrder?: Partial<Record<"top" | "lib" | "blocks", string[]>>; queue: boolean; panel?: "now" | "recent" | "sound"; queueWidth: number; coverWidth?: number; nowWidth?: number; nowSide?: "lyrics" | "queue" | "none";
   quality: Quality; ahead: number; storageLimitGb?: number; browse: boolean; normalize: boolean; crossfade: number; eq: number[]; eqOn: boolean;
   lyricsPeek: boolean; lyricsWords: boolean; lyricsTranslate: boolean; lyricsRomanise: boolean; translateTo: string; lyricsStill: boolean; lyricsDrift: boolean; lyricsGenius: boolean;
-  libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; homeDoors?: string[]; homeHidden?: string[]; homeCardsBelow?: boolean; homeFolded?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
+  libraryView: "grid" | "list"; librarySort: LibrarySort; libraryFilter?: LibraryFilter; hideRecent?: boolean; homeHidden?: string[]; homeFolded?: string[]; likedSort: TrackSort; localSort: TrackSort; trackCols: [number, number, number];
   autoplay: boolean; reduceMotion: "system" | "on" | "off"; glass?: boolean | "liquid"; zoom: number; lyricsOff: LyricsSource[]; history: boolean;
   keymap: Record<string, string>; loginHidden: boolean; closeToTray: boolean; country: string;
   menuBar: "off" | "icon" | "song" | "lyrics"; // the menu bar (tray) player, and what shows beside its icon (Mac only)

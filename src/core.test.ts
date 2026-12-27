@@ -3,7 +3,7 @@ import { demo, extractSpotifyTrackLinks, isLink, parseAppleLibrary, parseCsv, pa
 import { readSpotifyData } from "./spotify";
 import { readZipEntries } from "./zip";
 import { diffGuest, fromLink, guestSig, mergeList, sessionId } from "./account";
-import { asText, editBaseQuery, fromMine, hasEnoughSectionCoverage, isOfficialTrack, layParts, lrcTime, lyricParts, matchTranscriptToSections, parseLrc, parseTtml, parseYrc, placeSections, sameVersion, shouldResequenceRemix, splitLyricSections, splitSyllables, stretched, syncLineTimes } from "./lyrics";
+import { asText, bestPart, editBaseQuery, fromMine, hasEnoughSectionCoverage, isOfficialTrack, layParts, lrcTime, lyricParts, matchTranscriptToSections, parseLrc, parseTtml, parseYrc, placeSections, sameVersion, shouldResequenceRemix, splitLyricSections, splitSyllables, stretched, syncLineTimes } from "./lyrics";
 import { scrub } from "./crash";
 import { clock, guessTags } from "./local";
 import { fresh, isOriginal, lagOf, lengthOf, moveHandle, peaks, rateOf, remixLabel, remixName, tempoOf, cut, wav, WAVE_BARS, type Recipe } from "./remix";
@@ -1271,6 +1271,12 @@ describe("remix sections", () => {
     expect(all[0].end).toBe(16);
     expect(splitLyricSections(song).map((s) => s.lines[0].text)).toEqual(["Ich will nicht mehr warten", "Я хочу быть с тобой", "Last words here"]);
     expect(splitLyricSections([])).toEqual([]);
+  });
+  it("starts a first listen at the chorus, or a third in when nothing's sung twice", () => {
+    expect(bestPart(song, 180, 15)).toBe(10);
+    expect(bestPart(song.slice(0, 2), 180, 15)).toBe(60);
+    expect(bestPart([], 12, 15)).toBe(0);
+    expect(bestPart(song, 20, 15)).toBe(5);
   });
   it("lays sections out where they're sung, with a break between ones that don't meet", () => {
     const [hook, verse] = splitLyricSections(song);

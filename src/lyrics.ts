@@ -945,6 +945,14 @@ export function splitLyricSections(lines: Line[], all = false): Section[] {
     return seen && !all ? [] : [{ id: ids.get(key)!, ...b }];
   });
 }
+// Where a song's best stretch starts, for hearing it the first time: the section sung most (the chorus), its first time round.
+// No timed words, or nothing sung twice: a third of the way in. Never so late that the stretch runs out of song.
+export function bestPart(lines: Line[], length: number, stretch: number) {
+  const all = splitLyricSections(lines, true), sung = (s?: Section) => (s ? all.filter((x) => x.id === s.id).length : 1);
+  const top = all.reduce<Section | undefined>((best, s) => (sung(s) > sung(best) ? s : best), undefined);
+  return Math.max(0, Math.min(top ? top.lines[0].time : length / 3, length - stretch));
+}
+export const lyricsOf = (t: Track) => stored(t).catch(() => null);
 // The sections where the song sings them (offset: when each starts), as lines; a break between two further apart than
 // `gap` (7 s, where the lyrics show dots: a shorter break would only be a wider space between two lines).
 export type Placed = { section_id: number; offset: number; score: number };

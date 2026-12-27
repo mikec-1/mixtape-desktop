@@ -1,3 +1,4 @@
+import type { ReleaseIndex } from "./releaseMatch";
 import expansion from "./expansion.json";
 import { create } from "zustand";
 import { inApp } from "../http";
@@ -65,6 +66,7 @@ type SnapshotData = {
   reviews: { recording: string; source: string; verdict: "accepted" | "rejected"; reviewerKind: "team" }[];
 };
 
+let releasePromise: Promise<ReleaseIndex> | undefined;
 let snapPromise: Promise<SnapshotData> | undefined;
 const catalogues = new Map<string, Promise<(artist: string) => VaultRecord[]>>();
 const byRecording = new Map<string, VaultRecord>();
@@ -110,11 +112,13 @@ export async function loadArtistVault(artistName: string): Promise<{
   records: VaultRecord[];
   groups: VaultGroup[];
   eras: VaultEraSummary[];
+  releases: ReleaseIndex;
   readonly curation: VaultCuration | undefined;
 } | undefined> {
   const artistKey = resolveVaultArtistKey(artistName);
   if (!artistKey) return undefined;
-  const lookup = await ensureCatalogue(artistKey);
+  releasePromise ??= import("./releaseIndex.json").then(m => m.default).catch(error => { releasePromise = undefined; throw error; });
+  const [lookup, releases] = await Promise.all([ensureCatalogue(artistKey), releasePromise]);
   const records = lookup(artistKey);
   if (!records.length) return undefined;
 
@@ -129,7 +133,7 @@ export async function loadArtistVault(artistName: string): Promise<{
   }
   const eras = [...eraMap.values()].sort((a, b) => b.snapshotCount - a.snapshotCount || b.count - a.count || a.name.localeCompare(b.name));
   return {
-    artistKey, records, groups, eras,
+    artistKey, records, groups, eras, releases,
     // Only compute sections when requested. Re-read source feedback on each access.
     get curation() {
       const { resolutions, errors, localReviews } = useVault.getState();

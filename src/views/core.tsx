@@ -2353,7 +2353,7 @@ async function loadArtistStations(by: { id?: string; name: string }, seedTracks:
       }
     });
     const pageP = ytIdP.then((id) => (id ? loadArtist(id, by.name).page.catch(() => undefined) : undefined));
-    const dzP = dzTop(by.name).catch(() => ({ songs: [] as Track[], all: [] as Track[], albums: Promise.resolve([] as Track[]) }));
+    const dzP = dzTop(by.name).catch(() => ({ all: [] as Track[] }));
     const featP = Promise.all([
       dzFeaturing(by.name).catch(() => [] as Track[]),
       searchKind(`feat. ${by.name}`, "song").catch(() => [] as Track[]),
@@ -4124,14 +4124,14 @@ function TrackGrid({ tracks, numbered, wrap }: { tracks: Track[]; numbered?: boo
 }
 // Artist pages, each fetched once per launch: page is YT Music's own (five songs, no lengths), full adds
 // their top ten once that comes too: Deezer's, like Mixtape, or YT Music's if Deezer hasn't five.
-type ArtistPage = Awaited<ReturnType<typeof artist>>;
+type ArtistPage = Awaited<ReturnType<typeof artist>> & { releaseTitles?: string[] };
 const artistPages = new Map<string, { page: Promise<ArtistPage>; full: Promise<ArtistPage>; covered: Promise<ArtistPage> }>();
 // A name already known (the link's, or the page's own) starts Deezer's top ten alongside the page, not after
 // it. full has the titles; covered adds their covers once the album lists are read.
 export function loadArtist(id: string, name?: string) {
   if (!artistPages.has(id)) {
     const page = artist(id);
-    const none = { songs: [] as Track[], all: [] as Track[], albums: Promise.resolve([] as Track[]) };
+    const none: Awaited<ReturnType<typeof dzTop>> = { songs: [], all: [], albums: Promise.resolve({ songs: [], releaseTitles: [] }) };
     const early = name ? dzTop(name).catch(() => none) : undefined;
     const dz = page.then((p) => (early && name!.toLowerCase() === p.name.toLowerCase() ? early : dzTop(p.name).catch(() => none)));
     const sp = page.then((p) =>
@@ -4146,7 +4146,13 @@ export function loadArtist(id: string, name?: string) {
       const top = d.songs.length >= 5 ? d.songs : p.more ? await topSongs(p.more).catch(() => []) : [];
       return { ...p, ...(listeners ? { listeners } : {}), ...(top.length ? { songs: top } : {}) };
     });
-    const covered = full.then(async (f) => { const d = await dz; return d.songs.length >= 5 ? { ...f, songs: await d.albums.catch(() => d.songs) } : f; });
+    const covered = full.then(async (f) => {
+      const d = await dz;
+      const vault = resolveVaultArtistKey(f.name);
+      if (d.songs.length < 5 && !vault) return f;
+      const { songs, releaseTitles } = await d.albums;
+      return { ...f, songs: d.songs.length >= 5 ? songs : f.songs, releaseTitles: vault ? releaseTitles : undefined };
+    });
     artistPages.set(id, { page, full, covered });
     covered.catch(() => artistPages.delete(id));
   }
@@ -4281,7 +4287,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   if (lost && !id) return <Lost why={lost} title={tr("core.couldntFindArtist", { name: by ?? "" })} text={tr("core.nothingMatchedYtm")} />;
   if (error && !data) return <Lost why={error} title={tr("core.couldntLoadArtist")} text={tr("profile.loadErrText")} />;
   if (!data) return <PageLoader say={tr("core.loadingArtist")} />;
-  const vaultSection = <UnreleasedSection key={data.name} artistName={data.name} banner={data.banner} albums={data.albums} openMenu={(items) => popup(items)} />;
+  const vaultSection = <UnreleasedSection key={data.name} artistName={data.name} releaseTitles={data.releaseTitles} songs={data.songs} singles={data.singles} banner={data.banner} albums={data.albums} openMenu={(items) => popup(items)} />;
   const me = { id: followed?.id ?? id, name: data.name };
   const from = libraryKey("artist", me.id);
   const stat = data.listeners

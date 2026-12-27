@@ -33,15 +33,15 @@ function Sleeve({ src }: { src?: string }) {
   </span>;
 }
 
-export function VaultRow({ record, number, art, playing, loading, unavailable, tags, duration, versions, expanded, toggle, play, menu }: {
-  record: VaultRecord; number: number; art?: string; playing: boolean; loading: boolean; unavailable: boolean;
+export function VaultRow({ alternate, record, number, art, playing, loading, unavailable, tags, duration, versions, expanded, toggle, play, menu }: {
+  alternate: boolean; record: VaultRecord; number: number; art?: string; playing: boolean; loading: boolean; unavailable: boolean;
   tags?: string[]; duration?: string; versions: number; expanded: boolean; toggle: () => void; play: () => void; menu: () => void;
 }) {
   const era = eraName(record.era, record.trackerArtist);
   const credit = [record.artist, ...record.guests ?? []].join(", ");
-  const detail = [credit, ...(tags ?? []), ["Snippet", "Incomplete"].includes(record.completeness ?? "") ? record.completeness : null].filter(Boolean).join(" · ");
+  const detail = [alternate && "Alternate Cut", credit, ...(tags ?? []), ["Snippet", "Incomplete"].includes(record.completeness ?? "") ? record.completeness : null].filter(Boolean).join(" · ");
   return <div className="vr-row" data-playing={playing}>
-    <button className="vr-song" onClick={play} disabled={loading} aria-label={"Play " + record.title}>
+    <button className="vr-song" onClick={play} disabled={loading} aria-label={"Play " + record.title} aria-description={alternate ? "Alternate Cut" : undefined}>
       <span>{loading ? <Loader2 size={16} className="animate-spin" /> : playing ? <Mark size={20} className="fill-current" /> : number}</span>
       <span className="vi-thumb"><Sleeve src={art} /><Play size={15} fill="currentColor" /></span>
       <span className="min-w-0"><b className="block truncate">{record.title}</b><span className="block truncate" title={detail}>{detail}</span></span>
@@ -90,8 +90,8 @@ export function VersionPanel({ modern, title, close, children }: {
   </div>;
 }
 
-export function InlineVaultHeader({ artwork, eras, era, query, select, search, play, total, expanded, toggle, limit }: {
-  artwork: (name: string) => string | undefined; eras: Map<string, Set<string>>;
+export function InlineVaultHeader({ cuts, artwork, eras, era, query, select, search, play, total, expanded, toggle, limit }: {
+  cuts: number; artwork: (name: string) => string | undefined; eras: Map<string, Set<string>>;
   era: string; query: string; select: (name: string) => void; search: (value: string) => void;
   play: (shuffle: boolean) => void; total: number; expanded: boolean; toggle: () => void; limit: number;
 }) {
@@ -116,12 +116,18 @@ export function InlineVaultHeader({ artwork, eras, era, query, select, search, p
       </div>
     </div>
     <div className="vi-filters">
-      <div ref={stripRef} className="vi-strip" data-open={allEras} role="group" aria-label="Filter by era">
+      <div ref={stripRef} className="vi-strip" data-open={allEras} role="group" aria-label="Filter unreleased songs">
         <button aria-pressed={era === "__all__" && !query.trim()} onClick={() => {
           select("__all__"); setAllEras(false);
         }}>
           <Mark size={18} className="fill-current" /> All Unreleased
         </button>
+        {cuts > 0 && <button aria-pressed={era === "__cuts__"} onClick={() => {
+          select(era === "__cuts__" ? "__all__" : "__cuts__");
+          setAllEras(false);
+        }}>
+          <Disc3 size={18} /> Alternate Cuts <span>{cuts}</span>
+        </button>}
         {sorted.map(([name, songs]) => <button key={name} aria-pressed={era === name} onClick={() => {
           select(era === name ? "__all__" : name);
           setAllEras(false);

@@ -28,7 +28,7 @@ const favorites = new Map<string, string[]>([
 ]);
 
 // Keep tracker versions of subsequently issued songs accessible without featuring them.
-const issued = new Map([
+export const issued = new Map([
   ["Juice WRLD", new Set(["K Like A Russian"])],
   ["Travis Scott", new Set(["Too Many Chances", "Serenade", "Yeah Yeah", "Mo City Flexologist", "Whole Lots Changed"])],
 ]);

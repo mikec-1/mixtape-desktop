@@ -1,6 +1,7 @@
 import { VaultReveal, InlineVaultHeader, VersionPanel, VaultRow, eraName, eraArtwork, type VaultArt } from "./VaultDesign";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Check, ChevronDown, ChevronUp, Ellipsis, FlaskConical, Heart, ListEnd, ListMusic, ListPlus, ListStart, Loader2, Play, RefreshCw, RotateCw, Search as SearchIcon, Shuffle, SlidersHorizontal, Volume2, X } from "lucide-react";
+import { alternateCuts } from "./alternateCuts";
 import { cancelAlbum, playAlbum } from "./album";
 import { groupVersions, songKey, versionScore } from "./versions";
 import { reputation } from "./ranking";
@@ -33,10 +34,13 @@ type MenuEntry =
 
 type Props = VaultArt & {
   artistName: string;
+  releaseTitles?: string[];
+  songs?: { title: string }[];
+  singles?: { title: string }[];
   openMenu: (items: MenuEntry[]) => void;
 };
 
-export function UnreleasedSection({ artistName, openMenu, albums, banner }: Props) {
+export function UnreleasedSection({ artistName, openMenu, albums, banner, releaseTitles, songs, singles }: Props) {
   const enabled = useSettings((s) => !!s.vault);
   const modern = useSettings((s) => s.look) === "nonchalant";
   const artistKey = resolveVaultArtistKey(artistName);
@@ -49,6 +53,8 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner }: Prop
   const [era, setEra] = useState<string>("__all__");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const selectFilter = (name: string) => { setEra(name); setQuery(""); setExpanded(false); };
+  const search = (value: string) => { setQuery(value); setEra("__all__"); setExpanded(false); };
   const [activeIndex, setActiveIndex] = useState(-1);
   const [versionsFor, setVersionsFor] = useState<string | null>(null);
   const [picks, setPicks] = useState<Record<string, string>>({});
@@ -106,6 +112,10 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner }: Prop
     return () => window.removeEventListener("keydown", onKey);
   }, [enabled, data]);
 
+  const cuts = useMemo(() => data ? alternateCuts(data.records, data.releases, [
+    ...(releaseTitles ?? []), ...(songs ?? []).map(s => s.title), ...(singles ?? []).map(s => s.title),
+  ]) : new Set<string>(), [data, releaseTitles, songs, singles]);
+
   const counts = useMemo(() => {
     const byEra = new Map<string, Set<string>>();
     for (const r of data?.records ?? []) {
@@ -121,9 +131,11 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner }: Prop
     const q = query.trim().toLowerCase();
     if (curated && !q && era === "__all__") {
       const songs = [...curated.popular, ...curated.unreleased, ...curated.deepCuts];
-      return songs.flatMap(song => song.versions);
+      return songs.flatMap(song => cuts.has(song.key) ? [] : song.versions);
     }
     return data.records.filter((r) => {
+      if (era === "__cuts__") return cuts.has(songKey(r));
+      if (era === "__all__" && !q) return !cuts.has(songKey(r));
       if (era !== "__all__" && (modern ? eraName(r.era, r.trackerArtist) : r.era?.trim() || "Other") !== era) return false;
       if (!q) return true;
       return (
@@ -136,7 +148,7 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner }: Prop
         (r.aliases ?? []).some((a) => a.toLowerCase().includes(q))
       );
     });
-  }, [data, era, query, curated, modern]);
+  }, [data, era, query, curated, modern, cuts]);
 
   const playingId = currentTrack?.vault?.recording;
   const groups = useMemo(() => {
@@ -316,11 +328,10 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner }: Prop
           setVersionsFor(null);
           setChooserFor(null);
         }}>
-      {modern ? <InlineVaultHeader artwork={artwork} eras={counts.byEra}
+      {modern ? <InlineVaultHeader cuts={cuts.size} artwork={artwork} eras={counts.byEra}
         era={era} query={query} play={startAlbum} total={filtered.length}
         expanded={expanded} toggle={() => setExpanded(v => !v)} limit={PREVIEW_LIMIT}
-        select={name => { setEra(name); setQuery(""); setExpanded(false); }}
-        search={value => { setQuery(value); setEra("__all__"); setExpanded(false); }} />
+        select={selectFilter} search={search} />
         : <>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-2.5">
@@ -373,25 +384,29 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner }: Prop
         </div>
       </div>
 
-      {/* Era tabs (All Songs + real eras) and compact inline filter */}
+      {/* Song filters, eras and search */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
-        <div role="radiogroup" aria-label="Unreleased eras" className={TABS_TRACK}>
+        <div role="radiogroup" aria-label="Unreleased filters" className={TABS_TRACK}>
           <button
             type="button"
             role="radio"
-            aria-checked={era === "__all__"}
-            onClick={() => setEra("__all__")}
-            className={tabButton(era === "__all__")}
+            aria-checked={era === "__all__" && !query.trim()}
+            onClick={() => selectFilter("__all__")}
+            className={tabButton(era === "__all__" && !query.trim())}
           >
-            All Songs <span className="ml-0.5 tabular-nums opacity-60">{counts.all}</span>
+            All Unreleased <span className="ml-0.5 tabular-nums opacity-60">{counts.all - cuts.size}</span>
           </button>
+          {cuts.size > 0 && <button type="button" role="radio" aria-checked={era === "__cuts__"}
+            onClick={() => selectFilter("__cuts__")} className={tabButton(era === "__cuts__")}>
+            Alternate Cuts <span className="ml-0.5 tabular-nums opacity-60">{cuts.size}</span>
+          </button>}
           {data.eras.map((item) => (
             <button
               key={item.name}
               type="button"
               role="radio"
               aria-checked={era === item.name}
-              onClick={() => setEra(item.name)}
+              onClick={() => selectFilter(item.name)}
               className={tabButton(era === item.name)}
               title={item.name}
             >
@@ -406,7 +421,7 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner }: Prop
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => search(e.target.value)}
             placeholder="Filter unreleased…"
             aria-label="Filter unreleased recordings"
             autoComplete="off"
@@ -430,11 +445,11 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner }: Prop
       {visible.length === 0 ? (
         <div className="flex flex-col items-start gap-1 rounded-xl border border-ink/[0.08] px-5 py-6 text-left">
           <p className="text-[14px] font-semibold">No matching unreleased recordings</p>
-          <p className="text-[13px] text-muted">Try clearing the filter or switching back to {modern ? "All Unreleased" : "All Songs"}.</p>
+          <p className="text-[13px] text-muted">Try clearing the filter or switching back to All Unreleased.</p>
           {(query || era !== "__all__") && (
             <button
               type="button"
-              onClick={() => (setQuery(""), setEra("__all__"))}
+              onClick={() => selectFilter("__all__")}
               className="press mt-2 text-[13px] font-semibold text-accent hover:underline"
             >
               Reset filter
@@ -463,7 +478,9 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner }: Prop
             const isLiked = resolvedTrack ? !!likedAs(resolvedTrack, liked) : false;
             const durationText = formatDuration(res?.choice?.seconds ?? record.expectedSeconds);
             const upload = isPlaying && currentTrack ? sourceOf(currentTrack) : res?.choice?.source;
+            const alternate = era !== "__cuts__" && cuts.has(key);
             const metaParts = [
+              alternate ? "Alternate Cut" : undefined,
               versions.length > 1 ? record.version : undefined,
               ...(upload ? tags[upload] ?? [] : []),
               record.completeness === "Snippet" || record.completeness === "Incomplete" ? record.completeness : undefined,
@@ -494,7 +511,7 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner }: Prop
                 }}
                 className="list-none"
               >
-                {modern ? <VaultRow record={record} number={i + 1} art={artwork(eraName(record.era, record.trackerArtist))}
+                {modern ? <VaultRow alternate={alternate} record={record} number={i + 1} art={artwork(eraName(record.era, record.trackerArtist))}
                   playing={isPlaying && !paused} loading={isLoading} unavailable={isUnavailable}
                   tags={upload ? tags[upload] : undefined} duration={durationText}
                   versions={versions.length} expanded={versionsOpen}
@@ -519,6 +536,7 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner }: Prop
                         void ensureAndRun(record, "play");
                       }}
                       aria-label={`Play ${record.title}`}
+                      aria-description={alternate ? "Alternate Cut" : undefined}
                       className={`press relative grid size-10 shrink-0 place-items-center rounded border border-ink/[0.14] bg-transparent text-ink/70 transition-colors hover:border-ink/30 hover:text-ink ${
                         isUnavailable ? "opacity-45" : ""
                       }`}

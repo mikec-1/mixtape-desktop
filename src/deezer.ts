@@ -89,10 +89,10 @@ async function released(path: string): Promise<DzTrack[]> {
   return ((rows.data ?? []) as DzTrack[]).map((t) => ({ ...t, title: titles.get(t.id)?.title ?? t.title, album: titles.get(t.id)?.album ?? t.album }));
 }
 // Titles come back as soon as the top is in, and covers (with album lists to read) after, as albums.
-export async function topSongs(name: string): Promise<{ songs: Track[]; all: Track[]; albums: Promise<Track[]> }> {
+export async function topSongs(name: string): Promise<{ songs: Track[]; all: Track[]; albums: Promise<{ songs: Track[]; releaseTitles: string[] }> }> {
   const found = ((await get(`search/artist?q=${encodeURIComponent(name)}&limit=25`)).data ?? []) as (DzArtist & { nb_fan?: number })[];
   const a = found.filter((x) => bare(x.name) === bare(name)).sort((x, y) => (y.nb_fan ?? 0) - (x.nb_fan ?? 0))[0];
-  if (!a) return { songs: [], all: [], albums: Promise.resolve([]) };
+  if (!a) return { songs: [], all: [], albums: Promise.resolve({ songs: [], releaseTitles: [] }) };
   const albumsOf = get(`artist/${a.id}/albums?limit=100`).then(
     (r): DzAlbum[] => (r.data ?? []).filter((x: DzAlbum) => x.record_type === "album").reverse(),
     () => [] as DzAlbum[],
@@ -106,9 +106,11 @@ export async function topSongs(name: string): Promise<{ songs: Track[]; all: Tra
       const lists = await Promise.all(albums.map((al) => get(`album/${al.id}/tracks?limit=100`, 0, "ru").then((r): DzTrack[] => r.data ?? [], () => [])));
       const on = new Map<string, DzAlbum>();
       lists.forEach((ts, i) => ts.forEach((t) => on.has(t.title.toLowerCase()) || on.set(t.title.toLowerCase(), albums[i])));
-      return top.map((t) => toTrack(t, on.get(t.title.toLowerCase())));
+      // Reuse these tracklists for Vault, including deeper cuts outside the top 100.
+      const releaseTitles = [...new Set([...on.keys(), ...ranked.map(t => t.title.toLowerCase())])];
+      return { songs: top.map((t) => toTrack(t, on.get(t.title.toLowerCase()))), releaseTitles };
     })
-    .catch(() => top.map((t) => toTrack(t)));
+    .catch(() => ({ songs: top.map((t) => toTrack(t)), releaseTitles: ranked.map(t => t.title) }));
   return { songs: top.map((t) => ({ ...toTrack(t), album: "", albumId: undefined, thumb: undefined })), all, albums };
 }
 

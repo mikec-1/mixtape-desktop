@@ -387,13 +387,13 @@ describe("Vault runtime & artist catalogue", () => {
       });
       expect(container.textContent).toBe("");
 
-      // Enabled for Drake -> shows Unreleased, All Songs, real eras, and zero automatic provider resolutions on mount
+      // Enabled for Drake -> shows Unreleased, All Unreleased, real eras, and zero automatic provider resolutions on mount
       useSettings.setState({ vault: true });
       await act(async () => {
         root.render(createElement(UnreleasedSection, { artistName: "Drake", openMenu: () => {} }));
       });
       await vi.waitFor(() => expect(container.textContent).toContain("Unreleased"));
-      expect(container.textContent).toContain("All Songs");
+      expect(container.textContent).toContain("All Unreleased");
       expect(container.textContent).toContain("Certified Lover Boy [V1]");
       expect(Object.keys(useVault.getState().resolutions)).toHaveLength(0);
 
@@ -457,9 +457,9 @@ describe("Vault runtime & artist catalogue", () => {
           if (favorites.has(artistName)) expect(container.querySelector(".vr-song b")?.textContent).toBe(favorites.get(artistName));
           await act(async () => { container.querySelector<HTMLButtonElement>(".vr-show")!.click(); });
           expect(container.querySelectorAll(".vr-inline .vr-song")).toHaveLength(80);
-          await act(async () => { container.querySelector<HTMLButtonElement>(".vi-strip button:nth-child(2)")!.click(); });
+          await act(async () => { container.querySelector<HTMLButtonElement>(".vi-strip button:has(.vr-sleeve)")!.click(); });
           expect(container.querySelectorAll(".vr-inline .vr-song")).toHaveLength(8);
-          expect(container.querySelector(".vi-strip button:nth-child(2)")?.getAttribute("aria-pressed")).toBe("true");
+          expect(container.querySelector(".vi-strip button:has(.vr-sleeve)")?.getAttribute("aria-pressed")).toBe("true");
           const last = (await loadArtistVault(artistName))!.records.at(-1)!;
           const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
           await act(async () => {

@@ -84,11 +84,19 @@ export const playlist = async (p: any) => {
   return { name: full.title as string, cover: (full.artwork_url ?? full.tracks?.[0]?.artwork_url) && big(full.artwork_url ?? full.tracks[0].artwork_url), tracks: await songs(full.tracks ?? []) };
 };
 
+export async function vaultUserUploads(id: string, signal: AbortSignal) {
+  if (!/^\d+$/.test(id)) return [];
+  const result = await get("/users/" + id + "/tracks", { limit: "200" });
+  signal.throwIfAborted();
+  return (result.collection ?? []).filter((t: any) => t.kind === "track" && String(t.user?.id) === id);
+}
+
 export type ScSearchHit = { track: Track; plays: number; likes: number; followers: number };
 /** Searches public SoundCloud tracks and keeps playable full-length songs with engagement stats. */
-export async function scSearchTracks(query: string, limit = 25): Promise<ScSearchHit[]> {
+export async function scSearchTracks(query: string, limit = 25, observe?: (track: any) => void): Promise<ScSearchHit[]> {
   const res = await get("/search/tracks", { q: query, limit: String(limit) });
   const rows: any[] = res?.collection ?? [];
+  if (observe) for (const t of rows) if (t?.kind === "track") observe(t);
   return rows
     .filter((t) => {
       const ms = Number(t.full_duration ?? t.duration ?? 0);

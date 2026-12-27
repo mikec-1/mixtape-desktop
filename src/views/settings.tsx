@@ -85,7 +85,7 @@ const PANES: { id: string; tint: string; labelKey: PlainKey; icon: LucideIcon; a
   { id: "account", tint: "lilac", labelKey: "settings.pane.account", icon: UserRound, aboutKey: "settings.pane.accountAbout", findKey: "settings.pane.accountFind", findEn: "account sign in sync profile public delete export", view: AccountPane },
   { id: "appearance", tint: "butter", labelKey: "settings.pane.appearance", icon: Sun, aboutKey: "settings.pane.appearanceAbout", findKey: "settings.pane.appearanceFind", findEn: "appearance theme dark light colour color accent artwork motion zoom size reset menu bar player lyrics icon language sprache язык", view: Appearance },
   ...(canHaveFiles && /Mac/.test(navigator.userAgent) ? [{ id: "notch", tint: "cobalt", labelKey: "settings.pane.notch" as PlainKey, icon: PanelTopOpen, aboutKey: "settings.pane.notchAbout" as PlainKey, findKey: "settings.pane.notchFind" as PlainKey, findEn: "notch player dynamic island menu bar camera lyrics word by word equaliser equalizer visualizer bars cover glow hover click up next paused hide remaining time swipe skip volume experimental", experimental: true, view: NotchPane }] : []),
-  { id: "playback", tint: "lime", labelKey: "settings.pane.playback", icon: Play, aboutKey: "settings.pane.playbackAbout", findKey: "settings.pane.playbackFind", findEn: "playback autoplay queue resume startup crossfade headphones device speed", view: Playback },
+  { id: "playback", tint: "lime", labelKey: "settings.pane.playback", icon: Play, aboutKey: "settings.pane.playbackAbout", findKey: "settings.pane.playbackFind", findEn: `playback autoplay queue resume startup crossfade headphones device speed${import.meta.env.DEV ? " unreleased vault experimental" : ""}`, view: Playback },
   { id: "audio", tint: "bubblegum", labelKey: "settings.pane.audio", icon: SlidersHorizontal, aboutKey: "settings.pane.audioAbout", findKey: "settings.pane.audioFind", findEn: "audio quality data saver fetch ahead prefetch preload browsing hover normalise normalize loudness eq equalizer bass treble", view: AudioPane },
   { id: "lyrics", tint: "lilac", labelKey: "settings.pane.lyrics", icon: MicVocal, aboutKey: "settings.pane.lyricsAbout", findKey: "settings.pane.lyricsFind", findEn: "lyrics translate romanise word by word sources player bar", view: LyricsPane },
   { id: "library", tint: "sky", labelKey: "settings.pane.library", icon: ListMusic, aboutKey: "settings.pane.libraryAbout", findKey: "settings.pane.libraryFind", findEn: "library import export restore spotify csv local files folders hidden blocked artists", view: LibraryPane },
@@ -968,7 +968,7 @@ function Slide({ icon: Icon, label, value, min, max, show, onChange }: { icon: L
 const SPEEDS = ["0.5", "0.75", "1", "1.25", "1.5", "1.75", "2"];
 function Playback() {
   const t = useT();
-  const { crossfade, autoplay, resumeQueue, pauseOnDevice, dropQueued, speed, explicit, releaseAlerts } = useSettings();
+  const { crossfade, autoplay, resumeQueue, pauseOnDevice, dropQueued, speed, explicit, releaseAlerts, vault } = useSettings();
   const set = useSettings.setState;
   return (
     <>
@@ -993,6 +993,11 @@ function Playback() {
       <Group title={t("app.panelSpeed")} footer={t("settings.speedFooter")}>
         <Choose icon={Gauge} label={t("app.playbackSpeed")} value={String(speed)} options={SPEEDS.map((s) => [s, s === "1" ? t("settings.normal") : `${s}×`] as const)} onPick={(s) => set({ speed: +s })} />
       </Group>
+      {import.meta.env.DEV && (
+        <Group title="Experimental (Dev)">
+          <Toggle icon={AudioWaveform} label="Unreleased Vault" detail="Show the Unreleased section on supported artist pages using local saved snapshots." on={!!vault} onChange={(vault) => set({ vault })} />
+        </Group>
+      )}
     </>
   );
 }

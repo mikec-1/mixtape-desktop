@@ -235,3 +235,10 @@ describe("nativeAudio IPC serialization and sequence filtering", () => {
     expect(player.paused).toBe(true);
   });
 });
+
+it("routes a seek to the active native player slot", async () => {
+  const player = new NativePlayer(1);
+  player.src = "fixture";
+  player.currentTime = 23;
+  await vi.waitFor(() => expect(calls).toContainEqual({cmd:"audio_seek",args:{slot:1,secs:23}}));
+});

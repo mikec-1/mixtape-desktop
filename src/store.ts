@@ -537,21 +537,22 @@ async function fillNext() {
 const credit = (t: Track) => void releaseArtists(t).then((more) => more.length && patch(t.id, { artists: [...t.artists, ...more] }));
 // Changes songs wherever they're kept: your lists, the queue, recently played.
 export const patch = (id: string, p: Partial<Track>) => patchAll(new Map([[id, p]]));
-export function patchAll(ps: Map<string, Partial<Track>>) {
-  const fix = (list: Track[]) => (list.some((x) => ps.has(x.id)) ? list.map((x) => (ps.has(x.id) ? { ...x, ...ps.get(x.id) } : x)) : list);
+export function patchAll(ps: Map<string, Partial<Track>>, recording?: string) {
+  const matches = (t: Track) => ps.has(t.id) && (!recording || t.vault?.recording === recording);
+  const fix = (list: Track[]) => (list.some((x) => matches(x)) ? list.map((x) => (matches(x) ? { ...x, ...ps.get(x.id) } : x)) : list);
   const l = useLibrary.getState();
   const liked = fix(l.liked), hidden = fix(l.hidden), playlists = l.playlists.map((pl) => ((t) => (t === pl.tracks ? pl : { ...pl, tracks: t }))(fix(pl.tracks)));
   if (liked !== l.liked || hidden !== l.hidden || playlists.some((pl, i) => pl !== l.playlists[i])) lib({ liked, hidden, playlists });
-  set((s) => ({ queue: fix(s.queue), ...(s.held && ps.has(s.held.id) && { held: { ...s.held, ...ps.get(s.held.id) } }) }));
+  set((s) => ({ queue: fix(s.queue), ...(recording && s.original && { original: fix(s.original) }), ...(s.held && matches(s.held) && { held: { ...s.held, ...ps.get(s.held.id) } }) }));
   const n = useNonstop.getState(), stations = n.stations.map((st) => {
     const seeds = fix(st.seeds);
-    const trail = st.trail?.some((p) => ps.has(p.t.id)) ? st.trail.map((p) => (ps.has(p.t.id) ? { ...p, t: { ...p.t, ...ps.get(p.t.id) } } : p)) : st.trail;
+    const trail = st.trail?.some((p) => matches(p.t)) ? st.trail.map((p) => (matches(p.t) ? { ...p, t: { ...p.t, ...ps.get(p.t.id) } } : p)) : st.trail;
     return seeds === st.seeds && trail === st.trail ? st : { ...st, seeds, trail };
-  }), found = n.found.some((f) => ps.has(f.t.id)) ? n.found.map((f) => (ps.has(f.t.id) ? { ...f, t: { ...f.t, ...ps.get(f.t.id) } } : f)) : n.found;
+  }), found = n.found.some((f) => matches(f.t)) ? n.found.map((f) => (matches(f.t) ? { ...f, t: { ...f.t, ...ps.get(f.t.id) } } : f)) : n.found;
   if (found !== n.found || stations.some((st, i) => st !== n.stations[i])) useNonstop.setState({ stations, found });
-  useHistory.setState((s) => ({ recent: ((r) => (r === s.recent ? r : r.filter((x, i) => r.findIndex((y) => y.id === x.id) === i)))(fix(s.recent)) })); // two copies linked to one file are one song
+  useHistory.setState((s) => ({ recent: ((r) => (r === s.recent ? r : r.filter((x, i) => r.findIndex((y) => y.id === x.id && (!recording || y.vault?.recording === x.vault?.recording)) === i)))(fix(s.recent)) })); // two copies linked to one file are one song
   // And in the plays kept for History, Most Played and the mixes. ponytail: reads every play each time; an index on id if that slows.
-  void db.then((d) => { const r = d.transaction("plays", "readwrite").objectStore("plays").openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return; const p = c.value as Play; if (ps.has(p.t.id)) c.update({ ...p, t: { ...p.t, ...ps.get(p.t.id) } }); c.continue(); }; }).catch(() => {});
+  void db.then((d) => { const r = d.transaction("plays", "readwrite").objectStore("plays").openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return; const p = c.value as Play; if (matches(p.t)) c.update({ ...p, t: { ...p.t, ...ps.get(p.t.id) } }); c.continue(); }; }).catch(() => {});
 }
 
 // An artist found renamed (yt.ts checkNames) is renamed in every song you keep, and in the artists you follow.
@@ -575,6 +576,11 @@ export function forget(ids: string[]) {
   const l = useLibrary.getState();
   const liked = keep(l.liked), hidden = keep(l.hidden), playlists = l.playlists.map((pl) => ((t) => (t === pl.tracks ? pl : { ...pl, tracks: t }))(keep(pl.tracks)));
   if (liked !== l.liked || hidden !== l.hidden || playlists.some((pl, i) => pl !== l.playlists[i])) lib({ liked, hidden, playlists });
+  discardQueued(gone);
+  useHistory.setState((s) => ({ recent: keep(s.recent) }));
+}
+export function discardQueued(gone: (t: Track) => boolean) {
+  const keep = (list: Track[]) => list.some(gone) ? list.filter(t => !gone(t)) : list;
   const { queue, index, added, original } = get();
   const stop = !!queue[index] && gone(queue[index]);
   if (stop) latest++, pause(), audio.removeAttribute("src"), audio.load(), (resume.time = 0);
@@ -587,8 +593,8 @@ export function forget(ids: string[]) {
     added: ((n) => (stop && n ? n - 1 : n))(added - queue.slice(index + 1, index + 1 + added).filter(gone).length), // the next one queued may now be playing
     ...(stop && { loading: false }),
   });
-  useHistory.setState((s) => ({ recent: keep(s.recent) }));
 }
+
 // Another account (or none): nothing plays, and the queue, pages and sheets are a new install's. A new version's banner stays.
 export function resetPlayer() {
   latest++, pause(), players.forEach((p) => (p.removeAttribute("src"), p.load())), (resume.time = 0);
@@ -778,8 +784,8 @@ export const files: { has?: (path: string) => boolean } = {};
 // tried again; picking it tries at once. Mixtape §4: never "something close" in its place.
 export const useMissing = create<{ songs: Record<string, number> }>()(persist(() => ({ songs: {} }), { name: "missing" }));
 const missing = (t: Track, on: boolean) => useMissing.setState((s) => (!on === !(s.songs[t.id] ?? 0) ? s : on ? { songs: { ...s.songs, [t.id]: Date.now() } } : { songs: Object.fromEntries(Object.entries(s.songs).filter(([id]) => id !== t.id)) }));
-const fileUrl = (path: string) => (/^https?:\/\//.test(path) ? path : convertFileSrc(path));
-export const gone = (t: Track) => (t.file ? (!/^https?:\/\//.test(t.file) && files.has?.(t.file) === false) : !!t.local || Date.now() - (useMissing.getState().songs[t.id] ?? 0) < 86_400_000);
+const fileUrl = (path: string) => (/^(?:https?:|data:|blob:)/.test(path) ? path : convertFileSrc(path));
+export const gone = (t: Track) => (t.file ? (!/^(?:https?:|data:|blob:)/.test(t.file) && files.has?.(t.file) === false) : !!t.local || Date.now() - (useMissing.getState().songs[t.id] ?? 0) < 86_400_000);
 // A song that was your own file on Spotify and isn't found here (local.ts linkFiles) doesn't play some other
 // recording in its place: picking it says so, with Locate File… (local.ts sets it).
 export const locate: { file?: (t: Track) => void } = {};
@@ -793,11 +799,20 @@ const cache = new Map<string, ReturnType<typeof fetchAudio>>();
 function fetchCached({ id, ...t }: Track) {
   const dl = downloads.read?.(id);
   const q = useSettings.getState().quality;
-  // Prefer Clean: an explicit song plays its clean copy when YouTube Music has one.
-  const clean = t.explicit && useSettings.getState().explicit === "clean" ? cleanCopy({ id, ...t }) : Promise.resolve(undefined);
-  const stream = () => clean.then((c) => c ?? youtubeId({ id, ...t })).then(async (y) => { const got = await fetchAudio(y, q), cut = y === id && got.duration && (await releasedCut({ id, ...t }, got.duration)); return cut ? fetchAudio(cut, q) : got; });
-  // A SoundCloud song plays from SoundCloud in the app (the web's proxy can't carry its streams), else its YouTube match.
-  const sc = isSoundCloud(id) && inApp ? () => scAudio({ id, ...t }).catch((e) => (console.warn("SoundCloud stream:", e), stream())) : stream;
+  const exact = !!t.exact || !!t.vault;
+  const ytExact = exact && /^yt:([\w-]{11})$/.exec(id)?.[1];
+  // Prefer Clean: an explicit song plays its clean copy when YouTube Music has one (never substitutes an exact-source track).
+  const clean = !exact && t.explicit && useSettings.getState().explicit === "clean" ? cleanCopy({ id, ...t }) : Promise.resolve(undefined);
+  const stream = () =>
+    exact
+      ? (isSoundCloud(id) ? Promise.reject(new Error("Exact SoundCloud stream unavailable in this runtime")) : fetchAudio(ytExact || id, q))
+      : clean.then((c) => c ?? youtubeId({ id, ...t })).then(async (y) => { const got = await fetchAudio(y, q), cut = y === id && got.duration && (await releasedCut({ id, ...t }, got.duration)); return cut ? fetchAudio(cut, q) : got; });
+  // A SoundCloud song plays from SoundCloud in the app (the web's proxy can't carry its streams), else its YouTube match (never falls back for exact-source tracks).
+  const sc = isSoundCloud(id) && inApp
+    ? () => (exact
+        ? (/^sc:\d+$/.test(id) ? scAudio({ id, ...t }) : Promise.reject(new Error("Exact SoundCloud permalink is not bound to a numeric track ID")))
+        : scAudio({ id, ...t }).catch((e) => (console.warn("SoundCloud stream:", e), stream())))
+    : stream;
   const p = cache.get(id) ?? (dl ? dl.catch(sc) : sc());
   cache.delete(id);
   cache.set(id, p);
@@ -820,9 +835,12 @@ export const songBytes = (t: Track) =>
   t.file ? fetch(fileUrl(t.file)).then((r) => r.arrayBuffer()) : fetchCached(t).then((d) => Promise.all(d.chunks)).then((c) => new Blob(c).arrayBuffer());
 // A song pinned to another version (deezer.ts pin): its old audio goes, and if it's the one on, it goes on
 // from the same place in the new one.
-export function replay(id: string) {
+export function evictCache(id: string) {
   cache.delete(id);
   if (ready?.id === id) ready = undefined;
+}
+export function replay(id: string) {
+  evictCache(id);
   if (get().queue[get().index]?.id === id) void load(get().index, audio.currentTime);
 }
 // Fetching ahead (the queue, a song you rest on, a page you open) takes at most 2 downloads at once (3 when
@@ -1461,17 +1479,31 @@ function nextIndex(from: number, wrap = get().repeat === "all") {
 let latest = 0;
 let ramp = 0; // the crossfade's timer
 let ready: { id: string; el: AudioPlayer } | undefined; // the next track, buffered in the idle player
-async function load(index: number, start = 0, fade = 0) {
+export function stopVaultTrack() {
+  latest++;
+  pause();
+  audio.removeAttribute("src");
+  audio.load();
+  resume.time = 0;
+  set({ loading: false, held: undefined });
+}
+export function restartVaultTrack() {
+  void load(get().index);
+}
+async function load(index: number, start = 0, fade = 0, recovered = false) {
   const track = get().queue[index];
   if ((guestControls() && !along) || !track || needAccount(track) || notHere(track)) return; // a queue left over from before you signed out resumes, skips and jumps here
   startSkip();
   const me = ++latest;
-  void original([track]);
-  void checkNames(track.artists.map((a) => a.name));
-  // A music video, wherever it was queued from, takes its song's name, artists, album and cover (the swap in import.ts only
-  // reaches your library), so lyrics are found. It keeps its own id and sound, so nothing reloads, and no album
-  // link, so the next launch's swap still makes it the song itself.
-  if (!track.albumId && !track.file && /^[\w-]{11}$/.test(track.id)) void asSongs([track]).then(([s]) => s.id !== track.id && patch(track.id, shownAs(track, s)));
+  const exact = !!track.exact || !!track.vault;
+  if (!exact) {
+    void original([track]);
+    void checkNames(track.artists.map((a) => a.name));
+    // A music video, wherever it was queued from, takes its song's name, artists, album and cover (the swap in import.ts only
+    // reaches your library), so lyrics are found. It keeps its own id and sound, so nothing reloads, and no album
+    // link, so the next launch's swap still makes it the song itself.
+    if (!track.albumId && !track.file && /^[\w-]{11}$/.test(track.id)) void asSongs([track]).then(([s]) => s.id !== track.id && patch(track.id, shownAs(track, s)));
+  }
   // Skipping forward uses up the tracks you queued; going back leaves them to the old order. ponytail: added resets.
   // With Remove Queued Songs Once Played on, moving on from a song you queued takes it out, as in Spotify.
   set((s) => {
@@ -1507,9 +1539,14 @@ async function load(index: number, start = 0, fade = 0) {
   setMediaSession(track);
   setAccent(art(track.thumb, 64));
   listened(start);
-  fill([track]), covers([track], "now"), credit(track);
+  if (!exact) fill([track]), covers([track], "now"), credit(track);
   if (!guestControls() && get().repeat === "off" && (useSettings.getState().autoplay || stationOf(get().source))) fillSoon(index); // autoplay; a station always goes on
   try {
+    if (track.vault && track.vault.mode !== "test") {
+      const { rejectedTrack } = await import("./vault/engine");
+      if (me !== latest) return;
+      if (rejectedTrack(track)) throw new Error("Excluded Vault upload");
+    }
     if (buffered) await audio.play();
     else if (track.file) loudness.set(audio, 0), level(audio), await playFile(audio, track.file, start, true, track.id);
     else {
@@ -1532,7 +1569,7 @@ async function load(index: number, start = 0, fade = 0) {
     if (me !== latest) return; // cut short by the next load: its audio is still good for going back
     audio.removeAttribute("src");
     cache.delete(track.id);
-    report(e);
+    if (!(e instanceof Error && e.message === "Excluded Vault upload")) report(e);
     if (guestControls()) {
       set({ error: e instanceof Error ? e.message : String(e) });
       return;
@@ -1564,7 +1601,15 @@ async function load(index: number, start = 0, fade = 0) {
       set({ error: "" });
       return notify({ warn: true, text: tr("store.couldntStream", { title: track.title }), detail: tr("store.streamInterrupted"), action: { label: tr("common.tryAgain"), run: () => { if (get().queue[get().index]?.id === track.id) (set({ toast: undefined }), void load(get().index, start)); } } });
     }
-    if (navigator.onLine) missing(track, true);
+    // Retry a failed Vault upload once, after transient network/auth errors have been handled.
+    if (!recovered && track.vault && track.vault.mode !== "test" && navigator.onLine) {
+      const swapped = await import("./vault/engine").then(m => m.recoverVaultTrack(track)).catch(() => false);
+      if (me !== latest) return;
+      const current = get().queue[get().index];
+      if (swapped && current?.vault?.recording === track.vault.recording && current.id !== track.id)
+        return void load(get().index, 0, 0, true);
+    }
+    if (navigator.onLine && !track.vault) missing(track, true);
     if (after < get().queue.length && navigator.onLine) return pass([track, ...get().queue.slice(index + 1, after).filter(gone)]), void load(after);
     notify({ warn: true, text: navigator.onLine ? tr("store.couldntFindSong", { title: track.title }) : tr("store.offline"), detail: after < get().queue.length ? tr("store.skippedBy", { artist: by }) : by, action: { label: tr("common.tryAgain"), run: () => (set({ toast: undefined }), void load(index)) } });
     if (after < get().queue.length) return void load(after);
@@ -1661,6 +1706,7 @@ export function fillUpNext() {
 // Autoplay finds its songs ten before the end, so Up Next shows them under its heading (as Spotify's does), and
 // tries again on the last song if it found none.
 function fillSoon(index: number) {
+  if (get().source?.startsWith("vault:")) return;
   const { queue, more } = get(), ahead = queue.slice(index + 1).filter(playable);
   if (!ahead.length || (ahead.length <= 10 && !more && !ahead.some((t) => t.auto))) void extend(queue.at(-1)!);
 }
@@ -1670,8 +1716,25 @@ export function jump(index: number) {
   if (guest && track) return guest.select(track);
   return load(index);
 }
+// A rolling Vault queue can reach its tail while the next metadata lookup is pending.
+let vaultTail: { source: string; next: () => Promise<void> } | undefined;
+export function setVaultTail(tail?: typeof vaultTail) {
+  vaultTail = tail;
+}
+export function appendVaultTrack(source: string, track: Track) {
+  if (get().source !== source) return;
+  set(s => ({ queue: [...s.queue, track], original: s.original && [...s.original, track] }));
+  prefetch();
+}
 function advance(fade = 0) {
   const { queue, index } = get(), i = nextIndex(index);
+  const tail = vaultTail;
+  if (tail && tail.source === get().source && nextIndex(index, false) >= queue.length) {
+    const generation = latest;
+    return tail.next().then(() => {
+      if (latest === generation && get().source === tail.source && get().index === index) void load(nextIndex(index));
+    });
+  }
   pass(queue.slice(index + 1, i).filter(gone));
   return load(i, 0, fade);
 }
@@ -1957,6 +2020,7 @@ type Settings = {
   shareActivity: boolean; // Settings → Privacy: share what you're playing in Friend Activity (friends.ts)
   friends: boolean; // Friend Activity right panel open
   outputUid?: string; // saved macOS output device UID for per-app routing
+  vault?: boolean; // development-only Unreleased Vault section on supported artist pages
 };
 export type LyricsSource = "apple" | "lrclib" | "netease";
 const defaultCountry = () => {
@@ -1978,7 +2042,7 @@ export const useSettings = create<Settings>()(
       autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [], notchFor: [], notch: NOTCH,
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
-      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, usageStats: inApp || getAnalyticsConsent() === "granted", speed: 1, vinyl: false, explicit: "play", releaseAlerts: false, shareActivity: true, friends: false,
+      resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, usageStats: inApp || getAnalyticsConsent() === "granted", speed: 1, vinyl: false, explicit: "play", releaseAlerts: false, shareActivity: true, friends: false, vault: !!import.meta.env?.DEV,
     }),
     // Version 1: the menu bar player starts off, so it only appears once you turn it on. 2: the equalizer went from 6 bands to 10.
     // 3: Reduce Motion went from a switch (off meant the system's setting) to System, On or Off. 4: anonymous usage counts default on on desktop and off until accepted on web. 5: Reduce Motion defaults off so animations show unless turned on. 6: the notch player, off for everyone. 7: notch lyric lines. 8: Canopy-inspired notch tabs & controls.

@@ -82,6 +82,11 @@ const pic = (src: string | undefined, name: string, at = 0.5) => {
   }
   return pics.get(key)!;
 };
+// Share the Daily Mix light map with wide covers without starting the hover animation.
+export async function coverLightMap(src: string | undefined, name: string) {
+  const { g } = await pic(src, name);
+  return { light: g, size: BN };
+}
 const hexOf = (colour: string) => { const v = getComputedStyle(document.documentElement).getPropertyValue(`--color-${colour}`).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : "#ff7a1a"; };
 
 // Still covers, drawn one at a time when the app has a moment, so a page full of them never holds anything up.

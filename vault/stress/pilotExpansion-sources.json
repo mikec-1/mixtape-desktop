@@ -1,0 +1,32 @@
+[
+  {
+    "artist": "Drake",
+    "rows": 1263,
+    "recordings": 569,
+    "eras": 54,
+    "sheet": {
+      "name": "Unreleased and Leaks"
+    },
+    "credit": "Vault tracker exports"
+  },
+  {
+    "artist": "Playboi Carti",
+    "rows": 1476,
+    "recordings": 1116,
+    "eras": 26,
+    "sheet": {
+      "name": "Unreleased"
+    },
+    "credit": "Vault tracker exports"
+  },
+  {
+    "artist": "Kanye West",
+    "rows": 9905,
+    "recordings": 4136,
+    "eras": 48,
+    "sheet": {
+      "name": "Unreleased and 🎵 Unreleased and 🔒 Unreleased and 💿Unreleased"
+    },
+    "credit": "ArtistGrid"
+  }
+]

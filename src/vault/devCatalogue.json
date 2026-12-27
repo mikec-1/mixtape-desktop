@@ -1,0 +1,3431 @@
+{
+  "generatedAt": "2026-12-27",
+  "records": [
+    {
+      "recording": "pilot:1",
+      "canonicalId": "drake:vital:29be727c",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Vital",
+      "aliases": [
+        "Grave"
+      ],
+      "era": "2016",
+      "completeness": "Full",
+      "quality": "hq",
+      "type": "Throwaway",
+      "leakDate": "Nov 6, 2017",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:2",
+      "canonicalId": "drake:lucky-lefty:4f6ff5ba",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Lucky Lefty",
+      "aliases": [
+        "Owl Branded"
+      ],
+      "era": "Certified Lover Boy [V1]",
+      "producers": [
+        "Cardo Got Wings"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 190,
+      "leakDate": "Jan 3, 2021",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:3",
+      "canonicalId": "drake:zodiac-sign:6ff43140",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Zodiac Sign",
+      "era": "2018",
+      "guests": [
+        "Jessie Reyez"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "type": "Throwaway",
+      "leakDate": "Mar 21, 2020",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:6",
+      "canonicalId": "drake:pistols:e83b8b56",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Pistols",
+      "aliases": [
+        "Pistols Alternate"
+      ],
+      "era": "2016",
+      "guests": [
+        "Romeo Santos"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "type": "Leak / Alternate",
+      "leakDate": "Mar 29, 2020",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:8",
+      "canonicalId": "drake:im-the-problem:a3c91b2e",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "I'm The Problem",
+      "era": "For All The Dogs",
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 322,
+      "leakDate": "Jul 4, 2023",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:11",
+      "canonicalId": "drake:friends-with-money:4acd4d7d",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Friends With Money",
+      "era": "Before So Far Gone",
+      "producers": [
+        "Tommy Gunz"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 248,
+      "leakDate": "Jul 1, 2008",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:13",
+      "canonicalId": "drake:what-a-time-to-be-a-slime:50f01ab6",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "What A Time To Be A Slime",
+      "era": "Certified Lover Boy [V1]",
+      "guests": [
+        "Young Thug"
+      ],
+      "producers": [
+        "Wheezy"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 154,
+      "leakDate": "Dec 19, 2020",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:14",
+      "canonicalId": "drake:you-know-you-know:ccecc9f5",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "You Know, You Know",
+      "era": "2009",
+      "completeness": "Full",
+      "quality": "hq",
+      "type": "Throwaway",
+      "leakDate": "Nov 7, 2009",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:17",
+      "canonicalId": "drake:i-could-never:4c0c1f6b",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "I Could Never",
+      "era": "2018",
+      "guests": [
+        "Jorja Smith"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "type": "Throwaway",
+      "leakDate": "May 22, 2018",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:18",
+      "canonicalId": "drake:real-bad-karma:edef5cb8",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Real Bad Karma",
+      "era": "More Life",
+      "guests": [
+        "Bryson Tiller"
+      ],
+      "producers": [
+        "Sonorous"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 178,
+      "leakDate": "Nov 1, 2019",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:21",
+      "canonicalId": "drake:fighting-irish-freestyle:8fd53ce4",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Fighting Irish Freestyle",
+      "era": "ICEMAN [V1]",
+      "producers": [
+        "Conductor Williams",
+        "Mario Luciano"
+      ],
+      "completeness": "Full",
+      "quality": "recording",
+      "expectedSeconds": 177,
+      "leakDate": "Jan 5, 2025",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:23",
+      "canonicalId": "drake:150-freestyle:2338a13c",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "150 Freestyle",
+      "era": "100 GIGS",
+      "producers": [
+        "Fierce"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 129,
+      "leakDate": "Feb 9, 2026",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "drake:pistols:og:d6c02d27",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "title": "Pistols",
+      "version": "OG",
+      "era": "2016",
+      "guests": [
+        "Romeo Santos"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "type": "OG / Leak",
+      "leakDate": "May 24, 2023"
+    },
+    {
+      "recording": "drake:pistols:v1:91dfc647",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Pistols",
+      "aliases": [
+        "Pistol In My Bed",
+        "Pistol"
+      ],
+      "version": "V1",
+      "era": "Views From The 6ix",
+      "producers": [
+        "Drake",
+        "40"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 179,
+      "leakDate": "Dec 25, 2017"
+    },
+    {
+      "recording": "drake:vital:v1:13c67dcd",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Vital",
+      "version": "V1",
+      "era": "Scorpion [V1]",
+      "producers": [
+        "The 25th Hr"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 173,
+      "leakDate": "Jun 22, 2020"
+    },
+    {
+      "recording": "drake:zodiac-sign:v2:81f49593",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Zodiac Sign",
+      "aliases": [
+        "Keeping Count Interlude"
+      ],
+      "version": "V2",
+      "era": "Scorpion [V1]",
+      "guests": [
+        "Jessie Reyez"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 149,
+      "leakDate": "Mar 21, 2020"
+    },
+    {
+      "recording": "french-montana:no-stylist:v7:d0bb852b",
+      "trackerArtist": "Drake",
+      "artist": "French Montana",
+      "title": "No Stylist",
+      "version": "V7",
+      "era": "Certified Lover Boy [V1]",
+      "guests": [
+        "Drake"
+      ],
+      "producers": [
+        "London on da Track",
+        "Hector Chaparro"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 194,
+      "leakDate": "May 26, 2024"
+    },
+    {
+      "recording": "usher:far-from-perfect:v3:70acb9a0",
+      "trackerArtist": "Drake",
+      "artist": "USHER",
+      "title": "Far From Perfect",
+      "aliases": [
+        "Slow Motion"
+      ],
+      "version": "V3",
+      "era": "Certified Lover Boy [V1]",
+      "guests": [
+        "Drake"
+      ],
+      "producers": [
+        "Pop",
+        "Oak"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 186
+    },
+    {
+      "recording": "drake:d4l:v3:58cc1021",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "D4L",
+      "aliases": [
+        "D4L Freestyle",
+        "Million Dollar Cash"
+      ],
+      "version": "V3",
+      "era": "Certified Lover Boy [V1]",
+      "guests": [
+        "Future",
+        "Young Thug"
+      ],
+      "producers": [
+        "Southside"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 189,
+      "leakDate": "Mar 20, 2026"
+    },
+    {
+      "recording": "drake:desires:v2:61be872c",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Desires",
+      "version": "V2",
+      "era": "Certified Lover Boy [V1]",
+      "guests": [
+        "Future"
+      ],
+      "producers": [
+        "D. Hill",
+        "Noel Cadastre"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 237,
+      "leakDate": "Mar 20, 2026"
+    },
+    {
+      "recording": "drake:jaded:v2:92ad6f01",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Jaded",
+      "version": "V2",
+      "era": "Scorpion [V1]",
+      "guests": [
+        "Ty Dolla $ign"
+      ],
+      "producers": [
+        "Noel Cadastre"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 210,
+      "leakDate": "May 28, 2023"
+    },
+    {
+      "recording": "lil-baby:yes-indeed:v3:21aa38c5",
+      "trackerArtist": "Drake",
+      "artist": "Lil Baby",
+      "title": "Yes Indeed",
+      "version": "V3",
+      "era": "Scorpion [V1]",
+      "guests": [
+        "Drake"
+      ],
+      "producers": [
+        "Wheezy"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 132,
+      "leakDate": "Feb 12, 2026"
+    },
+    {
+      "recording": "21-savage:issa:v1:54021104",
+      "trackerArtist": "Drake",
+      "artist": "21 Savage",
+      "title": "Issa",
+      "version": "V1",
+      "era": "Scorpion [V1]",
+      "guests": [
+        "Drake",
+        "Young Thug"
+      ],
+      "producers": [
+        "Wheezy",
+        "TM88",
+        "BricksDaMane"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 350,
+      "leakDate": "May 18, 2017"
+    },
+    {
+      "recording": "21-savage:issa:v2:ea422433",
+      "trackerArtist": "Drake",
+      "artist": "21 Savage",
+      "title": "Issa",
+      "version": "V2",
+      "era": "Scorpion [V1]",
+      "guests": [
+        "Drake",
+        "Young Thug"
+      ],
+      "producers": [
+        "Wheezy",
+        "TM88",
+        "BricksDaMane"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 190,
+      "leakDate": "Jul 2, 2020"
+    },
+    {
+      "recording": "partynextdoor:come-and-see-me:v1:549915af",
+      "trackerArtist": "Drake",
+      "artist": "PARTYNEXTDOOR",
+      "title": "Come and See Me",
+      "version": "V1",
+      "era": "Views",
+      "guests": [
+        "Drake"
+      ],
+      "producers": [
+        "40"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 236,
+      "leakDate": "Jun 28, 2024"
+    },
+    {
+      "recording": "partynextdoor:come-and-see-me:v2:8a97565a",
+      "trackerArtist": "Drake",
+      "artist": "PARTYNEXTDOOR",
+      "title": "Come and See Me",
+      "version": "V2",
+      "era": "Views",
+      "guests": [
+        "Drake"
+      ],
+      "producers": [
+        "40"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 235,
+      "leakDate": "Jun 28, 2024"
+    },
+    {
+      "recording": "drake:controlla:remix:a2deef3e",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Controlla",
+      "version": "Remix",
+      "era": "Views",
+      "guests": [
+        "Popcaan"
+      ],
+      "producers": [
+        "Boi-1da",
+        "Supa Dups",
+        "Allen Ritter",
+        "Di Genius"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 246,
+      "leakDate": "Mar 29, 2016"
+    },
+    {
+      "recording": "drake:faithful:v1:8844942b",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Faithful",
+      "version": "V1",
+      "era": "Views",
+      "guests": [
+        "Pimp C"
+      ],
+      "producers": [
+        "40",
+        "Boi-1da",
+        "Nineteen85"
+      ],
+      "completeness": "Full",
+      "quality": "lq",
+      "expectedSeconds": 258,
+      "releaseStatus": "alternate_version"
+    },
+    {
+      "recording": "partynextdoor:come-and-see-me-duet-remix:v1:012f60f7",
+      "trackerArtist": "Drake",
+      "artist": "PARTYNEXTDOOR",
+      "title": "Come and See Me [Duet Remix]",
+      "version": "V1",
+      "era": "More Life",
+      "guests": [
+        "Erykah Badu",
+        "Drake"
+      ],
+      "producers": [
+        "40"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 243,
+      "leakDate": "Jul 1, 2024"
+    },
+    {
+      "recording": "partynextdoor:come-and-see-me-duet-remix:v2:4673aed6",
+      "trackerArtist": "Drake",
+      "artist": "PARTYNEXTDOOR",
+      "title": "Come and See Me [Duet Remix]",
+      "version": "V2",
+      "era": "More Life",
+      "guests": [
+        "Erykah Badu",
+        "Drake"
+      ],
+      "producers": [
+        "40"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 242,
+      "leakDate": "Jul 1, 2024"
+    },
+    {
+      "recording": "partynextdoor:come-and-see-me-duet-remix:v3:f912a3b2",
+      "trackerArtist": "Drake",
+      "artist": "PARTYNEXTDOOR",
+      "title": "Come and See Me [Duet Remix]",
+      "version": "V3",
+      "era": "More Life",
+      "guests": [
+        "Erykah Badu",
+        "Drake"
+      ],
+      "producers": [
+        "40"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 240,
+      "leakDate": "Jul 1, 2024"
+    },
+    {
+      "recording": "partynextdoor:come-and-see-me-duet-remix:v4:6b185fcf",
+      "trackerArtist": "Drake",
+      "artist": "PARTYNEXTDOOR",
+      "title": "Come and See Me [Duet Remix]",
+      "aliases": [
+        "Come And See"
+      ],
+      "version": "V4",
+      "era": "More Life",
+      "guests": [
+        "Erykah Badu",
+        "Drake"
+      ],
+      "producers": [
+        "40"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 232,
+      "leakDate": "Jul 1, 2024"
+    },
+    {
+      "recording": "drake:all-me:v2:dc3fdda7",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "All Me",
+      "aliases": [
+        "On Me"
+      ],
+      "version": "V2",
+      "era": "Nothing Was The Same",
+      "guests": [
+        "2 Chainz",
+        "Big Sean"
+      ],
+      "producers": [
+        "KeY Wane",
+        "40"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 339,
+      "leakDate": "Aug 1, 2013"
+    },
+    {
+      "recording": "kendrick-lamar:fuckin-problems:v2:20c8090c",
+      "trackerArtist": "Drake",
+      "artist": "Kendrick Lamar",
+      "title": "Fuckin' Problems",
+      "aliases": [
+        "add. Kyauna Clarke",
+        "Fucking Problems"
+      ],
+      "version": "V2",
+      "era": "Nothing Was The Same",
+      "guests": [
+        "Drake",
+        "2 Chainz"
+      ],
+      "producers": [
+        "40",
+        "Drake"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 295,
+      "leakDate": "Jan 26, 2013"
+    },
+    {
+      "recording": "a-ap-rocky:fuckin-problems:v4:885c1db8",
+      "trackerArtist": "Drake",
+      "artist": "A$AP Rocky",
+      "title": "Fuckin' Problems",
+      "aliases": [
+        "Fucking Problems"
+      ],
+      "version": "V4",
+      "era": "Nothing Was The Same",
+      "guests": [
+        "Drake",
+        "Kendrick Lamar",
+        "2 Chainz"
+      ],
+      "producers": [
+        "40",
+        "Drake"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 232,
+      "leakDate": "Dec 4, 2012"
+    },
+    {
+      "recording": "2-chainz:problem:v5:b7aae2a1",
+      "trackerArtist": "Drake",
+      "artist": "2 Chainz",
+      "title": "Problem",
+      "version": "V5",
+      "era": "Nothing Was The Same",
+      "guests": [
+        "A$AP Rocky",
+        "Drake",
+        "Kendrick Lamar"
+      ],
+      "producers": [
+        "40",
+        "Drake"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 232,
+      "releaseStatus": "renamed_release",
+      "releasedAs": "a 2 Chainz song",
+      "leakDate": "Mar 12, 2013"
+    },
+    {
+      "recording": "future:where-ya-at:v6:3c10a395",
+      "trackerArtist": "Drake",
+      "artist": "Future",
+      "title": "Where Ya At",
+      "version": "V6",
+      "era": "If You're Reading This It's Too Late",
+      "guests": [
+        "Drake"
+      ],
+      "producers": [
+        "Metro Boomin"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 208,
+      "leakDate": "Sep 17, 2020"
+    },
+    {
+      "recording": "partynextdoor:recognize:v4:63e1af1e",
+      "trackerArtist": "Drake",
+      "artist": "PARTYNEXTDOOR",
+      "title": "Recognize",
+      "version": "V4",
+      "era": "If You're Reading This It's Too Late",
+      "guests": [
+        "Drake"
+      ],
+      "producers": [
+        "PARTYNEXTDOOR"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 311,
+      "leakDate": "Jun 28, 2024"
+    },
+    {
+      "recording": "partynextdoor:recognize-radio-edit:dbfe1389",
+      "trackerArtist": "Drake",
+      "artist": "PARTYNEXTDOOR",
+      "title": "Recognize (Radio Edit)",
+      "era": "If You're Reading This It's Too Late",
+      "guests": [
+        "Drake"
+      ],
+      "producers": [
+        "PARTYNEXTDOOR"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 268,
+      "leakDate": "Jun 28, 2024"
+    },
+    {
+      "recording": "usher:slow-motion:v2:80c6c737",
+      "trackerArtist": "Drake",
+      "artist": "USHER",
+      "title": "Slow Motion",
+      "aliases": [
+        "Far From Perfect"
+      ],
+      "version": "V2",
+      "era": "If You're Reading This It's Too Late",
+      "guests": [
+        "Drake"
+      ],
+      "producers": [
+        "Pop",
+        "Oak"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 267,
+      "leakDate": "Feb 27, 2020"
+    },
+    {
+      "recording": "kanye-west:dark-fantasy:v8:8a744260",
+      "trackerArtist": "Drake",
+      "artist": "Kanye West",
+      "title": "Dark Fantasy",
+      "aliases": [
+        "Higher"
+      ],
+      "version": "V8",
+      "era": "Thank Me Later",
+      "guests": [
+        "Nicki Minaj",
+        "Bon Iver"
+      ],
+      "producers": [
+        "Kanye West",
+        "No ID"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 313,
+      "leakDate": "Sep 30, 2023"
+    },
+    {
+      "recording": "kanye-west:dark-fantasy:v9:73af202c",
+      "trackerArtist": "Drake",
+      "artist": "Kanye West",
+      "title": "Dark Fantasy",
+      "aliases": [
+        "Higher"
+      ],
+      "version": "V9",
+      "era": "Thank Me Later",
+      "guests": [
+        "Nicki Minaj",
+        "Bon Iver"
+      ],
+      "producers": [
+        "RZA",
+        "Kanye West",
+        "No ID",
+        "MIKE DEAN"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 222,
+      "leakDate": "Sep 30, 2023"
+    },
+    {
+      "recording": "kanye-west:dark-fantasy:v12:41ef818b",
+      "trackerArtist": "Drake",
+      "artist": "Kanye West",
+      "title": "Dark Fantasy",
+      "aliases": [
+        "Higher"
+      ],
+      "version": "V12",
+      "era": "Thank Me Later",
+      "guests": [
+        "Nicki Minaj",
+        "Bon Iver",
+        "Amber Rose"
+      ],
+      "producers": [
+        "RZA",
+        "Kanye West",
+        "No ID",
+        "Jeff Bhasker",
+        "MIKE DEAN"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 192,
+      "leakDate": "Jul 27, 2020"
+    },
+    {
+      "recording": "mary-j-blige:fancy:v1:b819b722",
+      "trackerArtist": "Drake",
+      "artist": "Mary J Blige",
+      "title": "Fancy",
+      "aliases": [
+        "Fancy Girls"
+      ],
+      "version": "V1",
+      "era": "Thank Me Later",
+      "guests": [
+        "Swizz Beatz"
+      ],
+      "producers": [
+        "Swizz Beatz"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 193,
+      "releaseStatus": "alternate_version",
+      "leakDate": "Oct 9, 2009"
+    },
+    {
+      "recording": "kanye-west:hate-it:v2:28fd5199",
+      "trackerArtist": "Drake",
+      "artist": "Kanye West",
+      "title": "Hate It",
+      "aliases": [
+        "Hate"
+      ],
+      "version": "V2",
+      "era": "So Far Gone",
+      "guests": [
+        "Kid Cudi"
+      ],
+      "producers": [
+        "Kanye West"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 162,
+      "leakDate": "May 21, 2024"
+    },
+    {
+      "recording": "drake:uptown:f667e64d",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Uptown",
+      "era": "So Far Gone",
+      "guests": [
+        "Lil Wayne",
+        "Bun B"
+      ],
+      "producers": [
+        "Boi-1da",
+        "Arthur McArthur"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 360,
+      "releaseStatus": "alternate_version",
+      "leakDate": "Apr 8, 2022"
+    },
+    {
+      "recording": "drake:forever:v4:a1540a84",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Forever",
+      "aliases": [
+        "I Want This Forever"
+      ],
+      "version": "V4",
+      "era": "So Far Gone",
+      "guests": [
+        "Lil Wayne",
+        "Kidd Kidd"
+      ],
+      "producers": [
+        "Boi-1da"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 274
+    },
+    {
+      "recording": "drake:ignant-shit:v5:c8516c46",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Ignant Shit",
+      "version": "V5",
+      "era": "So Far Gone",
+      "guests": [
+        "Lil Wayne"
+      ],
+      "producers": [
+        "Just Blaze",
+        "Eric Hudson"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 318,
+      "leakDate": "Apr 8, 2022"
+    },
+    {
+      "recording": "drake:k-9:v3:6d935d41:c50faa889f68783f",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "K-9",
+      "aliases": [
+        "READY OR NOT"
+      ],
+      "version": "V3",
+      "era": "For All The Dogs",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Scott Bridgeway",
+        "Nasamadeit",
+        "F1LTHY",
+        "Glasear"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 290,
+      "leakDate": "Nov 22, 2025"
+    },
+    {
+      "recording": "drake:say-she-want-a-hubby:v1:fefd81ff",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Say She Want A Hubby",
+      "aliases": [
+        "All The Parties"
+      ],
+      "version": "V1",
+      "era": "For All The Dogs",
+      "guests": [
+        "Chief Keef"
+      ],
+      "producers": [
+        "BNYX®",
+        "Maneesh",
+        "Harley Arsenault",
+        "Jdolla",
+        "Boi-1da",
+        "Fierce",
+        "Coleman"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 127,
+      "leakDate": "Dec 25, 2025"
+    },
+    {
+      "recording": "drake:skies-parted:6ce25b91",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "Skies Parted",
+      "aliases": [
+        "Pompano Freestyle"
+      ],
+      "era": "For All The Dogs",
+      "guests": [
+        "Kodak Black"
+      ],
+      "producers": [
+        "Tay Keith"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 205,
+      "leakDate": "Sep 21, 2025"
+    },
+    {
+      "recording": "lil-durk:rescue-me:v1:7bbb3988",
+      "trackerArtist": "Drake",
+      "artist": "Lil Durk",
+      "title": "Rescue Me",
+      "aliases": [
+        "Search & Rescue"
+      ],
+      "version": "V1",
+      "era": "For All The Dogs",
+      "guests": [
+        "Drake"
+      ],
+      "producers": [
+        "BNYX®",
+        "SADPONY",
+        "Wesley Curtis",
+        "40",
+        "Lil Yachty",
+        "BEAUTIFULMVN"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 265,
+      "leakDate": "Jun 10, 2023"
+    },
+    {
+      "recording": "yeat:as-we-speak:v6:c4ea6bee",
+      "trackerArtist": "Drake",
+      "artist": "Yeat",
+      "title": "as we speak",
+      "version": "V6",
+      "era": "100 GIGS",
+      "guests": [
+        "Drake"
+      ],
+      "producers": [
+        "Synthetic",
+        "Perdu",
+        "Radiate",
+        "LRBG",
+        "sharkboy",
+        "yourbabymind",
+        "Aidan McDougall",
+        "Caleb Bryant"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 240,
+      "leakDate": "Nov 19, 2026"
+    },
+    {
+      "recording": "drake:no-face:v1:6c31960b",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "No Face",
+      "version": "V1",
+      "era": "100 GIGS",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "OZ",
+        "London Cyr"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 152,
+      "leakDate": "Nov 1, 2024"
+    },
+    {
+      "recording": "drake:no-face-clean:v2:2bb2d711:a6ce69d8dad07935",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "No Face [Clean]",
+      "version": "V2",
+      "era": "100 GIGS",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "OZ",
+        "London Cyr"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "leakDate": "Nov 1, 2024"
+    },
+    {
+      "recording": "drake:2-many-freaks:v2:abf78367",
+      "trackerArtist": "Drake",
+      "artist": "Drake",
+      "artistAliases": [
+        "Drizzy"
+      ],
+      "title": "2 Many Freaks",
+      "aliases": [
+        "2MANY FREAKS"
+      ],
+      "version": "V2",
+      "era": "100 GIGS",
+      "guests": [
+        "Kelala"
+      ],
+      "producers": [
+        "BNYX®"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 160,
+      "leakDate": "Dec 18, 2026"
+    },
+    {
+      "recording": "pilot:34",
+      "canonicalId": "lil-uzi-vert:margiela:5770e942",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Margiela",
+      "aliases": [
+        "Margeilla"
+      ],
+      "era": "Barter 16",
+      "guests": [
+        "Luh Tyler"
+      ],
+      "producers": [
+        "Brandon Finessin",
+        "Swvsh"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 137,
+      "type": "Throwaway",
+      "leakDate": "May 2, 2024",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:38",
+      "canonicalId": "lil-uzi-vert:1600:dfaed589",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "1600",
+      "aliases": [
+        "Kick It"
+      ],
+      "era": "The Perfect LUV Tape",
+      "producers": [
+        "DP Beats"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 183,
+      "type": "Throwaway",
+      "leakDate": "Feb 6, 2025",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:39",
+      "canonicalId": "lil-uzi-vert:run-it-up:8c971c88",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Run It Up",
+      "aliases": [
+        "Get Dem Bands"
+      ],
+      "era": "Lil Uzi Vert vs. The World 2 [V1]",
+      "producers": [
+        "Oogie Mane",
+        "Bugz Ronin",
+        "Kado"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 409,
+      "type": "Scrap. Release",
+      "leakDate": "Oct 1, 2018",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "pilot:40",
+      "canonicalId": "lil-uzi-vert:mission-to-the-loot:b6da8fce",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Mission To The Loot",
+      "aliases": [
+        "Mission",
+        "Batman",
+        "Before China",
+        "Get The Money",
+        "No Matter What"
+      ],
+      "era": "Luv Is Rage 2 [V2]",
+      "producers": [
+        "Don Cannon",
+        "Maaly Raw"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 185,
+      "type": "Scrap. Release",
+      "leakDate": "Jul 11, 2020",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "lil-uzi-vert:break-the-bank:v1:08c91d9e:4b00597bfd1ad665",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Break The Bank",
+      "aliases": [
+        "Diamonds Wet"
+      ],
+      "version": "V1",
+      "era": "Luv Is Rage 2 [V2]",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Pi'erre Bourne"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 205,
+      "type": "Demo",
+      "leakDate": "Feb 11, 2025"
+    },
+    {
+      "recording": "lil-uzi-vert:break-the-bank:v2:63fb54cd:8acf1ea1ad0a5f34",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Break The Bank",
+      "aliases": [
+        "Diamonds Wet"
+      ],
+      "version": "V2",
+      "era": "Luv Is Rage 2 [V2]",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Pi'erre Bourne"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 207,
+      "type": "Scrap. Release",
+      "leakDate": "Oct 5, 2023"
+    },
+    {
+      "recording": "a-ap-mob:raf:v2:520e0d96:23081f9e8d97e4a6",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "A$AP Mob",
+      "title": "RAF",
+      "aliases": [
+        "Raf Simons"
+      ],
+      "version": "V2",
+      "era": "Luv Is Rage 2 [V2]",
+      "guests": [
+        "A$AP Rocky",
+        "Playboi Carti",
+        "Quavo",
+        "Lil Uzi Vert",
+        "Frank Ocean"
+      ],
+      "producers": [
+        "Dun Deal",
+        "Federico \"C Sik\" Lopez",
+        "Michael Uzowuru",
+        "Vegyn"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 257,
+      "type": "Feature",
+      "leakDate": "Jan 15, 2018"
+    },
+    {
+      "recording": "a-ap-mob:raf:v3:38763a57:926cbd4f017f4640",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "A$AP Mob",
+      "title": "RAF",
+      "aliases": [
+        "Raf Simons"
+      ],
+      "version": "V3",
+      "era": "Luv Is Rage 2 [V2]",
+      "guests": [
+        "A$AP Rocky",
+        "Playboi Carti",
+        "Quavo",
+        "Lil Uzi Vert",
+        "Frank Ocean"
+      ],
+      "producers": [
+        "Dun Deal",
+        "Federico \"C Sik\" Lopez",
+        "Michael Uzowuru",
+        "Vegyn"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 257,
+      "type": "Feature",
+      "leakDate": "Aug 28, 2022"
+    },
+    {
+      "recording": "lil-uzi-vert:no-bankrupt:v2:cc7a40d9",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "No Bankrupt",
+      "version": "V2",
+      "era": "Eternal Atake [V1]",
+      "guests": [
+        "BlocBoy JB"
+      ],
+      "producers": [
+        "Don Cannon"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 199,
+      "type": "Ref Track",
+      "leakDate": "Jan 29, 2025"
+    },
+    {
+      "recording": "lil-durk:hair-bonnet:v3:cc6fec89",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Durk",
+      "title": "Hair Bonnet",
+      "aliases": [
+        "Hair"
+      ],
+      "version": "V3",
+      "era": "Eternal Atake [V1]",
+      "guests": [
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "Inomek"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 236,
+      "type": "Alt Mix",
+      "leakDate": "Jun 15, 2022"
+    },
+    {
+      "recording": "nav:glow-up:remix-v1:0fe93019",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "NAV",
+      "title": "Glow Up",
+      "version": "Remix · V1",
+      "era": "Eternal Atake [V1]",
+      "guests": [
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "DannyBoyStyles",
+        "NAV"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 160,
+      "releaseStatus": "alternate_version",
+      "type": "Remix",
+      "leakDate": "Feb 6, 2025"
+    },
+    {
+      "recording": "lil-uzi-vert:slayer:v2:5c370261",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Slayer",
+      "aliases": [
+        "Slayerr"
+      ],
+      "version": "V2",
+      "era": "Eternal Atake [V1]",
+      "guests": [
+        "Tm88"
+      ],
+      "producers": [
+        "Tm88",
+        "SinGrinch",
+        "Bobby Raps"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 203,
+      "type": "Scrap. Release",
+      "leakDate": "Apr 9, 2019"
+    },
+    {
+      "recording": "lil-uzi-vert:drill-shit:v2:80ee2aff",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Drill Shit",
+      "version": "V2",
+      "era": "Barter 16",
+      "guests": [
+        "Ken Carson"
+      ],
+      "producers": [
+        "ChiChi",
+        "RAFMADE",
+        "xGianniii",
+        "​Madd Maks"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 196,
+      "type": "Throwaway",
+      "leakDate": "Oct 22, 2024"
+    },
+    {
+      "recording": "lil-uzi-vert:guarantee:v3:5491363d",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Guarantee",
+      "aliases": [
+        "Same Damn Time"
+      ],
+      "version": "V3",
+      "era": "Barter 16",
+      "guests": [
+        "Young Thug",
+        "Ayanis"
+      ],
+      "producers": [
+        "London On Da Track"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 153,
+      "type": "Remix",
+      "leakDate": "Jul 27, 2023"
+    },
+    {
+      "recording": "lil-uzi-vert:nipples:v2:0b39ed6e",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Nipples",
+      "aliases": [
+        "Brothers"
+      ],
+      "version": "V2",
+      "era": "Barter 16",
+      "guests": [
+        "Young Thug"
+      ],
+      "producers": [
+        "Wheezy",
+        "DY Krazy"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 171,
+      "type": "Throwaway",
+      "leakDate": "Jul 28, 2023"
+    },
+    {
+      "recording": "lil-uzi-vert:pistol-go:v1:1b679d96",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Pistol Go",
+      "version": "V1",
+      "era": "Barter 16",
+      "guests": [
+        "BKTHERULA"
+      ],
+      "producers": [
+        "Cade",
+        "Ginseng",
+        "ChiChi",
+        "xGianniii",
+        "SJR",
+        "​ero"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 157,
+      "type": "Throwaway",
+      "leakDate": "Sep 27, 2024"
+    },
+    {
+      "recording": "lil-uzi-vert:yea-yea:v2:91fcc7c2",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Yea, Yea",
+      "aliases": [
+        "Bankroll"
+      ],
+      "version": "V2",
+      "era": "The Perfect LUV Tape",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "DP Beats",
+        "Greedy Money",
+        "Nicky News"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 266,
+      "type": "Alt Mix",
+      "leakDate": "Feb 24, 2018"
+    },
+    {
+      "recording": "dj-esco:too-much-sauce:v3:30342e03",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "DJ ESCO",
+      "title": "Too Much Sauce",
+      "version": "V3",
+      "era": "The Perfect LUV Tape",
+      "guests": [
+        "Future",
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "DJ ESCO",
+        "Zaytoven"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 222,
+      "type": "Alt Mix",
+      "leakDate": "Feb 7, 2026"
+    },
+    {
+      "recording": "dj-esco:too-much-sauce:v4:e451f459",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "DJ ESCO",
+      "title": "Too Much Sauce",
+      "version": "V4",
+      "era": "The Perfect LUV Tape",
+      "guests": [
+        "Future",
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "DJ ESCO",
+        "Zaytoven"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 222,
+      "type": "Alt Mix",
+      "leakDate": "Feb 7, 2026"
+    },
+    {
+      "recording": "skeme:fuck-is-you:v1-unfinished:e889e66e",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Skeme",
+      "title": "Fuck Is You?",
+      "aliases": [
+        "FIZ U",
+        "By The Pool"
+      ],
+      "version": "V1 · Unfinished",
+      "era": "The Perfect LUV Tape",
+      "guests": [
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "Slade Da Monsta"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 216,
+      "type": "Demo",
+      "leakDate": "Jul 14, 2021"
+    },
+    {
+      "recording": "lil-uzi-vert:better-find-closure:v2:c0b59ecf",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Better Find Closure",
+      "aliases": [
+        "Closure",
+        "Celine"
+      ],
+      "version": "V2",
+      "era": "Lil Uzi Vert vs. The World 2 [V1]",
+      "guests": [
+        "a diifferent outro"
+      ],
+      "producers": [
+        "WondaGurl"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 258,
+      "type": "Throwaway",
+      "leakDate": "Nov 26, 2024"
+    },
+    {
+      "recording": "lil-uzi-vert:thot-back:v2-unfinished:218949b8",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Thot Back",
+      "aliases": [
+        "Tot Back",
+        "Thought Back"
+      ],
+      "version": "V2 · Unfinished",
+      "era": "Lil Uzi Vert vs. The World 2 [V1]",
+      "guests": [
+        "Ballout"
+      ],
+      "producers": [
+        "Pi'erre Bourne"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 194,
+      "type": "Throwaway",
+      "leakDate": "Jan 9, 2023"
+    },
+    {
+      "recording": "lil-uzi-vert:rolli:v2:b0de5de4",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Rolli",
+      "aliases": [
+        "Kobe"
+      ],
+      "version": "V2",
+      "era": "Lil Uzi Vert vs. The World 2 [V1]",
+      "guests": [
+        "Chief Keef"
+      ],
+      "producers": [
+        "Pi'erre Bourne",
+        "tag",
+        "Keef backing vocals being lower"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 236,
+      "type": "Demo",
+      "leakDate": "Mar 6, 2023"
+    },
+    {
+      "recording": "gunna:at-the-hotel:v1:f960392a",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Gunna",
+      "title": "At The Hotel",
+      "aliases": [
+        "Hotel"
+      ],
+      "version": "V1",
+      "era": "Lil Uzi Vert vs. The World 2 [V1]",
+      "guests": [
+        "Lil Uzi Vert",
+        "Young Jordan"
+      ],
+      "producers": [
+        "Turbo"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 226,
+      "type": "OG",
+      "leakDate": "Feb 6, 2025"
+    },
+    {
+      "recording": "lil-uzi-vert:average-nigga:v2:00e30001",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Average Nigga",
+      "aliases": [
+        "Realer"
+      ],
+      "version": "V2",
+      "era": "Pink Tape [V2]",
+      "guests": [
+        "Desto"
+      ],
+      "producers": [
+        "Mike Frost",
+        "Ice",
+        "Brandon Finessin"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 190,
+      "type": "Throwaway",
+      "leakDate": "Apr 5, 2022"
+    },
+    {
+      "recording": "lil-uzi-vert:dat-way:v2:f30c075b",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Dat Way",
+      "version": "V2",
+      "era": "Pink Tape [V2]",
+      "guests": [
+        "Brandon Finessin"
+      ],
+      "producers": [
+        "Brandon Finessin",
+        "qqqu1ncy"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 169,
+      "releaseStatus": "alternate_version",
+      "type": "Throwaway",
+      "leakDate": "Oct 30, 2025"
+    },
+    {
+      "recording": "lil-uzi-vert:what-about-you:v1:c8d39803",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "What About You?",
+      "aliases": [
+        "Spaceship To Mars"
+      ],
+      "version": "V1",
+      "era": "Pink Tape [V2]",
+      "guests": [
+        "WanMor"
+      ],
+      "producers": [
+        "Don Cannon"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 150,
+      "type": "Throwaway",
+      "leakDate": "Sep 12, 2025"
+    },
+    {
+      "recording": "lil-uzi-vert:yo-voy:remix:8889a650",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Yo Voy",
+      "version": "Remix",
+      "era": "Pink Tape [V2]",
+      "guests": [
+        "Daddy Yankee"
+      ],
+      "producers": [
+        "Ike Beatz",
+        "Don Cannon",
+        "Luny Tunes"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 207,
+      "type": "Remix",
+      "leakDate": "Aug 23, 2025"
+    },
+    {
+      "recording": "lil-uzi-vert:cartier:v2:602c7144:810f5d1e49629613",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Cartier",
+      "version": "V2",
+      "era": "Luv Is Rage",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Bobby Kritical"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 170,
+      "type": "Throwaway",
+      "leakDate": "Mar 11, 2025"
+    },
+    {
+      "recording": "lil-uzi-vert:fly-hoe:v2:fdb6de8a",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Lil Uzi Vert",
+      "title": "Fly Hoe",
+      "version": "V2",
+      "era": "Luv Is Rage",
+      "guests": [
+        "Lil Duke"
+      ],
+      "producers": [
+        "Maaly Raw"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 188,
+      "type": "Throwaway",
+      "leakDate": "Feb 5, 2025"
+    },
+    {
+      "recording": "kanye-ye-west:fade:v13:d2701b6f",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Kanye \"Ye\" West",
+      "title": "Fade",
+      "version": "V13",
+      "era": "Luv Is Rage",
+      "guests": [
+        "Ty Dolla $ign",
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "Kanye \"Ye\" West",
+        "Benji B",
+        "Charlie Handsome",
+        "Anthony Kilhoffer",
+        "MIKE DEAN"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 50,
+      "type": "Feature",
+      "leakDate": "May 29, 2024"
+    },
+    {
+      "recording": "lamb:on-my-level:v1:39daef86",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "LAMB$",
+      "title": "On My Level",
+      "aliases": [
+        "Semi-Automatic",
+        "Getting Money"
+      ],
+      "version": "V1",
+      "era": "Luv Is Rage",
+      "guests": [
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "Rakz Fifth"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 190,
+      "type": "Other"
+    },
+    {
+      "recording": "kidd-g:teenage-dream-2:v1:0107aa57",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Kidd G",
+      "title": "Teenage Dream 2",
+      "version": "V1",
+      "era": "Forever Young [V1]",
+      "guests": [
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "Bonnie Dymond",
+        "Kidd G"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 179,
+      "type": "Feature",
+      "leakDate": "May 26, 2025"
+    },
+    {
+      "recording": "meek-mill:am-i-wrong:v1:91d90368",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Meek Mill",
+      "title": "Am I Wrong?",
+      "version": "V1",
+      "era": "Forever Young [V1]",
+      "guests": [
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "Y Jay Beats"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 185,
+      "type": "Feature",
+      "leakDate": "Aug 1, 2023"
+    },
+    {
+      "recording": "trippie-redd:holy-smokes:v1:6e19c8c1",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Trippie Redd",
+      "title": "Holy Smokes",
+      "version": "V1",
+      "era": "Forever Young [V1]",
+      "guests": [
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "​flansie",
+        "​sserotonin"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 183,
+      "type": "Feature"
+    },
+    {
+      "recording": "trippie-redd:holy-smokes:v2:47c57c65",
+      "trackerArtist": "Lil Uzi Vert",
+      "artist": "Trippie Redd",
+      "title": "Holy Smokes",
+      "version": "V2",
+      "era": "Forever Young [V1]",
+      "guests": [
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "​flansie",
+        "​sserotonin"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 181,
+      "type": "Feature"
+    },
+    {
+      "recording": "playboi-carti:2900:cf8c6d26",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "2900",
+      "aliases": [
+        "2900 My Block"
+      ],
+      "era": "Playboi Carti",
+      "producers": [
+        "Southside",
+        "Pi'erre Bourne"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 243,
+      "type": "Throwaway",
+      "leakDate": "May 26, 2022",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:30-deep:248be7ef",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "30 Deep",
+      "era": "Playboi Carti",
+      "producers": [
+        "Dolan Beats"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 99,
+      "type": "Throwaway",
+      "leakDate": "Sep 27, 2022",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:autograph:adad4322",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Autograph",
+      "era": "Playboi Carti",
+      "producers": [
+        "Pi'erre Bourne"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 241,
+      "type": "Throwaway",
+      "leakDate": "May 22, 2019",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:3-times:028cf0b6",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "3 Times",
+      "aliases": [
+        "456"
+      ],
+      "era": "Die Lit",
+      "producers": [
+        "Pi'erre Bourne"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 101,
+      "type": "Throwaway",
+      "leakDate": "May 25, 2022",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:aint-rockin-gold:b3700816",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Ain't Rockin' Gold",
+      "era": "Die Lit",
+      "guests": [
+        "Young Thug"
+      ],
+      "producers": [
+        "London on da Track"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 127,
+      "type": "Throwaway",
+      "leakDate": "Sep 17, 2019",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:alma-mater:f3c842b7",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Alma Mater",
+      "era": "Die Lit",
+      "producers": [
+        "Pi'erre Bourne"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 227,
+      "type": "Throwaway",
+      "leakDate": "Aug 25, 2019",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:back-up:v1:adad9b2d",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Back Up",
+      "version": "V1",
+      "era": "Whole Lotta Red [V1]",
+      "producers": [
+        "Roark Bailey"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 177,
+      "releaseStatus": "alternate_version",
+      "type": "Demo",
+      "leakDate": "Aug 30, 2019",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:buffie-the-body:v1:6afce183",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Buffie the Body",
+      "aliases": [
+        "Buffy the Body",
+        "BUFF THE BODY"
+      ],
+      "version": "V1",
+      "era": "Whole Lotta Red [V1]",
+      "producers": [
+        "Roark Bailey"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 193,
+      "type": "Demo",
+      "leakDate": "Oct 7, 2022",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:mosh-pit:v1:5b1a3055",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Mosh Pit",
+      "aliases": [
+        "Die Like This"
+      ],
+      "version": "V1",
+      "era": "Whole Lotta Red [V1]",
+      "guests": [
+        "NGeeYL"
+      ],
+      "producers": [
+        "Goose The Guru"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 186,
+      "type": "Demo",
+      "leakDate": "Oct 10, 2024",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:forgiato:a59c94c0",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Forgiato",
+      "aliases": [
+        "She Onna Block"
+      ],
+      "era": "death in tune",
+      "producers": [
+        "Chupi"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 169,
+      "type": "Throwaway",
+      "leakDate": "Apr 2, 2019",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:load-it:650aa1cf",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Load It",
+      "aliases": [
+        "Freestyle"
+      ],
+      "era": "death in tune",
+      "guests": [
+        "A$AP Rocky",
+        "A$AP Ferg",
+        "Asap Rocky",
+        "Asap Ferg idea 01"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 122,
+      "type": "Throwaway",
+      "leakDate": "Apr 5, 2022",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:motivated:53361317",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Motivated",
+      "era": "death in tune",
+      "producers": [
+        "MexikoDro"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 230,
+      "type": "Throwaway",
+      "leakDate": "Jun 25, 2017",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:count-hundreds:98c37822",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Count Hundreds",
+      "aliases": [
+        "Fifteen",
+        "Give It Up",
+        "Count Hunnids"
+      ],
+      "era": "Ca$h Carti Season",
+      "producers": [
+        "Chinatown"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 151,
+      "type": "Throwaway",
+      "leakDate": "Feb 13, 2026",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:drop:e3e9b815",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Drop",
+      "era": "Ca$h Carti Season",
+      "producers": [
+        "K-Naan",
+        "Marvin Cruz"
+      ],
+      "completeness": "Full",
+      "quality": "hq",
+      "expectedSeconds": 163,
+      "type": "Throwaway",
+      "leakDate": "Apr 21, 2018",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:dats-my-dawg:334e2a52",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Dats My Dawg",
+      "aliases": [
+        "On Top",
+        "Money Counter 2"
+      ],
+      "era": "Ca$h Carti Season",
+      "producers": [
+        "MexikoDro",
+        "StoopidXool"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 197,
+      "type": "OG",
+      "leakDate": "Jan 5, 2023",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:check:65b47b9c",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "CHECK!",
+      "era": "Cash Carti The Mixtape",
+      "guests": [
+        "Keith Ape"
+      ],
+      "producers": [
+        "Ethereal"
+      ],
+      "completeness": "Full",
+      "quality": "cdq",
+      "expectedSeconds": 230,
+      "type": "Throwaway",
+      "leakDate": "May 3, 2021",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:faith:e44fbd4f",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Faith",
+      "era": "Cash Carti The Mixtape",
+      "producers": [
+        "MexikoDro",
+        "StoopidXool"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 195,
+      "type": "OG",
+      "leakDate": "Dec 3, 2022",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "playboi-carti:fuck-it-up:4abc5281",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Fuck It Up",
+      "era": "Cash Carti The Mixtape",
+      "producers": [
+        "Big E"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 178,
+      "type": "Throwaway",
+      "leakDate": "Jan 5, 2023",
+      "hasSnapshot": true
+    },
+    {
+      "recording": "88-rising-rich-brian:beam:v1:87e253a2",
+      "trackerArtist": "Playboi Carti",
+      "artist": "88 Rising & Rich Brian",
+      "title": "Beam",
+      "version": "V1",
+      "era": "Whole Lotta Red [V1]",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Murda Beatz",
+        "Southside"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 150,
+      "type": "Alt Mix",
+      "leakDate": "Apr 22, 2024"
+    },
+    {
+      "recording": "88-rising-rich-brian:beam:v2:a70c2a3c",
+      "trackerArtist": "Playboi Carti",
+      "artist": "88 Rising & Rich Brian",
+      "title": "Beam",
+      "version": "V2",
+      "era": "Whole Lotta Red [V1]",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Murda Beatz",
+        "Southside"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 151,
+      "type": "OG File",
+      "leakDate": "Jul 11, 2026"
+    },
+    {
+      "recording": "a-ap-rocky:buck-shots:v4:ab794aee",
+      "trackerArtist": "Playboi Carti",
+      "artist": "A$AP Rocky",
+      "title": "Buck Shots",
+      "version": "V4",
+      "era": "Whole Lotta Red [V1]",
+      "guests": [
+        "Playboi Carti",
+        "Smooky MarGielaa"
+      ],
+      "producers": [
+        "Kelvin Klein"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 168,
+      "type": "OG File",
+      "leakDate": "Jun 18, 2022"
+    },
+    {
+      "recording": "offset:too-easy:v2:efe28f99",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Offset",
+      "title": "Too Easy",
+      "version": "V2",
+      "era": "Whole Lotta Red [V1]",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Metro Boomin"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 195,
+      "type": "Feature",
+      "leakDate": "Jan 19, 2020"
+    },
+    {
+      "recording": "playboi-carti:pass-it:v3:9c4482b2:2b32981bce6caabe",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Pass It",
+      "aliases": [
+        "Ask Me",
+        "Patience",
+        "Rich Ass Bastard"
+      ],
+      "version": "V3",
+      "era": "Whole Lotta Red [V2]",
+      "guests": [
+        "Lil Uzi Vert",
+        "Uzi"
+      ],
+      "producers": [
+        "Brandon Finessin",
+        "Outtatown"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 143,
+      "type": "Throwaway",
+      "leakDate": "Jan 16, 2024"
+    },
+    {
+      "recording": "playboi-carti:srt:v2:2a982358:05ea5f3b3d64c108",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "SRT",
+      "aliases": [
+        "Brand New SRT",
+        "Street Racing Technology"
+      ],
+      "version": "V2",
+      "era": "Whole Lotta Red [V2]",
+      "guests": [
+        "Lil Uzi Vert"
+      ],
+      "producers": [
+        "Brandon Finessin",
+        "Outtatown"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 200,
+      "type": "Throwaway",
+      "leakDate": "Aug 18, 2020"
+    },
+    {
+      "recording": "lil-uzi-vert:sauce:v2:f7a9c3cb:ee52a191b85ccc15",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Lil Uzi Vert",
+      "title": "Sauce",
+      "aliases": [
+        "Sauce Real Hard"
+      ],
+      "version": "V2",
+      "era": "Whole Lotta Red [V2]",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Brandon Finessin",
+        "Lukrative"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 272,
+      "type": "Feature",
+      "leakDate": "Mar 21, 2023"
+    },
+    {
+      "recording": "yung-bans:high-as-us:v3:9413bca9",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Yung Bans",
+      "title": "High As Us",
+      "version": "V3",
+      "era": "Whole Lotta Red [V2]",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Bugz Ronin"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 163,
+      "type": "Alt Mix",
+      "leakDate": "May 22, 2020"
+    },
+    {
+      "recording": "playboi-carti:back-on-the-act:v1:5e801d02",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Back On The Act",
+      "version": "V1",
+      "era": "Die Lit",
+      "guests": [
+        "Young Sizzle"
+      ],
+      "producers": [
+        "CHASETHEMONEY"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 170,
+      "type": "Throwaway",
+      "leakDate": "Jun 6, 2019"
+    },
+    {
+      "recording": "playboi-carti:drip:v5:a9825d1a",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Drip",
+      "version": "V5",
+      "era": "Die Lit",
+      "guests": [
+        "The Reds"
+      ],
+      "producers": [
+        "IkeBeatz",
+        "EVIL"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 175,
+      "type": "Throwaway",
+      "leakDate": "Aug 3, 2018"
+    },
+    {
+      "recording": "playboi-carti:supersonic:v2:d7ec1705",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Supersonic",
+      "aliases": [
+        "Poppin The Trunk"
+      ],
+      "version": "V2",
+      "era": "Die Lit",
+      "guests": [
+        "SahBabii"
+      ],
+      "producers": [
+        "Pi'erre Bourne"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 180,
+      "type": "Throwaway",
+      "leakDate": "Dec 29, 2019"
+    },
+    {
+      "recording": "playboi-carti:toke-shit:v4:57032f4a",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Toke Shit",
+      "aliases": [
+        "Toke"
+      ],
+      "version": "V4",
+      "era": "Die Lit",
+      "guests": [
+        "G Herbo"
+      ],
+      "producers": [
+        "Pi'erre Bourne"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 207,
+      "type": "Alt Mix",
+      "leakDate": "Oct 13, 2018"
+    },
+    {
+      "recording": "playboi-carti:in-my-car:v2:b07358f2",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "In My Car",
+      "version": "V2",
+      "era": "Playboi Carti",
+      "guests": [
+        "Lil Yachty"
+      ],
+      "producers": [
+        "Roark Bailey"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 205,
+      "type": "Throwaway",
+      "leakDate": "Apr 29, 2020"
+    },
+    {
+      "recording": "playboi-carti:if-money-aint-involved:v1:c6f6d037",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "If Money Ain't Involved",
+      "version": "V1",
+      "era": "Playboi Carti",
+      "guests": [
+        "UnoTheActivist"
+      ],
+      "producers": [
+        "Pi'erre Bourne"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 183,
+      "type": "Demo",
+      "leakDate": "Mar 5, 2021"
+    },
+    {
+      "recording": "famous-dex:geek-on-a-bitch:remix:0063c6b4",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Famous Dex",
+      "title": "Geek On A Bitch",
+      "version": "Remix",
+      "era": "Playboi Carti",
+      "guests": [
+        "Playboi Carti",
+        "Polo Boy Shawty"
+      ],
+      "producers": [
+        "DJ Filipino"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 186,
+      "type": "Feature",
+      "leakDate": "Sep 21, 2021"
+    },
+    {
+      "recording": "lil-uzi-vert:break-the-bank:v1:08c91d9e:e1c20f0d22af6960",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Lil Uzi Vert",
+      "title": "Break The Bank",
+      "version": "V1",
+      "era": "Playboi Carti",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Pi'erre Bourne"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 206,
+      "type": "Throwaway",
+      "leakDate": "Oct 14, 2017"
+    },
+    {
+      "recording": "future:hold-up:v1:531ec113",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Future",
+      "title": "Hold Up",
+      "version": "V1",
+      "era": "Narcissist",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Richie Souf",
+        "DJ Esco"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 188,
+      "type": "Feature",
+      "leakDate": "Dec 13, 2026"
+    },
+    {
+      "recording": "future:hold-up:v6:26bbe4ac",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Future",
+      "title": "Hold Up",
+      "version": "V6",
+      "era": "Narcissist",
+      "guests": [
+        "Playboi Carti"
+      ],
+      "producers": [
+        "Richie Souf",
+        "DJ Esco"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 180,
+      "type": "Feature",
+      "leakDate": "Dec 13, 2026"
+    },
+    {
+      "recording": "playboi-carti:sights:v2:ba411753",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Playboi Carti",
+      "title": "Sights",
+      "aliases": [
+        "OUR DE$TINY"
+      ],
+      "version": "V2",
+      "era": "Narcissist",
+      "guests": [
+        "A$AP Rocky"
+      ],
+      "producers": [
+        "EVILGIANE",
+        "Babyxsosa"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 263,
+      "type": "OG File",
+      "leakDate": "Sep 9, 2022"
+    },
+    {
+      "recording": "mura-masa:bbycakes:v1:b19f872d",
+      "trackerArtist": "Playboi Carti",
+      "artist": "Mura Masa",
+      "title": "bbycakes",
+      "version": "V1",
+      "era": "Narcissist",
+      "guests": [
+        "PinkPantheress",
+        "Shygirl"
+      ],
+      "producers": [
+        "Mura Masa"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 188,
+      "type": "Demo",
+      "leakDate": "Apr 24, 2024"
+    },
+    {
+      "recording": "kanye-west:aliens:v37:d90db9e6",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Aliens",
+      "aliases": [
+        "Alien",
+        "Space X"
+      ],
+      "version": "V37",
+      "era": "Yandhi [V2]",
+      "guests": [
+        "Ant Clemons"
+      ],
+      "producers": [
+        "Andrew Dawson",
+        "Angel Lopez",
+        "BoogzDaBeast",
+        "Federico Vindver",
+        "FnZ",
+        "RONNY J"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 146
+    },
+    {
+      "recording": "kanye-west:aliens:v38:bda9f56e",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Aliens",
+      "aliases": [
+        "Alien",
+        "Space X"
+      ],
+      "version": "V38",
+      "era": "Yandhi [V2]",
+      "guests": [
+        "Ant Clemons"
+      ],
+      "producers": [
+        "Andrew Dawson",
+        "Angel Lopez",
+        "Bongo ByTheWay",
+        "BoogzDaBeast",
+        "Federico Vindver",
+        "FnZ",
+        "RONNY J",
+        "Timbaland"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 146
+    },
+    {
+      "recording": "kanye-west:bag:v2:0ee856d7",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Bag",
+      "version": "V2",
+      "era": "Yandhi [V2]",
+      "guests": [
+        "YNW Melly"
+      ],
+      "producers": [
+        "Angel Lopez",
+        "Timbaland"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 198
+    },
+    {
+      "recording": "kanye-west:real-soul:v2:357f206b",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Real Soul",
+      "aliases": [
+        "Downtown Love",
+        "Timbaland Freestyle 5",
+        "Downtown Soul"
+      ],
+      "version": "V2",
+      "era": "Yandhi [V2]",
+      "guests": [
+        "YNW Melly"
+      ],
+      "producers": [
+        "Timbaland"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 170
+    },
+    {
+      "recording": "kanye-west:i-love-it:v5:b0795f7e",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "I Love It",
+      "aliases": [
+        "Sluts Are Awesome"
+      ],
+      "version": "V5",
+      "era": "Yandhi [V1]",
+      "guests": [
+        "Adele Givens",
+        "Lil Pump"
+      ],
+      "producers": [
+        "Kanye West",
+        "CBMix",
+        "DJ Clark Kent",
+        "RONNY J"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 128
+    },
+    {
+      "recording": "kanye-west:i-love-it-clean:v5:81e0ca28",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "I Love It [Clean]",
+      "aliases": [
+        "Sluts Are Awesome"
+      ],
+      "version": "V5",
+      "era": "Yandhi [V1]",
+      "guests": [
+        "Adele Givens",
+        "Lil Pump"
+      ],
+      "producers": [
+        "Kanye West",
+        "CBMix",
+        "DJ Clark Kent",
+        "RONNY J"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 127
+    },
+    {
+      "recording": "6ix9ine:tekken:v1:2518fd95",
+      "trackerArtist": "Kanye West",
+      "artist": "6ix9ine",
+      "title": "Tekken",
+      "aliases": [
+        "KANGA"
+      ],
+      "version": "V1",
+      "era": "Yandhi [V1]",
+      "guests": [
+        "Kanye West"
+      ],
+      "producers": [
+        "Murda Beatz"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 167
+    },
+    {
+      "recording": "6ix9ine:teken:v2:f82362b3",
+      "trackerArtist": "Kanye West",
+      "artist": "6ix9ine",
+      "title": "Teken",
+      "aliases": [
+        "KANGA",
+        "Tekken"
+      ],
+      "version": "V2",
+      "era": "Yandhi [V1]",
+      "guests": [
+        "Kanye West"
+      ],
+      "producers": [
+        "Murda Beatz"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 652
+    },
+    {
+      "recording": "kanye-west:24-hours:v13:c9853af9",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "24 Hours",
+      "aliases": [
+        "ref. Dem Jointz",
+        "24 Candles",
+        "24"
+      ],
+      "version": "V13",
+      "era": "DONDA [V1]",
+      "guests": [
+        "KayCyy",
+        "Sunday Service Choir"
+      ],
+      "producers": [
+        "AllDay",
+        "Dem Jointz",
+        "SHŌLZ",
+        "Plain Pat",
+        "Rico Nichols",
+        "Darius Woodley"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 233
+    },
+    {
+      "recording": "kanye-west:24:v14:fefb88e9",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "24",
+      "aliases": [
+        "24 Candles",
+        "24 Hours"
+      ],
+      "version": "V14",
+      "era": "DONDA [V1]",
+      "guests": [
+        "Summer Walker",
+        "KayCyy",
+        "Sunday Service Choir"
+      ],
+      "producers": [
+        "AllDay",
+        "Dem Jointz",
+        "SHŌLZ",
+        "Plain Pat",
+        "Rico Nichols",
+        "Darius Woodley"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 227
+    },
+    {
+      "recording": "kanye-west:bound:v8:77a6e0c5",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Bound",
+      "aliases": [
+        "Bound 3"
+      ],
+      "version": "V8",
+      "era": "DONDA [V1]",
+      "guests": [
+        "Swizz Beatz"
+      ],
+      "producers": [
+        "Budgie Beats"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 242
+    },
+    {
+      "recording": "kanye-west:crash-landing:v8:a1c45b72",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Crash Landing",
+      "aliases": [
+        "Real Mannish"
+      ],
+      "version": "V8",
+      "era": "DONDA [V1]",
+      "guests": [
+        "Sheck Wes",
+        "KayCyy"
+      ],
+      "producers": [
+        "AllDay",
+        "E.VAX",
+        "FROMDABUNKA"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 206
+    },
+    {
+      "recording": "kanye-west:in-his-name:v9:108446a5",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "In His Name",
+      "aliases": [
+        "ref. Albe Back"
+      ],
+      "version": "V9",
+      "era": "Donda 2",
+      "guests": [
+        "Lonny Bereal"
+      ],
+      "producers": [
+        "Albe Back",
+        "Juss"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 186
+    },
+    {
+      "recording": "pusha-t:blood-of-the-lamb:v18:233dcb9e",
+      "trackerArtist": "Kanye West",
+      "artist": "Pusha T",
+      "title": "Blood Of The Lamb",
+      "aliases": [
+        "Donda",
+        "They Were Overcome"
+      ],
+      "version": "V18",
+      "era": "Donda 2",
+      "guests": [
+        "Kanye West",
+        "Marsha Ambrosius",
+        "Consequence",
+        "Dem Jointz"
+      ],
+      "producers": [
+        "BoogzDaBeast",
+        "Dem Jointz",
+        "Dr. Dre",
+        "FnZ"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 263
+    },
+    {
+      "recording": "kanye-west:dear-summer:v3:682065c4",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Dear Summer",
+      "aliases": [
+        "ref. Fivio Foreign",
+        "The Car's Missing",
+        "530",
+        "5:30",
+        "530 AM"
+      ],
+      "version": "V3",
+      "era": "Donda 2",
+      "guests": [
+        "Shenseea"
+      ],
+      "producers": [
+        "Kanye West",
+        "BoogzDaBeast",
+        "FnZ"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 198
+    },
+    {
+      "recording": "kanye-west:dear-summer:v5:5bea2462",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Dear Summer",
+      "aliases": [
+        "ref. Fya Man",
+        "The Car's Missing",
+        "530",
+        "5:30",
+        "530 AM"
+      ],
+      "version": "V5",
+      "era": "Donda 2",
+      "guests": [
+        "Shenseea"
+      ],
+      "producers": [
+        "Kanye West",
+        "BoogzDaBeast",
+        "FnZ"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 124
+    },
+    {
+      "recording": "kanye-west:black-skinhead:remix-v3:52a9c106",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Black Skinhead",
+      "aliases": [
+        "Rule The World",
+        "Everybody Wants To Rule The World"
+      ],
+      "version": "Remix · V3",
+      "era": "Yeezus 2",
+      "guests": [
+        "Miley Cyrus",
+        "Travis Scott"
+      ],
+      "producers": [
+        "Mike WiLL Made-It",
+        "Lido"
+      ],
+      "completeness": "OG File",
+      "quality": "hq",
+      "expectedSeconds": 257
+    },
+    {
+      "recording": "kanye-west:black-skinhead:remix-v4:f3b0487a",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Black Skinhead",
+      "aliases": [
+        "Rule The World",
+        "Everybody Wants To Rule The World"
+      ],
+      "version": "Remix · V4",
+      "era": "Yeezus 2",
+      "guests": [
+        "Miley Cyrus",
+        "Travis Scott"
+      ],
+      "producers": [
+        "Mike WiLL Made-It",
+        "Lido"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 257
+    },
+    {
+      "recording": "kanye-west:black-skinhead:remix-v4-sample-clearance-version:b5a671b7",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Black Skinhead",
+      "aliases": [
+        "Rule The World",
+        "Everybody Wants To Rule The World"
+      ],
+      "version": "Remix · V4 · Sample Clearance Version",
+      "era": "Yeezus 2",
+      "guests": [
+        "Miley Cyrus",
+        "Travis Scott"
+      ],
+      "producers": [
+        "Mike WiLL Made-It",
+        "Lido"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 257
+    },
+    {
+      "recording": "kanye-west:black-skinhead:remix-v4-tour-mix:7b2871e2",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Black Skinhead",
+      "aliases": [
+        "Rule The World",
+        "Everybody Wants To Rule The World"
+      ],
+      "version": "Remix · V4 · Tour Mix",
+      "era": "Yeezus 2",
+      "guests": [
+        "Miley Cyrus",
+        "Travis Scott"
+      ],
+      "producers": [
+        "Mike WiLL Made-It",
+        "Lido"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 257
+    },
+    {
+      "recording": "kanye-west:crash-landing:v3:42dfb878",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Crash Landing",
+      "aliases": [
+        "Real Mannish"
+      ],
+      "version": "V3",
+      "era": "God's Country",
+      "guests": [
+        "Sheck Wes"
+      ],
+      "producers": [
+        "E.VAX"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 210
+    },
+    {
+      "recording": "kanye-west:crash-landing:v4:6a7ea0c2",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Crash Landing",
+      "aliases": [
+        "Real Mannish"
+      ],
+      "version": "V4",
+      "era": "God's Country",
+      "guests": [
+        "Sheck Wes"
+      ],
+      "producers": [
+        "E.VAX"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 210
+    },
+    {
+      "recording": "kanye-west:crash-landing:v5:6dd72ef5",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Crash Landing",
+      "aliases": [
+        "ref. KayCyy",
+        "Real Mannish"
+      ],
+      "version": "V5",
+      "era": "God's Country",
+      "guests": [
+        "Sheck Wes"
+      ],
+      "producers": [
+        "E.VAX"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 128
+    },
+    {
+      "recording": "kanye-west:crash-landing:v6:bf8ec9d1",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Crash Landing",
+      "aliases": [
+        "ref. Olskool Ice-Gre",
+        "Real Mannish"
+      ],
+      "version": "V6",
+      "era": "God's Country",
+      "guests": [
+        "Sheck Wes"
+      ],
+      "producers": [
+        "E.VAX"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 210
+    },
+    {
+      "recording": "kanye-west:awesome:v8:6ba830de",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Awesome",
+      "version": "V8",
+      "era": "Thank God For Drugs",
+      "guests": [
+        "Charlie Wilson",
+        "Stevie Wonder"
+      ],
+      "producers": [
+        "88-Keys",
+        "Travis Scott"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 256
+    },
+    {
+      "recording": "kanye-west:awesome:v9:dba96bf9",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Awesome",
+      "version": "V9",
+      "era": "Thank God For Drugs",
+      "guests": [
+        "Charlie Wilson",
+        "Stevie Wonder"
+      ],
+      "producers": [
+        "Sak Pase",
+        "Travis Scott"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 274
+    },
+    {
+      "recording": "kanye-west:awesome:v10:13e63548",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Awesome",
+      "version": "V10",
+      "era": "Thank God For Drugs",
+      "guests": [
+        "Charlie Wilson",
+        "Stevie Wonder"
+      ],
+      "producers": [
+        "Sak Pase",
+        "Travis Scott"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 261
+    },
+    {
+      "recording": "kanye-west:awesome:v12:cd0da6c9",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Awesome",
+      "version": "V12",
+      "era": "Thank God For Drugs",
+      "guests": [
+        "Charlie Wilson",
+        "Stevie Wonder"
+      ],
+      "producers": [
+        "Sak Pase",
+        "Travis Scott"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 274
+    },
+    {
+      "recording": "kanye-west:alien:v50:dfaa2762",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Alien",
+      "aliases": [
+        "ref. Sean Leon",
+        "Space X"
+      ],
+      "version": "V50",
+      "era": "JESUS IS KING",
+      "guests": [
+        "Ant Clemons"
+      ],
+      "producers": [
+        "Bongo ByTheWay",
+        "BoogzDaBeast",
+        "FnZ",
+        "RONNY J"
+      ],
+      "completeness": "OG File",
+      "quality": "cdq",
+      "expectedSeconds": 223
+    },
+    {
+      "recording": "kanye-west:selah:v33-remix:7302cb1f",
+      "trackerArtist": "Kanye West",
+      "artist": "Kanye West",
+      "title": "Selah",
+      "version": "V33 · Remix",
+      "era": "JESUS IS KING",
+      "guests": [
+        "Ant Clemons",
+        "Bongo ByTheWay"
+      ],
+      "producers": [
+        "E.VAX"
+      ],
+      "completeness": "OG File",
+      "quality": "lossless",
+      "expectedSeconds": 209
+    }
+  ]
+}

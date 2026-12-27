@@ -31,6 +31,10 @@ import { review, Band, newSheet, Modal, closeDialog } from "./dialogs";
 import { spanStart, replay } from "./history";
 import { solid, Switch, quiet, btn, SoundSide } from "./settings";
 import { Avatar } from "./profile";
+import { sourceOf, useSourceTags } from "../vault/feedback";
+import { vaultMenu } from "../vault/menu";
+import { UnreleasedSection } from "../vault/UnreleasedSection";
+import { replaceVaultTrackFromMenu, resolveVaultArtistKey } from "../vault/engine";
 
 export { Mark };
 // An album from Deezer (artist pages) or YouTube Music (search, Home).
@@ -699,7 +703,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
     : [likeBtn, saveBtn];
   const moreItems: Entry[] = [
     ...(!t.file && !t.local && NONSTOP ? [{ text: tx("core.startRadio"), icon: Radio, action: () => startRadio(t, tuneIn(t.title, [t], t.artists[0])) }] : []),
-    ...(!t.file && !t.local ? [{ text: tx("core.wrongVersion"), icon: RefreshCw, action: () => void tryAnother(t) }] : []),
+    ...(!t.file && !t.local && (!t.vault || t.vault.mode === "test") ? [{ text: tx("core.wrongVersion"), icon: RefreshCw, action: () => void (t.vault ? replaceVaultTrackFromMenu(t) : tryAnother(t)) }] : []),
     ...(t.file
       ? [
           { text: tx("core.editSongInfoEllipsis"), icon: PencilLine, action: () => useStore.setState({ dialog: { kind: "songs", paths: [t.file!], editing: true } }) },
@@ -730,6 +734,7 @@ export function trackMenu(t: Track, from?: { playlist: string; index: number } |
     ...(hasAlbum(t) ? [{ text: tx("core.goToAlbum"), icon: Disc3, action: () => goToAlbum(t) }] : []),
     ...linkItem(songLink(t)),
     { item: "Separator" as const },
+    ...vaultMenu(t),
     { text: tx("core.more"), icon: Ellipsis, items: moreItems },
     ...(from && "playlist" in from ? [{ text: tx("core.removeFromThisPlaylist"), icon: ListMinus, action: () => unlist(from.playlist, [from.index], [t]) }] : []),
     ...(extra.length ? [{ item: "Separator" as const }, ...extra] : []),
@@ -4228,11 +4233,18 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const { data: kept } = useAsync(() => idbGet<ArtistPage & { id: string }>(key).catch(() => undefined), [key]);
   const { data: found, error: lost } = useAsync(() => (yt ? undefined : artistByName(by ?? "").then((id) => id ?? Promise.reject("none"))), [yt, by]);
   const id = yt || found || kept?.id || "";
-  const { data: page, error } = useAsync(() => (id ? loadArtist(id, by ?? kept?.name).page : undefined), [id]);
-  const { data: titled } = useAsync(() => (id ? loadArtist(id, by ?? kept?.name).full : undefined), [id]);
-  const { data: covered } = useAsync(() => (id ? loadArtist(id, by ?? kept?.name).covered.then((p) => (idbPut(key, { ...p, id }).catch(() => {}), p)) : undefined), [id]);
+  // Local browser preview without a Supabase web proxy: provide an offline shell for Vault preview artists only (never runs in Tauri desktop or prod).
+  const devPreviewArtist = import.meta.env.DEV && !inApp && !import.meta.env.VITE_SUPABASE_URL
+    ? ({ UCByOQJjav0CUDwxCk_jVNRQ: "Drake", "UCByOQJjav0CUDwxCk-jVNRQ": "Drake", "UCqwxJts-6yF33rupyF_DCsA": "Lil Uzi Vert", "UC652oRUvX1onwrrZ8ADJRPw": "Playboi Carti", "UCs6eXM7s8Vl5WcECcRHc2qQ": "Kanye West" } as Record<string, string>)[yt] ?? resolveVaultArtistKey(by)
+    : undefined;
+  const previewStub: ArtistPage | undefined = devPreviewArtist
+    ? { name: devPreviewArtist, listeners: undefined, subscribers: undefined, verified: true, about: undefined, banner: undefined, songs: [], more: undefined, albums: [], albumsMore: undefined, singles: [], singlesMore: undefined, featured: [], appearsOn: [], videos: [], fans: [] }
+    : undefined;
+  const { data: page, error } = useAsync(() => (!previewStub && id ? loadArtist(id, by ?? kept?.name).page : undefined), [id, !!previewStub]);
+  const { data: titled } = useAsync(() => (!previewStub && id ? loadArtist(id, by ?? kept?.name).full : undefined), [id, !!previewStub]);
+  const { data: covered } = useAsync(() => (!previewStub && id ? loadArtist(id, by ?? kept?.name).covered.then((p) => (idbPut(key, { ...p, id }).catch(() => {}), p)) : undefined), [id, !!previewStub]);
   // A kept copy has covers, so it stays until the fresh one has them too. Its songs stay for this visit (no swap under you); the fresh ones are saved for the next.
-  const full = covered && kept?.songs.length ? { ...covered, songs: kept.songs } : covered ?? (kept ? undefined : titled);
+  const full = previewStub ?? (covered && kept?.songs.length ? { ...covered, songs: kept.songs } : covered ?? (kept ? undefined : titled));
   // The name the artist goes by now, once Apple says so (yt.ts checkNames), even on a page already drawn.
   const shown0 = full ?? kept ?? page;
   const shown = shown0 ? { ...shown0, listeners: (full ?? titled)?.listeners ?? kept?.listeners ?? page?.listeners } : undefined;
@@ -4269,6 +4281,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   if (lost && !id) return <Lost why={lost} title={tr("core.couldntFindArtist", { name: by ?? "" })} text={tr("core.nothingMatchedYtm")} />;
   if (error && !data) return <Lost why={error} title={tr("core.couldntLoadArtist")} text={tr("profile.loadErrText")} />;
   if (!data) return <PageLoader say={tr("core.loadingArtist")} />;
+  const vaultSection = <UnreleasedSection key={data.name} artistName={data.name} banner={data.banner} albums={data.albums} openMenu={(items) => popup(items)} />;
   const me = { id: followed?.id ?? id, name: data.name };
   const from = libraryKey("artist", me.id);
   const stat = data.listeners
@@ -4353,12 +4366,14 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
             <img src={art(data.banner, 360, 180)} alt="" />
           </div>
         )}
+        {ns && vaultSection}
         <ArtistStationsRow key={me.id || me.name} artist={me} seedTracks={data.songs} title={tr("core.playlistsWith", { name: data.name })} />
         {yours.length > 0 && (
           <Section title={tr("core.inYourFiles")} big>
             <TrackList tracks={yours} header={false} from="local" />
           </Section>
         )}
+        {!ns && vaultSection}
         {([["app.albums", data.albums, data.albumsMore], ["core.singlesAndEps", data.singles, data.singlesMore], ["core.featuredOn", data.featured], ["core.appearsOn", data.appearsOn]] as const).map(
           ([titleKey, items, more]) =>
             !!items?.length && (
@@ -5120,6 +5135,11 @@ export function QueuePanel() {
     </aside>
   );
 }
+function VaultTags({ track }: { track: Track }) {
+  const tags = useSourceTags(s => s.bySource[sourceOf(track)]);
+  return tags?.length ? <span> · {tags.join(" · ")}</span> : null;
+}
+
 // A list of songs, under a header of its columns: #, Title, Album, Date Added (added: your own lists) and
 // length. The dividers between Title, Album and Date Added drag to share out the width (kept for every
 // list; a double-click puts it back). from: the library key it's from (play() records it); origin: each
@@ -5407,6 +5427,7 @@ function TrackRows({ tracks, numbered, plain, playlist, from, origin, onMove, ti
                     )}
                     <Badges t={t} />
                     <Artists list={t.artists} tab={-1} />
+                    {t.vault && <VaultTags track={t} />}
                   </div>
                 </div>
                 {gone(t) && <Unavailable />}

@@ -93,7 +93,8 @@ const within = (p: Promise<unknown>, ms = 1500) => Promise.race([p, new Promise(
 // rec: added by Smart Shuffle. at: when it was added to the list it's in (a playlist, Liked Songs).
 // file: a song on this computer (local.ts), by its path; it plays from disk and isn't on YouTube.
 // albumId opens its album; album "" means it was looked for and there's none (store.ts fill).
-export type Track = { id: string; title: string; artists: Artist[]; album?: string; albumId?: string; thumb?: string; duration?: string; explicit?: true; rec?: true; auto?: true; fresh?: true; at?: number; file?: string; isrc?: string; local?: true; stranger?: true; mixtape?: true; via?: { title: string; by: string } }; // via: a mix's new find, and the song of yours whose radio found it (Now Playing's "You and This Song"); rec: a Smart Shuffle pick; auto: added by Autoplay; fresh: queued as new-to-you on a Nonstop station; stranger: a YouTube upload by a channel YouTube hasn't verified, whatever it's named; isrc: a Spotify song's (or a file Shazam heard), to find it on YouTube by; mixtape: boosted by Mixtape community plays
+export type VaultMeta = { uploaderId?: string; source?: string; recording: string; artist: string; era?: string; mode: "snapshot" | "live" | "test"; verification?: "developer" | "community" | "listener" | null };
+export type Track = { id: string; title: string; artists: Artist[]; album?: string; albumId?: string; thumb?: string; duration?: string; explicit?: true; rec?: true; auto?: true; fresh?: true; at?: number; file?: string; isrc?: string; local?: true; stranger?: true; mixtape?: true; exact?: true; vault?: VaultMeta; via?: { title: string; by: string } }; // via: a mix's new find, and the song of yours whose radio found it (Now Playing's "You and This Song"); rec: a Smart Shuffle pick; auto: added by Autoplay; fresh: queued as new-to-you on a Nonstop station; stranger: a YouTube upload by a channel YouTube hasn't verified, whatever it's named; isrc: a Spotify song's (or a file Shazam heard), to find it on YouTube by; mixtape: boosted by Mixtape community plays; exact/vault: exact-source recording that must never be substituted by clean-copy, released-cut, or cross-provider fallback
 export type Album = { id: string; title: string; year?: string; by?: string; thumb?: string; kind?: string; at?: number }; // at: when you saved it
 
 // YT Music image URLs end in a size spec (=w60-h60-l90-rj, =s120…); ask for the size we draw at. A
@@ -327,9 +328,10 @@ export function parseUploadMeta(rawTitle: string, _uploader = ""): { title: stri
 
 // Plain YouTube, for uploads that aren't on YouTube Music (remixes, sped-up versions, live sets). Anyone can name a
 // channel "Drake" or "Drake - Topic" (AI songs and instrumentals under his name), so only a badge says it's theirs.
-export async function searchYouTube(query: string): Promise<Track[]> {
+export async function searchYouTube(query: string, observe?: (video: YTNodes.Video) => void): Promise<Track[]> {
   const { results } = await (await yt).search(query, { type: "video" });
   return results.filterType(YTNodes.Video).map((v) => {
+    observe?.(v);
     const raw = v.title.toString();
     const parsed = !v.author.is_verified_artist ? parseUploadMeta(raw, v.author.name) : undefined;
     return {
@@ -341,6 +343,33 @@ export async function searchYouTube(query: string): Promise<Track[]> {
       ...(!v.author.is_verified && !v.author.is_verified_artist && { stranger: true as const }),
     };
   });
+}
+
+// Read public upload metadata only. Keep channel identity even when the feed omits the byline.
+export async function vaultChannelUploads(id: string, signal: AbortSignal) {
+  if (!/^UC[\w-]{22}$/.test(id)) return [];
+  const channel = await (await yt).getChannel(id);
+  signal.throwIfAborted();
+  const first = await channel.getVideos();
+  let page: typeof first | Awaited<ReturnType<typeof first.getContinuation>> = first;
+  const rows = [];
+  for (let n = 0; n < 3; n++) {
+    for (const v of page.videos) {
+      if (v instanceof YTNodes.Video) {
+        if (v.author?.id?.startsWith("UC") && v.author.id !== id) continue;
+        rows.push({ source: "yt:" + v.video_id, title: v.title.toString(), uploader: v.author?.name,
+          seconds: v.duration?.seconds, description: v.description_snippet?.toString(), views: v.view_count?.toString(),
+          available: v.is_live || v.is_upcoming ? false : undefined });
+      } else if (v instanceof YTNodes.LockupView && v.content_type === "VIDEO" && v.metadata?.title) {
+        rows.push({ source: "yt:" + v.content_id, title: v.metadata.title.toString() });
+      }
+    }
+    if (n === 2 || !page.has_continuation || signal.aborted) break;
+    const next = await page.getContinuation().catch(() => undefined);
+    if (!next) break;
+    page = next;
+  }
+  return rows;
 }
 
 // A song and its music video are one song here (Mixtape plays no video): the video gives way to the song, and a

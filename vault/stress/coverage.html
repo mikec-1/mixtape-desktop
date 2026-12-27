@@ -1,0 +1,725 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Vault search field test</title>
+<style>
+*{box-sizing:border-box}body{background:#141416;color:#f4f3f2;font:14px/1.45 system-ui,sans-serif;margin:0 auto;max-width:1500px;padding:4vw}
+h1{font-size:clamp(30px,4vw,62px);line-height:1;letter-spacing:-.05em;margin:18px 0}h2{margin:6px 0 10px;letter-spacing:-.035em;font-size:24px}strong{font-size:40px;color:#ffa675;margin-right:8px}p,small{color:#bcbac2}small{display:block;font-size:12px;margin:4px 0}header{max-width:850px}header b{letter-spacing:.13em;color:#ffa675}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr));gap:18px;margin:26px 0 38px}
+section{padding:20px;background:#202024;border-radius:16px;overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}th,td{padding:10px 8px;border-bottom:1px solid #38383c;vertical-align:top}th{font-size:12px;color:#bcbac2}section td{padding:7px;font-size:13px}summary{cursor:pointer;color:#ffb186;margin:10px 0}input,select{color:inherit;background:#242428;border:1px solid #47474b;padding:10px;border-radius:8px;font:inherit;max-width:100%}nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0}article{overflow:auto}article table{min-width:950px;table-layout:fixed}article td{overflow-wrap:anywhere}article th:nth-child(4){width:34%}article th:first-child{width:19%}article th:last-child{width:9%}.miss{color:#ffab94}output{margin-left:auto}
+</style>
+<header><b>MIXTAPE / VAULT · FIELD TEST</b><h1>Unreleased search coverage</h1>
+<p>Live SoundCloud metadata · YouTube search returned HTTP 403. All 100 searches returned listings. Vault selected 73 uploads (67 distinct). Of 27 misses, 22 had alternatives. Audio, authenticity and stream availability were not checked.</p>
+<p>Per artist, 36 seeded random recordings plus 14 stress cases for era coverage and alternate versions. Use the random draw for the less biased comparison. Tiny era samples are diagnostic only. Cold lookups used the desktop resolver with Node HTTP, two recordings at a time, with no personal trust history.</p></header>
+<main><section><h2>Juice WRLD</h2><strong>68%</strong> <b>34/50 selected</b>
+ <p>12 eras · 32 distinct uploads · 2.8s median</p>
+ <table><thead><tr><th>Sample</th><th>Selected</th><th>Strict</th><th>Plausible</th><th>Exact version</th></tr></thead><tbody><tr><td>All</td><td>34/50 · 68%</td><td>12</td><td>22</td><td>0/31</td></tr><tr><td>Random draw</td><td>26/36 · 72%</td><td>11</td><td>15</td><td>0/19</td></tr><tr><td>Full or OG file</td><td>31/45 · 69%</td><td>12</td><td>19</td><td>0/30</td></tr><tr><td>Partial or snippet</td><td>3/5 · 60%</td><td>0</td><td>3</td><td>0/1</td></tr><tr><td>Lead</td><td>31/45 · 69%</td><td>11</td><td>20</td><td>0/28</td></tr><tr><td>Feature</td><td>3/5 · 60%</td><td>1</td><td>2</td><td>0/3</td></tr><tr><td>Version specified</td><td>21/31 · 68%</td><td>7</td><td>14</td><td>0/31</td></tr><tr><td>No version specified</td><td>13/19 · 68%</td><td>5</td><td>8</td><td>0/0</td></tr></tbody></table>
+ <details><summary>Breakdown by era</summary><table><thead><tr><th>Era</th><th>Selected</th><th>Strict</th><th>Plausible</th><th>Exact version</th></tr></thead><tbody><tr><td>Goodbye &amp; Good Riddance</td><td>10/15 · 67%</td><td>3</td><td>7</td><td>0/9</td></tr><tr><td>WRLD ON DRUGS</td><td>4/8 · 50%</td><td>2</td><td>2</td><td>0/5</td></tr><tr><td>Posthumous</td><td>6/6 · 100%</td><td>3</td><td>3</td><td>0/5</td></tr><tr><td>Death Race for Love</td><td>4/6 · 67%</td><td>1</td><td>3</td><td>0/5</td></tr><tr><td>The Outsiders</td><td>4/5 · 80%</td><td>1</td><td>3</td><td>0/3</td></tr><tr><td>NOTHINGS DIFFERENT ﹤/3</td><td>3/3 · 100%</td><td>1</td><td>2</td><td>0/0</td></tr><tr><td>affliction</td><td>1/2 · 50%</td><td>0</td><td>1</td><td>0/0</td></tr><tr><td>Evil Twins</td><td>0/1 · 0%</td><td>0</td><td>0</td><td>0/1</td></tr><tr><td>JUICED UP THE EP</td><td>1/1 · 100%</td><td>0</td><td>1</td><td>0/1</td></tr><tr><td>Heartbroken In Hollywood 9 9 9</td><td>0/1 · 0%</td><td>0</td><td>0</td><td>0/0</td></tr><tr><td>Untitled Project</td><td>0/1 · 0%</td><td>0</td><td>0</td><td>0/1</td></tr><tr><td>JuiceWRLD 9 9 9</td><td>1/1 · 100%</td><td>1</td><td>0</td><td>0/1</td></tr></tbody></table></details></section><section><h2>Travis Scott</h2><strong>78%</strong> <b>39/50 selected</b>
+ <p>14 eras · 35 distinct uploads · 3.1s median</p>
+ <table><thead><tr><th>Sample</th><th>Selected</th><th>Strict</th><th>Plausible</th><th>Exact version</th></tr></thead><tbody><tr><td>All</td><td>39/50 · 78%</td><td>8</td><td>31</td><td>4/43</td></tr><tr><td>Random draw</td><td>27/36 · 75%</td><td>8</td><td>19</td><td>4/29</td></tr><tr><td>Full or OG file</td><td>30/33 · 91%</td><td>7</td><td>23</td><td>4/30</td></tr><tr><td>Partial or snippet</td><td>9/17 · 53%</td><td>1</td><td>8</td><td>0/13</td></tr><tr><td>Lead</td><td>25/29 · 86%</td><td>6</td><td>19</td><td>3/24</td></tr><tr><td>Feature</td><td>14/21 · 67%</td><td>2</td><td>12</td><td>1/19</td></tr><tr><td>Version specified</td><td>35/43 · 81%</td><td>6</td><td>29</td><td>4/43</td></tr><tr><td>No version specified</td><td>4/7 · 57%</td><td>2</td><td>2</td><td>0/0</td></tr></tbody></table>
+ <details><summary>Breakdown by era</summary><table><thead><tr><th>Era</th><th>Selected</th><th>Strict</th><th>Plausible</th><th>Exact version</th></tr></thead><tbody><tr><td>Utopia [P1]</td><td>9/9 · 100%</td><td>1</td><td>8</td><td>0/9</td></tr><tr><td>Birds</td><td>6/7 · 86%</td><td>2</td><td>4</td><td>2/7</td></tr><tr><td>Rodeo</td><td>6/7 · 86%</td><td>0</td><td>6</td><td>0/6</td></tr><tr><td>Astroworld</td><td>5/6 · 83%</td><td>1</td><td>4</td><td>0/5</td></tr><tr><td>Post-Utopia</td><td>3/5 · 60%</td><td>0</td><td>3</td><td>0/5</td></tr><tr><td>Days Before Rodeo</td><td>2/4 · 50%</td><td>2</td><td>0</td><td>1/2</td></tr><tr><td>Owl Pharaoh</td><td>3/4 · 75%</td><td>1</td><td>2</td><td>1/3</td></tr><tr><td>Utopia [P2]</td><td>1/2 · 50%</td><td>1</td><td>0</td><td>0/1</td></tr><tr><td>The Graduates</td><td>0/1 · 0%</td><td>0</td><td>0</td><td>0/0</td></tr><tr><td>JackBoys 2</td><td>1/1 · 100%</td><td>0</td><td>1</td><td>0/1</td></tr><tr><td>Huncho Jack, Jack Huncho</td><td>0/1 · 0%</td><td>0</td><td>0</td><td>0/1</td></tr><tr><td>JackBoys</td><td>1/1 · 100%</td><td>0</td><td>1</td><td>0/1</td></tr><tr><td>The Scotts</td><td>1/1 · 100%</td><td>0</td><td>1</td><td>0/1</td></tr><tr><td>The Classmates</td><td>1/1 · 100%</td><td>0</td><td>1</td><td>0/1</td></tr></tbody></table></details></section></main>
+<h2>Recording review</h2><p>Strict and plausible describe matcher confidence. Exact version counts the matcher's version label among all version requests. Shared uploads appear on multiple rows. A duration gap above 45 seconds is a review cue only. Exclusion counts overlap. “Check upload label” highlights conflicting version numbers, AI, edits, live performances and similar wording. These are prompts for listening checks.</p>
+<nav><input id=q type=search placeholder="Search title, era or upload" aria-label="Search"><select id=artist aria-label="Artist"><option value="">Both artists</option><option>Juice WRLD</option><option>Travis Scott</option></select><select id=flag aria-label="Review"><option value="">All review flags</option><option>No selection</option><option>Shared upload</option><option>Different version</option><option>Version unclear</option><option>Duration gap</option><option>Plausible</option><option>Strict</option></select><select id=review aria-label="Title cues"><option value="">All titles</option><option value="check">Check upload label</option></select><select id=group aria-label="Sample"><option value="">All samples</option><option>random</option><option>era</option><option>version</option><option>extra</option></select><select id=tier aria-label="Confidence"><option value="">All confidence levels</option><option>strict</option><option>plausible</option><option>none</option></select><output></output></nav>
+<article><table><thead><tr><th>Recording</th><th>Tracker</th><th>Review flag</th><th>Selected upload or common exclusion reasons</th><th>Expected → found</th><th>Lookup</th></tr></thead><tbody><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Amuse U<small>Juice WRLD / WRLD ON DRUGS</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (92) · credit conflict (15) · alias without recording evidence (5)</small>
+ <details><summary>Other candidates</summary><p>Foo Foo : Juice WRLD Ft. G Herbo · 4:32</p><p>Foo Foo (feat. G Herbo) · 3:33</p><p>Foo Foo · 3:33</p></details></td>
+ <td>3:32 → —<small></small></td>
+ <td>99 listings<small>3.8s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Baguettes In The Face<small>Juice WRLD / WRLD ON DRUGS</small></td>
+ <td>Snippet<small>With Gunna</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>artist mismatch (25) · remix or edit (6) · credit conflict (4)</small>
+ </td>
+ <td>— → —<small></small></td>
+ <td>26 listings<small>1.6s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Baptized in Fire · Demo<small>Travis Scott / Birds</small></td>
+ <td>Snippet<small>With Kid Cudi</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (21) · instrumental or beat (14) · credit conflict (11)</small>
+ </td>
+ <td>— → —<small></small></td>
+ <td>27 listings<small>3.1s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Brand New Choppa · Demo 1<small>Travis Scott / Owl Pharaoh</small></td>
+ <td>Snippet<small>With Meek Mill</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (16) · instrumental or beat (9) · unconfirmed performance (8)</small>
+ <details><summary>Other candidates</summary><p>Meek Mill - Brand New Choppas Ft. T.I. &amp; Travis Scott · 4:40</p><p>03 Brand New Choppa (feat. Meek Mill, T.I, Booke, &amp; Dro) - Travi$ Scott · 4:41</p></details></td>
+ <td>— → —<small></small></td>
+ <td>28 listings<small>3.6s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Chimes RMX · Demo<small>Travis Scott / Days Before Rodeo</small></td>
+ <td>Full<small>With Hudson Mohawke</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>remix or edit (13) · unconfirmed guest verse (12) · unconfirmed performance (12)</small>
+ <details><summary>Other candidates</summary><p>CHIMES RMX ft Pusha T, Future, Travi$ Scott, French Montana · 3:13</p><p>Hudson Mohawke - Chimes (Alexander Lewis x Y2K Flip) · 3:03</p><p>Hudson Mohawke - Chimes (Alexander Lewis X Y2K Flip) · 3:03</p></details></td>
+ <td>3:14 → —<small></small></td>
+ <td>35 listings<small>3.7s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Codeine Casket<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (34) · credit conflict (10) · remix or edit (6)</small>
+ <details><summary>Other candidates</summary><p>Codeine Casket · 2:36</p><p>Codein Casket(unreleased) · 2:40</p><p>Codein Casket (Unreleased) · 1:58</p></details></td>
+ <td>2:35 → —<small></small></td>
+ <td>41 listings<small>2.1s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Come To Me · V1<small>Juice WRLD / WRLD ON DRUGS</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (66) · instrumental or beat (10) · credit conflict (10)</small>
+ <details><summary>Other candidates</summary><p>Work Out juice wrld · 4:24</p><p>Juice WRLD- Work Out · 4:24</p><p>Juice WRLD - Work Out · 4:51</p></details></td>
+ <td>— → —<small></small></td>
+ <td>87 listings<small>3.3s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Desire · V4<small>Juice WRLD / Death Race for Love</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (96) · compilation or mixtape (12) · remix or edit (10)</small>
+ <details><summary>Other candidates</summary><p>Desire · 3:10</p><p>Same Thing · 2:36</p><p>Juice WRLD ~ Same Thing · 4:27</p></details></td>
+ <td>3:14 → —<small></small></td>
+ <td>103 listings<small>4.1s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="version" data-tier="none" data-shared="false">
+ <td>Desire · V3<small>Juice WRLD / Death Race for Love</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · version</small></td>
+ <td>No selection<small>title mismatch (96) · speed or pitch edit (9) · compilation or mixtape (6)</small>
+ <details><summary>Other candidates</summary><p>Same Thing · 2:36</p><p>Juice WRLD ~ Same Thing · 4:27</p><p>Desire · 3:10</p></details></td>
+ <td>3:53 → —<small></small></td>
+ <td>103 listings<small>2.9s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Diamonds Dance · V2<small>Travis Scott / Utopia [P2]</small></td>
+ <td>Snippet<small>With Young Thug</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (51) · credit conflict (16) · instrumental or beat (12)</small>
+ <details><summary>Other candidates</summary><p>Young Thug &amp; Gunna - Diamonds Dancing (feat. Travis Scott) · 3:51</p><p>Young Thug &amp; Gunna - Diamonds Dancing (feat. Travis Scott) · 5:23</p></details></td>
+ <td>— → —<small></small></td>
+ <td>74 listings<small>4.1s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="No selection" data-group="extra" data-tier="none" data-shared="false">
+ <td>Dubai Shit · Demo<small>Travis Scott / Astroworld</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · extra</small></td>
+ <td>No selection<small>title mismatch (17) · remix or edit (8) · speed or pitch edit (5)</small>
+ <details><summary>Other candidates</summary><p>Dubai Shit · 1:47</p></details></td>
+ <td>1:38 → —<small></small></td>
+ <td>37 listings<small>3.1s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Facts · Demo 3<small>Travis Scott / Post-Utopia</small></td>
+ <td>Full<small>With CHASE B</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (52) · remix or edit (16) · artist mismatch (10)</small>
+ <details><summary>Other candidates</summary><p>Facts · 3:30</p><p>CHASE FACTS · 2:15</p><p>Chase the Bandz x Cruddy Gang_B-More Eyez-True $tory...Big Facts · 3:12</p></details></td>
+ <td>3:44 → —<small></small></td>
+ <td>61 listings<small>2.9s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="era" data-tier="none" data-shared="false">
+ <td>Franky On Me<small>Juice WRLD / Heartbroken In Hollywood 9 9 9</small></td>
+ <td>Full<small>With RoadRunner GDo</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · era</small></td>
+ <td>No selection<small>credit conflict (4) · indirect artist (3) · unconfirmed guest verse (3)</small>
+ <details><summary>Other candidates</summary><p>Franky On Me (with GDo) · 2:52</p><p>Franky On Me (with GDo) · 2:52</p><p>Franky On Me Pt. 2 · 2:21</p></details></td>
+ <td>2:50 → —<small></small></td>
+ <td>7 listings<small>2.1s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Larry Bird<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (36) · no independent evidence (11) · alias without recording evidence (9)</small>
+ <details><summary>Other candidates</summary><p>Ball Juice WRLD · 2:03</p><p>Ball Out - Juice WRLD Freestyle · 1:48</p><p>Ball out- Juice WRLD · 1:57</p></details></td>
+ <td>3:27 → —<small></small></td>
+ <td>51 listings<small>2.7s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="extra" data-tier="none" data-shared="false">
+ <td>Last Call · V2<small>Juice WRLD / WRLD ON DRUGS</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · extra</small></td>
+ <td>No selection<small>title mismatch (67) · alias without recording evidence (18) · no independent evidence (18)</small>
+ <details><summary>Other candidates</summary><p>Juice WRLD - Fast Life (Unreleased) [NEW LEAK] · 3:45</p><p>Too Fast · 3:31</p><p>Juice WRLD - Lucid Dreams (FAST) · 3:32</p></details></td>
+ <td>3:31 → —<small></small></td>
+ <td>95 listings<small>4.0s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Lil' Nigga<small>Travis Scott / Rodeo</small></td>
+ <td>Snippet<small>With Chief Keef</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (59) · credit conflict (24) · instrumental or beat (16)</small>
+ <details><summary>Other candidates</summary><p>04. My Lil Niggaz Feat Chief Keef Lil Reese · 4:23</p></details></td>
+ <td>— → —<small></small></td>
+ <td>61 listings<small>2.4s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="No selection" data-group="era" data-tier="none" data-shared="false">
+ <td>LoFi · V2<small>Travis Scott / Huncho Jack, Jack Huncho</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · era</small></td>
+ <td>No selection<small>title mismatch (124) · remix or edit (14) · instrumental or beat (13)</small>
+ <details><summary>Other candidates</summary><p>LoFi (ft Quavo &amp; Offset).mp3 · 3:23</p></details></td>
+ <td>2:28 → —<small></small></td>
+ <td>126 listings<small>3.8s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Mr. Heartbreak · V1<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (79) · instrumental or beat (24) · credit conflict (14)</small>
+ <details><summary>Other candidates</summary><p>Juice WRLD - Dark Place (OG).mp3 · 2:35</p><p>Mr. Heartbreak · 2:52</p><p>Mr. Heartbreak · 2:46</p></details></td>
+ <td>3:06 → —<small></small></td>
+ <td>89 listings<small>4.2s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="version" data-tier="none" data-shared="false">
+ <td>Mr. Heartbreak · V2<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · version</small></td>
+ <td>No selection<small>title mismatch (80) · instrumental or beat (24) · credit conflict (14)</small>
+ <details><summary>Other candidates</summary><p>Juice WRLD - Dark Place (OG).mp3 · 2:35</p><p>Mr. Heartbreak · 2:52</p><p>Mr. Heartbreak · 2:46</p></details></td>
+ <td>3:07 → —<small></small></td>
+ <td>90 listings<small>2.8s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Out The Projects · V2<small>Juice WRLD / The Outsiders</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (68) · credit conflict (10) · compilation or mixtape (4)</small>
+ <details><summary>Other candidates</summary><p>Out The Projects -Juice · 4:02</p></details></td>
+ <td>2:59 → —<small></small></td>
+ <td>70 listings<small>3.3s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Powa<small>Travis Scott / Days Before Rodeo</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (75) · compilation or mixtape (14) · instrumental or beat (12)</small>
+ </td>
+ <td>2:00 → —<small></small></td>
+ <td>75 listings<small>2.0s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Ran Off<small>Juice WRLD / affliction</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (46) · credit conflict (6) · compilation or mixtape (5)</small>
+ </td>
+ <td>3:54 → —<small></small></td>
+ <td>46 listings<small>2.4s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Shoot For You · V4<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (55) · unconfirmed version (17) · alias without recording evidence (16)</small>
+ <details><summary>Other candidates</summary><p>Williebillie and king juice ( ready or not). · 4:14</p><p>JUICE WRLD SHOOT FOR LOVE · 4:21</p></details></td>
+ <td>4:21 → —<small></small></td>
+ <td>93 listings<small>4.0s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Spend Dat · Demo 1 · Remix<small>Travis Scott / Post-Utopia</small></td>
+ <td>Snippet<small>With Yung Miami</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>unconfirmed guest verse (24) · unconfirmed performance (24) · no independent evidence (24)</small>
+ <details><summary>Other candidates</summary><p>Yung Miami x TLC No Scrubs x Spend Dat Mashup · 3:12</p><p>Yung Miami- Spend Dat (2WO LEGIT REMIX) · 2:14</p></details></td>
+ <td>— → —<small></small></td>
+ <td>37 listings<small>3.9s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="era" data-tier="none" data-shared="false">
+ <td>Too Drunk · V1<small>Juice WRLD / Untitled Project</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · era</small></td>
+ <td>No selection<small>title mismatch (106) · compilation or mixtape (11) · instrumental or beat (11)</small>
+ <details><summary>Other candidates</summary><p>YOUDONTLOVEME (PROD. NICK MIRA) · 2:36</p><p>I GOT TOO DRUNK (Bad Romance) · 2:10</p></details></td>
+ <td>2:36 → —<small></small></td>
+ <td>111 listings<small>4.5s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="No selection" data-group="era" data-tier="none" data-shared="false">
+ <td>Vicehurt · V2<small>Juice WRLD / Evil Twins</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · era</small></td>
+ <td>No selection<small>title mismatch (83) · unconfirmed version (11) · no independent evidence (10)</small>
+ <details><summary>Other candidates</summary><p>R.I.P jahseh (Juice WRLD unreleased) · 2:23</p><p>Juice WRLD - R.I.P Jahseh · 2:16</p></details></td>
+ <td>2:20 → —<small></small></td>
+ <td>102 listings<small>3.3s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="No selection" data-group="random" data-tier="none" data-shared="false">
+ <td>Welcome to TX<small>Travis Scott / The Graduates</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="miss">No selection</b><small>No automatic pick · random</small></td>
+ <td>No selection<small>title mismatch (26) · instrumental or beat (15) · credit conflict (10)</small>
+ </td>
+ <td>— → —<small></small></td>
+ <td>26 listings<small>1.9s</small></td></tr><tr data-review="check" data-artist="Juice WRLD" data-flag="Shared upload" data-group="random" data-tier="strict" data-shared="true">
+ <td>Bad Boy · V5<small>Juice WRLD / Posthumous</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Shared upload</b><small>strict · random</small></td>
+ <td>Juice Wrld - Bad Boy (with Young Thug) [v2]<small>Conflicting version number · sc:2376461891 · high · guest · alternative version</small>
+ <details><summary>Other candidates</summary><p>Juice Wrld - Bad Boy ft. Young Thug (BOTH JUICE WRLD VERSES) · 3:27</p><p>Bad Boy [V1+V2] - Juice WRLD (feat. Young Thug) · 3:23</p></details></td>
+ <td>2:44 → 2:36<small>8s gap</small></td>
+ <td>25 listings<small>0.9s</small></td></tr><tr data-review="check" data-artist="Juice WRLD" data-flag="Shared upload" data-group="random" data-tier="strict" data-shared="true">
+ <td>Bad Boy · V8<small>Juice WRLD / Posthumous</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Shared upload</b><small>strict · random</small></td>
+ <td>Juice Wrld - Bad Boy (with Young Thug) [v2]<small>Conflicting version number · sc:2376461891 · high · guest · alternative version</small>
+ <details><summary>Other candidates</summary><p>Bad Boy [V1+V2] - Juice WRLD (feat. Young Thug) · 3:23</p><p>Bad Boy (v1) [feat. Young Thug] · 2:39</p></details></td>
+ <td>2:47 → 2:36<small>11s gap</small></td>
+ <td>19 listings<small>0.5s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Shared upload" data-group="random" data-tier="strict" data-shared="true">
+ <td>Heartbeat · V1<small>Travis Scott / Utopia [P1]</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Shared upload</b><small>strict · random</small></td>
+ <td>Travis Scott, Leen - HEARTBEAT ft. KayCyy (Prod. RONNY J)<small>sc:1425797221 · high · guest, producer · unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Travis Scott - HEARTBEAT (feat. KayCyy) · 3:20</p><p>HEARTBEAT - TRAVIS SCOTT FEAT KAYCYY LEAK · 3:43</p><p>Heartbeat Kaycyy and Travis Scott · 3:48</p></details></td>
+ <td>3:12 → 3:27<small>15s gap</small></td>
+ <td>70 listings<small>2.0s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Shared upload" data-group="version" data-tier="plausible" data-shared="true">
+ <td>Heartbeat · V2<small>Travis Scott / Utopia [P1]</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Shared upload</b><small>plausible · version</small></td>
+ <td>Travis Scott, Leen - HEARTBEAT ft. KayCyy (Prod. RONNY J)<small>sc:1425797221 · medium · producer · ambiguous single word, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Travis Scott - Heartbeat (Utopia leak) · 2:59</p><p>Travis Scott - HEARTBEAT (Unreleased) · 2:59</p><p>Travis Scott - Heartbeat ＊HQ＊ (UNRELEASED) · 3:01</p></details></td>
+ <td>3:01 → 3:27<small>26s gap</small></td>
+ <td>96 listings<small>2.9s</small></td></tr><tr data-review="check" data-artist="Travis Scott" data-flag="Shared upload" data-group="random" data-tier="plausible" data-shared="true">
+ <td>Heavy Camp · Demo 3<small>Travis Scott / Astroworld</small></td>
+ <td>Full<small>With Blac Youngsta</small></td>
+ <td><b class="">Shared upload</b><small>plausible · random</small></td>
+ <td>Blac Youngsta x Travis Scott - Heavy Camp FAST<small>Possible speed edit · sc:404443221 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ </td>
+ <td>1:47 → 2:37<small>50s gap</small></td>
+ <td>26 listings<small>3.3s</small></td></tr><tr data-review="check" data-artist="Travis Scott" data-flag="Shared upload" data-group="version" data-tier="plausible" data-shared="true">
+ <td>Heavy Camp · Demo 9<small>Travis Scott / Astroworld</small></td>
+ <td>Full<small>With Blac Youngsta</small></td>
+ <td><b class="">Shared upload</b><small>plausible · version</small></td>
+ <td>Blac Youngsta x Travis Scott - Heavy Camp FAST<small>Possible speed edit · sc:404443221 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ </td>
+ <td>3:31 → 2:37<small>54s gap</small></td>
+ <td>26 listings<small>2.6s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Shared upload" data-group="random" data-tier="plausible" data-shared="true">
+ <td>Praise God · Demo 32<small>Travis Scott / Utopia [P1]</small></td>
+ <td>Full<small>With Kanye West</small></td>
+ <td><b class="">Shared upload</b><small>plausible · random</small></td>
+ <td>praise god - kanye west lil baby travis scott kaycyy<small>sc:1393145146 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Kanye West - Praise God (feat. Travis Scott, KayCyy &amp; Lil Baby) · 3:56</p><p>&quot;Praise God&quot; - Donda - Kanye West feat Travis Scott, Baby Keem · 2:48</p><p>Praise God - Kanye West Feat. Travis Scott (Unreleased By Narronex) · 1:40</p></details></td>
+ <td>4:00 → 3:56<small>4s gap</small></td>
+ <td>56 listings<small>4.4s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Shared upload" data-group="random" data-tier="plausible" data-shared="true">
+ <td>Praise God · Demo 33<small>Travis Scott / Utopia [P1]</small></td>
+ <td>Full<small>With Kanye West</small></td>
+ <td><b class="">Shared upload</b><small>plausible · random</small></td>
+ <td>praise god - kanye west lil baby travis scott kaycyy<small>sc:1393145146 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Kanye West - Praise God (feat. Travis Scott, KayCyy &amp; Lil Baby) · 3:56</p><p>&quot;Praise God&quot; - Donda - Kanye West feat Travis Scott, Baby Keem · 2:48</p></details></td>
+ <td>4:00 → 3:56<small>4s gap</small></td>
+ <td>57 listings<small>3.3s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Shared upload" data-group="random" data-tier="plausible" data-shared="true">
+ <td>Serenade · Demo 3<small>Travis Scott / Birds</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Shared upload</b><small>plausible · random</small></td>
+ <td>Travi$ Scott - Serenade (Mike Dean Version)<small>sc:999846112 · medium · producer · unconfirmed performance, ambiguous single word, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Travis Scott - Serenade ( MIKE DEAN VERSION ) [prod.eMr676] · 4:02</p></details></td>
+ <td>3:26 → 2:58<small>28s gap</small></td>
+ <td>93 listings<small>3.5s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Shared upload" data-group="version" data-tier="plausible" data-shared="true">
+ <td>Serenade · Demo 1<small>Travis Scott / Birds</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Shared upload</b><small>plausible · version</small></td>
+ <td>Travi$ Scott - Serenade (Mike Dean Version)<small>sc:999846112 · medium · producer · unconfirmed performance, ambiguous single word, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Travis Scott - Serenade ( MIKE DEAN VERSION ) [prod.eMr676] · 4:02</p></details></td>
+ <td>2:58 → 2:58<small>0s gap</small></td>
+ <td>95 listings<small>2.6s</small></td></tr><tr data-review="check" data-artist="Juice WRLD" data-flag="Shared upload" data-group="random" data-tier="plausible" data-shared="true">
+ <td>Without Me · V6 · Remix<small>Juice WRLD / Death Race for Love</small></td>
+ <td>OG File<small>With Halsey</small></td>
+ <td><b class="">Shared upload</b><small>plausible · random</small></td>
+ <td>Juice Wrld &amp; Halsey - Go Without Me (Josh The Hood Mashup)<small>Other performance or edit · sc:1435990777 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>BETTER NOW X WITHOUT ME [Mashup]  Halsey Post Malone Juice WRLD · 4:24</p><p>Halsey - Without Me (TRØLL Bootleg) · 3:42</p></details></td>
+ <td>3:51 → 2:29<small>82s gap</small></td>
+ <td>56 listings<small>2.7s</small></td></tr><tr data-review="check" data-artist="Juice WRLD" data-flag="Shared upload" data-group="version" data-tier="plausible" data-shared="true">
+ <td>Without Me · V8 · Remix<small>Juice WRLD / Death Race for Love</small></td>
+ <td>OG File<small>With Halsey</small></td>
+ <td><b class="">Shared upload</b><small>plausible · version</small></td>
+ <td>Juice Wrld &amp; Halsey - Go Without Me (Josh The Hood Mashup)<small>Other performance or edit · sc:1435990777 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>BETTER NOW X WITHOUT ME [Mashup]  Halsey Post Malone Juice WRLD · 4:24</p><p>Halsey - Without Me (TRØLL Bootleg) · 3:42</p></details></td>
+ <td>3:49 → 2:29<small>80s gap</small></td>
+ <td>56 listings<small>2.6s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Different version" data-group="random" data-tier="strict" data-shared="false">
+ <td>Blastoff · V1<small>Juice WRLD / WRLD ON DRUGS</small></td>
+ <td>Full<small>With Trippie Redd</small></td>
+ <td><b class="">Different version</b><small>strict · random</small></td>
+ <td>Blastoff Demo 1 - Juice WRLD ft Trippie Redd .mp3<small>sc:2124791856 · high · guest · alternative version</small>
+ <details><summary>Other candidates</summary><p>Blastoff - Trippie Redd Ft Juice Wrld V2 · 3:41</p></details></td>
+ <td>2:52 → 2:53<small>1s gap</small></td>
+ <td>9 listings<small>1.5s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="era" data-tier="plausible" data-shared="false">
+ <td>$tay · Demo<small>Travis Scott / The Classmates</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · era</small></td>
+ <td>$tay - Travis Scott &amp; Jason Eric (prod. Travi$ )<small>sc:560134023 · weak · unconfirmed performance, no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>tay royce - Outro (Playboi Carti x Travis Scott) · 1:41</p></details></td>
+ <td>— → 4:16<small></small></td>
+ <td>113 listings<small>3.1s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>3500 · Demo 4<small>Travis Scott / Rodeo</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Travi$ Scott- 3500 (feat. Future &amp; 2 Chainz) [Prod. By Metro Boomin, Zaytoven, &amp; Mike Dean]<small>sc:209415034 · medium · guest, producer · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Travi$ Scott - 3500 For The Coat (feat. Future &amp; 2 Chainz) · 2:13</p><p>3500 - travis scott · 2:59</p><p>Travis Scott - 3500(DEMO) · 2:59</p></details></td>
+ <td>6:06 → 7:42<small>96s gap</small></td>
+ <td>84 listings<small>3.7s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Bake Sale · Demo 3<small>Travis Scott / Birds</small></td>
+ <td>Incomplete<small>With Wiz Khalifa</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>WIZ KHALIFA TRAVIS SCOTT BAKE SALE THIS IS MAYDAY - SLICK TALKER<small>sc:244430764 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>WIZ KHALIFA TRAVIS SCOTT BAKE SALE THIS IS MAYDAY - THE PLUG · 3:15</p><p>WIZ KHALIFA TRAVIS SCOTT BAKE SALE THIS IS MAYDAY - TALKS CHEAP · 2:39</p></details></td>
+ <td>— → 4:15<small></small></td>
+ <td>43 listings<small>4.1s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Can U Be · Post-Release Rework<small>Travis Scott / Post-Utopia</small></td>
+ <td>Full<small>With Kanye West &amp; Ty Dolla $ign</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>¥$, Kanye West, &amp; Ty Dolla $ign - CAN U BE (Feat. Travis Scott)<small>sc:1893761280 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Can U Be - $, Kanye West, Travis Scott, Ty Dolla $ign · 6:10</p></details></td>
+ <td>— → 6:10<small></small></td>
+ <td>25 listings<small>5.1s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Carousel · Demo 3<small>Travis Scott / Astroworld</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>TRAVIS SCOTT FEAT. FRANK OCEAN - CAROUSEL<small>sc:307718318 · medium · guest · unconfirmed performance, ambiguous single word, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Take Away The Carousel - Travis Scott, Frank Ocean, Alonestar, Young Thug · 2:00</p><p>Sicko Carousel (Ft. Drake &amp; Travis Scott) · 2:48</p></details></td>
+ <td>2:29 → 2:51<small>22s gap</small></td>
+ <td>91 listings<small>3.3s</small></td></tr><tr data-review="check" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Celebrate · Demo 3<small>Travis Scott / Utopia [P1]</small></td>
+ <td>Full<small>With DJ Khaled</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>DJ Khaled,Travis Scott &amp; Post Malone - Celebrate(DJ ROCCO &amp; DJ EVER B RMX)(FULL VERSION ON PATREON)<small>Other performance or edit · sc:623195340 · medium · guest · unconfirmed performance, ambiguous single word, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>DJ Khaled Ft Travis Scott &amp; Post Malone - Celebrate · 3:14</p><p>DJ Khaled - Celebrate Ft. Travis Scott, Post Malone · 2:51</p></details></td>
+ <td>— → 3:30<small></small></td>
+ <td>77 listings<small>7.6s</small></td></tr><tr data-review="check" data-artist="Juice WRLD" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Conversations · V2<small>Juice WRLD / The Outsiders</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Juice WRLD - Conversations Freestyle By KOH (Unreleased)<small>Other performance or edit · sc:1018091608 · medium · no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Juice WRLD - Perky Conversations Ft. The Kid LAROI (AI) · 3:06</p><p>Juice WRLD - Perky Conversations · 2:53</p><p>Conversations · 3:02</p></details></td>
+ <td>3:24 → 3:23<small>1s gap</small></td>
+ <td>108 listings<small>3.3s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="extra" data-tier="plausible" data-shared="false">
+ <td>Dipped · V1<small>Travis Scott / Rodeo</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · extra</small></td>
+ <td>Travis Scott - Dipped (2015)<small>sc:2138932854 · weak · no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Dipped · 2:04</p></details></td>
+ <td>— → 2:04<small></small></td>
+ <td>95 listings<small>2.0s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Drive · Demo 2<small>Travis Scott / Owl Pharaoh</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Travis Scott - Drive (ft. James Fauntleroy)<small>sc:93273937 · medium · guest · unconfirmed performance, ambiguous single word, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Travi$ Scott/Drive ft. James Fauntleroy · 3:29</p><p>Drive ft. James Fauntleroy · 5:15</p><p>Drive (feat. James Fauntleroy) · 5:15</p></details></td>
+ <td>— → 5:15<small></small></td>
+ <td>74 listings<small>3.4s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Facts · Demo 1<small>Travis Scott / Post-Utopia</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Travis Scott - Facts (feat. Big Sean) (2025)<small>sc:2248318022 · weak · unconfirmed performance, no independent evidence, unconfirmed version</small>
+ </td>
+ <td>2:02 → 3:00<small>58s gap</small></td>
+ <td>68 listings<small>2.6s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Hide · V1<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Hide - Juice Wrld<small>sc:1386779125 · medium · no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Hide - Juice Wrld · 2:08</p><p>Juice WRLD &amp; Lil west - Hide V1 (Unreleased/Leak) · 5:35</p></details></td>
+ <td>4:29 → 4:30<small>1s gap</small></td>
+ <td>73 listings<small>3.1s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Kick Out · Demo 2<small>Travis Scott / JackBoys 2</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>KICK OUT - Travis Scott (JACKBOYS 2 unreleased)<small>sc:2088192522 · weak · unconfirmed performance, no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>travis scott x jackboys 2 “kick out” - 2025 · 2:27</p></details></td>
+ <td>— → 2:19<small></small></td>
+ <td>32 listings<small>3.7s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="strict" data-shared="false">
+ <td>Left Cheek Right Cheek · V2<small>Travis Scott / Astroworld</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>strict · random</small></td>
+ <td>Travis Scott - Left Cheek Right Cheek ft. Jeremih &amp; Quentin Miller<small>sc:839129713 · high · guest · unconfirmed version · Stronger supporting evidence</small>
+ <details><summary>Other candidates</summary><p>Travis Scott &amp; Jeremih - Left Cheek, Right Cheek (Try Me) · 4:23</p><p>Travis Scott - Left Cheek, Right Cheek (Unreleased) · 2:03</p></details></td>
+ <td>— → 6:40<small></small></td>
+ <td>25 listings<small>1.3s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Lonely Road · V1<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Juice WRLD, Lil Peep - Lonely Road<small>sc:1422167770 · medium · no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Juice Wrld Lonely Road Studio Session · 5:13</p><p>Lonely road // Juice WRLD · 5:35</p><p>Survive- Juice Wrld · 2:54</p></details></td>
+ <td>3:04 → 3:09<small>5s gap</small></td>
+ <td>97 listings<small>3.8s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Meant Forever · V8<small>Juice WRLD / The Outsiders</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>juice wrld leak- meant forever<small>sc:2119046907 · weak · no independent evidence, unconfirmed version</small>
+ </td>
+ <td>2:48 → 2:04<small>44s gap</small></td>
+ <td>25 listings<small>5.3s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="extra" data-tier="plausible" data-shared="false">
+ <td>Minus · V1<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · extra</small></td>
+ <td>Juice WRLD - Minus<small>sc:1039136167 · medium · no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Juice WRLD - Minus OG · 3:21</p><p>Juice WRLD - Minus (unreleased) · 3:32</p><p>Minus · 3:32</p></details></td>
+ <td>3:20 → 3:33<small>13s gap</small></td>
+ <td>77 listings<small>2.8s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="era" data-tier="strict" data-shared="false">
+ <td>Money Hunt · V1<small>Juice WRLD / JuiceWRLD 9 9 9</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>strict · era</small></td>
+ <td>money hunt [prod. joey88]<small>sc:2330455877 · high · producer · unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Juice Wrld - Money Hunt · 3:24</p></details></td>
+ <td>3:37 → 4:38<small>61s gap</small></td>
+ <td>53 listings<small>1.8s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>My Name · V2<small>Juice WRLD / Posthumous</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>My Name - Juice WRLD<small>sc:1554713083 · medium · no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>*NEW* Juice Wrld - Eminem 'My Name Is' FREESTYLE · 1:53</p><p>Juice WRLD- My Name Is Freestyle · 1:53</p></details></td>
+ <td>1:50 → 1:51<small>1s gap</small></td>
+ <td>65 listings<small>3.4s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="random" data-tier="strict" data-shared="false">
+ <td>New Girl · V1<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>strict · random</small></td>
+ <td>Latex [New Girl] [OG] (Studio Sessions) - Juice WRLD<small>sc:2022558765 · high · second_title · unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Juice WRLD - New Girl · 2:09</p><p>New Girl · 2:09</p></details></td>
+ <td>4:09 → 5:26<small>77s gap</small></td>
+ <td>75 listings<small>2.5s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>On My Vibe · Demo<small>Travis Scott / Rodeo</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Travis Scott - On My Vibe<small>sc:219766508 · weak · unconfirmed performance, no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Travi$ Scott &amp; Duke - On My Vibe [Prod. By Travi$ Scott] · 3:54</p><p>On My Vibe Feat Travis Scott Duke Prod By Travis Scott · 3:54</p></details></td>
+ <td>— → 3:38<small></small></td>
+ <td>28 listings<small>3.1s</small></td></tr><tr data-review="check" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Pick Up the Phone · Demo 6<small>Travis Scott / Birds</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Travis Scott - Pick Up The Phone ft. Young Thug, Quavo Live Performance<small>Other performance or edit · sc:1722869550 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Travis Scott - Pick Up The Phone Ft. Young Thug &amp; Quavo · 10:06</p></details></td>
+ <td>4:11 → 3:48<small>23s gap</small></td>
+ <td>55 listings<small>4.2s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="extra" data-tier="plausible" data-shared="false">
+ <td>Pipe Down · Demo 2<small>Travis Scott / Post-Utopia</small></td>
+ <td>Full<small>With Young Thug</small></td>
+ <td><b class="">Version unclear</b><small>plausible · extra</small></td>
+ <td>Young Thug - Pipe Down (feat. Travis Scott) (2024)<small>sc:2125263687 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ </td>
+ <td>3:04 → 3:31<small>27s gap</small></td>
+ <td>50 listings<small>3.7s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Praise God · Demo 8<small>Travis Scott / Utopia [P1]</small></td>
+ <td>Full<small>With Kanye West</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Praise God - Kanye West Feat. Travis Scott (Unreleased By Narronex)<small>sc:1137780637 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Praise God (hq, December 2020) [feat. Travis Scott &amp; Pusha T] Kanye West Donda 2 leak · 1:55</p><p>Kanye West - Praise God (ft. Bruza The General &amp; Travis Scott) · 1:10</p><p>Praise God [V10] (ref. Pusha T) (feat. Travis Scott) (prod. 30 Roc, Dem Jointz, E*Vax &amp; Zentachi) · 1:55</p></details></td>
+ <td>1:47 → 1:40<small>7s gap</small></td>
+ <td>58 listings<small>3.8s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="extra" data-tier="plausible" data-shared="false">
+ <td>Praise God · Demo 19<small>Travis Scott / Utopia [P1]</small></td>
+ <td>Full<small>With Kanye West</small></td>
+ <td><b class="">Version unclear</b><small>plausible · extra</small></td>
+ <td>Praise God (hq, December 2020) [feat. Travis Scott &amp; Pusha T] Kanye West Donda 2 leak<small>sc:1235542897 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>praise god - kanye west lil baby travis scott kaycyy · 3:56</p><p>Praise God - Kanye West (feat. Travis Scott &amp; KayCyy) · 2:14</p></details></td>
+ <td>2:30 → 1:55<small>35s gap</small></td>
+ <td>79 listings<small>3.9s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="random" data-tier="strict" data-shared="false">
+ <td>Repo · V1<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>strict · random</small></td>
+ <td>Juice WRLD - Repo (No Depot OG)<small>sc:2438240745 · high · producer, second_title · unconfirmed version</small>
+ </td>
+ <td>3:09 → 3:09<small>0s gap</small></td>
+ <td>57 listings<small>1.8s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="era" data-tier="plausible" data-shared="false">
+ <td>RUNNAWAY FREESTYLE · V1<small>Juice WRLD / JUICED UP THE EP</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · era</small></td>
+ <td>Juice WRLD - Runnaway Freestyle<small>sc:2458496412 · medium · no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>JuiceWRLD-RUNNAWAY FREESTYLE · 5:43</p><p>RUNNAWAY FREESTYLE · 5:44</p></details></td>
+ <td>5:43 → 5:41<small>2s gap</small></td>
+ <td>102 listings<small>3.3s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Slasher · V5<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Juice WRLD - SLASHER<small>sc:1419031789 · medium · no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Slasher-Juice WRLD · 3:16</p><p>Juice WRLD - Mayday『Unreleased』『Audio』 · 3:39</p></details></td>
+ <td>3:29 → 3:39<small>10s gap</small></td>
+ <td>90 listings<small>3.6s</small></td></tr><tr data-review="check" data-artist="Juice WRLD" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Smile · V4<small>Juice WRLD / Posthumous</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Juice WRLD, The Weeknd - Smile (Version Cumbia) - DJ Danger<small>Other performance or edit · sc:871899397 · medium · guest · ambiguous single word, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Juice WRLD &amp; The Weeknd - Smile (3van3van3van Flip) · 2:38</p><p>Juice Wrld - Make Me Smile (Unreleased) · 2:21</p><p>Smile (with The Weeknd) · 3:15</p></details></td>
+ <td>3:22 → 3:01<small>21s gap</small></td>
+ <td>97 listings<small>3.5s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="version" data-tier="plausible" data-shared="false">
+ <td>Smile · V3<small>Juice WRLD / Posthumous</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · version</small></td>
+ <td>See you smile ~ Juice WRLD (feat. Morgan Wallen)<small>sc:1933948556 · medium · no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Juice Wrld - Make Me Smile (Unreleased) · 2:21</p><p>Smile V3 JUICE WRLD · 6:33</p><p>Smile (with The Weeknd) · 3:15</p></details></td>
+ <td>3:22 → 3:26<small>4s gap</small></td>
+ <td>102 listings<small>3.2s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="extra" data-tier="plausible" data-shared="false">
+ <td>The Relays · Demo 3<small>Travis Scott / Utopia [P1]</small></td>
+ <td>Full<small>With Maxo Kream</small></td>
+ <td><b class="">Version unclear</b><small>plausible · extra</small></td>
+ <td>Maxo Kream feat. Travis Scott - The Relays<small>sc:653438516 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ </td>
+ <td>3:19 → 2:46<small>33s gap</small></td>
+ <td>42 listings<small>3.5s</small></td></tr><tr data-review="check" data-artist="Travis Scott" data-flag="Version unclear" data-group="era" data-tier="plausible" data-shared="false">
+ <td>The Scotts · Demo<small>Travis Scott / The Scotts</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · era</small></td>
+ <td>How THE SCOTTS By Travis Scott and Kid Cudi Shoulda Went<small>Other performance or edit · sc:813603694 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Travis Scott, Kid Cudi - THE SCOTTS [Minardo Bootleg] · 3:13</p><p>The Scotts,&quot; Kid Cudi pulled the plug on his long-anticipated album with Travis Scott, during a fan Q&amp;A on Wednesday (December 21). · 1:12</p><p>Travis Scott - The Curse (UNRELEASED) · 3:54</p></details></td>
+ <td>2:05 → 2:16<small>11s gap</small></td>
+ <td>81 listings<small>3.6s</small></td></tr><tr data-review="check" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>TKN · Demo<small>Travis Scott / Utopia [P1]</small></td>
+ <td>Snippet<small>With ROSALÍA</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>ROSALÍA &amp; Travis Scott - TKN (Lkhn Bootleg)<small>Other performance or edit · sc:832200115 · medium · guest · unconfirmed performance, ambiguous single word, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>ROSALÍA &amp; Travis Scott - TKN · 2:11</p><p>ROSALÍA &amp; Travis Scott - TKN (VERSION RKT)| BARNAMIX · 3:12</p><p>TKN X COFFEE BEAN (ROSALÍA &amp; Travis Scott) · 1:24</p></details></td>
+ <td>— → 3:04<small></small></td>
+ <td>45 listings<small>3.6s</small></td></tr><tr data-review="check" data-artist="Travis Scott" data-flag="Version unclear" data-group="era" data-tier="plausible" data-shared="false">
+ <td>Top Floor · Demo<small>Travis Scott / JackBoys</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · era</small></td>
+ <td>Gunna ft Travis Scott-Top Floor (flip)<small>Other performance or edit · sc:2161668336 · medium · guest · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Top Floor Música de Funk Trap Drill Hiphop Rap Set Sequência Oruam Drake Central Cee Travis Scott · 5:02</p><p>Top Floor feat. Travis Scott · 2:50</p></details></td>
+ <td>2:07 → 2:23<small>16s gap</small></td>
+ <td>43 listings<small>3.1s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Up To Something · Demo 5<small>Travis Scott / Rodeo</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · random</small></td>
+ <td>Metro Boomin Ft Travis Scott &amp; Young Thug - Up To Something<small>sc:523818741 · medium · guest, producer · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Metro Boomin, Young Thug &amp; Travis Scott - Up To Something (Menta Rebeat) · 2:16</p></details></td>
+ <td>0:31 → 2:51<small>140s gap</small></td>
+ <td>68 listings<small>4.8s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="version" data-tier="plausible" data-shared="false">
+ <td>Up To Something · Demo 2<small>Travis Scott / Rodeo</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · version</small></td>
+ <td>Metro Boomin Ft. Young Thug &amp; Travis Scott - Up To Something .viiii<small>sc:773470282 · medium · producer · unconfirmed performance, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Metro Boomin Ft Travis Scott &amp; Young Thug - Up To Something · 2:51</p></details></td>
+ <td>3:13 → 3:05<small>8s gap</small></td>
+ <td>74 listings<small>4.5s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Version unclear" data-group="extra" data-tier="plausible" data-shared="false">
+ <td>Wasted · Demo 7<small>Travis Scott / Rodeo</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · extra</small></td>
+ <td>Travis Scott - Wasted ft. Juicy J<small>sc:1188707932 · medium · guest · unconfirmed performance, ambiguous single word, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Travis Scott - Wasted [Demo] · 2:40</p></details></td>
+ <td>3:54 → 5:41<small>107s gap</small></td>
+ <td>76 listings<small>2.8s</small></td></tr><tr data-review="check" data-artist="Juice WRLD" data-flag="Version unclear" data-group="extra" data-tier="plausible" data-shared="false">
+ <td>Won't Let Go · V4<small>Juice WRLD / Death Race for Love</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · extra</small></td>
+ <td>&quot;won't let go&quot; by juice wrld, but if it was lofi<small>Other performance or edit · sc:2342880710 · medium · no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Won't Let Go · 3:20</p></details></td>
+ <td>3:21 → 3:16<small>5s gap</small></td>
+ <td>44 listings<small>3.3s</small></td></tr><tr data-review="check" data-artist="Juice WRLD" data-flag="Version unclear" data-group="random" data-tier="strict" data-shared="false">
+ <td>WRLD On Drugs · V2<small>Juice WRLD / WRLD ON DRUGS</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>strict · random</small></td>
+ <td>Future — &quot;Oxy&quot; (Juice WRLD Verse Only | w/ Chorus) ‍  ‍ [Wrld On Drugs]<small>Verse only · sc:770204764 · high · guest · unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Future &amp; Juice WRLD — &quot;Oxy&quot; (NO LIL WAYNE) ‍  ‍ [Wrld On Drugs] · 3:04</p><p>Future &amp; Juice WRLD - Wrld On Drugs · 3:28</p></details></td>
+ <td>4:34 → 2:00<small>154s gap</small></td>
+ <td>76 listings<small>2.5s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Version unclear" data-group="version" data-tier="plausible" data-shared="false">
+ <td>WRLD On Drugs · V1<small>Juice WRLD / WRLD ON DRUGS</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Version unclear</b><small>plausible · version</small></td>
+ <td>Future &amp; Juice WRLD — &quot;Oxy&quot; (NO LIL WAYNE) ‍  ‍ [Wrld On Drugs]<small>sc:770208640 · weak · no independent evidence, unconfirmed version</small>
+ <details><summary>Other candidates</summary><p>Future &amp; Juice WRLD - Wrld On Drugs · 3:28</p><p>Polo G &amp; Juice WRLD - Wrld On Drugs · 3:48</p></details></td>
+ <td>4:08 → 3:04<small>64s gap</small></td>
+ <td>98 listings<small>4.4s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Duration gap" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Die To Me<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Duration gap</b><small>plausible · random</small></td>
+ <td>Juice WRLD - You could die to me<small>sc:1372655863 · weak · no independent evidence</small>
+ <details><summary>Other candidates</summary><p>Die To Me · 2:03</p></details></td>
+ <td>2:57 → 1:44<small>73s gap</small></td>
+ <td>36 listings<small>2.1s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Duration gap" data-group="random" data-tier="plausible" data-shared="false">
+ <td>No Evidence<small>Juice WRLD / WRLD ON DRUGS</small></td>
+ <td>Incomplete<small>Lead</small></td>
+ <td><b class="">Duration gap</b><small>plausible · random</small></td>
+ <td>Juice Wrld - No Evidence (unreleased)<small>sc:1485742429 · weak · no independent evidence</small>
+ <details><summary>Other candidates</summary><p>No Evidence · 2:25</p></details></td>
+ <td>2:24 → 3:15<small>51s gap</small></td>
+ <td>50 listings<small>5.0s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Plausible" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Army<small>Juice WRLD / NOTHINGS DIFFERENT ﹤/3</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="">Plausible</b><small>plausible · random</small></td>
+ <td>Juice WRLD  - Army  (UNRELEASED) ( LEAK)<small>sc:1671386205 · weak · no independent evidence</small>
+ <details><summary>Other candidates</summary><p>Army armory-juice wrld (skip to 58 sec) · 3:09</p><p>What's Poppin · 3:52</p></details></td>
+ <td>— → 3:07<small></small></td>
+ <td>97 listings<small>2.4s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Plausible" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Family<small>Travis Scott / Astroworld</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="">Plausible</b><small>plausible · random</small></td>
+ <td>Travis Scott - Watching Family Guy No Way To Pause It<small>sc:1252454926 · weak · no independent evidence</small>
+ <details><summary>Other candidates</summary><p>Future Ft. Travis Scott - Family Forever (Prod. Metro Boomin) · 2:19</p><p>CINDERELLA / FAMILY FOREVER - Travis scott feat. future (BEST VERSION) · 2:45</p></details></td>
+ <td>— → 2:10<small></small></td>
+ <td>62 listings<small>1.5s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Plausible" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Go Home<small>Juice WRLD / NOTHINGS DIFFERENT ﹤/3</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Plausible</b><small>plausible · random</small></td>
+ <td>Juice Wrld - Go Home<small>sc:2301678710 · medium · no independent evidence</small>
+ <details><summary>Other candidates</summary><p>Juice WRLD - Go Home · 3:47</p><p>Go home feat. Ayleo · 3:45</p><p>Rodger Go Home · 3:42</p></details></td>
+ <td>3:43 → 3:56<small>13s gap</small></td>
+ <td>85 listings<small>3.2s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Plausible" data-group="extra" data-tier="plausible" data-shared="false">
+ <td>Lavish<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Plausible</b><small>plausible · extra</small></td>
+ <td>Lavish-Juice WRLD (Unreleased) [Prod.Pxrtus]<small>sc:2408011803 · medium · no independent evidence</small>
+ <details><summary>Other candidates</summary><p>Juice Wrld Lavish Skip to one minute · 2:54</p><p>lavish · 3:38</p></details></td>
+ <td>2:52 → 3:05<small>13s gap</small></td>
+ <td>69 listings<small>2.5s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Plausible" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Made It Work<small>Juice WRLD / The Outsiders</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Plausible</b><small>plausible · random</small></td>
+ <td>Juice WRLD - Made It Work (Unreleased)<small>sc:1551687109 · medium · no independent evidence</small>
+ <details><summary>Other candidates</summary><p>Juice Wrld-Made it work (under 25) · 3:00</p></details></td>
+ <td>3:35 → 3:36<small>1s gap</small></td>
+ <td>25 listings<small>1.4s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Plausible" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Momma Be Trippin<small>Travis Scott / Owl Pharaoh</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Plausible</b><small>plausible · random</small></td>
+ <td>Travis Scott - Momma Be Trippin<small>sc:156370831 · medium · no independent evidence</small>
+ <details><summary>Other candidates</summary><p>Momma Be Trippin - Travis Scott · 3:32</p><p>Travis Scott - Momma Be Trippin · 3:32</p></details></td>
+ <td>3:32 → 3:33<small>1s gap</small></td>
+ <td>45 listings<small>2.7s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Plausible" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Raf Simons<small>Juice WRLD / affliction</small></td>
+ <td>Snippet<small>Lead</small></td>
+ <td><b class="">Plausible</b><small>plausible · random</small></td>
+ <td>Juice WRLD - Raf Simons Prod.Reaper X RockyRoadz<small>sc:1618653156 · weak · no independent evidence</small>
+ </td>
+ <td>— → 4:58<small></small></td>
+ <td>31 listings<small>2.2s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Plausible" data-group="random" data-tier="plausible" data-shared="false">
+ <td>Slenderman<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Plausible</b><small>plausible · random</small></td>
+ <td>Juice WRLD - Slenderman<small>sc:1206090325 · weak · no independent evidence</small>
+ <details><summary>Other candidates</summary><p>slenderman (part of unreleased session) - Juice wrld · 8:04</p></details></td>
+ <td>3:55 → 3:22<small>33s gap</small></td>
+ <td>25 listings<small>3.6s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Strict" data-group="random" data-tier="strict" data-shared="false">
+ <td>Dark Queen<small>Juice WRLD / Goodbye &amp; Good Riddance</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Strict</b><small>strict · random</small></td>
+ <td>Death Penalty (Dark Queen)<small>sc:1478226826 · high · second_title</small>
+ </td>
+ <td>3:32 → 3:32<small>0s gap</small></td>
+ <td>25 listings<small>0.9s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Strict" data-group="random" data-tier="strict" data-shared="false">
+ <td>Drugs You Should Try It · Demo<small>Travis Scott / Days Before Rodeo</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Strict</b><small>strict · random</small></td>
+ <td>Drugs You Should Try It (Demo)<small>sc:980882290 · high · version</small>
+ <details><summary>Other candidates</summary><p>Travis Scott - Drugs You Should Try It (OG)(Unreleased) · 3:39</p></details></td>
+ <td>3:39 → 3:39<small>0s gap</small></td>
+ <td>25 listings<small>0.7s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Strict" data-group="random" data-tier="strict" data-shared="false">
+ <td>Flocky Flocky<small>Travis Scott / Utopia [P2]</small></td>
+ <td>Full<small>With Don Toliver</small></td>
+ <td><b class="">Strict</b><small>strict · random</small></td>
+ <td>Travis Scott &amp; Don Toliver - Flocky Flocky<small>sc:2233798001 · high · guest</small>
+ <details><summary>Other candidates</summary><p>don toliver x travis scott - flocky flocky #soflojook #jazzebaile · 2:06</p><p>DON TOLIVER &amp; TRAVIS SCOTT - FLOCKY FLOCKY (BRYSEPH BOOTLEG) (FREE DOWNLOAD) · 3:44</p></details></td>
+ <td>3:03 → 3:04<small>1s gap</small></td>
+ <td>25 listings<small>1.0s</small></td></tr><tr data-review="check" data-artist="Travis Scott" data-flag="Strict" data-group="random" data-tier="strict" data-shared="false">
+ <td>FML · Demo 4<small>Travis Scott / Birds</small></td>
+ <td>Full<small>With Kanye West</small></td>
+ <td><b class="">Strict</b><small>strict · random</small></td>
+ <td>FML - Kanye West (DEMO EVOLUTION) feat. Travis Scott, The Weeknd, &amp; Bon Iver<small>Other performance or edit · sc:1302032437 · high · guest, version</small>
+ <details><summary>Other candidates</summary><p>FML [V7] - Kanye West (feat. Travis Scott) · 4:46</p></details></td>
+ <td>4:52 → 4:37<small>15s gap</small></td>
+ <td>25 listings<small>0.6s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Strict" data-group="random" data-tier="strict" data-shared="false">
+ <td>Jetta<small>Juice WRLD / The Outsiders</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Strict</b><small>strict · random</small></td>
+ <td>Juice Wrld - Jetta V1.0 Money Kbeazy<small>sc:1900840608 · high · producer</small>
+ <details><summary>Other candidates</summary><p>Juice WRLD - Jetta · 2:31</p><p>Jetta Juice Wrld · 2:31</p></details></td>
+ <td>2:30 → 2:31<small>1s gap</small></td>
+ <td>25 listings<small>0.6s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Strict" data-group="random" data-tier="strict" data-shared="false">
+ <td>Let Me Go<small>Juice WRLD / NOTHINGS DIFFERENT ﹤/3</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Strict</b><small>strict · random</small></td>
+ <td>JuiceWRLD- left me cold<small>sc:2259766532 · high · second_title</small>
+ <details><summary>Other candidates</summary><p>Juice WRLD - Left Me Cold · 2:51</p><p>Juice WRLD - Left Me Cold (V1) · 3:48</p></details></td>
+ <td>4:09 → 4:10<small>1s gap</small></td>
+ <td>67 listings<small>2.1s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Strict" data-group="random" data-tier="strict" data-shared="false">
+ <td>Mamacita<small>Travis Scott / Days Before Rodeo</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Strict</b><small>strict · random</small></td>
+ <td>Travi$ Scott- Mamacita (ft. Rich Homie Quan &amp; Young Thug) [Prod. By Metro Boomin &amp; DJ Dahi]<small>sc:163751389 · high · guest, producer</small>
+ <details><summary>Other candidates</summary><p>Travi$ Scott Feat Rich Homie Quan &amp; Young Thug - Mamacita (DatPiff Exclusive) Screw · 5:37</p></details></td>
+ <td>4:34 → 4:34<small>0s gap</small></td>
+ <td>25 listings<small>0.5s</small></td></tr><tr data-review="check" data-artist="Travis Scott" data-flag="Strict" data-group="random" data-tier="strict" data-shared="false">
+ <td>Night · V4<small>Travis Scott / Owl Pharaoh</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Strict</b><small>strict · random</small></td>
+ <td>Riding in the night - travis scott (feat. 21 savage)Ai V4<small>AI label · sc:1594372266 · high · version</small>
+ </td>
+ <td>3:41 → 3:53<small>12s gap</small></td>
+ <td>6 listings<small>0.5s</small></td></tr><tr data-review="other" data-artist="Travis Scott" data-flag="Strict" data-group="random" data-tier="strict" data-shared="false">
+ <td>SDP Interlude · Demo 1<small>Travis Scott / Birds</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Strict</b><small>strict · random</small></td>
+ <td>Travis Scott - SDP Interlude [Demo]<small>sc:1172595961 · high · version</small>
+ <details><summary>Other candidates</summary><p>Travis Scott - SDP Interlude [Demo] · 3:11</p><p>SDP Interlude [Demo] · 2:40</p></details></td>
+ <td>3:10 → 3:11<small>1s gap</small></td>
+ <td>12 listings<small>0.5s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Strict" data-group="random" data-tier="strict" data-shared="false">
+ <td>Show Stopper<small>Juice WRLD / Death Race for Love</small></td>
+ <td>OG File<small>Lead</small></td>
+ <td><b class="">Strict</b><small>strict · random</small></td>
+ <td>Juice WRLD - Show Stopper (Two Cups)<small>sc:2422234788 · high · second_title</small>
+ <details><summary>Other candidates</summary><p>Juice WRLD - Showstopper (two cups) · 2:09</p><p>Two Cups (Showstopper) · 2:30</p></details></td>
+ <td>2:17 → 2:09<small>8s gap</small></td>
+ <td>25 listings<small>0.8s</small></td></tr><tr data-review="other" data-artist="Juice WRLD" data-flag="Strict" data-group="random" data-tier="strict" data-shared="false">
+ <td>Thousand Times<small>Juice WRLD / Posthumous</small></td>
+ <td>Full<small>Lead</small></td>
+ <td><b class="">Strict</b><small>strict · random</small></td>
+ <td>Thousand Times feat. Miley Cyrus<small>sc:2450771142 · high · guest</small>
+ <details><summary>Other candidates</summary><p>Juice Wrld - Been Through This (1000 Times) Ft Miley Cyrus · 2:57</p><p>A Thousand Times (feat. Miley Cyrus) · 3:17</p></details></td>
+ <td>3:16 → 3:17<small>1s gap</small></td>
+ <td>8 listings<small>0.5s</small></td></tr></tbody></table></article>
+<script>
+const filters=[...document.querySelectorAll("select")],search=document.querySelector("input"),items=[...document.querySelectorAll("article tbody tr")];
+function render(){let shown=0,picked=0;for(const item of items){item.hidden=filters.some(f=>f.value&&f.value!==item.dataset[f.id])||!item.textContent.toLowerCase().includes(search.value.trim().toLowerCase());if(!item.hidden){shown++;if(item.dataset.tier!=="none")picked++}}document.querySelector("output").textContent=picked+" / "+shown+" selected"}
+document.querySelector("nav").addEventListener("input",render);render();
+</script></html>

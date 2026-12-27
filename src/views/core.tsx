@@ -1,12 +1,12 @@
 import { isDeezer, foundWhenPlayed, album as deezerAlbum, original, tryAnother, genreOf, youtubeId, known, releaseDates, withGuests, useOriginals, topSongs as dzTop, featuringSongs as dzFeaturing, genreArtists, covers as coversFor } from "../deezer";
 import { useYtMusic, collection as ytCollection, myCollection, myPlaylists, asSongs, type MyList, type Track, charts, trendingQuick, lastTrending, topArtists, lastTopArtists, newReleases, type Hit, search, type Album, type SearchArtist, searchSongs, searchKind, searchYouTube, isAlternateVersion, suggestions, art, shownAs, useSwaps, radio, artistByName, type Artist, home, lastHome, useYtPrefs, genre as genrePage, artist, topSongs, useNames, nameOf, discography, moods, type Mood, moodLists, albumByName, albumBySong, parseSecs } from "../yt";
-import { idbGet, idbPut, report, addRecentSearch, startRadio, stationFromSong, stationFromTracks, stationDisplayName, uniqueCoverThumbs, open, useStore, useRecentSearches, useOnline, useHistory, useSettings, play, likeAll, removeFromPlaylist, useLibrary, newPlaylist, addToPlaylist, enqueue, moveInQueue, removeFromQueue, locate, patch, likedAs, toggleLike, toggleHide, notify, toggleSave, hueOf, easeAccent, radioFrom, shufflePlay, firstPlayable, usePaused, toggle, toggleListShuffle, toggleShuffle, follower, calm, onSysCalm, sysCalm, useRecents, showLibrary, NONSTOP, go, plays, type Library as LibraryData, skipped, subscribeAudio, audio, audioSnapshot, type Playlist, keepUp, useRooms, radioList, type Play as PlayRow, stationOf, useAudio, libraryKey, type TrackSort, fill as fillIn, type LibraryFilter, newFolder, back, type LibrarySort, type LibraryKind, moveToFolder, type View, togglePin, duplicatePlaylist, deletePlaylist, deleteFolder, toggleGenre, toggleFollow, type SortKey, setCover, setTwin, setPublic, renamePlaylist, describePlaylist, sortPlaylist, movePlaylistTrack, copyPlaylist, followSaved, unshared, renameFolder, warm as fetchAhead, toggleBlock, jump, clearQueue, useMissing, unavailable, gone, TRACK_COLS, type Dialog } from "../store";
+import { idbGet, idbPut, report, addRecentSearch, startRadio, stationFromSong, stationFromTracks, stationDisplayName, uniqueCoverThumbs, open, useStore, useRecentSearches, useOnline, useHistory, useSettings, play, likeAll, removeFromPlaylist, useLibrary, newPlaylist, addToPlaylist, enqueue, moveInQueue, removeFromQueue, locate, patch, likedAs, toggleLike, toggleHide, notify, toggleSave, hueOf, easeAccent, radioFrom, shufflePlay, firstPlayable, usePaused, toggle, toggleListShuffle, toggleShuffle, follower, calm, onSysCalm, sysCalm, useRecents, showLibrary, NONSTOP, go, plays, type Library as LibraryData, skipped, subscribeAudio, audio, audioSnapshot, type Playlist, keepUp, useRooms, radioList, type Play as PlayRow, stationOf, useAudio, libraryKey, type TrackSort, fill as fillIn, type LibraryFilter, newFolder, back, type LibrarySort, type LibraryKind, moveToFolder, type View, togglePin, duplicatePlaylist, deletePlaylist, deleteFolder, toggleGenre, toggleFollow, type SortKey, setCover, setTwin, setPublic, renamePlaylist, describePlaylist, sortPlaylist, movePlaylistTrack, copyPlaylist, followSaved, unshared, renameFolder, warm as fetchAhead, toggleBlock, jump, clearQueue, useMissing, unavailable, gone, TRACK_COLS, type Dialog, preview, stopPreview, warmPreview, usePreview, PREVIEW } from "../store";
 import { t as tx, tLang, useT, useLang, getLang, tc, tcWord, fmtNumber, fmtDate, type Lang, type PlainKey } from "../i18n";
 import { useState, useEffect, useMemo, Fragment, useRef, useLayoutEffect, type ReactNode, type CSSProperties, type RefObject, createContext, useContext, useSyncExternalStore, Children, lazy, Suspense } from "react";
 import { isLink, readLink, importLink, songOf, sameSong, spotifyMonthlyListeners } from "../import";
 import { fromLink, jamFromLink, useAccount, setProfile, canSignIn, sharedPlaylist, sharedLink, playlistLink, itemLink, shorter, viewLink, syncSoon, inApp, type Profile } from "../account";
 import { itemOf } from "../routes";
-import { AudioWaveform, Search as SearchIcon, X, Play, type LucideIcon, Check, Trash2, ChevronRight, Plus, ListPlus, ListMusic, ListStart, ListEnd, Radio, ArrowUp, ArrowDown, ListX, FileSearch, CirclePlay, RefreshCw, PencilLine, MicVocal, HeartOff, Heart, ListMinus, Eye, EyeOff, UserRound, Disc3, ScanSearch, CircleMinus, CirclePlus, Ellipsis, Pause, Shuffle, Sparkle, ChevronDown, HardDrive, History as HistoryIcon, Infinity as Endless, ArrowLeftRight, Import, FolderPlus, Link, ArrowUpDown, LayoutGrid, List, Pin, Folder as FolderIcon, Maximize2, PinOff, FolderInput, Copy, UserMinus, ArrowUpRight, ImagePlus, ImageOff, Lock, Globe, ZoomOut, ZoomIn, AudioLines, BadgeCheck, UserCheck, UserPlus, CircleCheck, Ban, User, FolderOpen, CircleAlert, GripVertical, RotateCw, ChevronUp, Clock3, Compass, BarChart3 } from "lucide-react";
+import { AudioWaveform, Search as SearchIcon, X, Play, SkipForward, type LucideIcon, Check, Trash2, ChevronRight, Plus, ListPlus, ListMusic, ListStart, ListEnd, Radio, ArrowUp, ArrowDown, ListX, FileSearch, CirclePlay, RefreshCw, PencilLine, MicVocal, HeartOff, Heart, ListMinus, Eye, EyeOff, UserRound, Disc3, ScanSearch, CircleMinus, CirclePlus, Ellipsis, Pause, Shuffle, Sparkle, ChevronDown, HardDrive, History as HistoryIcon, Infinity as Endless, Import, FolderPlus, Link, ArrowUpDown, LayoutGrid, List, Pin, Folder as FolderIcon, Maximize2, PinOff, FolderInput, Copy, UserMinus, ArrowUpRight, ImagePlus, ImageOff, Lock, Globe, ZoomOut, ZoomIn, AudioLines, BadgeCheck, UserCheck, UserPlus, CircleCheck, Ban, User, FolderOpen, CircleAlert, GripVertical, RotateCw, ChevronUp, Clock3, Compass, BarChart3 } from "lucide-react";
 import { useOffline, removeDownload, download, canDownload, progress } from "../offline";
 import { removeFiles, useLocal, fileTrack, canHaveFiles, addFolder, localTracks, useLocalTracks, rescan } from "../local";
 import { useJam, jamAdd, slimTrack, type JamTrack, jamJump, jamMove, jamRemove } from "../jam";
@@ -1097,124 +1097,39 @@ const FOUR = "grid covers c4 one gap-5";
  // SIX's bigger cards
 // Each width step of .covers, for hiding a shelf's Show all / › where everything already fits in the row.
 const STEPS = ["@max-[560px]:hidden", "@min-[560px]:@max-[760px]:hidden", "@min-[760px]:@max-[980px]:hidden", "@min-[980px]:@max-[1200px]:hidden", "@min-[1200px]:@max-[1420px]:hidden", "@min-[1420px]:@max-[1640px]:hidden", "@min-[1640px]:@max-[1860px]:hidden", "@min-[1860px]:@max-[2080px]:hidden", "@min-[2080px]:hidden"];
-// Your way in, on one screen: a greeting in the playing song's colour with your week in a line, big doors to
-// what you play from most, your lists as tiles, mixes made from your plays, moods, and new music around yours.
+// Your way in, on one screen: a greeting in the playing song's colour with your week in a line, a song you've
+// never played, where you left off and your lists as tiles, mixes made from your plays, moods, and new music around yours.
 // Your own parts are read from this computer, so they're there at once and offline; the rest fills in after.
-// Once the row is too narrow for Jump back in (300px) and every card (200px) side by side, Jump back in goes full width and the cards sit in a row under it, rather than squeezing until titles cut off. Indexed by card count; 4 means no Jump back in, where four cards go two by two.
-const STACK = ["", "@max-[580px]:grid-cols-1 @max-[580px]:[&>:first-child]:col-span-full", "@max-[800px]:grid-cols-2 @max-[800px]:[&>:first-child]:col-span-full", "@max-[1020px]:grid-cols-3 @max-[1020px]:[&>:first-child]:col-span-full", "@max-[960px]:grid-cols-2"];
 export function Home() {
   const tr = useT(), lang = useLang();
   const l = useLibrary(), recents = useRecents();
   const local = useLocal((s) => (s.folders.length ? Object.keys(s.files).length : -1));
   const hidden = useSettings((s) => s.homeHidden);
   const ns = useSettings((s) => s.look) === "nonchalant"; // Nonchalant: Keep Going in the greeting stands in for Jump back in (index.css .ns-home)
-  const queued = useStore((s) => !!s.queue[s.index]) && !ns, resume = queued && !hidden?.includes("door:resume"), recent = useHistory((s) => s.recent);
+  const now = useStore((s) => s.queue[s.index]?.id), from = useStore((s) => s.source), jump = !!now && !ns && !hidden?.includes("tile:resume"), recent = useHistory((s) => s.recent);
   const made = useMixes(), t = made?.taste, handle = useAccount((s) => s.profile?.name?.trim());
   const items = libraryItems(l, recents, "recents", undefined, "", local);
-  // The shelf under the cards, like old Mixtape's: the last two playlists or albums, then songs you played till it's two rows of four.
+  // One row of four: Jump back in, then your last playlists and albums, then songs you played if there are too few.
+  // What Jump back in already shows isn't shown twice.
   // Hide from Home takes a tile off for good (homeHidden as tile:…); the next one moves up.
   const kept = (k: string) => !hidden?.includes(`tile:${k}`), offShelf = (k: string, name: string) => ({ text: tr("core.hideFromHome"), icon: EyeOff, action: () => hideFromHome(`tile:${k}`, name) });
-  const quick = items.filter((i) => i.kind !== "liked" && i.kind !== "local" && i.kind !== "recent" && kept(i.key)).slice(0, 2);
-  const songs = recent.filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i && kept(x.id)).slice(0, 8 - quick.length);
+  const quick = items.filter((i) => i.kind !== "liked" && i.kind !== "local" && i.kind !== "recent" && kept(i.key) && !(jump && i.key === from)).slice(0, jump ? 3 : 4);
+  const songs = recent.filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i && kept(x.id) && !(jump && x.id === now)).slice(0, (jump ? 3 : 4) - quick.length);
   const added = items.filter((i) => i.kind === "album" || i.kind === "playlist").sort((a, b) => b.at - a.at).slice(0, 8);
-  // Every door you can put on Home; right-click one to show another instead, drag to reorder (settings homeDoors).
-  const all: Record<string, [string, LucideIcon, string, string, () => void]> = {
-    liked: [tr("app.likedSongs"), Heart, "tomato", count(l.liked.length, lang), () => open({ name: "playlist", id: "liked" })],
-    albums: [tr("app.albums"), Disc3, "lilac", tc("album", l.saved.length, lang), () => showLibrary("albums")],
-    artists: [tr("app.artists"), MicVocal, "lime", tc("artist", l.followed.length, lang), () => showLibrary("artists")],
-    playlists: [tr("app.playlists"), ListMusic, "bubblegum", tc("playlist", l.playlists.length, lang), () => showLibrary("playlists")],
-    ...(local >= 0 && { local: [tr(isMac ? "app.onThisMac" : "app.onThisPc"), HardDrive, "sky", count(local, lang), () => open({ name: "local" })] as [string, LucideIcon, string, string, () => void] }),
-    added: [tr("app.recentlyAdded"), Plus, "cobalt", tr("core.newestFirst"), () => open({ name: "added" })],
-    history: [tr("app.history"), HistoryIcon, "butter", tr("core.everythingPlayed"), () => open({ name: "history" })],
-    ...(NONSTOP && { nonstop: [tr("app.nonstop"), Endless, "lilac", tr("core.playsUntilStop"), () => open({ name: "nonstop" })] as [string, LucideIcon, string, string, () => void] }),
-  };
-  // Only show doors for parts of the library that actually have something in them, so brand-new users aren't met with empty 0-item cards.
-  const has: Record<string, boolean> = {
-    liked: l.liked.length > 0,
-    albums: l.saved.length > 0,
-    artists: l.followed.length > 0,
-    playlists: l.playlists.length > 0,
-    local: local > 0,
-    added: added.length > 0,
-    history: recent.length > 0,
-    nonstop: l.liked.length > 0 || recent.length > 0,
-  };
-  const order = useSettings((s) => s.homeDoors);
-  const allKeys = [...(order ?? []), "liked", "albums", local >= 0 ? "local" : "artists", "history", ...Object.keys(all)].filter((k, i, a) => all[k] && a.indexOf(k) === i);
-  const keys = allKeys.filter((k) => has[k]);
   const mixes = made?.mixes.filter((m) => !hidden?.includes(mixFrom(m.id))) ?? [];
-  // Cards right-clicked away (Hide Card, homeHidden as door:…) leave a gap rather than letting the next one in,
-  // Jump back in's included: its slot stays its own while something's queued. Add Card fills a gap.
-  const slots = keys.slice(0, queued ? 3 : 4), shown = slots.filter((k) => !hidden?.includes(`door:${k}`));
-  const setDoors = (list: string[]) => useSettings.setState({ homeDoors: list });
-  // The other cards get a fresh shuffle of the fun palette each time you come Home, one colour per card so hiding,
-  // adding or moving one never repaints the rest; a card that would match the Jump back in card takes a spare.
-  const playing = useCoverColour(useStore((s) => s.queue[s.index]));
-  const [deal] = useState(() => FUN.map((c) => [Math.random(), c] as const).sort((a, b) => a[0] - b[0]).map(([, c]) => c));
-  const base = (k: string) => deal[Object.keys(all).indexOf(k) % deal.length];
-  const colourOf = (k: string) => (base(k) !== playing || !queued ? base(k) : deal.find((c) => c !== playing && !shown.some((x) => base(x) === c)) ?? base(k));
-  const unhide = (...ks: string[]) => useSettings.setState((s) => ({ homeHidden: s.homeHidden?.filter((x) => !ks.some((k) => x === `door:${k}`)) }));
-  const gaps = [...(queued && !resume ? ["resume"] : []), ...slots.filter((k) => !shown.includes(k))];
-  // A card from past the slots goes into the first empty one.
-  const add = (x: string) => { const into = slots.includes(x) ? x : gaps.find((k) => k !== "resume")!; setDoors(allKeys.map((y) => (y === into ? x : y === x ? into : y))); unhide(x, into); };
-  const others = keys.filter((x) => !shown.includes(x));
-  const addCard = gaps.length > 0 && { text: tr("core.addCard"), icon: Plus, items: [...(gaps.includes("resume") ? [{ text: tr("core.jumpBackIn"), action: () => unhide("resume") }] : []), ...(gaps.some((k) => k !== "resume") ? others.map((x) => ({ text: all[x][0], action: () => add(x) })) : [])] };
-  // The cards sit above the recent plays, or below them (settings homeCardsBelow).
-  const below = useSettings((s) => !!s.homeCardsBelow), top = useRef<HTMLDivElement>(null);
-  const flip = quick.length + songs.length > 0 && (resume || shown.length > 0) && { text: tr(below ? "core.moveCardsAbove" : "core.moveCardsBelow"), icon: below ? ArrowUp : ArrowDown, action: () => useSettings.setState({ homeCardsBelow: !below }) };
-  const cardMenu = [...(addCard ? [addCard] : []), ...(flip ? [flip] : [])];
-  const hideCard = (k: string, name: string) => ({ text: tr("core.hideCard"), icon: EyeOff, action: () => hideFromHome(`door:${k}`, name) });
-  const doorMenu = (k: string) => popup([hideCard(k, all[k][0]), ...cardMenu, ...(others.length ? [{ text: tr("core.showInstead"), icon: ArrowLeftRight, items: others.map((x) => ({ text: all[x][0], action: () => (setDoors(allKeys.map((y) => (y === k ? x : y === x ? k : y))), unhide(x)) })) }] : [])]);
-  // Dragging a card: it lifts off and follows the pointer, a dashed outline holds the slot it would land in, and the
-  // others slide aside (FLIP). Dragged past the middle of the recent plays, the cards move to the other side of them.
-  // Let go, and it settles into the outline.
-  const [drag, setDrag] = useState<{ k: string; x: number; y: number; dx: number; dy: number; w: number; h: number; land?: DOMRect }>();
-  const live = useRef({ keys, below }), moved = useRef(false), recentsEl = useRef<HTMLUListElement>(null), flipFrom = useRef<Map<Element, DOMRect>>(undefined);
-  live.current = { keys, below };
-  const snap = (sel: string) => (flipFrom.current = new Map([...document.querySelectorAll(sel)].map((el) => [el, el.getBoundingClientRect()])));
-  useLayoutEffect(() => {
-    const m = flipFrom.current;
-    flipFrom.current = undefined;
-    m?.forEach((r, el) => { const n = el.getBoundingClientRect(), dx = r.left - n.left, dy = r.top - n.top; if (el.isConnected && (dx || dy)) el.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { id: "flip", duration: 300, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }); });
-  });
-  const grab = (k: string) => (e: React.PointerEvent<HTMLElement>) => {
-    moved.current = false;
-    // A finger scrolls the page; only a mouse or pen picks a card up.
-    if (e.button || e.pointerType === "touch" || (e.target as Element).closest("[data-unpin]")) return;
-    const r = e.currentTarget.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
-    const go = (ev: PointerEvent) => {
-      if (!moved.current && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
-      moved.current = true;
-      document.documentElement.classList.add("dragging");
-      setDrag({ k, x: ev.clientX, y: ev.clientY, dx: x0 - r.left, dy: y0 - r.top, w: r.width, h: r.height });
-      const { keys: ks, below: b } = live.current, still = (n: Element) => !n.getAnimations().some((a) => a.id === "flip"); // a card still sliding aside doesn't count yet
-      const over = document.elementsFromPoint(ev.clientX, ev.clientY).find((n) => n.hasAttribute("data-door") && still(n))?.getAttribute("data-door");
-      if (over && over !== k) return (snap("[data-door]"), setDoors([...ks.slice(0, ks.indexOf(over)).filter((x) => x !== k), ...(ks.indexOf(over) > ks.indexOf(k) ? [over, k] : [k, over]), ...ks.slice(ks.indexOf(over) + 1).filter((x) => x !== k)]));
-      const rec = recentsEl.current?.getBoundingClientRect();
-      if (rec && still(recentsEl.current!) && (ev.clientY > rec.top + rec.height / 2) !== b) (snap("[data-flip]"), useSettings.setState({ homeCardsBelow: !b }));
-    };
-    const end = () => {
-      removeEventListener("pointermove", go), removeEventListener("pointerup", end), removeEventListener("pointercancel", end);
-      if (!moved.current) return;
-      document.documentElement.classList.remove("dragging");
-      const land = document.querySelector(`[data-door="${k}"]`)?.getBoundingClientRect();
-      setDrag((d) => d && land && { ...d, land });
-      setTimeout(() => setDrag(undefined), 280);
-    };
-    addEventListener("pointermove", go), addEventListener("pointerup", end), addEventListener("pointercancel", end);
-  };
-  // Nothing played or made yet: the Made for you invite comes straight under the cards, so it's seen first, then what
+  // First listen draws on Discover Weekly, hidden from Home or not. A Jam's song is everyone's, so there's no pausing it to try one.
+  const finds = made?.mixes.find((m) => m.id === "discover"), inJam = useJam((s) => !!s.role);
+  // Nothing played or made yet: the Made for you invite comes straight under the tiles, so it's seen first, then what
   // everyone's playing, so a first Home isn't empty.
   const fresh = !quick.length && !recent.length && !mixes.length;
   const discover = [<Trending key="t" id="Trending Now" title={tr("core.trendingNow")} />, <Playlists key="p" />, <PopularArtists key="a" />, <Genres key="g" id="Browse All" title={tr("core.browseAll")} />];
   const bring = () => (go("settings", true), useStore.setState({ pane: "linked" }));
   const greet = greeting();
-  const face = (k: string) => { const [name, Icon, , sub] = all[k]; return <><Icon size={28} data-move={k} /><span className="grid min-w-0 gap-1"><span className="truncate pb-0.5 text-[28px] leading-none font-extrabold tracking-[-0.02em] max-md:text-[21px]">{name}</span><span className="truncate text-[13px] font-semibold opacity-70 max-md:text-[12px]">{sub}</span></span></>; };
   return (
     <div className={`animate-enter relative ${ns ? "ns-home" : ""}`}>
       <div aria-hidden className="home-glow" />
       <Foldable.Provider value>
-      <div onContextMenu={(e) => { if (!e.defaultPrevented && cardMenu.length && top.current && e.clientY < (top.current.nextElementSibling ?? top.current).getBoundingClientRect()[top.current.nextElementSibling ? "top" : "bottom"]) (e.preventDefault(), popup(cardMenu)); }} className="@container relative grid gap-14 px-8 pt-[72px] pb-8 max-md:gap-8 max-md:px-4 max-md:pt-14">
+      <div className="@container/home relative grid gap-14 px-8 pt-[72px] pb-8 max-md:gap-8 max-md:px-4 max-md:pt-14">
         <div className={`grid gap-3 ${ns ? "ns-hero" : "-mb-6 max-md:mb-0"}`}>
           {ns ? <h1 className="text-display">{tr(greet.before)}<em>{tr(greet.em)}</em></h1> : <h1 className="text-display text-[clamp(56px,8cqw,80px)]! text-balance max-md:text-[40px]!">{tr(greet.full)}{handle && <>, <span className="whitespace-nowrap">{handle}</span></>}</h1>}
           {/* A short week (under five plays) says only how it began; a real one counts it up. */}
@@ -1233,30 +1148,11 @@ export function Home() {
           {ns && <HomeActs />}
         </div>
         <NewComputer />
-        <div ref={top} className="grid gap-4 empty:hidden">
-          {resume || shown.length ? <div style={{ "--cols": !resume ? "repeat(4,minmax(0,1fr))" : shown.length < 3 ? `minmax(300px,440px)${" minmax(200px,calc((100% - 48px) / 4))".repeat(shown.length)}` : "minmax(300px,440px) repeat(3,minmax(200px,1fr))" /* a card is a quarter of the row, as in Made for you, and only shares the row's rest with Jump back in when all three are out; Jump back in gives way first */ } as React.CSSProperties} data-flip className={`grid max-w-[1500px] grid-cols-(--cols) gap-4 ${below ? "order-1" : ""} ${STACK[resume ? shown.length : 4]} @max-xl:grid-cols-2`}>
-            {resume && <Resume items={items} extra={[hideCard("resume", tr("core.jumpBackIn")), ...cardMenu]} hide={() => hideFromHome("door:resume", tr("core.jumpBackIn"))} />}
-            {shown.map((k) => (
-              <div key={k} data-door={k} onContextMenu={(e) => (e.preventDefault(), doorMenu(k))} onPointerDown={grab(k)} onClickCapture={(e) => moved.current && (e.stopPropagation(), (moved.current = false))} className={`door group relative ${drag?.k === k ? "" : "transition-[translate] duration-300 ease-(--ease-out) hover:-translate-y-1"}`}>
-                {drag?.k === k ? <div className="h-48 max-md:h-36 rounded-2xl border-2 border-dashed border-ink/25 bg-ink/[0.04]" /> : <>
-                  <button onClick={all[k][4]} style={{ background: `var(--color-${colourOf(k)})` }} className="press grid h-48 w-full content-between rounded-2xl p-5 text-left text-on-colour transition-[box-shadow] duration-300 group-hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)] max-md:h-36 max-md:p-3.5">{face(k)}</button>
-                  <Unpin onClick={() => hideFromHome(`door:${k}`, all[k][0])} />
-                </>}
-              </div>
-            ))}
-          </div> : null}
-          {quick.length + songs.length > 0 && (
-            <ul ref={recentsEl} data-flip className={`grid max-w-[1500px] grid-cols-4 gap-2 @max-4xl:grid-cols-2 ${ns ? "ns-recents" : ""}`}>
-              {songs.map((x) => (
-                <li key={x.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [offShelf(x.id, x.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.08] text-[14px] font-semibold transition-colors hover:bg-ink/[0.15]">
-                  <button onClick={() => play([x], 0)} aria-label={tr("np.playSong", { title: x.title })} className="hit" />
-                  <img src={art(x.thumb, 104)} alt="" className="pointer-events-none size-[52px] shrink-0 bg-disc object-cover" />
-                  <span className="line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></b><small><Artists list={x.artists} /></small></> : <span className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></span>}</span>
-                  <span aria-hidden className="rp pointer-events-none mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-accent text-paper opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100">
-                    <Play size={12} className="ml-px fill-current" />
-                  </span>
-                </li>
-              ))}
+        <div className="grid gap-4 empty:hidden">
+          {finds && !inJam && !hidden?.includes("first") && <FirstListen m={finds} t={t!} />}
+          {(jump || quick.length + songs.length > 0) && (
+            <ul className={`grid max-w-[1500px] grid-cols-4 gap-2 @max-4xl:grid-cols-2 ${ns ? "ns-recents" : ""}`}>
+              {jump && <JumpBackIn items={items} />}
               {quick.map((item) => (
                 <li key={item.key} onContextMenu={(e) => (e.preventDefault(), itemMenu(item, [offShelf(item.key, item.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.08] text-[14px] font-semibold transition-colors hover:bg-ink/[0.15]">
                   <button onClick={() => open(itemView(item))} aria-label={tr("profile.openName", { name: item.title })} className="hit" />
@@ -1270,10 +1166,20 @@ export function Home() {
                   )}
                 </li>
               ))}
+              {songs.map((x) => (
+                <li key={x.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [offShelf(x.id, x.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.08] text-[14px] font-semibold transition-colors hover:bg-ink/[0.15]">
+                  <button onClick={() => play([x], 0)} aria-label={tr("np.playSong", { title: x.title })} className="hit" />
+                  <img src={art(x.thumb, 104)} alt="" className="pointer-events-none size-[52px] shrink-0 bg-disc object-cover" />
+                  <span className="line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></b><small><Artists list={x.artists} /></small></> : <span className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></span>}</span>
+                  <span aria-hidden className="rp pointer-events-none mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-accent text-paper opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100">
+                    <Play size={12} className="ml-px fill-current" />
+                  </span>
+                </li>
+              ))}
             </ul>
           )}
         </div>
-        {fresh && (ns ? ( // Modern: nothing made yet, so the doors' quiet card rather than a coloured band
+        {fresh && (ns ? ( // Modern: nothing made yet, so a quiet card rather than a coloured band
           <div className="relative min-h-[180px] max-w-[1500px] overflow-hidden rounded-2xl bg-(--ns-raise) p-[22px] shadow-[inset_0_0_0_1px_var(--ns-ring)] sm:pr-46"> {/* pr: the text wraps before the waveform rather than running over it; a phone has no room for both, so it goes */}
             <Mark size={120} className="absolute top-1/2 right-10 -translate-y-1/2 fill-(--ns-a) opacity-30 max-sm:hidden" />
             <b className="block font-display text-[clamp(28px,7cqw,44px)] leading-[0.95] font-extrabold tracking-[-0.03em]">{tr("core.madeForBefore")}<em className="text-(--ns-a)">{tr("core.madeForEm")}</em></b>
@@ -1320,11 +1226,68 @@ export function Home() {
         <Stats />
         {!fresh && discover[3]}
       </div>
-      {drag && createPortal(<div style={{ left: drag.land?.left ?? drag.x - drag.dx, top: drag.land?.top ?? drag.y - drag.dy, width: drag.w, height: drag.h, background: `var(--color-${colourOf(drag.k)})` }} className={`door-ghost pointer-events-none fixed z-50 grid content-between rounded-2xl p-5 text-on-colour ${drag.land ? "landing" : ""}`}>{face(drag.k)}</div>, document.body)}
       </Foldable.Provider>
     </div>
   );
 }
+// First listen: one song you've never played, from Discover Weekly. Play pauses yours, plays the best 15 seconds and
+// hands back; Keep likes it; Skip brings the next, playing on if one was. Hovering only gets it ready.
+const passed = new Set<string>(); // skipped since the app opened
+const TASTE_BARS = 76, LIT = 26, BEST = 16; // the middle bars are the best part
+function FirstListen({ m, t }: { m: Mix; t: Taste }) {
+  const tr = useT(), lang = useLang();
+  const { tracks, done } = useMixFill(m, t), pv = usePreview(), shown = useRef<string>(undefined), [, again] = useState(0);
+  useLibrary((s) => s.liked);
+  useEffect(() => () => stopPreview(), []);
+  const free = tracks.filter((y) => !t.played.has(y.id) && !skipped(y) && !unavailable(y) && !likedAs(y));
+  const next = free.find((y) => y.id !== shown.current && !passed.has(y.id)) ?? free.find((y) => y.id !== shown.current); // all skipped: round again
+  const x = tracks.find((y) => y.id === shown.current && !skipped(y)) ?? next; // kept, it stays until you skip
+  shown.current = x?.id;
+  const colour = useAsync(() => (x ? hueOf(art(x.thumb, 64)!) : undefined), [x?.thumb]).data;
+  useEffect(() => { if (next?.thumb) new Image().src = art(next.thumb, 616)!; }, [next?.thumb]); // so Skip shows it at once
+  if (!x) return done ? null : <div aria-hidden className="first-listen" />;
+  const on = pv.id === x.id, lit = on ? ((PREVIEW - pv.left) / PREVIEW) * BEST : 0, liked = !!likedAs(x), seed = funAt(x.id) * 7 + x.id.charCodeAt(0);
+  const skip = () => { passed.add(x.id); shown.current = next?.id; again((n) => n + 1); if (on) next ? void preview(next) : stopPreview(); };
+  return (
+    <section aria-label={tr("core.first.title")} onPointerEnter={() => warmPreview(x)} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [{ text: tr("core.hideFromHome"), icon: EyeOff, action: () => hideFromHome("first", tr("core.first.title")) }]))} style={{ "--raw": colour ?? "#777" } as CSSProperties} className="first-listen">
+      <img src={art(x.thumb, 104)} alt="" className="first-bg" />
+      <div className="first-text">
+        <span>{tr("core.first.title")}</span>
+        <strong style={{ "--n": Math.max(8, x.title.length) } as CSSProperties} className="*:whitespace-normal"><SongName t={x} /></strong>
+        <span className="truncate"><Artists list={x.artists} /></span>
+        <div aria-hidden className="first-wave">{Array.from({ length: TASTE_BARS }, (_, i) => <i key={i} style={{ height: `${22 + Math.abs(((i * 53 + seed * 17) % 67) - 33) * 2.3}%`, opacity: i < LIT || i >= LIT + BEST ? 0.28 : i - LIT < lit ? 1 : 0.6 }} />)}</div>
+        <div className="flex flex-wrap items-center gap-x-1">
+          <button onClick={() => (on ? stopPreview() : void preview(x))} aria-label={tr(on ? "core.first.stop" : "core.first.play")} aria-busy={(on && pv.loading) || undefined} className={`press mr-2 grid size-14 place-items-center rounded-full bg-white text-[#111] ${on && pv.loading ? "animate-pulse" : ""}`}>
+            {on ? <Pause size={22} className="fill-current" /> : <Play size={22} className="ml-0.5 fill-current" />}
+          </button>
+          <button onClick={() => toggleLike(x)} aria-pressed={liked} className="first-act press"><Heart size={20} className={liked ? "fill-current" : ""} />{tr(liked ? "core.first.kept" : "core.first.keep")}</button>
+          {free.some((y) => y.id !== x.id) && <button onClick={skip} className="first-act press"><SkipForward size={20} />{tr("dialogs.skip")}</button>}
+          <small className="ml-auto text-[14px] font-medium tabular-nums opacity-85">{on ? tr("core.first.left", { time: `${fmtNumber(0, undefined, lang)}:${fmtNumber(Math.ceil(pv.left), { minimumIntegerDigits: 2 }, lang)}` }) : tr("core.first.best")}</small>
+        </div>
+      </div>
+      <img src={art(x.thumb, 616)} alt="" className="first-cover" />
+    </section>
+  );
+}
+// Where you left off, first in the tiles: the list you were playing from (else the song), and how far through it you are.
+function JumpBackIn({ items }: { items: Item[] }) {
+  const tr = useT(), lang = useLang(), paused = usePaused();
+  const queue = useStore((s) => s.queue), index = useStore((s) => s.index), source = useStore((s) => s.source), live = useStore((s) => !s.sheet && s.stack.at(-1)?.name === "home");
+  const t = queue[index], item = items.find((i) => i.key === source), name = item?.title ?? sourceName(source, queue, useLibrary.getState(), lang);
+  const colour = useAsync(() => { const src = art(t.thumb, 64); return src ? hueOf(src) : undefined; }, [t.thumb]).data;
+  const hide = { text: tr("core.hideFromHome"), icon: EyeOff, action: () => hideFromHome("tile:resume", tr("core.jumpBackIn")) };
+  return (
+    <li onContextMenu={(e) => (e.preventDefault(), item ? itemMenu(item, [hide]) : trackMenu(t, undefined, [hide]))} style={{ "--raw": colour ?? "#777" } as CSSProperties} className="jump group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md">
+      <button onClick={toggle} aria-label={`${tr(paused ? "core.jumpBackIn" : "common.pause")}: ${name ?? t.title}`} className="hit" />
+      <img src={art(t.thumb, 104)} alt="" className="pointer-events-none size-[52px] shrink-0 bg-disc object-cover" />
+      <span className="pointer-events-none grid min-w-0 flex-1"><small className="truncate text-[12px] leading-[1.25] font-semibold">{tr("core.jumpBackIn")}</small><span className="truncate text-[14px] leading-[1.25] font-semibold">{name ?? <Title t={t} />}</span></span>
+      <span aria-hidden className="rp pointer-events-none mr-2.5 grid max-md:hidden size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-white text-[#111] opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100">{paused ? <Play size={12} className="ml-px fill-current" /> : <Pause size={12} className="fill-current" />}</span>
+      {live ? <LiveLine queue={queue} index={index} /> : <ProgressLine queue={queue} index={index} time={audioSnapshot().time} />}
+    </li>
+  );
+}
+const ProgressLine = ({ queue, index, time }: { queue: Track[]; index: number; time: number }) => <i aria-hidden style={{ scale: `${Math.min(1, (index + Math.min(1, time / (secs(queue[index].duration) || 1))) / queue.length)} 1` }} className="pointer-events-none absolute right-0 bottom-0 left-[52px] h-[3px] origin-left bg-white" />;
+const LiveLine = (p: { queue: Track[]; index: number }) => <ProgressLine {...p} time={useAudio().time} />;
 // Nonchalant's greeting buttons: Keep Going (the queue, where it stopped) and Shuffle Liked Songs.
 function HomeActs() {
   const tr = useT();
@@ -1597,7 +1560,7 @@ function useMixes() {
 const filled = new Map<string, Promise<Track[]>>();
 // Another account (or none): nothing Home made from the last one's plays, or its searches, carries over. Again once its
 // library is swapped in (swapped), since a Home drawn mid-swap read the last one's plays.
-useAccount.subscribe((s, p) => void ((s.user?.id !== p.user?.id || s.swapped !== p.swapped) && ((taste = genre = radar = undefined), filled.clear(), kept.clear())));
+useAccount.subscribe((s, p) => void ((s.user?.id !== p.user?.id || s.swapped !== p.swapped) && ((taste = genre = radar = undefined), filled.clear(), kept.clear(), passed.clear())));
 // History cleared (Settings → Danger Zone): the mixes, radios and "This week" made from those plays go at once, not
 // when the ten-minute copy runs out.
 useHistory.subscribe((s, p) => void (!s.recent.length && p.recent.length && ((taste = genre = radar = undefined), filled.clear(), kept.clear())));
@@ -2714,84 +2677,6 @@ const mostCredited = (queue: Track[]) => {
   for (const t of queue) for (const a of t.artists) n.set(a.name, (n.get(a.name) ?? 0) + 1);
   return [...n].reduce<[string, number] | undefined>((best, x) => (!best || x[1] > best[1] ? x : best), undefined)?.[0];
 };
-// The queue you were playing, to pick up again, in its artwork's colour: where it's from and how far in you are,
-// the song you were on, a bar for the whole queue (the song you're on fills as it plays), and what's next.
-// The card opens the whole queue.
-// The Jump back in card wears the fun palette's colour nearest the cover's (by hue, then lightness); a grey cover
-// falls back to one picked from the song's id.
-const FUN_HSL: Record<string, [number, number]> = { tomato: [5, 0.6], bubblegum: [330, 0.77], butter: [47, 0.62], lime: [75, 0.62], sky: [211, 0.8], cobalt: [226, 0.68], lilac: [260, 0.83] };
-const nearest = new Map<string, Promise<string>>();
-const coverColour = (t: Track) => {
-  const src = art(t.thumb, 64);
-  if (!src) return Promise.resolve(FUN[funAt(t.id)]);
-  if (!nearest.has(src)) nearest.set(src, hueOf(src).then((c) => {
-    const [r, g, b] = (c?.match(/[\d.]+/g) ?? []).map(Number).map((x) => x / 255), max = Math.max(r, g, b), d = max - Math.min(r, g, b);
-    if (!c || d < 0.12) return FUN[funAt(t.id)];
-    const h = ((max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60 + 360) % 360, l = (max + max - d) / 2;
-    const far = ([ph, pl]: [number, number]) => Math.min(Math.abs(h - ph), 360 - Math.abs(h - ph)) + 60 * Math.abs(l - pl);
-    return Object.keys(FUN_HSL).reduce((a, k) => (far(FUN_HSL[k]) < far(FUN_HSL[a]) ? k : a));
-  }));
-  return nearest.get(src)!;
-};
-const useCoverColour = (t?: Track) => useAsync(() => (t ? coverColour(t) : undefined), [t?.thumb]).data ?? (t ? FUN[funAt(t.id)] : undefined);
-// The ✕ a Home card shows on hover: a bare mark, so it never sits as a second filled shape beside Play.
-const Unpin = ({ onClick }: { onClick: () => void }) => {
-  const tr = useT();
-  return (
-    <button data-unpin="" onClick={onClick} aria-label={tr("core.hideCard")} className="absolute top-3 right-3 grid size-7 place-items-center rounded-full text-on-colour opacity-0 transition-[opacity,background-color] duration-150 group-hover:opacity-60 hover:bg-on-colour/10 hover:opacity-100! focus-visible:opacity-100"><X size={16} strokeWidth={2.4} /></button>
-  );
-};
-function ResumeProgressBody({ queue, index, nextTitle, time }: { queue: Track[]; index: number; nextTitle?: string; time: number }) {
-  const tr = useT(), lang = useLang();
-  const t = queue[index];
-  const left = Math.max(0, queue.slice(index).reduce((n, x) => n + secs(x.duration), 0) - time);
-  const done = Math.min(1, (index + Math.min(1, time / (secs(t.duration) || 1))) / queue.length);
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="h-1 overflow-hidden rounded-full bg-on-colour/15"><div style={{ width: `${done * 100}%` }} className="h-full rounded-full bg-on-colour" /></div>
-      <div className="flex items-baseline justify-between gap-3 text-[11px] font-semibold text-on-colour/65">
-        <span className="truncate">{nextTitle ? <>{tr("core.nextSongPrefix")}<span className="text-on-colour">{nextTitle}</span></> : tr("core.lastSongInQueue")}</span>
-        <span className="shrink-0 tabular-nums">{left >= 3600 ? tr("core.leftHoursMinutes", { h: fmtNumber(Math.floor(left / 3600), undefined, lang), m: fmtNumber(Math.floor((left % 3600) / 60), undefined, lang) }) : tr("core.leftMinutes", { m: fmtNumber(Math.max(1, Math.ceil(left / 60)), undefined, lang) })}</span>
-      </div>
-    </div>
-  );
-}
-function LiveResumeProgress({ queue, index, nextTitle }: { queue: Track[]; index: number; nextTitle?: string }) {
-  const { time } = useAudio();
-  return <ResumeProgressBody queue={queue} index={index} nextTitle={nextTitle} time={time} />;
-}
-function Resume({ items, extra, hide }: { items: Item[]; extra: Entry[]; hide: () => void }) {
-  const tr = useT(), lang = useLang();
-  const queue = useStore((s) => s.queue), index = useStore((s) => s.index), source = useStore((s) => s.source);
-  const live = useStore((s) => !s.sheet && s.stack.at(-1)?.name === "home");
-  const paused = usePaused();
-  const t = queue[index], colour = useCoverColour(t), item = items.find((i) => i.key === source), from = item?.title ?? sourceName(source, queue, useLibrary.getState(), lang);
-  const next = queue[index + 1];
-  return (
-    <div onContextMenu={(e) => (e.preventDefault(), item ? itemMenu(item, extra) : popup(extra))} style={{ background: `var(--color-${colour})` }} className="group relative isolate h-48 min-w-0 overflow-hidden rounded-2xl text-on-colour transition-[background,translate,box-shadow] duration-500 [transition-duration:500ms,300ms,300ms] ease-(--ease-out) hover:-translate-y-1 hover:shadow-[0_18px_36px_-16px_rgb(0_0_0/0.4)] @max-xl:col-span-full">
-      <div className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(100deg,rgb(255_255_255/0.18),transparent_60%)] transition-opacity duration-200 group-hover:opacity-0" />
-      <button onClick={() => useSettings.setState({ queue: true, panel: undefined })} aria-label={tr("np.openQueue")} className="hit" />
-      <Unpin onClick={hide} />
-      <div className="pointer-events-none grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-3 p-5">
-        <div className="flex items-baseline justify-between gap-3 text-[11px] font-semibold text-on-colour/65">
-          <span className="truncate">{tr("core.jumpBackIn")}{from && <> · <span className="text-on-colour">{from}</span></>}</span>
-          {queue.length > 1 && <span className="shrink-0 tabular-nums transition-opacity group-hover:opacity-0">{tr("core.songOfQueue", { at: fmtNumber(index + 1, undefined, lang), total: fmtNumber(queue.length, undefined, lang) })}</span>}
-        </div>
-        <div className="flex min-w-0 items-center gap-4">
-          <img src={art(t.thumb, 200)} alt="" className="size-20 shrink-0 rounded-lg object-cover shadow-[0_10px_24px_-8px_rgb(0_0_0/0.6)] transition-transform duration-300 ease-out group-hover:scale-[1.04] @max-6xl:size-16" />
-          <div className="grid min-w-0 flex-1 gap-1">
-            <span className="pointer-events-auto flex min-w-0 text-[20px] leading-[1.2] font-extrabold tracking-[-0.02em]"><SongName t={t} /></span>
-            <span className="pointer-events-auto truncate text-[13px] text-on-colour/65 [&_[role=link]:hover]:text-on-colour"><Artists list={t.artists} /></span>
-          </div>
-          <button onClick={toggle} aria-label={tr(paused ? "common.play" : "common.pause")} className="press pointer-events-auto relative grid size-12 shrink-0 place-items-center rounded-full bg-on-colour text-white shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5)] transition-transform duration-200 hover:scale-110">
-            {paused ? <Play size={19} className="ml-0.5 fill-current" /> : <Pause size={19} className="fill-current" />}
-          </button>
-        </div>
-        {live ? <LiveResumeProgress queue={queue} index={index} nextTitle={next?.title} /> : <ResumeProgressBody queue={queue} index={index} nextTitle={next?.title} time={audioSnapshot().time} />}
-      </div>
-    </div>
-  );
-}
 // Each genre tile's colour, and its picture's backing three along.
 export const GENRE_FUN = ["bubblegum", "tomato", "lilac", "sky", "cobalt", "lime", "butter", "lime", "tomato", "bubblegum", "sky", "lilac", "butter"];
 // A big coloured tile with its picture tipped into the corner: Charts, New Releases and each genre (its made cover,

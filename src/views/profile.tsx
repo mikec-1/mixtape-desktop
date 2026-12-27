@@ -1,3 +1,4 @@
+import { tasteMatch } from "../tasteMatch";
 import { type Profile, type Snap, useAccount, canSignIn, publicProfile, syncSoon, setProfile, sharedPlaylist, playlistLink, sharedLink, profileLink, claimHandle, cleanHandle } from "../account";
 import { avatarSrc, safeImageUrl } from "../avatar";
 import { type LucideIcon, Moon, Sunrise, Heart, Compass, Flame, Disc3, Music2, Flag, Ban, Sprout, ListMusic, Play, ListStart, ListEnd, Link, PinOff, Pin, Lock, Globe, Copy, Trash2, Pencil, UserCheck, UserPlus, Ellipsis, GripVertical, ChevronRight, ImagePlus, ImageOff, Plus, MapPin, CalendarDays, EyeOff, X, Palette, CaseSensitive, UserRound, LayoutGrid, Users, Frame, Award } from "lucide-react";
@@ -102,9 +103,10 @@ export function ProfilePage({ id }: { id: string }) {
   const me = useAccount((s) => s.user?.id);
   const mine = useAccount((s) => s.user?.id === id || (!!s.profile?.handle && id === `@${s.profile.handle}`));
   const synced = useAccount((s) => (mine ? s.synced : 0)); // your own: as it is after each sync
-  const own = useAccount((s) => (mine ? s.profile : undefined)), playlists = useLibrary((s) => s.playlists);
+  const viewer = useAccount((s) => s.profile), history = useSettings((s) => s.history);
+  const own = mine ? viewer : undefined, playlists = useLibrary((s) => s.playlists);
   const followingMap = useFriends((s) => s.following);
-  const { data, error } = useAsync(() => (canSignIn ? publicProfile(id) : Promise.reject(new Error(t("profile.accountsNotSetUp")))), [id, online, synced]);
+  const { data, error, loading } = useAsync(() => (canSignIn ? publicProfile(id) : Promise.reject(new Error(t("profile.accountsNotSetUp")))), [id, online, synced, me]);
   const profile = own ?? data?.profile;
   const pic = profile && avatarSrc(profile), { data: hue } = useAsync(() => (pic ? hueOf(pic) : Promise.resolve(undefined)), [pic]);
   // What they're playing now: yours from the player, a friend's from their shared activity.
@@ -130,6 +132,7 @@ export function ProfilePage({ id }: { id: string }) {
   const isFollowing = uid ? (followingMap[uid] ?? !!data.is_following) : false;
   const followerCount = (data.followers ?? 0) + (uid && followingMap[uid] !== undefined && followingMap[uid] !== !!data.is_following ? (followingMap[uid] ? 1 : -1) : 0);
   const blocked = blockedNow ?? !!data.blocked, failed = (e: unknown) => notify({ text: e instanceof Error ? e.message : t("profile.somethingWrong"), warn: true });
+  const match = me && uid && uid !== me && !mine && online && !loading && !blocked ? tasteMatch(viewer, data, history) : undefined;
   // Block asks first; Report picks a reason and sends it, nothing more.
   const more = (e: { currentTarget: HTMLElement }) => uid && pick([
     { text: t("profile.reportEllipsis"), icon: Flag, items: REASONS.map(([raw, key]) => ({ text: t(key), action: () => void reportUser(uid, raw).catch(failed) })) },
@@ -187,7 +190,7 @@ export function ProfilePage({ id }: { id: string }) {
   );
   return (
     <div className={`profile-page animate-enter ${ns ? "ns-page" : ""}`} style={toneOf(profile, hue)}>
-      <ProfileFace profile={profile} stats={stats} badges={badges} mine={mine} mutual={mutual} onCounts={me && uid ? setFollows : undefined} onEdit={() => setEditing(true)} now={mine ? <MyNow /> : friendNow && <NowCard t={friendNow} paused={false} />} pinned={pins.length > 0 && (
+      <ProfileFace profile={profile} stats={stats} badges={badges} mine={mine} match={match} mutual={mutual} onCounts={me && uid ? setFollows : undefined} onEdit={() => setEditing(true)} now={mine ? <MyNow /> : friendNow && <NowCard t={friendNow} paused={false} />} pinned={pins.length > 0 && (
         // Pinned playlists like Liner's: big covers with the name on them, a card of their own beside the rest.
         <section key="pins" className="profile-card profile-pinned">
           <h2>{t("profile.pinnedPlaylists")}</h2>
@@ -246,7 +249,7 @@ function LocalTime({ tz }: { tz: string }) {
   useEffect(() => { const timer = setInterval(() => tick((n) => n + 1), 3e4); return () => clearInterval(timer); }, []);
   try { return <>{fmtTime(new Date(), { hour: "numeric", minute: "2-digit", timeZone: tz }, lang)}</>; } catch { return null; }
 }
-function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinned, mutual, onCounts }: { profile: Profile; stats: [string, number][]; badges: Badge[]; mine?: boolean; mutual?: string; onEdit?: () => void; onCounts?: (which: "followers" | "following") => void; actions?: ReactNode; now?: ReactNode; pinned?: ReactNode }) {
+function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinned, mutual, match, onCounts }: { profile: Profile; stats: [string, number][]; badges: Badge[]; mine?: boolean; mutual?: string; match?: ReturnType<typeof tasteMatch>; onEdit?: () => void; onCounts?: (which: "followers" | "following") => void; actions?: ReactNode; now?: ReactNode; pinned?: ReactNode }) {
   const t = useT(), lang = useLang();
   const song = profile.song, { data: songHue } = useAsync(() => { const src = song && art(song.thumb, 120); return src ? hueOf(src) : Promise.resolve(undefined); }, [song?.thumb]);
   const [crop, setCrop] = useState<Crop>(), cropPicture = (image: Blob) => setCrop({ image, wide: 1, size: 256, use: (avatar) => setProfile({ avatar }) }), cropBanner = (image: Blob) => setCrop({ image, wide: 3, size: 960, use: (banner) => setProfile({ banner }) });
@@ -287,6 +290,10 @@ function ProfileFace({ profile, stats, badges, mine, onEdit, actions, now, pinne
           <h1 data-font={profile.font || undefined} style={safeInk ? { "--name-ink": safeInk } as CSSProperties : undefined}>{profile.name || t("profile.defaultName")}</h1>
           {/* The profile song, MySpace-style, right by your name: the whole chip plays it (only when asked). */}
           {song && <ProfileTune song={song} hue={songHue} />}
+          {match?.percent !== undefined && <div className="profile-match">
+            <b>{match.percent}%</b>
+            <div>{t("profile.tasteMatch")}<small>{match.top && match.repeat ? t("profile.matchBoth") : match.top ? t("profile.topArtistsHeading") : t("profile.onRepeatHeading")}</small></div>
+          </div>}
         </div>
         <div className="profile-line">
           {profile.handle && <span className="profile-handle"><i>@</i>{profile.handle}</span>}

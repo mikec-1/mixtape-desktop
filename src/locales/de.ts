@@ -1041,6 +1041,8 @@ export const de: Messages = {
   "profile.loading": "Klopft an die Tür…",
   "profile.defaultName": "Mixtape-Hörer",
   "profile.somethingWrong": "Irgendwas ist schiefgelaufen",
+  "profile.tasteMatch": "Musikgeschmack",
+  "profile.matchBoth": "Top-Künstler & Dauerschleife",
   "profile.mutual1": "Gefolgt von {a}",
   "profile.mutual2": "Gefolgt von {a} und {b}",
   "profile.mutualMany": "Gefolgt von {a}, {b} und {others}, denen du folgst",

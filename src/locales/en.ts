@@ -1055,6 +1055,8 @@ export const en = {
   "profile.loading": "Knocking on their door…",
   "profile.defaultName": "Mixtape Listener",
   "profile.somethingWrong": "Something went wrong",
+  "profile.tasteMatch": "Taste match",
+  "profile.matchBoth": "Top artists & on repeat",
   "profile.mutual1": "Followed by {a}",
   "profile.mutual2": "Followed by {a} and {b}",
   "profile.mutualMany": "Followed by {a}, {b} and {others} you follow",

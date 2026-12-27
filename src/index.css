@@ -1981,6 +1981,10 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
 .profile-line > .profile-pronouns::before, .profile-line > .profile-pronouns + span::before { content: none; }
 .profile-line b { font-weight: 650; color: var(--color-ink); }
 .profile-place { display: inline-flex; align-items: center; gap: 4px; }
+.profile-match { display:flex; align-items:center; gap:10px; margin-inline-start:auto; font-size:14px; line-height:1.25; font-weight:600; }
+.profile-match b { font:800 clamp(32px, 4cqw, 44px)/1 var(--font-display); letter-spacing:-.045em; color:color-mix(in oklab, var(--profile-tone) 40%, var(--color-ink)); }
+.profile-match small { display:block; margin-top:2px; font-size:12px; font-weight:400; color:var(--color-muted); }
+@container (max-width: 540px) { .profile-match { margin-inline-start:0; } }
 .profile-mutual { margin-top: 6px; font-size: 13px; color: var(--color-muted); }
 .profile-badges { display: flex; gap: 5px; }
 .profile-badges { flex-wrap: wrap; margin-top: 10px; }

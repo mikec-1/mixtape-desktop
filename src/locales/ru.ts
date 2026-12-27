@@ -1041,6 +1041,8 @@ export const ru: Messages = {
   "profile.loading": "Стучимся в дверь…",
   "profile.defaultName": "Слушатель Mixtape",
   "profile.somethingWrong": "Что-то пошло не так",
+  "profile.tasteMatch": "Совпадение вкусов",
+  "profile.matchBoth": "Топ исполнителей и на повторе",
   "profile.mutual1": "В подписках у: {a}",
   "profile.mutual2": "В подписках у: {a} и {b}",
   "profile.mutualMany": "В подписках у: {a}, {b} и {others}",

@@ -1,0 +1,172 @@
+/* A continuous spread, with the album shelf lit by the current exposure. */
+.vp-reel {
+  --settle:cubic-bezier(.18,.8,.2,1);
+  position:relative; isolation:isolate; display:flex; flex-direction:column; justify-content:center;
+  min-height:clamp(440px, min(65cqh,54cqw), 680px); padding: max(48px,var(--sat,0px)) 0 52px;
+  touch-action:pan-y; user-select:none; color:white; cursor:grab;
+}
+.vp-reel:active { cursor:grabbing; }
+.vp-reel button { cursor:pointer; }
+.vp-light,.vp-frame { position:absolute; inset:0 calc(-1 * var(--pad)); z-index:-1; pointer-events:none; overflow:hidden; }
+.vp-light { bottom:-68%; }
+.vp-light > div {
+  position:absolute; inset:0; opacity:0; transition:opacity .46s;
+  background:radial-gradient(ellipse 74% 54% at 69% 40%,color-mix(in srgb,var(--tint) 49%,transparent),transparent),
+    radial-gradient(ellipse 64% 57% at 25% 32%,color-mix(in srgb,var(--tint) 23%,transparent),transparent);
+}
+.vp-light [data-on=true] { opacity:1; }
+.vp-frame {
+  --plate:min(68%, 87cqh, 910px);
+  top:4%; bottom:-8%; mask-image:linear-gradient(#000 80%,transparent);
+}
+.vp-frame > img,.vp-splice {
+  position:absolute; width:var(--plate); height:100%; left:69%; translate:calc(-50% + var(--pull,0px)) 0;
+  object-fit:cover; object-position:center; transition:translate .18s ease-out, opacity .34s ease-in,transform .44s var(--settle);
+  mask-image:linear-gradient(90deg,transparent,#0003 9%,#000 26%,#000 90%,transparent),
+    linear-gradient(transparent,#000 9%,#000 77%,transparent);
+  mask-composite:intersect;
+}
+.vp-frame img { opacity:0; transform:translateX(calc(-5% * var(--dir))) scale(1.065); }
+.vp-frame img[data-on=true] { opacity:1; transform:none; transition-timing-function:ease-out,ease-out,var(--settle); }
+.vp-frame::after {
+  content:""; position:absolute; inset:0;
+  background:linear-gradient(90deg,#0d0e122e 15%,transparent 58%),linear-gradient(transparent 68%,#0e1010a6);
+}
+.vp-frame [data-plate="The Outsiders"] { left:65%; mask-image:linear-gradient(90deg,transparent,#000 37% 89%,transparent),linear-gradient(transparent,#000 10% 76%,transparent); }
+.vp-content { position:relative; width:fit-content; }
+.vp-series {
+  display:flex; align-items:center; gap:10px; font-size:clamp(10px,1.05cqw,14px); font-weight:750;
+  letter-spacing:.185em; text-transform:uppercase; color:#f4f2fbdf;
+}
+.vp-series::before {
+  content:""; width:29px; height:11px; transform:skew(-24deg); margin-left:3px;
+  background:repeating-linear-gradient(90deg,currentColor 0 3px,transparent 3px 6px);
+  color:color-mix(in srgb,var(--glow),white 42%); filter:drop-shadow(-1px 0 var(--vault-ember)) drop-shadow(1px 0 var(--vault-char));
+}
+.vp-type { display:flex; flex-direction:column; justify-content:end; height:calc(min(12.6cqw,16.8cqh,183px) + clamp(54px,5.8cqw,74px)); }
+.vp-type h1 {
+  width:fit-content; margin:0 0 14px -.045em; position:relative; isolation:isolate;
+  font-size:min(12cqw,16cqh,177px); font-stretch:87.5%; font-weight:850; letter-spacing:-.05em;
+  line-height:.87; color:#fff; text-transform:uppercase; text-shadow:-1.4px 0 var(--vault-ember),1.4px 0 var(--vault-char);
+}
+.vp-type h1::after {
+  content:attr(data-print) / ""; position:absolute; inset:0; transform:translateX(.035em);
+  clip-path:polygon(0 26%,100% 26%,100% 28%,0 28%,0 66%,100% 66%,100% 71%,0 71%,0 84%,100% 84%,100% 85%,0 85%);
+  text-shadow:-.055em 0 var(--vault-ember),.055em 0 var(--vault-char);
+}
+.vp-reel[data-title=Narcissist] h1 {
+  font-size:min(9.1cqw,13cqh,138px); transform:skew(-10deg) scaleX(.91); transform-origin:0 100%;
+  text-shadow:-.028em 0 #e10019,.015em 0 #ff3858; letter-spacing:-.036em;
+}
+.vp-reel[data-title="The Outsiders"] h1 {
+  font:italic 500 min(7.2cqw,9.6cqh,105px)/.87 Georgia,serif; letter-spacing:-.042em; max-width:6em;
+  text-shadow:-1px 0 #f85a7c,1px 0 #a37afe; color:#fff0df;
+}
+.vp-type p,.vp-actions,.vp-open,.vp-transport,.vp-index,.vp-next,.vp-next button { display:flex; align-items:center; }
+.vp-type p { font-size:clamp(17px,2cqw,29px); font-weight:650; letter-spacing:-.025em; }
+.vp-type p span { color:#ffffffb8; font-size:.76em; font-weight:480; letter-spacing:0; }
+.vp-type p span::before { content:"·"; margin:0 .65em; }
+.vp-story {
+  display:grid; width:min(44cqw,28em); margin-top:12px;
+  font-size:clamp(14px,1.35cqw,17px); line-height:1.46; font-stretch:100%;
+  color:#ffffffcf; text-wrap:pretty; text-shadow:0 1px 8px #0006;
+}
+/* Size to the longest note at this width so Play stays put. */
+.vp-story p { grid-area:1/1; }
+.vp-story p[aria-hidden=true] { visibility:hidden; }
+.vp-actions { margin-top:clamp(18px,2cqw,28px); gap:20px; }
+.vp-play {
+  color:#16100e; background:var(--ns-a,#ff895f); display:grid; place-items:center;
+  width:50px; height:50px; border-radius:50%; transition:transform .2s;
+}
+.vp-play:hover { transform:scale(1.07); }
+.vp-play:active { transform:scale(.96); }
+.vp-play:disabled { opacity:.62; }
+.vp-open { font-weight:650; font-size:15px; gap:6px; height:46px; }
+.vp-transport button { scroll-margin-top:clamp(180px,30cqh,320px); }
+.vp-transport { position:absolute; inset:auto 0 0; justify-content:space-between; gap:12px; }
+.vp-index { gap:4px; font:500 11px ui-monospace,monospace; letter-spacing:.07em; }
+.vp-index span:first-child { margin-right:9px; }
+.vp-index span:last-child { margin-left:9px; opacity:.6; }
+.vp-index button { padding:16px 0; width:clamp(23px,3.6cqw,58px); }
+.vp-index button::after { content:""; display:block; height:2px; background:#ffffff45; transition:background .14s; }
+.vp-index button[aria-pressed=true]::after,.vp-index button:hover::after { background:white; }
+.vp-next button { height:38px; gap:9px; font-size:14px; }
+.vp-next button:first-child { padding:0 13px; }
+.vp-next button:last-child { min-width:177px; }
+.vp-next button:last-child svg { margin-left:auto; }
+.vp-next button + button::before { content:""; background:#fff4; width:1px; height:14px; margin-right:6px; }
+.vp-next span { color:#ffffffa6; }
+.vp-next b { font-weight:600; }
+.vp-next svg,.vp-open svg { transition:transform .2s; }
+.vp-open:hover svg { transform:translate(2px,-2px); }
+.vp-next button:first-child:hover svg { transform:translateX(-3px); }
+.vp-next button:last-child:hover svg { transform:translateX(3px); }
+
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduce]) .vp-reel[data-switched=true] .vp-frame img[data-on=true] {
+    animation:vp-arrive .44s var(--settle);
+  }
+  :root:not([data-motion=reduce]) .vp-reel[data-switched=true] :is(.vp-type,.vp-story p[aria-hidden=false]) { animation:vp-type-in .34s var(--settle); }
+  :root:not([data-motion=reduce]) .vp-splice i {
+    position:absolute; inset:0; background:var(--art) center/cover;
+    clip-path:polygon(0 23%,100% 23%,100% 25%,0 25%,0 39%,100% 39%,100% 49%,0 49%,0 72%,100% 72%,100% 75%,0 75%);
+    animation:vp-splice .42s var(--settle) both;
+  }
+  :root:not([data-motion=reduce]) .vp-splice i + i {
+    --shift:-1; animation-duration:.32s;
+    clip-path:polygon(0 26%,100% 26%,100% 31%,0 31%,0 52%,100% 52%,100% 53%,0 53%,0 61%,100% 61%,100% 68%,0 68%);
+  }
+}
+@keyframes vp-arrive {
+  from { transform:translateX(calc(8% * var(--dir))) scale(1.05); }
+  to { transform:none; }
+}
+@keyframes vp-splice {
+  from { opacity:0; transform:translateX(calc(22% * var(--dir) * var(--shift,1))); }
+  32% { opacity:.95; }
+  to { opacity:0; transform:none; }
+}
+@keyframes vp-type-in {
+  from { transform:translateX(calc(32px * var(--dir))); opacity:0; }
+}
+:root[data-motion=reduce] .vp-reel * { transition:none; }
+@container (max-width:780px) {
+  .vp-frame { --plate:84%; }
+  .vp-story { width:50cqw; }
+  .vp-frame::after { background:linear-gradient(90deg,#0d0e1259,transparent 80%),linear-gradient(transparent 50%,#0e1010cc); }
+  .vp-type { height:calc(14.6cqw + 50px); }
+  .vp-type h1 { font-size:13cqw; }
+  .vp-reel[data-title=Narcissist] h1 { font-size:10cqw; }
+  .vp-reel[data-title="The Outsiders"] h1 { font-size:8.4cqw; }
+}
+@container (max-width:540px) {
+  .vp-story { width:min(100cqw,28em); }
+  .vp-reel { min-height:532px; justify-content:flex-end; padding:0 0 62px; }
+  .vp-frame { --plate:115%; bottom:20%; }
+  .vp-frame > img,.vp-splice { left:59%; }
+  .vp-frame [data-plate="The Outsiders"] { left:50%; }
+  .vp-frame::after { background:linear-gradient(transparent 22%,#0e1010e8 85%); }
+  .vp-type { height:calc(21cqw + 48px); }
+  .vp-type h1 { font-size:18cqw; }
+  .vp-reel[data-title=Narcissist] h1 { font-size:16cqw; }
+  .vp-reel[data-title="The Outsiders"] h1 { font-size:12cqw; }
+  .vp-next button:last-child { min-width:0; }
+  .vp-next span,.vp-index span { display:none; }
+  .vp-next button { font-size:13px; gap:6px; }
+  .vp-play { width:44px; height:44px; }
+}
+
+/* Keep the selected exposure continuous as it settles into the session sleeve. */
+:root[data-vault-motion=project] :is(.vp-frame img[data-on=true],.vs-print[data-project]) {
+  view-transition-name: project-sleeve;
+}
+:root[data-vault-motion=project] .vh-stage * { view-transition-name:none; }
+:root[data-vault-motion=project]::view-transition-group(project-sleeve) {
+  z-index:3; animation-duration:.42s; animation-timing-function:cubic-bezier(.2,.78,.2,1);
+}
+:root[data-vault-motion=project]::view-transition-image-pair(project-sleeve) { overflow:hidden; border-radius:7px; }
+:root[data-vault-motion=project]::view-transition-old(project-sleeve),
+:root[data-vault-motion=project]::view-transition-new(project-sleeve) {
+  height:100%; object-fit:cover; animation-duration:.38s;
+}

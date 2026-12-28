@@ -39,3 +39,6 @@ supabase/.temp/
 
 # TikTok motion-design studio
 promo/
+
+# Private A/B listening masters
+src/vault/masters/

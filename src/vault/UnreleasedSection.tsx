@@ -1,3 +1,5 @@
+import { SessionHeader, openSession } from "./sessions";
+import { VaultHeader, EraShelf } from "./World";
 import { VaultReveal, InlineVaultHeader, VersionPanel, VaultRow, eraName, eraArtwork, type VaultArt } from "./VaultDesign";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Check, ChevronDown, ChevronUp, Ellipsis, FlaskConical, Heart, ListEnd, ListMusic, ListPlus, ListStart, Loader2, Play, RefreshCw, RotateCw, Search as SearchIcon, Shuffle, SlidersHorizontal, Volume2, X } from "lucide-react";
@@ -11,7 +13,7 @@ import { inApp } from "../http";
 import { addToPlaylist, enqueue, likedAs, newPlaylist, next, notify, play, seekTo, toggleLike, useLibrary, usePaused, useSettings, useStore } from "../store";
 import {
   formatDuration,
-  loadArtistVault,
+  loadArtistVault, peekArtistVault,
   playOrQueueVaultTrack,
   resolveVaultArtistKey,
   toTestFixtureTrack,
@@ -33,6 +35,8 @@ type MenuEntry =
   | { text: string; icon?: typeof Play; action?: () => void; items?: MenuEntry[] };
 
 type Props = VaultArt & {
+  profile?: boolean; session?: boolean; albumId?: string;
+  initialEra?: string;
   artistName: string;
   releaseTitles?: string[];
   songs?: { title: string }[];
@@ -40,21 +44,22 @@ type Props = VaultArt & {
   openMenu: (items: MenuEntry[]) => void;
 };
 
-export function UnreleasedSection({ artistName, openMenu, albums, banner, releaseTitles, songs, singles }: Props) {
+export function UnreleasedSection({ profile, session, albumId, initialEra, artistName, openMenu, albums, banner, releaseTitles, songs, singles }: Props) {
   const enabled = useSettings((s) => !!s.vault);
-  const modern = useSettings((s) => s.look) === "nonchalant";
+  const modern = useSettings((s) => s.look) === "nonchalant" || !!profile;
   const artistKey = resolveVaultArtistKey(artistName);
 
-  const [data, setData] = useState<Awaited<ReturnType<typeof loadArtistVault>>>();
+  const [data, setData] = useState<Awaited<ReturnType<typeof loadArtistVault>>>(() => enabled && artistKey ? peekArtistVault(artistKey) : undefined);
+  const [failed, setFailed] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const artwork = useMemo(() => eraArtwork(albums, artistKey), [albums, artistKey]);
   // Keep the list stable while resolving a song. Re-rank on the next visit.
-  const curated = useMemo(() => modern ? data?.curation : undefined, [modern, data]);
-  const [era, setEra] = useState<string>("__all__");
+  const curated = useMemo(() => modern && !session ? data?.curation : undefined, [modern, data, session]);
+  const [era, setEra] = useState<string>(initialEra ?? "__all__");
   const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState(false);
-  const selectFilter = (name: string) => { setEra(name); setQuery(""); setExpanded(false); };
-  const search = (value: string) => { setQuery(value); setEra("__all__"); setExpanded(false); };
+  const [expanded, setExpanded] = useState(!!session);
+  const selectFilter = (name: string) => { setChooserFor(null); setEra(name); setQuery(""); setExpanded(false); };
+  const search = (value: string) => { setChooserFor(null); setQuery(value); if (!session) setEra("__all__"); setExpanded(!!session); };
   const [activeIndex, setActiveIndex] = useState(-1);
   const [versionsFor, setVersionsFor] = useState<string | null>(null);
   const [picks, setPicks] = useState<Record<string, string>>({});
@@ -80,9 +85,9 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
   // Lazy load sanitized artist records only when Vault is enabled and artist matches. Zero provider calls on open.
   useEffect(() => {
     let cancelled = false;
-    setEra("__all__");
+    setEra(initialEra ?? "__all__");
     setQuery("");
-    setExpanded(false);
+    setExpanded(!!session);
     setActiveIndex(-1);
     setChooserFor(null);
     setVersionsFor(null);
@@ -91,13 +96,16 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
       setData(undefined);
       return;
     }
+    setFailed(false);
     void loadArtistVault(artistName).then((loaded) => {
-      if (!cancelled) setData(loaded);
+      if (!cancelled) { setData(loaded); setFailed(!loaded?.records.length); }
+    }).catch(() => {
+      if (!cancelled) setFailed(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [enabled, artistKey, artistName]);
+  }, [enabled, artistKey, artistName, initialEra, session]);
 
   // Keyboard shortcut (Alt+Shift+I) toggles the hidden developer inspector when on an artist with Vault data.
   useEffect(() => {
@@ -126,9 +134,23 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
     return { all: groupVersions(data?.records ?? []).size, byEra };
   }, [data, modern]);
 
+  const extras = useMemo(() => {
+    if (!profile || session || !data) return [];
+    const groups = curated ? [...curated.popular, ...curated.unreleased, ...curated.deepCuts]
+      : Array.from(groupVersions(data.records), ([key, versions]) => ({ key, selected: versions[0], versions }));
+    const deep = curated ? [...curated.deepCuts, ...curated.unreleased.slice(5)] : groups.filter(g => g.selected.deepCut);
+    return [
+      { id: "__cuts__", label: "Alternate cuts", songs: groups.filter(g => cuts.has(g.key)) },
+      { id: "__deep__", label: "Deep cuts", songs: deep.filter(g => !cuts.has(g.key)) },
+    ].filter(s => s.songs.length > 0);
+  }, [data, profile, session, curated, cuts]);
+
   const matches = useMemo(() => {
     if (!data) return [];
     const q = query.trim().toLowerCase();
+    if (profile && !q && (era === "__cuts__" || era === "__deep__")) {
+      return extras.find(section => section.id === era)?.songs.flatMap(s => s.versions) ?? [];
+    }
     if (curated && !q && era === "__all__") {
       const songs = [...curated.popular, ...curated.unreleased, ...curated.deepCuts];
       return songs.flatMap(song => cuts.has(song.key) ? [] : song.versions);
@@ -148,7 +170,7 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
         (r.aliases ?? []).some((a) => a.toLowerCase().includes(q))
       );
     });
-  }, [data, era, query, curated, modern, cuts]);
+  }, [data, era, query, curated, modern, cuts, extras, profile]);
 
   const playingId = currentTrack?.vault?.recording;
   const groups = useMemo(() => {
@@ -174,11 +196,10 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
   const [limit, setLimit] = useState(PAGE_SIZE);
   const sentinel = useRef<HTMLButtonElement>(null);
   const open = !!(expanded || (!modern && (query.trim() || era !== "__all__")));
-  const visible = filtered.slice(0, open ? limit : PREVIEW_LIMIT);
-  const more = (!modern || revealed) && open && visible.length < filtered.length;
+  const visible = filtered.slice(0, open ? limit : profile ? 5 : PREVIEW_LIMIT);
+  const more = (!modern || revealed || profile) && open && visible.length < filtered.length;
   useEffect(() => {
     setVersionsFor(null);
-    setChooserFor(null);
     setLimit(PAGE_SIZE);
     setActiveIndex(-1);
   }, [artistKey, query, era, expanded]);
@@ -191,7 +212,14 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
     return () => observer.disconnect();
   }, [more, visible.length]);
 
-  if (!enabled || !data || data.artistKey !== artistKey || !data.records.length) return null;
+  if (!enabled || !artistKey) return null;
+  const header = session && initialEra && <SessionHeader name={artistKey} era={initialEra} albumId={albumId} query={query} search={search} total={filtered.length} play={startAlbum}/>;
+  if (!data || data.artistKey !== artistKey || !data.records.length) return profile ? (
+    <div className="uw-profile vr-inline" data-session={session}><div className="uw-fold">
+      {header || <VaultHeader name={artistKey} banner={banner} artwork={artwork} era={initialEra ?? "__all__"} eras={counts.byEra} query={query} search={search} select={selectFilter} play={startAlbum} total={0} expanded={false} toggle={() => {}} />}
+      <p role="status">{failed ? "No recordings available for this artist." : "Loading songs…"}</p>
+    </div></div>
+  ) : null;
 
   const inspectedRecord =
     data.records.find((r) => r.recording === selectedRecording) ??
@@ -199,7 +227,7 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
     null;
   const inspectedRes = inspectedRecord ? resolutions[inspectedRecord.recording] : undefined;
 
-  const ensureAndRun = async (record: VaultRecord, action: "play" | "next" | "queue" | "inspect") => {
+  const ensureAndRun = async (record: VaultRecord, action: "play" | "next" | "queue" | "inspect", section?: string) => {
     if (action === "play") {
       cancelAlbum();
       setPicks(prev => ({ ...prev, [songKey(record)]: record.recording }));
@@ -217,6 +245,7 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
     if (res.choice) {
       await playOrQueueVaultTrack(record, res, action, () => useVault.getState().selectedRecording === record.recording);
     } else if (topCandidates(res).length > 0) {
+      if (section) browse(section);
       setChooserFor(record.recording);
       notify({
         text: `Pick an upload for ${record.title}`,
@@ -318,17 +347,24 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
     }
   };
 
+  const browse = (name: string) => {
+    selectFilter(name);
+    listRef.current?.closest("[data-pages] > div")?.scrollTo(0, 0);
+  };
+
   const isPlayingRecord = (r: VaultRecord) => !!currentTrack && currentTrack.vault?.recording === r.recording;
 
   return (
-    <section className={modern ? "vr-inline" : "mt-10"} aria-label={`Unreleased by ${artistName}`} data-vault-section={artistKey}>
-      <VaultReveal inline={modern} count={counts.all} eras={counts.byEra.size} banner={banner || artwork(eraName(curated?.popular[0]?.selected.era ?? data.records[0].era, artistKey)) || albums?.[0]?.thumb}
+    <section className={profile ? "vr-inline uw-profile" : modern ? "vr-inline" : "mt-10"} aria-label={`Unreleased by ${artistName}`} data-vault-section={artistKey} data-session={session}>
+      <div className={profile ? "uw-fold" : "contents"} data-expanded={expanded}>
+      {header || profile && <VaultHeader name={artistKey!} banner={banner} artwork={artwork} era={era} eras={counts.byEra} query={query} search={search} select={selectFilter} play={startAlbum} total={filtered.length} expanded={expanded} toggle={() => setExpanded(!expanded)} />}
+      <VaultReveal inline={modern && !profile} count={counts.all} eras={counts.byEra.size} banner={banner || artwork(eraName(curated?.popular[0]?.selected.era ?? data.records[0].era, artistKey)) || albums?.[0]?.thumb}
         revealed={revealed} toggle={() => {
           setRevealed(!revealed);
           setVersionsFor(null);
           setChooserFor(null);
         }}>
-      {modern ? <InlineVaultHeader cuts={cuts.size} artwork={artwork} eras={counts.byEra}
+      {profile ? null : modern ? <InlineVaultHeader cuts={cuts.size} artwork={artwork} eras={counts.byEra}
         era={era} query={query} play={startAlbum} total={filtered.length}
         expanded={expanded} toggle={() => setExpanded(v => !v)} limit={PREVIEW_LIMIT}
         select={selectFilter} search={search} />
@@ -391,7 +427,7 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
             type="button"
             role="radio"
             aria-checked={era === "__all__" && !query.trim()}
-            onClick={() => selectFilter("__all__")}
+            onClick={() => session ? search("") : selectFilter("__all__")}
             className={tabButton(era === "__all__" && !query.trim())}
           >
             All Unreleased <span className="ml-0.5 tabular-nums opacity-60">{counts.all - cuts.size}</span>
@@ -445,11 +481,11 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
       {visible.length === 0 ? (
         <div className="flex flex-col items-start gap-1 rounded-xl border border-ink/[0.08] px-5 py-6 text-left">
           <p className="text-[14px] font-semibold">No matching unreleased recordings</p>
-          <p className="text-[13px] text-muted">Try clearing the filter or switching back to All Unreleased.</p>
+          <p className="text-[13px] text-muted">{session ? "Try another song from these sessions." : "Try clearing the filter or switching back to All Unreleased."}</p>
           {(query || era !== "__all__") && (
             <button
               type="button"
-              onClick={() => selectFilter("__all__")}
+              onClick={() => session ? search("") : selectFilter("__all__")}
               className="press mt-2 text-[13px] font-semibold text-accent hover:underline"
             >
               Reset filter
@@ -802,7 +838,7 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
         </ol>
       )}
 
-      {modern && !expanded && filtered.length > PREVIEW_LIMIT && (
+      {modern && !profile && !expanded && filtered.length > PREVIEW_LIMIT && (
         <button className="vr-show" onClick={() => setExpanded(true)}>
           Show all {filtered.length.toLocaleString()} songs <ChevronDown size={15} />
         </button>
@@ -1030,6 +1066,25 @@ export function UnreleasedSection({ artistName, openMenu, albums, banner, releas
         </div>
       )}
       </VaultReveal>
+      </div>
+      {profile && !session && <>
+        <EraShelf name={artistKey} eras={counts.byEra} artwork={artwork} select={e=>openSession(artistKey,e)}/>
+        <div className="uw-extras">
+          {extras.map(section => <section key={section.id}>
+            <div className="vh-head"><h2>{section.label}</h2>
+              <button className="uw-browse" onClick={() => { browse(section.id); setExpanded(true); }}>Show all</button>
+            </div>
+            {section.songs.slice(0, 5).map(({ key, selected: r }) => {
+              const name = eraName(r.era, artistKey), src = artwork(name);
+              return <button className="uw-extra-song" key={key} onClick={() => void ensureAndRun(r, "play", section.id)} disabled={resolving[r.recording]}>
+                {src ? <img src={src} loading="lazy" alt=""/> : <Play size={17}/>}
+                <span><b>{r.title}</b><small>{[name, r.version || r.type].filter(Boolean).join(" · ")}</small></span>
+                {resolving[r.recording] ? <Loader2 size={15} className="animate-spin"/> : <time>{formatDuration(r.expectedSeconds)}</time>}
+              </button>;
+            })}
+          </section>)}
+        </div>
+      </>}
     </section>
   );
 }

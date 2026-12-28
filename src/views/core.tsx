@@ -1,3 +1,4 @@
+import { AlbumDoor } from "../vault/sessions";
 import { isDeezer, foundWhenPlayed, album as deezerAlbum, original, tryAnother, genreOf, youtubeId, known, releaseDates, withGuests, useOriginals, topSongs as dzTop, featuringSongs as dzFeaturing, genreArtists, covers as coversFor } from "../deezer";
 import { useYtMusic, collection as ytCollection, myCollection, myPlaylists, asSongs, type MyList, type Track, charts, trendingQuick, lastTrending, topArtists, lastTopArtists, newReleases, type Hit, search, type Album, type SearchArtist, searchSongs, searchKind, searchYouTube, isAlternateVersion, suggestions, art, shownAs, useSwaps, radio, artistByName, type Artist, home, lastHome, useYtPrefs, genre as genrePage, artist, topSongs, useNames, nameOf, discography, moods, type Mood, moodLists, albumByName, albumBySong, parseSecs } from "../yt";
 import { idbGet, idbPut, report, addRecentSearch, startRadio, stationFromSong, stationFromTracks, stationDisplayName, uniqueCoverThumbs, open, useStore, useRecentSearches, useOnline, useHistory, useSettings, play, likeAll, removeFromPlaylist, useLibrary, newPlaylist, addToPlaylist, enqueue, moveInQueue, removeFromQueue, locate, patch, likedAs, toggleLike, toggleHide, notify, toggleSave, hueOf, easeAccent, radioFrom, shufflePlay, firstPlayable, usePaused, toggle, toggleListShuffle, toggleShuffle, follower, calm, onSysCalm, sysCalm, useRecents, showLibrary, NONSTOP, go, plays, type Library as LibraryData, skipped, subscribeAudio, audio, audioSnapshot, type Playlist, keepUp, useRooms, radioList, type Play as PlayRow, stationOf, useAudio, libraryKey, type TrackSort, fill as fillIn, type LibraryFilter, newFolder, back, type LibrarySort, type LibraryKind, moveToFolder, type View, togglePin, duplicatePlaylist, deletePlaylist, deleteFolder, toggleGenre, toggleFollow, type SortKey, setCover, setTwin, setPublic, renamePlaylist, describePlaylist, sortPlaylist, movePlaylistTrack, copyPlaylist, followSaved, unshared, renameFolder, warm as fetchAhead, toggleBlock, jump, clearQueue, useMissing, unavailable, gone, TRACK_COLS, type Dialog } from "../store";
@@ -33,7 +34,9 @@ import { solid, Switch, quiet, btn, SoundSide } from "./settings";
 import { Avatar } from "./profile";
 import { sourceOf, useSourceTags } from "../vault/feedback";
 import { vaultMenu } from "../vault/menu";
-import { UnreleasedSection } from "../vault/UnreleasedSection";
+import { portraitFor } from "../vault/SpotlightArt";
+import { VaultDoor } from "../vault/World";
+import covers from "../vault/eraArt.json";
 import { replaceVaultTrackFromMenu, resolveVaultArtistKey } from "../vault/engine";
 
 export { Mark };
@@ -3103,7 +3106,8 @@ export function CollectionPage({ id }: { id: string }) {
   const from = libraryKey("album", id);
   const save = () => toggleSave({ id, title: data.title, by: data.by.map((a) => a.name).join(", "), thumb: data.thumb });
 
-  return (
+  return (<>
+    {album && <AlbumDoor id={id} artist={data.by[0]?.name ?? ""} title={data.title}/>}
     <Record
       cover={id === "VLLM" ? <YtLikedCover /> : <img src={art(data.thumb, 600)} alt="" className="size-full object-cover" />}
       glow={id === "VLLM" ? undefined : data.thumb}
@@ -3127,7 +3131,7 @@ export function CollectionPage({ id }: { id: string }) {
       tools={data.tracks.length > 5 && <PlaylistSearch value={query} onChange={setQuery} label={tr(album ? "core.searchInAlbum" : "core.searchInPlaylist")} />}
     >
       {shown.length ? <TrackList tracks={shown} numbered plain={album} from={from} order={order} onOrder={setOrder} /> : <Empty className="mx-3" title={tr("core.noMatches")} text={tr("core.noSongsMatch", { query: q })} />}
-    </Record>
+    </Record></>
   );
 }
 // Your library: Liked Songs, your playlists and folders, the albums and playlists you saved, the artists
@@ -4244,7 +4248,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
     ? ({ UCByOQJjav0CUDwxCk_jVNRQ: "Drake", "UCByOQJjav0CUDwxCk-jVNRQ": "Drake", "UCqwxJts-6yF33rupyF_DCsA": "Lil Uzi Vert", "UC652oRUvX1onwrrZ8ADJRPw": "Playboi Carti", "UCs6eXM7s8Vl5WcECcRHc2qQ": "Kanye West" } as Record<string, string>)[yt] ?? resolveVaultArtistKey(by)
     : undefined;
   const previewStub: ArtistPage | undefined = devPreviewArtist
-    ? { name: devPreviewArtist, listeners: undefined, subscribers: undefined, verified: true, about: undefined, banner: undefined, songs: [], more: undefined, albums: [], albumsMore: undefined, singles: [], singlesMore: undefined, featured: [], appearsOn: [], videos: [], fans: [] }
+    ? { name: devPreviewArtist, listeners: undefined, subscribers: undefined, verified: true, about: undefined, banner: devPreviewArtist === "Travis Scott" ? covers["Travis Scott"].Astroworld : portraitFor(devPreviewArtist), songs: [], more: undefined, albums: [], albumsMore: undefined, singles: [], singlesMore: undefined, featured: [], appearsOn: [], videos: [], fans: [] }
     : undefined;
   const { data: page, error } = useAsync(() => (!previewStub && id ? loadArtist(id, by ?? kept?.name).page : undefined), [id, !!previewStub]);
   const { data: titled } = useAsync(() => (!previewStub && id ? loadArtist(id, by ?? kept?.name).full : undefined), [id, !!previewStub]);
@@ -4284,10 +4288,19 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   const files = useLocalTracks();
   const yours = data ? files.filter((t) => t.artists.some((a) => a.name.toLowerCase() === data.name.toLowerCase())) : [];
   const liked = useLikedBy(data?.name), saved = useSavedBy(data?.name);
-  if (lost && !id) return <Lost why={lost} title={tr("core.couldntFindArtist", { name: by ?? "" })} text={tr("core.nothingMatchedYtm")} />;
+  if (lost && !id && !data) return <Lost why={lost} title={tr("core.couldntFindArtist", { name: by ?? "" })} text={tr("core.nothingMatchedYtm")} />;
   if (error && !data) return <Lost why={error} title={tr("core.couldntLoadArtist")} text={tr("profile.loadErrText")} />;
+  if (!data && by && resolveVaultArtistKey(by) && useSettings.getState().vault) {
+    const photo = portraitFor(by);
+    return <>
+      <VaultDoor artist={{ name: by, songs: [], singles: [], albums: [] }}/>
+      <header className="art h-full" aria-busy="true">
+        {photo && <div className="art-banner-wrap absolute inset-0"><img src={photo} className="size-full object-cover" alt=""/></div>}
+        <div className="art-l"><h1 className="art-name">{by}</h1><span>{tr("core.loadingArtist")}</span></div>
+      </header>
+    </>;
+  }
   if (!data) return <PageLoader say={tr("core.loadingArtist")} />;
-  const vaultSection = <UnreleasedSection key={data.name} artistName={data.name} releaseTitles={data.releaseTitles} songs={data.songs} singles={data.singles} banner={data.banner} albums={data.albums} openMenu={(items) => popup(items)} />;
   const me = { id: followed?.id ?? id, name: data.name };
   const from = libraryKey("artist", me.id);
   const stat = data.listeners
@@ -4307,6 +4320,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
   return (
     // The bar sits outside the page-tall box, or it would stop sticking once that box scrolls away.
     <>
+    <VaultDoor artist={data} />
     <GlassBar watch={act} name={data.name} tracks={data.songs} from={from} />
     {/* As tall as the page, so the header can be too; the rest runs on below it. */}
     <div ref={hued} className="relative h-full animate-enter">
@@ -4342,7 +4356,7 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
               </div>
             </div>
           </div>
-          <div ref={act} className="flex items-center gap-1">
+          <div ref={act} className="art-controls flex items-center gap-1">
             <PlayButton tracks={data.songs} from={from} />
             <button onClick={() => toggleFollow(followed ?? { ...me, thumb: data.banner })} aria-pressed={!!followed} className="press flex h-10 items-center gap-2 px-2 text-[13px] font-semibold whitespace-nowrap text-ink/80 transition-colors hover:text-ink">
               {followed ? <UserCheck size={24} /> : <UserPlus size={24} />} {tr(followed ? "social.following" : "social.follow")}
@@ -4372,14 +4386,12 @@ export function Artist({ id: linked, by }: { id: string; by?: string }) {
             <img src={art(data.banner, 360, 180)} alt="" />
           </div>
         )}
-        {ns && vaultSection}
         <ArtistStationsRow key={me.id || me.name} artist={me} seedTracks={data.songs} title={tr("core.playlistsWith", { name: data.name })} />
         {yours.length > 0 && (
           <Section title={tr("core.inYourFiles")} big>
             <TrackList tracks={yours} header={false} from="local" />
           </Section>
         )}
-        {!ns && vaultSection}
         {([["app.albums", data.albums, data.albumsMore], ["core.singlesAndEps", data.singles, data.singlesMore], ["core.featuredOn", data.featured], ["core.appearsOn", data.appearsOn]] as const).map(
           ([titleKey, items, more]) =>
             !!items?.length && (

@@ -1,3 +1,7 @@
+import { useMirror } from "./vault/mirror";
+import { VaultHome } from "./vault/VaultHome";
+import { enterVault } from "./vault/World";
+import { UnreleasedSection } from "./vault/UnreleasedSection";
 import { fetch as http } from "./http";
 import { Component, Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -149,7 +153,7 @@ export default function App() {
   const [hiName, setHiName] = useState<string>();
   const needsGreeting = useRef(false);
   useEffect(() => {
-    if (!NONSTOP || locked || leaving || showWelcome) return;
+    if (!NONSTOP || locked || leaving || showWelcome || (import.meta.env.DEV && new URLSearchParams(location.search).has("unreleased"))) return;
     const devPreview = import.meta.env.DEV && new URLSearchParams(location.search).has("nonstop-intro");
     if (!devPreview && safeLsGet("seenNonstopIntro")) return;
     const id = setTimeout(() => {
@@ -217,7 +221,16 @@ export default function App() {
   const stack = useStore((s) => s.stack), backable = useStore(canBack), forwardable = useStore(canForward);
   const activeView = stack.at(-1)!;
   const activeKey = viewKey(activeView);
+  useEffect(() => {
+    if (!import.meta.env.DEV || !useSettings.getState().vault) return;
+    // A running Vite server can preview a different page without relinking the native shell.
+    const preview = (inApp && import.meta.env.VITE_UNRELEASED_PREVIEW) || new URLSearchParams(location.search).get("unreleased");
+    if (preview === "artist") openView({ name: "artist", id: "", by: "Travis Scott" });
+    if (preview === "home" || preview === "travis") openView({ name: "vault", id: preview === "home" ? "" : "Travis Scott" });
+  }, []);
   const activeViewKey = `${stack.length}:${activeKey}`;
+  const preview = useMirror(s => s.preview);
+  const previewKey = preview && viewKey(preview);
   const pages = useMemo(() => {
     const recent = new Set<string>();
     for (let i = stack.length - 1; i >= 0 && recent.size < 16; i--) recent.add(viewKey(stack[i]));
@@ -226,8 +239,9 @@ export default function App() {
       const k = viewKey(v);
       if (recent.has(k)) seen.set(k, v);
     }
+    if (preview) seen.set(viewKey(preview), preview);
     return [...seen.entries()];
-  }, [stack]);
+  }, [stack, preview]);
   useEffect(() => {
     const f = requestAnimationFrame(() => endViewSwitch());
     return () => cancelAnimationFrame(f);
@@ -349,7 +363,7 @@ export default function App() {
     // The toast sits at the bottom of the page card. The welcome goes over all of it.
     <>
     <div id="gaps" />
-    <div data-tauri-drag-region inert={showWelcome || locked} className={`flex h-full flex-col max-md:gap-0 max-md:p-0 ${look === "nonchalant" ? "gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))]" : "gap-0 bg-paper in-[.liquid]:bg-transparent p-0 max-md:bg-transparent"} ${onWindows ? "pt-8" : ""}`}>
+    <div data-vault-world={activeView.name === "vault" || undefined} data-tauri-drag-region inert={showWelcome || locked} className={`flex h-full flex-col max-md:gap-0 max-md:p-0 ${look === "nonchalant" ? "gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))]" : "gap-0 bg-paper in-[.liquid]:bg-transparent p-0 max-md:bg-transparent"} ${onWindows ? "pt-8" : ""}`}>
       <div className={`flex min-h-0 flex-1 max-md:gap-0 ${look === "nonchalant" ? "gap-[calc(8px/var(--z))]" : "gap-0"}`}>
         {look === "nonchalant" ? <NSidebar /> : <Sidebar />}
         {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
@@ -357,12 +371,12 @@ export default function App() {
           <div data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 h-11" />
           {/* Recently visited pages stay mounted, so going back keeps results and scroll position.
               They share one still wrapper, so a page can fade out under a page's bar (index.css): WebKit won't mask a scroller's own content. */}
-          <div data-pages className={`absolute inset-0 [container-type:size] ${look !== "nonchalant" ? `classic-pages ${queue || friends ? "has-right" : ""}` : ""}`}>
+          <div data-pages data-mirroring={!!preview || undefined} className={`absolute inset-0 [container-type:size] ${look !== "nonchalant" ? `classic-pages ${queue || friends ? "has-right" : ""}` : ""}`}>
           {pages.map(([k, view]) => (
-            <div key={k} hidden={k !== activeKey} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
+            <div key={k} hidden={k !== activeKey && k !== previewKey} inert={k === previewKey} data-mirror-target={k === previewKey || undefined} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
               <ViewGuard label={view.name}>
                 <Suspense fallback={null}>
-                  {look === "nonchalant" && k === activeKey && <Room page={view} />}
+                  {look === "nonchalant" && k === activeKey && view.name !== "vault" && <Room page={view} />}
                   <Page view={view} />
                 </Suspense>
               </ViewGuard>
@@ -507,6 +521,7 @@ const fit = (v?: number): Record<string, number> => (v ? { "--dim": Math.min(1, 
 // A page, drawn again only when it changes: every tab's pages stay mounted, so without this a tab switch redrew all of them.
 const Page = memo(function Page({ view }: { view: View }) {
   return "id" in view ? (
+    view.name === "vault" ? (view.id ? <UnreleasedSection profile session={view.session} albumId={view.albumId} initialEra={view.era} artistName={view.id} banner={view.banner} albums={view.albums} releaseTitles={view.releaseTitles} openMenu={items => popup(items)} /> : <VaultHome />) :
     view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "thisis" ? <ThisIsPage id={view.id} by={view.by} /> : view.name === "featuring" ? <FeaturingPage id={view.id} by={view.by} /> : view.name === "station" ? <StationPage id={view.id} /> : view.name === "remix" ? <SongEditor key={view.id} t={view.track} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
   ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "nonstop" ? <NonstopPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />;
 }, (a, b) => JSON.stringify(a.view) === JSON.stringify(b.view));
@@ -687,6 +702,7 @@ const plays: Record<string, () => Track[]> = { liked: () => useLibrary.getState(
 
 // The sidebar, as the Mixtape simulator draws it: one scrolling list from Home down to the last playlist.
 function Sidebar() {
+  const vault = useSettings(s => s.vault);
   const tr = useT();
   const inert = useStore(covered);
   const { open, width } = useSidebar();
@@ -829,9 +845,15 @@ function Sidebar() {
       {/* Search is the first row, a sidebar row like the rest, with its shortcut beside it. */}
       {editing ? <p className="mb-0.5 flex h-9 shrink-0 items-center px-2 text-[12px] text-muted">{tr("app.editSidebarHint")}</p> : <div className="mb-0.5 shrink-0"><SideButton move="search" icon={SearchIcon} label={tr("app.search")} active={view.name === "search"} open={open} onClick={() => searchTab()} kbd={comboOf("search") && showCombo(comboOf("search"))} /></div>}
       <div ref={parts} className="relative -mx-0.5 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-y-auto px-0.5 [scrollbar-width:none]">
-        {blocks(order).map((b) => [b, b === "top" ? nav("top") : undefined] as const).filter(([b, rows]) => b !== "top" || rows!.length).map(([b, rows], n) => {
+        {blocks(order).map((b) => [b, b === "top" ? nav("top") : undefined] as const).filter(([b, rows]) => b !== "top" || rows!.length || (vault && !editing)).map(([b, rows], n) => {
           const line = n ? "mt-[25px] before:absolute before:inset-x-2 before:-top-[13px] before:h-px before:bg-ink/[0.08]" : ""; // a line between parts
-          if (b === "top") return <div key={b} data-part={b} className={`relative grid shrink-0 gap-0.5 ${line}`}>{rows}</div>;
+          if (b === "top") {
+            if (vault && !editing && rows) {
+              const index = rows.findIndex(row => row.key === "nonstop");
+              rows.splice(index < 0 ? rows.length : index + 1, 0, <UnreleasedNav key="vault" open={open} active={view.name === "vault"} />);
+            }
+            return <div key={b} data-part={b} className={`relative grid shrink-0 gap-0.5 ${line}`}>{rows}</div>;
+          }
           if (b === "library") return (
             <div key={b} data-part={b} className="contents">
               {/* Library is a row of its own; in the closed sidebar a line sits above it. */}
@@ -929,7 +951,14 @@ const NsNonstop = ni(<><path d="M12 12c-2-2.7-3.6-4-5.5-4a4 4 0 0 0 0 8c1.9 0 3.
 const NsSearch = ni(<><circle cx="11" cy="11" r="7" /><path d="m20.5 20.5-4.5-4.5" /></>);
 const NsLibrary = ni(<><path d="M5 4v16M10 4v16" /><path d="m15 4.6 4.4 15" /></>);
 const NsSettings = ni(<><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" fill="currentColor" /><circle cx="9" cy="17" r="2.2" fill="currentColor" /></>);
+function UnreleasedNav({open, active}: {open:boolean; active:boolean}) {
+  return <button className="side uw-nav h-9 rounded-lg text-sm font-semibold text-muted hover:bg-ink/[0.04] hover:text-ink"
+    aria-label="UNRELEASED" title={open ? undefined : "UNRELEASED"} aria-current={active ? "page" : undefined}
+    data-folded={!open || undefined} onClick={() => enterVault()}>{open ? "UNRELEASED" : "UNRL"}</button>;
+}
+
 function NSidebar() {
+  const vault = useSettings(s => s.vault);
   const tr = useT();
   const inert = useStore(covered);
   const { open, width } = useSidebar(), ref = useRef<HTMLElement>(null);
@@ -954,6 +983,7 @@ function NSidebar() {
         {nav(NsBrowse, tr("app.browse"), view.name === "browse", () => go("browse"))}
         {nav(NsHistory, tr("app.history"), at("history"), () => openView({ name: "history" }))}
         {NONSTOP && nav(NsNonstop, tr("app.nonstop"), at("nonstop") || at("station"), () => openView({ name: "nonstop" }), playingStation && <Eq paused={paused} />)}
+        {vault && <UnreleasedNav open={open} active={at("vault")} />}
       </div>
       <div className={`ns-libhd ${view.name === "library" ? "on" : ""}`}><button onClick={() => showLibrary(chip)} title={open ? undefined : tr("app.yourLibrary")}><NsLibrary size={24} /><b>{tr("app.yourLibrary")}</b><span>{String(list.length)}</span></button></div>
       <div role="radiogroup" aria-label={tr("app.showFilterAria")} className="ns-chips">{CHIPS.map(([k, key]) => <button key={k} role="radio" aria-checked={chip === k} onClick={() => setChip(chip === k ? undefined : k)} className={chip === k ? "on" : ""}>{tr(key)}</button>)}</div>
@@ -1150,7 +1180,7 @@ function PlayerBar() {
   // (the artwork opens it too) wait for a wide window, so the default one isn't squeezed; narrower still, it
   // tightens up and lets go of the volume slider (mute and ⌘↑/↓ stay).
   return (
-    <div data-player data-liquid="2" inert={away} className={`@container relative isolate z-40 shrink-0 overflow-hidden ${ns ? "rounded-(--frame) max-md:rounded-none max-md:border-t max-md:border-ink/[0.08]" : `${open ? "" : "max-md:border-t max-md:border-ink/[0.08]"}`} transition-[opacity,color] duration-300 ${ns ? "ns-bar" : ""} ${away ? "opacity-0" : ""} ${open ? (ns ? "[color-scheme:dark]" : "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.72)] [--color-paper:black]") : ""}`}>
+    <div data-player data-unreleased={track?.vault && track.vault.mode !== "test" || undefined} data-liquid="2" inert={away} className={`@container relative isolate z-40 shrink-0 overflow-hidden ${ns ? "rounded-(--frame) max-md:rounded-none max-md:border-t max-md:border-ink/[0.08]" : `${open ? "" : "max-md:border-t max-md:border-ink/[0.08]"}`} transition-[opacity,color] duration-300 ${ns ? "ns-bar" : ""} ${away ? "opacity-0" : ""} ${open ? (ns ? "[color-scheme:dark]" : "text-white [--color-accent:white] [--color-ink:white] [--color-muted:rgb(255_255_255/0.72)] [--color-paper:black]") : ""}`}>
       {/* Borderless open bar in Classic: stays completely transparent over both the app canvas and the lyrics sheet (only controls turn white). */}
       <div className={`absolute inset-0 -z-20 ${ns ? "rounded-(--frame) max-md:rounded-none" : ""} transition-[background-color,box-shadow] duration-300 ease-out ${open ? (ns ? "bg-white/10 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" : "bg-transparent") : ns ? "bg-(--chrome)" : "bg-transparent max-md:bg-(--chrome)"}`} />
       {/* Subtle artwork tint on the bar (faded upward so it has no hard top edge), hidden over lyrics. */}
@@ -1168,7 +1198,7 @@ function PlayerBar() {
             <div className="flex min-w-0 items-center gap-2">
               <div onClick={() => matchMedia("(max-width: 767px)").matches && toggleSheet("playing")} className="min-w-0 max-md:flex-1 max-md:cursor-pointer">
                 <FadeLine resetKey={track?.id} title={track?.title} className="leading-tight font-semibold [&_button]:max-w-none [&_button]:overflow-visible [&_button]:text-clip">{track ? <SongName t={track} /> : tr("mini.nothingPlaying")}</FadeLine>
-                <FadeLine resetKey={track?.id} aria-live="polite" title={track?.artists.map((a) => a.name).join(", ")} className="text-sm text-muted max-md:text-xs">{!track ? tr("app.pickSomethingToPlay") : <>{error && <span title={error} className="font-semibold text-tomato-ink">{tr("app.unavailable")} · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{!room && NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-accent)) hover:underline">{tr("app.nonstop")} · {stationName}</button></>}</>}</FadeLine>
+                <FadeLine resetKey={track?.id} aria-live="polite" title={track?.artists.map((a) => a.name).join(", ")} className="text-sm text-muted max-md:text-xs">{!track ? tr("app.pickSomethingToPlay") : <>{error && <span title={error} className="font-semibold text-tomato-ink">{tr("app.unavailable")} · </span>}{track.explicit && <Explicit />}<Artists list={track.artists} />{track.vault && track.vault.mode !== "test" && <button className="vs-credit" onClick={e=>{ e.stopPropagation(); enterVault(track.vault!.artist); }}> · Unreleased</button>}{!room && NONSTOP && station && <> · <button onClick={() => openView({ name: "station", id: station.id })} className="text-(--ns-a,var(--color-accent)) hover:underline">{tr("app.nonstop")} · {stationName}</button></>}</>}</FadeLine>
               </div>
               {track && <span className="shrink-0"><LikeButton track={track} /></span>}
             </div>

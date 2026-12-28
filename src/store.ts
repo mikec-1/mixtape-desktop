@@ -27,13 +27,14 @@ export const ROOTS: Root[] = ["home", "browse", "search", "library", "settings"]
 // "shared" is someone's public playlist (id "<owner>/<playlist>"), "profile" someone's profile (account.ts).
 export type View =
   | { name: Root | "history" | "recent" | "added" | "local" | "charts" | "releases" | "wrapped" | "mixtape" | "ytmusic" | "nonstop" }
+  | { name: "vault"; id: string; era?: string; session?: boolean; albumId?: string; banner?: string; albums?: { title: string; thumb?: string }[]; releaseTitles?: string[] }
   | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile" | "mix" | "radio" | "thisis" | "featuring" | "genre" | "station"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
   | { name: "discography"; id: string; params?: string; artist?: string }
   | { name: "likedBy"; id: string; thumb?: string; old?: boolean; saved?: boolean } // id: the artist's name; saved: their songs in your playlists instead
   | { name: "remix"; id: string; track: Track }; // the song editor (views/editor.tsx), for the song with this id
 
 export const viewKey = (v: View): string =>
-  v.name === "artist"
+  v.name === "vault" ? JSON.stringify([v.name, v.id, v.era, v.session, v.albumId]) : v.name === "artist"
     ? `artist:${v.id || v.by || ""}`
     : v.name === "discography"
       ? `discography:${v.id}:${v.params ?? ""}`
@@ -784,8 +785,8 @@ export const files: { has?: (path: string) => boolean } = {};
 // tried again; picking it tries at once. Mixtape §4: never "something close" in its place.
 export const useMissing = create<{ songs: Record<string, number> }>()(persist(() => ({ songs: {} }), { name: "missing" }));
 const missing = (t: Track, on: boolean) => useMissing.setState((s) => (!on === !(s.songs[t.id] ?? 0) ? s : on ? { songs: { ...s.songs, [t.id]: Date.now() } } : { songs: Object.fromEntries(Object.entries(s.songs).filter(([id]) => id !== t.id)) }));
-const fileUrl = (path: string) => (/^(?:https?:|data:|blob:)/.test(path) ? path : convertFileSrc(path));
-export const gone = (t: Track) => (t.file ? (!/^(?:https?:|data:|blob:)/.test(t.file) && files.has?.(t.file) === false) : !!t.local || Date.now() - (useMissing.getState().songs[t.id] ?? 0) < 86_400_000);
+const fileUrl = (path: string) => (/^(?:https?:|data:|blob:|tauri:\/\/localhost\/)/.test(path) ? path : convertFileSrc(path));
+export const gone = (t: Track) => (t.file ? (!/^(?:https?:|data:|blob:|tauri:\/\/localhost\/)/.test(t.file) && files.has?.(t.file) === false) : !!t.local || Date.now() - (useMissing.getState().songs[t.id] ?? 0) < 86_400_000);
 // A song that was your own file on Spotify and isn't found here (local.ts linkFiles) doesn't play some other
 // recording in its place: picking it says so, with Locate File… (local.ts sets it).
 export const locate: { file?: (t: Track) => void } = {};
@@ -1021,7 +1022,7 @@ export function playAlong(track?: Track, at = 0, playing = false, hostSpeed = 1)
 // Start playing a list (an album, a playlist, search results) from one of its tracks. from: the library
 // key of what it's from, for the Library's Recents order, and whose own Shuffle setting it plays with.
 // A song you pick plays even if it's hidden.
-export function play(queue: Track[], index: number, from?: string, shuffle = from ? (get().shuffles[from] ?? false) : get().shuffle) {
+export function play(queue: Track[], index: number, from?: string, shuffle = from ? (get().shuffles[from] ?? false) : get().shuffle, startAt = 0) {
   const guest = guestControls();
   if (guest && queue[index]) return guest.select(queue[index]);
   if (!queue[index] || needAccount(queue[index]) || notHere(queue[index])) return;
@@ -1030,7 +1031,7 @@ export function play(queue: Track[], index: number, from?: string, shuffle = fro
   const original = shuffle ? queue : undefined;
   if (original) (queue = [queue[index], ...shuffled(queue.filter((_, i) => i !== index))]), (index = 0);
   set({ queue, original, shuffle, added: 0, queuedNow: undefined, source: from, radio: from?.startsWith("radio:") || undefined, more: undefined, passed: undefined, heard: [], held: get().queue[get().index] });
-  const loading = load(index); // sets index before its first await, which recommend() reads
+  const loading = load(index, startAt > 0 ? startAt + lead(queue[index]) : 0); // sets index before its first await, which recommend() reads
   if (get().shuffle === "smart") void recommend();
   return loading;
 }

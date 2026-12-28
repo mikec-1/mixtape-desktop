@@ -1,0 +1,317 @@
+.uw-home {
+  isolation: isolate; position: relative; min-height: 100%; overflow-x:clip;
+  background: #0e1010; color: #aaaead;
+}
+.vh-artists { position:relative; isolation:isolate; }
+.vh-stage { isolation: isolate; position: relative; border-radius: 10px; background: #0a0909; }
+.vh-portrait, .vh-portrait::after, .vh-portrait img, .vh-portrait::before {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+}
+/* A broad defocused print behind the header and a thin, sharp echo through the margins. */
+.vh-atmosphere {
+  position: absolute; inset: -82px calc(-1 * var(--pad)) -48px; overflow: hidden;
+  z-index: -1; pointer-events: none; mask-image: linear-gradient(transparent, #000 50%, transparent);
+}
+.vh-atmosphere::before {
+  content: ""; position: absolute; inset: 34%; transform: scale(4); background: var(--photo) var(--focus) / cover;
+  filter: blur(11px) saturate(1.7); opacity: .21;
+}
+.vh-echo {
+  position: absolute; inset: -10% -6%; z-index: -1; pointer-events: none;
+  background: var(--photo) var(--focus) / cover; opacity: .3;
+  mask-image: linear-gradient(transparent, #000 25% 74%, transparent),
+              linear-gradient(90deg,transparent,#000 6% 94%,transparent),
+              radial-gradient(ellipse,#0001 15%,#000 75%),
+              repeating-linear-gradient(#000 0 1px, transparent 1px 5px);
+  mask-composite: intersect;
+}
+.vh-art, .vh-camera, .vh-light, .vh-dust { position: absolute; inset: 0; pointer-events: none; }
+.vh-art { overflow: hidden; border-radius: inherit; z-index: -3; background: #0a0909; }
+.vh-camera { filter: contrast(1.08) saturate(.9); transform: scale(1.035); }
+.vh-camera img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--focus); }
+.vh-fringe {
+  filter:sepia(1) saturate(3) hue-rotate(-25deg) brightness(.72);
+  opacity:.42; translate:-2px 0;
+  mask-image: radial-gradient(ellipse at 51% 46%,transparent 13%,#0008 55%,#000);
+}
+.vh-light {
+  inset: -20%; opacity: .38;
+  background: radial-gradient(ellipse 37% 46% at 32% 32%, color-mix(in srgb,var(--spill),var(--vault-rust) 48%), transparent),
+              radial-gradient(ellipse 29% 52% at 86% 62%, var(--vault-char), transparent);
+}
+.vh-dust {
+  inset: -25%; opacity: .52;
+  background: radial-gradient(circle at 19% 32%,#fff 0 .6px,transparent 1.4px) 0 0 / 173px 191px,
+              radial-gradient(circle at 44% 70%,#fff9 0 .7px,transparent 1.6px) 0 0 / 237px 162px,
+              radial-gradient(circle at 81% 45%,#fff7 0 1px,transparent 2px) 0 0 / 327px 271px;
+  mask-image: linear-gradient(105deg, #000, transparent 52%, #000);
+}
+.vh-portrait::before {
+  content: ""; z-index: -2; background: linear-gradient(126deg,var(--tint),transparent 70%);
+  mix-blend-mode: screen; opacity: .32;
+}
+.vh-portrait::after {
+  content: ""; z-index: -1;
+}
+/* A constant-width exposure behind each cut. Only the aperture and translation
+   move, so faces never stretch and the five track rows never reflow. */
+.vh-stage { --ease:cubic-bezier(.2,.78,.19,1); }
+.vh-artists .uw-tools[data-carousel=true] { padding-right:83px; min-height:32px; }
+.vh-stage .vh-step { position:absolute; top:-47px; right:0; }
+.vh-stage .vh-arrows { gap:2px; color:#fff; }
+.vh-strip {
+  --spine:13cqw; --slant:clamp(14px,2.7cqw,38px);
+  --wide:calc(100cqw - 4 * var(--spine) + var(--slant));
+  position:relative; height:clamp(398px,min(45cqw,60cqh),570px); overflow:clip;
+  border-radius:inherit; touch-action:pan-y; user-select:none; isolation:isolate;
+}
+.vh-panel {
+  --exposed:var(--spine); --advance:calc(var(--after) * (var(--wide) - var(--spine)));
+  --origin:calc(var(--slot) * var(--spine) + var(--advance) - var(--slant));
+  position:absolute; top:0; bottom:0; left:0; width:calc(var(--wide) + var(--slant));
+  isolation:isolate; transform:translateX(var(--origin)); translate:var(--drag,0px) 0;
+  background:#09090a; clip-path:polygon(var(--slant) 0,100% 0,100% 100%,0 100%);
+  transition:transform .35s var(--ease),translate .26s var(--ease);
+}
+.vh-panel[data-open=true] { --exposed:var(--wide); }
+.vh-panel:is([data-slot="-2"],[data-slot="6"]) { visibility:hidden; transition:none; }
+.vh-strip[data-dragging] .vh-panel { transition-property:transform; }
+.vh-strip[data-dragging],.vh-strip[data-dragging] * { cursor:grabbing; }
+/* A black seam with a thin burnt edge on the open portrait. */
+.vh-panel::after {
+  content:""; pointer-events:none; position:absolute; inset:0 auto 0 0; width:calc(var(--slant) + 6px);
+  clip-path:polygon(var(--slant) 0,100% 0,6px 100%,0 100%);
+  background:linear-gradient(transparent 12%,#a63b1488 12% 12.5%,transparent 12.5% 63%,#602209 63% 67%,transparent 67% 67.5%,#a43b12 67.5% 68%,transparent 68% 69%,var(--vault-ember) 69% 70%,transparent 70%),
+    linear-gradient(#090605e8,#050403);
+}
+.vh-panel::before {
+  content:""; position:absolute; inset:0 auto 0 0; width:calc(var(--slant) + 1.5px); pointer-events:none; z-index:1;
+  clip-path:polygon(var(--slant) 0,100% 0,1.5px 100%,0 100%);
+  background:linear-gradient(transparent,#87300eaa 38%,#361508 79%,transparent);
+}
+.vh-panel[data-open=true]::before { background:linear-gradient(transparent,var(--vault-rust) 30%,var(--vault-ember) 48%,#622006 66%,transparent); }
+.vh-portrait { color:white; text-align:left; isolation:isolate; outline-offset:-5px; }
+.vh-portrait:focus-visible::after { box-shadow:inset 0 0 0 4px white; }
+.vh-portrait .vh-art {
+  --spill:var(--tint);
+  width:calc(var(--wide) + var(--slant));
+  transform:translateX(calc((var(--exposed) - var(--wide)) * var(--subject,.5)));
+  transition:transform .35s var(--ease);
+}
+.vh-portrait [data-artist="Kanye West"] { --subject:.22; }
+.vh-portrait [data-artist="Future"] { --subject:.38; }
+.vh-portrait [data-artist="Kendrick Lamar"] { --subject:.435; }
+.vh-portrait [data-artist="Drake"] { --subject:.42; }
+.vh-portrait [data-artist="Playboi Carti"] { --subject:.46; }
+.vh-panel[data-open=false] .vh-portrait { width:calc(var(--exposed) + var(--slant)); }
+.vh-panel[data-open=false] .vh-portrait :is(strong,.vh-spine) { pointer-events:none; }
+.vh-panel[data-open=false] .vh-camera { filter:grayscale(.94) brightness(.81) contrast(1.18); }
+.vh-panel[data-open=false] :is(.vh-fringe,.vh-light,.vh-dust) { display:none; }
+.vh-panel[data-open=false] .vh-portrait::before { background:linear-gradient(145deg,transparent 18%,var(--tint) 68%); opacity:.31; }
+.vh-portrait::after { background:linear-gradient(0deg,#050505ef,transparent 72%); }
+.vh-panel[data-open=true] .vh-portrait::after {
+  background:linear-gradient(0deg,#050505fc,#060606b5 45%,transparent 88%),
+    linear-gradient(100deg,#06050769,transparent 70%);
+}
+.vh-spine {
+  position:absolute; bottom:26px; left:calc(var(--spine) * .5 + var(--slant) * .28); transform-origin:0 50%;
+  transform:translateY(50%) rotate(-90deg); font-size:clamp(23px,3.1cqw,43px); line-height:1;
+  font-stretch:87.5%; font-weight:800; letter-spacing:-.04em; white-space:nowrap;
+  text-shadow:0 2px 12px #0007; transition:opacity .14s .065s,transform .26s var(--ease);
+}
+.vh-panel[data-open=true] .vh-spine { opacity:0; transform:translateY(80%) rotate(-90deg); transition-delay:0s; }
+.vh-portrait strong,.vh-preview {
+  position:absolute; left:calc(var(--slant) + 2.4cqw); right:calc(var(--slant) + 2.4cqw);
+  opacity:0; transform:translateX(-14px); transition:opacity .08s,transform .16s; pointer-events:none;
+}
+.vh-portrait strong {
+  bottom:211px; font-size:clamp(30px,4.65cqw,72px); font-stretch:87.5%; line-height:.97; font-weight:800;
+  letter-spacing:-.04em; text-shadow:-1px 0 var(--vault-ember),1px 0 var(--vault-char),0 1px 14px #0009;
+  display:flex; gap:.15em; align-items:center; white-space:nowrap;
+}
+.vh-portrait strong svg { width:.66em; height:.66em; }
+.vh-preview { bottom:17px; }
+.vh-panel[data-open=true] :is(strong,.vh-preview) { opacity:1; transform:none; transition:opacity .16s .06s, transform .27s var(--ease) .045s; }
+.vh-panel[data-open=true] .vh-preview { pointer-events:auto; }
+.vh-stage .vh-credit-photo { inset:auto 0 -20px auto; }
+.vh-preview button { display: flex; align-items: center; gap: 12px; height: 31px; width: 100%; color: #ffffffbf; font-size: 12px; font-variant-numeric: tabular-nums; }
+.vh-preview b { flex: 1; color: #fff; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; text-align: left; font-weight: 600; font-size: 15px; }
+.vh-preview span { width: 16px; display: grid; place-items: center; }
+.vh-preview i { font-style: normal; }
+.vh-preview i+svg, .vh-preview button:is(:hover,:focus-visible) i { display: none; }
+.vh-preview button:is(:hover,:focus-visible) i+svg { display: block; }
+.vh-preview button:is(:hover,:focus-visible) { color: white; }
+
+.vh-arrows, .vh-head { display: flex; align-items: center; }
+
+.vh-head { justify-content: space-between; gap: 12px; }
+.vh-head button, .vh-arrows button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; }
+.vh-arrows button:hover, .vh-head button:hover { background: #fff2; color: white; }
+.uw-home > .vh-head { margin: clamp(28px,3.3cqw,52px) 0 14px; }
+.uw-home .uw-tools { margin-top: 30px; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) :is(.vh-panel[data-open=true],.uw-film) .vh-camera {
+    animation: vh-drift 18s ease-in-out alternate infinite;
+    translate: calc(var(--dx,0) * -10px) calc(var(--dy,0) * -8px);
+    transition: translate .56s ease-out;
+  }
+  :root:not([data-motion=reduce]) .vh-light {
+    translate: calc(var(--dx,0) * 19%) calc(var(--dy,0) * 15%);
+    transition: translate .8s ease-out; animation: vh-glow 9s ease-in-out alternate infinite;
+  }
+  :root:not([data-motion=reduce]) .vh-dust { animation: vh-float 21s ease-in-out alternate infinite; }
+  :root:not([data-motion=reduce]) .vh-atmosphere::before { animation: vh-in .7s ease-out; }
+  :root:not([data-motion=reduce]) .vh-echo { animation: vh-leak .85s ease-out; }
+}
+@keyframes vh-in { from { opacity: 0; } }
+@keyframes vh-drift { from { transform: scale(1.045); } to { transform: scale(1.105) translate(-.9%,.75%); } }
+@keyframes vh-glow { from { transform: translate(-3%, -2%); } to { transform: translate(7%, 4%); } }
+@keyframes vh-float { from { transform: translate(-1%,6%); } to { transform: translate(3%,-9%); } }
+@keyframes vh-leak { from { opacity: 0; } 34% { opacity: .6; transform: scaleX(1.04); } }
+
+.vh-letters { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 14px -6px; }
+.vh-letters button { padding: 6px; min-width: 28px; font-weight: 600; }
+.vh-letters button:hover { color: white; }
+.vh-letters button[aria-pressed=true] { color: #ff895f; }
+
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduce]) .vh-albums button { animation: vh-press .44s calc(var(--order) * 38ms) backwards; }
+}
+@keyframes vh-press { from { opacity: 0; transform: translateX(13px) rotate(2deg); } }
+@container (max-width: 760px) {
+  .vh-strip { --spine:10cqw; }
+
+}
+@container (max-width: 560px) {
+  .vh-strip { --spine:100cqw; --wide:100cqw; --slant:0px; }
+  .vh-panel { --origin:calc((var(--slot) - var(--selected)) * 100cqw); }
+  .vh-panel[data-open=false] { visibility:hidden; transition:transform .32s var(--ease),visibility 0s .32s; }
+  .vh-panel[data-open=false] .vh-portrait { visibility:inherit; }
+  .vh-panel::before,.vh-panel::after,.vh-spine { display:none; }
+  .vh-portrait strong,.vh-preview { inset-inline:6%; }
+  .vh-portrait strong { font-size:clamp(23px,9cqw,42px); }
+  .vh-artists .uw-tools[data-carousel=true] { display:flex; padding-right:74px; gap:9px; }
+  .vh-artists .uw-tools label { max-width:106px; }
+  .vh-artists .uw-tools h2 { width:100%; margin:0; }
+  .vh-stage .vh-step { top:-42px; }
+  .uw-home .vh-head h2 { font-size: 23px; }
+}
+.vh-albums button:is(:hover,:focus-visible) em { opacity: 1; transition-delay: .14s; }
+.vh-credit-photo { position: absolute; right: 14px; top: 14px; color: #fff9; font-size: 10px; z-index: 3; text-shadow: 0 1px 3px #000; }
+.vh-credit-photo:hover { color: white; }
+
+@container (max-width: 560px) {
+  .vh-credit-photo { right: auto; left: 12px; top: 20px; }
+}
+
+
+.vh-panel .vh-preview button:focus-visible { outline-offset: 1px; }
+.vh-panel .vh-preview button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.vh-portrait:hover strong svg { transform: translate(2px,-2px); }
+.vh-portrait strong svg { transition: transform .25s; }
+@media (prefers-reduced-motion: reduce) {
+  .uw-home *, .uw-home *::before, .uw-home *::after { transition: none !important; animation: none !important; }
+}
+
+.vh-preview .vh-more { gap: 4px; width: fit-content; margin-top: 3px; color: white; font-weight: 600; font-size: 13px; }
+.vh-preview .vh-more:hover { text-decoration: underline; }
+.vh-panel[data-open=false] .vh-preview { visibility: hidden; }
+.vh-panel[data-open=true] .vh-preview { visibility: visible; }
+.vh-portrait strong { pointer-events: none; }
+
+/* Screen-printed editions. The torn section carries a second exposure. */
+.uw-home .vh-albums {
+  grid-auto-columns:max(158px,calc((100% - 72px)/5)); gap:18px; padding:6px 0 12px;
+  scroll-snap-type:x proximity;
+}
+.vh-albums button { scroll-snap-align:start; }
+.vh-sleeve {
+  --ink:#ff7541; --paper:#eae3cb; --crop:1.21; --cut:0%; --angle:-5deg;
+  --develop:grayscale(1) contrast(1.44) brightness(1.19);
+  --second:grayscale(1) invert(1) contrast(1.6);
+  position:relative; width:100%; aspect-ratio:1; overflow:hidden;
+  isolation:isolate; border-radius:7px; container-type:inline-size;
+  background:#100e0d; color:white;
+}
+.vh-sleeve[data-era="Astroworld"] {
+  --ink:#ff6929; --paper:#8df5f1; --crop:1.36; --cut:-4%;
+  --develop:grayscale(1) invert(1) contrast(1.68) brightness(1.24);
+  --second:grayscale(.8) contrast(1.28) brightness(1.3);
+}
+.vh-sleeve:is([data-era="Whole Lotta Red"],[data-era="Die Lit"],[data-era="MUSIC"]) {
+  --ink:#ff2536; --paper:#fff7e7; --angle:8deg; --cut:4%; --crop:1.12;
+  --develop:grayscale(1) invert(1) contrast(2);
+}
+.vh-sleeve:is([data-era="Nothing Was The Same"],[data-era="Views"],[data-era="More Life"]) {
+  --ink:#8cdfff; --paper:#ffbe72; --crop:1.35; --angle:0deg;
+  --develop:grayscale(1) contrast(1.45) brightness(1.28);
+}
+.vh-sleeve:is([data-era="Death Race for Love"],[data-era="Goodbye & Good Riddance"],[data-era="Birds"]) {
+  --ink:#c0a2ff; --paper:#ffa4cb; --cut:-13%; --crop:1.49; --angle:5deg;
+  --develop:grayscale(1) contrast(1.68) brightness(1.55);
+}
+.vh-sleeve:is([data-era="Rodeo"],[data-era="Take Care"],[data-era="Scorpion"]) {
+  --ink:#ebe4cb; --paper:#ff481e; --crop:1.45; --cut:-18%; --angle:-8deg;
+  --develop:grayscale(1) contrast(1.25) brightness(1.7);
+}
+.vh-negative,.vh-tear,.vh-sleeve::after,.vh-proof { position:absolute; inset:0; }
+.vh-negative,.vh-tear { background:var(--ink); isolation:isolate; }
+:is(.vh-albums,.vc-library) .vh-sleeve img {
+  width:100%;height:100%; border-radius:0; object-fit:cover; mix-blend-mode:multiply;
+  transform:scale(var(--crop)); filter:var(--develop); transform-origin:50% 36%;
+  transition:transform .62s cubic-bezier(.2,.75,.2,1);
+}
+.vh-tear {
+  background:var(--paper); transform:translateY(var(--cut)) rotate(var(--angle)) scale(1.14);
+  clip-path:polygon(0 37%,11% 39%,13% 38%,19% 39%,21% 38%,25% 39%,42% 37%,44% 38%,54% 36%,61% 37%,63% 36%,70% 37%,86% 35%,89% 36%,100% 35%,100% 57%,94% 57%,92% 58%,83% 57%,72% 59%,70% 58%,55% 60%,39% 59%,36% 60%,27% 59%,13% 61%,8% 60%,0 61%);
+  transition:transform .55s cubic-bezier(.2,.75,.2,1),opacity .36s;
+}
+:is(.vh-albums,.vc-library) .vh-tear img { filter:var(--second); transform:translate(-3%,calc(-1 * var(--cut))) rotate(calc(-1 * var(--angle))) scale(calc(var(--crop) * 1.03)); }
+.vh-sleeve::after {
+  content:""; pointer-events:none; background:radial-gradient(#08040468 .55px,transparent .95px) 0 0/2.6px 2.6px,
+  linear-gradient(105deg,#fff2,transparent 18%,transparent 88%,#0004);
+  box-shadow:inset 0 0 0 1px #ffffff21;
+}
+.vh-proof {
+  z-index:2; display:flex; flex-direction:column; justify-content:flex-end; padding:8%;
+  gap:4cqw; text-align:left; opacity:0; transform:translateY(13%);
+  background:linear-gradient(transparent,#080707bc 28%,#080707fa 94%); transition:opacity .25s,transform .45s cubic-bezier(.2,.8,.25,1);
+}
+.vh-proof > div,.vh-proof > span { display:flex; align-items:center; gap:4cqw; }
+.vh-proof > div { justify-content:space-between; margin-bottom:3cqw; font-size:clamp(17px,10.5cqw,29px); letter-spacing:-.045em; }
+.vh-proof svg { width:11cqw; height:11cqw; color:var(--ink); }
+.vh-proof small { color:color-mix(in srgb,var(--ink),white 48%); font:500 clamp(10px,5cqw,14px)/1 var(--font-mono); }
+.vh-proof span strong { font-size:clamp(12px,7cqw,18px); font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.vh-albums button:is(:hover,:focus-visible) .vh-negative img { transform:scale(calc(var(--crop) * 1.24)); }
+.vh-albums button:is(:hover,:focus-visible) .vh-tear { transform:translate(-6%,-35%) rotate(-3deg) scale(1.3); opacity:.62; }
+.vh-albums button:is(:hover,:focus-visible) .vh-proof { opacity:1; transform:none; }
+:root[data-motion=reduce] .vh-albums * { transition:none; }
+
+/* Split negative, torn poster and displaced film frames. */
+.vh-sleeve:is([data-era="Whole Lotta Red"],[data-era="Die Lit"],[data-era="MUSIC"]) .vh-tear {
+  clip-path:polygon(52% 0,93% 0,78% 27%,79% 28%,66% 46%,67% 48%,50% 76%,51% 77%,36% 100%,9% 100%,21% 70%,20% 69%,29% 49%,28% 47%,42% 21%,41% 20%);
+}
+.vh-sleeve:is([data-era="Nothing Was The Same"],[data-era="Views"],[data-era="More Life"]) .vh-tear {
+  clip-path:polygon(0 31%,100% 19%,100% 21%,0 33%,0 36%,100% 24%,100% 46%,0 58%,0 60%,100% 48%,100% 53%,0 65%,0 69%,100% 57%,100% 58%,0 70%);
+}
+.vh-sleeve:is([data-era="Death Race for Love"],[data-era="Goodbye & Good Riddance"],[data-era="Birds"]) .vh-tear {
+  clip-path:polygon(0 27%,100% 27%,100% 30%,0 30%,0 34%,100% 34%,100% 49%,0 49%,0 51%,100% 51%,100% 56%,0 56%,0 70%,100% 70%,100% 71%,0 71%);
+}
+.vh-sleeve[data-era="Rodeo"] { --second:grayscale(1) invert(1) contrast(1.1); }
+
+/* A brief displaced scan through the incoming exposure, never across the track controls. */
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduce]) .vh-panel[data-open=true] .vh-fringe {
+    animation:vh-register .35s var(--ease);
+  }
+  :root:not([data-motion=reduce]) .vh-panel[data-open=true] .vh-preview button {
+    animation:vh-track-in .19s var(--ease) backwards;
+  }
+}
+@keyframes vh-register {
+  from { transform:translateX(-8%); clip-path:polygon(0 16%,100% 16%,100% 18%,0 18%,0 23%,100% 23%,100% 33%,0 33%,0 40%,100% 40%,100% 43%,0 43%); }
+  68% { transform:translateX(1%); clip-path:polygon(0 16%,100% 16%,100% 18%,0 18%,0 23%,100% 23%,100% 33%,0 33%,0 40%,100% 40%,100% 43%,0 43%); }
+  to { transform:none; }
+}
+@keyframes vh-track-in { from { opacity:0; transform:translateY(6px); } }
+:root[data-motion=reduce] .vh-stage * { transition:none; }

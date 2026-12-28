@@ -1,0 +1,195 @@
+/* Shared by both sides of the artist switch, including the moving title. */
+:root {
+  --vault-ember: #df511a;
+  --vault-rust: #87300e;
+  --vault-char: #100b09;
+}
+
+.uw-actions, .uw-actions button, .uw-tools, .uw-tools label, .uw-artists button {
+  display: flex; align-items: center; gap: 9px;
+}
+[data-vault-world] {
+  color-scheme: dark; --color-ink: white; --color-paper: #111112; --color-muted: #b3b3b6;
+  --ns-txt: #fff; --ns-win: #111112; --ns-dim: #b3b3b6; --ns-a: #ff895f; --rail: #111112db;
+  background: radial-gradient(ellipse 74% 98% at 58% 0%, #58362c55, transparent 96%), #111112;
+  color: white;
+}
+[data-vault-world] :is([data-pages],main,.ns-side,[data-player]) { background-color: transparent; }
+[data-vault-world] [data-player] { background: linear-gradient(110deg,#39282288,#181719); }
+.uw-home, .vr-inline.uw-profile {
+  --pad: clamp(22px,4cqw,70px); margin: 0; padding: 0 var(--pad) 48px; font-family: var(--font-display);
+  font-stretch: 100%; color: #b3b3b6; font-size: 14px; container-type: inline-size;
+}
+:is(.uw-home,.uw-profile) h2 { font-weight: 800; font-stretch: 87.5%; color: white; line-height: .96; }
+:is(.uw-home,.uw-profile) h2 { font-size: 28px; letter-spacing: -.02em; }
+:is(.uw-home,.uw-profile) > h2 { margin: 32px 0 18px; }
+.uw-shelf { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 72px)/5); gap: 18px; overflow-x: auto; padding: 4px 0 12px; }
+.uw-shelf button { min-width: 0; text-align: left; }
+.uw-shelf img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; transition: transform .2s ease; }
+.uw-shelf b { display: block; color: white; margin-top: 10px; font-size: 16px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.uw-tools { gap: 22px; margin: 24px 0 15px; font-weight: 600; flex-wrap: wrap; }
+.uw-tools h2 { margin-right: auto; }
+.uw-tools label { position: relative; }
+.uw-tools input { width: 105px; font-weight: 500; }
+.uw-filter select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.uw-filter:focus-within { outline: 1px solid; }
+.uw-artists { display: grid; grid-template-columns: repeat(auto-fill,minmax(190px,1fr)); gap: 0 28px; }
+.uw-artists button { height: 52px; border-top: 1px solid #ffffff16; justify-content: space-between; font-size: 16px; font-weight: 600; text-align: left; color: white; }
+.uw-artists button svg { opacity: .4; }
+.uw-artists button:hover { color: #ff895f; }
+.uw-profile .vr-row { min-height: 52px; font-size: 13px; }
+.uw-profile .vr-song .vr-sleeve { width: 39px; border-radius: 5px; background: #ffffff08; color: #aaa; }
+.uw-profile .vr-sleeve::after { display: none; }
+@container (max-width: 670px) {
+  .uw-shelf { grid-auto-columns: 30%; gap: 12px; }
+  .uw-tools { gap: 12px; font-size: 13px; }
+}
+.uw-infect::view-transition-old(root) { animation: uw-split 320ms ease-out both; }
+.uw-infect::view-transition-new(root) { animation: uw-spread 660ms cubic-bezier(.24,.7,.25,1) both; }
+@keyframes uw-split {
+  35% { filter: contrast(1.4) saturate(0) blur(1px); transform: translateX(-3px); }
+  100% { filter: brightness(.25) saturate(0); }
+}
+@keyframes uw-spread {
+  0% { filter: brightness(.52) sepia(.85) saturate(2.4) contrast(1.18); transform: scale(1.015); }
+  65% { filter: brightness(.94) sepia(.12); }
+}
+:root[data-motion="reduce"] .uw-shelf button:hover img { transform: none; }
+@container (max-width: 545px) {
+  .uw-tools { display: grid; grid-template-columns: 1fr auto auto; }
+  .uw-tools h2 { grid-column: 1 / -1; margin-bottom: 3px; }
+  .uw-tools input { min-width: 0; width: 100%; }
+}
+
+
+/* The catalogue switch shares the nav line on both sides. */
+.uw-switch {
+  position: absolute; z-index: 24; top: 16px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 24px; color: white; font: 600 14px/1 var(--font-display);
+  text-shadow: 0 1px 6px #000b;
+}
+.uw-switch::before {
+  content: ""; position: absolute; z-index: -1; inset: -32px -80px;
+  background: radial-gradient(ellipse,#0008,transparent 72%); pointer-events: none;
+}
+.uw-switch button { position: relative; height: 40px; opacity: .77; }
+.uw-switch button:hover, .uw-switch [aria-pressed=true] { opacity: 1; }
+.uw-switch button:last-child { text-shadow: -1.25px 0 var(--vault-ember),1.25px 0 var(--vault-char),0 1px 5px #000a; }
+.uw-underline { position: absolute; inset: auto 0 2px; height: 2px; background: white; }
+.uw-switch button:last-child .uw-underline { background:var(--vault-ember); box-shadow:0 1px 3px var(--vault-char); }
+.uw-profile { --height: clamp(560px,97cqh,1000px); }
+.uw-fold {
+  --list: 48%; position: relative; isolation: isolate; min-height: var(--height); margin-inline: calc(-1 * var(--pad));
+  padding: calc(var(--height) - 356px) var(--pad) 26px;
+}
+.uw-film {
+  position: absolute; z-index: -1; inset: 0 0 auto; overflow: hidden;
+  height: calc(var(--height) + 76px); background: radial-gradient(ellipse at 60% 30%,var(--spill),#0e0e0e);
+  mask-image: linear-gradient(black 66%,transparent);
+}
+.uw-film .vh-art { background: transparent; }
+.uw-film::before {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg,#09090bb8,transparent 68%), linear-gradient(#05050655,transparent 25%,#0a0909cc 85%);
+}
+.uw-film::after {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(#0005 0 1px, transparent 1px 5px);
+  mask-image: radial-gradient(ellipse at 50% 43%, transparent 30%,#0009);
+}
+.uw-hero {
+  position: absolute; top: calc(var(--height) - 42px); transform: translateY(-100%);
+  right: var(--pad); width: 43%; color: white; text-align: right;
+}
+.uw-hero h1 {
+  font: 800 clamp(38px,var(--fit),172px)/.86 var(--font-display); font-stretch: 87.5%;
+  letter-spacing: -.055em; overflow-wrap: anywhere; text-wrap: balance;
+  text-shadow: -1.5px 0 var(--vault-ember),1.5px 0 var(--vault-char),0 3px 38px #0005;
+}
+.uw-actions { justify-content: flex-end; gap: 24px; margin-top: 26px; }
+.uw-actions button:last-child { display: grid; place-items: center; width: 56px; height: 56px; padding-left: 3px; border-radius: 50%; color: white; background: #ff6726; }
+.uw-actions button:hover { transform: scale(1.04); }
+.uw-fold > :is(ol,.uw-tools,p,.flex) { width: var(--list); }
+.uw-fold ol { container-type: inline-size; min-height: 260px; }
+.uw-fold .uw-tools { margin: 0 0 14px; flex-wrap: nowrap; gap: 16px; color: #eee; font-size: 13px; }
+.uw-fold .uw-tools h2 { font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.uw-fold .uw-tools :is(button,label) { flex: none; white-space: nowrap; }
+.uw-fold .uw-find { gap: 0; }
+.uw-fold .uw-find input { width: 1px; min-width: 0; opacity: 0; transition: width .22s; }
+.uw-fold .uw-find:focus-within input { width: 108px; opacity: 1; margin-left: 7px; }
+.uw-fold .uw-find svg { cursor: pointer; }
+.uw-fold .vr-row { color: #ccc; }
+.uw-fold .vr-song { min-width: 0; }
+.uw-fold .vr-row:hover { background: #ffffff12; }
+@container (min-width: 420px) and (max-width: 540px) {
+  .uw-fold .vr-row { grid-template-columns: minmax(0,1fr) 90px 43px 26px; }
+  .uw-fold .vr-row > span:nth-last-child(2) { display: block; }
+}
+.uw-fold .vh-credit-photo { top: 78px; right: var(--pad); }
+.uw-extras { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); gap: 4cqw; margin-top: 36px; }
+.uw-extras .vh-head { margin-bottom: 14px; }
+.uw-extras .vh-head .uw-browse { width: auto; font-weight: 600; font-size: 13px; }
+.uw-extras .vh-head .uw-browse:hover { background: none; text-decoration: underline; }
+.uw-extra-song { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 6px; border-radius: 7px; }
+.uw-extra-song:hover { background: #fff1; }
+.uw-extra-song img { width: 40px; aspect-ratio: 1; border-radius: 5px; }
+.uw-extra-song :is(b,small) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.uw-extra-song b { font-weight: 600; color: white; font-size: 15px; }
+.uw-extra-song time { font-variant-numeric: tabular-nums; }
+
+@container (max-width: 830px) {
+  .uw-profile .uw-fold { --list: 100%; padding-top: clamp(370px,62cqw,490px); }
+  .uw-fold .uw-hero { top: calc(clamp(370px,62cqw,490px) - 33px); width: 86%; }
+  .uw-fold .uw-actions { margin-top: 18px; }
+  .uw-fold .uw-film { height: 690px; }
+  .uw-fold .uw-tools { display: flex; gap: 12px; }
+  .uw-fold .uw-tools h2 { margin-bottom: 0; font-size: 22px; }
+}
+@container (max-width: 565px) {
+  .uw-switch { gap: 12px; font-size: 13px; }
+  .uw-fold .uw-tools { gap: 9px; }
+  .uw-fold .uw-tools h2 { font-size: 19px; }
+  .uw-fold .uw-find:focus-within input { width: 80px; }
+}
+
+/* Keep the frame stationary. The photo, type and underline travel on separate layers. */
+:root[data-vault-motion] :is(.uw-film,.art-banner-wrap,.vh-panel[data-open=true] .vh-art) { view-transition-name: vault-photo; }
+:root[data-vault-motion] :is(.uw-hero h1,.art-l .art-name,.vh-panel[data-open=true] strong) { view-transition-name: vault-name; }
+:root[data-vault-motion=mirror] .uw-underline { view-transition-name: vault-cursor; }
+:root[data-vault-motion] :is(.uw-fold[data-expanded=false] > ol,.art-gl,.vh-panel[data-open=true] .vh-preview) { view-transition-name: vault-tracks; }
+:root[data-vault-motion] .art-banner { opacity: 1; }
+:root[data-vault-motion] .animate-enter { animation-delay: -.4s; }
+:root[data-vault-motion]::view-transition-group(vault-photo),
+:root[data-vault-motion]::view-transition-group(vault-name),
+:root[data-vault-motion]::view-transition-group(vault-tracks),
+:root[data-vault-motion]::view-transition-group(vault-cursor) {
+  animation-duration: .58s; animation-timing-function: cubic-bezier(.22,.79,.22,1);
+}
+:root[data-vault-motion]::view-transition-group(vault-photo) { z-index: 1; }
+:root[data-vault-motion]::view-transition-group(vault-name) { z-index: 4; }
+:root[data-vault-motion]::view-transition-group(vault-cursor) { z-index: 5; }
+:root[data-vault-motion]::view-transition-group(vault-tracks) { z-index: 2; }
+:root[data-vault-motion]::view-transition-old(vault-photo),
+:root[data-vault-motion]::view-transition-new(vault-photo) { height: 100%; object-fit: cover; mix-blend-mode: normal; }
+:root[data-vault-motion]::view-transition-old(vault-photo) { animation: uw-out .45s both; }
+:root[data-vault-motion]::view-transition-new(vault-photo) { animation: uw-in .48s both; }
+:root[data-vault-motion]::view-transition-old(vault-name),
+:root[data-vault-motion]::view-transition-old(vault-tracks) { animation: uw-out .2s both; }
+:root[data-vault-motion]::view-transition-new(vault-name) { animation: uw-in .32s .09s both; }
+:root[data-vault-motion]::view-transition-new(vault-tracks) { animation: uw-in .32s .18s both; }
+@keyframes uw-in { from { opacity: 0; } }
+@keyframes uw-out { to { opacity: 0; } }
+
+/* Leave the title-bar drag strip above the switch, including in the glass theme. */
+main:has([data-pages] > :not([hidden]) .uw-switch) > [data-tauri-drag-region]:not(.rec-top) { height: 14px; }
+:root[data-vault-motion] .uw-switch { view-transition-name: vault-switch; }
+:root[data-vault-motion] [data-nav] { view-transition-name: vault-nav; }
+:root[data-vault-motion] .uw-actions { view-transition-name: vault-actions; }
+:root[data-vault-motion] .uw-fold .uw-tools { view-transition-name: vault-tools; }
+:root[data-vault-motion]::view-transition-group(vault-switch),
+:root[data-vault-motion]::view-transition-group(vault-nav),
+:root[data-vault-motion]::view-transition-group(vault-actions),
+:root[data-vault-motion]::view-transition-group(vault-tools) { z-index: 4; }
+
+:root[data-vault-motion] [data-player] { view-transition-name: vault-player; }
+:root[data-vault-motion]::view-transition-group(vault-player) { z-index: 6; }

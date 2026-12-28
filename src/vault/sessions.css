@@ -1,0 +1,93 @@
+/* The same exposure follows the portrait from the spotlight to its sessions. */
+.vh-art[data-artist="Travis Scott"] .vh-light {
+  background:radial-gradient(ellipse at 10% 62%,#ff521da6,transparent 45%),linear-gradient(112deg,transparent 29%,#fbb58231 35%,transparent 52%);
+}
+.vh-art[data-artist="Playboi Carti"] .vh-camera { filter:grayscale(.78) contrast(1.38); }
+.vh-art[data-artist="Playboi Carti"] .vh-light {
+  mix-blend-mode:hard-light; background:linear-gradient(115deg,#fd0022 19%,#ed0010a6 54%,transparent 75%);
+}
+.vh-art[data-artist="Drake"] .vh-camera { filter:grayscale(.85) contrast(1.12); }
+.vh-art[data-artist="Drake"] .vh-light {
+  background:linear-gradient(113deg,transparent 39%,#93daff36 42%,transparent 43% 49%,#acdcee72 57%,transparent 65%),radial-gradient(ellipse at 60% 0%,#3569a4aa,transparent 54%);
+}
+.vh-art[data-artist="Juice WRLD"] .vh-light {
+  background:radial-gradient(ellipse at 73% 23%,#9b71ff,transparent 48%),radial-gradient(ellipse at 18% 47%,#e71162aa,transparent 43%);
+}
+.vh-art[data-artist="Kanye West"] .vh-camera { filter:grayscale(1) contrast(1.48); }
+.vh-art[data-artist="Kanye West"] .vh-light {
+  background:linear-gradient(123deg,transparent 42%,#fff4 42% 50%,transparent 50% 52%,#fff5 52% 53%,transparent 53%);
+}
+.vh-art[data-artist="The Weeknd"] .vh-light {
+  background:linear-gradient(120deg,#fb311999,transparent 38%),linear-gradient(158deg,transparent 34%,#fb233350 36%,transparent 37%);
+}
+.vh-art[data-artist="Kendrick Lamar"] .vh-light {
+  background:linear-gradient(109deg,#f699264d 17%,transparent 47%,#fec46c88 50%,transparent 68%);
+}
+.vh-art[data-artist="SZA"] .vh-light {
+  background:radial-gradient(ellipse at 76% 32%,#a8ffc16e,transparent 44%),linear-gradient(132deg,#2ed4db8f,transparent 55%);
+}
+.vh-art[data-artist="Future"] .vh-light {
+  background:linear-gradient(125deg,#1936ce80,transparent 59%,#517bfe70),linear-gradient(177deg,transparent 34%,#afefef60 35%,transparent 36%);
+}
+.vs-release,.vs-by { display:flex; gap:5px; align-items:center; font-size:14px; font-weight:600; }
+.vs-release { position:absolute; left:50%; top:18px; transform:translateX(-50%); height:40px; color:white; z-index:24; }
+main:has([data-pages] > :not([hidden]) .vs-release) > [data-tauri-drag-region]:not(.rec-top) { height:14px; }
+.vs-by { margin:12px 0 0 auto; color:#ddd; }
+.vs-release:hover,.vs-by:hover { text-decoration:underline; }
+.uw-profile[data-session] .uw-fold {
+  display:grid; grid-template-columns:minmax(0,1fr) 35%; grid-template-rows:auto 1fr; column-gap:8%;
+  --list:100%; padding-top:clamp(96px,16cqh,180px); align-items:start;
+}
+.uw-profile[data-session] .uw-fold > :is(.uw-tools,ol,p,button) { grid-column:1; }
+.uw-profile[data-session] .uw-film { opacity:.42; filter:blur(22px); overflow:hidden; max-height:100%; }
+.uw-profile[data-session] .uw-hero {
+  position:sticky; grid-column:2; grid-row:1/4; top:80px; transform:none; width:100%; right:auto;
+}
+.uw-profile[data-session] .vs-info h1 { font-size:clamp(32px,4.2cqw,68px); line-height:.98; margin-top:24px; }
+.vs-print {
+  background:#161413; position:relative; width:min(100%,39cqh,420px); aspect-ratio:1; margin-left:auto;
+  box-shadow:-3px 1px var(--vault-ember),3px -1px var(--vault-char),0 22px 60px #000b; border-radius:7px; overflow:hidden;
+}
+.vs-print img { width:100%; height:100%; object-fit:cover; filter:contrast(1.15) saturate(.78); }
+.vs-print::after {
+  content:""; position:absolute; inset:0;
+  background:repeating-linear-gradient(#08050422 0 1px,transparent 1px 4px),linear-gradient(120deg,#c53c1038,transparent 34% 75%,#100b0966);
+}
+.vs-info .vh-credit-photo { top:10px; right:12px; }
+[data-mirroring] .rec-songs { max-height:80cqh; overflow:clip; }
+[data-pages] > div:has(.uw-switch) .rec-cover { touch-action:pan-y; }
+[data-unreleased] [data-bar-cover] { box-shadow:-1.5px 0 var(--vault-ember),1.5px 0 var(--vault-char),0 0 18px #bd390c25; }
+[data-unreleased] span:has(> [data-seek]) > i { box-shadow:1px 2px #100b0970,-1px -1px #b03d0e45; }
+[data-unreleased] .vs-credit { text-shadow:-.65px 0 var(--vault-ember),.65px 0 var(--vault-char); color:var(--color-ink); font-weight:600; }
+@container (max-width:830px) {
+  .uw-profile[data-session] .uw-fold { display:flex; flex-direction:column; padding-top:78px; }
+  .uw-profile[data-session] .uw-hero { position:relative; top:auto; margin-bottom:32px; }
+  .vs-print { width:min(42%,230px); float:left; margin:0 18px 16px 0; }
+  .uw-profile[data-session] .vs-info h1 { margin-top:0; font-size:clamp(22px,5cqw,44px); }
+  .vs-info .uw-actions { margin-top:12px; }
+  .uw-profile[data-session] .uw-tools input { width:85px; }
+}
+@container (max-width:480px) {
+  .uw-profile[data-session] .uw-tools { flex-wrap:wrap; }
+  .uw-profile[data-session] .uw-tools h2 { width:100%; }
+  .vs-release { font-size:12px; white-space:nowrap; }
+}
+.vh-art[data-offscreen] * { animation-play-state:paused !important; }
+.vh-panel[data-open=false] .vh-art :is(.vh-dust,.vh-light) { animation:none; }
+.uw-profile[data-session] .vs-info h1 { font-weight:800; }
+.uw-profile[data-session] .vs-info .vh-credit-photo { top:10px; right:10px; left:auto; }
+.uw-profile[data-session] .vr-song .vi-thumb,.uw-profile[data-session] .vr-era { display:none; }
+.uw-profile[data-session] .vr-song > span:first-child { display:grid; }
+.uw-profile[data-session] .vr-row { grid-template-columns:minmax(0,1fr) 100px 46px 26px; gap:8px; }
+.uw-profile[data-session] .vr-row > span:nth-last-child(2) { display:block; }
+.uw-profile[data-session] .vr-row b { font-weight:600; }
+@container (max-width:450px) {
+  .uw-profile[data-session] .vr-row { grid-template-columns:minmax(0,1fr) 82px 24px; gap:5px; }
+  .uw-profile[data-session] .vr-row > span:nth-last-child(2) { display:none; }
+  .uw-profile[data-session] .vr-song { gap:5px; }
+}
+
+.vs-print[data-project] { box-shadow:0 18px 55px #0007; }
+.vs-print[data-project] img { filter:none; object-position:65% center; }
+.vs-print[data-project="The Outsiders"] img { object-position:92% center; }
+.vs-print[data-project]::after { display:none; }

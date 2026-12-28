@@ -1,0 +1,133 @@
+.vc-library { margin:36px 0 42px; color:#aaa9ae; }
+.vc-heading,.vc-heading > div,.vc-more,.vc-info [role=group],.vc-info button { display:flex; align-items:center; }
+.vc-heading { justify-content:space-between; margin-bottom:21px; scroll-margin-top:84px; }
+.vc-heading > div { gap:clamp(18px,2.6cqw,44px); }
+.vc-heading > div button {
+  position:relative; font-size:clamp(19px,2.55cqw,28px); font-stretch:87.5%; font-weight:800;
+  line-height:1.2; letter-spacing:-.025em; color:#88888d; transition:color .18s;
+}
+.vc-heading > div button[aria-pressed=true],.vc-library button:hover { color:white; }
+.vc-heading > div button::after {
+  content:""; position:absolute; bottom:-8px; left:0; width:24px; height:2px; background:var(--vault-ember);
+  box-shadow:0 1px 3px var(--vault-char); transform-origin:left; transform:scaleX(0); transition:transform .2s;
+}
+.vc-heading > div button[aria-pressed=true]::after { transform:none; }
+.vc-heading > button { display:grid; place-items:center; width:32px; height:32px; }
+.vc-alternates > h3 { color:#eee; font-weight:650; font-size:18px; letter-spacing:-.02em; margin:0 0 12px; }
+.vc-songs {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(12px,1.35cqw,21px) 3.6cqw;
+  padding:0; margin:0; list-style:none;
+}
+.vc-songs li {
+  --size:clamp(46px,4.7cqw,66px); min-width:0; display:grid; position:relative;
+  grid-template-columns:var(--size) minmax(0,1fr) 34px; grid-template-rows:1fr 1fr; gap:1px 12px;
+}
+.vc-track {
+  display:grid; grid-area:1/1/-1/-1; grid-template-columns:inherit; grid-template-rows:inherit; gap:inherit; height:var(--size); text-align:left;
+  align-items:center; color:white; min-width:0;
+}
+.vc-cover {
+  grid-row:1/-1; width:var(--size); height:var(--size); display:grid; place-items:center;
+  border-radius:5px; overflow:hidden; position:relative; background:#ffffff09;
+}
+.vc-alternates h2 { scroll-margin-top:84px; }
+.vc-alternates .vc-by { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#aaa9ae; }
+.vc-alternates .vc-track > svg { justify-self:end; transition:transform .16s,color .16s; }
+.vc-alternates .vc-track:is(:hover,:focus-visible) > svg { color:white; transform:rotate(180deg); }
+.vc-cover .vc-print { position:absolute; inset:0; border-radius:inherit; transition:filter .16s, transform .2s; }
+.vc-print i {
+  display:grid; place-items:center; height:100%; font-weight:950; font-style:normal; font-size:55cqw;
+  letter-spacing:-.1em; padding-right:.1em; line-height:1; color:#131211;
+  background:repeating-linear-gradient(119deg,#19151622 0 8%,transparent 8% 10%);
+}
+.vc-print .vh-tear i { color:var(--ink); transform:translateX(5%) scale(1.15); }
+.vc-print[data-subtle=true] { --crop:1.04; --develop:saturate(.84) contrast(1.08); }
+.vc-print[data-subtle=true] .vh-negative { background:#fff; }
+.vc-print[data-subtle=true] .vh-tear { clip-path:polygon(0 68%,100% 52%,100% 55%,0 71%,0 74%,100% 58%,100% 69%,0 85%); }
+.vc-print[data-subtle=true]::after { opacity:.45; }
+.vc-track:is(:hover,:focus-visible) .vh-tear { transform:translateY(-10%) rotate(4deg) scale(1.22); }
+.vc-cover svg,.vc-cover .eq { grid-area:1/1; position:relative; opacity:0; transition:opacity .15s; }
+.vc-body .vc-track:is(:hover,:focus-visible,:disabled) .vc-print,.vc-songs [data-current=true] .vc-print { filter:brightness(.46); transform:scale(1.06); }
+.vc-track:is(:hover,:focus-visible,:disabled) .vc-cover svg,.vc-track:not(:hover,:focus-visible) .eq { opacity:1; }
+.vc-songs [data-current=true] .vc-track:not(:has(.eq)) svg { opacity:1; }
+.vc-songs [data-current=true] b { color:var(--ns-a); }
+.vc-track b,.vc-by button,.vc-by span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.vc-track b { grid-area:1/2; align-self:end; font-weight:620; font-size:clamp(15px,1.45cqw,19px); letter-spacing:-.02em; line-height:1.3; }
+.vc-track time,.vc-track > svg { grid-area:1/3/-1; align-self:center; font-size:12px; font-variant-numeric:tabular-nums; color:#aaa9ae; }
+
+.vc-by { grid-area:2/2; display:flex; position:relative; min-width:0; align-self:start; pointer-events:none; font-size:clamp(13px,1.2cqw,16px); }
+.vc-by button { pointer-events:auto; flex:none; max-width:100%; }
+.vc-by button:hover { text-decoration:underline; }
+.vc-by span { white-space:pre; }
+.vc-more { gap:5px; font-size:13px; font-weight:600; margin:17px 0 0; padding:5px 0; }
+.vc-more[aria-expanded=true] svg { transform:rotate(180deg); }
+.vc-pair {
+  display:flex; align-items:center; position:relative; isolation:isolate; padding:22px 0 30px;
+  gap:clamp(28px,4.6cqw,76px);
+}
+.vc-pair::before {
+  content:""; position:absolute; inset:-15% 12% -5% calc(-1 * var(--pad)); z-index:-1;
+  background:radial-gradient(ellipse 52% 50% at 24% 50%,#be60482b,transparent);
+}
+.vc-sleeves { position:relative; flex:none; width:clamp(172px,22cqw,288px); aspect-ratio:1.32; }
+.vc-sleeves > .vc-print {
+  width:76%; aspect-ratio:1; position:absolute; border-radius:5px;
+  box-shadow:0 9px 22px #0006; transition:transform .32s cubic-bezier(.2,.8,.22,1);
+}
+.vc-sleeves > .vc-print:first-child { transform:rotate(-6deg) scale(.92); }
+.vc-sleeves > .vc-print + .vc-print { right:0; transform:rotate(6deg) scale(.92);  }
+.vc-pair[data-side=a] .vc-print:first-child,.vc-pair[data-side=b] .vc-print + .vc-print { z-index:1; transform:none; }
+.vc-info { min-width:0; }
+.vc-info h3 { margin:7px 0 4px; font-size:clamp(26px,3.6cqw,56px); font-stretch:87.5%; font-weight:800; letter-spacing:-.04em; line-height:1; color:white; }
+.vc-info p { font-size:15px; }
+.vc-info [role=group] { gap:26px; margin-top:19px; flex-wrap:wrap; row-gap:6px; }
+.vc-info button { --tone:#ff976e; font-weight:600; gap:9px; font-size:15px; min-height:40px; color:#c3c0bf; }
+.vc-info button + button { --tone:#89e0dc; }
+.vc-info button span {
+  display:grid; place-items:center; width:34px; height:34px; border-radius:50%; color:var(--tone);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tone) 55%,transparent);
+  transition:transform .18s,background .18s;
+}
+.vc-info button:hover span { transform:scale(1.08); }
+.vc-info button[aria-pressed=true] { color:white; }
+.vc-info button[aria-pressed=true] span { background:var(--tone); color:#111; }
+.vc-info .vc-help { font-size:13px; margin-top:6px; }
+@container (max-width:880px) { .vc-songs { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@container (max-width:590px) {
+  .vc-heading > div { gap:3cqw; }
+  .vc-heading > div button { font-size:clamp(12px,4.15cqw,19px); }
+  .vc-heading > button { width:24px; }
+  .vc-songs { grid-template-columns:minmax(0,1fr); }
+  .vc-sleeves { width:30%; }
+  .vc-pair { gap:5cqw; }
+  .vc-info h3 { font-size:23px; }
+  .vc-info p { font-size:13px; }
+  .vc-info [role=group] { gap:3px 14px; margin-top:8px; }
+  .vc-info button { font-size:13px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduce]) .vc-body,:root:not([data-motion=reduce]) .vc-sleeves { animation:vc-enter .2s ease-out; }
+}
+@keyframes vc-enter { from { opacity:0; transform:translateY(4px); } }
+:root[data-motion=reduce] .vc-library * { transition:none; }
+.vc-alternates h2:focus { outline:none; }
+.vc-alternates .vc-print:not([data-subtle=true]) { --crop:1.08; --develop:grayscale(1) contrast(1.12) brightness(1.3); --second:grayscale(1) invert(1) contrast(1.18); }
+.vc-alternates .vc-print[data-era="Astroworld"]:not([data-subtle=true]) { --develop:grayscale(1) invert(1) contrast(1.18); --second:grayscale(1) contrast(1.2); }
+/* Keep Drake on the exposed right edge when the released sleeve is in front. */
+.vc-alternates .vc-trance[data-subtle=false] > span { scale:-1 1; }
+.vc-alternates .vc-trance .vh-negative { background:#ff763d; }
+.vc-alternates .vc-trance .vh-negative img {
+  transform:translateX(7%) scale(1.35); filter:grayscale(1) brightness(10) contrast(1.06);
+}
+.vc-alternates .vc-trance .vh-tear { background:#91f5ee; }
+.vc-alternates .vc-trance[data-subtle=true] .vh-tear img {
+  transform:translateX(5%) rotate(5deg) scale(1.26); filter:grayscale(1) brightness(10) invert(1);
+}
+.vc-alternates .vc-trance[data-subtle=false] .vh-tear {
+  transform:none; clip-path:polygon(0 0,58% 0,54% 11%,55% 12%,48% 30%,49% 31%,45% 41%,46% 43%,40% 59%,41% 60%,36% 71%,37% 72%,28% 100%,0 100%);
+}
+.vc-alternates .vc-trance[data-subtle=false] .vh-tear img {
+  transform:translateX(-20%); filter:grayscale(1) contrast(1.23);
+}
+.vc-body .vc-print[data-subtle=true] .vh-tear { opacity:.7; }
+@media (prefers-reduced-motion:reduce) { .vc-library * { transition:none !important; } }

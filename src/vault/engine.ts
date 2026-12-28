@@ -107,16 +107,27 @@ export function formatDuration(seconds?: number | null): string | undefined {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
-export async function loadArtistVault(artistName: string): Promise<{
+type ArtistVault = {
   artistKey: string;
   records: VaultRecord[];
   groups: VaultGroup[];
   eras: VaultEraSummary[];
   releases: ReleaseIndex;
   readonly curation: VaultCuration | undefined;
-} | undefined> {
+};
+
+// Reuse the parsed spotlight catalogues during navigation. The curation getter
+// still reads current feedback each time a new profile mounts.
+const recent = new Map<string, ArtistVault>();
+export function peekArtistVault(key: string) {
+  return recent.get(key);
+}
+
+export async function loadArtistVault(artistName: string): Promise<ArtistVault | undefined> {
   const artistKey = resolveVaultArtistKey(artistName);
   if (!artistKey) return undefined;
+  const cached = recent.get(artistKey);
+  if (cached) return cached;
   releasePromise ??= import("./releaseIndex.json").then(m => m.default).catch(error => { releasePromise = undefined; throw error; });
   const [lookup, releases] = await Promise.all([ensureCatalogue(artistKey), releasePromise]);
   const records = lookup(artistKey);
@@ -132,7 +143,7 @@ export async function loadArtistVault(artistName: string): Promise<{
     eraMap.set(name, entry);
   }
   const eras = [...eraMap.values()].sort((a, b) => b.snapshotCount - a.snapshotCount || b.count - a.count || a.name.localeCompare(b.name));
-  return {
+  const data = {
     artistKey, records, groups, eras, releases,
     // Only compute sections when requested. Re-read source feedback on each access.
     get curation() {
@@ -140,6 +151,9 @@ export async function loadArtistVault(artistName: string): Promise<{
       return curateVault(artistKey, records, { resolutions, errors, localReviews, failedUntil, now: Date.now(), tags: useSourceTags.getState().bySource });
     },
   };
+  recent.set(artistKey, data);
+  if (recent.size > 9) recent.delete(recent.keys().next().value!);
+  return data;
 }
 
 export function findCatalogueRecord(recordingId: string): VaultRecord | undefined {

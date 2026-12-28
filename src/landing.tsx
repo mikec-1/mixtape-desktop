@@ -19,6 +19,7 @@ export const isLanding = () => {
   try {
     if (location.pathname !== "/" || sessionStorage.handoff) return false;
     const q = new URLSearchParams(location.search);
+    if (import.meta.env.DEV && q.has("unreleased")) return false;
     if (q.has("code") || q.has("error") || q.has("token_hash") || (q.has("app") && q.has("state"))) return false;
     if (/^#(?:\/|@|p\/|jam\/|access_token=|error=)/i.test(location.hash)) return false;
     if (q.has("site") || location.hash.length > 1) return true;

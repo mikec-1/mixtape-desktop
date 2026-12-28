@@ -4,6 +4,22 @@ import { groupVersions, versionScore } from "./versions";
 // Editorial order, keyed by tracker and exact lead/title. Research notes in vault/curation.md.
 // A known alias is useful for search but cannot safely select a different song.
 const favorites = new Map<string, string[]>([
+  ["The Weeknd", [
+    "Heavenly Creatures", "For Your Eyes Only", "The Birds Interlude", "Red Eye", "I Don't Need Love",
+    "In The 90s", "Airport", "Insomnia", "The Other End Of The Fog", "Outside Pt. 2",
+  ]],
+  ["Kendrick Lamar", [
+    "Cartoon & Cereal", "I'm Better", "Pray", "Abortion Money", "Tranquilizer", "Falsehood",
+    "Computer Love", "Organized Madness", "Loved Ones", "Fasting", "Pure",
+  ]],
+  ["SZA", [
+    "Nightbird", "Butterfly Garden", "Canary Yellow", "Brace Yourself", "Exit Wounds",
+    "Passport", "Inside Man", "Columbia", "Watermeadow", "Roses",
+  ]],
+  ["Future", [
+    "Pluto's Ballad", "PINK N BLUE", "Walked Into Space", "MONACO", "FERRARI TRUCK",
+    "TAN & TEQUILA", "SHOPPIN AFTER HOUR", "MOGUL MODE", "Snow in Skyami", "Evil World",
+  ]],
   ["Drake", [
     "Vital", "Pistols", "Neatly", "I Could Never", "Lucky Lefty", "I'm The Problem",
     "You Know, You Know", "Go Out Tonight", "What A Time To Be A Slime", "Real Bad Karma",

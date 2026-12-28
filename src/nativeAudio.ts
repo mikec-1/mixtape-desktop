@@ -463,7 +463,7 @@ export async function playNativeFile(
   key?: string,
 ) {
   await ensureListeners();
-  if (/^https?:\/\//.test(path)) {
+  if (/^(?:https?:\/\/|tauri:\/\/localhost\/)/.test(path)) {
     const buf = globalThis.fetch(path).then((r) => {
       if (!r.ok) throw new Error(t("nativeAudio.loadFailed", { status: r.status }));
       return r.arrayBuffer();

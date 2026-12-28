@@ -1,0 +1,46 @@
+/* The wordmark replaces the icon in both sidebar layouts. */
+button.side.uw-nav {
+  display:flex; align-items:center; justify-content:center; padding:0;
+  width:100%; letter-spacing:.025em; white-space:nowrap;
+}
+button.side.uw-nav[data-folded] { font-size:11px; font-stretch:100%; }
+button.side.uw-nav[aria-current] {
+  color:var(--color-ink); text-shadow:-.85px 0 var(--vault-ember),.85px 0 var(--vault-char);
+  background:linear-gradient(100deg,#bc410f30,#71240917 53%,#100b0924);
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=reduce]) .uw-nav[aria-current] { animation:um-bleed .42s ease-out; }
+}
+@keyframes um-bleed {
+  20% { text-shadow:-2.6px 0 var(--vault-ember),2.6px 0 var(--vault-char); }
+  45% { text-shadow:1.3px 0 var(--vault-ember),-1.3px 0 var(--vault-char); }
+}
+[data-pages] > div:has(.uw-switch) :is(.art,.uw-fold) { touch-action:pan-y pinch-zoom; }
+[data-pages] > div:has(.uw-switch) :is(.art-name,.uw-hero h1) { user-select:none; -webkit-user-select:none; }
+.uw-hero h1 { width:fit-content; margin-left:auto; max-width:100%; }
+[data-mirroring] > div:not([hidden]) {
+  z-index:2; background-color:var(--color-paper); overflow-anchor:none; isolation:isolate;
+}
+[data-mirroring] > div[data-mirror-target] { z-index:1; pointer-events:none; }
+[data-mirroring] > div:has(.uw-film) { background-color:#101010; color-scheme:dark; --color-ink:white; }
+[data-mirroring] .animate-enter, [data-mirroring] .art-banner { animation-delay:-1s; }
+[data-mirroring] .uw-hero { z-index:4; }
+[data-mirroring] .art-gl::before { visibility:hidden; }
+[data-mirroring] .uw-fold > ol, [data-mirroring] .art-gl { max-height:75cqh; overflow:clip; }
+[data-mirroring] :is(.uw-hero,.art-l,.art-gl,.uw-fold ol,.uw-tools) { pointer-events:none; }
+[data-mirroring] .vh-camera { animation-play-state:paused !important; }
+.um-light {
+  position:absolute; inset:0; z-index:3; pointer-events:none;
+  mask-image:linear-gradient(transparent 48px,#000 23%);
+  background:radial-gradient(ellipse 24% 72% at 42% 48%,#ce400840,transparent),
+    linear-gradient(104deg,transparent 6%,#180b06a8 41%,#070504c9 56%,transparent 97%);
+}
+.um-light::after {
+  content:""; position:absolute; inset:0;
+  background:repeating-linear-gradient(0deg,#08040388 0 1px,transparent 1px 5px),
+    linear-gradient(90deg,transparent,#b7370c85,transparent 59%,#080403a8,transparent);
+  clip-path:polygon(0 27%,100% 26%,100% 27%,0 28%,0 42%,100% 43%,100% 43.6%,0 43%,0 60%,100% 59%,100% 65%,0 65%,0 76%,100% 76%,100% 76.6%,0 77%);
+}
+[data-shared-name] :is(.art-name,.uw-hero h1) { visibility:hidden; }
+.um-lettering { position:absolute; inset:0; z-index:5; pointer-events:none; }
+.um-lettering span { position:absolute; display:grid; place-items:center; white-space:nowrap; will-change:transform; }

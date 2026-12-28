@@ -442,10 +442,7 @@ export default function App() {
 // Before macOS 26 it falls back to Glass.
 let wasLiquid = false;
 const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent);
-// One wash of colour behind the window. Mixes and stations can supply their own cover.
-// Pages with their own banner hide the wash.
-// The cover blurred once on a small canvas, soft round edge and all, then stretched to the copy's size. CSS's blur(90px) on a layer
-// this big paints in tiles in WebKit, so a new song showed blocky squares before it smoothed. Undefined if the cover can't be read.
+// Preblur a small copy once. Large CSS blurs paint in tiles in WebKit.
 const glows = new Map<string, Promise<string | undefined>>(), lights = new Map<string, number>();
 const glow = (u: string) => {
   const hit = glows.get(u);
@@ -465,17 +462,12 @@ const glow = (u: string) => {
     img.onerror = () => (owned || u.startsWith("blob:") ? (drop(), done(undefined)) : void http(u).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => (img.src = owned = URL.createObjectURL(b)), () => done(undefined)));
     img.onload = () => {
       try {
-        // The copy is 1.8× the cover (index.css .ns-room i), and the blur reaches about an eighth of the cover's width.
-        const n = 96, d = n / 1.8, c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true })!, s = d / Math.min(img.width, img.height);
+        const n = 96, c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true })!, s = n / Math.min(img.width, img.height);
         c.width = c.height = n;
         g.imageSmoothingQuality = "high";
-        g.beginPath(), g.arc(n / 2, n / 2, d / 2, 0, 2 * Math.PI), g.clip();
         g.drawImage(img, (n - img.width * s) / 2, (n - img.height * s) / 2, img.width * s, img.height * s);
-        // Blurred premultiplied, as CSS does, so the edge fades out in the cover's colour, not toward black.
-        const im = g.getImageData(0, 0, n, n), px = im.data, each = (f: (a: number) => number) => { for (let i = 0; i < px.length; i += 4) { const k = f(px[i + 3] / 255); px[i] *= k; px[i + 1] *= k; px[i + 2] *= k; } };
-        each((a) => a);
+        const im = g.getImageData(0, 0, n, n), px = im.data;
         boxBlur(im, 6);
-        each((a) => (a ? 1 / a : 0));
         g.putImageData(im, 0, 0);
         // How light it is on average (0–1), so a pale cover is dimmed enough for the page's light text (and a dark one lifted in light mode).
         let v = 0, w = 0;
@@ -499,9 +491,8 @@ const glow = (u: string) => {
   }
   return glows.get(u)!;
 };
-// At most a quarter light behind dark mode's light text, at least three quarters behind light mode's dark text (index.css .ns-room).
-// ponytail: by the cover's average; a cover read only by CSS ("raw") isn't measured and stays as it is.
-const fit = (v?: number): Record<string, number> => (v ? { "--dim": Math.min(1, 0.25 / (v * 0.72)), "--lift": Math.min(3, Math.max(1, 0.75 / (v * 1.1))) } : {});
+// Dim pale covers and lift dark ones for light mode.
+const fit = (v = .6) => ({ "--dim": Math.min(.84, .28 / v), "--lift": Math.min(3, Math.max(1, .68 / v)) });
 // A page, drawn again only when it changes: every tab's pages stay mounted, so without this a tab switch redrew all of them.
 const Page = memo(function Page({ view }: { view: View }) {
   return "id" in view ? (
@@ -509,25 +500,100 @@ const Page = memo(function Page({ view }: { view: View }) {
   ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "nonstop" ? <NonstopPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />;
 }, (a, b) => JSON.stringify(a.view) === JSON.stringify(b.view));
 
+// Local time anchors for the warm light and the cooler shadow. Interpolate
+// through midnight so leaving the app open never causes a palette jump.
+const sky = [
+  [0, "#643980", "#bc4922", "#291e56"],
+  [5, "#78457b", "#d25926", "#3c2852"],
+  [8, "#ffc057", "#f88232", "#8f4c57"],
+  [14, "#ff7720", "#ee4919", "#9b3748"],
+  [19, "#f26b1c", "#ad2743", "#682655"],
+  [22, "#9b4462", "#e0541b", "#422276"],
+  [24, "#643980", "#bc4922", "#291e56"],
+] as const;
+function daylight() {
+  const now = new Date(), hour = now.getHours() + now.getMinutes() / 60;
+  const i = sky.findIndex(([h]) => h > hour), a = sky[i - 1], b = sky[i];
+  const blend = (j: 1 | 2 | 3) => `color-mix(in oklab, ${a[j]}, ${b[j]} ${100 * (hour - a[0]) / (b[0] - a[0])}%)`;
+  return { "--sun": blend(1), "--ember": blend(2), "--dusk": blend(3) } as CSSProperties;
+}
+
+function Daylight() {
+  const [palette, setPalette] = useState(daylight);
+  useEffect(() => {
+    const refresh = () => setPalette(daylight());
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, []);
+  return <div className="ns-daylight" style={palette} />;
+}
+
+type RoomArt = { src: string; wash?: string; sharp?: boolean };
 function Room({ page }: { page?: View }) {
   const paused = usePaused(), covered = useStore((s) => !!s.sheet);
-  const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" || page?.name === "thisis" || page?.name === "featuring" || page?.name === "station" ? s[page.id] : undefined)), hide = !!page && "id" in page && !own;
-  const thumb = useStore((s) => s.queue[s.index]?.thumb), [lays, setLays] = useState<string[]>([]);
+  const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" || page?.name === "thisis" || page?.name === "featuring" || page?.name === "station" ? s[page.id] : undefined));
+  // Follow the exact cover shown by PlayerBar, including a held track during buffering.
+  const room = useJam(s => s.role === "guest" ? s.state : undefined);
+  const track = useStore(s => s.held ?? s.queue[s.index]);
+  const current = room ? jamCurrent(room) : track;
+  const next = useStore(s => s.queue[s.index + (s.held ? 0 : 1)]?.thumb);
+  const src = current ? art(current.thumb, 1280) : own;
+  const small = current ? art(current.thumb, 120) : own;
+  const [layers, setLayers] = useState<RoomArt[]>([]);
+  const [active, setActive] = useState<string>();
+
   useEffect(() => {
-    if (hide || (!own && !thumb)) return void setLays([]);
-    // A cover that can't be read on a canvas falls back to CSS's blur ("raw").
-    const u = own ?? art(thumb, 300)!;
-    let t = 0, gone = false;
-    glow(u).then((b) => {
+    if (room || !next || covered || document.hidden) return;
+    // Warm only the next thumbnail. Don't compete with audio during a run of skips.
+    const timer = window.setTimeout(() => void glow(art(next, 120)!), 240);
+    return () => clearTimeout(timer);
+  }, [next, room, covered]);
+
+  useLayoutEffect(() => {
+    if (!src || !small) { setActive(undefined); return; }
+    let gone = false;
+    // A slow host mustn't leave the old song on screen indefinitely.
+    const timeout = window.setTimeout(() => setActive(undefined), 120);
+    const reveal = (part: Partial<RoomArt>) => {
       if (gone) return;
-      const lay = b ?? `raw ${u}`;
-      setLays((l) => (l.at(-1) === lay ? l : [...l.slice(-1), lay]));
-      t = window.setTimeout(() => setLays((l) => l.slice(-1)), 1500);
-    });
-    return () => ((gone = true), clearTimeout(t));
-  }, [own, thumb, hide]);
-  return <div aria-hidden data-paused={paused || covered || undefined} className={`ns-room ${hide || !lays.length ? "off" : ""}`}>{lays.map((u) => <div key={u} className={u.startsWith("raw ") ? "raw" : ""}>{[0, 1, 2].map((i) => <i key={i} style={{ "--img": `url("${u.replace(/^raw /, "")}")`, ...fit(lights.get(u)) } as CSSProperties} />)}</div>)}</div>;
+      clearTimeout(timeout);
+      setLayers(old => {
+        const layer = { ...old.find(l => l.src === src), src, ...part };
+        return [...old.filter(l => l.src !== src), layer];
+      });
+      setActive(src);
+    };
+    // Either image can arrive first. A failed large cover never blocks its colour.
+    void glow(small).then(wash => { if (wash) reveal({ wash }); });
+    const img = new Image();
+    img.src = src;
+    void img.decode().then(() => reveal({ sharp: true }), () => {});
+    return () => { gone = true; clearTimeout(timeout); };
+  }, [src, small]);
+
+  // Give every interrupted fade its own exit. A rapid A → B → A reverses
+  // the existing layers instead of remounting one midway through a fade.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLayers(old => old.filter(l => l.src === active)), 540);
+    return () => clearTimeout(timer);
+  }, [active]);
+
+  return <div aria-hidden data-paused={(room ? !room.playing : paused) || covered || undefined} data-covered={covered || undefined}
+    data-page={page?.name} className={`ns-room${active ? "" : " off"}`}>
+    <Daylight />
+    <div className="ns-scenes">
+      {layers.map(({ src, wash, sharp }) => <div key={src} className="ns-scene" data-current={active === src}
+        onTransitionEnd={e => {
+          if (e.target === e.currentTarget && active !== src) setLayers(old => old.filter(l => l.src !== src));
+        }} style={fit(wash ? lights.get(wash) : undefined) as CSSProperties}>
+        {wash && <img alt="" className="ns-wash" src={wash} />}
+        {sharp && <img alt="" className="ns-imprint" src={src} />}
+      </div>)}
+    </div>
+  </div>;
 }
+
 
 function useLiquid() {
   const liquid = useSettings((s) => s.glass === "liquid" && s.look !== "nonchalant"), queue = useSettings((s) => s.queue || s.friends), theme = useSettings((s) => s.theme);

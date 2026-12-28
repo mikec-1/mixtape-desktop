@@ -1278,36 +1278,61 @@ html[data-look="nonchalant"] #root { isolation: isolate; }
 html[data-look="nonchalant"], html.mac.glass.liquid[data-look="nonchalant"] { --rail: transparent; --chrome: transparent; --frame: calc(8px / var(--z)); } /* squarer, as the sketch: 8px cards in a 16pt window (lib.rs square) */
 /* The default picture (views.tsx Avatar, ProfileButton): flat, like a picked row in the sidebar: the song's colour, faint, with the letter in it. No glow, no glass. */
 [data-look="nonchalant"] .face { background: color-mix(in oklab, var(--ns-a) 16%, var(--ns-win)) !important; color: var(--ns-a) !important; font-family: var(--font-display); font-stretch: 125%; font-weight: 800; transition: background-color 0.15s; &:is(button):hover { background: color-mix(in oklab, var(--ns-a) 24%, var(--ns-win)) !important; } }
-html[data-look="nonchalant"] body, html.mac.glass[data-look="nonchalant"] body {
-  background:
-    radial-gradient(ellipse 74% 98% at 58% 0%, color-mix(in oklab, var(--ns-a) 13%, transparent), transparent 96%),
-    radial-gradient(ellipse 65% 64% at 0% 100%, color-mix(in oklab, var(--ns-a) 5%, transparent), transparent),
-    var(--ns-win);
-}
-/* Only the artwork fades. Its centre stays above the content as the sidebar folds. */
+html[data-look="nonchalant"] body, html.mac.glass[data-look="nonchalant"] body { background: var(--ns-win); }
+/* A single canvas behind the chrome, with quieter detail on dense pages. */
 .ns-room {
+  --detail: .2;
   position: fixed;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  mask-image: radial-gradient(ellipse 72% 98% at 58% 4%, #000 12%, rgb(0 0 0 / 0.55) 54%, transparent 98%);
-  opacity: 0.52;
-  transition: opacity 0.18s;
+  background: light-dark(#f2eff0, #0c090f);
 }
-.ns-room.off { opacity: 0; }
-.ns-room i { --fit: var(--dim, 1); }
-.ns-room .raw i { --dim: 0.5; --lift: 1.6; } /* a cover that couldn't be measured at all: assume it could be pale (or dark, in light mode) */ /* App.tsx fit: pale covers dimmed under light text */
-html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark(), so light mode brightens it here */
-html[data-theme="light"] .ns-room i { --fit: var(--lift, 1); }
-@media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .ns-room { --room: 1.1; } html:not([data-theme="dark"]) .ns-room i { --fit: var(--lift, 1); } }
-.ns-room::after { content: ""; position: absolute; inset: 0; opacity: 0.045; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.ns-room > div { position: absolute; inset: -20%; transition: opacity 240ms; @starting-style { opacity: 0; } }
-.ns-room i { --w: clamp(420px, 44vw, 760px); position: absolute; left: 2%; top: 4%; width: calc(var(--w) * 1.8); margin: calc(var(--w) * -0.4); aspect-ratio: 1; border-radius: 50%; }
-.ns-room i::before { content: ""; position: absolute; inset: 0; background: var(--img) center / 100% 100%; filter: saturate(1.2) brightness(calc(var(--room, 0.72) * var(--fit, 1))); } /* already blurred (App.tsx glow) */
-.ns-room .raw i::before { inset: 22.222%; border-radius: 50%; background-size: cover; filter: blur(90px) saturate(1.2) brightness(calc(var(--room, 0.72) * var(--fit, 1))); }
-.ns-room i:nth-child(2) { left: auto; right: 0; top: 16%; --w: clamp(360px, 38vw, 660px); }
-.ns-room i:nth-child(3) { left: 30%; top: 38%; --w: clamp(300px, 32vw, 560px); opacity: 0.8; }
+.ns-room:is([data-page="browse"], [data-page="search"], [data-page="settings"]) { --detail: .1; }
+.ns-room:is([data-page="playlist"], [data-page="album"], [data-page="mix"], [data-page="station"]) { --detail: .3; }
+.ns-room[data-page="artist"] { --detail: .35; }
+.ns-daylight, .ns-scene { position: absolute; inset: -5%; transition: opacity .46s cubic-bezier(.22,.7,.25,1); }
+.ns-daylight {
+  inset: -14%;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 48% 68% at 38% 14%, color-mix(in oklab, var(--sun) 32%, transparent), transparent 96%),
+    radial-gradient(ellipse 40% 58% at 14% 55%, color-mix(in oklab, var(--ember) 18%, transparent), transparent),
+    radial-gradient(ellipse 54% 69% at 83% 39%, color-mix(in oklab, var(--dusk) 34%, transparent), transparent),
+    linear-gradient(155deg, color-mix(in oklab, var(--ember) 8%, transparent), transparent 71%);
+}
+.ns-room.off .ns-daylight { opacity: 1; }
+/* Add the complementary opacity weights in isolation so the midpoint stays bright. */
+.ns-scenes { position: absolute; inset: 0; isolation: isolate; }
+.ns-scene { background: light-dark(#f6f3f4, #09090e); mix-blend-mode: plus-lighter; opacity: 0; }
+.ns-scene[data-current="true"] { opacity: 1; @starting-style { opacity: 0; } }
+.ns-scene img { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: 50% 45%; }
+.ns-wash { filter: saturate(1.35) brightness(var(--dim)); opacity: .54; }
+.ns-scene .ns-wash { transition: opacity .24s ease-out; }
+.ns-imprint {
+  opacity: var(--detail);
+  transition: opacity .3s ease-out;
+  filter: saturate(1.08) brightness(.8);
+  mask-image: radial-gradient(ellipse 46% 49% at 50% 44%, #0003, #0009 60%, black);
+}
+@starting-style { .ns-room .ns-scene img { opacity: 0; } }
+.ns-room::before {
+  content: ""; position: absolute; inset: 0; z-index: 1;
+  background: linear-gradient(180deg, light-dark(#ffffff12, #09090d24) 12%, light-dark(#fff2, #09090d36) 54%, light-dark(#f6f3f482, #06060ac2)),
+    linear-gradient(90deg, light-dark(#fff3, #07060b47), transparent 39%);
+}
+html[data-theme="light"] .ns-wash { filter: saturate(1.1) brightness(var(--lift)); opacity: .23; }
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]) .ns-wash { filter: saturate(1.1) brightness(var(--lift)); opacity: .23; }
+}
+@keyframes ns-sunlight { to { transform: translate(6%, -3%) rotate(6deg) scale(1.04); } }
+@keyframes ns-float { to { transform: translate(1%, -1%) scale(1.045); } }
+:root:not([data-motion="reduce"]) .ns-daylight { animation: ns-sunlight 36s ease-in-out infinite alternate; }
+:root:not([data-motion="reduce"]) .ns-scenes { animation: ns-float 30s ease-in-out infinite alternate; }
+html[data-hidden] .ns-room > div, .ns-room[data-covered] > div, .ns-room:not(.off) .ns-daylight, .ns-room[data-paused] .ns-scenes { animation-play-state: paused !important; }
+:root[data-motion="reduce"] .ns-room :is(.ns-daylight, .ns-scene, .ns-imprint, .ns-wash) { transition-duration: .15s; }
+.ns-room::after { content: ""; position: absolute; inset: 0; z-index: 2; opacity: 0.035; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 html[data-hidden] :is(.room, .record > i, .drift, .lp .glow, .lp .blob, .lp .spin, .lp .unspin, .welcome-orbit .spin, .welcome-orbit .unspin, .welcome-orbit .halo) { animation-play-state: paused !important; }
 [data-look="nonchalant"] .home-glow { display: none; } /* the room is Home's wash */
 html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"] main { background: transparent; box-shadow: none; }

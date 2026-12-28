@@ -1,14 +1,15 @@
 import { safeLsGet, safeLsSet } from "../storage";
+import { steerDiscover, blendDiscover, discoverReels, type Direction, type Prompt } from "../discover";
 import { DiscoverVisual } from "./discoverVisual";
 import { isDeezer, foundWhenPlayed, album as deezerAlbum, original, tryAnother, genreOf, youtubeId, known, releaseDates, withGuests, useOriginals, topSongs as dzTop, featuringSongs as dzFeaturing, genreArtists, covers as coversFor } from "../deezer";
 import { useYtMusic, collection as ytCollection, myCollection, myPlaylists, asSongs, type MyList, type Track, charts, trendingQuick, lastTrending, topArtists, lastTopArtists, newReleases, type Hit, search, type Album, type SearchArtist, searchSongs, searchKind, searchYouTube, isAlternateVersion, suggestions, art, shownAs, useSwaps, radio, artistByName, type Artist, home, lastHome, useYtPrefs, genre as genrePage, artist, topSongs, useNames, nameOf, discography, moods, type Mood, moodLists, albumByName, albumBySong, parseSecs } from "../yt";
-import { idbGet, idbPut, report, addRecentSearch, startRadio, stationFromSong, stationFromTracks, stationDisplayName, uniqueCoverThumbs, open, useStore, useRecentSearches, useOnline, useHistory, useSettings, play, likeAll, removeFromPlaylist, useLibrary, newPlaylist, addToPlaylist, enqueue, moveInQueue, removeFromQueue, locate, patch, likedAs, toggleLike, toggleHide, notify, toggleSave, hueOf, easeAccent, radioFrom, shufflePlay, firstPlayable, usePaused, toggle, toggleListShuffle, toggleShuffle, follower, calm, onSysCalm, sysCalm, useRecents, showLibrary, NONSTOP, go, plays, type Library as LibraryData, skipped, subscribeAudio, audio, audioSnapshot, type Playlist, keepUp, useRooms, radioList, type Play as PlayRow, stationOf, useAudio, libraryKey, type TrackSort, fill as fillIn, type LibraryFilter, newFolder, back, type LibrarySort, type LibraryKind, moveToFolder, type View, togglePin, duplicatePlaylist, deletePlaylist, deleteFolder, toggleGenre, toggleFollow, type SortKey, setCover, setTwin, setPublic, renamePlaylist, describePlaylist, sortPlaylist, movePlaylistTrack, copyPlaylist, followSaved, unshared, renameFolder, warm as fetchAhead, toggleBlock, jump, clearQueue, useMissing, unavailable, gone, TRACK_COLS, type Dialog, preview, startDiscover, stepDiscover, toggleDiscover, stopPreview, warmPreview, usePreview, PREVIEW } from "../store";
+import { idbGet, idbPut, report, addRecentSearch, startRadio, stationFromSong, stationFromTracks, stationDisplayName, uniqueCoverThumbs, open, useStore, useRecentSearches, useOnline, useHistory, useSettings, play, likeAll, removeFromPlaylist, useLibrary, newPlaylist, addToPlaylist, enqueue, moveInQueue, removeFromQueue, locate, patch, likedAs, toggleLike, toggleHide, notify, toggleSave, hueOf, easeAccent, radioFrom, shufflePlay, firstPlayable, usePaused, toggle, toggleListShuffle, toggleShuffle, follower, calm, onSysCalm, sysCalm, useRecents, showLibrary, NONSTOP, go, plays, type Library as LibraryData, skipped, subscribeAudio, audio, audioSnapshot, type Playlist, keepUp, useRooms, radioList, type Play as PlayRow, stationOf, useAudio, libraryKey, type TrackSort, fill as fillIn, type LibraryFilter, newFolder, back, type LibrarySort, type LibraryKind, moveToFolder, type View, togglePin, duplicatePlaylist, deletePlaylist, deleteFolder, toggleGenre, toggleFollow, type SortKey, setCover, setTwin, setPublic, renamePlaylist, describePlaylist, sortPlaylist, movePlaylistTrack, copyPlaylist, followSaved, unshared, renameFolder, warm as fetchAhead, toggleBlock, jump, clearQueue, useMissing, unavailable, gone, TRACK_COLS, type Dialog, preview, showDiscoverReel, useDiscoverMode, setDiscoverAuto, startDiscover, stepDiscover, toggleDiscover, stopPreview, warmPreview, usePreview, PREVIEW } from "../store";
 import { t as tx, tLang, useT, useLang, getLang, tc, tcWord, fmtNumber, fmtDate, type Lang, type PlainKey } from "../i18n";
 import { useState, useEffect, useMemo, Fragment, useRef, useLayoutEffect, type ReactNode, type CSSProperties, type RefObject, createContext, useContext, useSyncExternalStore, Children, lazy, Suspense } from "react";
 import { isLink, readLink, importLink, songOf, sameSong, spotifyMonthlyListeners } from "../import";
 import { fromLink, jamFromLink, useAccount, setProfile, canSignIn, sharedPlaylist, sharedLink, playlistLink, itemLink, shorter, viewLink, syncSoon, inApp, type Profile } from "../account";
 import { itemOf } from "../routes";
-import { AudioWaveform, Search as SearchIcon, X, Play, SkipForward, type LucideIcon, Check, Trash2, ChevronRight, Plus, ListPlus, ListMusic, ListStart, ListEnd, Radio, ArrowUp, ArrowDown, ListX, FileSearch, CirclePlay, RefreshCw, PencilLine, MicVocal, HeartOff, Heart, ListMinus, Eye, EyeOff, UserRound, Disc3, ScanSearch, CircleMinus, CirclePlus, Ellipsis, Pause, Shuffle, Sparkle, ChevronDown, HardDrive, History as HistoryIcon, Infinity as Endless, Import, FolderPlus, Link, ArrowUpDown, LayoutGrid, List, Pin, Folder as FolderIcon, Maximize2, PinOff, FolderInput, Copy, UserMinus, ArrowUpRight, ImagePlus, ImageOff, Lock, Globe, ZoomOut, ZoomIn, AudioLines, BadgeCheck, UserCheck, UserPlus, CircleCheck, Ban, User, FolderOpen, CircleAlert, GripVertical, RotateCw, ChevronUp, Clock3, Compass, BarChart3 } from "lucide-react";
+import { Repeat1, AudioWaveform, Search as SearchIcon, X, Play, SkipForward, type LucideIcon, Check, Trash2, ChevronRight, Plus, ListPlus, ListMusic, ListStart, ListEnd, Radio, ArrowUp, ArrowDown, ListX, FileSearch, CirclePlay, RefreshCw, PencilLine, MicVocal, HeartOff, Heart, ListMinus, Eye, EyeOff, UserRound, Disc3, ScanSearch, CircleMinus, CirclePlus, Ellipsis, Pause, Shuffle, Sparkle, ChevronDown, HardDrive, History as HistoryIcon, Infinity as Endless, Import, FolderPlus, Link, ArrowUpDown, LayoutGrid, List, Pin, Folder as FolderIcon, Maximize2, PinOff, FolderInput, Copy, UserMinus, ArrowUpRight, ImagePlus, ImageOff, Lock, Globe, ZoomOut, ZoomIn, AudioLines, BadgeCheck, UserCheck, UserPlus, CircleCheck, Ban, User, FolderOpen, CircleAlert, GripVertical, RotateCw, ChevronUp, Clock3, Compass, BarChart3 } from "lucide-react";
 import { useOffline, removeDownload, download, canDownload, progress } from "../offline";
 import { removeFiles, useLocal, fileTrack, canHaveFiles, addFolder, localTracks, useLocalTracks, rescan } from "../local";
 import { useJam, jamAdd, slimTrack, type JamTrack, jamJump, jamMove, jamRemove } from "../jam";
@@ -1327,10 +1328,94 @@ function DiscoverSession({ retry }: { retry: () => void }) {
   return <p><button className="press inline-flex items-center gap-2" onClick={retry}><RefreshCw size={18} />{tr(empty ? "common.tryAgain" : "discover.restart")}</button></p>;
 }
 
+function DiscoverMode() {
+  const tr = useT(), auto = useDiscoverMode(s => s.auto);
+  return <div className="discover-mode" role="group" aria-label={tr("discover.subtitle")} onKeyDown={e => { if (e.key === " ") e.stopPropagation(); }}>
+    <button aria-pressed={!auto} onClick={() => setDiscoverAuto(false)}><Repeat1 size={16} />{tr("discover.loop")}</button>
+    <button aria-pressed={auto} onClick={() => setDiscoverAuto(true)}><ArrowDown size={16} />{tr("discover.auto")}</button>
+  </div>;
+}
+
+function DiscoverChoice({ kind, active }: { kind: Prompt; active: boolean }) {
+  const tr = useT(), auto = useDiscoverMode(s => s.auto);
+  const [amount, setAmount] = useState(2), [busy, setBusy] = useState(false);
+  const [picked, pick] = useState<Direction | number>();
+  const quick = kind === "quick";
+  const heading = tr(quick ? "discover.next" : "discover.variety");
+
+  useEffect(() => {
+    if (!active) { pick(undefined); setBusy(false); return; }
+    if (picked === undefined && (!auto || busy)) return;
+    const timer = setTimeout(() => {
+      if (usePreview.getState().prompt === kind) stepDiscover(1);
+    }, picked !== undefined ? 460 : quick ? 5500 : 8000);
+    return () => clearTimeout(timer);
+  }, [active, auto, busy, picked, quick, kind]);
+
+  const choose = (answer: Direction | number) => {
+    const { feed, at, prompt } = usePreview.getState();
+    if (!active || picked !== undefined || !feed || at === undefined || prompt !== kind) return;
+    pick(answer);
+    const anchor = feed[at];
+    const next = typeof answer === "number" ? blendDiscover(feed, at, answer, genresOf)
+      : steerDiscover(feed, at, answer, genresOf, [], songOf);
+    usePreview.setState({ feed: next });
+    next.slice(at + 1, at + 3).forEach(warmPreview);
+    if (answer !== "similar") return;
+    // A slower radio response can improve the following slots, never replace
+    // the song that has already started or affect another session.
+    void radioList([anchor]).then(songs => {
+      const state = usePreview.getState();
+      if (state.feed !== next || state.at === undefined || state.at < at || state.at > at + 1) return;
+      const playable = songs.filter(t => !t.file && !skipped(t) && !unavailable(t));
+      if (!playable.length) return;
+      const updated = steerDiscover(next, state.at, "similar", genresOf, playable, songOf);
+      usePreview.setState({ feed: updated });
+      updated.slice(state.at + 1, state.at + 3).forEach(warmPreview);
+    }).catch(() => {}); // Keep the local ranking.
+  };
+  return <section className="discover-choice" aria-label={heading}>
+    <div className="discover-ribbon" aria-hidden>
+      {Array.from({ length: 49 }, (_, i) => {
+        const x = (i - 24) / 24;
+        const wave = 1 - Math.abs(x);
+        const shape = Math.cos(x * (quick ? 7 : 3 + amount * 2.5));
+        return <i key={i} style={{ height: (6 + 92 * wave * (.58 + .42 * shape)) + "%", animationDelay: -i * .09 + "s" }} />;
+      })}
+    </div>
+    <h2>{heading}</h2>
+    {quick ? <div className="discover-options">
+      {(["similar", "different"] as const).map(dir => {
+        const Icon = picked === dir ? Check : dir === "similar" ? Radio : Shuffle;
+        return <button key={dir} className="press" aria-pressed={picked === dir} onClick={() => choose(dir)}>
+          <Icon size={20} />{tr(dir === "similar" ? "discover.similar" : "discover.different")}
+        </button>;
+      })}
+    </div> : <div className="discover-range">
+      <input type="range" min={0} max={4} step={1} value={amount} aria-label={heading}
+        style={{ "--mix": amount * 25 + "%" } as CSSProperties}
+        onChange={e => setAmount(e.currentTarget.valueAsNumber)}
+        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); setBusy(true); }}
+        onPointerCancel={() => setBusy(false)}
+        onPointerUp={e => { setBusy(false); choose(e.currentTarget.valueAsNumber); }}
+        onBlur={() => setBusy(false)}
+        onKeyDown={e => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); choose(amount); }
+          if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) { setBusy(true); e.stopPropagation(); }
+        }} />
+      <div><button onClick={() => { setAmount(0); choose(0); }}>{tr("discover.closeMatch")}</button>
+        <button onClick={() => { setAmount(4); choose(4); }}>{tr("discover.adventure")}</button></div>
+    </div>}
+    <button className="discover-pass press" onClick={() => stepDiscover(1)}><ChevronDown size={17} />{tr("dialogs.skip")}</button>
+  </section>;
+}
+
 function DiscoverDeck({ feed }: { feed: Track[] }) {
-  const tr = useT(), { at = 0 } = usePreview();
+  const tr = useT(), { at: song = 0, prompt } = usePreview();
+  const reels = useMemo(() => discoverReels(feed.length), [feed.length]);
+  const at = reels.findIndex(r => r.at === song && r.prompt === prompt);
   // Append without changing the indices of already-heard tracks.
-  const nearEnd = feed.length - at <= 5;
+  const nearEnd = feed.length - song <= 5;
   useEffect(() => {
     if (!nearEnd) return;
     let cancelled = false;
@@ -1370,7 +1455,7 @@ function DiscoverDeck({ feed }: { feed: Track[] }) {
       last = e.timeStamp;
       if (locked || target.current !== null) return;
       const by = e.deltaY > 0 ? 1 : -1;
-      if (!feed[manual.current + by]) return;
+      if (!reels[manual.current + by]) return;
       delta += e.deltaY * (e.deltaMode ? 40 : 1);
       clearTimeout(settle);
       if (Math.abs(delta) >= 40) {
@@ -1385,7 +1470,7 @@ function DiscoverDeck({ feed }: { feed: Track[] }) {
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => { clearTimeout(settle); el.removeEventListener("wheel", wheel); };
-  }, [feed]);
+  }, [reels]);
   // Touch uses native snap points. For buttons, wheel and automatic advances,
   // ease from the actual scroll position so interrupted turns stay continuous.
   useLayoutEffect(() => {
@@ -1409,11 +1494,11 @@ function DiscoverDeck({ feed }: { feed: Track[] }) {
     return () => { cancelAnimationFrame(frame); target.current = null; el.style.scrollSnapType = ""; };
   }, [at]);
   const move = (dir: 1 | -1) => {
-    if (!feed[at + dir]) return;
+    if (!reels[at + dir]) return;
     setDismissed(true);
     stepDiscover(dir);
   };
-  return <div className="discover-deck" onKeyDown={e => {
+  return <div className="discover-deck" data-prompt={prompt} onKeyDown={e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") move(e.key === "ArrowDown" ? 1 : -1);
     else if (e.key === "Escape") back();
@@ -1423,8 +1508,11 @@ function DiscoverDeck({ feed }: { feed: Track[] }) {
     e.preventDefault(), e.stopPropagation();
   }}>
     <div className="discover-ambient" aria-hidden>
-      {feed.slice(Math.max(0, at - 1), at + 2).map(t => t.thumb &&
-        <img key={t.id} alt="" src={art(t.thumb, 320)} data-current={t === feed[at]} />)}
+      {feed.slice(Math.max(0, song - 1), song + 2).map(t => t.thumb &&
+        <div key={t.id} className="discover-backdrop" data-current={t === feed[song] && !prompt}>
+          <img alt="" className="discover-wash" src={art(t.thumb, 320)} />
+          <img alt="" className="discover-imprint" src={art(t.thumb, 1440)} />
+        </div>)}
     </div>
     <div className="discover-scroll" ref={rail} tabIndex={0} aria-label={tr("core.first.discover")}
       onTouchStart={e => { target.current = null; e.currentTarget.style.scrollSnapType = ""; }}
@@ -1435,18 +1523,21 @@ function DiscoverDeck({ feed }: { feed: Track[] }) {
         if (target.current !== null) return;
         if (offset > 0.08) setDismissed(true);
         const index = Math.round(offset);
-        if (index === manual.current || !feed[index]) return;
+        if (index === manual.current || !reels[index]) return;
         manual.current = index;
         if (el.contains(document.activeElement)) el.focus({ preventScroll: true });
-        void preview(feed[index], feed, index);
+        showDiscoverReel(index);
       }}>
-      {feed.map((t, i) => <div className="discover-slot" key={t.id} inert={i !== at}>
-        {Math.abs(i - at) <= 1 && <DiscoverCard track={t} active={i === at} />}
+      {reels.map((reel, i) => <div className="discover-slot" key={reel.prompt ?? feed[reel.at].id} inert={i !== at}>
+        {Math.abs(i - at) <= 1 && (reel.prompt
+          ? <DiscoverChoice kind={reel.prompt} active={i === at} />
+          : <DiscoverCard track={feed[reel.at]} active={i === at} />)}
       </div>)}
     </div>
+    <DiscoverMode />
     <div className="discover-controls">
       <button className="first-act press" disabled={!at} aria-label={tr("common.previous")} onClick={() => move(-1)}><ArrowUp size={21} /></button>
-      <button className="first-act press" disabled={!feed[at + 1]} aria-label={tr("common.next")} onClick={() => move(1)}><ArrowDown size={21} /></button>
+      <button className="first-act press" disabled={!reels[at + 1]} aria-label={tr("common.next")} onClick={() => move(1)}><ArrowDown size={21} /></button>
 
     </div>
     {hint && <div aria-hidden className={`discover-hint${dismissed ? " dismissed" : ""}`}><ChevronDown size={19} />{tr("discover.scroll")}</div>}
@@ -1460,7 +1551,6 @@ function DiscoverCard({ track: x, active }: { track: Track; active: boolean }) {
   const full = () => { stopPreview(false); back(); void play([x], 0); };
   return <article className="discover-card"
       onContextMenu={e => { e.preventDefault(); trackMenu(x); }}>
-    {x.thumb && <div className="discover-imprint" aria-hidden><img alt="" src={art(x.thumb, 900)} /></div>}
     <div className="discover-film">
       {active && <DiscoverVisual track={x} />}
       <button className="discover-toggle" disabled={pv.loading} onClick={toggleDiscover} aria-label={tr(pv.paused ? "common.play" : "common.pause")}>

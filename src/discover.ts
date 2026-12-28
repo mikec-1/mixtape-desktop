@@ -70,3 +70,68 @@ export function lyricFrame(lines: (Line & { end?: number; words?: { end?: number
   if (time >= start - .42) return { index: next, rest: false };
   return { index: i, rest: true };
 }
+
+type Candidate = { id: string; artists: { name: string }[] };
+export type Direction = "similar" | "different";
+
+function rankUpcoming<T extends Candidate>(history: T[], upcoming: T[], direction: Direction, genres: (name: string) => string[]) {
+  const names = (t: T) => t.artists.map(a => a.name.toLowerCase());
+  const recent = direction === "similar" ? history.slice(-1) : history.slice(-3);
+  const artists = new Set(recent.flatMap(names)), tags = new Set(recent.flatMap(t => names(t).flatMap(genres)));
+  const score = (t: T) => {
+    const same = names(t).some(n => artists.has(n));
+    const kinds = names(t).flatMap(genres);
+    const shared = kinds.some(g => tags.has(g));
+    if (direction === "similar") return (same ? 2 : 0) + (shared ? 1 : 0);
+    return (same ? -3 : 0) + (shared ? -1 : kinds.length && tags.size ? 1 : 0);
+  };
+  const ranked = direction === "different" ? [...upcoming].reverse() : [...upcoming];
+  return ranked.sort((a, b) => score(b) - score(a));
+}
+
+// Keep history intact. Move a handful of matches forward, then resume the mix.
+// When genre tags are missing, prefer different artists for variety.
+export function steerDiscover<T extends Candidate>(
+  feed: T[], at: number, direction: Direction, genres: (artist: string) => string[],
+  radio: T[] = [], key: (t: T) => string = t => t.id,
+) {
+  const history = feed.slice(0, at + 1), upcoming = feed.slice(at + 1);
+  const ranked = rankUpcoming(history, upcoming, direction, genres);
+  const seen = new Set(history.map(key)), ids = new Set(history.map(t => t.id)), chosen: T[] = [], leads = new Set<string>();
+  for (const t of [...radio, ...ranked]) {
+    const lead = t.artists[0]?.name.toLowerCase();
+    if (ids.has(t.id) || seen.has(key(t)) || (lead && leads.has(lead))) continue;
+    seen.add(key(t));
+    ids.add(t.id);
+    leads.add(lead);
+    chosen.push(t);
+    if (chosen.length === 3) break;
+  }
+  return [...history, ...chosen, ...upcoming.filter(t => !ids.has(t.id) && !seen.has(key(t)))];
+}
+
+// A prompt occupies a real scroll position, but never enters the music queue.
+// Its anchor is the preceding song, including when scrolling backwards.
+export type Prompt = "quick" | "mix";
+export function discoverReels(count: number) {
+  const reels: { at: number; prompt?: Prompt }[] = [];
+  for (let at = 0; at < count; at++) {
+    reels.push({ at });
+    if (at + 1 < count && (at === 1 || at === 6)) reels.push({ at, prompt: at === 1 ? "quick" : "mix" });
+  }
+  return reels;
+}
+
+// Blend close matches and contrasts in the next four positions.
+export function blendDiscover<T extends Candidate>(feed: T[], at: number, variety: number, genres: (artist: string) => string[]) {
+  const history = feed.slice(0, at + 1), upcoming = feed.slice(at + 1);
+  const close = rankUpcoming(history, upcoming, "similar", genres);
+  const wide = rankUpcoming(history, upcoming, "different", genres);
+  const chosen = new Set<T>();
+  for (let i = 0; i < 4; i++) {
+    const contrast = Math.round((i + 1) * variety / 4) > Math.round(i * variety / 4);
+    const song = (contrast ? wide : close).find(t => !chosen.has(t));
+    if (song) chosen.add(song);
+  }
+  return [...feed.slice(0, at + 1), ...chosen, ...feed.slice(at + 1).filter(t => !chosen.has(t))];
+}

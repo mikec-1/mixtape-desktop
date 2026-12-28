@@ -1,6 +1,6 @@
 import "./import"; // Initialise the store and its circular provider imports before the playback spies.
 import { expect, it, vi } from "vitest";
-import { discoverStart, previewLevels, lyricFrame } from "./discover";
+import { discoverStart, previewLevels, lyricFrame, steerDiscover, discoverReels, blendDiscover } from "./discover";
 
 it("recognises a returning phrase despite punctuation, a changed ending and repeated ad-libs", () => {
   const lines = ["hey", "hey", "hey", "hey", "here we go", "round again", "one", "Here we go!", "round again", "two"]
@@ -39,6 +39,7 @@ it("ignores late loads after rapid skips, keeps the queue and continues past ten
     stepDiscover(-1);
     stepDiscover(1);
     stepDiscover(1);
+    expect(usePreview.getState()).toMatchObject({ prompt: "quick", id: undefined, paused: true, at: 1 });
     stepDiscover(-1);
     expect(usePreview.getState()).toMatchObject({ id: tracks[1].id, left: 20 });
     await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1));
@@ -67,4 +68,37 @@ it("holds short breaths and anticipates the return after an instrumental", () =>
   expect(lyricFrame(lines, 2.8)).toEqual({ index: 0, rest: false });
   expect(lyricFrame(lines, 6)).toEqual({ index: 1, rest: true });
   expect(lyricFrame(lines, 10.8)).toEqual({ index: 3, rest: false });
+});
+
+it("steers only upcoming Discover songs and avoids repeats from radio", () => {
+  const feed = ["a", "b", "c", "d", "e", "f", "g", "h"].map(id => ({ id, artists: [{ name: id }] }));
+  const genres = (name: string) => ["c", "e"].includes(name) ? ["soul"] : ["jazz"];
+  const similar = steerDiscover(feed, 2, "similar", genres);
+  expect(similar.slice(0, 3)).toEqual(feed.slice(0, 3));
+  expect(similar[3].id).toBe("e");
+  const radio = steerDiscover(feed, 2, "similar", genres, [feed[2], feed[7], feed[7]]);
+  expect(radio[3].id).toBe("h");
+  expect(radio.map(t => t.id).sort()).toEqual(feed.map(t => t.id));
+  const variety = steerDiscover(feed, 2, "different", n => n === "g" ? ["rock"] : ["soul"]);
+  expect(variety[3].id).toBe("g");
+  expect(variety.slice(0, 3)).toEqual(feed.slice(0, 3));
+  expect(feed[3].id).toBe("d");
+});
+
+it("inserts skippable silent reels with a real song on either side", () => {
+  expect(discoverReels(2)).toEqual([{ at: 0 }, { at: 1 }]);
+  const reels = discoverReels(10);
+  expect(reels[2]).toEqual({ at: 1, prompt: "quick" });
+  expect(reels[8]).toEqual({ at: 6, prompt: "mix" });
+  expect(reels.filter(r => !r.prompt).map(r => r.at)).toEqual([0,1,2,3,4,5,6,7,8,9]);
+});
+it("mixes in more contrasts as the variety slider moves right", () => {
+  const feed = Array.from("abcdefghi", id => ({ id, artists: [{ name: id }] }));
+  const genres = (name: string) => [name < "f" ? "jazz" : "pop"];
+  for (let v = 0; v <= 4; v++) {
+    const mix = blendDiscover(feed, 0, v, genres);
+    expect(mix[0]).toBe(feed[0]);
+    expect(new Set(mix).size).toBe(feed.length);
+    expect(mix.slice(1, 5).filter(t => t.id >= "f")).toHaveLength(v);
+  }
 });

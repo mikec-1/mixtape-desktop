@@ -1270,28 +1270,24 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 @container discover (max-width: 610px) or (max-height: 475px) {
   .discover-sidebar { display: none; }
 }
-/* A single artwork wash spans the viewport. Adjacent tracks stay decoded
-   so the colours can crossfade independently of the scrolling foreground. */
+/* Both layers share the same crop and movement, independent of the feed width. */
 .discover-ambient { position: absolute; isolation: isolate; inset: 0; overflow: hidden; pointer-events: none; background: #191622; }
-.discover-ambient img { position: absolute; width: 116%; height: 116%; inset: -8%; object-fit: cover; filter: blur(65px) saturate(1.35) brightness(.57); opacity: 0; transition: opacity .68s ease; }
-.discover-ambient img[data-current="true"] { opacity: 1; }
-.discover-ambient::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 74% 80% at 50% 40%, #10111a38, #07070c97 77%, #08080cdc), linear-gradient(transparent 48%, #050509a8); }
-:root:not([data-motion="reduce"]) .discover-ambient img { animation: discover-drift 20s ease-in-out infinite alternate; }
-@keyframes discover-drift { to { transform: scale(1.08) translate(2%, -2%); } }
+.discover-backdrop { position: absolute; inset: -2%; opacity: 0; transition: opacity .68s ease; }
+.discover-backdrop[data-current="true"] { opacity: 1; }
+.discover-backdrop img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 50% 45%; }
+.discover-wash { filter: blur(48px) saturate(1.3) brightness(.64); }
+.discover-imprint { opacity: .59; filter: saturate(1.08) brightness(.78); transition: opacity 1.05s ease; mask-image: radial-gradient(ellipse 34% 38% at 50% 40%, #0002, #0006 50%, black 100%); }
+.discover-deck:has(.discover-scene[data-rest="true"]) .discover-imprint { opacity: .78; }
+.discover-ambient::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 38% 52% at 50% 40%, #0b0a1466, transparent), linear-gradient(#0807117a, #07081032 32%, #08081148 63%, #050509c4); }
+:root:not([data-motion="reduce"]) .discover-backdrop { animation: discover-drift 22s ease-in-out infinite alternate; }
+.discover-deck:has(.discover-scene[data-hold="true"]) .discover-backdrop { animation-play-state: paused; }
+@keyframes discover-drift { to { transform: scale(1.045) translate(1%, -1%); } }
 .discover-film { position: absolute; inset: 0; isolation: isolate; border-radius: 22px; overflow: hidden; container-type: size; }
 .discover-scene, .discover-toggle { position: absolute; inset: 0; }
-/* Colour and light reach beyond the portrait; the recognisable crop stays
-   anchored to the track details as the song scrolls away. */
 .discover-ambient::before { content: ""; position: absolute; z-index: 1; inset: -12%; background: radial-gradient(ellipse 40% 58% at 29% 46%, #ffdec827, transparent), radial-gradient(ellipse 32% 54% at 75% 55%, #939fea22, transparent), linear-gradient(125deg, transparent 35%, #100c1926 60%, transparent 78%); }
 :root:not([data-motion="reduce"]) .discover-ambient::before { animation: discover-light 17s ease-in-out infinite alternate; }
 @keyframes discover-light { to { transform: translate(9%, -7%) rotate(9deg); } }
-.discover-imprint { position: absolute; pointer-events: none; bottom: -3%; left: -32%; width: 122%; height: 59%; mask-image: radial-gradient(ellipse 49% 49% at 50% 50%, black 5%, #000b 42%, transparent 100%); opacity: .34; transition: opacity 1.05s ease; }
-.discover-imprint img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 46%; filter: saturate(1.16) brightness(.78); }
-.discover-card:has(.discover-scene[data-rest="true"]) .discover-imprint { opacity: .56; }
 .discover-card::before { content: ""; pointer-events: none; position: absolute; inset: 0 -20%; background: radial-gradient(ellipse 46% 43% at 50% 43%, #ffe7cd28, transparent); opacity: calc(.25 + var(--pulse, 0) * .68); transition: opacity .32s ease; }
-:root:not([data-motion="reduce"]) .discover-imprint img { animation: discover-print 22s ease-in-out infinite alternate; }
-@keyframes discover-print { to { transform: scale(1.1) translate(2%, -1%); } }
-.discover-card:has([data-hold="true"]) .discover-imprint img { animation-play-state: paused; }
 .discover-info { text-shadow: 0 2px 18px #05030b85; }
 .discover-scene[data-rest="true"] .discover-words { opacity: 0; scale: .95; }
 .discover-phrase { position: absolute; inset: 0; opacity: var(--loop, 1); transition: opacity .075s linear; }
@@ -1303,13 +1299,8 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 .discover-words [data-step="0"] em[data-lit="false"] { opacity: .66; }
 .discover-words [data-step="0"] em[data-lit="true"] { text-shadow: 0 0 18px #ffffff25; }
 .discover-words { position: absolute; inset: 9% 7% 28%; text-align: center; transition-property: opacity, scale; transition-timing-function: ease-in-out; font: 700 clamp(20px, min(9cqw, 6.5cqh), 56px)/1.14 var(--font-display); text-wrap: balance; letter-spacing: -.045em; overflow-wrap: anywhere; text-shadow: 0 3px 24px #0004; mask-image: linear-gradient(transparent, black 25% 75%, transparent); }
-.discover-words span { position: absolute; top: 50%; inset-inline: 0; transform: translateY(calc(-50% + var(--offset))) perspective(900px) rotateX(var(--tilt, 0deg)) scale(var(--depth, 1)); }
-.discover-words span:is([data-step="-1"], [data-step="1"]) { opacity: .35; --depth: .7; --tilt: -20deg; }
-.discover-words span:is([data-step="-2"], [data-step="2"]) { opacity: .11; --depth: .52; --tilt: -35deg; }
-.discover-words span[data-step="-1"] { --tilt: 20deg; }
-.discover-words span[data-step="-2"] { --tilt: 35deg; }
-:root:not([data-motion="reduce"]) .discover-words span { transition-property: transform, opacity; transition-duration: inherit; transition-timing-function: cubic-bezier(.32,.02,.18,1); }
-:root[data-motion="reduce"] :is(.discover-imprint, .discover-phrase, .discover-words, .discover-words *, .discover-ambient img, .discover-sidebar) { transition: none; }
+.discover-words span { position: absolute; top: 50%; inset-inline: 0; }
+:root[data-motion="reduce"] :is(.discover-imprint, .discover-phrase, .discover-words, .discover-words *, .discover-backdrop, .discover-sidebar) { transition: none; }
 .discover-progress { height: 3px; position: absolute; bottom: 0; width: 100%; z-index: 2; background: #ffffff38; }
 .discover-progress::before { content: ""; display: block; height: 100%; background: white; transform-origin: left; transform: scaleX(var(--progress, 0)); }
 .discover-toggle { display: grid; place-items: center; width: 100%; height: 100%; z-index: 1; }
@@ -1338,6 +1329,36 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 .discover-actions [aria-pressed="true"] { color: #ff7894; }
 .discover-controls { right: 24px; top: 50%; transform: translateY(-50%); }
 .discover-controls button:disabled { opacity: .28; }
+.discover-mode { position: absolute; z-index: 2; left: 50%; translate: -50% 0; display: flex; align-items: center; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.discover-mode { top: max(32px, var(--sat, 0px)); padding: 4px; gap: 2px; background: #09090e42; border-radius: 24px; box-shadow: inset 0 0 0 1px #ffffff12; }
+.discover-mode button { display: flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding-inline: 14px; border-radius: 20px; color: #fffb; transition: color .2s, background-color .2s; }
+.discover-mode button[aria-pressed="true"] { color: white; background: #ffffff24; box-shadow: inset 0 0 0 1px #ffffff0d; }
+.discover-ambient { transition: background-color .7s; }
+[data-prompt="quick"] .discover-ambient { background-color: #271a34; }
+[data-prompt="mix"] .discover-ambient { background-color: #102837; }
+.discover-choice { position: relative; display: flex; height: 100%; align-items: center; justify-content: center; flex-direction: column; gap: clamp(18px, 4cqh, 38px); padding: 36px 8% 0; text-align: center; }
+.discover-choice h2 { font: 750 clamp(30px, min(6cqw, 8cqh), 64px)/1.08 var(--font-display); letter-spacing: -.045em; text-wrap: balance; }
+.discover-ribbon { display: flex; align-items: center; justify-content: space-between; width: min(62cqw, 364px); height: min(14cqh, 114px); color: #e1bfff; filter: drop-shadow(0 0 30px #cf80ff88); }
+.discover-choice:has(input) .discover-ribbon { color: #93eae8; filter: drop-shadow(0 0 30px #50bdff88); }
+.discover-ribbon i { width: 1.1%; border-radius: 20px; background: linear-gradient(white, currentColor); transition: height .32s ease; }
+:root:not([data-motion="reduce"]) .discover-ribbon i { animation: discover-breathe 2.6s ease-in-out infinite alternate; }
+@keyframes discover-breathe { from { transform: scaleY(.68); opacity: .55; } to { transform: scaleY(1); opacity: 1; } }
+.discover-options { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.discover-options button, .discover-pass { display: flex; gap: 9px; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; border-radius: 32px; padding: 14px 22px; }
+.discover-options button { color: white; background: #ffffff10; box-shadow: inset 0 0 0 1px #ffffff22; transition: color .2s, background-color .2s; }
+.discover-options button[aria-pressed="true"] { background: white; color: #141416; }
+.discover-pass { position: absolute; bottom: 3%; font-size: 14px; padding: 10px 18px; color: #fffb; }
+.discover-range { width: min(68cqw, 410px); }
+.discover-range input[type="range"] { display: block; width: 100%; height: 44px; --color-ink: white; --color-accent: #a8efed; --p: var(--mix); touch-action: pan-y; }
+.discover-range input[type="range"]::-webkit-slider-thumb { opacity: 1; width: 21px; height: 21px; margin-top: -9px; background: white; box-shadow: 0 0 20px #a8efed66; }
+.discover-range input[type="range"]::-moz-range-thumb { opacity: 1; width: 21px; height: 21px; background: white; }
+.discover-range > div { display: flex; justify-content: space-between; }
+.discover-range button { color: #fffd; font-size: 14px; font-weight: 600; padding-block: 8px; border-radius: 10px; }
+@container discover (max-width: 480px) {
+  .discover-mode { left: 16px; translate: none; font-size: 12px; gap: 3px; }
+  .discover-mode button { padding-inline: 9px; gap: 4px; }
+  .discover-options { flex-direction: column; }
+}
 .discover-hint { position: absolute; z-index: 1; bottom: 0; left: 50%; translate: -50% 0; height: var(--peek); white-space: nowrap; display: flex; align-items: center; gap: 7px; pointer-events: none; font-weight: 600; font-size: 14px; transition: opacity 380ms; animation: discover-cue 4.2s ease both; }
 .discover-hint.dismissed { opacity: 0; animation: none; }
 @keyframes discover-cue { 0%, 100% { opacity: 0; } 12%, 78% { opacity: 1; } }

@@ -1,4 +1,4 @@
-import { DISCOVER_SECONDS, discoverStart, previewLevels } from "./discover";
+import { discoverReels, type Prompt, DISCOVER_SECONDS, discoverStart, previewLevels } from "./discover";
 import type { Profile } from "./account";
 import { rude } from "./rude";
 import { getLang, t as tr, tc, tLang, type Lang, type PlainKey } from "./i18n";
@@ -1783,7 +1783,12 @@ export const toggle = () => (guestControls() ? guestControls()!.toggle() : get()
 // First listen (Home): the best 15 seconds of a song you've never played, in a player of its own, so your queue, history
 // and lyrics never see it. Your own song waits, and carries on where it was after.
 export const PREVIEW = 15;
-export const usePreview = create<{ id?: string; left: number; loading?: boolean; paused?: boolean; feed?: Track[]; at?: number }>()(() => ({ left: PREVIEW }));
+export const useDiscoverMode = create<{ auto: boolean }>(() => ({ auto: safeLsGet("discoverAuto") === "1" }));
+export function setDiscoverAuto(auto: boolean) {
+  safeLsSet("discoverAuto", auto ? "1" : "0");
+  useDiscoverMode.setState({ auto });
+}
+export const usePreview = create<{ id?: string; left: number; loading?: boolean; paused?: boolean; feed?: Track[]; at?: number; prompt?: Prompt }>()(() => ({ left: PREVIEW }));
 const taster = new Audio();
 // The visual timeline follows the preview, never the paused queue player.
 export function discoverClock(t: Track) {
@@ -1794,11 +1799,11 @@ export function discoverClock(t: Track) {
 if (!inApp) taster.crossOrigin = "anonymous";
 let tasting = 0, tasteFrom = 0, waiting = false; // waiting: your own song was playing
 export function stopPreview(carryOn = true) {
-  if (!usePreview.getState().id) return;
+  if (!usePreview.getState().id && !usePreview.getState().prompt) return;
   tasting++;
   const go = carryOn && waiting;
   waiting = false;
-  usePreview.setState({ id: undefined, left: PREVIEW, loading: false, paused: false, feed: undefined, at: undefined });
+  usePreview.setState({ id: undefined, left: PREVIEW, loading: false, paused: false, feed: undefined, at: undefined, prompt: undefined });
   taster.pause(), URL.revokeObjectURL(taster.src), taster.removeAttribute("src"), taster.load();
   if (go) unpause();
 }
@@ -1812,15 +1817,30 @@ export function startDiscover(tracks: Track[]) {
   const feed = Array.from(new Map(tracks.map(t => [t.id, t])).values());
   if (feed.length) void preview(feed[0], feed, 0);
 }
+export function showDiscoverReel(position: number) {
+  const { feed } = usePreview.getState();
+  if (!feed) return;
+  const reel = discoverReels(feed.length)[position];
+  if (!reel) return;
+  const { at, prompt } = reel;
+  if (!prompt) return void preview(feed[at], feed, at);
+  // Cancel any in-flight preview. Keep the original queue paused until exit.
+  tasting++;
+  taster.pause();
+  URL.revokeObjectURL(taster.src);
+  taster.removeAttribute("src");
+  taster.load();
+  usePreview.setState({ id: undefined, left: 0, loading: false, paused: true, at, prompt });
+}
 export function stepDiscover(by: 1 | -1) {
-  const { feed, at } = usePreview.getState();
-  if (!feed || at === undefined || at + by < 0) return;
-  if (at + by >= feed.length) return;
-  void preview(feed[at + by], feed, at + by);
+  const { feed, at, prompt } = usePreview.getState();
+  if (!feed || at === undefined) return;
+  const position = discoverReels(feed.length).findIndex(r => r.at === at && r.prompt === prompt);
+  if (position >= 0) showDiscoverReel(position + by);
 }
 export function toggleDiscover() {
-  const { feed, loading } = usePreview.getState();
-  if (!feed || loading) return;
+  const { feed, loading, prompt } = usePreview.getState();
+  if (!feed || loading || prompt) return;
   if (!taster.paused) taster.pause(), usePreview.setState({ paused: true });
   else {
     const me = tasting;
@@ -1833,7 +1853,7 @@ export async function preview(t: Track, feed?: Track[], at = 0) {
   if (!audio.paused && !pausing) (waiting = true), pause();
   taster.pause();
   const seconds = feed ? DISCOVER_SECONDS : PREVIEW;
-  usePreview.setState({ id: t.id, left: seconds, loading: true, paused: false, feed, at });
+  usePreview.setState({ id: t.id, left: seconds, loading: true, paused: false, feed, at, prompt: undefined });
   try {
     // Bound the whole wait, including decoding and a stream that never starts.
     setTimeout(() => {
@@ -1863,16 +1883,17 @@ export async function preview(t: Track, feed?: Track[], at = 0) {
   }
 }
 taster.addEventListener("playing", () => {
-  if (taster.paused) return;
+  if (taster.paused || usePreview.getState().prompt) return;
   const { feed, at, loading } = usePreview.getState();
   usePreview.setState({ loading: false, paused: false });
   if (loading && feed && at !== undefined) feed.slice(at + 1, at + 3).forEach(warmPreview);
 });
 function finishPreview() {
-  const { loading, feed } = usePreview.getState();
+  const { loading, feed, paused, at } = usePreview.getState();
   if (loading) return;
   if (!feed) return stopPreview();
-  if (usePreview.getState().paused) return;
+  if (paused) return;
+  if (useDiscoverMode.getState().auto && at !== undefined && feed[at + 1]) return stepDiscover(1);
   const me = tasting;
   taster.currentTime = tasteFrom;
   usePreview.setState({ left: DISCOVER_SECONDS });

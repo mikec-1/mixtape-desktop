@@ -1249,6 +1249,109 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 .first-act { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; }
 .first-act:hover { opacity: 0.8; }
 .first-listen button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+/* Discover lives above the cached pages so opening it never resizes Home. */
+.discover-page { position: fixed; inset: 0; z-index: 45; background: #09090b; color: #fff; container: discover / size; isolation: isolate; }
+.discover-page header { position: absolute; inset: max(30px, var(--sat, 0px)) 24px auto; display: flex; align-items: center; justify-content: space-between; z-index: 2; pointer-events: none; }
+.discover-page h1 { display: flex; align-items: center; gap: 9px; font: 750 20px/1 var(--font-display); letter-spacing: -.03em; }
+.discover-page header button, .discover-controls button { pointer-events: auto; border-radius: 50%; background: #ffffff16; box-shadow: inset 0 0 0 1px #ffffff0b; width: 46px; height: 46px; display: grid; place-items: center; }
+.discover-page button:hover { background-color: #ffffff29; }
+.discover-page button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.discover-page > p { height: 100%; display: flex; gap: 12px; align-items: center; justify-content: center; }
+.discover-deck { --peek: 52px; position: absolute; inset: 0; }
+.discover-scroll { position: absolute; inset: 0; overflow-x: hidden; isolation: isolate; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; outline: none; }
+.discover-scroll::-webkit-scrollbar { display: none; }
+.discover-scroll::after { content: ""; display: block; height: var(--peek); }
+.discover-slot { height: calc(100% - var(--peek)); scroll-snap-align: start; scroll-snap-stop: always; padding-top: 22px; }
+.discover-card { position: relative; height: 100%; width: min(76cqh, 100cqw - 160px, 640px); margin: auto; }
+.discover-sidebar { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); display: grid; gap: 6px; opacity: .45; transition: opacity .25s ease; z-index: 3; }
+.discover-sidebar:is(:hover, :focus-within) { opacity: 1; }
+.discover-sidebar button { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; }
+.discover-sidebar button:first-child { background: #ffffff18; margin-bottom: 12px; }
+@container discover (max-width: 610px) or (max-height: 475px) {
+  .discover-sidebar { display: none; }
+}
+/* A single artwork wash spans the viewport. Adjacent tracks stay decoded
+   so the colours can crossfade independently of the scrolling foreground. */
+.discover-ambient { position: absolute; isolation: isolate; inset: 0; overflow: hidden; pointer-events: none; background: #191622; }
+.discover-ambient img { position: absolute; width: 116%; height: 116%; inset: -8%; object-fit: cover; filter: blur(65px) saturate(1.35) brightness(.57); opacity: 0; transition: opacity .68s ease; }
+.discover-ambient img[data-current="true"] { opacity: 1; }
+.discover-ambient::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 74% 80% at 50% 40%, #10111a38, #07070c97 77%, #08080cdc), linear-gradient(transparent 48%, #050509a8); }
+:root:not([data-motion="reduce"]) .discover-ambient img { animation: discover-drift 20s ease-in-out infinite alternate; }
+@keyframes discover-drift { to { transform: scale(1.08) translate(2%, -2%); } }
+.discover-film { position: absolute; inset: 0; isolation: isolate; border-radius: 22px; overflow: hidden; container-type: size; }
+.discover-scene, .discover-toggle { position: absolute; inset: 0; }
+/* Colour and light reach beyond the portrait; the recognisable crop stays
+   anchored to the track details as the song scrolls away. */
+.discover-ambient::before { content: ""; position: absolute; z-index: 1; inset: -12%; background: radial-gradient(ellipse 40% 58% at 29% 46%, #ffdec827, transparent), radial-gradient(ellipse 32% 54% at 75% 55%, #939fea22, transparent), linear-gradient(125deg, transparent 35%, #100c1926 60%, transparent 78%); }
+:root:not([data-motion="reduce"]) .discover-ambient::before { animation: discover-light 17s ease-in-out infinite alternate; }
+@keyframes discover-light { to { transform: translate(9%, -7%) rotate(9deg); } }
+.discover-imprint { position: absolute; pointer-events: none; bottom: -3%; left: -32%; width: 122%; height: 59%; mask-image: radial-gradient(ellipse 49% 49% at 50% 50%, black 5%, #000b 42%, transparent 100%); opacity: .34; transition: opacity 1.05s ease; }
+.discover-imprint img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 46%; filter: saturate(1.16) brightness(.78); }
+.discover-card:has(.discover-scene[data-rest="true"]) .discover-imprint { opacity: .56; }
+.discover-card::before { content: ""; pointer-events: none; position: absolute; inset: 0 -20%; background: radial-gradient(ellipse 46% 43% at 50% 43%, #ffe7cd28, transparent); opacity: calc(.25 + var(--pulse, 0) * .68); transition: opacity .32s ease; }
+:root:not([data-motion="reduce"]) .discover-imprint img { animation: discover-print 22s ease-in-out infinite alternate; }
+@keyframes discover-print { to { transform: scale(1.1) translate(2%, -1%); } }
+.discover-card:has([data-hold="true"]) .discover-imprint img { animation-play-state: paused; }
+.discover-info { text-shadow: 0 2px 18px #05030b85; }
+.discover-scene[data-rest="true"] .discover-words { opacity: 0; scale: .95; }
+.discover-phrase { position: absolute; inset: 0; opacity: var(--loop, 1); transition: opacity .075s linear; }
+:root:not([data-motion="reduce"]) .discover-scene { animation: discover-arrive .42s ease-out; }
+@keyframes discover-arrive { from { opacity: 0; } }
+.discover-words b { display: block; font-weight: inherit; transition: transform .26s linear; }
+.discover-words [data-step="0"] b { transform: scale(var(--lift, 1)); }
+.discover-words em { font-style: normal; transition: opacity .24s ease, text-shadow .36s ease; }
+.discover-words [data-step="0"] em[data-lit="false"] { opacity: .66; }
+.discover-words [data-step="0"] em[data-lit="true"] { text-shadow: 0 0 18px #ffffff25; }
+.discover-words { position: absolute; inset: 9% 7% 28%; text-align: center; transition-property: opacity, scale; transition-timing-function: ease-in-out; font: 700 clamp(20px, min(9cqw, 6.5cqh), 56px)/1.14 var(--font-display); text-wrap: balance; letter-spacing: -.045em; overflow-wrap: anywhere; text-shadow: 0 3px 24px #0004; mask-image: linear-gradient(transparent, black 25% 75%, transparent); }
+.discover-words span { position: absolute; top: 50%; inset-inline: 0; transform: translateY(calc(-50% + var(--offset))) perspective(900px) rotateX(var(--tilt, 0deg)) scale(var(--depth, 1)); }
+.discover-words span:is([data-step="-1"], [data-step="1"]) { opacity: .35; --depth: .7; --tilt: -20deg; }
+.discover-words span:is([data-step="-2"], [data-step="2"]) { opacity: .11; --depth: .52; --tilt: -35deg; }
+.discover-words span[data-step="-1"] { --tilt: 20deg; }
+.discover-words span[data-step="-2"] { --tilt: 35deg; }
+:root:not([data-motion="reduce"]) .discover-words span { transition-property: transform, opacity; transition-duration: inherit; transition-timing-function: cubic-bezier(.32,.02,.18,1); }
+:root[data-motion="reduce"] :is(.discover-imprint, .discover-phrase, .discover-words, .discover-words *, .discover-ambient img, .discover-sidebar) { transition: none; }
+.discover-progress { height: 3px; position: absolute; bottom: 0; width: 100%; z-index: 2; background: #ffffff38; }
+.discover-progress::before { content: ""; display: block; height: 100%; background: white; transform-origin: left; transform: scaleX(var(--progress, 0)); }
+.discover-toggle { display: grid; place-items: center; width: 100%; height: 100%; z-index: 1; }
+.discover-toggle:hover { background: transparent !important; }
+.discover-toggle > svg { padding: 18px; width: 70px; height: 70px; border-radius: 50%; background: #0007; }
+.discover-info { position: absolute; inset: auto 6% 5%; z-index: 2; pointer-events: none; font-size: clamp(14px, 3.4cqw, 19px); color: #fffd; }
+.discover-info h2 { color: white; font: 800 clamp(20px, min(7.8cqw, 5.4cqh), 46px)/1.05 var(--font-display); letter-spacing: -.04em; margin-bottom: 5px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.discover-info button, .discover-info a { pointer-events: auto; }
+.discover-controls { position: absolute; display: grid; gap: 12px; }
+.discover-actions { display: flex; align-items: center; gap: clamp(6px, 1.6cqw, 12px); margin-top: 16px; }
+.discover-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 42px; height: 42px; border-radius: 24px; color: white; font-size: 14px; font-weight: 600; text-shadow: none; transition: background-color .18s, color .18s; }
+.discover-actions button:hover { background-color: #ffffff16; }
+.discover-actions .discover-play { background: white; color: #111; font-weight: 700; padding-inline: 17px; }
+.discover-actions .discover-play:hover { background: #eee; }
+.discover-actions .discover-save { padding-inline: 16px; background: #ffffff14; box-shadow: inset 0 0 0 1px #ffffff24; }
+.discover-actions .discover-save:hover { background: #ffffff24; }
+.discover-actions button:disabled { opacity: .5; }
+@container (max-width: 540px) {
+  .discover-actions button { font-size: 13px; gap: 5px; min-width: 38px; }
+  .discover-actions .discover-play, .discover-actions .discover-save { padding-inline: 12px; }
+}
+@container (max-width: 455px) {
+  .discover-actions .discover-save { padding: 0; width: 42px; }
+  .discover-save span { display: none; }
+}
+.discover-actions [aria-pressed="true"] { color: #ff7894; }
+.discover-controls { right: 24px; top: 50%; transform: translateY(-50%); }
+.discover-controls button:disabled { opacity: .28; }
+.discover-hint { position: absolute; z-index: 1; bottom: 0; left: 50%; translate: -50% 0; height: var(--peek); white-space: nowrap; display: flex; align-items: center; gap: 7px; pointer-events: none; font-weight: 600; font-size: 14px; transition: opacity 380ms; animation: discover-cue 4.2s ease both; }
+.discover-hint.dismissed { opacity: 0; animation: none; }
+@keyframes discover-cue { 0%, 100% { opacity: 0; } 12%, 78% { opacity: 1; } }
+@keyframes discover-nudge { 50% { transform: translateY(4px); } }
+:root:not([data-motion="reduce"]) .discover-hint svg { animation: discover-nudge 1.4s ease-in-out 3; }
+@container discover (max-width: 960px) {
+  .discover-page h1, .discover-controls { display: none; }
+  .discover-page header { justify-content: end; right: 16px; }
+}
+@container discover (max-width: 610px) {
+  .discover-card { width: calc(100cqw - 20px); }
+  .discover-page header button { background: #0006; }
+  .discover-slot { padding-top: max(12px, var(--sat, 0px)); }
+}
 /* Jump back in, among the plain tiles: its cover's colour too, dark enough for white text on any cover. */
 .jump { background: oklch(from var(--raw, #777) clamp(0.38, l, 0.5) min(c, 0.16) h); color: #fff; }
 .jump:hover { background: oklch(from var(--raw, #777) clamp(0.42, l + 0.04, 0.52) min(c, 0.16) h); }

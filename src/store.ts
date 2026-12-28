@@ -1,3 +1,4 @@
+import { DISCOVER_SECONDS, discoverStart, previewLevels } from "./discover";
 import type { Profile } from "./account";
 import { rude } from "./rude";
 import { getLang, t as tr, tc, tLang, type Lang, type PlainKey } from "./i18n";
@@ -26,7 +27,7 @@ export const ROOTS: Root[] = ["home", "browse", "search", "library", "settings"]
 // "playlist" is one of yours; id "liked" is Liked Songs. "collection" is an album or playlist on YouTube Music.
 // "shared" is someone's public playlist (id "<owner>/<playlist>"), "profile" someone's profile (account.ts).
 export type View =
-  | { name: Root | "history" | "recent" | "added" | "local" | "charts" | "releases" | "wrapped" | "mixtape" | "ytmusic" | "nonstop" }
+  | { name: Root | "discover" | "history" | "recent" | "added" | "local" | "charts" | "releases" | "wrapped" | "mixtape" | "ytmusic" | "nonstop" }
   | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile" | "mix" | "radio" | "thisis" | "featuring" | "genre" | "station"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
   | { name: "discography"; id: string; params?: string; artist?: string }
   | { name: "likedBy"; id: string; thumb?: string; old?: boolean; saved?: boolean } // id: the artist's name; saved: their songs in your playlists instead
@@ -923,6 +924,7 @@ type SavedQueue = Pick<State, "queue" | "index" | "original" | "added" | "queued
 let jamPlayback: JamPlayback | undefined;
 let savedPersonal: SavedQueue | undefined;
 export function setJamPlayback(mode?: JamPlayback) {
+  if (mode) stopPreview(mode === "host");
   jamPlayback = mode;
   if (mirror) setMirror();
   if (!mode || mode === "host") {
@@ -1781,8 +1783,14 @@ export const toggle = () => (guestControls() ? guestControls()!.toggle() : get()
 // First listen (Home): the best 15 seconds of a song you've never played, in a player of its own, so your queue, history
 // and lyrics never see it. Your own song waits, and carries on where it was after.
 export const PREVIEW = 15;
-export const usePreview = create<{ id?: string; left: number; loading?: boolean }>()(() => ({ left: PREVIEW }));
+export const usePreview = create<{ id?: string; left: number; loading?: boolean; paused?: boolean; feed?: Track[]; at?: number }>()(() => ({ left: PREVIEW }));
 const taster = new Audio();
+// The visual timeline follows the preview, never the paused queue player.
+export function discoverClock(t: Track) {
+  const time = taster.currentTime, beat = beats.get(taster);
+  return { time: Math.max(0, time - lead(t)), elapsed: Math.max(0, time - tasteFrom),
+    power: beat?.src === taster.src ? beat.bands[0]?.[Math.floor(time * 30)] ?? 0 : 0 };
+}
 if (!inApp) taster.crossOrigin = "anonymous";
 let tasting = 0, tasteFrom = 0, waiting = false; // waiting: your own song was playing
 export function stopPreview(carryOn = true) {
@@ -1790,26 +1798,62 @@ export function stopPreview(carryOn = true) {
   tasting++;
   const go = carryOn && waiting;
   waiting = false;
-  usePreview.setState({ id: undefined, left: PREVIEW, loading: false });
+  usePreview.setState({ id: undefined, left: PREVIEW, loading: false, paused: false, feed: undefined, at: undefined });
   taster.pause(), URL.revokeObjectURL(taster.src), taster.removeAttribute("src"), taster.load();
   if (go) unpause();
 }
-const wordsOf = (t: Track) => import("./lyrics").then((l) => l.lyricsOf(t).then((x) => (length: number) => l.bestPart(x?.synced ? x.lines : [], length, PREVIEW)));
+const wordsOf = (t: Track) => import("./lyrics").then(async l => {
+  const x = await l.lyricsOf(t);
+  return { lines: x?.synced && !x.instrumental ? x.lines : [], bestPart: l.bestPart };
+}).catch(() => undefined);
 export const warmPreview = (t: Track) => (warm(t), void wordsOf(t));
-export async function preview(t: Track) {
+// Freeze the order for a session. Liking a song mustn't move the one under your finger.
+export function startDiscover(tracks: Track[]) {
+  const feed = Array.from(new Map(tracks.map(t => [t.id, t])).values());
+  if (feed.length) void preview(feed[0], feed, 0);
+}
+export function stepDiscover(by: 1 | -1) {
+  const { feed, at } = usePreview.getState();
+  if (!feed || at === undefined || at + by < 0) return;
+  if (at + by >= feed.length) return;
+  void preview(feed[at + by], feed, at + by);
+}
+export function toggleDiscover() {
+  const { feed, loading } = usePreview.getState();
+  if (!feed || loading) return;
+  if (!taster.paused) taster.pause(), usePreview.setState({ paused: true });
+  else {
+    const me = tasting;
+    void taster.play().catch(() => { if (me === tasting) stopPreview(); });
+  }
+}
+export async function preview(t: Track, feed?: Track[], at = 0) {
   if (jamPlayback || needAccount(t)) return; // a Jam's song is everyone's: it isn't yours to pause
   const me = ++tasting, stale = () => me !== tasting;
   if (!audio.paused && !pausing) (waiting = true), pause();
   taster.pause();
-  usePreview.setState({ id: t.id, left: PREVIEW, loading: true });
+  const seconds = feed ? DISCOVER_SECONDS : PREVIEW;
+  usePreview.setState({ id: t.id, left: seconds, loading: true, paused: false, feed, at });
   try {
-    // The words say where the chorus is; slow to come, it starts a third in instead. A song that never comes gives up, so yours isn't left paused.
-    const [data, best] = await Promise.all([Promise.race([fetchCached(t), new Promise<never>((_, no) => setTimeout(no, 12_000, new Error("too slow")))]), Promise.race([wordsOf(t), new Promise<undefined>((r) => setTimeout(r, 1500))])]);
+    // Bound the whole wait, including decoding and a stream that never starts.
+    setTimeout(() => {
+      if (!stale() && usePreview.getState().loading) {
+        stopPreview();
+        notify({ warn: true, text: tr("store.couldntStream", { title: t.title }) });
+      }
+    }, 12_000);
+    const [data, words] = await Promise.all([fetchCached(t), Promise.race([wordsOf(t), new Promise<undefined>((r) => setTimeout(r, feed ? 350 : 1500))])]);
+    if (stale()) return;
     // The Mac app's web view can't be counted on for Opus: it's decoded whole there, as with the EQ on (wav).
     const w = useNativeAudio && data.chunks.length && !/mp4|mpeg/.test(data.mime) ? await wav(data.chunks) : undefined;
     if (stale()) return w && URL.revokeObjectURL(w.url);
-    const length = data.duration || parseSecs(t.duration) || 180;
-    tasteFrom = best ? Math.min(lead(t) + best(length), Math.max(0, length - PREVIEW)) : length / 3;
+    const length = w?.buf.duration || data.duration || parseSecs(t.duration) || 180;
+    const offset = lead(t);
+    if (feed) {
+      const lines = words?.lines ?? [];
+      const timed = offset ? lines.map(({ text, time }) => ({ text, time: time + offset })) : lines;
+      tasteFrom = discoverStart(timed, length, w && previewLevels(w.buf), seconds);
+    } else tasteFrom = words ? Math.min(offset + words.bestPart(words.lines, length, seconds), Math.max(0, length - seconds)) : length / 3;
     loudness.set(taster, data.loudness), level(taster);
     await playAudio(taster, data, tasteFrom, true, undefined, w, stale);
   } catch (e) {
@@ -1818,13 +1862,29 @@ export async function preview(t: Track) {
     notify({ warn: true, text: tr("store.couldntStream", { title: t.title }) });
   }
 }
-taster.addEventListener("playing", () => usePreview.setState({ loading: false }));
-taster.addEventListener("ended", () => stopPreview());
+taster.addEventListener("playing", () => {
+  if (taster.paused) return;
+  const { feed, at, loading } = usePreview.getState();
+  usePreview.setState({ loading: false, paused: false });
+  if (loading && feed && at !== undefined) feed.slice(at + 1, at + 3).forEach(warmPreview);
+});
+function finishPreview() {
+  const { loading, feed } = usePreview.getState();
+  if (loading) return;
+  if (!feed) return stopPreview();
+  if (usePreview.getState().paused) return;
+  const me = tasting;
+  taster.currentTime = tasteFrom;
+  usePreview.setState({ left: DISCOVER_SECONDS });
+  if (taster.paused) void taster.play().catch(() => { if (me === tasting) stopPreview(); });
+}
+taster.addEventListener("ended", () => { if (taster.ended) finishPreview(); });
 taster.addEventListener("timeupdate", () => {
   if (!usePreview.getState().id || usePreview.getState().loading) return;
   level(taster); // the volume and mute are yours
-  const left = Math.min(PREVIEW, PREVIEW - taster.currentTime + tasteFrom);
-  left > 0 ? usePreview.setState({ left }) : stopPreview();
+  const seconds = usePreview.getState().feed ? DISCOVER_SECONDS : PREVIEW;
+  const left = Math.min(seconds, seconds - taster.currentTime + tasteFrom);
+  left > 0 ? usePreview.setState({ left }) : finishPreview();
 });
 on("playing", () => pausing || stopPreview(false)); // your own song started some other way (the Play key, the menu bar)
 let saved = 0;

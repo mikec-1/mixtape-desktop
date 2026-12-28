@@ -9,7 +9,7 @@ import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "
 import { t, tc, useLang, useT } from "./i18n";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { Mark } from "./mark";
-import { useYtLists, addedTracks, playList, AddedPage, Artist, Artists, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, WebMenu, FolderPage, GenrePage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, ThisIsPage, FeaturingPage, PlaylistPage, popup, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, SharedPage, trackMenu, watchReleases } from "./views/core";
+import { useYtLists, addedTracks, playList, AddedPage, Artist, Artists, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, WebMenu, FolderPage, GenrePage, Discover, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, ThisIsPage, FeaturingPage, PlaylistPage, popup, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, SharedPage, trackMenu, watchReleases } from "./views/core";
 import { boxBlur, newSheet, Dialogs } from "./views/dialogs";
 import { BarPanel, OutputAndStreamPanel, SleepPanel, SoundPanel, SpeedPanel, ProfileButton, restore, Settings } from "./views/settings";
 import { canSignIn, inApp, jamFromLink, legal, publicProfile, skipSignIn, setProfile, useAccount, useOwner } from "./account";
@@ -216,6 +216,7 @@ export default function App() {
   }, [locked, signedIn, named, checkup]);
   const stack = useStore((s) => s.stack), backable = useStore(canBack), forwardable = useStore(canForward);
   const activeView = stack.at(-1)!;
+  const discovering = activeView.name === "discover";
   const activeKey = viewKey(activeView);
   const activeViewKey = `${stack.length}:${activeKey}`;
   const pages = useMemo(() => {
@@ -349,7 +350,7 @@ export default function App() {
     // The toast sits at the bottom of the page card. The welcome goes over all of it.
     <>
     <div id="gaps" />
-    <div data-tauri-drag-region inert={showWelcome || locked} className={`flex h-full flex-col max-md:gap-0 max-md:p-0 ${look === "nonchalant" ? "gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))]" : "gap-0 bg-paper in-[.liquid]:bg-transparent p-0 max-md:bg-transparent"} ${onWindows ? "pt-8" : ""}`}>
+    <div data-tauri-drag-region inert={showWelcome || locked || discovering} className={`flex h-full flex-col max-md:gap-0 max-md:p-0 ${look === "nonchalant" ? "gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))]" : "gap-0 bg-paper in-[.liquid]:bg-transparent p-0 max-md:bg-transparent"} ${onWindows ? "pt-8" : ""}`}>
       <div className={`flex min-h-0 flex-1 max-md:gap-0 ${look === "nonchalant" ? "gap-[calc(8px/var(--z))]" : "gap-0"}`}>
         {look === "nonchalant" ? <NSidebar /> : <Sidebar />}
         {/* In Nonchalant the page is a square sheet out to the window's edge (its corner rounds it), so it meets the sidebar in one straight line, as the sketch. */}
@@ -363,7 +364,7 @@ export default function App() {
               <ViewGuard label={view.name}>
                 <Suspense fallback={null}>
                   {look === "nonchalant" && k === activeKey && <Room page={view} />}
-                  <Page view={view} />
+                  {view.name !== "discover" && <Page view={view} />}
                 </Suspense>
               </ViewGuard>
             </div>
@@ -419,6 +420,7 @@ export default function App() {
 
       <ViewGuard label={tr("app.viewNowPlaying")} overlay onReset={() => useStore.setState({ sheet: undefined })}><Suspense fallback={null}><NowPlaying controls={<SheetControls />} /></Suspense></ViewGuard>
     </div>
+    {discovering && <ViewGuard label={tr("core.first.discover")} overlay onReset={back}><Suspense fallback={null}><Discover sidebar={<DiscoverSidebar />} /></Suspense></ViewGuard>}
     {/* The welcome sits under the hi as it fades, so the app never shows in between. */}
     {showWelcome && <Suspense fallback={null}><Welcome preview={welcome === "preview"} devMode={devWelcome} onDone={() => setWelcome(false)} /></Suspense>}
     <ViewGuard label={tr("app.viewDialog")} overlay onReset={() => useStore.setState({ dialog: undefined })}><Dialogs /></ViewGuard>
@@ -661,7 +663,7 @@ const sideMenu = (e: { preventDefault(): void }) => (e.preventDefault(), popup([
 // Playlists by their names above or below the rest. It opens the sidebar and Library.
 const useEditing = create(() => ({ on: false }));
 const editSidebar = () => (useEditing.setState({ on: true }), useSettings.setState((s) => ({ sidebar: true, folded: s.folded?.filter((f) => f !== "library") })));
-const GROUPS = { top: ["home", "browse", "history", ...(NONSTOP ? ["nonstop"] : [])], lib: ["liked", "added", "albums", "artists", "youtube", "local"] };
+const GROUPS = { top: ["home", "browse", "discover", "history", ...(NONSTOP ? ["nonstop"] : [])], lib: ["liked", "added", "albums", "artists", "youtube", "local"] };
 const ROWS = [...GROUPS.top, ...GROUPS.lib], BLOCKS = ["top", "library", "playlists"];
 type Order = Partial<Record<"top" | "lib" | "blocks", string[]>> | undefined;
 // A row sits in whichever group you dragged it to, and a row that's never been moved in its own.
@@ -686,6 +688,24 @@ const setHidden = (k: string, off: boolean) => useSettings.setState((s) => ({ si
 const plays: Record<string, () => Track[]> = { liked: () => useLibrary.getState().liked, added: addedTracks, local: localTracks };
 
 // The sidebar, as the Mixtape simulator draws it: one scrolling list from Home down to the last playlist.
+// Navigation in Discover's left margin leaves the saved sidebar width alone.
+function DiscoverSidebar() {
+  const tr = useT(), ns = useSettings(s => s.look === "nonchalant");
+  const items = [
+    [ChevronLeft, tr("common.back"), back],
+    [ns ? NsSearch : SearchIcon, tr("app.search"), () => searchTab()],
+    [ns ? NsHome : House, tr("app.home"), () => go("home")],
+    [ns ? NsBrowse : Compass, tr("app.browse"), () => go("browse")],
+    [ns ? NsHistory : Clock, tr("app.history"), () => openView({ name: "history" })],
+    [ns ? NsLibrary : LibraryIcon, tr("app.library"), () => showLibrary()],
+  ] as const;
+  return <nav className="discover-sidebar" aria-label={tr("app.primaryNavAria")} inert={useStore(covered)}>
+    {items.map(([Icon, label, action]) => <button key={label} className="press" onClick={action} title={label} aria-label={label}>
+      <Icon size={22} />
+    </button>)}
+  </nav>;
+}
+
 function Sidebar() {
   const tr = useT();
   const inert = useStore(covered);
@@ -736,6 +756,7 @@ function Sidebar() {
   const rows: Record<string, [LucideIcon, string, boolean, () => void, number?]> = {
     home: [House, tr("app.home"), view.name === "home", () => go("home")],
     browse: [Compass, tr("app.browse"), view.name === "browse", () => go("browse")],
+    discover: [AudioLines, tr("core.first.discover"), at("discover"), () => openView({ name: "discover" })],
     history: [Clock, tr("app.history"), at("history"), () => openView({ name: "history" })],
     nonstop: [InfinityIcon, tr("app.nonstop"), at("nonstop") || at("station"), () => openView({ name: "nonstop" })],
     liked: [Heart, tr("app.likedSongs"), at("playlist", "liked"), () => openView({ name: "playlist", id: "liked" }), l.liked.length],
@@ -952,6 +973,7 @@ function NSidebar() {
       <div className="ns-nav">
         {nav(NsHome, tr("app.home"), view.name === "home", () => go("home"))}
         {nav(NsBrowse, tr("app.browse"), view.name === "browse", () => go("browse"))}
+        {nav(AudioLines, tr("core.first.discover"), at("discover"), () => openView({ name: "discover" }))}
         {nav(NsHistory, tr("app.history"), at("history"), () => openView({ name: "history" }))}
         {NONSTOP && nav(NsNonstop, tr("app.nonstop"), at("nonstop") || at("station"), () => openView({ name: "nonstop" }), playingStation && <Eq paused={paused} />)}
       </div>

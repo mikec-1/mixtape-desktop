@@ -26,9 +26,9 @@
   /* The rail, the page and the player (paper) sit on a slightly darker base with gaps between them. */
   --color-brand: #ff6b00; /* Mixtape orange, from the iOS app's logo; never follows the artwork */
   --color-base: light-dark(#e9e9ed, #000);
-  --color-paper: light-dark(#f5f5f7, #141416);
-  --color-ink: light-dark(#18181b, #f5f5f7);
-  --color-muted: light-dark(#63636a, #98989d);
+  --color-paper: light-dark(#fafafa, #111112);
+  --color-ink: light-dark(#101011, #fff);
+  --color-muted: light-dark(#535356, #b3b3b6);
   --color-raised: light-dark(#ffffff, #1e1e21); /* menus and cards that sit above the page */
   --color-brand-ink: light-dark(#c24e00, #ff7a1a); /* orange dark enough to read as text */
   --color-tomato-ink: light-dark(#d12a1a, #ff6b5c);
@@ -62,10 +62,10 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
-  --animate-enter: enter 0.3s var(--ease-out) both;
-  --animate-menu: menu 0.16s var(--ease-out) backwards; /* not both: a held opacity stops Chrome blurring behind the menu, so it looked see-through on the web */
+  --animate-enter: enter 110ms ease-out backwards;
+  --animate-menu: menu 100ms ease-out backwards; /* not both: a held opacity stops Chrome blurring behind the menu, so it looked see-through on the web */
   @keyframes menu {
-    from { opacity: 0; transform: scale(0.96); }
+    from { opacity: 0; }
   }
   --animate-pop: pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   /* Checking it off: the accent floods the chip from the middle, it gives a little bounce, then the tick draws. */
@@ -84,10 +84,7 @@
     from { opacity: 0; scale: 0.6; }
   }
   @keyframes enter {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
+    from { opacity: 0.65; }
   }
 }
 
@@ -99,9 +96,9 @@
 /* The mini player and the menu-bar player fade it here; the main window (it has data-look) eases it in script instead (store.ts easeAccent). */
 :root:not([data-look]) { transition: --accent-raw 0.5s ease; }
 :root {
-  --glass: light-dark(rgb(255 255 255 / 0.72), rgb(38 38 42 / 0.6));
+  --glass: light-dark(rgb(255 255 255 / 0.9), rgb(32 32 34 / 0.88));
   --glass-edge: light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.1));
-  --set-muted: light-dark(#5c5c63, #98989d);
+  --set-muted: var(--color-muted);
   --set-raised: light-dark(#ffffff, rgb(255 255 255 / 0.08));
   --set-raised-hover: light-dark(#ededf1, rgb(255 255 255 / 0.13));
   --set-field: light-dark(#ffffff, rgb(0 0 0 / 0.25));
@@ -130,7 +127,7 @@ html.mac { --frame: calc(18px / var(--z)); }
    glass over the desktop, and so does the queue (the sidebar's twin). The page stays solid paper. Settings can turn it off
    (store.ts drops .glass), and then the solid page hides the window's glass. */
 html.mac.glass {
-  --rail: light-dark(rgb(255 255 255 / 0.6), rgb(22 22 24 / 0.55)); /* a medium tint: the frost keeps text readable, the desktop's colour still comes through */
+  --rail: light-dark(rgb(250 250 250 / 0.88), rgb(17 17 18 / 0.86));
   --chrome: var(--rail);
   & body {
     background: transparent;
@@ -186,11 +183,11 @@ html.mac.glass.liquid {
 /* Frosted material for things that float on artwork (the About card, overlay buttons). */
 @utility glass {
   background: var(--glass);
-  -webkit-backdrop-filter: blur(28px) saturate(1.8);
-  backdrop-filter: blur(28px) saturate(1.8);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
   box-shadow:
     inset 0 0 0 0.5px var(--glass-edge),
-    0 12px 40px -12px rgb(0 0 0 / 0.25);
+    0 4px 14px -6px rgb(0 0 0 / 0.24);
 }
 
 /* A whole card or row as one target, under its own inner buttons. The ring sits inside: cards clip. */
@@ -662,11 +659,10 @@ html.mac.glass.liquid {
 /* Every pressable thing answers the press the same way. */
 @utility press {
   transition:
-    transform 160ms var(--ease-out),
-    color 150ms ease,
-    background-color 150ms ease;
+    color 90ms ease,
+    background-color 90ms ease;
   &:active:not(:disabled) {
-    transform: scale(0.96);
+    opacity: 0.76;
   }
 }
 
@@ -1132,34 +1128,27 @@ main:has(> [data-nav]) .rec-top { padding: 4px var(--corner, 64px) 0 108px; } /*
 
 /* The system font (SF on a Mac), for the artists under a song's name. */
 .sys { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
-/* Floating chrome pills (< >, Get App, Notifications, Friends, Profile): airy frosted glass matching the L-frame. */
+/* Keep the edges still when artwork scrolls under the navigation. */
 .nav-pill {
-  background: light-dark(rgb(255 255 255 / 0.72), rgb(24 24 28 / 0.56));
+  background: light-dark(rgb(255 255 255 / 0.94), rgb(20 20 22 / 0.9));
   color: var(--color-ink);
-  -webkit-backdrop-filter: blur(18px) saturate(1.6);
-  backdrop-filter: blur(18px) saturate(1.6);
-  box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.12)), inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)), 0 4px 16px -6px rgb(0 0 0 / 0.25);
-  transition: background-color 0.15s, color 0.15s, opacity 0.15s;
+  box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.15));
+  transition: background-color 90ms, color 90ms, opacity 90ms;
 }
-.nav-pill:hover:not(:disabled) { background: light-dark(rgb(255 255 255 / 0.88), rgb(38 38 44 / 0.72)); }
+.nav-pill:hover:not(:disabled) { background: light-dark(#ebebed, #323234); }
 .nav-pill:disabled { opacity: 0.4; }
-/* Seamless feathered fade for Classic: melts bright full-bleed banners softly into the sidebar and borderless bar with no hard edge. */
+/* Paint the edge above the page without taking space from it. */
 @media (min-width: 768px) {
-  .classic-pages {
-    --f-l: linear-gradient(to right, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.55) 4px, rgb(0 0 0 / 0.85) 9px, #000 14px); /* a short eased edge, so pages slide under the rail without a dark band */
-    --f-b: linear-gradient(to top, transparent, rgb(0 0 0 / 0.45) 12px, #000 30px);
-    -webkit-mask-image: var(--f-l), var(--f-b);
-    -webkit-mask-composite: source-in;
-    mask-image: var(--f-l), var(--f-b);
-    mask-composite: intersect;
+  .classic-pages::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 26;
+    --edge: color-mix(in oklab, var(--color-ink) 10%, transparent);
+    box-shadow: inset 1px 0 var(--edge), inset 0 -1px var(--edge);
   }
-  .classic-pages.has-right {
-    --f-r: linear-gradient(to left, transparent, rgb(0 0 0 / 0.45) 10px, #000 26px);
-    -webkit-mask-image: var(--f-l), var(--f-b), var(--f-r);
-    -webkit-mask-composite: source-in, source-in;
-    mask-image: var(--f-l), var(--f-b), var(--f-r);
-    mask-composite: intersect;
-  }
+  .classic-pages.has-right::after { box-shadow: inset 1px 0 var(--edge), inset 0 -1px var(--edge), inset -1px 0 var(--edge); }
 }
 /* Song numbers: bold system figures, centred, as in the Design Language. */
 .track-num { display: flex; justify-content: center; font: 700 18px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--color-muted); }
@@ -1177,9 +1166,9 @@ input[type="range"].band::-moz-range-thumb { width: 14px; height: 14px; border: 
   inset: -240px 0 0;
   pointer-events: none;
   background:
-    radial-gradient(60% 476px at 12% 240px, oklch(from var(--accent-raw) 0.72 min(c, 0.17) h / 0.34), transparent 72%),
-    radial-gradient(45% 364px at 88% 240px, oklch(from var(--accent-raw) 0.64 min(c, 0.19) calc(h + 45) / 0.24), transparent 72%),
-    linear-gradient(oklch(from var(--accent-raw) 0.6 min(c, 0.14) h / 0.12), oklch(from var(--accent-raw) 0.55 min(c, 0.12) calc(h + 30) / 0.07) 1400px, oklch(from var(--accent-raw) 0.5 min(c, 0.1) h / 0.05));
+    radial-gradient(60% 476px at 12% 240px, oklch(from var(--accent-raw) 0.72 min(c, 0.15) h / 0.21), transparent 72%),
+    radial-gradient(45% 364px at 88% 240px, oklch(from var(--accent-raw) 0.64 min(c, 0.14) calc(h + 45) / 0.12), transparent 72%),
+    linear-gradient(oklch(from var(--accent-raw) 0.6 min(c, 0.14) h / 0.06), oklch(from var(--accent-raw) 0.55 min(c, 0.12) calc(h + 30) / 0.025) 680px, transparent 1050px);
 }
 /* A made cover's bars (views.tsx Wave): still, until hovered or what they stand for plays; then they
    breathe, each a beat after the one before. Each move is the same as ever, but it starts from the top: the leading bar
@@ -1277,21 +1266,35 @@ section[data-folded] > :not([data-fold], :has([data-fold])) { display: none; }
 [data-look="nonchalant"], [data-look="nonchalant"] [data-pages] > div {
   --ns-a: var(--color-accent);
   --ns-on-a: light-dark(#fff, #0d0d0f);
-  --ns-dim: color-mix(in oklab, var(--color-accent) 30%, var(--color-muted));
+  --ns-dim: color-mix(in oklab, var(--color-accent) 10%, var(--color-muted));
   --ns-raise: color-mix(in oklab, var(--color-ink) 5%, transparent);
   --ns-ring: color-mix(in oklab, var(--color-ink) 6%, transparent);
-  --ns-txt: color-mix(in oklab, var(--color-accent) 7%, var(--color-ink));
+  --ns-txt: color-mix(in oklab, var(--color-accent) 2%, var(--color-ink));
   --ns-b: oklch(from var(--color-accent) calc(l + 0.08) c calc(h + 40)); /* the accent's second colour, a neighbour on the wheel */
   --ns-win: light-dark(#ececf0, oklch(from var(--accent-raw) 0.13 0.012 h)); /* a near-black tinted toward the song, as the sketch */
 }
-/* Open, one faint sheet: the sidebar and player sit straight on the window, the page is a faint sheet over it,
-   and the song's colour pools from the bottom left. Over Liquid Glass too: the window turns solid, so it looks the same everywhere. */
+/* One background behind the sidebar, scrolling page and player. */
+html[data-look="nonchalant"] #root { isolation: isolate; }
 html[data-look="nonchalant"], html.mac.glass.liquid[data-look="nonchalant"] { --rail: transparent; --chrome: transparent; --frame: calc(8px / var(--z)); } /* squarer, as the sketch: 8px cards in a 16pt window (lib.rs square) */
 /* The default picture (views.tsx Avatar, ProfileButton): flat, like a picked row in the sidebar: the song's colour, faint, with the letter in it. No glow, no glass. */
 [data-look="nonchalant"] .face { background: color-mix(in oklab, var(--ns-a) 16%, var(--ns-win)) !important; color: var(--ns-a) !important; font-family: var(--font-display); font-stretch: 125%; font-weight: 800; transition: background-color 0.15s; &:is(button):hover { background: color-mix(in oklab, var(--ns-a) 24%, var(--ns-win)) !important; } }
-html[data-look="nonchalant"] body, html.mac.glass[data-look="nonchalant"] body { background: radial-gradient(80% 65% at 0% 100%, color-mix(in oklab, var(--ns-a) 12%, transparent), color-mix(in oklab, var(--ns-a) 6%, transparent) 40%, transparent 90%), /* the pool, soft and long, so it fades evenly instead of glaring in the corner */ radial-gradient(40% 40% at 100% 0%, color-mix(in oklab, var(--ns-b) 8%, transparent), transparent 70%), var(--ns-win); }
-/* The room (App.tsx Room): the playing song's cover, three blurred copies drifting at different speeds, fading out down the page, with a little grain over it. */
-.ns-room { position: sticky; top: 0; z-index: -1; height: 820px; margin-bottom: -820px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(#000 25%, transparent 85%); transition: opacity 0.6s; }
+html[data-look="nonchalant"] body, html.mac.glass[data-look="nonchalant"] body {
+  background:
+    radial-gradient(ellipse 74% 98% at 58% 0%, color-mix(in oklab, var(--ns-a) 13%, transparent), transparent 96%),
+    radial-gradient(ellipse 65% 64% at 0% 100%, color-mix(in oklab, var(--ns-a) 5%, transparent), transparent),
+    var(--ns-win);
+}
+/* Only the artwork fades. Its centre stays above the content as the sidebar folds. */
+.ns-room {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: radial-gradient(ellipse 72% 98% at 58% 4%, #000 12%, rgb(0 0 0 / 0.55) 54%, transparent 98%);
+  opacity: 0.52;
+  transition: opacity 0.18s;
+}
 .ns-room.off { opacity: 0; }
 .ns-room i { --fit: var(--dim, 1); }
 .ns-room .raw i { --dim: 0.5; --lift: 1.6; } /* a cover that couldn't be measured at all: assume it could be pale (or dark, in light mode) */ /* App.tsx fit: pale covers dimmed under light text */
@@ -1299,25 +1302,84 @@ html[data-theme="light"] .ns-room { --room: 1.1; } /* filters take no light-dark
 html[data-theme="light"] .ns-room i { --fit: var(--lift, 1); }
 @media (prefers-color-scheme: light) { html:not([data-theme="dark"]) .ns-room { --room: 1.1; } html:not([data-theme="dark"]) .ns-room i { --fit: var(--lift, 1); } }
 .ns-room::after { content: ""; position: absolute; inset: 0; opacity: 0.045; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.ns-room > div { position: absolute; inset: -20%; transition: opacity 1.4s; @starting-style { opacity: 0; } }
-.ns-room i { --w: clamp(420px, 44vw, 760px); position: absolute; left: 2%; top: 4%; width: calc(var(--w) * 1.8); margin: calc(var(--w) * -0.4); aspect-ratio: 1; border-radius: 50%; will-change: transform; animation: ns-drift 34s ease-in-out infinite alternate; }
-/* The blurred cover is drawn once inside the copy; only the copy moves, so the GPU doesn't blur it again every frame. The copy is wider than
-   the cover by the blur's reach (and its drift scaled to match), or its edge cuts the light off in hard lines. */
-.ns-room i::before { content: ""; position: absolute; inset: 0; background: var(--img) center / 100% 100%; filter: saturate(1.9) brightness(calc(var(--room, 0.72) * var(--fit, 1))); } /* already blurred (App.tsx glow) */
-.ns-room .raw i::before { inset: 22.222%; border-radius: 50%; background-size: cover; filter: blur(90px) saturate(1.9) brightness(calc(var(--room, 0.72) * var(--fit, 1))); }
-.ns-room i:nth-child(2) { left: auto; right: 0; top: 16%; --w: clamp(360px, 38vw, 660px); animation-duration: 41s; animation-delay: -12s; animation-direction: alternate-reverse; }
-.ns-room i:nth-child(3) { left: 30%; top: 38%; --w: clamp(300px, 32vw, 560px); animation-duration: 27s; animation-delay: -20s; opacity: 0.8; }
-@keyframes ns-drift { from { transform: translate(-3.333%, -2.222%) rotate(0) scale(1); } 50% { transform: translate(4.444%, 3.333%) rotate(140deg) scale(1.18); } to { transform: translate(-1.111%, 5.556%) rotate(260deg) scale(0.92); } }
-:root[data-motion="reduce"] .ns-room i { animation: none; }
-.ns-room[data-paused] i,
-html:is(.resizing, .folding, .dragging) .ns-room i { animation-play-state: paused; }
-html[data-hidden] :is(.ns-room i, .room, .record > i, .drift, .lp .glow, .lp .blob, .lp .spin, .lp .unspin, .welcome-orbit .spin, .welcome-orbit .unspin, .welcome-orbit .halo) { animation-play-state: paused !important; }
+.ns-room > div { position: absolute; inset: -20%; transition: opacity 240ms; @starting-style { opacity: 0; } }
+.ns-room i { --w: clamp(420px, 44vw, 760px); position: absolute; left: 2%; top: 4%; width: calc(var(--w) * 1.8); margin: calc(var(--w) * -0.4); aspect-ratio: 1; border-radius: 50%; }
+.ns-room i::before { content: ""; position: absolute; inset: 0; background: var(--img) center / 100% 100%; filter: saturate(1.2) brightness(calc(var(--room, 0.72) * var(--fit, 1))); } /* already blurred (App.tsx glow) */
+.ns-room .raw i::before { inset: 22.222%; border-radius: 50%; background-size: cover; filter: blur(90px) saturate(1.2) brightness(calc(var(--room, 0.72) * var(--fit, 1))); }
+.ns-room i:nth-child(2) { left: auto; right: 0; top: 16%; --w: clamp(360px, 38vw, 660px); }
+.ns-room i:nth-child(3) { left: 30%; top: 38%; --w: clamp(300px, 32vw, 560px); opacity: 0.8; }
+html[data-hidden] :is(.room, .record > i, .drift, .lp .glow, .lp .blob, .lp .spin, .lp .unspin, .welcome-orbit .spin, .welcome-orbit .unspin, .welcome-orbit .halo) { animation-play-state: paused !important; }
 [data-look="nonchalant"] .home-glow { display: none; } /* the room is Home's wash */
-html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"] main { background: color-mix(in oklab, var(--color-ink) 2.8%, transparent); box-shadow: none; } /* no rim: the sheet is only a shade lighter, as the sketch has it */
-/* The sheet takes the page's colour, faint, all over (a mix, album or artist page's own, else the playing song's): the sketch's oklch(.16 .02 h). */
-[data-look="nonchalant"] [data-pages] > div { isolation: isolate; background: light-dark(oklch(from var(--accent-raw) 0.945 0.014 h), oklch(from var(--accent-raw) 0.16 0.02 h)); }
-[data-look="nonchalant"] [data-pages] > div:has(> .ns-room:not(.off)) { background: light-dark(oklch(from var(--accent-raw) 0.93 0.028 h), oklch(from var(--accent-raw) 0.19 0.05 h)); }
+html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"] main { background: transparent; box-shadow: none; }
+[data-look="nonchalant"] [data-pages] > div { isolation: isolate; }
+/* The page knows its cover colour. Keep the moving light inside the page
+   so the sidebar sees exactly the same still background as before. */
+[data-look="nonchalant"] [data-pages] > div::after {
+  content: "";
+  position: absolute;
+  inset: 0 8% 8% 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 30% 49% at 30% 43%, color-mix(in oklab, var(--ns-a) 21%, transparent), transparent 100%),
+    radial-gradient(ellipse 36% 43% at 61% 43%, color-mix(in oklab, var(--ns-b) 9%, transparent), transparent 100%);
+  opacity: 0;
+  transition: opacity 800ms ease;
+  animation: ambient-light 32s ease-in-out infinite alternate paused;
+}
+.ns-room:not(.off) ~ [data-tauri-drag-region] [data-pages] > div::after,
+[data-look="nonchalant"] [data-pages] > div:has(.rec-cover)::after { opacity: 1; }
+html:not([data-hidden]) .ns-room:not([data-paused]) ~ [data-tauri-drag-region] [data-pages] > div::after { animation-play-state: running; }
+@keyframes ambient-light {
+  from { transform: translate(0, 0); }
+  50% { transform: translate(4%, 7%); }
+  to { transform: translate(8%, 1%); }
+}
+:root[data-motion="reduce"] [data-pages] > div::after { animation: none; }
+/* Keep the old 820px artwork layer's scroll extent on short pages. */
+[data-look="nonchalant"] [data-pages] > div::before { content: ""; position: absolute; top: 0; left: 0; width: 1px; height: 820px; pointer-events: none; }
 .ns-side { position: relative; display: flex; flex-shrink: 0; flex-direction: column; min-height: 0; padding: calc(12px / var(--z)) 10px 0 12px; border-radius: var(--frame); background: var(--rail); color: var(--color-ink); font-family: var(--font-display); font-stretch: 125%; transition: width 0.3s var(--ease-drawer); }
+/* Shade the window behind the controls, including the frame gap. Both the
+   tint and the hairline disappear before they can meet the player. */
+@media (min-width: 768px) {
+  .ns-side::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: -1;
+    inset: calc(-8px / var(--z)) calc(-4px / var(--z)) 0 calc(-8px / var(--z));
+    background:
+      linear-gradient(transparent, var(--line) 18%, var(--line) 72%, transparent 96%) right / 1px 100% no-repeat,
+      light-dark(rgb(0 0 0 / 0.025), rgb(0 0 0 / 0.07));
+    --line: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.065));
+    mask-image: linear-gradient(#000 78%, transparent);
+  }
+  .ns-bar {
+    --bar-gap: calc(8px / var(--z));
+    --shade: light-dark(rgb(0 0 0 / 0.045), rgb(0 0 0 / 0.11));
+  }
+  .ns-bar::before, .ns-bar::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: -20;
+  }
+  /* Paint through the frame gap without extending the player's scroll area. */
+  .ns-bar::before {
+    inset: 0;
+    background: var(--shade);
+    box-shadow: 0 0 0 var(--bar-gap) var(--shade);
+  }
+  .ns-bar::after {
+    bottom: calc(100% + var(--bar-gap));
+    inset-inline: 0;
+    height: 24px;
+    --line: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.055));
+    background:
+      linear-gradient(90deg, transparent, var(--line) 6%, var(--line) 94%, transparent) bottom / 100% 1px no-repeat,
+      linear-gradient(transparent, var(--shade));
+  }
+}
 .ns-side button { border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 /* The window's buttons (App.tsx Lights): grey dots at rest, fainter when the window isn't in front; reached for, each takes its colour (red, amber,
    green) and shows its sign in dark, bold strokes. Centred over the rail's icons (their middle is 46px in). Sized in screen pixels, like real window chrome. */
@@ -1501,7 +1563,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 /* As in the classic look, the song's colour fills the bar as it plays, here on the open window: no card, and the fill fades out upwards so it has no edge. */
 .ns-bar > div:is(:first-child, :nth-child(2)) { display: none; }
 .ns-bar { overflow: visible; }
-.ns-bar > [data-fill] { inset: calc(-8px / var(--z)); border-radius: 0; mask-image: linear-gradient(to top, rgb(0 0 0 / 0.55) 30%, transparent); } /* the song's fill, at half strength over the pool; by name, since with nothing playing a by-position rule faded the controls instead */
+.ns-bar > [data-fill] { inset: calc(-8px / var(--z)); border-radius: 0; mask-image: linear-gradient(to top, rgb(0 0 0 / 0.72) 30%, transparent); } /* the song's fill, fading toward the top edge; by name, since with nothing playing a by-position rule faded the controls instead */
 /* The played wave runs from the accent to its second colour across the whole line, and glows. */
 [data-look="nonchalant"] :is(.ns-bar, [data-sheet]) span:has(> input[data-seek]) > i.bg-accent { background: linear-gradient(90deg, var(--ns-a), var(--ns-b)) calc(var(--i) / 71 * 100%) 0 / 7200% 100%; box-shadow: 0 0 8px -1px color-mix(in oklab, var(--ns-a) 70%, transparent); } /* the artwork's wash and fill: the waveform shows the time */
 .ns-bar [data-bar-cover] { width: 56px; height: 56px; border-radius: 6px; box-shadow: 0 8px 20px -8px #000; }
@@ -1757,7 +1819,7 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 .ns-libpage [data-view-toggle] { background: none; }
 .ns-libpage [data-view-toggle] > [aria-checked="true"] { background: var(--ns-raise); color: var(--ns-a); }
 .ns-libpage [data-new-lib] { background: var(--ns-a); color: var(--ns-on-a); }
-/* Nonchalant song rows, as the sketch's .tr: taller, mono numbers and times, the title in the wide type */
+/* Nonchalant song rows */
 [data-look="nonchalant"] ol[data-rows] > li { min-height: 56px; column-gap: 16px; padding-inline: 14px; border-radius: 8px; font-family: var(--font-display); font-stretch: 125%; }
 [data-look="nonchalant"] ol[data-rows] > li img { border-radius: 4px; }
 [data-look="nonchalant"] ol[data-rows] > li .truncate.font-semibold { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
@@ -1767,23 +1829,14 @@ html[data-look="nonchalant"] main, html.mac.glass.liquid[data-look="nonchalant"]
 [data-look="nonchalant"] .art-songs.open li[data-i]:nth-child(n + 6) { height: 56px; }
 /* Record pages (album, playlist, mix, Liked Songs): the sketch's .rc, a wide title ending in the accent, the owner in the accent, the facts in mono */
 [data-look="nonchalant"] :is(.rec, .art) :where(:not(.cover-name)) { font-stretch: 125%; }
-/* Wide is for headings, heroes, the frame and song lists. Menus and settings rows sit at Archivo's normal width, so long
-   names fit; it comes after the blanket wide rules above to win. */
+/* Use Archivo's natural width for track details, including nested artist links.
+   The display headings, chart positions and cover lettering stay wide. */
+[data-look="nonchalant"] :is(.song-text, ol[data-rows] > li > div, .rec-side .sys),
+[data-look="nonchalant"] :is(.song-text, ol[data-rows] > li > div, .rec-side .sys) * { font-stretch: 100%; }
 [data-look="nonchalant"] :is([role="menu"], .ns-pane .ns-set, .ns-pane > p), [data-look="nonchalant"] :is([role="menu"], .ns-pane .ns-set, .ns-pane > p) * { font-stretch: 100%; }
-[data-look="nonchalant"] .rec-cover { border-radius: 10px; box-shadow: 0 2px 4px rgb(0 0 0 / 0.2), 0 24px 56px -20px rgb(0 0 0 / 0.8); }
+[data-look="nonchalant"] .rec-cover { border-radius: 10px; box-shadow: 0 2px 4px rgb(0 0 0 / 0.2), 0 18px 40px -18px rgb(0 0 0 / 0.65), 0 0 44px -10px color-mix(in oklab, var(--ns-a) 24%, transparent); }
 [data-look="nonchalant"] .rec-title { font-size: clamp(32px, 4.6cqi, 46px); letter-spacing: -0.035em; line-height: 0.92; }
 [data-look="nonchalant"] .rec-side .sys { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
-/* Floating chrome pills (< >, Get App, Notifications, Friends, Profile): airy frosted glass matching the L-frame. */
-.nav-pill {
-  background: light-dark(rgb(255 255 255 / 0.72), rgb(24 24 28 / 0.56));
-  color: var(--color-ink);
-  -webkit-backdrop-filter: blur(18px) saturate(1.6);
-  backdrop-filter: blur(18px) saturate(1.6);
-  box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.12)), inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.08)), 0 4px 16px -6px rgb(0 0 0 / 0.25);
-  transition: background-color 0.15s, color 0.15s, opacity 0.15s;
-}
-.nav-pill:hover:not(:disabled) { background: light-dark(rgb(255 255 255 / 0.88), rgb(38 38 44 / 0.72)); }
-.nav-pill:disabled { opacity: 0.4; }
 /* the Mac's own type reads better small than the wide display face */
 [data-look="nonchalant"] .rec-who, [data-look="nonchalant"] .rec-who button { color: var(--ns-a); font-size: 15px; font-weight: 600; }
 [data-look="nonchalant"] .rec-side .sys > p:last-child { font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--ns-dim); }
@@ -2245,7 +2298,6 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
     --ns-win: #ececf0;
     --ns-on-a: #fff;
   }
-  [data-look="nonchalant"] [data-pages] > div { background: var(--color-paper); }
   .ns-now { color: var(--ns-a); }
   .keycap { background: #ffffff; }
   .keys button:hover .keycap { background: #ededf1; }
@@ -2314,7 +2366,6 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
     --ns-win: oklch(from var(--accent-raw) 0.13 0.012 h);
     --ns-on-a: #0d0d0f;
   }
-  html[data-theme="dark"] [data-look="nonchalant"] [data-pages] > div { background: oklch(from var(--accent-raw) 0.16 0.02 h); }
   html[data-theme="dark"] .keycap { background: rgb(255 255 255 / 0.08); }
   html[data-theme="dark"] .keys button:hover .keycap { background: rgb(255 255 255 / 0.13); }
   html[data-theme="dark"] .nav-pill { background: rgb(24 24 28 / 0.56); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.08), 0 4px 16px -6px rgb(0 0 0 / 0.25); }
@@ -2362,7 +2413,6 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
       --ns-win: oklch(from var(--accent-raw) 0.13 0.012 h);
       --ns-on-a: #0d0d0f;
     }
-    html:not([data-theme="light"]) [data-look="nonchalant"] [data-pages] > div { background: oklch(from var(--accent-raw) 0.16 0.02 h); }
     html:not([data-theme="light"]) .keycap { background: rgb(255 255 255 / 0.08); }
     html:not([data-theme="light"]) .keys button:hover .keycap { background: rgb(255 255 255 / 0.13); }
     html:not([data-theme="light"]) .nav-pill { background: rgb(24 24 28 / 0.56); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.08), 0 4px 16px -6px rgb(0 0 0 / 0.25); }
@@ -2381,7 +2431,6 @@ button.profile-status:hover { box-shadow: 0 8px 24px -10px rgb(0 0 0 / .35), 0 0
   @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]) [data-look="nonchalant"] { --ns-win: #111114; }
   }
-  [data-look="nonchalant"] [data-pages] > div { background: var(--color-paper); }
   .record, .record > i::after, .profile-disc { background: #1c1c1e; }
   .profile-handle i { color: var(--profile-tone, var(--color-accent)); }
   .drift > i:nth-child(1), .drift > i:nth-child(2), .drift > i:nth-child(3) { background: radial-gradient(closest-side, var(--accent-raw), transparent); opacity: 0.45; }

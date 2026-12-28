@@ -1170,7 +1170,7 @@ export function Home() {
                 <li key={x.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(x, undefined, [offShelf(x.id, x.title)]))} className="group relative flex h-[52px] items-center gap-3 overflow-hidden rounded-md bg-ink/[0.08] text-[14px] font-semibold transition-colors hover:bg-ink/[0.15]">
                   <button onClick={() => play([x], 0)} aria-label={tr("np.playSong", { title: x.title })} className="hit" />
                   <img src={art(x.thumb, 104)} alt="" className="pointer-events-none size-[52px] shrink-0 bg-disc object-cover" />
-                  <span className="line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></b><small><Artists list={x.artists} /></small></> : <span className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></span>}</span>
+                  <span className="song-text line-clamp-2 min-w-0 flex-1 leading-[1.15]">{ns ? <><b className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></b><small><Artists list={x.artists} /></small></> : <span className="*:line-clamp-2 *:whitespace-normal"><SongName t={x} /></span>}</span>
                   <span aria-hidden className="rp pointer-events-none mr-2.5 grid size-[30px] shrink-0 scale-90 place-items-center rounded-full bg-accent text-paper opacity-0 shadow-[0_2px_8px_rgb(0_0_0/0.25)] transition-[opacity,scale] duration-150 group-hover:scale-100 group-hover:opacity-100">
                     <Play size={12} className="ml-px fill-current" />
                   </span>
@@ -1254,7 +1254,7 @@ function FirstListen({ m, t }: { m: Mix; t: Taste }) {
       <div className="first-text">
         <span>{tr("core.first.title")}</span>
         <strong style={{ "--n": Math.max(8, x.title.length) } as CSSProperties} className="*:whitespace-normal"><SongName t={x} /></strong>
-        <span className="truncate"><Artists list={x.artists} /></span>
+        <span className="song-text truncate"><Artists list={x.artists} /></span>
         <div aria-hidden className="first-wave">{Array.from({ length: TASTE_BARS }, (_, i) => <i key={i} style={{ height: `${22 + Math.abs(((i * 53 + seed * 17) % 67) - 33) * 2.3}%`, opacity: i < LIT || i >= LIT + BEST ? 0.28 : i - LIT < lit ? 1 : 0.6 }} />)}</div>
         <div className="flex flex-wrap items-center gap-x-1">
           <button onClick={() => (on ? stopPreview() : void preview(x))} aria-label={tr(on ? "core.first.stop" : "core.first.play")} aria-busy={(on && pv.loading) || undefined} className={`press mr-2 grid size-14 place-items-center rounded-full bg-white text-[#111] ${on && pv.loading ? "animate-pulse" : ""}`}>
@@ -1843,11 +1843,11 @@ function Rotation({ t }: { t: Taste }) {
               <li key={x.id} {...warmSong(x)} onContextMenu={(e) => (e.preventDefault(), trackMenu(x))} className="group relative flex items-center gap-3.5 rounded-xl px-2 py-2 transition-colors hover:bg-ink/[0.04]">
                 <button onClick={() => play(songs, i)} aria-label={tr("np.playSong", { title: x.title })} className="hit" />
                 <div className="pointer-events-none relative size-13 shrink-0 overflow-hidden rounded-lg bg-disc"><img src={art(x.thumb, 120)} alt="" loading="lazy" className="size-full object-cover" /><CoverPlay /></div>
-                <div className="min-w-0 flex-1">
+                <div className="song-text min-w-0 flex-1">
                   <div className={`truncate font-semibold ${current && sameSong(current, x) ? "text-accent" : ""}`}><SongName t={x} /></div>
                   <div className="truncate text-sm text-muted"><Badges t={x} /><Artists list={x.artists} /></div>
                 </div>
-                <span className="sys shrink-0 text-[13px] text-muted">{ago(at, lang)}</span>
+                <span className="song-text sys shrink-0 text-[13px] text-muted">{ago(at, lang)}</span>
               </li>
             ))}
           </ol>
@@ -2627,7 +2627,7 @@ function Stats() {
         </div>
         <span className="flex max-w-72 items-center gap-3 rounded-xl bg-black/35 p-2 pr-4 backdrop-blur-xl @max-3xl:hidden">
           <img src={art(song.thumb, 120)} alt="" className="pointer-events-none size-14 shrink-0 rounded-lg object-cover" />
-          <span className="grid min-w-0 gap-0.5"><span className="pointer-events-none text-[12px] font-semibold text-white/70">{tr("core.topSong")}</span><b className="relative truncate text-[15px] leading-tight"><SongName t={song} /></b><span className="truncate text-[13px] text-white/70"><Artists list={song.artists} /></span></span>
+          <span className="song-text grid min-w-0 gap-0.5"><span className="pointer-events-none text-[12px] font-semibold text-white/70">{tr("core.topSong")}</span><b className="relative truncate text-[15px] leading-tight"><SongName t={song} /></b><span className="truncate text-[13px] text-white/70"><Artists list={song.artists} /></span></span>
         </span>
       </div>
     </section>
@@ -2741,7 +2741,7 @@ function Trending({ id, title }: { id?: string; title: string }) {
             <button onClick={() => play(trending, i)} aria-label={tr("np.playSong", { title: t.title })} className="hit" />
             <span className="pointer-events-none w-6 shrink-0 text-center text-xl font-extrabold text-muted tabular-nums">{i + 1}</span>
             <span className="pointer-events-none relative shrink-0 rounded-lg"><img src={art(t.thumb, 120)} alt="" loading="lazy" className="size-13 rounded-lg bg-disc object-cover" /><CoverPlay /></span>
-            <div className="min-w-0 flex-1">
+            <div className="song-text min-w-0 flex-1">
               <div className={`flex items-center gap-1.5 text-[15px] font-semibold ${current && sameSong(current, t) ? "text-accent" : ""}`}>
                 <span className="min-w-0 truncate"><SongName t={t} /></span>
                 {t.mixtape && (
@@ -3989,7 +3989,7 @@ function TrackGrid({ tracks, numbered, wrap }: { tracks: Track[]; numbered?: boo
               {on(t) ? <AudioLines size={18} /> : <Play size={16} className="fill-current" />}
             </div>
           </div>
-          <div className="min-w-0">
+          <div className="song-text min-w-0">
             <div className={`truncate font-semibold ${on(t) ? "text-accent" : ""}`}><SongName t={t} /></div>
             <div className="truncate text-sm text-muted">
               {t.rec && <Sparkle size={14} aria-label={tr("social.recommended")} className="mr-1.5 inline -translate-y-px fill-accent text-accent drop-shadow-[0_0_4px_var(--color-accent)]" />}
@@ -4820,7 +4820,7 @@ export function QueueSongs({ room }: { room?: boolean }) {
           </span>
         )}
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="song-text min-w-0 flex-1">
         <div className={`truncate font-semibold ${room ? "text-[16px]" : "text-sm"} ${i === index ? "text-accent" : ""}`}><SongName t={t} /></div>
         {/* Artists come first; "Recommended" gives way when the row is narrow. */}
         <div className="flex text-sm whitespace-nowrap text-muted">
@@ -4868,7 +4868,7 @@ export function QueueSongs({ room }: { room?: boolean }) {
           <div className="min-w-0 flex-1">
             <div className="text-xs font-bold tracking-[0.08em] text-white/70 uppercase">{tr("common.next")}</div>
             <div className="mt-1 truncate text-[clamp(20px,1.8vw,26px)] leading-tight font-extrabold tracking-[-0.025em]"><SongName t={lead} /></div>
-            <div className="mt-0.5 truncate text-[15px] text-muted"><Badges t={lead} /><Artists list={lead.artists} /></div>
+            <div className="song-text mt-0.5 truncate text-[15px] text-muted"><Badges t={lead} /><Artists list={lead.artists} /></div>
           </div>
         </div>
       )}
@@ -4922,7 +4922,7 @@ function RecentSongs() {
         <li key={t.id} onContextMenu={(e) => (e.preventDefault(), trackMenu(t))} aria-current={t.id === playing || undefined} className="group relative flex items-center gap-3 rounded-lg px-3 py-1.5 [contain-intrinsic-size:auto_56px] [content-visibility:auto] hover:bg-ink/[0.04]">
           <button onClick={() => play(recent, i, "recent")} aria-label={tr("np.playSong", { title: t.title })} className="hit" />
           <div className="pointer-events-none relative shrink-0 rounded-md"><img src={art(t.thumb, 96)} alt="" loading="lazy" className="size-12 rounded-md bg-disc object-cover" /><CoverPlay /></div>
-          <div className="min-w-0 flex-1">
+          <div className="song-text min-w-0 flex-1">
             <div className={`truncate text-sm font-semibold ${t.id === playing ? "text-accent" : ""}`}><SongName t={t} /></div>
             <div className="truncate text-sm text-muted"><Badges t={t} /><Artists list={t.artists} /></div>
           </div>

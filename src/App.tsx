@@ -349,6 +349,7 @@ export default function App() {
     // The toast sits at the bottom of the page card. The welcome goes over all of it.
     <>
     <div id="gaps" />
+    {look === "nonchalant" && <Room page={activeView} />}
     <div data-tauri-drag-region inert={showWelcome || locked} className={`flex h-full flex-col max-md:gap-0 max-md:p-0 ${look === "nonchalant" ? "gap-[calc(8px/var(--z))] p-[calc(8px/var(--z))]" : "gap-0 bg-paper in-[.liquid]:bg-transparent p-0 max-md:bg-transparent"} ${onWindows ? "pt-8" : ""}`}>
       <div className={`flex min-h-0 flex-1 max-md:gap-0 ${look === "nonchalant" ? "gap-[calc(8px/var(--z))]" : "gap-0"}`}>
         {look === "nonchalant" ? <NSidebar /> : <Sidebar />}
@@ -362,7 +363,6 @@ export default function App() {
             <div key={k} hidden={k !== activeKey} className="absolute inset-0 overflow-x-hidden overflow-y-auto pb-10">
               <ViewGuard label={view.name}>
                 <Suspense fallback={null}>
-                  {look === "nonchalant" && k === activeKey && <Room page={view} />}
                   <Page view={view} />
                 </Suspense>
               </ViewGuard>
@@ -442,10 +442,8 @@ export default function App() {
 // Before macOS 26 it falls back to Glass.
 let wasLiquid = false;
 const onMac = "__TAURI_INTERNALS__" in window && /Mac/.test(navigator.userAgent);
-// Nonchalant's room: the playing song's cover blown up and blurred into light, three copies drifting at different speeds
-// so it never repeats (index.css .ns-room). A new song fades in over the last. A mix or radio's page shows its own cover
-// there instead (store.ts useRooms); other pages with their own glow or banner hide it. It sits in the page's own slot, over the
-// sheet tinted with the page's colour, so the whole page takes that colour, as the sketch, not only the room.
+// One wash of colour behind the window. Mixes and stations can supply their own cover.
+// Pages with their own banner hide the wash.
 // The cover blurred once on a small canvas, soft round edge and all, then stretched to the copy's size. CSS's blur(90px) on a layer
 // this big paints in tiles in WebKit, so a new song showed blocky squares before it smoothed. Undefined if the cover can't be read.
 const glows = new Map<string, Promise<string | undefined>>(), lights = new Map<string, number>();
@@ -512,23 +510,23 @@ const Page = memo(function Page({ view }: { view: View }) {
 }, (a, b) => JSON.stringify(a.view) === JSON.stringify(b.view));
 
 function Room({ page }: { page?: View }) {
+  const paused = usePaused(), covered = useStore((s) => !!s.sheet);
   const own = useRooms((s) => (page?.name === "mix" || page?.name === "radio" || page?.name === "thisis" || page?.name === "featuring" || page?.name === "station" ? s[page.id] : undefined)), hide = !!page && "id" in page && !own;
   const thumb = useStore((s) => s.queue[s.index]?.thumb), [lays, setLays] = useState<string[]>([]);
-  const paused = usePaused(), covered = useStore((s) => !!s.sheet);
   useEffect(() => {
-    if (!own && !thumb) return;
+    if (hide || (!own && !thumb)) return void setLays([]);
     // A cover that can't be read on a canvas falls back to CSS's blur ("raw").
     const u = own ?? art(thumb, 300)!;
     let t = 0, gone = false;
     glow(u).then((b) => {
       if (gone) return;
       const lay = b ?? `raw ${u}`;
-      setLays((l) => (l.at(-1) === lay ? l : [...l, lay]));
+      setLays((l) => (l.at(-1) === lay ? l : [...l.slice(-1), lay]));
       t = window.setTimeout(() => setLays((l) => l.slice(-1)), 1500);
     });
     return () => ((gone = true), clearTimeout(t));
-  }, [own, thumb]);
-  return <div aria-hidden data-paused={paused || covered || undefined} className={`ns-room ${hide ? "off" : ""}`}>{lays.map((u) => <div key={u} className={u.startsWith("raw ") ? "raw" : ""}>{[0, 1, 2].map((i) => <i key={i} style={{ "--img": `url("${u.replace(/^raw /, "")}")`, ...fit(lights.get(u)) } as CSSProperties} />)}</div>)}</div>;
+  }, [own, thumb, hide]);
+  return <div aria-hidden data-paused={paused || covered || undefined} className={`ns-room ${hide || !lays.length ? "off" : ""}`}>{lays.map((u) => <div key={u} className={u.startsWith("raw ") ? "raw" : ""}>{[0, 1, 2].map((i) => <i key={i} style={{ "--img": `url("${u.replace(/^raw /, "")}")`, ...fit(lights.get(u)) } as CSSProperties} />)}</div>)}</div>;
 }
 
 function useLiquid() {

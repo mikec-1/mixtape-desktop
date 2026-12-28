@@ -117,21 +117,39 @@ export function discoverReels(count: number) {
   const reels: { at: number; prompt?: Prompt }[] = [];
   for (let at = 0; at < count; at++) {
     reels.push({ at });
-    if (at + 1 < count && (at === 1 || at === 6)) reels.push({ at, prompt: at === 1 ? "quick" : "mix" });
+    if (at + 1 < count && (at === 1 || (at === 6 && count - at > 4))) reels.push({ at, prompt: at === 1 ? "quick" : "mix" });
   }
   return reels;
 }
 
-// Blend close matches and contrasts in the next four positions.
-export function blendDiscover<T extends Candidate>(feed: T[], at: number, variety: number, genres: (artist: string) => string[]) {
-  const history = feed.slice(0, at + 1), upcoming = feed.slice(at + 1);
-  const close = rankUpcoming(history, upcoming, "similar", genres);
-  const wide = rankUpcoming(history, upcoming, "different", genres);
-  const chosen = new Set<T>();
-  for (let i = 0; i < 4; i++) {
-    const contrast = Math.round((i + 1) * variety / 4) > Math.round(i * variety / 4);
-    const song = (contrast ? wide : close).find(t => !chosen.has(t));
-    if (song) chosen.add(song);
-  }
-  return [...feed.slice(0, at + 1), ...chosen, ...feed.slice(at + 1).filter(t => !chosen.has(t))];
+export type SoundPoint = { x: number; y: number };
+
+// Metadata gives a coarse energy signal. Avoid guessing from an artist's
+// popularity or the volume of a mastered track.
+function energyHint(title: string, tags: string[]) {
+  if (/\b(acoustic|unplugged|slowed|lullaby|piano version)\b/i.test(title)) return -1;
+  if (/\b(sped up|club mix|hardstyle|nightcore)\b/i.test(title)) return 1;
+  const slow = /\b(chill\w*|ambient|lo[ -]?fi|downtempo|acoustic|smooth jazz|dream pop|ballad|sleep|mellow|soft rock|bossa nova|relaxation)\b/i;
+  const fast = /\b(dance|edm|techno|house|drum (?:and|&) bass|dnb|hardcore|punk|metal|rave|hyperpop|trance|hardstyle|reggaeton|dubstep|disco)\b/i;
+  return Number(tags.some(g => fast.test(g))) - Number(tags.some(g => slow.test(g)));
+}
+
+export function mapDiscover<T extends Candidate & { title: string }>(
+  feed: T[], at: number, { x, y }: SoundPoint, genres: (artist: string) => string[], known: T[],
+) {
+  const history = feed.slice(0, at + 1), pool = feed.slice(at + 1);
+  const names = (t: T) => t.artists.map(a => a.name.trim().toLowerCase()).filter(Boolean);
+  const heard = new Set(known.map(t => t.id));
+  const artists = new Set(known.flatMap(names)), recent = new Set(history.flatMap(names));
+  const tags = new Set([...artists, ...recent].flatMap(genres));
+  const ranked = pool.map((song, index) => {
+    const acts = names(song), styles = acts.flatMap(genres);
+    const familiar = heard.has(song.id) ? 1 : acts.some(a => artists.has(a)) ? .75
+      : acts.some(a => recent.has(a)) ? .45 : styles.some(g => tags.has(g)) ? .15 : -.6;
+    const score = (1 - 2 * x) * familiar + (1 - 2 * y) * energyHint(song.title, styles);
+    // A small gesture should favour close contenders in the original queue.
+    return { song, score: score - .3 * index / pool.length };
+  });
+  const picks = ranked.sort((a, b) => b.score - a.score).slice(0, 4).map(r => r.song);
+  return [...history, ...picks, ...pool.filter(t => !picks.includes(t))];
 }

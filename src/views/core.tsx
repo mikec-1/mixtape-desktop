@@ -1,5 +1,6 @@
 import { safeLsGet, safeLsSet } from "../storage";
-import { steerDiscover, blendDiscover, discoverReels, type Direction, type Prompt } from "../discover";
+import { steerDiscover, mapDiscover, discoverReels, type Direction, type Prompt } from "../discover";
+import { DiscoverMap, type MapPick } from "./discoverMap";
 import { DiscoverVisual } from "./discoverVisual";
 import { isDeezer, foundWhenPlayed, album as deezerAlbum, original, tryAnother, genreOf, youtubeId, known, releaseDates, withGuests, useOriginals, topSongs as dzTop, featuringSongs as dzFeaturing, genreArtists, covers as coversFor } from "../deezer";
 import { useYtMusic, collection as ytCollection, myCollection, myPlaylists, asSongs, type MyList, type Track, charts, trendingQuick, lastTrending, topArtists, lastTopArtists, newReleases, type Hit, search, type Album, type SearchArtist, searchSongs, searchKind, searchYouTube, isAlternateVersion, suggestions, art, shownAs, useSwaps, radio, artistByName, type Artist, home, lastHome, useYtPrefs, genre as genrePage, artist, topSongs, useNames, nameOf, discography, moods, type Mood, moodLists, albumByName, albumBySong, parseSecs } from "../yt";
@@ -1338,10 +1339,10 @@ function DiscoverMode() {
 
 function DiscoverChoice({ kind, active }: { kind: Prompt; active: boolean }) {
   const tr = useT(), auto = useDiscoverMode(s => s.auto);
-  const [amount, setAmount] = useState(2), [busy, setBusy] = useState(false);
-  const [picked, pick] = useState<Direction | number>();
+  const [busy, setBusy] = useState(false);
+  const [picked, pick] = useState<Direction | MapPick>();
   const quick = kind === "quick";
-  const heading = tr(quick ? "discover.next" : "discover.variety");
+  const heading = tr(quick ? "discover.next" : "discover.map");
 
   useEffect(() => {
     if (!active) { pick(undefined); setBusy(false); return; }
@@ -1352,12 +1353,12 @@ function DiscoverChoice({ kind, active }: { kind: Prompt; active: boolean }) {
     return () => clearTimeout(timer);
   }, [active, auto, busy, picked, quick, kind]);
 
-  const choose = (answer: Direction | number) => {
+  const choose = (answer: Direction | MapPick) => {
     const { feed, at, prompt } = usePreview.getState();
     if (!active || picked !== undefined || !feed || at === undefined || prompt !== kind) return;
     pick(answer);
     const anchor = feed[at];
-    const next = typeof answer === "number" ? blendDiscover(feed, at, answer, genresOf)
+    const next = typeof answer === "object" ? mapDiscover(feed, at, answer, genresOf, [...useLibrary.getState().liked, ...useHistory.getState().recent])
       : steerDiscover(feed, at, answer, genresOf, [], songOf);
     usePreview.setState({ feed: next });
     next.slice(at + 1, at + 3).forEach(warmPreview);
@@ -1375,14 +1376,14 @@ function DiscoverChoice({ kind, active }: { kind: Prompt; active: boolean }) {
     }).catch(() => {}); // Keep the local ranking.
   };
   return <section className="discover-choice" aria-label={heading}>
-    <div className="discover-ribbon" aria-hidden>
+    {quick && <div className="discover-ribbon" aria-hidden>
       {Array.from({ length: 49 }, (_, i) => {
         const x = (i - 24) / 24;
         const wave = 1 - Math.abs(x);
-        const shape = Math.cos(x * (quick ? 7 : 3 + amount * 2.5));
+        const shape = Math.cos(x * 7);
         return <i key={i} style={{ height: (6 + 92 * wave * (.58 + .42 * shape)) + "%", animationDelay: -i * .09 + "s" }} />;
       })}
-    </div>
+    </div>}
     <h2>{heading}</h2>
     {quick ? <div className="discover-options">
       {(["similar", "different"] as const).map(dir => {
@@ -1391,21 +1392,7 @@ function DiscoverChoice({ kind, active }: { kind: Prompt; active: boolean }) {
           <Icon size={20} />{tr(dir === "similar" ? "discover.similar" : "discover.different")}
         </button>;
       })}
-    </div> : <div className="discover-range">
-      <input type="range" min={0} max={4} step={1} value={amount} aria-label={heading}
-        style={{ "--mix": amount * 25 + "%" } as CSSProperties}
-        onChange={e => setAmount(e.currentTarget.valueAsNumber)}
-        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); setBusy(true); }}
-        onPointerCancel={() => setBusy(false)}
-        onPointerUp={e => { setBusy(false); choose(e.currentTarget.valueAsNumber); }}
-        onBlur={() => setBusy(false)}
-        onKeyDown={e => {
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); choose(amount); }
-          if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) { setBusy(true); e.stopPropagation(); }
-        }} />
-      <div><button onClick={() => { setAmount(0); choose(0); }}>{tr("discover.closeMatch")}</button>
-        <button onClick={() => { setAmount(4); choose(4); }}>{tr("discover.adventure")}</button></div>
-    </div>}
+    </div> : <DiscoverMap key={String(active)} choose={choose} onDrag={setBusy} picked={!!picked} />}
     <button className="discover-pass press" onClick={() => stepDiscover(1)}><ChevronDown size={17} />{tr("dialogs.skip")}</button>
   </section>;
 }

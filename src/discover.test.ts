@@ -1,6 +1,6 @@
 import "./import"; // Initialise the store and its circular provider imports before the playback spies.
 import { expect, it, vi } from "vitest";
-import { discoverStart, previewLevels, lyricFrame, steerDiscover, discoverReels, blendDiscover } from "./discover";
+import { discoverStart, previewLevels, lyricFrame, steerDiscover, discoverReels, mapDiscover } from "./discover";
 
 it("recognises a returning phrase despite punctuation, a changed ending and repeated ad-libs", () => {
   const lines = ["hey", "hey", "hey", "hey", "here we go", "round again", "one", "Here we go!", "round again", "two"]
@@ -87,18 +87,28 @@ it("steers only upcoming Discover songs and avoids repeats from radio", () => {
 
 it("inserts skippable silent reels with a real song on either side", () => {
   expect(discoverReels(2)).toEqual([{ at: 0 }, { at: 1 }]);
-  const reels = discoverReels(10);
+  const reels = discoverReels(11);
   expect(reels[2]).toEqual({ at: 1, prompt: "quick" });
   expect(reels[8]).toEqual({ at: 6, prompt: "mix" });
-  expect(reels.filter(r => !r.prompt).map(r => r.at)).toEqual([0,1,2,3,4,5,6,7,8,9]);
+  expect(reels.filter(r => !r.prompt).map(r => r.at)).toEqual([0,1,2,3,4,5,6,7,8,9,10]);
 });
-it("mixes in more contrasts as the variety slider moves right", () => {
-  const feed = Array.from("abcdefghi", id => ({ id, artists: [{ name: id }] }));
-  const genres = (name: string) => [name < "f" ? "jazz" : "pop"];
-  for (let v = 0; v <= 4; v++) {
-    const mix = blendDiscover(feed, 0, v, genres);
-    expect(mix[0]).toBe(feed[0]);
-    expect(new Set(mix).size).toBe(feed.length);
-    expect(mix.slice(1, 5).filter(t => t.id >= "f")).toHaveLength(v);
-  }
+it("balances familiarity and energy without changing history or losing songs", () => {
+  const feed = ["intro", "house", "ambient", "punk", "chill"].map(id => ({ id, title: id, artists: [{ name: id }] }));
+  const next = (x: number, y: number) => {
+    const result = mapDiscover(feed, 0, { x, y }, name => [name], feed.slice(1, 3));
+    expect(result[0]).toBe(feed[0]);
+    expect(new Set(result)).toEqual(new Set(feed));
+    return result[1].id;
+  };
+  expect(next(0, 0)).toBe("house");
+  expect(next(0, 1)).toBe("ambient");
+  expect(next(1, 0)).toBe("punk");
+  expect(next(1, 1)).toBe("chill");
+  expect(next(.5, .5)).toBe("house");
+});
+
+it("uses version hints without genre data and preserves the unselected queue", () => {
+  const feed = ["Intro", "A", "B", "C", "D", "E", "F (Acoustic)"].map(title => ({ title, id: title, artists: [] }));
+  const mix = mapDiscover(feed, 0, { x: .5, y: 1 }, () => [], []);
+  expect(mix.map(t => t.title)).toEqual(["Intro", "F (Acoustic)", "A", "B", "C", "D", "E"]);
 });

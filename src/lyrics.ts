@@ -826,6 +826,7 @@ function fetchOnce(key: string, fn: () => Promise<unknown>) {
   );
 }
 const subscribe = (cb: () => void) => (listeners.add(cb), () => void listeners.delete(cb));
+export { subscribe as subscribeLyrics };
 function useResult<T>(key: string | undefined, fn: () => Promise<T>) {
   const online = useOnline(); // what failed offline goes again on reconnect
   useEffect(() => void (key && fetchOnce(key, fn)), [key, online]);

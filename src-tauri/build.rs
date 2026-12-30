@@ -24,6 +24,7 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "float",
             "float_notch",
+            "place_wallpaper",
             "notch_geometry",
             "notch_hot",
             "liquid",

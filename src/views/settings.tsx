@@ -83,7 +83,7 @@ export async function restore(file: File) {
 // In the Design Language's order. tint is the palette colour of the icon's chip (About's is grey); find: extra words the search matches.
 const PANES: { id: string; tint: string; labelKey: PlainKey; icon: LucideIcon; aboutKey: PlainKey; findKey: PlainKey; findEn: string; experimental?: boolean; view: () => ReactNode }[] = [
   { id: "account", tint: "lilac", labelKey: "settings.pane.account", icon: UserRound, aboutKey: "settings.pane.accountAbout", findKey: "settings.pane.accountFind", findEn: "account sign in sync profile public delete export", view: AccountPane },
-  { id: "appearance", tint: "butter", labelKey: "settings.pane.appearance", icon: Sun, aboutKey: "settings.pane.appearanceAbout", findKey: "settings.pane.appearanceFind", findEn: "appearance theme dark light colour color accent artwork motion zoom size reset menu bar player lyrics icon language sprache язык", view: Appearance },
+  { id: "appearance", tint: "butter", labelKey: "settings.pane.appearance", icon: Sun, aboutKey: "settings.pane.appearanceAbout", findKey: "settings.pane.appearanceFind", findEn: "appearance live wallpaper desktop theme dark light colour color accent artwork motion zoom size reset menu bar player lyrics icon language sprache язык", view: Appearance },
   ...(canHaveFiles && /Mac/.test(navigator.userAgent) ? [{ id: "notch", tint: "cobalt", labelKey: "settings.pane.notch" as PlainKey, icon: PanelTopOpen, aboutKey: "settings.pane.notchAbout" as PlainKey, findKey: "settings.pane.notchFind" as PlainKey, findEn: "notch player dynamic island menu bar camera lyrics word by word equaliser equalizer visualizer bars cover glow hover click up next paused hide remaining time swipe skip volume experimental", experimental: true, view: NotchPane }] : []),
   { id: "playback", tint: "lime", labelKey: "settings.pane.playback", icon: Play, aboutKey: "settings.pane.playbackAbout", findKey: "settings.pane.playbackFind", findEn: "playback autoplay queue resume startup crossfade headphones device speed", view: Playback },
   { id: "audio", tint: "bubblegum", labelKey: "settings.pane.audio", icon: SlidersHorizontal, aboutKey: "settings.pane.audioAbout", findKey: "settings.pane.audioFind", findEn: "audio quality data saver fetch ahead prefetch preload browsing hover normalise normalize loudness eq equalizer bass treble", view: AudioPane },
@@ -694,7 +694,7 @@ function Appearance() {
         <Pick icon={Wind} label={t("settings.reduceMotion")} detail={t("settings.reduceMotionDetail")} value={reduceMotion} options={[["system", t("settings.themeSystem")], ["on", t("social.on")], ["off", t("common.off")]]} onPick={(reduceMotion) => set({ reduceMotion })} />
         {canHaveFiles && <Choose icon={ZoomIn} label={t("settings.size")} detail={t("settings.sizeDetail")} value={String(zoomStep(zoom))} options={ZOOMS.map((z) => [String(z), `${Math.round(z * 100)}%`] as const)} onPick={(z) => set({ zoom: Number(z) })} />}
       </Group>
-      {canHaveFiles && isMac && <MenuBarPlayer />}
+      {canHaveFiles && isMac && <><LiveWallpaper /><MenuBarPlayer /></>}
     </>
   );
 }
@@ -2110,6 +2110,18 @@ function useMenuBar() {
   const setMenuBar = (m: typeof menuBar) => useSettings.setState({ menuBar: m === "off" ? mode : m, menuBarFor: m === "off" ? menuBarFor.filter((u) => u !== id) : [...new Set([...menuBarFor, id])] });
   return [menuBar, setMenuBar] as const;
 }
+function LiveWallpaper() {
+  const t = useT(), id = useAccount(s => s.user?.id) ?? "local";
+  const lyricsOff = useSettings(s => s.wallpaperLyricsOff);
+  const ids = useSettings(s => s.wallpaperFor), tray = useSettings(s => s.closeToTray);
+  return <Group footer={tray ? t("settings.wallpaperTray") : t("settings.wallpaperQuit")}>
+    <Toggle icon={Monitor} label={t("settings.wallpaper")} detail={t("settings.wallpaperDetail")} on={ids.includes(id)}
+      onChange={on => useSettings.setState({ wallpaperFor: on ? [...ids, id] : ids.filter(x => x !== id) })} />
+    {ids.includes(id) && <Toggle icon={MicVocal} label={t("app.lyrics")} detail={t("settings.wallpaperLyricsDetail")} on={!lyricsOff.includes(id)}
+      onChange={on => useSettings.setState({ wallpaperLyricsOff: on ? lyricsOff.filter(x => x !== id) : [...lyricsOff, id] })} />}
+  </Group>;
+}
+
 // In Appearance on a Mac: how the menu bar player looks, with a preview.
 function MenuBarPlayer() {
   const t = useT();

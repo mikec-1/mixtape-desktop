@@ -218,6 +218,7 @@ const applyNotch = () => {
   }
 };
 applyNotch();
+if (isMac) void import("./desktopWallpaper").then(m => m.startWallpaper()).catch(console.error);
 useSettings.subscribe(applyNotch);
 useAccount.subscribe(applyNotch);
 

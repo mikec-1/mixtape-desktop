@@ -1,0 +1,6 @@
+{
+  "identifier": "wallpaper",
+  "platforms": ["macOS"],
+  "windows": ["wallpaper"],
+  "permissions": ["allow-place-wallpaper", "core:event:allow-listen", "core:event:allow-unlisten", "core:event:allow-emit-to"]
+}

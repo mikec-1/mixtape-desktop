@@ -30,7 +30,7 @@ if (/iPhone|iPod/.test(navigator.userAgent) && matchMedia("(display-mode: standa
 
 let Root: ComponentType;
 try {
-  // One page, three windows: the mini player (store.ts toggleMini) is labelled "mini" and draws only
+  // One page, multiple windows: the mini player (store.ts toggleMini) is labelled "mini" and draws only
   // mini.tsx, the menu bar player (startup.ts) "bar" and bar.tsx, the notch player "notch" and notch.tsx.
   const label = "__TAURI_INTERNALS__" in window && (await import("@tauri-apps/api/window")).getCurrentWindow().label;
   // Web-only GA4 (strict opt-in: only loads gtag.js if the user previously clicked Allow).
@@ -47,6 +47,7 @@ try {
   else if (label === false && (await import("./routes")).classifyPath(location.pathname) === "not-found") Root = (await import("./notFound")).default;
   else if (label === "mini") Root = (await import("./mini")).default;
   else if (label === "bar") Root = (await import("./bar")).default;
+  else if (label === "wallpaper") Root = (await import("./wallpaper")).default;
   else if (label === "notch") Root = (await import("./notch")).default; // the notch player (startup.ts), Mac only
   else if (label === "alert") Root = (await import("./alert")).default; // the new-release card (views.tsx tell)
   else {

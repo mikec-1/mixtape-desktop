@@ -965,6 +965,8 @@ let along = false, shown = false;
 const mirrored = (m: NonNullable<typeof mirror>) => Math.min(m.duration || Infinity, m.at + (m.playing ? (Math.max(0, Date.now() - m.since) / 1000) * m.speed : 0));
 // The song's own clock, for lyrics: the host's in a Jam on their device (nothing plays here), else this player's.
 export const playhead = () => (mirror ? mirrored(mirror) + sound().from : audio.currentTime), stopped = () => (mirror ? !mirror.playing : audio.paused);
+// The desktop follows the local deck, never a remote Jam clock or a preview.
+export const desktopClock = () => ({ local: !mirror && !!audio.src, time: audio.currentTime, rate: audio.playbackRate, paused: audio.paused || pausing, generation: latest });
 function setMirror(m?: typeof mirror) {
   (mirror = m), clearInterval(ticking), (ticking = m?.playing ? setInterval(emit, 250) : undefined), emit();
 }
@@ -1995,6 +1997,8 @@ type Settings = {
   keymap: Record<string, string>; loginHidden: boolean; closeToTray: boolean; country: string;
   menuBar: "off" | "icon" | "song" | "lyrics"; // the menu bar (tray) player, and what shows beside its icon (Mac only)
   menuBarFor: string[]; // the accounts that turned it on; it only shows while one of them is signed in
+  wallpaperFor: string[];
+  wallpaperLyricsOff: string[];
   notchFor: string[]; notch: NotchPrefs; // the notch player (notch.tsx, Mac only): the accounts that turned it on, the same way, and how it looks (Settings → Notch)
   listenBrainzToken: string; lastfmSessionKey: string; lastfmUsername: string; discordRpc: boolean;
   resumeQueue: boolean; pauseOnDevice: boolean; dropQueued: boolean; // Settings → Playback
@@ -2026,7 +2030,7 @@ export const useSettings = create<Settings>()(
       quality: "high", ahead: 1, storageLimitGb: 0, browse: true, normalize: true, crossfade: 0, eq: EQ_BANDS.map(() => 0), eqOn: false,
       lyricsPeek: true, lyricsWords: true, lyricsTranslate: false, lyricsRomanise: false, translateTo: "", lyricsStill: false, lyricsDrift: true, lyricsGenius: true,
       libraryView: globalThis.matchMedia?.("(max-width: 767px)").matches ? "list" : "grid", librarySort: "recents", likedSort: "custom", localSort: "custom", trackCols: TRACK_COLS,
-      autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [], notchFor: [], notch: NOTCH,
+      autoplay: true, reduceMotion: "system", zoom: 1, lyricsOff: [], history: true, keymap: {}, loginHidden: false, closeToTray: false, menuBar: "off", menuBarFor: [], wallpaperFor: [], wallpaperLyricsOff: [], notchFor: [], notch: NOTCH,
       country: defaultCountry(),
       listenBrainzToken: "", lastfmSessionKey: "", lastfmUsername: "", discordRpc: false,
       resumeQueue: true, pauseOnDevice: true, dropQueued: false, autoUpdate: true, crashReports: false, usageStats: inApp || getAnalyticsConsent() === "granted", speed: 1, vinyl: false, explicit: "play", releaseAlerts: false, shareActivity: true, friends: false,

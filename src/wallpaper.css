@@ -1,0 +1,49 @@
+.live-wall {
+  position: fixed; inset: 0; overflow: hidden; isolation: isolate;
+  background: #11101a; color: white; user-select: none;
+}
+.live-art, .live-art > div, .live-art img, .live-art::after { position: absolute; inset: 0; width: 100%; height: 100%; }
+.live-art { isolation: isolate; }
+.live-art > div {
+  background: radial-gradient(ellipse at 22% 85%, #944832, transparent 59%), radial-gradient(ellipse at 75% 20%, #554878, #171421 75%);
+}
+.live-art > div:not(:first-child) { animation: live-in 1.25s cubic-bezier(.4,0,.2,1) both; }
+.live-art img { object-fit: cover; object-position: 50% 45%; }
+/* Keep the pixels untouched. Shade only while there is text to read. */
+.live-art::after {
+  content: ""; background: #0006;
+  transition: opacity .85s ease-in-out;
+}
+.live-wall:not(:has(.live-lyrics)) .live-art::after { opacity: 0; }
+.live-art::before {
+  content: ""; position: absolute; inset: 70% 0 0; z-index: 1;
+  background: linear-gradient(transparent, #0007);
+  transition: opacity .55s ease;
+}
+.live-wall[data-art-only="true"] .live-art::before,
+.live-wall[data-art-only="true"] .live-art::after { opacity: 0; }
+.live-lyrics {
+  position: absolute; inset: 8% 15% 16%; text-align: center;
+  mask-image: linear-gradient(transparent, black 28% 72%, transparent);
+  font: 700 clamp(24px, min(4vw, 6.3vh), 104px)/1.12 var(--font-display);
+  letter-spacing: -.048em; text-wrap: balance; overflow-wrap: anywhere;
+  text-shadow: 0 .06em .55em #05030c90;
+}
+.live-lyrics > div {
+  position: absolute; inset-inline: 0; top: 50%; opacity: 0;
+  transition: transform .56s cubic-bezier(.22,.76,.22,1), opacity .42s ease;
+}
+.live-lyrics > [data-step="0"] { opacity: 1; }
+.live-lyrics > [data-step$="1"] { opacity: .41; }
+.live-lyrics > [data-step$="2"] { opacity: .14; }
+.live-lyrics em { font-style: normal; transition: opacity .18s ease; }
+.live-lyrics [data-dim="true"] { opacity: .58; }
+.live-wall footer {
+  position: absolute; bottom: max(11vh, 74px); left: 5vw; max-width: 47%;
+  text-shadow: 0 2px 18px #0006;
+}
+.live-wall footer > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-wall footer strong { font: 750 clamp(18px, 2vw, 54px)/1.15 var(--font-display); letter-spacing: -.035em; }
+.live-wall footer span { font-size: clamp(13px, 1.14vw, 32px); opacity: .78; margin-top: .25em; }
+@keyframes live-in { from { opacity: 0; } to { opacity: 1; } }
+.live-wall[data-still="true"] * { animation-duration: 0s; transition: none; }

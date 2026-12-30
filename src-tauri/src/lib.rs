@@ -15,6 +15,8 @@ mod offline;
 #[cfg(target_os = "macos")]
 mod output;
 mod subject;
+#[cfg(target_os = "macos")]
+mod wallpaper;
 
 /// Lets the mini player and the menu bar player float over other apps' full-screen spaces (a Chrome
 /// video, say). macOS only shows a regular app's windows there if they're non-activating panels, so
@@ -597,6 +599,7 @@ pub fn run() {
         // WebKit holds pages to 60 frames a second; let go of that so every window moves at 120 on ProMotion screens.
         // A reload swaps the page under a floated window too, so sink first; the new page floats it again.
         .on_page_load(|webview, payload| {
+            if webview.label() == "wallpaper" { return; }
             if payload.event() == PageLoadEvent::Started {
                 sink(&webview.window());
             }
@@ -610,7 +613,7 @@ pub fn run() {
                 if msg_send![prefs, respondsToSelector: set] { let _: () = msg_send![prefs, _setPreferPageRenderingUpdatesNear60FPSEnabled: false]; }
             });
         })
-        .invoke_handler(tauri::generate_handler![float, float_notch, notch_geometry, notch_hot, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::read_zip_bytes, local::pick_text_files, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, account::oauth_cancel, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, remember_window, square, #[cfg(target_os = "macos")] output::audio_outputs, #[cfg(target_os = "macos")] output::set_audio_output, #[cfg(target_os = "macos")] audio::audio_stream_open, #[cfg(target_os = "macos")] audio::audio_stream_chunk, #[cfg(target_os = "macos")] audio::audio_stream_end, #[cfg(target_os = "macos")] audio::audio_stream_abort, #[cfg(target_os = "macos")] audio::audio_load_file, #[cfg(target_os = "macos")] audio::audio_decode_mono16k, #[cfg(target_os = "macos")] audio::audio_decode_wav, #[cfg(target_os = "macos")] audio::audio_play, #[cfg(target_os = "macos")] audio::audio_pause, #[cfg(target_os = "macos")] audio::audio_stop, #[cfg(target_os = "macos")] audio::audio_seek, #[cfg(target_os = "macos")] audio::audio_set_volume, #[cfg(target_os = "macos")] audio::audio_set_eq, #[cfg(target_os = "macos")] audio::audio_set_speed, #[cfg(target_os = "macos")] now_playing::now_playing_set, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::cancel_align, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::resequence_remix, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] whisper::transcribe_segments])
+        .invoke_handler(tauri::generate_handler![float, float_notch, #[cfg(target_os = "macos")] wallpaper::place_wallpaper, notch_geometry, notch_hot, liquid, drag, stage_update, dance, local::scan_music, local::allow_music, local::local_lyrics, local::read_text, local::read_zip_bytes, local::pick_text_files, local::clipboard_link, local::spotify_files, offline::downloads_dir, offline::save_download, offline::delete_downloads, offline::downloads_size, account::oauth_start, account::oauth_wait, account::oauth_done, account::oauth_cancel, discord::discord_set, discord::discord_clear, subject::subject_x, can_align, can_liquid, remember_window, square, #[cfg(target_os = "macos")] output::audio_outputs, #[cfg(target_os = "macos")] output::set_audio_output, #[cfg(target_os = "macos")] audio::audio_stream_open, #[cfg(target_os = "macos")] audio::audio_stream_chunk, #[cfg(target_os = "macos")] audio::audio_stream_end, #[cfg(target_os = "macos")] audio::audio_stream_abort, #[cfg(target_os = "macos")] audio::audio_load_file, #[cfg(target_os = "macos")] audio::audio_decode_mono16k, #[cfg(target_os = "macos")] audio::audio_decode_wav, #[cfg(target_os = "macos")] audio::audio_play, #[cfg(target_os = "macos")] audio::audio_pause, #[cfg(target_os = "macos")] audio::audio_stop, #[cfg(target_os = "macos")] audio::audio_seek, #[cfg(target_os = "macos")] audio::audio_set_volume, #[cfg(target_os = "macos")] audio::audio_set_eq, #[cfg(target_os = "macos")] audio::audio_set_speed, #[cfg(target_os = "macos")] now_playing::now_playing_set, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::align_words, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::cancel_align, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] align::resequence_remix, #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))] whisper::transcribe_segments])
         .setup(|app| {
             // Built here rather than from config alone so downloads (Settings → Export) save to Downloads;
             // WKWebView cancels them without a handler.
@@ -642,7 +645,7 @@ pub fn run() {
                     use tauri::Emitter;
                     let center: *mut AnyObject = msg_send![AnyClass::get(c"NSNotificationCenter").unwrap(), defaultCenter];
                     let name = objc2_foundation::NSString::from_str("NSApplicationDidChangeScreenParametersNotification");
-                    let block = block2::RcBlock::new(move |_: std::ptr::NonNull<AnyObject>| { let _ = handle.emit_to("notch", "screens", ()); });
+                    let block = block2::RcBlock::new(move |_: std::ptr::NonNull<AnyObject>| { let _ = handle.emit_to("notch", "screens", ()); let _ = handle.emit_to("wallpaper", "screens", ()); });
                     let _: *mut AnyObject = msg_send![center, addObserverForName: &*name, object: std::ptr::null::<AnyObject>(), queue: std::ptr::null::<AnyObject>(), usingBlock: &*block];
                     // Refresh menu bar status item clearance when apps activate, launch or terminate.
                     if let Some(ws_cls) = AnyClass::get(c"NSWorkspace") {

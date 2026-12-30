@@ -1022,6 +1022,14 @@ export async function details(id: string) {
   }
 }
 
+// A song's title and artist from YouTube's public page for embeds: far less than details, but it answers at once and
+// still does when YouTube refuses the website's server ("Sorry…", a 403 after 7 s).
+export async function publicDetails(id: string): Promise<{ title: string; artists: Artist[]; album?: string; albumId?: string; duration?: string } | undefined> {
+  const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`);
+  return r.ok ? fromEmbed(await r.json()) : undefined;
+}
+export const fromEmbed = (o: { title: string; author_name: string; author_url?: string }) => ({ title: o.title, artists: [{ name: o.author_name.replace(/ - Topic$/, ""), id: /\/channel\/(UC[\w-]+)/.exec(o.author_url ?? "")?.[1] }] });
+
 // An artist by name, for one YT Music didn't link (and the artists to pick from on first launch): the
 // artist search finds by that name.
 const named = new Map<string, Promise<{ id: string; name: string; thumb?: string } | undefined>>();

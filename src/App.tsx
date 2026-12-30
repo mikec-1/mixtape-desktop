@@ -9,10 +9,10 @@ import { actionFor, comboFrom, comboOf, recording, searchTab, showCombo } from "
 import { t, tc, useLang, useT } from "./i18n";
 import { useExtras, useLine, useLyrics } from "./lyrics";
 import { Mark } from "./mark";
-import { useYtLists, addedTracks, playList, AddedPage, Artist, Artists, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, DiscographyPage, Explicit, WebMenu, FolderPage, GenrePage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, ThisIsPage, FeaturingPage, PlaylistPage, popup, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, SharedPage, trackMenu, watchReleases } from "./views/core";
+import { useYtLists, addedTracks, playList, AddedPage, Artist, Artists, Dots, Eq, Loader, Browse, SongName, LikeButton, LikedByPage, ChartsPage, CollectionPage, SongPage, ShortLink, DiscographyPage, Explicit, WebMenu, FolderPage, GenrePage, Home, itemMenu, itemView, ItemCover, Library, libraryItems, LIBRARY_SORTS, pick, PinMark, SavedMark, type Item, LocalPage, MixPage, MixtapePage, RadioPage, ThisIsPage, FeaturingPage, PlaylistPage, popup, QueuePanel, RecentPage, ReleasesPage, YouTubeMusicPage, Search, SharedPage, trackMenu, watchReleases } from "./views/core";
 import { boxBlur, newSheet, Dialogs } from "./views/dialogs";
 import { BarPanel, OutputAndStreamPanel, SleepPanel, SoundPanel, SpeedPanel, ProfileButton, restore, Settings } from "./views/settings";
-import { canSignIn, inApp, jamFromLink, legal, publicProfile, skipSignIn, setProfile, useAccount, useOwner } from "./account";
+import { canSignIn, fromLink, inApp, jamFromLink, legal, publicProfile, skipSignIn, setProfile, useAccount, useOwner } from "./account";
 import { Logo } from "./done";
 import { startFriends } from "./friends";
 import { hostAt, jamCurrent, jamSkip, jamToggle, useJam, type JamState } from "./jam";
@@ -257,13 +257,15 @@ export default function App() {
     };
     addEventListener("keydown", onKey);
     addEventListener("pointerdown", onPointer, true);
-    // A song link pasted outside a text field plays it; a playlist or album link imports it.
+    // A Mixtape link pasted outside a text field opens its page. Another service's song plays, and its playlist or album is imported.
     const onPaste = (e: ClipboardEvent) => {
       if (useStore.getState().dialog) return;
       const text = e.clipboardData?.getData("text") ?? "";
       if ((e.target as Element).closest?.("input, textarea, [contenteditable]")) return;
       const jam = jamFromLink(text);
       if (jam) return e.preventDefault(), void useStore.setState({ dialog: { kind: "jam", code: jam } });
+      const view = fromLink(text);
+      if (view) return e.preventDefault(), openView(view);
       if (!isLink(text)) return;
       e.preventDefault();
       void importLink(text);
@@ -294,7 +296,9 @@ export default function App() {
       if (!e.dataTransfer?.types.includes("text/uri-list")) return;
       e.preventDefault();
       const text = e.dataTransfer.getData("text/uri-list").split(/\r?\n/).find((l) => !l.startsWith("#")) ?? "";
-      if (isLink(text)) void importLink(text);
+      const view = fromLink(text);
+      if (view) openView(view);
+      else if (isLink(text)) void importLink(text);
     };
     addEventListener("dragover", onOver), addEventListener("drop", onDrop);
     return () => (removeEventListener("keydown", onKey), removeEventListener("pointerdown", onPointer, true), removeEventListener("paste", onPaste), removeEventListener("dragover", onOver), removeEventListener("drop", onDrop));
@@ -507,7 +511,7 @@ const fit = (v?: number): Record<string, number> => (v ? { "--dim": Math.min(1, 
 // A page, drawn again only when it changes: every tab's pages stay mounted, so without this a tab switch redrew all of them.
 const Page = memo(function Page({ view }: { view: View }) {
   return "id" in view ? (
-    view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "thisis" ? <ThisIsPage id={view.id} by={view.by} /> : view.name === "featuring" ? <FeaturingPage id={view.id} by={view.by} /> : view.name === "station" ? <StationPage id={view.id} /> : view.name === "remix" ? <SongEditor key={view.id} t={view.track} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
+    (view.name === "artist" || view.name === "collection") && view.id.startsWith("~") ? <ShortLink view={view} /> : view.name === "song" ? <SongPage id={view.id} /> : view.name === "artist" ? <Artist id={view.id} by={view.by} /> : view.name === "discography" ? <DiscographyPage id={view.id} params={view.params} artist={view.artist} /> : view.name === "likedBy" ? <LikedByPage artist={view.id} thumb={view.thumb} old={view.old} saved={view.saved} /> : view.name === "playlist" ? <PlaylistPage id={view.id} /> : view.name === "folder" ? <FolderPage id={view.id} /> : view.name === "shared" ? <SharedPage id={view.id} /> : view.name === "profile" ? <ProfilePage id={view.id} /> : view.name === "mix" ? <MixPage id={view.id} /> : view.name === "radio" ? <RadioPage id={view.id} /> : view.name === "thisis" ? <ThisIsPage id={view.id} by={view.by} /> : view.name === "featuring" ? <FeaturingPage id={view.id} by={view.by} /> : view.name === "station" ? <StationPage id={view.id} /> : view.name === "remix" ? <SongEditor key={view.id} t={view.track} /> : view.name === "genre" ? <GenrePage id={view.id} /> : <CollectionPage id={view.id} />
   ) : view.name === "home" ? <Home /> : view.name === "browse" ? <Browse /> : view.name === "search" ? <Search /> : view.name === "settings" ? <Settings /> : view.name === "history" ? <HistoryPage /> : view.name === "nonstop" ? <NonstopPage /> : view.name === "recent" ? <RecentPage /> : view.name === "mixtape" ? <MixtapePage /> : view.name === "added" ? <AddedPage /> : view.name === "local" ? <LocalPage /> : view.name === "charts" ? <ChartsPage /> : view.name === "releases" ? <ReleasesPage /> : view.name === "ytmusic" ? <YouTubeMusicPage /> : view.name === "wrapped" ? <WrappedPage /> : <Library />;
 }, (a, b) => JSON.stringify(a.view) === JSON.stringify(b.view));
 

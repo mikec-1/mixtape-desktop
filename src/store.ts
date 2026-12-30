@@ -24,10 +24,11 @@ import { NativePlayer, nativeSpectrum, playNativeFile, playNativeStream, syncNat
 export type Root = "home" | "browse" | "search" | "library" | "settings";
 export const ROOTS: Root[] = ["home", "browse", "search", "library", "settings"];
 // "playlist" is one of yours; id "liked" is Liked Songs. "collection" is an album or playlist on YouTube Music.
+// "song" is one song's page, which its link opens. An artist or collection from a short link has "~<code>" for its id until its own is known (core.tsx ShortLink).
 // "shared" is someone's public playlist (id "<owner>/<playlist>"), "profile" someone's profile (account.ts).
 export type View =
   | { name: Root | "history" | "recent" | "added" | "local" | "charts" | "releases" | "wrapped" | "mixtape" | "ytmusic" | "nonstop" }
-  | { name: "artist" | "collection" | "playlist" | "folder" | "shared" | "profile" | "mix" | "radio" | "thisis" | "featuring" | "genre" | "station"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
+  | { name: "artist" | "collection" | "song" | "playlist" | "folder" | "shared" | "profile" | "mix" | "radio" | "thisis" | "featuring" | "genre" | "station"; id: string; by?: string } // by: the artist's name, to find them on YT Music when id is "" (or from Deezer)
   | { name: "discography"; id: string; params?: string; artist?: string }
   | { name: "likedBy"; id: string; thumb?: string; old?: boolean; saved?: boolean } // id: the artist's name; saved: their songs in your playlists instead
   | { name: "remix"; id: string; track: Track }; // the song editor (views/editor.tsx), for the song with this id

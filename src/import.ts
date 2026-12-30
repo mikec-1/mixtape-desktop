@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fetch, finalUrl, inApp, itunes } from "./http";
-import { asSongs, aboutVideo, names, nameVideo, visible, collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytOn, details, parseUploadMeta, searchKind, searchYouTube, parseSecs, knob, type MyList, type Track } from "./yt";
+import { asSongs, aboutVideo, names, nameVideo, visible, collection, credits, myCollection, myHistory, myPlaylists, useYtMusic, ytOn, details, publicDetails, parseUploadMeta, searchKind, searchYouTube, parseSecs, knob, type MyList, type Track } from "./yt";
 import { addPlays, addToPlaylist, begin, idbGet, idbPut, likeAll, patchAll, setTwin, useImports, likedAs, needAccount, newPlaylist, notify, open, play, seeIt, useHistory, useLibrary, useStore, type View } from "./store";
 import { getLang, t as tr, tc } from "./i18n";
 import { covers, length, playlist as dzPlaylist, profile as dzProfile, trackById as dzTrack } from "./deezer";
@@ -742,7 +742,9 @@ export async function readLink(text: string): Promise<Linked | undefined> {
   if (url.host.endsWith("youtube.com") || url.host === "youtu.be") {
     if (list) return { view: { name: "collection", id: list.startsWith("VL") ? list : `VL${list}` } };
     if (kind === "browse" && id) return { view: { name: "collection", id } };
-    const d = v ? await details(v) : undefined;
+    // YouTube's full answer if it comes soon, or else the title and artist alone; the full one again when there's neither.
+    const full = v ? details(v) : undefined;
+    const d = v ? ((await Promise.race([full!.catch(() => undefined), sleep(1500).then(() => undefined)])) || (await publicDetails(v).catch(() => undefined)) || (await full)) : undefined;
     const parsed = v && d && !d.albumId ? parseUploadMeta(d.title, d.artists[0]?.name ?? "") : undefined;
     if (v && d) return { song: { id: v, ...d, ...(parsed ?? {}), thumb: `https://i.ytimg.com/vi/${v}/hqdefault.jpg` } };
   } else if (url.host.endsWith("deezer.com") && kind === "track" && id) {

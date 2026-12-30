@@ -1140,7 +1140,7 @@ export async function fullId(id: string): Promise<string> {
   if (!full) throw new Error(t("notFound.body"));
   return short.set(full, id), full;
 }
-export const viewLink = (v?: View) => (v?.name === "artist" ? itemLink("artist", short.get(v.id) ?? v.id) : v?.name === "collection" ? itemLink(/^(MPRE|dz:album:)/.test(v.id) ? "album" : "playlist", short.get(v.id) ?? v.id) : undefined);
+export const viewLink = (v?: View) => (v?.name === "song" ? itemLink("song", v.id) : v?.name === "artist" ? itemLink("artist", short.get(v.id) ?? v.id) : v?.name === "collection" ? itemLink(/^(MPRE|dz:album:)/.test(v.id) ? "album" : "playlist", short.get(v.id) ?? v.id) : undefined);
 // Only Mixtape's own links: a YouTube channel's /@name isn't someone here.
 const HOSTS = [...new Set(["mixtaped.tech", ...(SHARE ? [new URL(SHARE).host.replace(/^www\./, "")] : [])])].map((h) => `(?:https?://(?:www\\.)?|^)${h.replace(/\./g, "\\.")}/`).join("|");
 const OURS = new RegExp(`(?:^/|#/|mixtape:|${HOSTS})(?:list/([0-9a-f-]{36})/([\\w-]+)|u/([0-9a-f-]{36})|p/([0-9A-Za-z]{11})(?![\\w-])|@([a-z0-9_.]{3,24})(?![\\w.-]))`, "i");
@@ -1153,7 +1153,7 @@ export function fromLink(text: string): View | undefined {
   if (m?.[4]) return { name: "shared", id: `~${m[4]}` };
   if (m?.[5]) return { name: "profile", id: `@${m[5].toLowerCase()}` };
   const it = itemOf(text);
-  if (it && it.kind !== "song" && !it.id.startsWith("~")) return { name: it.kind === "artist" ? "artist" : "collection", id: it.id };
+  if (it) return { name: it.kind === "artist" || it.kind === "song" ? it.kind : "collection", id: it.id };
 }
 export type Shared = { playlist: Playlist; owner: Profile; at?: string; savers?: (Profile & { id: string })[] }; // at: its full id; savers: who saved a copy, newest first
 export type PublicProfile = { id?: string; profile: Profile; followers?: number; following?: number; is_following?: boolean; blocked?: boolean; mutuals?: { names: string[]; count: number } | null; playlists: { id: string; name: string; about?: string; cover?: string; count: number; thumbs: (string | null)[] }[] };
@@ -1206,16 +1206,14 @@ const openLinked = () => {
     if (inApp) history.replaceState(null, "", "/" + location.search);
     return;
   }
-  // A song has no page of its own: its link finds it in Search, one click from playing (a browser won't play before one). Search also looks up a short link and opens its page.
-  const it = inApp ? undefined : itemOf(location.pathname);
-  if (it?.kind === "song" || it?.id.startsWith("~")) return useStore.setState({ query: location.origin === SHARE ? location.href : `mixtape:${location.pathname.slice(1)}` }), open({ name: "search" });
   const view = fromLink(location.hash) ?? (inApp ? undefined : fromLink(location.pathname));
   if (view) open(view), inApp && history.replaceState(null, "", "/" + location.search);
 };
 // On the web the address follows the page, so a playlist, album, artist or profile can be copied straight from the address bar; any other page stays on /app.
-if (!inApp) useStore.subscribe(({ stack, dialog, query }) => {
-  if (dialog?.kind === "jam") return;
-  const v = stack.at(-1), link = v?.name === "shared" ? new URL(sharedLink(v.id)) : v?.name === "profile" ? new URL(profileLink(v.id)) : v?.name === "search" && itemOf(query)?.kind === "song" ? new URL(linkTo(itemPath("song", itemOf(query)!.id)!)) : viewLink(v) ? new URL(viewLink(v)!) : undefined;
+if (!inApp) useStore.subscribe(({ stack, dialog }) => {
+  const v = stack.at(-1);
+  if (dialog?.kind === "jam" || (v && "id" in v && v.id?.startsWith("~") && v.name !== "shared")) return; // a short link stays as it is until its page is known
+  const link = v?.name === "shared" ? new URL(sharedLink(v.id)) : v?.name === "profile" ? new URL(profileLink(v.id)) : viewLink(v) ? new URL(viewLink(v)!) : undefined;
   const fallback = location.pathname.startsWith("/app") || !!useAccount.getState().user ? "/app" : "/";
   const to = (link?.pathname ?? fallback) + location.search + (link?.hash ?? "");
   if (to !== location.pathname + location.search + location.hash) history.replaceState(null, "", to);

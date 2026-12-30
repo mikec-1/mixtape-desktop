@@ -12,7 +12,7 @@ import { bucketsFor } from "./genres";
 import { edition, keepWeek, keepWeekCover, shuffled, useWeekly } from "./weekly";
 import { fromCode, toCode } from "./short";
 import { spelled } from "./deezer";
-import { credits, featured, isAlternateVersion, isCompilationAlbum, itemAlbum, newName, parseSecs, parseUploadMeta, sanitizeTrendingTrack, shownAs, stripVersion } from "./yt";
+import { credits, featured, fromEmbed, isAlternateVersion, isCompilationAlbum, itemAlbum, newName, parseSecs, parseUploadMeta, sanitizeTrendingTrack, shownAs, stripVersion } from "./yt";
 import { isLanding } from "./landing";
 import { rude } from "./rude";
 import { safeImageUrl } from "./avatar";
@@ -74,6 +74,16 @@ describe("sync and links", () => {
     expect(fromLink("https://mixtaped.tech/#/list/12345678-1234-1234-1234-1234567890ab/my-list")).toEqual({ name: "shared", id: "12345678-1234-1234-1234-1234567890ab/my-list" });
     expect(fromLink("mixtape:u/12345678-1234-1234-1234-1234567890ab")).toEqual({ name: "profile", id: "12345678-1234-1234-1234-1234567890ab" });
     expect(fromLink("https://www.youtube.com/@someone")).toBeUndefined();
+    // Songs, and albums and artists by a short code, open their own page too.
+    expect(fromLink("https://www.mixtaped.tech/song/g6jX1iKtQD4")).toEqual({ name: "song", id: "g6jX1iKtQD4" });
+    expect(fromLink("/song/3135556")).toEqual({ name: "song", id: "dz:3135556" });
+    expect(fromLink("https://mixtaped.tech/album/0123456789A")).toEqual({ name: "collection", id: "~0123456789A" });
+    expect(fromLink("https://mixtaped.tech/artist/0123456789A")).toEqual({ name: "artist", id: "~0123456789A" });
+  });
+
+  it("reads a song from YouTube's public embed details", () => {
+    expect(fromEmbed({ title: "RondoNumbaNine", author_name: "Pashanim - Topic", author_url: "https://www.youtube.com/channel/UCZQd1fU9v7-jFOmOojsHXNw" })).toEqual({ title: "RondoNumbaNine", artists: [{ name: "Pashanim", id: "UCZQd1fU9v7-jFOmOojsHXNw" }] });
+    expect(fromEmbed({ title: "A - B", author_name: "Someone", author_url: "https://www.youtube.com/@someone" }).artists).toEqual([{ name: "Someone", id: undefined }]);
   });
 
   it("round-trips short playlist codes and rejects invalid ones", () => {

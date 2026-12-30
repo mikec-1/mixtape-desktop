@@ -296,7 +296,7 @@ const save = (ms: number) => {
 };
 const SP_TRACK_ID = /^sp:[A-Za-z0-9]{22}$/;
 const normTitle = (s: string) => bare(stripVersion(s).replace(/\s*[([][^)\]]*[)\]]/g, ""));
-async function itunesCover(t: Track, soon: boolean): Promise<{ thumb: string; album?: string } | undefined> {
+export async function itunesCover(t: Track, soon: boolean): Promise<{ thumb: string; album?: string } | undefined> {
   const cleanTitle = stripVersion(t.title).replace(/\s*[([][^)\]]*[)\]]/g, "").trim() || t.title;
   const artist = t.artists[0]?.name ?? "";
   if (!cleanTitle.trim()) return undefined;

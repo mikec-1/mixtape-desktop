@@ -1,11 +1,11 @@
-import { isDeezer, foundWhenPlayed, album as deezerAlbum, original, tryAnother, genreOf, youtubeId, known, releaseDates, withGuests, useOriginals, topSongs as dzTop, featuringSongs as dzFeaturing, genreArtists, covers as coversFor } from "../deezer";
+import { isDeezer, foundWhenPlayed, album as deezerAlbum, original, tryAnother, genreOf, youtubeId, known, releaseDates, itunesCover, withGuests, useOriginals, topSongs as dzTop, featuringSongs as dzFeaturing, genreArtists, covers as coversFor } from "../deezer";
 import { useYtMusic, collection as ytCollection, myCollection, myPlaylists, asSongs, type MyList, type Track, charts, trendingQuick, lastTrending, topArtists, lastTopArtists, newReleases, type Hit, search, type Album, type SearchArtist, searchSongs, searchKind, searchYouTube, isAlternateVersion, suggestions, art, shownAs, useSwaps, radio, artistByName, type Artist, home, lastHome, useYtPrefs, genre as genrePage, artist, topSongs, useNames, nameOf, discography, moods, type Mood, moodLists, albumByName, albumBySong, parseSecs } from "../yt";
-import { idbGet, idbPut, report, addRecentSearch, startRadio, stationFromSong, stationFromTracks, stationDisplayName, uniqueCoverThumbs, open, useStore, useRecentSearches, useOnline, useHistory, useSettings, play, likeAll, removeFromPlaylist, useLibrary, newPlaylist, addToPlaylist, enqueue, moveInQueue, removeFromQueue, locate, patch, likedAs, toggleLike, toggleHide, notify, toggleSave, hueOf, easeAccent, radioFrom, shufflePlay, firstPlayable, usePaused, toggle, toggleListShuffle, toggleShuffle, follower, calm, onSysCalm, sysCalm, useRecents, showLibrary, NONSTOP, go, plays, type Library as LibraryData, skipped, subscribeAudio, audio, audioSnapshot, type Playlist, keepUp, useRooms, radioList, type Play as PlayRow, stationOf, useAudio, libraryKey, type TrackSort, fill as fillIn, type LibraryFilter, newFolder, back, type LibrarySort, type LibraryKind, moveToFolder, type View, togglePin, duplicatePlaylist, deletePlaylist, deleteFolder, toggleGenre, toggleFollow, type SortKey, setCover, setTwin, setPublic, renamePlaylist, describePlaylist, sortPlaylist, movePlaylistTrack, copyPlaylist, followSaved, unshared, renameFolder, warm as fetchAhead, toggleBlock, jump, clearQueue, useMissing, unavailable, gone, TRACK_COLS, type Dialog, preview, stopPreview, warmPreview, usePreview, PREVIEW } from "../store";
+import { idbGet, idbPut, viewKey, report, addRecentSearch, startRadio, stationFromSong, stationFromTracks, stationDisplayName, uniqueCoverThumbs, open, useStore, useRecentSearches, useOnline, useHistory, useSettings, play, likeAll, removeFromPlaylist, useLibrary, newPlaylist, addToPlaylist, enqueue, moveInQueue, removeFromQueue, locate, patch, likedAs, toggleLike, toggleHide, notify, toggleSave, hueOf, easeAccent, radioFrom, shufflePlay, firstPlayable, usePaused, toggle, toggleListShuffle, toggleShuffle, follower, calm, onSysCalm, sysCalm, useRecents, showLibrary, NONSTOP, go, plays, type Library as LibraryData, skipped, subscribeAudio, audio, audioSnapshot, type Playlist, keepUp, useRooms, radioList, type Play as PlayRow, stationOf, useAudio, libraryKey, type TrackSort, fill as fillIn, type LibraryFilter, newFolder, back, type LibrarySort, type LibraryKind, moveToFolder, type View, togglePin, duplicatePlaylist, deletePlaylist, deleteFolder, toggleGenre, toggleFollow, type SortKey, setCover, setTwin, setPublic, renamePlaylist, describePlaylist, sortPlaylist, movePlaylistTrack, copyPlaylist, followSaved, unshared, renameFolder, warm as fetchAhead, toggleBlock, jump, clearQueue, useMissing, unavailable, gone, TRACK_COLS, type Dialog, preview, stopPreview, warmPreview, usePreview, PREVIEW } from "../store";
 import { t as tx, tLang, useT, useLang, getLang, tc, tcWord, fmtNumber, fmtDate, type Lang, type PlainKey } from "../i18n";
 import { useState, useEffect, useMemo, Fragment, useRef, useLayoutEffect, type ReactNode, type CSSProperties, type RefObject, createContext, useContext, useSyncExternalStore, Children, lazy, Suspense } from "react";
 import { isLink, readLink, importLink, songOf, sameSong, spotifyMonthlyListeners } from "../import";
-import { fromLink, jamFromLink, useAccount, setProfile, canSignIn, sharedPlaylist, sharedLink, playlistLink, itemLink, shorter, viewLink, syncSoon, inApp, type Profile } from "../account";
-import { itemOf } from "../routes";
+import { fromLink, fullId, jamFromLink, useAccount, setProfile, canSignIn, sharedPlaylist, sharedLink, playlistLink, itemLink, shorter, viewLink, syncSoon, inApp, type Profile } from "../account";
+import { itemPath } from "../routes";
 import { AudioWaveform, Search as SearchIcon, X, Play, SkipForward, type LucideIcon, Check, Trash2, ChevronRight, Plus, ListPlus, ListMusic, ListStart, ListEnd, Radio, ArrowUp, ArrowDown, ListX, FileSearch, CirclePlay, RefreshCw, PencilLine, MicVocal, HeartOff, Heart, ListMinus, Eye, EyeOff, UserRound, Disc3, ScanSearch, CircleMinus, CirclePlus, Ellipsis, Pause, Shuffle, Sparkle, ChevronDown, HardDrive, History as HistoryIcon, Infinity as Endless, Import, FolderPlus, Link, ArrowUpDown, LayoutGrid, List, Pin, Folder as FolderIcon, Maximize2, PinOff, FolderInput, Copy, UserMinus, ArrowUpRight, ImagePlus, ImageOff, Lock, Globe, ZoomOut, ZoomIn, AudioLines, BadgeCheck, UserCheck, UserPlus, CircleCheck, Ban, User, FolderOpen, CircleAlert, GripVertical, RotateCw, ChevronUp, Clock3, Compass, BarChart3 } from "lucide-react";
 import { useOffline, removeDownload, download, canDownload, progress } from "../offline";
 import { removeFiles, useLocal, fileTrack, canHaveFiles, addFolder, localTracks, useLocalTracks, rescan } from "../local";
@@ -288,8 +288,6 @@ export function Search() {
   const albums = !all ? [] : [...all.albums, ...(byArtist && page ? page.albums.filter((a) => !all.albums.some((b) => b.id === a.id)) : [])];
   // The first songs found get their titles as released (deezer.ts original).
   useEffect(() => void original(((all || tab === "songs" ? shownSongs : undefined) ?? []).slice(0, 10)), [all, shownSongs, tab]);
-  // A song's Mixtape link shows as the song's title once it's found, not as the address.
-  const shownQuery = itemOf(query)?.kind !== "song" ? query : (term === query.trim() && !loading && top?.track?.title) || (query.startsWith("mixtape:") ? "" : query);
   const typed = query.toLowerCase();
   // A typed search that led to a card you opened (typed "drake", opened Drake) shows only as the card.
   const things = recents.filter((r) => r.kind !== "query"), queries = recents.filter((r) => r.kind === "query" && !things.some((x) => x.title.toLowerCase() === r.id));
@@ -309,7 +307,7 @@ export function Search() {
         {/* The placeholder doubles as the page title. */}
         <input
           autoFocus
-          value={shownQuery}
+          value={query}
           onChange={(e) => (useStore.setState({ query: e.target.value }), setTyping(true), setPick(-1))}
           onKeyDown={(e) => {
             const n = options.length;
@@ -2651,6 +2649,7 @@ export const sourceName = (from: string | undefined, queue: Track[], l: LibraryD
   if (from.startsWith("playlist:")) return l.playlists.find((p) => p.id === id)?.name;
   if (from.startsWith("folder:")) return l.folders.find((f) => f.id === id)?.name;
   if (from.startsWith("album:")) return l.saved.find((a) => a.id === id)?.title ?? queue[0]?.album;
+  if (from.startsWith("song:")) return queue[0]?.title;
   if (from.startsWith("artist:")) return l.followed.find((a) => a.id === id)?.name ?? mostCredited(queue);
   return undefined;
 };
@@ -2669,6 +2668,7 @@ export const sourceView = (from: string | undefined): View | undefined => {
   if (kind === "genre") return { name: kind, id: id.split(":")[0] }; // the style and tab after it are the page's own state
   if (kind === "mix" || kind === "playlist" || kind === "folder" || kind === "artist" || kind === "shared") return { name: kind, id };
   if (kind === "album") return { name: "collection", id };
+  if (kind === "song") return { name: "song", id };
   return undefined;
 };
 // An artist page's songs all credit that artist, but not always first (BLACK is Bantu Nation's, with Jazeek): the name on the most of them.
@@ -3009,6 +3009,38 @@ export function CollectionPage({ id }: { id: string }) {
       {shown.length ? <TrackList tracks={shown} numbered plain={album} from={from} order={order} onOrder={setOrder} /> : <Empty className="mx-3" title={tr("core.noMatches")} text={tr("core.noSongsMatch", { query: q })} />}
     </Record>
   );
+}
+// One song's page, which its Mixtape link opens: Play is right there, as a browser won't start it by itself.
+export function SongPage({ id }: { id: string }) {
+  const tr = useT(), lang = useLang();
+  const online = useOnline();
+  const { data: song, error } = useAsync(() => readLink(`mixtape:${itemPath("song", id)}`).then((r) => (r && "song" in r ? r.song : Promise.reject(new Error(tx("notFound.body"))))), [id, online]);
+  // YouTube's own picture of a song is a video still, so the square cover comes from its album, or from Apple.
+  const { data: found } = useAsync<{ thumb?: string; album?: string }>(() => song && (song.albumId ? collection(song.albumId).then((c) => ({ thumb: c.thumb })) : song.thumb?.includes("ytimg.com") ? itunesCover(song, true).then((c) => c ?? {}) : Promise.resolve({})).catch(() => ({})), [song?.id]);
+  if (!song && error) return <Lost why={error} title={tr("core.couldntOpenThis")} text={tr("notFound.body")} />;
+  if (!song) return <PageLoader say={tr("core.loadingRecord")} />;
+  const t = { ...song, album: song.album || found?.album, thumb: found && (found.thumb ?? song.thumb) }, from = `song:${id}`;
+  return (
+    <Record
+      cover={t.thumb && <img src={art(t.thumb, 600)} alt="" className="size-full object-cover" />}
+      glow={t.thumb}
+      name={t.title}
+      title={<h1 className="rec-title"><Label title={t.title} /></h1>}
+      who={t.artists.length > 0 && <Artists list={t.artists} />}
+      meta={<>{kindLabel("Song", lang)}{t.album && <> · <button onClick={() => goToAlbum(t)} className="hover:text-ink hover:underline">{t.album}</button></>}{t.duration && ` · ${t.duration}`}</>}
+      tracks={[t]}
+      from={from}
+      actions={<><LikeButton track={t} /><MoreButton menu={() => trackMenu(t)} /></>}
+    >
+      <TrackList tracks={[t]} numbered from={from} />
+    </Record>
+  );
+}
+// A short link's page while the server says what its code stands for; then the page itself, in its place.
+export function ShortLink({ view }: { view: Extract<View, { by?: string }> }) {
+  const tr = useT();
+  const { error } = useAsync(() => fullId(view.id).then((id) => useStore.setState((s) => ({ stack: s.stack.map((v) => (viewKey(v) === viewKey(view) ? { ...view, id } : v)) }))), [view.id]);
+  return error ? <Lost why={error} title={tr("core.couldntOpenThis")} text={tr("notFound.body")} /> : <PageLoader say={tr(view.name === "artist" ? "core.loadingArtist" : "core.loadingRecord")} />;
 }
 // Your library: Liked Songs, your playlists and folders, the albums and playlists you saved, the artists
 // you follow. Filter it by kind, search it, order it, see it as a grid or a list; pinned things stay on
